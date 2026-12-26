@@ -487,4 +487,13 @@ fn amplitudes_change_with_a_fault() {
     let amplitudes = run.results().amplitude("coil.i", None).unwrap();
     close(*amplitudes.last().unwrap(), 12.0 / 8.0_f64.hypot(reactance), 1e-6);
     close(run.fault_changes()[0].time, 0.5, 1e-10);
+
+    // The current itself has no moment at which it crosses something.
+    let faults = ["lamp.drift(from = coil.i > {1, 'A'})"];
+    let model = project.model_with_faults(Some("loop"), &[], &faults).unwrap();
+    let phasor = Some(Phasor { frequency: 50.0, rotating: Vec::new() });
+    let options = CompileOptions { phasor, ..CompileOptions::default() };
+    let error = model.compile(&options).unwrap_err();
+    assert_eq!(error.code(), "phasor-switching", "{error}");
+    assert!(error.to_string().contains("this fault is chosen"), "{error}");
 }

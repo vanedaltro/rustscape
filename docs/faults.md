@@ -244,7 +244,7 @@ reversed failed: [step-too-small] at 0.004000008864718751 s: the simulation cann
 
 A mistake in the study itself, such as a fault that does not exist, ends it before the table.
 
-In JSON, `cases` has an object for each run with `faults`, `began`, `ended`, `changes`, `status`, `values` and `reason`; `outputs` names the values with their units.
+In JSON, `outputs` has the names and units of the compared values. `cases` has an object for each run: the chosen `fault`, the `status` (`done` or `failed`), the `values` in the order of the outputs, the `changes` with the fault, the time in seconds and `began` or `ended`, and `errors`, which is `null` or a list of messages.
 
 ## What else knows about faults
 
@@ -256,7 +256,7 @@ In JSON, `cases` has an object for each run with `faults`, `began`, `ended`, `ch
 | Snapshots | Contain the state of the faults. A run can go back to before a fault |
 | Adjustable parameters | `lamp.worn.factor`, `lamp.worn.from`, `lamp.worn.until` and `lamp.worn.growth` can be adjustable, if they were given or have a default. Sweeps, fits and sensitivities use them like others. |
 | Operating points, linear models | They have the faults that are active at the present time. Without a run, these are those without `from` |
-| [Phasors](phasors.md) | Faults work the same way. A condition can use the parts of an amplitude, such as `coil.i.re`, or `abs(coil.i)` |
+| [Phasors](phasors.md) | Faults change the amplitudes. They can begin at a time, on a call, or on a condition about something that does not alternate, such as a temperature or a speed. A condition about an alternating quantity is refused with a message |
 | [Steps with a fixed cost](realtime.md), C source | They contain the chosen faults. A fault begins at the first step at or after its time, as other events do there. Calls are inputs of the C code |
 | [FMI units](fmi.md) | A unit contains the faults that were chosen when it was written. Calls are inputs of the unit |
 | [Mixed signals](language/mixed-signal.md) | A model in Scape can have faults, and a digital signal can call them. Programs in Verilog-AMS state none, so choosing one is refused |
