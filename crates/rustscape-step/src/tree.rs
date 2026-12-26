@@ -68,7 +68,12 @@ pub(crate) fn read(
             None => Diagnostic::error("step-unsupported", why).help(help),
         });
     }
-    warnings.truncate(100);
+    if warnings.len() > 100 {
+        let text = format!("{} more warnings of this kind are not shown", warnings.len() - 100);
+        let last = Diagnostic::warning("step-unsupported", text);
+        warnings.truncate(100);
+        warnings.push(last);
+    }
     Ok((parts, warnings))
 }
 
@@ -262,7 +267,7 @@ impl<'a> Tree<'a> {
                     &format!("a shape of the part `{}`,", self.parts[part].name),
                 );
                 let text = format!("{}, and was left out", own.message);
-                if self.warnings.len() < 100 {
+                if self.warnings.len() < 100_000 {
                     self.warnings.push(Diagnostic::warning("step-unsupported", text));
                 }
             }

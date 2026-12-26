@@ -234,3 +234,21 @@ fn surfaces_far_from_their_edges_name_the_face() {
     let own = coded(own.mass_properties(1.0), "step-inexact");
     assert!(own.message.contains("#36") && own.message.contains("a cylinder"), "{own:?}");
 }
+
+/// Sheets are no solids. They are named and left out, or refused if there is
+/// nothing else.
+#[test]
+fn other_shapes_are_named_and_left_out() {
+    let sheet = "#900=SHELL_BASED_SURFACE_MODEL('',(#47));";
+    let text = changed("cylinder", "'cylinder',(#48)", "'cylinder',(#48,#900)");
+    let own = Model::read("sheet", text.replace("#48=", &format!("{sheet}\n#48=")).as_bytes());
+    let own = own.unwrap();
+    near(only(&own).volume().unwrap().0, PI * 0.02 * 0.02 * 0.05, 1e-12);
+    assert_eq!(own.warnings().len(), 1);
+    let warning = &own.warnings()[0];
+    assert_eq!(warning.code.as_deref(), Some("step-unsupported"));
+    assert!(warning.message.contains("SHELL_BASED_SURFACE_MODEL"), "{warning:?}");
+    let text = changed("cylinder", "'cylinder',(#48)", "'cylinder',(#900)");
+    let text = text.replace("#48=MANIFOLD_SOLID_BREP('cylinder',#47);", sheet);
+    coded(Model::read("sheet", text.as_bytes()), "step-unsupported");
+}

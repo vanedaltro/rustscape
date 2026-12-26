@@ -430,7 +430,7 @@ Solids of [STEP files](../cad.md) have these, and `invalid-argument`, `unreadabl
 | `invalid-step` | A file is damaged or no STEP file; the message names the line or the record |
 | `no-feature` | No feature of this kind is near the place of a frame; the help lists the nearest ones |
 | `open-solid` | The faces of a solid do not enclose it, or cannot be divided into triangles; the message names the edge or face |
-| `step-incomplete` | A file does not say its unit of length |
+| `step-incomplete` | A file does not say its unit of length. As a warning, it does not say where a part is in an assembly, or to which part a solid belongs |
 | `step-inexact` | The volume of a solid may be wrong by more than 0.1 percent; the message names the face |
 | `step-limit` | A file or a solid is larger or needs more computation than is allowed |
 | `step-unsupported` | A kind of surface, curve or shape is not known. If a shape is no solid, it is left out, and this is a warning |

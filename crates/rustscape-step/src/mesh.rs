@@ -292,6 +292,10 @@ impl Mesher<'_> {
             for k in order {
                 let corner = &polygon[k];
                 let site = Site { at: point(corner.at), node: corner.node };
+                if cdt.all_vertices_on_line() {
+                    // The library sorts them all each time.
+                    self.work.spend(10 * cdt.num_vertices())?;
+                }
                 let handle = cdt.insert(site).map_err(|_| self.tangled(face))?;
                 match nodes.get(handle.index()) {
                     // Different points at one place would leave a gap.
