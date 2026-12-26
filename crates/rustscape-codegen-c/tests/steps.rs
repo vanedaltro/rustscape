@@ -309,6 +309,35 @@ end
     agree("words", &plan, &[], 100);
 }
 
+/// An edge that is much shorter than a step, and a pulse between two steps.
+#[test]
+fn edges_shorter_than_a_step() {
+    let text = "
+component edges
+  variables
+    u = 0; w = 0; x = {value = 0, priority = priority.high};
+  end
+  equations
+    if time <= {0.1, 's'}
+      u == 0;
+    elseif time < {0.101, 's'}
+      u == (time - {0.1, 's'})/{1, 'ms'};
+    else
+      u == 1;
+    end
+    w == (if time > {0.31, 's'} && time < {0.311, 's'}, 100 else 0 end);
+    {1, 's'}*der(x) == u + w - x;
+  end
+end
+";
+    for method in [Method::BackwardEuler, Method::Trapezoidal] {
+        for step in [0.2, 0.03, 4e-4] {
+            let plan = plan(text, &Settings { method, ..Settings::new(step) });
+            agree("edges", &plan, &[], 1000);
+        }
+    }
+}
+
 /// `#include <math.h>` must not find the generated file.
 #[test]
 fn models_can_be_named_like_headers() {

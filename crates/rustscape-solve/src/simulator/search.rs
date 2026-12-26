@@ -122,7 +122,7 @@ fn same(a: &[f64], b: &[f64], credit: &[u32]) -> bool {
 }
 
 /// An event: its time and the values there.
-type Found = (f64, Vec<f64>);
+pub(super) type Found = (f64, Vec<f64>);
 
 impl Simulator {
     /// Values at a time within the last step.

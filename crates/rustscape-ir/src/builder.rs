@@ -411,7 +411,12 @@ impl<'a> DomainBuilder<'a> {
         let parameters = parameters
             .into_iter()
             .zip(self.defaults)
-            .map(|(p, default)| DomainParameter { name: p.name, unit: p.unit, default })
+            .map(|(p, default)| DomainParameter {
+                name: p.name,
+                unit: p.unit,
+                default,
+                structural: false,
+            })
             .collect();
         Ok(Domain {
             name,
@@ -1208,6 +1213,20 @@ impl<'a> ComponentBuilder<'a> {
         let data = self.domain_data_index(node, name, &origin)?;
         value.check(&origin)?;
         self.component.data_sources.push(DataSource { node, data, value, origin });
+        Ok(())
+    }
+
+    /// Notes that something was built for the size that an array of the domain
+    /// has by default, although no expression uses its elements. A network that
+    /// gives it another size is then refused, as if one did. `array` comes from
+    /// [`domain_data`](Self::domain_data) or [`Expr::within`].
+    ///
+    /// # Errors
+    ///
+    /// Fails if `array` cannot be used here.
+    pub fn rely_on_size(&mut self, array: &Expr) -> Built<()> {
+        let array = self.component.lower(self.library, array)?;
+        self.component.graph.element(array.id, 0);
         Ok(())
     }
 

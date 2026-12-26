@@ -9,8 +9,8 @@ use super::elaborate::{Declaration, Elaborator};
 use super::parts::Arrangement;
 use super::plan::End;
 use super::report::{Outcome, Reported};
-use super::scope::{Binding, DomainMember, NodeValue, Nodes, element_names};
-use super::term::Term;
+use super::scope::{Binding, CompiledDomain, DomainMember, NodeValue, Nodes, element_names};
+use super::term::{Term, sizes};
 use crate::spelling::closest;
 use crate::syntax::Span;
 use crate::syntax::ast::{self, Argument, MemberClass};
@@ -87,16 +87,102 @@ impl<'p> Elaborator<'_, 'p> {
         let value = self.expr(&argument.value)?;
         if super::tables::is_shared(&parameter) {
             let value = self.shared_value(&value, argument.value.span, &parameter)?;
+            if self.in_domain {
+                let library = &self.session.library;
+                let mut data = library.domain(domain.id).data.iter();
+                let same = data.any(|own| own.name == name.text && own.default == value);
+                let label = "is not the default";
+                return if same { Ok(()) } else { Err(self.part_of_bundle(domain, name, label)) };
+            }
+            if let Some(place) = domain.sized.get(&name.text)
+                && value.dims != parameter.dims()
+            {
+                let message = format!(
+                    "a network cannot change the size of the array `{}` of domain `{}`",
+                    name.text, domain.name
+                );
+                let (found, usual) = (sizes(&value.dims), sizes(parameter.dims()));
+                let label = format!("has size {found} instead of {usual}");
+                let error = self.error("size-mismatch", argument.value.span, message, label);
+                return Err(self.report(error.at(place, "the domain uses the size here")));
+            }
             let origin = self.origin(argument.span);
             self.plan.network_data.push((at, name.text.clone(), value, origin));
             return Ok(());
         }
+        if parameter.run.is_none() {
+            // Text and truth values are always fixed.
+            return self.same_as_default(domain, name, &value, argument.value.span);
+        }
         let (items, dims) = self.initial_values(&value, argument.value.span, &parameter)?;
+        if self.in_domain || domain.consulted.contains_key(&name.text) {
+            self.same_as_default(domain, name, &value, argument.value.span)?;
+        }
         for (name, item) in element_names(&name.text, &dims).into_iter().zip(items) {
             let origin = self.origin(argument.span);
             self.plan.network_values.push((at, name, item, origin));
         }
         Ok(())
+    }
+
+    /// Refuses another value than the default for a parameter whose default
+    /// decided how the domain was built.
+    fn same_as_default(
+        &mut self,
+        domain: &CompiledDomain,
+        name: &ast::Name,
+        value: &Term,
+        span: Span,
+    ) -> Outcome {
+        let known = self.known(value, span)?;
+        let default = match domain.members.get(&name.text) {
+            Some(DomainMember::Value(_, term)) => term.known.as_ref(),
+            _ => None,
+        };
+        let same =
+            default.is_some_and(|default| match (default.as_quantity(), known.to_quantity()) {
+                (Some(default), Some(known)) => default.to_si() == known.to_si(),
+                _ => *default == known,
+            });
+        if same {
+            return Ok(());
+        }
+        if self.in_domain {
+            let label = format!("is {}, not the default", known.describe());
+            return Err(self.part_of_bundle(domain, name, &label));
+        }
+        let message = format!(
+            "a network cannot change the parameter `{}` of domain `{}`",
+            name.text, domain.name
+        );
+        let label = format!("is {}, not the default", known.describe());
+        let mut error = self.error("fixed-parameter", span, message, label);
+        if let Some(place) = domain.consulted.get(&name.text) {
+            error = error.at(place, "the domain was built with the default here");
+        }
+        Err(self.report(error.help(
+            "change the default in the domain, or use the parameter there only where it can \
+             stay open, as in equations, and not for sizes, indices, ranges, text or truth values",
+        )))
+    }
+
+    /// Refuses a value that a bundle of domains gives to one of them. Only the
+    /// nodes of components belong to a network.
+    fn part_of_bundle(
+        &mut self,
+        domain: &CompiledDomain,
+        name: &ast::Name,
+        label: &str,
+    ) -> Reported {
+        let message = format!(
+            "a bundle cannot change the parameter `{}` of its part `{}`",
+            name.text, domain.name
+        );
+        let error = self.error("fixed-parameter", name.span, message, label);
+        self.report(error.help(
+            "change the default in the domain of the part, or set the parameter at a node of a \
+             component that has this domain",
+        ))
     }
 
     /// The numbers for an array of a domain. They may have another size.

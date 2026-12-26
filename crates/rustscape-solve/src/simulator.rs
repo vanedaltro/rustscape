@@ -8,6 +8,7 @@ mod monitor;
 mod ringing;
 mod search;
 mod sensitivity;
+mod shorten;
 mod turns;
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
@@ -50,9 +51,10 @@ use crawl::Crawl;
 pub use exchange::{EventOutcome, Exchange, Layout, SavedExchange};
 use monitor::Monitor;
 use ringing::Stretch;
-use search::{Credit, Parts};
+use search::{Credit, Found, Parts};
 pub(crate) use sensitivity::StartSolution;
 use sensitivity::Variation;
+use shorten::Sooner;
 use turns::{Angles, Turning};
 
 /// Receives the recorded results during a run.
@@ -103,6 +105,8 @@ pub struct Settings {
     pub absolute_tolerance: f64,
     /// Use steps of this length in seconds instead of choosing them by error.
     /// Steps are still cut short at events and at the end of an advance.
+    /// A step with an event in it is made again so that it ends there, which
+    /// counts as a rejected step. The errors of the method are not checked.
     pub fixed_step: Option<f64>,
     /// Longest step in seconds. Without a limit, a step covers at most 1/50 of
     /// the time from the start to the end of the current advance, so that short
@@ -1638,6 +1642,7 @@ impl Simulator {
         let bound = self.step_bound()?.max(2.0 * smallest);
         let (mut failures, mut cuts) = (0, 0);
         let near = self.settings.event_tolerance.min(1e-6 * (limit - self.state.begin));
+        let mut hunt = self.hunt(near.max(smallest));
         loop {
             if !fixed {
                 length = length.min(self.longest(limit));
@@ -1646,17 +1651,8 @@ impl Simulator {
             let wished = length;
             // Rounding of the times makes the step slightly longer or shorter.
             let shortest = first && length <= least;
-            let rest = stop - start;
             let varied = if fixed || shortest { None } else { self.vary_step(length, stop) };
-            let end = if let Some(end) = varied {
-                end
-            } else if length >= rest * (1.0 - 1e-9) {
-                stop
-            } else if !fixed && 2.0 * length > rest {
-                start + rest / 2.0
-            } else {
-                start + length
-            };
+            let end = varied.unwrap_or_else(|| end_of_step(start, stop, length, fixed));
             length = end - start;
             self.counts.attempts += 1;
             let attempt = self.attempt(end, 1e-4 * self.longest(limit));
@@ -1695,7 +1691,11 @@ impl Simulator {
                     }
                     self.accept_slopes(end);
                     self.plan_next(length, (wished, bound.min(self.longest(limit))), errors, fixed);
-                    return self.count_step(start, culprit);
+                    match self.find_event(start, &mut hunt) {
+                        Ok(found) => return self.count_step(start, found, culprit),
+                        Err(Sooner(end)) => length = end - start,
+                    }
+                    continue;
                 }
                 Ok(Attempt { values, errors, .. }) => {
                     failures += 1;
@@ -1725,10 +1725,15 @@ impl Simulator {
     }
 
     /// Finishes an accepted step and counts it.
-    fn count_step(&mut self, start: f64, culprit: Option<Culprit>) -> Outcome<f64> {
+    fn count_step(
+        &mut self,
+        start: f64,
+        found: Option<Found>,
+        culprit: Option<Culprit>,
+    ) -> Outcome<f64> {
         self.counts.steps += 1;
         let events = self.counts.events;
-        let end = self.finish_step(start)?;
+        let end = self.finish_step(start, found)?;
         let ended = self.counts.events > events;
         if let Some(shared) = &mut self.counts.shared {
             shared.end_step(culprit, ended);
@@ -2065,22 +2070,22 @@ impl Simulator {
         self.state.step = Some(if factor >= 1.0 { next.max(wished) } else { next });
     }
 
-    /// Looks for events in the step just made and handles the first of them.
-    fn finish_step(&mut self, start: f64) -> Outcome<f64> {
-        let end = self.state.time;
-        let mut truth = self.state.truth.clone();
+    /// Whether anything in the present mode can cause an event within a step.
+    fn can_have_events(&self) -> bool {
         let watching = !self.signals.quiet.is_empty() || !self.state.slews.is_empty();
-        let found = if watching || !self.state.held.is_empty() {
-            self.first_event(start, &mut truth)
-        } else {
-            None
-        };
-        self.state.truth = truth;
+        watching || !self.state.held.is_empty()
+    }
+
+    /// Handles the event `found` in the step just made, if any.
+    fn finish_step(&mut self, start: f64, found: Option<Found>) -> Outcome<f64> {
+        let end = self.state.time;
         if self.check_step(start, found.as_ref().map(|(time, _)| *time))? {
             return Ok(self.state.time);
         }
         if let Some((time, values)) = found {
-            let near = 10.0 * self.settings.event_tolerance.min(1e-3 * (end - start));
+            // A step of a fixed length may have been shortened to end here.
+            let length = self.settings.fixed_step.unwrap_or(end - start);
+            let near = 10.0 * self.settings.event_tolerance.min(1e-3 * length);
             let least = (16.0 * f64::EPSILON * time.abs()).max(2.0 * self.coarseness(time));
             let close = time - start <= near.max(least);
             self.state.crowded = if close { self.state.crowded + 1 } else { 0 };
@@ -2268,6 +2273,19 @@ impl Simulator {
                 message.at(&plan.origin, format!("`{}` is defined here", self.model.name(plan.of)));
         }
         message
+    }
+}
+
+/// Where a step of about this length ends that must not pass `stop`. If the way
+/// is not much longer, two equal steps are better than a tiny second one.
+fn end_of_step(start: f64, stop: f64, length: f64, fixed: bool) -> f64 {
+    let rest = stop - start;
+    if length >= rest * (1.0 - 1e-9) {
+        stop
+    } else if !fixed && 2.0 * length > rest {
+        start + rest / 2.0
+    } else {
+        start + length
     }
 }
 

@@ -132,7 +132,7 @@ impl Tables {
         let value = data.value;
         if value.shape() != shape || value.data.len() != shape.count() {
             let message = format!(
-                "`{}` has size {}, but its elements are used here as if it had size {shape}",
+                "`{}` has size {}, but is used as if it had size {shape}",
                 data.name,
                 value.size()
             );

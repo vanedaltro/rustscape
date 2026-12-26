@@ -1,7 +1,7 @@
 //! What names stand for, and where they can be seen.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -122,6 +122,11 @@ pub(super) struct CompiledDomain {
     pub members: HashMap<String, DomainMember>,
     /// The parts of a bundle; nested ones have names with points.
     pub bundle: Vec<(String, Rc<CompiledDomain>)>,
+    /// Parameters whose default decided what was compiled, with the place that
+    /// used it. A network cannot give them another value.
+    pub consulted: BTreeMap<String, Origin>,
+    /// Arrays of which something in the domain used the size, with the place.
+    pub sized: BTreeMap<String, Origin>,
 }
 
 /// A member of a domain.

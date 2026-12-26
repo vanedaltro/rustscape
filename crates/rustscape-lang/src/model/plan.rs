@@ -134,6 +134,9 @@ pub(super) struct Plan {
     pub network_values: Vec<NetworkValue>,
     /// Arrays that a node gives to its network.
     pub network_data: Vec<(NodeRef, String, NumberArray, Origin)>,
+    /// Arrays of networks of which only the size was used, which is that of the
+    /// domain.
+    pub sized: Vec<Expr>,
     /// Arrays of a domain.
     pub shared: Vec<SharedArray>,
     /// Typical sizes of the flows of a domain in SI units.
@@ -267,6 +270,10 @@ impl Plan {
         for (node, name, value, origin) in &self.network_data {
             builder.locate(origin);
             check(builder.set_domain_data(*node, name, value.clone()));
+        }
+        for array in &self.sized {
+            builder.locate(array.origin());
+            check(builder.rely_on_size(array));
         }
         for Scalar { left, right, .. } in &self.equations {
             check(builder.equation(left, right));

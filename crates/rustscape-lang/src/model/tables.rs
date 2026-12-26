@@ -89,6 +89,26 @@ fn shared_part(expr: &Expr) -> Option<(&Expr, u32, u32)> {
     matches!(name.kind(), ExprKind::DomainData(..)).then_some((whole, *row, *column))
 }
 
+/// The shared arrays among whose elements a value was found, each once.
+pub(super) fn shared_arrays(items: &[Expr]) -> Vec<Expr> {
+    let found = std::cell::RefCell::new(Vec::<Expr>::new());
+    // Every name is met once for each place in the shared parts of the items.
+    let _ = Expr::rename(items, |name| {
+        let mut inner = name;
+        while let ExprKind::Member(_, own) = inner.kind() {
+            inner = own;
+        }
+        let mut found = found.borrow_mut();
+        if matches!(inner.kind(), ExprKind::DomainData(..))
+            && !found.iter().any(|other| same_array(other, name))
+        {
+            found.push(name.clone());
+        }
+        name.clone()
+    });
+    found.into_inner()
+}
+
 /// Whether two expressions name the same shared array.
 fn same_array(a: &Expr, b: &Expr) -> bool {
     match (a.kind(), b.kind()) {

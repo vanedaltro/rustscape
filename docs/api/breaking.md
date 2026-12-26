@@ -64,3 +64,4 @@ rules are in [api-stability.md](../api-stability.md).
 - `+ pub rustscape_ir::Model::faults: alloc::vec::Vec<rustscape_ir::PartFaults>`: chosen faults of parts. Use the builders, or give the default, an empty list.
 - `+ pub rustscape_lang::syntax::ast::Section::Faults(rustscape_lang::syntax::ast::Block<rustscape_lang::syntax::ast::Fault>)`: how a component fails. Add a case for it, or `_`; it occurs only in files that use the section `faults` or name an equation.
 - `+ pub rustscape_lang::syntax::ast::Statement::Named(alloc::boxed::Box<rustscape_lang::syntax::ast::NamedStatement>)`: how a component fails. Add a case for it, or `_`; it occurs only in files that use the section `faults` or name an equation.
+- `+ pub rustscape_ir::DomainParameter::structural: bool`: a domain can be built for the default of a parameter. Use the builders, or give `false`.

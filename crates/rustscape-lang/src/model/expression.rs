@@ -9,6 +9,7 @@ use super::elaborate::Elaborator;
 use super::lowering::{Call, Operand};
 use super::reduction;
 use super::report::{Outcome, Reported};
+use super::tables::shared_arrays;
 use super::term::{Needs, Run, Term, Varies, quantity, union};
 use crate::syntax::Span;
 use crate::syntax::ast::{self, BinaryOperator, UnaryOperator};
@@ -262,17 +263,27 @@ impl<'p> Elaborator<'_, 'p> {
         let mut needs = Needs::default();
         let mut values = Vec::new();
         for operand in operands {
-            values.push(match &operand.term.known {
-                Some(known) => {
-                    needs = union(&needs, &operand.term.needs);
-                    known.clone()
-                }
-                None => reduction::positions(operand.term.dims()),
+            values.push(if let Some(known) = &operand.term.known {
+                needs = union(&needs, &operand.term.needs);
+                known.clone()
+            } else {
+                self.rely_on_size(operand);
+                reduction::positions(operand.term.dims())
             });
         }
         let known = self.evaluator.call(name, &values);
         let known = known.map_err(|problem| self.problem(problem, span, origins))?;
         Ok(Term { known: Some(known), needs, run: None, varies: Varies::Never })
+    }
+
+    /// Notes that the size of a value was used, which a network can change if
+    /// it comes from an array of its domain.
+    pub fn rely_on_size(&mut self, operand: &Operand) {
+        let Some(run) = operand.term.run.as_ref().filter(|_| !self.idle) else { return };
+        for array in shared_arrays(run.items.items()) {
+            let array = Expr::new(array.kind().clone(), operand.origin.clone());
+            self.plan.sized.push(array);
+        }
     }
 
     /// The expressions of a term. A value without them becomes constants, and
