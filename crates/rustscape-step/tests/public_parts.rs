@@ -5,13 +5,16 @@
 //! RUSTSCAPE_PARTS=DIRECTORY cargo test -p rustscape-step --test public_parts -- --ignored
 //! ```
 
+#[path = "common/built.rs"]
+#[allow(dead_code)]
+mod built;
 mod common;
 
 use std::path::PathBuf;
 
 use common::{all_near, near};
 use rustscape_multibody::{Frame, MassProperties};
-use rustscape_step::{Feature, Model};
+use rustscape_step::{Assembly, Chosen, Feature, Model, Updating, Writing};
 
 /// File, solids with all copies, volume in m^3 and its centre in m.
 type Expected = (&'static str, usize, f64, [f64; 3]);
@@ -118,5 +121,55 @@ fn frames_stay_in_another_export() {
         }
         println!("{name}: {count} frames, {missing} differ");
         assert!(count > 30 && 5 * missing < count, "{name}");
+    }
+}
+
+/// The files as mechanisms: the masses in their places are those of the whole,
+/// the proposed joints can be accepted, and the same file changes nothing.
+#[test]
+#[ignore = "needs parts from fetch.sh"]
+fn files_are_mechanisms() {
+    let place = std::env::var_os("RUSTSCAPE_PARTS").map(PathBuf::from).unwrap();
+    for (name, _, volume, centre) in PARTS {
+        let file = std::fs::read_to_string(place.join(name)).unwrap();
+        let own = Assembly::new(Model::open(place.join(name)).unwrap()).unwrap();
+        let text = own.write(&Writing::new("own", "own.step", 1000.0)).unwrap().text;
+        let built = built::compile("public", &file, &text);
+        let all = own.bodies().iter().fold(MassProperties::NONE, |sum, body| {
+            sum.joined(&built::mass(&built, &body.name).placed(&body.frame))
+        });
+        near(all.mass, 1000.0 * volume, 0.1 * volume);
+        all_near(all.centre, centre, 1e-4 * volume.cbrt());
+        let found = own.propose();
+        println!("{name}: {} bodies", own.bodies().len());
+        for one in &found.proposals {
+            let [a, b] = one.sides.each_ref().map(|side| own.bodies()[side.body].name.as_str());
+            println!("  {} {}: {a} {b}: {}", one.confidence, one.kind.word(), one.reason);
+        }
+        for note in &found.notes {
+            println!("  {note}");
+        }
+        let mut now = text.clone();
+        let base = &own.bodies()[0].name;
+        // As many as can be reached from the first body.
+        loop {
+            let before = now.clone();
+            for one in &found.proposals {
+                if let Ok(new) = own.accept(&now, &[Chosen::new(one)], Some(base)) {
+                    now = new.text;
+                }
+            }
+            if now == before {
+                break;
+            }
+        }
+        println!(
+            "  {} joints",
+            now.matches("revolute(").count() + now.matches("prismatic(").count()
+        );
+        for text in [text, now] {
+            let again = own.update(&text, &Updating::default()).unwrap();
+            assert_eq!((again.changes.len(), &again.text), (0, &text), "{name}");
+        }
     }
 }

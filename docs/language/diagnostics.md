@@ -428,13 +428,31 @@ Solids of [STEP files](../cad.md) have these, and `invalid-argument`, `unreadabl
 | Code | Meaning |
 |---|---|
 | `ambiguous-feature` | Several features are equally near to the place of a frame; the message lists them |
+| `ambiguous-part` | Several parts of a file have the name in a text; the message lists what to write instead. As a warning, several parts with one name moved, and each was taken for the nearest one |
 | `invalid-step` | A file is damaged or no STEP file; the message names the line or the record |
 | `no-feature` | No feature of this kind is near the place of a frame; the help lists the nearest ones |
 | `open-solid` | The faces of a solid do not enclose it, or cannot be divided into triangles; the message names the edge or face |
 | `step-incomplete` | A file does not say its unit of length. As a warning, it does not say where a part is in an assembly, or to which part a solid belongs |
 | `step-inexact` | The volume of a solid may be wrong by more than 0.1 percent; the message names the face |
 | `step-limit` | A file or a solid is larger or needs more computation than is allowed |
-| `step-unsupported` | A kind of surface, curve or shape is not known. If a shape is no solid, it is left out, and this is a warning |
+| `step-unsupported` | A kind of surface, curve or shape is not known, or a part is used scaled or mirrored. If a shape is no solid, it is left out, and this is a warning |
+| `unknown-part` | A file has no part with solids of this name; the message lists those that it has |
+| `unsupported` | The program that compiles a text cannot read STEP files |
+
+[Mechanisms from assemblies](../cad.md#assemblies) have these too:
+
+| Code | Meaning |
+|---|---|
+| `ambiguous-joint` | It is not known which of two bodies hangs on the other; name the base. As a note, a pin turns in several parts, and the shapes do not say in which it is fixed |
+| `apart` | The two features of a joint are no longer in one line in a changed file; a warning |
+| `damaged-mark` | A mark in a comment is damaged or missing, so the item is not compared with the file; a warning |
+| `invalid-name` | A name for a joint is used already or cannot be a name |
+| `moved-feature` | The hole or pin of a joint is far from its old place and was taken for the only one with its radius; a note |
+| `no-joint` | A body has no joint yet, or two parts suggest none; the note says why |
+| `not-changeable` | A text cannot be changed as asked, because it is no mechanism from this file, two bodies are joined already, or a body is not in it |
+| `own-mass` | A part has another shape, but its mass is given in the text; a warning |
+| `own-place` | A part changed, but the place of a joint on it is your own and was kept; a warning |
+| `unknown-density` | A new part needs a density, and neither the text nor the caller says one |
 
 ## Digital Verilog
 

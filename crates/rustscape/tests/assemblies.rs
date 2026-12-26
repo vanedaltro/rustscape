@@ -5,6 +5,7 @@
 #[allow(dead_code)]
 mod drawing;
 
+use std::fmt::Write as _;
 use std::path::PathBuf;
 
 use drawing::{CRANK, Drawing, four_bar, four_bar_angles, hinge, nested, slider};
@@ -50,7 +51,8 @@ fn watched(own: &Assembly, text: &str) -> String {
     let mut more = "  sensors\n".to_owned();
     for (k, body) in own.bodies().iter().enumerate() {
         for (i, [x, y, z]) in CORNERS.into_iter().enumerate() {
-            more += &format!("    at_{k}_{i} = point({}, {{[{x} {y} {z}], 'm'}});\n", body.name);
+            let name = &body.name;
+            writeln!(more, "    at_{k}_{i} = point({name}, {{[{x} {y} {z}], 'm'}});").unwrap();
         }
     }
     with(text, &(more + "  end\n"))

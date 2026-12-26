@@ -266,7 +266,7 @@ pub(crate) fn pieces(solid: &Solid) -> Result<(Vec<Rod>, Vec<Flat>), Diagnostic>
     let mut areas: Vec<f64> = Vec::new();
     for (face, triangles) in own.body.faces.iter().zip(faces) {
         let total = triangles.iter().map(|own| length(area(own))).sum::<f64>() / 2.0;
-        if face.surface.is_plane() {
+        if face.surface.is_plane() || is_flat(&triangles, small) {
             let largest = triangles
                 .iter()
                 .max_by(|a, b| length(area(a)).total_cmp(&length(area(b))))
@@ -316,6 +316,17 @@ pub(crate) fn pieces(solid: &Solid) -> Result<(Vec<Rod>, Vec<Flat>), Diagnostic>
         rod.share = area / (std::f64::consts::TAU * rod.radius * 2.0 * rod.half);
     }
     Ok((rods, flats))
+}
+
+/// Whether triangles lie in one plane, as those of a net can.
+fn is_flat(triangles: &[[Vector; 3]], small: f64) -> bool {
+    let normal = triangles
+        .iter()
+        .map(|[a, b, c]| crate::vector::cross(sub(*b, *a), sub(*c, *a)))
+        .max_by(|a, b| length(*a).total_cmp(&length(*b)));
+    let Some(normal) = normal.and_then(unit) else { return false };
+    let first = triangles[0][0];
+    triangles.iter().flatten().all(|own| dot(sub(*own, first), normal).abs() <= small)
 }
 
 /// Whether two pieces lie around one axis and touch or overlap along it.

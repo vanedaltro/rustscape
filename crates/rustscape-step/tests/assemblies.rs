@@ -200,7 +200,7 @@ fn a_hinge_is_proposed_with_its_reason() {
     let found = own.propose();
     let [hinge] = found.proposals.as_slice() else { panic!("{found:?}") };
     assert_eq!((hinge.kind, hinge.confidence), (JointKind::Revolute, Confidence::High));
-    assert!(hinge.others.is_empty());
+    assert_eq!(hinge.others, []);
     assert!(hinge.reason.contains("4.9 mm") && hinge.reason.contains("5 mm"), "{}", hinge.reason);
     // Both frames have one axis in the file.
     let axes = hinge.sides.each_ref().map(|side| {
@@ -222,8 +222,8 @@ fn a_slide_is_proposed_from_faces() {
     let [slide] = found.proposals.as_slice() else { panic!("{found:?}") };
     assert_eq!((slide.kind, slide.confidence), (JointKind::Prismatic, Confidence::High));
     // It slides along x of the assembly, as the rail lies.
-    let side = &slide.sides[0];
-    let z = own.bodies()[side.body].frame.then(&side.frame).rotation.map(|row| row[2]);
+    let first = &slide.sides[0];
+    let z = own.bodies()[first.body].frame.then(&first.frame).rotation.map(|row| row[2]);
     near(z[0].abs(), 1.0, 1e-9);
 }
 

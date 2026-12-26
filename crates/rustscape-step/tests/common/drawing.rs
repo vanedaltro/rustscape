@@ -388,14 +388,14 @@ pub const CRANK: f64 = 0.7;
 /// The directions of the coupler and the rocker of [`BARS`] for one of the
 /// crank, from the two circles in which they meet.
 pub fn four_bar_angles(crank: f64) -> [f64; 2] {
-    let [base, a, b, c] = BARS;
-    let (x, y) = (a * crank.cos(), a * crank.sin());
-    let far = (base - x).hypot(y);
-    let to_pivot = (-y).atan2(base - x);
-    let lift = ((b * b + far * far - c * c) / (2.0 * b * far)).acos();
-    let coupler = to_pivot + lift;
-    let (u, v) = (x + b * coupler.cos(), y + b * coupler.sin());
-    [coupler, v.atan2(u - base)]
+    let [base, first, second, third] = BARS;
+    let pin = [first * crank.cos(), first * crank.sin()];
+    let far = (base - pin[0]).hypot(pin[1]);
+    let to_pivot = (-pin[1]).atan2(base - pin[0]);
+    let lift = (second * second + far * far - third * third) / (2.0 * second * far);
+    let coupler = to_pivot + lift.acos();
+    let end = [pin[0] + second * coupler.cos(), pin[1] + second * coupler.sin()];
+    [coupler, end[1].atan2(end[0] - base)]
 }
 
 pub fn four_bar() -> Drawing {
