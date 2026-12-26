@@ -227,7 +227,10 @@ def keyboard(own):
     # From J*L*w'' + (J*R + L*D)*w' + (R*D + K^2)*w = K*V, the speed after 50 ms.
     speed = float(re.search(r"rotor.w: ([\d.]+)", said)[1])
     check(said.startswith("50 ms") and abs(speed - 170.36) < 0.1, f"arrows move the cursor: {said}")
-    box = page.locator(".chart > svg").first.bounding_box()
+    chart = page.locator(".chart > svg").first
+    # The pointer reaches only what the window shows.
+    chart.scroll_into_view_if_needed()
+    box = chart.bounding_box()
     page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     moment = page.inner_text("#moment")
     check(re.fullmatch(r"At 2\d\d(\.\d+)? ms", moment) is not None, f"so does the pointer: {moment}")
