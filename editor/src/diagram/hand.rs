@@ -167,11 +167,15 @@ impl DiagramView {
         if let Item::Block(block) = item
             && event.click_count == 2
             && port.is_none()
-            && !self.diagram.blocks()[block].area().contains(self.camera.grid(at))
         {
             // The name is outside of the block.
-            self.rename_block(block, window, cx);
-            return;
+            if !self.diagram.blocks()[block].area().contains(self.camera.grid(at)) {
+                self.rename_block(block, window, cx);
+                return;
+            }
+            if self.open_block(block, cx) {
+                return;
+            }
         }
         self.hand = Hand::Press { from: at, item, port };
     }

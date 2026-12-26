@@ -60,7 +60,9 @@ impl ResultsView {
             }
             let part = own.name.split('.').next().unwrap_or_default().to_owned();
             row.cursor_pointer().hover(|own| own.bg(hover)).on_click(cx.listener(
-                move |_, _, _, cx| cx.emit(Asked::Show { place: None, part: Some(part.clone()) }),
+                move |_, _, _, cx| {
+                    cx.emit(Asked::Show { place: None, file: None, part: Some(part.clone()) });
+                },
             ))
         });
         let left_out = energy.left_out.iter().map(|own| format!("Left out: {own}"));

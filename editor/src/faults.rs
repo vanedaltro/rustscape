@@ -16,7 +16,7 @@ use gpui_component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
 
 use crate::diagram::{Chosen, DiagramView};
 use crate::document::{Document, News};
-use crate::engine::{self, Fault, Question, SheetBlock, read_answer};
+use crate::engine::{self, Fault, Model, Question, SheetBlock, read_answer};
 
 /// Fields for one fault. They stay when the fault is no longer wanted, so that
 /// nobody has to write the values again.
@@ -32,7 +32,7 @@ pub struct Faults {
     diagram: Entity<DiagramView>,
     /// What the parts of the model can have, and the text that this is about.
     known: Vec<Fault>,
-    asked: Option<String>,
+    asked: Option<Model>,
     /// Why nobody knows the faults of the present text.
     trouble: Option<SharedString>,
     asking: Task<()>,
@@ -112,7 +112,7 @@ impl Faults {
     fn follow(&mut self, cx: &mut Context<Self>) {
         let (mut parts, others) = self.diagram.read(cx).chosen();
         // The parts of another component have other names in the model.
-        let is_own = self.document.read(cx).shown().is_none();
+        let is_own = self.document.read(cx).is_model();
         self.block = if parts.len() == 1 && others == 0 && is_own { parts.pop() } else { None };
         self.look(cx);
         cx.notify();
@@ -121,16 +121,16 @@ impl Faults {
     /// Asks for the faults if somebody looks at a part and the text is another one.
     fn look(&mut self, cx: &mut Context<Self>) {
         let document = self.document.read(cx);
-        if self.block.is_none()
-            || !document.is_checked()
-            || self.asked.as_deref() == Some(document.now())
-        {
+        if self.block.is_none() || !document.is_checked() {
             return;
         }
-        let text = document.now().to_owned();
+        let model = document.model();
+        if self.asked.as_ref() == Some(&model) {
+            return;
+        }
         let helper = document.helper().clone();
-        self.asked = Some(text.clone());
-        let wanted = helper.update(cx, |own, cx| own.ask(Question::Faults { text }, cx));
+        self.asked = Some(model.clone());
+        let wanted = helper.update(cx, |own, cx| own.ask(Question::Faults(model), cx));
         self.asking = cx.spawn(async move |own, cx| {
             let answer = wanted.await.ok();
             let _ = own.update(cx, |own, cx| {
@@ -210,7 +210,7 @@ impl Faults {
     /// Whether the faults of the present text are known.
     #[cfg(test)]
     pub fn known(&self, cx: &App) -> Option<&[Fault]> {
-        let is_known = self.asked.as_deref() == Some(self.document.read(cx).now());
+        let is_known = self.asked == Some(self.document.read(cx).model());
         (is_known && !self.known.is_empty()).then_some(&self.known)
     }
 

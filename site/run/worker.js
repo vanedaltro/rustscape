@@ -35,7 +35,8 @@ const breathe = () => new Promise((go) => { const { port1, port2 } = new Message
 
 async function run({ plan, memory }) {
   stopped = false;
-  await prepare(plan.text);
+  // Own files of the model editor can use other packages than its text.
+  await prepare([plan.text, ...Object.values(plan.files ?? {})].join('\n'));
   postMessage({ kind: 'begun' });
   await breathe();
   const begin = performance.now();

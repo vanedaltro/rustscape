@@ -91,7 +91,7 @@ pub struct DiagramView {
     pub(super) grid: Grid,
     sheet: Option<Rc<Sheet>>,
     /// The component whose diagram this is, as in [`Document::shown`].
-    shown: Option<String>,
+    shown: Vec<String>,
     pub(super) camera: Camera,
     pub(super) selected: BTreeSet<Item>,
     /// What is below the mouse, and a port there.
@@ -127,7 +127,7 @@ impl DiagramView {
             diagram: Rc::default(),
             grid: Grid::default(),
             sheet: None,
-            shown: None,
+            shown: Vec::new(),
             camera: Camera::default(),
             selected: BTreeSet::new(),
             below: None,
@@ -187,7 +187,8 @@ impl DiagramView {
                 self.trouble.get_or_insert((own.at, why.clone()));
                 cx.notify();
             }
-            News::Messages => {}
+            News::Find(part) => self.find(part, cx),
+            News::Messages | News::Leaving | News::Opened | News::Said(_) => {}
         }
     }
 
@@ -197,7 +198,7 @@ impl DiagramView {
         let document = self.document.read(cx);
         let sheet = document.sheet().cloned();
         let (new, grid) = sheet.as_deref().map_or_else(Default::default, grid::diagram);
-        let shown = document.shown().map(str::to_owned);
+        let shown = document.way();
         let mut selected = BTreeSet::new();
         let mut hand = Hand::Free;
         if self.shown == shown {
@@ -505,6 +506,27 @@ impl DiagramView {
         self.put(&own.component, at, cx);
     }
 
+    /// Shows the parts in a block. Whether it has some.
+    pub(super) fn open_block(&mut self, own: usize, cx: &mut Context<Self>) -> bool {
+        let Some(block) = self.block(own).filter(|own| own.composite) else { return false };
+        let name = block.name.clone();
+        self.document.update(cx, |own, cx| own.enter(&name, cx));
+        true
+    }
+
+    fn open(&mut self, cx: &mut Context<Self>) {
+        if let [own] = self.chosen_blocks()[..] {
+            self.open_block(own, cx);
+        }
+    }
+
+    fn up(&mut self, cx: &mut Context<Self>) {
+        self.document.update(cx, |own, cx| {
+            let levels = own.way().len();
+            own.up(levels.saturating_sub(2), cx);
+        });
+    }
+
     fn rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let [own] = self.chosen_blocks()[..] {
             self.rename_block(own, window, cx);
@@ -644,12 +666,17 @@ impl DiagramView {
             return own;
         }
         let mut selected = self.selected.iter();
+        let inside = |own: Item| {
+            let Item::Block(own) = own else { return "" };
+            let is_open = self.block(own).is_some_and(|own| own.composite);
+            if is_open { ". A double click shows its parts." } else { "" }
+        };
         match (selected.next(), selected.len()) {
             (Some(_), more @ 1..) => format!("{} selected", more + 1),
             (own, _) => own
                 .copied()
                 .or(self.below)
-                .and_then(|own| self.diagram.about(own))
+                .and_then(|own| Some(self.diagram.about(own)? + inside(own)))
                 .unwrap_or_default(),
         }
     }
@@ -678,9 +705,11 @@ impl DiagramView {
     /// The choice of the component whose diagram is shown.
     fn choice(&self, cx: &App) -> impl IntoElement + use<> {
         let document = self.document.read(cx);
-        let (own, others) = (document.name().to_owned(), document.others());
-        let shown = document.shown().map(str::to_owned);
-        let label = shown.as_deref().map_or(&*own, short).to_owned();
+        let (model, others) = (document.name(), document.others());
+        let (own, way) = (document.own(), document.way());
+        let last = way.last().cloned().unwrap_or_default();
+        let label = short(&last).to_owned();
+        let shown = (way.len() > 1).then_some(last);
         let document = self.document.clone();
         Button::new("component")
             .small()
@@ -696,7 +725,14 @@ impl DiagramView {
                         },
                     )
                 };
-                let menu = menu.scrollable(true).max_h(px(360.0)).item(item(own.clone(), None));
+                let menu = menu.scrollable(true).max_h(px(360.0)).item(item(model.clone(), None));
+                let menu = if own.is_empty() {
+                    menu
+                } else {
+                    let menu = menu.separator().label("Your own components");
+                    own.iter()
+                        .fold(menu, |menu, own| menu.item(item(own.clone(), Some(own.clone()))))
+                };
                 if others.is_empty() {
                     return menu;
                 }
@@ -705,6 +741,61 @@ impl DiagramView {
                     .iter()
                     .fold(menu, |menu, own| menu.item(item(own.clone(), Some(own.clone()))))
             })
+    }
+
+    /// The way from the model to the component that is shown, if it is another one.
+    fn levels(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let document = self.document.read(cx);
+        let way = document.way();
+        if way.len() < 2 {
+            return None;
+        }
+        let is_library = document.shown().is_some();
+        let last = way.len() - 1;
+        let soft = cx.theme().muted_foreground;
+        let step = |(count, name): (usize, &String)| {
+            let label = short(name).to_owned();
+            let own = h_flex().gap_1();
+            if count == last {
+                return own.child(div().font_weight(gpui::FontWeight::SEMIBOLD).child(label));
+            }
+            let document = self.document.clone();
+            let button = Button::new(("level", count))
+                .ghost()
+                .xsmall()
+                .label(label)
+                .on_click(move |_, _, cx| document.update(cx, |own, cx| own.up(count, cx)));
+            own.child(button).child(div().text_color(soft).child("/"))
+        };
+        let steps: Vec<_> = way.iter().enumerate().map(step).collect();
+        let back = Button::new("up")
+            .small()
+            .icon(IconName::ArrowLeft)
+            .label("Back")
+            .tooltip("To the diagram that it is in (U)")
+            .on_click(cx.listener(|own, _, _, cx| own.up(cx)));
+        let copy = Button::new("own")
+            .small()
+            .primary()
+            .label("Make my own copy")
+            .tooltip("A component of your model that you can change, and that this part uses")
+            .on_click(cx.listener(|own, _, _, cx| {
+                own.document.update(cx, Document::copy_own);
+            }));
+        Some(
+            h_flex()
+                .flex_none()
+                .flex_wrap()
+                .min_h(px(36.0))
+                .px_2()
+                .gap_x_2()
+                .border_b_1()
+                .border_color(cx.theme().border)
+                .text_sm()
+                .child(back)
+                .child(h_flex().flex_1().min_w_0().flex_wrap().gap_1().children(steps))
+                .when(is_library, |own| own.child(copy)),
+        )
     }
 
     /// The colours of the domains in the diagram, with their names.
@@ -931,6 +1022,8 @@ impl DiagramView {
             .on_action(cx.listener(|own, _: &a::Turn, _, cx| own.turn(1, cx)))
             .on_action(cx.listener(|own, _: &a::TurnBack, _, cx| own.turn(3, cx)))
             .on_action(cx.listener(|own, _: &a::Rename, window, cx| own.rename(window, cx)))
+            .on_action(cx.listener(|own, _: &a::Open, _, cx| own.open(cx)))
+            .on_action(cx.listener(|own, _: &a::Up, _, cx| own.up(cx)))
             .on_action(cx.listener(|own, _: &a::Copy, _, cx| {
                 own.copy();
                 cx.notify();
@@ -966,6 +1059,7 @@ impl Render for DiagramView {
         let stage = div().size_full().child(self.stage(cx)).when(old, |own| own.opacity(0.55));
         let stage = Self::with_keys(stage.track_focus(&self.focus), cx);
         let (tools, bubble, field) = (self.tools(cx), self.bubble(cx), self.field(cx));
+        let levels = self.levels(cx);
         let theme = cx.theme();
         let below = v_flex()
             .absolute()
@@ -1016,6 +1110,6 @@ impl Render for DiagramView {
             .child(below)
             .children(field)
             .children(bubble);
-        v_flex().size_full().bg(theme.background).child(head).child(canvas)
+        v_flex().size_full().bg(theme.background).child(head).children(levels).child(canvas)
     }
 }

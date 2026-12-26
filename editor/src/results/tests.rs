@@ -12,7 +12,9 @@ fn results(names: &[&str], rows: usize) -> Results {
 /// The panel, and what it has asked for.
 fn panel(cx: &mut TestAppContext) -> (Entity<ResultsView>, Rc<Cell<Vec<Asked>>>) {
     cx.update(gpui_component::init);
-    let (view, cx) = cx.add_window_view(|window, cx| ResultsView::new(&["b", "gone"], window, cx));
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        ResultsView::new(vec!["b".to_owned(), "gone".to_owned()], window, cx)
+    });
     let asked = Rc::new(Cell::new(Vec::new()));
     let heard = asked.clone();
     cx.update(|_, cx| {

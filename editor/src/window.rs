@@ -15,7 +15,7 @@ use gpui_kit_assets::IconName;
 
 use crate::catalogue::Catalogue;
 use crate::diagram::{Chosen, DiagramView};
-use crate::document::{Document, News};
+use crate::document::{Document, File, News};
 use crate::engine::{Message, Plan};
 use crate::faults::{Faults, part};
 use crate::palette::{Palette, Picked};
@@ -24,6 +24,9 @@ use crate::results::{Asked, ResultsView};
 use crate::runner::{Gave, Runner, Which};
 use crate::save::{Saved, save};
 use crate::settings::Settings;
+use crate::work::{Group, Work};
+
+mod files;
 
 actions!(
     rustscape,
@@ -33,16 +36,29 @@ actions!(
     ]
 );
 
-/// The model that a visitor sees first, how long it runs and what it shows.
-pub const FIRST: &str = include_str!("../../docs/examples/motor.scape");
-pub const STOP: &str = "0.5 s";
-pub const SHOWN: [&str; 2] = ["rotor.w", "winding.i"];
-
 /// A run with what the document has to know of it.
 struct Side {
     runner: Entity<Runner>,
     /// What it said last.
     messages: Vec<Message>,
+}
+
+/// What waits for the last change of the diagram.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Wait {
+    Run,
+    Save,
+}
+
+/// What the storage of the browser has of the model.
+#[derive(Debug, PartialEq, Eq)]
+enum Kept {
+    Nothing,
+    /// The browser cannot keep it, and somebody was told.
+    #[cfg(target_family = "wasm")]
+    Refused,
+    #[cfg_attr(not(target_family = "wasm"), expect(dead_code, reason = "browsers need it"))]
+    Text(String),
 }
 
 /// All of the window.
@@ -61,12 +77,18 @@ pub struct Shell {
     sides: [Side; 2],
     /// Whether the last run had faults.
     compares: bool,
-    /// Whether to run as soon as the text has the last change.
-    waits: bool,
+    /// What to do as soon as the text has the last change.
+    waits: Option<Wait>,
     /// What is said instead of how the run goes.
     said: Option<SharedString>,
-    /// The text of the last run, which its messages belong to.
-    ran: String,
+    /// The files of the last run, which its messages belong to.
+    ran: Vec<File>,
+    examples: Vec<Group>,
+    /// The model that is about to be opened.
+    opening: Option<Work>,
+    /// Whether the curves of the last run are gone, since the model is another one.
+    emptied: bool,
+    kept: Kept,
     _heard: Vec<Subscription>,
 }
 
@@ -86,14 +108,38 @@ impl Shell {
     /// The text of the last run.
     #[cfg(test)]
     pub fn ran(&self) -> &str {
-        &self.ran
+        self.ran.first().map_or("", |own| &own.text)
     }
 
     /// The window with its first model.
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let document = cx.new(|cx| Document::new(FIRST, window, cx));
-        let settings = cx.new(|cx| Settings::new(STOP, window, cx));
-        let results = cx.new(|cx| ResultsView::new(&SHOWN, window, cx));
+        #[cfg(target_family = "wasm")]
+        let kept = match crate::page::kept().filter(|own| Work::read(own).is_some()) {
+            Some(own) => Kept::Text(own),
+            None => Kept::Nothing,
+        };
+        #[cfg(not(target_family = "wasm"))]
+        let kept = Kept::Nothing;
+        let work = if let Kept::Text(own) = &kept { Work::read(own) } else { None };
+        let work = work.unwrap_or_else(Work::first);
+        let document = cx.new(|cx| {
+            let mut own = Document::new(work.files, window, cx);
+            if !work.saved {
+                own.set_clean(Vec::new());
+            }
+            own
+        });
+        let settings = cx.new(|cx| {
+            let mut own = Settings::new("", window, cx);
+            own.take(&work.settings, window, cx);
+            own
+        });
+        let results = cx.new(|cx| ResultsView::new(work.show, window, cx));
+        Self::find_examples(cx);
+        #[cfg(target_family = "wasm")]
+        Self::listen(window, cx);
+        #[cfg(not(target_family = "wasm"))]
+        Self::guard(window, cx);
         let catalogue = cx.new(|cx| Catalogue::new(document.read(cx).helper().clone(), cx));
         let diagram = cx.new(|cx| DiagramView::new(document.clone(), window, cx));
         let palette = cx.new(|cx| Palette::new(catalogue.clone(), window, cx));
@@ -105,7 +151,9 @@ impl Shell {
         let sides = Which::BOTH
             .map(|_| Side { runner: cx.new(|_| Runner::default()), messages: Vec::new() });
         let mut heard = vec![
-            cx.subscribe(&document, |own, _, news, cx| own.follow(news, cx)),
+            cx.subscribe_in(&document, window, |own, _, news, window, cx| {
+                own.follow(news, window, cx);
+            }),
             cx.subscribe(&diagram, |own, _, _: &Chosen, cx| own.selected(cx)),
             cx.subscribe(&palette, |own, _, picked, cx| match picked {
                 Picked::Look(name) => {
@@ -120,7 +168,10 @@ impl Shell {
                 own.asked(asked, window, cx);
             }),
             cx.observe(&faults, |_, _, cx| cx.notify()),
-            cx.observe(&settings, |_, _, cx| cx.notify()),
+            cx.observe(&settings, |own, _, cx| {
+                own.keep(cx);
+                cx.notify();
+            }),
         ];
         for which in Which::BOTH {
             let runner = &sides[which as usize].runner;
@@ -138,42 +189,56 @@ impl Shell {
             results,
             sides,
             compares: false,
-            waits: false,
-            said: None,
-            ran: String::new(),
+            waits: None,
+            said: matches!(kept, Kept::Text(_)).then(|| "Your last model is open again".into()),
+            ran: Vec::new(),
+            examples: Vec::new(),
+            opening: None,
+            emptied: false,
+            kept,
             _heard: heard,
         }
     }
 
-    fn follow(&mut self, news: &News, cx: &mut Context<Self>) {
+    fn follow(&mut self, news: &News, window: &mut Window, cx: &mut Context<Self>) {
         match news {
+            News::Opened => self.opened(window, cx),
+            News::Said(said) => self.tell_somebody(said.clone(), cx),
             News::Messages => {
+                self.keep(cx);
                 let messages = self.document.read(cx).messages();
                 self.results.update(cx, |own, cx| own.set_messages(messages, cx));
                 cx.notify();
             }
-            News::Done { .. } if self.waits && !self.document.read(cx).is_changing() => {
-                self.start(cx);
-            }
-            News::Refused { .. } if self.waits => {
-                self.waits = false;
-                self.said = Some("Not run, since the last change was refused".into());
-                cx.notify();
+            News::Done { .. } if !self.document.read(cx).is_changing() => match self.waits {
+                Some(Wait::Run) => self.start(cx),
+                Some(Wait::Save) => self.save_model(cx),
+                None => {}
+            },
+            News::Refused { .. } => {
+                if let Some(own) = self.waits.take() {
+                    let what = if own == Wait::Run { "run" } else { "saved" };
+                    let text = format!("Not {what}, since the last change was refused");
+                    self.tell_somebody(text, cx);
+                }
             }
             // The panels hear these themselves.
-            News::Diagram | News::Done { .. } | News::Refused { .. } => {}
+            News::Diagram | News::Done { .. } | News::Leaving | News::Find(_) => {}
         }
     }
 
     /// The results offer what belongs to the selection of the diagram.
     fn selected(&mut self, cx: &mut Context<Self>) {
         let document = self.document.read(cx);
-        // The parts of another component have other names in the results.
-        let is_own = document.shown().is_none();
+        // The parts within a part have its name before their own in the results.
+        let is_own = document.is_model();
+        let prefix = document.prefix();
         let sheet = document.sheet().filter(|_| is_own);
         let parts =
             sheet.map_or_default(|own| own.blocks.iter().map(|own| own.name.clone()).collect());
-        let about = if is_own { self.diagram.read(cx).names() } else { Vec::new() };
+        let names = self.diagram.read(cx).names();
+        let about = prefix
+            .map_or_default(|before| names.iter().map(|own| format!("{before}{own}")).collect());
         self.results.update(cx, |own, cx| {
             if is_own {
                 own.set_parts(parts, cx);
@@ -193,9 +258,12 @@ impl Shell {
             Asked::Table(which) => {
                 self.sides[*which as usize].runner.update(cx, |own, _| own.table());
             }
-            Asked::Show { place, part } => {
+            Asked::Show { place, file, part } => {
                 if let Some(at) = place {
                     self.document.update(cx, |own, cx| own.go(*at, window, cx));
+                }
+                if let Some(place) = file {
+                    self.document.update(cx, |own, cx| own.open_file(place, cx));
                 }
                 if let Some(part) = part {
                     self.show(part, cx);
@@ -206,8 +274,7 @@ impl Shell {
 
     /// Selects a part of the model in the diagram.
     fn show(&mut self, part: &str, cx: &mut Context<Self>) {
-        self.document.update(cx, |own, cx| own.show(None, cx));
-        self.diagram.update(cx, |own, cx| own.find(part, cx));
+        self.document.update(cx, |own, cx| own.find(part, cx));
     }
 
     fn gave(&mut self, which: Which, gave: &Gave, cx: &mut Context<Self>) {
@@ -283,7 +350,7 @@ impl Shell {
         // A value whose field was not left yet belongs to the model too.
         self.parameters.update(cx, Parameters::commit_all);
         if self.document.read(cx).is_changing() {
-            self.waits = true;
+            self.waits = Some(Wait::Run);
             self.said = Some("Waiting for the last change".into());
             cx.notify();
             return;
@@ -292,10 +359,11 @@ impl Shell {
     }
 
     fn start(&mut self, cx: &mut Context<Self>) {
-        self.waits = false;
+        self.waits = None;
         cx.notify();
-        let text = self.document.read(cx).now().to_owned();
-        let plan = match self.settings.read(cx).plan(text, cx) {
+        let document = self.document.read(cx);
+        let (model, files) = (document.model(), document.files());
+        let plan = match self.settings.read(cx).plan(model, cx) {
             Ok(plan) => plan,
             Err(why) => {
                 self.said = Some(why.into());
@@ -306,7 +374,7 @@ impl Shell {
         self.said = None;
         let chosen = self.faults.read(cx).texts(cx);
         self.compares = !chosen.is_empty();
-        self.ran.clone_from(&plan.text);
+        self.ran = files;
         let [healthy, faulty] = &mut self.sides;
         faulty.messages.clear();
         if self.compares {
@@ -317,7 +385,8 @@ impl Shell {
         }
         // The same run once more would only take time. Somebody who chooses no
         // fault wants to see that something runs.
-        if !self.compares || !healthy.runner.read(cx).has(&plan) {
+        if !self.compares || self.emptied || !healthy.runner.read(cx).has(&plan) {
+            self.emptied = false;
             healthy.messages.clear();
             healthy.runner.update(cx, |own, cx| own.start(plan, cx));
         }
@@ -416,6 +485,7 @@ impl Shell {
     }
 
     fn bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let (files, examples) = (Self::file_menu(cx), self.example_menu(cx));
         let theme = cx.theme();
         let idle = self.is_idle(cx);
         let stopping = self.sides.iter().all(|own| {
@@ -435,18 +505,8 @@ impl Shell {
             .border_b_1()
             .border_color(theme.border)
             .child(div().mr_3().font_weight(gpui::FontWeight::SEMIBOLD).child("rustscape"))
-            .child(
-                Button::new("new")
-                    .ghost()
-                    .small()
-                    .icon(IconName::FilePlus)
-                    .label("New")
-                    .tooltip("Begin an empty model. Undo brings the old one back.")
-                    .on_click(cx.listener(|own, _, window, cx| {
-                        own.document.update(cx, |own, cx| own.renew(window, cx));
-                        own.faults.update(cx, Faults::clear);
-                    })),
-            )
+            .child(files)
+            .child(examples)
             .child(
                 Button::new("run")
                     .primary()

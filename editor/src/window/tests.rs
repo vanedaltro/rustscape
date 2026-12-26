@@ -10,6 +10,7 @@ use gpui::{App, TestAppContext};
 use super::*;
 use crate::desk::{Desk, open};
 use crate::results::Shown;
+use crate::work::SHOWN;
 
 impl Desk<'_> {
     fn shell<R>(
@@ -36,7 +37,7 @@ impl Desk<'_> {
         self.shell(|own, window, cx| own.begin(&Run, window, cx));
         self.wait(|own, cx| {
             let idle = own.sides.iter().all(|own| own.runner.read(cx).is_idle());
-            idle && !own.waits && own.results.read(cx).is_whole()
+            idle && own.waits.is_none() && own.results.read(cx).is_whole()
         });
         self.shell(|own, _, cx| own.said(cx).to_string())
     }
@@ -210,7 +211,8 @@ fn a_run_that_fails_leads_to_the_part(cx: &mut TestAppContext) {
     });
     assert_eq!(part.as_deref(), Some("winding"));
     desk.shell(|own, window, cx| {
-        own.asked(&Asked::Show { place: None, part: Some("winding".into()) }, window, cx);
+        let (place, file) = (None, None);
+        own.asked(&Asked::Show { place, file, part: Some("winding".into()) }, window, cx);
     });
     assert_eq!(desk.chosen(), ["winding"]);
 }
@@ -248,6 +250,112 @@ fn an_arm_moves_as_its_joints_say(cx: &mut TestAppContext) {
     let fixed: Vec<usize> = (0..scene.bodies.len()).filter(same).collect();
     assert_eq!(fixed.len(), 1, "{fixed:?}");
     assert_ne!(tip(0), tip(times.len() - 1));
+}
+
+const MODEL: &str = "component room
+    components
+        supply = foundation.electrical.sources.dc_voltage(v0 = {10, 'V'});
+        inside = chamber;
+        ground = foundation.electrical.elements.reference;
+    end
+    connections
+        connect(supply.p, inside.p);
+        connect(supply.n, inside.n, ground.V);
+    end
+end
+";
+const CHAMBER: &str = "component chamber
+    nodes
+        p = foundation.electrical.electrical; % p:left
+        n = foundation.electrical.electrical; % n:right
+    end
+    components
+        lamp = foundation.electrical.elements.resistor(R = {5, 'Ohm'});
+    end
+    connections
+        connect(p, lamp.p);
+        connect(lamp.n, n);
+    end
+end
+";
+
+fn given(all: &[(&str, &str)]) -> crate::save::Given {
+    all.iter().map(|(name, text)| ((*name).to_owned(), text.as_bytes().to_vec())).collect()
+}
+
+#[gpui::test]
+fn a_change_inside_a_part_changes_the_run(cx: &mut TestAppContext) {
+    let mut desk = open(cx);
+    let files = given(&[("chamber.scape", CHAMBER), ("room.scape", MODEL)]);
+    desk.shell(|own, window, cx| own.take_files(Ok(files), window, cx));
+    desk.settle();
+    assert_eq!(desk.now(), MODEL);
+    desk.write(&[("stop", "1 s")]);
+    desk.shell(|own, _, cx| {
+        own.results.update(cx, |own, cx| own.begin(vec!["inside.lamp.i".into()], cx));
+    });
+    assert!(desk.run().starts_with("Ended at 1 s"));
+    assert!((last(&desk.curves(), "inside.lamp.i").0 - 2.0).abs() < 1e-9);
+    // As a double click does it.
+    let document = desk.document.clone();
+    desk.cx.update(|_, cx| document.update(cx, |own, cx| own.enter("inside", cx)));
+    desk.settle();
+    assert_eq!(desk.now(), CHAMBER);
+    desk.change(serde_json::json!({"act": "set", "block": "lamp", "parameter": "R",
+        "value": "2", "unit": "Ohm"}));
+    desk.until(|own, _| own.now().contains("{2, 'Ohm'}"));
+    assert!(desk.run().starts_with("Ended at 1 s"));
+    assert!((last(&desk.curves(), "inside.lamp.i").0 - 5.0).abs() < 1e-9);
+
+    // The mistake is inside, and its message leads there from the model.
+    let wrong = desk.now().replace("{2, 'Ohm'}", "{-2, 'Ohm'}");
+    desk.load(&wrong);
+    desk.cx.update(|_, cx| document.update(cx, |own, cx| own.up(0, cx)));
+    desk.settle();
+    assert_eq!(desk.run(), "The model has a mistake");
+    desk.shell(|own, window, cx| {
+        let part = Some("inside.lamp".into());
+        own.asked(&Asked::Show { place: None, file: None, part }, window, cx);
+    });
+    desk.settle();
+    assert_eq!((desk.now(), desk.chosen()), (wrong, vec!["lamp".to_owned()]));
+}
+
+#[gpui::test]
+fn somebody_is_asked_before_changes_are_left(cx: &mut TestAppContext) {
+    let mut desk = open(cx);
+    let first = desk.now();
+    let files = || Ok(given(&[("chamber.scape", CHAMBER), ("room.scape", MODEL)]));
+    let is_asked = |own: &mut Desk<'_>| own.cx.update(gpui_component::WindowExt::has_active_dialog);
+    desk.after("component motor");
+    desk.cx.simulate_input("s");
+    desk.settle();
+    desk.shell(|own, window, cx| own.take_files(files(), window, cx));
+    assert!(is_asked(&mut desk) && desk.now() != first);
+    desk.cx.simulate_keystrokes("escape");
+    desk.cx.run_until_parked();
+    assert!(!is_asked(&mut desk) && desk.now() != first);
+    desk.shell(|own, window, cx| own.take_files(files(), window, cx));
+    // The keyboard is at the button that keeps the model.
+    let place = desk.cx.debug_bounds("dialog-0").unwrap().bottom_right();
+    let button = place - gpui::point(gpui::px(50.0), gpui::px(35.0));
+    desk.cx.simulate_click(button, gpui::Modifiers::default());
+    desk.settle();
+    assert!(!is_asked(&mut desk));
+    assert_eq!(desk.now(), MODEL);
+    // Nothing is lost if the question comes for a model without changes.
+    let work = desk.shell(|own, _, cx| own.work(cx));
+    assert!(work.saved && work.files.len() == 2 && work.show.is_empty());
+    assert_eq!(Work::linked(&work.plan()), Some(work.clone()));
+    let again = Work::first();
+    desk.shell(|own, window, cx| own.propose(again.clone(), window, cx));
+    desk.settle();
+    assert_eq!(desk.now(), first);
+    assert_eq!(desk.shell(|own, _, cx| own.work(cx)), again);
+    // Files that are no models change nothing.
+    desk.shell(|own, window, cx| own.take_files(Ok(given(&[("a.txt", "x")])), window, cx));
+    assert!(desk.shell(|own, _, cx| own.said(cx)).contains(".scape"));
+    assert_eq!(desk.now(), first);
 }
 
 /// The columns of a file by their titles.

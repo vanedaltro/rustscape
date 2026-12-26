@@ -37,8 +37,7 @@ fn ask<A: serde::de::DeserializeOwned + 'static>(
     cx: &mut App,
 ) -> Option<impl Future<Output = Option<A>> + 'static> {
     let document = document.upgrade()?;
-    let path = document.read(cx).path.clone();
-    let question = question(Subject { text, path });
+    let question = question(Subject { text, ..document.read(cx).subject() });
     let helper = document.read(cx).helper.clone();
     let wanted = helper.update(cx, |own, cx| own.ask(question, cx));
     Some(async move { read_answer(&wanted.await.ok()?).ok() })

@@ -1,8 +1,9 @@
 //! All components that there are to build with.
 //!
-//! The engine describes them in pages. To find the units it compiles each one,
-//! which takes seconds for all of them, so a page is asked for only when
-//! nothing else is.
+//! To find the units, the engine compiles each one. This takes seconds for all of
+//! them in a browser, so the site has what it says as a file, which
+//! `cargo xtask site editor` writes. The desktop program, and a page whose file
+//! does not arrive, ask the engine for pages, only when nothing else is asked.
 
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -12,8 +13,7 @@ use gpui::{Context, Entity, SharedString, Task};
 use crate::engine::{Entry, Helper, Page, Question, read_answer};
 
 /// How many components a question asks for. What somebody does in the window
-/// waits for the answer. But the engine reads the whole library again for each
-/// question, so that pages of one component would take five times as long.
+/// waits for the answer.
 const COUNT: usize = 10;
 
 /// What the engine has described up to now.
@@ -49,6 +49,21 @@ impl Catalogue {
     /// Begins to ask for all components.
     pub fn new(helper: Entity<Helper>, cx: &mut Context<Self>) -> Self {
         let loading = cx.spawn(async move |own, cx| {
+            #[cfg(target_family = "wasm")]
+            {
+                let file = crate::page::load("catalogue.json").await;
+                match file.and_then(|own| read_answer::<Page>(&own)) {
+                    Ok(found) => {
+                        let _ = own.update(cx, |own, cx| {
+                            own.total = Some(found.total);
+                            own.take(found.components);
+                            cx.notify();
+                        });
+                        return;
+                    }
+                    Err(why) => eprintln!("{why}"),
+                }
+            }
             let mut total = page(&helper, 0, 0, cx).await.map(|own| own.total);
             // An engine that has ended starts again with the next question.
             if total.is_err() {

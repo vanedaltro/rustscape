@@ -30,15 +30,19 @@ impl ResultsView {
         let messages = self.messages.iter().take(MOST).enumerate().map(|(number, own)| {
             let ink = if own.is_error() { theme.danger } else { theme.ring };
             let place = own.range().map(|own| own.start);
+            let file = own.elsewhere.clone();
             // The place in the text says it better, if there is one.
-            let part = part_of(own, &self.parts).filter(|_| place.is_none()).cloned();
+            let is_part = place.is_none() && file.is_none();
+            let part = part_of(own, &self.parts).filter(|_| is_part).cloned();
             let title = own.title();
-            let title = own.places.first().map_or_else(
-                || title.to_owned(),
-                |place| format!("{title} in {}, line {}", place.file, place.line),
-            );
+            // A place inside of the library helps nobody who has a part of it.
+            let title = match (&part, own.places.first()) {
+                (Some(part), _) => format!("{title} at {part}"),
+                (None, Some(place)) => format!("{title} in {}, line {}", place.file, place.line),
+                (None, None) => title.to_owned(),
+            };
             let title = if own.faulty { format!("{title}, with the faults") } else { title };
-            let leads = place.is_some() || part.is_some();
+            let leads = place.is_some() || file.is_some() || part.is_some();
             v_flex()
                 .id(number)
                 .px_3()
@@ -51,13 +55,14 @@ impl ResultsView {
                     own.help.clone().map(|own| div().text_color(theme.muted_foreground).child(own)),
                 )
                 .children(part.clone().map(|own| {
-                    let text = format!("Show {own} in the diagram");
+                    let text = format!("Show {own} in the diagram and in the text");
                     div().text_xs().text_color(theme.link).child(text)
                 }))
                 .when(leads, |own| {
                     own.cursor_pointer().hover(|own| own.bg(theme.list_hover)).on_click(
                         cx.listener(move |_, _, _, cx| {
-                            cx.emit(Asked::Show { place, part: part.clone() });
+                            let (file, part) = (file.clone(), part.clone());
+                            cx.emit(Asked::Show { place, file, part });
                         }),
                     )
                 })

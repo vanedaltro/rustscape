@@ -23,8 +23,9 @@ use serde::{Deserialize, Serialize};
 
 pub use helper::Helper;
 pub use question::{
-    About, BlockKind, Changed, Check, Drawing, Edit, Entry, Fault, Faults, Field, Message, Page,
-    Place, Proposals, Question, Sheet, SheetBlock, SheetPort, Subject, read as read_answer,
+    About, BlockKind, Changed, Check, Drawing, Edit, Entry, Fault, Faults, Field, Message, Model,
+    Own, Page, Place, Proposals, Question, Sheet, SheetBlock, SheetPort, Subject,
+    read as read_answer,
 };
 #[cfg(test)]
 pub use question::{Cell, SheetWire};
@@ -33,8 +34,8 @@ pub use question::{Cell, SheetWire};
 /// is as on the command line.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Plan {
-    /// The text of the model.
-    pub text: String,
+    #[serde(flatten)]
+    pub model: Model,
     /// When the run ends, such as `20 ms`, or in seconds.
     pub stop: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -271,7 +272,7 @@ mod tests {
         );
         let Event::Failed { messages } = failed else { panic!("{failed:?}") };
         assert!(messages[0].is_error());
-        assert_eq!(messages[0].place().map(|own| (own.line, own.column)), Some((3, 4)));
+        assert_eq!(messages[0].places.first().map(|own| (own.line, own.column)), Some((3, 4)));
         let results = read(
             r#"{"kind":"results","ok":true,"rows":3,"time":1,"why":null,"took":0.1,"failed":false,"memory":268435456,
             "columns":[{"name":"a.v","unit":"V","last":null}],"messages":[],"moves":true,

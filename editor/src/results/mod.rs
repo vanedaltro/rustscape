@@ -35,7 +35,7 @@ use gpui_kit_assets::IconName;
 use kept::Kept;
 use plot::Span;
 
-use crate::engine::{Message, Results};
+use crate::engine::{Message, Place, Results};
 use crate::motion::{MotionView, Moved, Scene};
 use crate::runner::Which;
 
@@ -51,8 +51,9 @@ pub enum Asked {
     Scene(Which),
     /// All results of a run as a file.
     Table(Which),
-    /// To show a place in the text, in bytes, and a part in the diagram.
-    Show { place: Option<usize>, part: Option<String> },
+    /// To show a place in the text, in bytes, a place in another own file, or a
+    /// part in the diagram and in the text.
+    Show { place: Option<usize>, file: Option<Place>, part: Option<String> },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -97,7 +98,7 @@ impl EventEmitter<Asked> for ResultsView {}
 
 impl ResultsView {
     /// An empty panel, which will show these variables.
-    pub fn new(shown: &[&str], window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(shown: Vec<String>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search variables"));
         let motion = cx.new(MotionView::new);
         let heard = [
@@ -111,7 +112,7 @@ impl ResultsView {
             messages: Vec::new(),
             parts: Vec::new(),
             page: Page::Curves,
-            shown: shown.iter().map(|own| (*own).to_owned()).collect(),
+            shown,
             about: Vec::new(),
             all: false,
             search,
@@ -122,6 +123,23 @@ impl ResultsView {
             motion,
             _heard: heard,
         }
+    }
+
+    /// Forgets the runs of another model. The next one shows these variables.
+    pub fn begin(&mut self, shown: Vec<String>, cx: &mut Context<Self>) {
+        (self.healthy, self.faulty) = (Kept::default(), None);
+        self.which = Which::Healthy;
+        self.messages.clear();
+        self.shown = shown;
+        (self.span, self.moment) = (None, None);
+        self.page = Page::Curves;
+        cx.notify();
+    }
+
+    /// The names of the variables that are shown.
+    #[cfg(any(test, target_family = "wasm"))]
+    pub fn shown(&self) -> &[String] {
+        &self.shown
     }
 
     fn kept(&self, which: Which) -> Option<&Kept> {

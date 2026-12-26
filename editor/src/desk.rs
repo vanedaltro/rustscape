@@ -211,7 +211,7 @@ impl Desk<'_> {
     /// Begins an empty model.
     pub fn renew(&mut self) {
         let document = self.document.clone();
-        self.cx.update(|window, cx| document.update(cx, |own, cx| own.renew(window, cx)));
+        self.cx.update(|_, cx| document.update(cx, Document::renew));
         self.settle();
     }
 

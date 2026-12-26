@@ -5798,10 +5798,12 @@ dependencies = [
  "image",
  "js-sys",
  "lsp-types",
+ "miniz_oxide 0.9.1",
  "rustscape-web",
  "serde",
  "serde_json",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 

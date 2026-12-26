@@ -16,6 +16,10 @@ actions!(
         TurnBack,
         /// Asks for a new name of the selected part.
         Rename,
+        /// Shows what is in the selected part.
+        Open,
+        /// Shows again what the present component is in.
+        Up,
         /// Keeps the selected parts for pasting.
         Copy,
         /// Keeps the selected parts for pasting and removes them.
@@ -60,6 +64,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("shift-r", TurnBack, on),
         KeyBinding::new("f2", Rename, on),
         KeyBinding::new("enter", Rename, on),
+        KeyBinding::new("o", Open, on),
+        KeyBinding::new("u", Up, on),
         KeyBinding::new("escape", Cancel, on),
         KeyBinding::new("left", MoveLeft, on),
         KeyBinding::new("right", MoveRight, on),

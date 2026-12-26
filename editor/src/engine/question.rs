@@ -4,7 +4,9 @@
 //! and the thread pass it on as it is. Every question has the whole text. All
 //! places are bytes of UTF-8 in that text.
 
+use std::collections::BTreeMap;
 use std::ops::Range;
+use std::rc::Rc;
 
 use gpui_component::input::Position;
 use lsp_types::CompletionItem;
@@ -45,7 +47,14 @@ pub enum Question {
         action: serde_json::Value,
     },
     /// Which faults the parts of the model can have. The answer is [`Faults`].
-    Faults { text: String },
+    Faults(Model),
+    /// Makes own copies of the components on the way to a part: the name of a part
+    /// of the text, of one in that, and so on. The answer is an [`Own`].
+    Own {
+        #[serde(flatten)]
+        subject: Subject,
+        way: Vec<String>,
+    },
     /// Describes some of the components that there are, from the one with a
     /// number on. The answer is a [`Page`].
     Catalogue { from: usize, count: usize },
@@ -61,12 +70,12 @@ impl Question {
     /// the first ones with the mouse or a key.
     pub fn rank(&self) -> u8 {
         match self {
-            Self::Change { .. } => 0,
+            Self::Change { .. } | Self::Own { .. } => 0,
             Self::Complete { .. } => 1,
             Self::Describe { .. } => 2,
             Self::Sheet { .. } => 3,
             Self::Messages(_) => 4,
-            Self::Faults { .. } => 5,
+            Self::Faults(_) => 5,
             Self::Catalogue { .. } => 6,
         }
     }
@@ -78,6 +87,17 @@ impl Question {
 pub struct Subject {
     pub text: String,
     pub path: String,
+    /// The other own files of the model, by their paths.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub files: BTreeMap<String, String>,
+}
+
+/// The text of the model that runs, with its other files by their paths.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Model {
+    pub text: String,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub files: BTreeMap<String, String>,
 }
 
 /// Reads an answer. The error is what somebody can be told about it.
@@ -131,6 +151,16 @@ pub struct Changed {
     /// The names of new parts, or the new one of a renamed part.
     pub names: Vec<String>,
     pub sheet: Option<Sheet>,
+    pub messages: Vec<Message>,
+}
+
+/// The answer to [`Question::Own`]: the paths and texts of all files that are
+/// new or different, or messages that say why there are none. The last one is the
+/// copy that was asked for.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Own {
+    pub files: Vec<(String, String)>,
     pub messages: Vec<Message>,
 }
 
@@ -214,6 +244,9 @@ pub struct Sheet {
     pub editable: bool,
     pub blocks: Vec<SheetBlock>,
     pub wires: Vec<SheetWire>,
+    /// What is known about the own components in it.
+    #[serde(default)]
+    pub own: Vec<Rc<Entry>>,
 }
 
 /// What a block stands for.
@@ -247,9 +280,18 @@ pub struct SheetBlock {
     /// The values that the text gives to parameters.
     #[serde(default)]
     pub settings: Vec<Setting>,
-    /// Why it cannot be renamed, removed, copied or set, if this is so.
+    /// Why it cannot be renamed, removed or copied, if this is so.
     #[serde(default)]
     pub locked: Option<String>,
+    /// Why its values cannot be set, if this is so.
+    #[serde(default)]
+    pub fixed: Option<String>,
+    /// Whether it has parts, which can be shown.
+    #[serde(default)]
+    pub composite: bool,
+    /// What it can be given, if it belongs to a mechanism.
+    #[serde(default)]
+    pub fields: Option<Vec<Field>>,
 }
 
 /// A value that a part has in the text.
@@ -306,6 +348,9 @@ pub struct Message {
     /// The bytes that it is about, in the text of the window. Messages of a run
     /// get them there from their places.
     pub span: Option<(usize, usize)>,
+    /// Its place if that is in another own file of the model.
+    #[serde(skip)]
+    pub elsewhere: Option<Place>,
 }
 
 /// A place in a text. Lines and columns are counted from one, and columns in
@@ -342,12 +387,6 @@ impl Message {
         }
     }
 
-    /// Where the message belongs in the text of the window. Files of the
-    /// library and of packages have directories in their names.
-    pub fn place(&self) -> Option<&Place> {
-        self.places.first().filter(|place| !place.file.contains('/'))
-    }
-
     /// The bytes that it is about.
     pub fn range(&self) -> Option<Range<usize>> {
         self.span.map(|(start, end)| start..end)
@@ -360,7 +399,8 @@ mod tests {
 
     #[test]
     fn questions_have_the_form_of_requests() {
-        let subject = Subject { text: "a\n".to_owned(), path: "a.scape".to_owned() };
+        let subject =
+            Subject { text: "a\n".to_owned(), path: "a.scape".to_owned(), ..Subject::default() };
         let json =
             |own: &Question| serde_json::from_str::<serde_json::Value>(&own.request()).unwrap();
         let complete = Question::Complete { subject: subject.clone(), at: 2 };
@@ -375,6 +415,12 @@ mod tests {
         );
         let sheet = Question::Sheet { subject, component: None };
         assert_eq!(json(&sheet), serde_json::json!({"do":"sheet","path":"a.scape","text":"a\n"}));
+        let files = BTreeMap::from([("b.scape".to_owned(), "b".to_owned())]);
+        let faults = Question::Faults(Model { text: "a".to_owned(), files });
+        assert_eq!(
+            json(&faults),
+            serde_json::json!({"do":"faults","text":"a","files":{"b.scape":"b"}})
+        );
         assert!(complete.rank() < sheet.rank() && sheet.rank() < check.rank());
     }
 

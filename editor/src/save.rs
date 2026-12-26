@@ -39,6 +39,55 @@ pub fn save(name: &str, _kind: &str, bytes: Vec<u8>, cx: &App) -> Task<Result<Sa
     })
 }
 
+/// The most bytes of a file that is read as a model or as several ones.
+#[cfg(not(target_family = "wasm"))]
+const LARGEST: u64 = 16 << 20;
+
+/// Files that somebody has given, by their names.
+pub type Given = Vec<(String, Vec<u8>)>;
+
+/// Lets somebody choose files with models. There are none if nobody wants to.
+#[cfg(not(target_family = "wasm"))]
+pub fn choose(cx: &App) -> Task<Result<Given, String>> {
+    let options = gpui::PathPromptOptions {
+        files: true,
+        directories: false,
+        multiple: true,
+        prompt: Some("Open".into()),
+    };
+    let wanted = cx.prompt_for_paths(options);
+    cx.background_executor().spawn(async move {
+        match wanted.await {
+            Ok(Ok(Some(paths))) => read(&paths),
+            Ok(Err(problem)) => Err(format!("There is no dialog for files: {problem}")),
+            Ok(Ok(None)) | Err(_) => Ok(Vec::new()),
+        }
+    })
+}
+
+/// Reads files from the disk.
+#[cfg(not(target_family = "wasm"))]
+pub fn read(paths: &[std::path::PathBuf]) -> Result<Given, String> {
+    let one = |path: &std::path::PathBuf| {
+        let shown = path.display();
+        let failed = |problem| format!("{shown} could not be read: {problem}");
+        let about = std::fs::metadata(path).map_err(failed)?;
+        if !about.is_file() || about.len() > LARGEST {
+            return Err(format!("{shown} is no file with a model, or too large for one"));
+        }
+        let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        Ok((name, std::fs::read(path).map_err(failed)?))
+    };
+    paths.iter().map(one).collect()
+}
+
+/// Lets somebody choose files with models. The browser gives them to the page,
+/// and to nobody else.
+#[cfg(target_family = "wasm")]
+pub fn choose(cx: &App) -> Task<Result<Given, String>> {
+    cx.spawn(async move |_| crate::page::choose().await)
+}
+
 /// Lets the browser download a file. The page sends nothing: the file is in the
 /// memory of the browser.
 #[cfg(target_family = "wasm")]

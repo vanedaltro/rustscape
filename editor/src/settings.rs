@@ -10,7 +10,8 @@ use gpui_component::input::{Input, InputState};
 use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_component::{ActiveTheme as _, Sizable as _, h_flex};
 
-use crate::engine::Plan;
+use crate::engine::{Model, Plan};
+use crate::work::Settings as Given;
 
 /// The methods, by their names on the command line and in words.
 const METHODS: [(&str, &str); 7] = [
@@ -75,12 +76,12 @@ impl Settings {
         &self.stop
     }
 
-    /// How a text is run, or what is wrong with the settings.
-    pub fn plan(&self, text: String, cx: &App) -> Result<Plan, String> {
+    /// How a model is run, or what is wrong with the settings.
+    pub fn plan(&self, model: Model, cx: &App) -> Result<Plan, String> {
         let read = |own: &Entity<InputState>| own.read(cx).value().trim().to_owned();
         let time = |own| Some(read(own)).filter(|own| !own.is_empty());
         Ok(Plan {
-            text,
+            model,
             stop: read(&self.stop),
             rtol: tolerance(&read(&self.rtol), "relative tolerance")?,
             atol: tolerance(&read(&self.atol), "absolute tolerance")?,
@@ -99,25 +100,47 @@ impl Settings {
         self.method == 0 && fields.iter().all(|own| own.read(cx).value().trim().is_empty())
     }
 
-    /// Fills some fields, by their names on the command line.
-    #[cfg(test)]
-    pub fn write(&mut self, all: &[(&str, &str)], window: &mut Window, cx: &mut Context<Self>) {
-        for (name, value) in all {
-            let field = match *name {
-                "stop" => &self.stop,
-                "rtol" => &self.rtol,
-                "atol" => &self.atol,
-                "max-step" => &self.max_step,
-                "fixed-step" => &self.fixed_step,
-                "interval" => &self.interval,
-                "method" => {
-                    self.method = METHODS.iter().position(|own| own.0 == *value).unwrap();
-                    continue;
-                }
-                other => panic!("there is no field {other}"),
-            };
-            field.update(cx, |own, cx| own.set_value((*value).to_owned(), window, cx));
+    /// The fields by their names on the command line.
+    fn fields(&self) -> [(&'static str, &Entity<InputState>); 6] {
+        [
+            ("stop", &self.stop),
+            ("rtol", &self.rtol),
+            ("atol", &self.atol),
+            ("max-step", &self.max_step),
+            ("fixed-step", &self.fixed_step),
+            ("interval", &self.interval),
+        ]
+    }
+
+    /// Everything that is not as usual, by its name on the command line.
+    pub fn given(&self, cx: &App) -> Given {
+        let read = |own: &Entity<InputState>| own.read(cx).value().trim().to_owned();
+        let fields = self.fields().map(|(name, own)| (name, read(own)));
+        let method = if self.method > 0 { METHODS[self.method].0 } else { "" };
+        let energy = if self.energy { "" } else { "no" };
+        let others = [("method", method.to_owned()), ("energy", energy.to_owned())];
+        let all = fields.into_iter().chain(others).filter(|own| !own.1.is_empty());
+        all.map(|(name, own)| (name.to_owned(), own)).collect()
+    }
+
+    /// Takes such settings. What is not among them is as usual.
+    pub fn take(&mut self, all: &Given, window: &mut Window, cx: &mut Context<Self>) {
+        let value = |name: &str| all.get(name).cloned().unwrap_or_default();
+        for (name, field) in self.fields() {
+            field.update(cx, |own, cx| own.set_value(value(name), window, cx));
         }
+        let method = value("method");
+        self.method = METHODS.iter().position(|own| own.0 == method).unwrap_or(0);
+        self.energy = value("energy") != "no";
+        cx.notify();
+    }
+
+    /// Changes some of them.
+    #[cfg(test)]
+    pub fn write(&mut self, some: &[(&str, &str)], window: &mut Window, cx: &mut Context<Self>) {
+        let mut all = self.given(cx);
+        all.extend(some.iter().map(|(name, own)| ((*name).to_owned(), (*own).to_owned())));
+        self.take(&all, window, cx);
     }
 
     fn methods(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {

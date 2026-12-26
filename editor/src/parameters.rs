@@ -231,7 +231,12 @@ impl Parameters {
         let ended = match news {
             News::Done { number, .. } => Some((number, None)),
             News::Refused { number, why } => Some((number, Some(why.clone()))),
-            News::Messages | News::Diagram => None,
+            // What stands in a field belongs to the text that is open now.
+            News::Leaving => {
+                self.commit_all(cx);
+                return;
+            }
+            News::Messages | News::Diagram | News::Find(_) | News::Opened | News::Said(_) => None,
         };
         let Some((number, trouble)) = ended else {
             cx.notify();
@@ -258,7 +263,10 @@ impl Parameters {
         }
         let new = if self.count == 1 { parts.pop() } else { None };
         let is_same = match (&self.block, &new) {
-            (Some(own), Some(new)) => own.name == new.name && own.component == new.component,
+            // Own components can get other parameters.
+            (Some(own), Some(new)) => {
+                own.name == new.name && own.component == new.component && self.is_listed(new, cx)
+            }
             (None, None) => true,
             _ => false,
         };
@@ -288,6 +296,14 @@ impl Parameters {
         cx.notify();
     }
 
+    /// Whether the lines are those of the parameters that an own component has now.
+    fn is_listed(&self, block: &SheetBlock, cx: &App) -> bool {
+        self.document
+            .read(cx)
+            .entry(&block.component)
+            .is_none_or(|own| own.parameters.iter().eq(self.lines.iter().map(|own| &own.field)))
+    }
+
     /// Writes everything into the text that stands in the fields.
     pub fn commit_all(&mut self, cx: &mut Context<Self>) {
         for number in 0..self.lines.len() {
@@ -310,9 +326,12 @@ impl Parameters {
     /// The parameters of a part, or as long as nobody knows them those that the
     /// text sets.
     fn fields(&mut self, block: &SheetBlock, cx: &App) -> Vec<Field> {
-        let catalogue = self.catalogue.read(cx);
-        let entry = catalogue.get(&block.component);
-        self.known = entry.is_some() || catalogue.is_whole();
+        if let Some(own) = &block.fields {
+            self.known = true;
+            return own.clone();
+        }
+        let entry = self.entry(&block.component, cx);
+        self.known = entry.is_some() || self.catalogue.read(cx).is_whole();
         if let Some(own) = entry {
             return own.parameters.clone();
         }
@@ -322,6 +341,12 @@ impl Parameters {
             ..Field::default()
         };
         block.settings.iter().map(|own| field(&own.name)).collect()
+    }
+
+    /// What is known about a component, of the library or an own one.
+    fn entry(&self, name: &str, cx: &App) -> Option<Rc<Entry>> {
+        let own = self.document.read(cx).entry(name);
+        own.or_else(|| self.catalogue.read(cx).get(name)).cloned()
     }
 
     fn line(field: Field, window: &mut Window, cx: &mut Context<Self>) -> Line {
@@ -609,8 +634,8 @@ impl Parameters {
     }
 
     fn part(&self, block: &SheetBlock, cx: &mut Context<Self>) -> AnyElement {
-        let entry: Option<Rc<Entry>> = self.catalogue.read(cx).get(&block.component).cloned();
-        let open = self.document.read(cx).is_changeable() && block.locked.is_none();
+        let entry = self.entry(&block.component, cx);
+        let open = self.document.read(cx).is_changeable() && block.fixed.is_none();
         let title = entry.as_ref().map_or_else(|| short(&block.component), |own| &own.title);
         let head = Self::head(title, format!("{} = {}", block.name, block.component), cx);
         let rows: Vec<_> = (0..self.lines.len()).map(|own| self.row(own, open, cx)).collect();
