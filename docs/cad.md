@@ -87,7 +87,7 @@ mechanism bench
 end
 ```
 
-Behind `#` is the name of the part. If several parts with solids have one name, `bolt#2` is the second of them, and `#7` is the seventh of all. Without `#`, the file must have a single part with solids. The path begins at the folder of the text and cannot leave it. There is no `scale`, because the file says its unit.
+Behind `#` is the name of the part. If several parts with solids have one name, `bolt#2` is the second of them, and `#7` is the seventh of all. Without `#`, the file must have a single part with solids. The path begins at the folder of the text and cannot leave it. A page in a browser has no files, so such a text does not compile there. There is no `scale`, because the file says its unit.
 
 Mass, centre and inertia come from the exact surfaces and either `density` or `mass`, whenever the text is compiled. So they are those of the file as it is now. If they cannot be computed, that is an error and never a wrong mass; `general(...)` then takes them by hand. `copy` is another body with the same mass and shape, so a part that is used many times is computed once.
 

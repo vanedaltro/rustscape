@@ -52,6 +52,11 @@ impl Mechanics for Vocabulary {
 
 impl Solids for Vocabulary {
     fn solid(&self, path: &Path, part: Option<&str>) -> Result<Drawn, Diagnostic> {
+        // A page in a browser has no files, and need not load what reads them.
+        if cfg!(all(target_family = "wasm", target_os = "unknown")) {
+            let text = format!("there are no files here such as `{}`", path.display());
+            return Err(Diagnostic::error("unsupported", text));
+        }
         let model = self.model(path)?;
         let part = &model.parts()[model.find(part)?];
         Ok(Drawn { mesh: part.mesh(None)?, mass: part.mass_properties(1.0) })

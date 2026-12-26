@@ -605,3 +605,96 @@ fn damaged_files_give_no_wrong_text() {
     }
     assert!(good > rounds / 20, "{good} of {rounds}");
 }
+
+/// Boxes that change at random: sizes, places, names, and which of them are
+/// used. After each update, the text has the bodies of the file with its
+/// masses.
+#[test]
+fn many_changes_in_a_row_keep_the_masses_right() {
+    #[derive(Clone)]
+    struct Use {
+        shape: usize,
+        name: usize,
+        place: [f64; 4],
+    }
+    let rounds = std::env::var("RUSTSCAPE_ROUNDS").ok().and_then(|own| own.parse().ok());
+    let rounds: usize = rounds.unwrap_or(40);
+    let seed = std::env::var("RUSTSCAPE_SEED").ok().and_then(|own| own.parse().ok());
+    let mut dice = Dice(seed.unwrap_or(0x5851_f42d_4c95_7f2d));
+    let number =
+        |dice: &mut Dice, sides: usize| f64::from(u32::try_from(dice.roll(sides)).unwrap());
+    let read = |shapes: &[[f64; 3]], uses: &[Use]| {
+        let mut own = Drawing::new(false);
+        let ids: Vec<_> = shapes
+            .iter()
+            .enumerate()
+            // Two of the parts have one name.
+            .map(|(k, [a, b, c])| {
+                let shape = Block::from_to([0.0, 0.0], [*a, *b], *c);
+                own.part(["box", "beam", "box"][k], &shape)
+            })
+            .collect();
+        let parts: Vec<_> = uses
+            .iter()
+            .map(|own| {
+                let [x, y, z, turn] = own.place;
+                let name = ["left", "right", "top", "low"][own.name];
+                (ids[own.shape], name, How::from(Place::turned(x, y, z, turn)))
+            })
+            .collect();
+        own.assembly("all", &parts);
+        own.text()
+    };
+    for _ in 0..rounds {
+        let new = |dice: &mut Dice| Use {
+            shape: dice.roll(3),
+            name: dice.roll(4),
+            place: std::array::from_fn(|_| number(dice, 100)),
+        };
+        let size = |dice: &mut Dice| std::array::from_fn(|_| 1.0 + number(dice, 30));
+        let mut shapes: Vec<[f64; 3]> = (0..3).map(|_| size(&mut dice)).collect();
+        let mut uses: Vec<Use> = (0..=dice.roll(6)).map(|_| new(&mut dice)).collect();
+        let mut text = written(&assembly(&read(&shapes, &uses)));
+        for _ in 0..4 {
+            for _ in 0..=dice.roll(3) {
+                let at = dice.roll(uses.len());
+                match dice.roll(6) {
+                    0 => uses.push(new(&mut dice)),
+                    1 if uses.len() > 1 => drop(uses.remove(at)),
+                    2 => uses[at].place = new(&mut dice).place,
+                    3 => uses[at].name = dice.roll(4),
+                    4 => uses[at].shape = dice.roll(3),
+                    _ => shapes[dice.roll(3)] = size(&mut dice),
+                }
+            }
+            let file = read(&shapes, &uses);
+            let own = assembly(&file);
+            let found = updated(&own, &text);
+            let built = compile("changes", &file, &found.text);
+            let sorted = |own: &mut dyn Iterator<Item = f64>| {
+                let mut own: Vec<f64> = own.filter(|x| *x > 0.0).collect();
+                own.sort_by(f64::total_cmp);
+                own
+            };
+            let has = sorted(&mut built.bodies().map(|own| own.2.mass));
+            let parts = own.model().parts();
+            let wanted = sorted(
+                &mut own
+                    .bodies()
+                    .iter()
+                    .map(|own| parts[own.part].mass_properties(7850.0).unwrap().mass),
+            );
+            assert_eq!(has.len(), wanted.len(), "{}\n{}", text, found.text);
+            for (a, b) in has.iter().zip(&wanted) {
+                near(*a, *b, 1e-9 * b);
+            }
+            // Each body is at its place in the file.
+            for body in own.bodies() {
+                let [x, y, z] = body.frame.position.map(|x| (x * 1e3).round() + 0.0);
+                assert!(found.text.contains(&format!(" at [{x} {y} {z} ")), "{}", found.text);
+            }
+            assert_eq!(updated(&own, &found.text).text, found.text);
+            text = found.text;
+        }
+    }
+}

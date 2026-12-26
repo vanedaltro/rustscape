@@ -437,7 +437,7 @@ Solids of [STEP files](../cad.md) have these, and `invalid-argument`, `unreadabl
 | `step-limit` | A file or a solid is larger or needs more computation than is allowed |
 | `step-unsupported` | A kind of surface, curve or shape is not known, or a part is used scaled or mirrored. If a shape is no solid, it is left out, and this is a warning |
 | `unknown-part` | A file has no part with solids of this name; the message lists those that it has |
-| `unsupported` | The program that compiles a text cannot read STEP files |
+| `unsupported` | The program that compiles a text cannot read STEP files, such as a page in a browser |
 
 [Mechanisms from assemblies](../cad.md#assemblies) have these too:
 
