@@ -6,6 +6,7 @@
 |---|---|
 | `rustscape check [PATH ...]` | Looks for mistakes without simulating |
 | `rustscape run PATH [COMPONENT]` | Simulates a model and writes a table, or runs [digital Verilog](language/verilog.md) and writes waveforms |
+| `rustscape faults PATH [COMPONENT]` | Compares a model with and without [faults](faults.md#studies), or lists them with `--list` |
 | `rustscape explain PATH [COMPONENT]` | Says [why a model does not start](debugging.md#why-a-model-does-not-start) from the wanted values |
 | `rustscape realtime PATH [COMPONENT]` | Recommends step size and iterations for [steps with a fixed cost](realtime.md) |
 | `rustscape generate PATH [COMPONENT]` | Writes [C source](realtime.md#c-source) for steps with a fixed cost |
@@ -36,6 +37,8 @@ Files in Verilog-AMS with a digital and an analog part end in `.vams`. `run` wri
 
 `run` and `check` use [compiled compact models](osdi.md) with `--osdi FILE`. The file is native code and [runs with your rights](osdi.md#libraries-from-others); without this option, none is ever loaded. `--simulator-value NAME=NUMBER` answers models that ask for `$simparam("NAME")`, compiled or in Verilog-A.
 
+`run`, `explain`, `export`, `generate` and `realtime` use a model with [faults](faults.md) that `--fault TEXT` chooses, also several times. In `faults`, each `--fault` is a run of its own; ` + ` joins faults for the same run.
+
 With `--phasor "50 Hz"`, `run` and `export` compute [amplitudes](phasors.md) instead of waves, and `--rotating NAME` names angles that turn with the network, also several times. A column `load.i` becomes `load.i.re` and `load.i.im`.
 
 `rustscape run` also takes a [SPICE netlist](spice.md): a file that ends in `.cir`, `.ckt`, `.net`, `.sp`, `.spi`, `.spice` or `.cki`. It runs the analysis of the netlist, or the one that `--analysis` names, by its kind (`op`, `dc`, `ac`, `tran`) or its number. `--dialect` says which program it was written for, `--set load=4k7` changes a parameter of `.param` or the temperature `temp`, and `--library` allows including files from a directory.
@@ -49,7 +52,7 @@ Only `rustscape package install` and `update` use the network, and only if a pac
 | Code | Meaning |
 |---|---|
 | 0 | Success. Warnings and notes do not change this |
-| 1 | A model has errors, a component, parameter or variable that was named does not exist or cannot have the value, a run failed, `realtime` found no step with the accuracy, `generate` found something without a fixed cost, `explain` found a reason, `export` cannot make the wanted kind of unit or use a library named by `--runtime`, packages do not fit together or are not what they were, `doc` found a broken link, a failing example or, with `--check`, a page that is not up to date, or `fmt` found a file with syntax errors or, with `--check`, one to be formatted |
+| 1 | A model has errors, a component, parameter or variable that was named does not exist or cannot have the value, a run failed, `realtime` found no step with the accuracy, `generate` found something without a fixed cost, `explain` found a reason, a run of `faults` failed, `export` cannot make the wanted kind of unit or use a library named by `--runtime`, packages do not fit together or are not what they were, `doc` found a broken link, a failing example or, with `--check`, a page that is not up to date, or `fmt` found a file with syntax errors or, with `--check`, one to be formatted |
 | 2 | The command could not do its work: wrong arguments, a missing file, no installed library for `export`, or an output that cannot be written |
 
 With code 2, the reason is on standard error.
@@ -63,6 +66,7 @@ With code 2, the reason is on standard error.
 | `run` with digital Verilog | What the program displays | Errors and warnings |
 | `run` with both parts | The table, or with `--output` what `--converters` lists | Errors, warnings and what the program displays |
 | `run --output FILE` | The same tables | Errors and warnings |
+| `faults` | The table and the reasons of runs that failed, or with `--list` the faults | Errors and warnings; the number of runs that failed |
 | `explain` | The explanation | Mistakes that prevent any run |
 | `realtime` | The error for each step size and the recommendation; with `--split` also the parts | Errors and warnings |
 | `generate` | The files that were written | Errors and warnings |
@@ -74,6 +78,10 @@ With code 2, the reason is on standard error.
 | `diagram` | The picture, without `--output` | Errors |
 
 `run --energy` prints what each part supplied, stored and dissipated, and what left as heat through thermal ports. [What ports carry](language/reference.md#energy) tells which ports count. It also warns if what a component [says about its energy](language/reference.md#energy) does not agree with its equations.
+
+`run --fault` says on standard error when each fault began and ended, or that it did not begin. The table has a column with its name.
+
+`faults --format csv` has a line for each run: `fault`, `began [s]`, `ended [s]`, `status` (`done` or `failed`), the values with their units, and `reason`. `--format json` is described in [faults.md](faults.md#studies). `--output` chooses the format by the ending `.csv` or `.json`.
 
 If a run fails, the results up to that moment are written. It is no error if the reader of standard output stops early, as with `| head`.
 

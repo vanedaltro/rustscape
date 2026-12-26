@@ -278,6 +278,34 @@ print(slow:phasor_frequency()) --> 50.0
 
 `slow:phase("i")` gives the phase in radians.
 
+## Faults
+
+`project:model(component, overrides, faults)` builds a model with [faults](../faults.md), and `project:fault_study` compares several:
+
+```lua
+local lamps = rustscape.open("bindings/scenario/faults")
+local dimmed = lamps:model("circuit", nil, { "lamp.worn(from = call)" }):compile():simulate { stop = 8e-3 }
+dimmed:advance_to(2e-3)
+dimmed:start_fault("lamp.worn")
+dimmed:run()
+local change = dimmed:fault_changes()[1]
+print(change.fault, change.time) --> lamp.worn 0.002
+
+local study = lamps:fault_study("circuit", {
+    cases = { "lamp.worn", "lamp.broken(from = 1 ms)" },
+    outputs = { "coil.i" },
+    stop = 50e-3,
+})
+for _, case in ipairs(study:cases()) do
+    print(case.faults, case.status, case.values and string.format("%.3f", case.values["coil.i"]))
+end
+--> done 3.000
+--> lamp.worn done 1.000
+--> lamp.broken(from = 1 ms) failed nil
+```
+
+`model:stated_faults()` lists the faults of the parts. The table of a study also has `outputs()`, `to_csv(units)`, `to_json(units)` and `to_text(units)`. [bindings.md](../bindings.md#faults) has all options; a `progress` function needs one thread, which is then the default.
+
 ## Verilog
 
 `rustscape.open` also opens programs in Verilog-A and digital Verilog, and `project:add_verilog(path)` adds modules in Verilog-A to components. `run:take_messages()` gives what a program wrote. A design in [digital Verilog](../bindings.md#digital-verilog) has a run of its own:

@@ -399,6 +399,68 @@ int main(void) {
 
 `rustscape_results_amplitude` and `_phase` copy like `rustscape_results_values`. `rustscape_results_phasor_frequency` gives 0 for a model without phasors.
 
+## Faults
+
+`rustscape_project_model_with_faults` builds a model with [faults](../faults.md). `rustscape_simulation_start_fault` and `rustscape_simulation_end_fault` call one that was chosen with `from = call`:
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+
+#include <rustscape.h>
+
+static void must(rustscape_status status) {
+  if (status != RUSTSCAPE_STATUS_OK) {
+    fprintf(stderr, "%s\n", rustscape_last_error_message());
+    exit(1);
+  }
+}
+
+int main(void) {
+  const char *const chosen[] = {"lamp.worn(from = call)", "open(coil.p, from = 6 ms)"};
+  rustscape_project *project = NULL;
+  rustscape_model *model = NULL;
+  rustscape_compiled *compiled = NULL;
+  rustscape_simulation *run = NULL;
+  rustscape_fault_changes *changes = NULL;
+  rustscape_fault_change change;
+  rustscape_options options;
+  size_t count = 0, index;
+
+  must(rustscape_options_init(&options, sizeof options));
+  options.stop = 8e-3;
+  must(rustscape_project_open("../bindings/scenario/faults", &project));
+  must(rustscape_project_model_with_faults(project, "circuit", NULL, NULL, 0, chosen, 2, &model));
+  must(rustscape_model_compile(model, NULL, &compiled));
+  must(rustscape_compiled_simulate(compiled, &options, &run));
+  must(rustscape_simulation_advance_to(run, 2e-3, NULL));
+  must(rustscape_simulation_start_fault(run, "lamp.worn"));
+  must(rustscape_simulation_run(run, NULL));
+
+  must(rustscape_simulation_fault_changes(run, &changes));
+  must(rustscape_fault_changes_count(changes, &count));
+  for (index = 0; index < count; ++index) {
+    change.size = sizeof change;
+    must(rustscape_fault_changes_get(changes, index, &change));
+    printf("%s %s at %.3f s\n", change.fault, change.began ? "began" : "ended", change.time);
+  }
+
+  must(rustscape_fault_changes_release(changes));
+  must(rustscape_simulation_release(run));
+  must(rustscape_compiled_release(compiled));
+  must(rustscape_model_release(model));
+  must(rustscape_project_release(project));
+  return 0;
+}
+```
+
+```text
+lamp.worn began at 0.002 s
+open(coil.p) began at 0.006 s
+```
+
+`rustscape_model_faults` lists the faults that the parts state. `rustscape_project_fault_study` runs a `rustscape_fault_study` and gives a `rustscape_fault_table`, which has the values and errors of all cases and can be read as CSV, JSON or text. [bindings.md](../bindings.md#faults) describes both.
+
 ## Verilog
 
 `rustscape_project_open` also opens programs in Verilog-A and digital Verilog, and `rustscape_project_add_verilog` adds modules in Verilog-A to components. `rustscape_simulation_take_messages` gives what a program wrote. A [digital design](../bindings.md#digital-verilog) has functions of its own, from `rustscape_project_digital` to `rustscape_digital_save`. This program runs a [counter](../../bindings/scenario/counter.v) whose clock rises at 2.5 ns and every 5 ns after it:

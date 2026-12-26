@@ -46,8 +46,10 @@ Names are those of the model: `motor.i`, and `der(x)` for a derivative that the 
 | | `is_digital`, `digital(module, overrides)` | See [digital Verilog](#digital-verilog) |
 | | `is_mixed`, `mixed(module, overrides, options)` | See [digital and analog parts](#digital-and-analog-parts) |
 | | `components`, `check` | Names that can be built; mistakes in all files |
-| | `model(component, overrides)` | Builds a component; without a name the only one |
+| | `model(component, overrides, faults)` | Builds a component; without a name the only one. `faults` are texts that choose [faults](#faults) |
+| | `fault_study(...)` | Compares [faults](#faults) |
 | Model | `name`, `warnings`, `parameters` | |
+| | `stated_faults` | The [faults](#faults) that its parts state |
 | | `compile(options)` | |
 | | `coupled(digital, links, options)` | Joins the model with a digital design or with pins; see [digital and analog parts](#digital-and-analog-parts) |
 | | `export_unit(path, options)` | Writes a [simulation unit](#simulation-units). Gives notes for the user |
@@ -62,6 +64,7 @@ Names are those of the model: `motor.i`, and `der(x)` for a derivative that the 
 | | `snapshot`, `restore` | Values, inputs, parameters and results return to that moment |
 | | `finish` | Runs what a program in Verilog-A does at its end |
 | | `take_messages` | What the model wrote since the last call: time, level, text and, if known, file and line |
+| | `start_fault(name)`, `end_fault(name)`, `fault_changes` | See [faults](#faults) |
 | | `canceller` | Stops the run from another thread |
 | | `results`, `energy`, `summary`, `warnings` | |
 | | `save_view(path, plots, title)` | One file in HTML that [shows the mechanisms](multibody.md#a-page-with-the-motion) of the model in motion, with plots of the variables that match patterns |
@@ -82,6 +85,31 @@ Results never change once they were given out. If the simulation goes on, it con
 After `restore`, results that were recorded later are dropped. If the snapshot belongs to another simulation or to a branch that was left, the results begin anew at the snapshot. Functions in equations are not part of a snapshot; those of the simulation stay.
 
 So far only Rust and the command line [install and describe packages](packages.md), draw diagrams, [explain a start and profile a run](debugging.md) (`explain_start`, `profile`).
+
+### Faults
+
+[faults.md](faults.md) explains faults and the texts that choose them.
+
+| On | Operation | Meaning |
+|---|---|---|
+| Project | `model(component, overrides, faults)` | A model with chosen faults, given as a list of texts. `model_with_faults` in Rust, C and C++ |
+| | `fault_study(component, options)` | A run without faults and one for each case |
+| Model | `stated_faults` | For each fault of a part: its name, its description, whether it can grow, and its parameters with defaults and descriptions |
+| Simulation | `start_fault(name)`, `end_fault(name)` | For faults that were chosen with `from = call`, from the present time on |
+| | `fault_changes` | What began and ended: the fault, the time, and whether it began |
+
+A study has these options besides those for [compiling](#compiling) and [running](#running):
+
+| Option | Default | Meaning |
+|---|---|---|
+| `overrides` | none | As for `model` |
+| `cases` | every stated fault alone | Texts; ` + ` joins several faults for one run |
+| `outputs` | the outputs of the model | Variables, whose values at the end count, or `max(NAME)` and `min(NAME)` |
+| `threads` | 0 | How many runs at the same time; 0 for all cores |
+| `keep` | false | Keep the whole results of each run |
+| `progress` | none | A function that gets the number of finished runs and of all |
+
+Its table has the names of the outputs with their units, and the cases in their order, the healthy model first. Each has the chosen faults as a text, the times at which the first began and the last ended, all changes, the values, and an error if it failed. A failed run does not end the study. `to_csv`, `to_json` and `to_text` give the table as text, in the declared units or in SI units.
 
 ### Digital Verilog
 

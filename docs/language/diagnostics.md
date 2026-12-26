@@ -60,9 +60,13 @@ These come from putting the definitions together.
 | `domain-mismatch` | Things of different kinds are connected |
 | `duplicate-name` | A name is declared or set twice |
 | `empty-chart` | A mode chart has no modes |
-| `equation-count` | Branches or modes have different numbers of equations |
-| `fault-annotation` | Faults cannot be triggered; only a note |
+| `empty-fault` | A fault changes nothing |
+| `equation-count` | Branches or modes have different numbers of equations, or a fault replaces one by another number |
+| `fault-annotation` | The annotation `Faults` has no effect; only a note |
+| `fault-domain` | A node cannot open, or two nodes cannot touch, because their domain has no pair of variables for it |
+| `fault-place` | A connection to open or touch is not named by a node, or the nodes do not fit together |
 | `file-name` | A definition and its file have different names |
+| `fixed-parameter` | A fault changes a parameter that decides the structure of the model |
 | `foreign-mode` | A chart uses a mode of another chart |
 | `foreign-name` | A name belongs to another component |
 | `incomplete-energy` | A component says what it stores or what it loses, but not both |
@@ -72,6 +76,7 @@ These come from putting the definitions together.
 | `invalid-bounds` | The lower limit is above the upper one |
 | `invalid-connection` | A signal is connected against its direction |
 | `invalid-exponent` | A quantity has an exponent it cannot have |
+| `invalid-fault` | The text that chooses a fault cannot be read, or chooses it in an impossible way |
 | `invalid-filter` | The coefficients of a filter are impossible, such as a denominator of zero, a value without limit, or a need for future samples |
 | `invalid-name` | Something else than a name is declared |
 | `invalid-noise` | A table of noise densities is empty or has impossible values |
@@ -93,6 +98,7 @@ These come from putting the definitions together.
 | `no-reference` | An electrical or mechanical network has no reference |
 | `no-value` | A member or parameter needs a value |
 | `no-volume` | Nothing in a network of a fluid can store it |
+| `not-a-parameter` | A fault changes something that is no parameter or intermediate |
 | `not-a-variable` | A variable is needed here |
 | `not-an-event` | `when` needs a moment, not a condition |
 | `not-assignable` | The active mode of a chart cannot be assigned |
@@ -114,8 +120,10 @@ These come from putting the definitions together.
 | `unit-mismatch` | Units do not fit together |
 | `unit-too-large` | A unit has an exponent beyond the limits |
 | `unknown-attribute` | An attribute does not exist here |
+| `unknown-fault` | No part has the chosen fault; the message lists those that there are |
 | `unknown-function` | A function does not exist |
 | `unknown-name` | A name means nothing here, or a pattern matches nothing |
+| `unnamed-equation` | An equation in a fault does not say which one it replaces |
 | `unpaired-root` | A complex pole or zero of a filter has no conjugate |
 | `unreadable` | A file, directory or recorded result cannot be read |
 | `unsupported` | The program that reads the file cannot build mechanisms. All programs of rustscape can |

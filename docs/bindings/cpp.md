@@ -234,6 +234,41 @@ int main() {
 
 `phase` gives the phase in radians, and `phasor_frequency` the frequency, or nothing for a model without phasors.
 
+## Faults
+
+`Project::model_with_faults` builds a model with [faults](../faults.md), and `Project::fault_study` compares several:
+
+```cpp
+#include <cstdio>
+
+#include <rustscape.hpp>
+
+int main() {
+  const auto project = rustscape::Project::open("../bindings/scenario/faults");
+  rustscape::FaultStudy study;
+  study.component = "circuit";
+  study.cases = {"lamp.worn", "lamp.broken(from = 1 ms)"};
+  study.outputs = {"coil.i"};
+  study.run.stop = 50e-3;
+  const rustscape::FaultTable table = project.fault_study(study);
+  for (const rustscape::FaultCase &own : table.cases) {
+    if (own.error) {
+      std::printf("%s failed: %s\n", own.faults.c_str(), own.error->code().c_str());
+    } else {
+      std::printf("%s %.3f A\n", own.faults.empty() ? "none" : own.faults.c_str(), own.values[0]);
+    }
+  }
+}
+```
+
+```text
+none 3.000 A
+lamp.worn 1.000 A
+lamp.broken(from = 1 ms) failed: undefined
+```
+
+`Model::stated_faults` lists the faults of the parts. `Simulation::start_fault` and `end_fault` call a fault that was chosen with `from = call`, and `fault_changes` tells what began and ended. [bindings.md](../bindings.md#faults) describes all of them.
+
 ## Verilog
 
 `Project::open` also opens programs in Verilog-A and digital Verilog, and `add_verilog` adds modules in Verilog-A to components. `take_messages` gives what a program wrote. A design in [digital Verilog](../bindings.md#digital-verilog) has a `DigitalModel` and a `DigitalSimulation`. This program runs a [counter](../../bindings/scenario/counter.v) whose clock rises at 2.5 ns and every 5 ns after it:

@@ -149,6 +149,22 @@ fn declared<'w>(sections: &'w [Section], found: &mut dyn FnMut(Class, bool, Item
     }
 }
 
+/// The name of a statement in the equations of a component.
+fn named_statement<'w>(sections: &'w [Section], name: &str) -> Option<&'w Name> {
+    sections.iter().find_map(|section| match section {
+        Section::Equations(block) => block.items.iter().find_map(|statement| match statement {
+            Statement::Named(named) if named.name.text == name => Some(&named.name),
+            _ => None,
+        }),
+        Section::If(conditional) => {
+            let clauses = conditional.clauses.iter().map(|clause| &clause.items);
+            let mut all = clauses.chain(&conditional.otherwise);
+            all.find_map(|items| named_statement(items, name))
+        }
+        _ => None,
+    })
+}
+
 type Item<'w> = (&'w Name, Option<&'w ast::Member>);
 
 /// The names on the left side of a declaration.
@@ -281,6 +297,20 @@ impl<'w> Names<'w> {
             (Thing::Definition(base), _) => Some(base),
             _ => None,
         }
+    }
+
+    /// The declaration of the statement with a name, in a component or in what
+    /// it extends.
+    fn statement(&self, file: File<'w>, name: &str) -> Option<Target> {
+        let mut seen = BTreeSet::new();
+        let mut current = Some(file);
+        while let Some(file) = current.filter(|file| seen.insert(file.path())) {
+            if let Some(found) = named_statement(sections(file), name) {
+                return Some(at(file, found));
+            }
+            current = self.base(file);
+        }
+        None
     }
 
     /// The target of the main definition of a file.
@@ -420,7 +450,14 @@ impl<'w> Names<'w> {
 
     fn walk(&mut self, file: File<'w>) -> Walk<'w> {
         let own = self.members(file);
-        let mut walk = Walk { file, own, frames: Vec::new(), found: Vec::new(), blocks: vec![] };
+        let mut walk = Walk {
+            file,
+            own,
+            frames: Vec::new(),
+            found: Vec::new(),
+            blocks: vec![],
+            in_fault: false,
+        };
         if file.interface().is_none() {
             Walker { names: self, walk: &mut walk }.file();
         }
@@ -437,6 +474,8 @@ struct Walk<'w> {
     found: Vec<Occurrence>,
     /// Where such names can be used.
     blocks: Vec<(Span, Vec<&'w Name>)>,
+    /// Whether the words of `FAULTS` have their meaning.
+    in_fault: bool,
 }
 
 /// Goes through one file.
@@ -574,6 +613,7 @@ impl<'w> Walker<'_, 'w> {
                 Section::ModeCharts(block) => {
                     block.items.iter().for_each(|chart| self.chart(chart));
                 }
+                Section::Faults(block) => block.items.iter().for_each(|fault| self.fault(fault)),
                 Section::Annotations(block) => {
                     block.items.iter().for_each(|annotation| self.annotation(annotation));
                 }
@@ -643,6 +683,26 @@ impl<'w> Walker<'_, 'w> {
         }
     }
 
+    fn fault(&mut self, fault: &'w ast::Fault) {
+        self.declaration(&fault.name);
+        let names = fault.parameters.iter().flat_map(|member| names_of(&member.target)).collect();
+        self.walk.in_fault = true;
+        self.within(fault.span, names, |this| {
+            for member in &fault.parameters {
+                this.target(&member.target);
+                this.exprs(&member.value);
+            }
+            for change in &fault.changes {
+                for name in names_of(&change.target) {
+                    this.own_member(name);
+                }
+                this.expr(&change.value);
+            }
+            fault.equations.iter().for_each(|block| this.statements(&block.items));
+        });
+        self.walk.in_fault = false;
+    }
+
     fn annotation(&mut self, annotation: &'w ast::Annotation) {
         annotation.members.iter().for_each(|name| self.own_member(name));
         // Groups in the layout of a dialog list members by name.
@@ -691,6 +751,11 @@ impl<'w> Walker<'_, 'w> {
         for statement in statements {
             match statement {
                 Statement::Equation(equation) => self.exprs([&equation.left, &equation.right]),
+                Statement::Named(named) => {
+                    let target = self.names.statement(self.walk.file, &named.name.text);
+                    self.note(named.name.span, target);
+                    self.statements(std::slice::from_ref(&named.statement));
+                }
                 Statement::Assert(assert) => {
                     self.exprs(assert.arguments.iter().map(|argument| &argument.value));
                 }
@@ -766,6 +831,10 @@ impl<'w> Walker<'_, 'w> {
                 self.note(span, Some(target));
                 return Thing::Other;
             }
+        }
+        if self.walk.in_fault && FAULTS.iter().any(|(word, _)| *word == text) {
+            self.note(span, Some(Target::Builtin(text.to_owned())));
+            return Thing::Other;
         }
         let own = Rc::clone(&self.walk.own);
         if let Some(member) = own.iter().find(|member| member.name == text) {
@@ -898,6 +967,12 @@ pub const EQUATIONS: [(&str, &str); 3] = [
     ("nozc", "a condition or value whose jumps are not searched for"),
     ("tablelookup", "interpolation in a table on a grid"),
     ("scatteredlookup", "interpolation between scattered points"),
+];
+
+/// Words with a meaning only in faults.
+pub const FAULTS: [(&str, &str); 2] = [
+    ("severity", "the size of the fault: 1, or from 0 to 1 while it grows"),
+    ("frozen", "the value just before the fault began"),
 ];
 
 impl Declared<'_> {

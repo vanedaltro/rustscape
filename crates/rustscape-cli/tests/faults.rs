@@ -44,6 +44,62 @@ const RC: &str = "component rc
 end
 ";
 
+/// Runs the commands of `docs/faults.md` with its models. With `UPDATE_GUIDE=1`,
+/// it writes what they print into the page.
+#[test]
+fn the_guide_shows_what_the_commands_print() {
+    let path = common::repository().join("docs/faults.md");
+    let page = std::fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
+    let here = Directory::new();
+    let mut written = String::new();
+    let mut commands = 0;
+    for (index, part) in page.split("```").enumerate() {
+        if index > 0 {
+            written.push_str("```");
+        }
+        if let Some(model) = part.strip_prefix("scape\n") {
+            let name = model.strip_prefix("component ").unwrap().lines().next().unwrap();
+            here.write(&format!("{name}.scape"), model);
+        }
+        if let Some(text) = part.strip_prefix("console\n$ rustscape ") {
+            let command = text.lines().next().unwrap();
+            let arguments: Vec<&str> = command
+                .split('"')
+                .enumerate()
+                .flat_map(|(position, own)| match position % 2 {
+                    0 => own.split_whitespace().collect(),
+                    _ => vec![own],
+                })
+                .collect();
+            let done = here.run(&arguments);
+            let output = format!("{}{}", done.output, done.errors);
+            assert!(!output.contains("error["), "{command}\n{output}");
+            written.push_str(&format!("console\n$ rustscape {command}\n{output}"));
+            commands += 1;
+        } else {
+            written.push_str(part);
+        }
+    }
+    assert!(commands >= 5);
+    if std::env::var_os("UPDATE_GUIDE").is_some() {
+        std::fs::write(&path, &written).unwrap();
+        return;
+    }
+    // Other processors may round the last digits in another way.
+    let (found, shown) = (words(&written), words(&page));
+    assert_eq!(found.len(), shown.len(), "{written}");
+    for (found, shown) in found.iter().zip(&shown) {
+        match (found.parse::<f64>(), shown.parse::<f64>()) {
+            (Ok(a), Ok(b)) => assert!((a - b).abs() <= 1e-9 + 1e-5 * b.abs(), "{a} is not {b}"),
+            _ => assert_eq!(found, shown),
+        }
+    }
+}
+
+fn words(text: &str) -> Vec<&str> {
+    text.split([' ', ',', '\n']).filter(|word| !word.is_empty()).collect()
+}
+
 fn number(text: &str) -> f64 {
     text.parse().unwrap_or_else(|_| panic!("`{text}` is no number"))
 }

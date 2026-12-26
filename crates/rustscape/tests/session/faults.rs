@@ -138,6 +138,18 @@ fn calls_begin_and_end_a_fault() {
     let found: Vec<_> = changes.iter().map(|own| (own.time, own.began)).collect();
     assert_eq!(found, [(1e-3, true), (2e-3, false)]);
 
+    // It can be called again.
+    let mut run = compiled.simulate(&options).unwrap();
+    for time in [1e-3, 2e-3, 2.5e-3] {
+        run.advance_to(time).unwrap();
+        run.start_fault("lamp.drift").unwrap();
+        run.advance_by(0.25e-3).unwrap();
+        run.end_fault("lamp.drift").unwrap();
+    }
+    run.run().unwrap();
+    let starts = run.fault_changes().iter().filter(|own| own.began).count();
+    assert_eq!((starts, run.fault_changes().len()), (3, 6));
+
     let unknown = run.start_fault("lamp.burnt").unwrap_err();
     assert_eq!(unknown.code(), "unknown-fault");
     let itself = run.start_fault("touch(lamp.p, lamp.n)").unwrap_err();

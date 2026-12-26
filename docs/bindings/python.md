@@ -294,6 +294,37 @@ print([f"{own:.1f}" for own in slow.waveform("i", [59.99, 59.995])], slow.phasor
 ['73.6', '-46.9'] 50.0
 ```
 
+## Faults
+
+`project.model(..., faults=[...])` builds a model with [faults](../faults.md), and `project.fault_study` compares several:
+
+```python
+lamps = rustscape.Project("bindings/scenario/faults")
+dimmed = lamps.model("circuit", faults=["lamp.worn(from = call)"]).compile().simulate(stop=8e-3)
+dimmed.advance_to(2e-3)
+dimmed.start_fault("lamp.worn")
+dimmed.run()
+print(dimmed.fault_changes[0])
+
+table = lamps.fault_study(
+    "circuit",
+    cases=["lamp.worn", "lamp.broken(from = 1 ms)"],
+    outputs=["coil.i"],
+    stop=50e-3,
+)
+for case in table.cases:
+    print(case.faults or "none", case.status, case.values and f"{case.values['coil.i']:.3f}")
+```
+
+```text
+FaultChange(fault='lamp.worn', time=0.002, began=True)
+none done 3.000
+lamp.worn done 1.000
+lamp.broken(from = 1 ms) failed None
+```
+
+`model.stated_faults` lists the faults of the parts. The error of a failed case is in `case.error`. [bindings.md](../bindings.md#faults) has all options.
+
 ## Verilog
 
 `Project` also opens programs in Verilog-A and digital Verilog, and `project.add_verilog(path)` adds modules in Verilog-A to components. `simulation.take_messages()` gives what a program wrote. A design in [digital Verilog](../bindings.md#digital-verilog) has a run of its own:
