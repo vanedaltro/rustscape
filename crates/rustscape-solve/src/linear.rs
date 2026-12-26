@@ -420,7 +420,9 @@ fn least_fill(
 fn neighbours(columns: &[Vec<usize>]) -> Vec<Vec<usize>> {
     let mut rows = vec![Vec::new(); columns.len()];
     for (column, own) in columns.iter().enumerate() {
-        own.iter().for_each(|row| rows[*row].push(column));
+        for row in own {
+            rows[*row].push(column);
+        }
     }
     let near = |own: &Vec<usize>| {
         let mut near: Vec<usize> = own.iter().flat_map(|row| &rows[*row]).copied().collect();

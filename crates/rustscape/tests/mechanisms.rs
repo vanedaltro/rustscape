@@ -868,6 +868,8 @@ fn mistakes_about_beams_are_reported() {
         (", radius = {1, 'cm'}, sections = 101", "from 1 to 100"),
         (", radius = {1, 'cm'}, damping = {-1, 's'}", "damping"),
         (", radius = {-1, 'cm'}", "`a`"),
+        (", radius = {1, 'cm'}, poisson = 0.6", "at most 0.5"),
+        (", radius = {1, 'cm'}, poisson = -1", "above -1"),
         (", radius = {1, 'cm'}, color = [1 0]", "three or four"),
     ];
     for (settings, expected) in cases {

@@ -211,6 +211,25 @@ fn whole() -> (f64, f64) {
     (f64::NEG_INFINITY, f64::INFINITY)
 }
 
+/// Solves the equations with the strong wishes as stiff ones, beginning from
+/// some values. They stay stiff if that succeeds.
+fn stiffly(
+    strict: &mut Constrained,
+    context: &Context,
+    problem: &Problem,
+    values: &[f64],
+    begin: &[f64],
+) -> Option<Vec<f64>> {
+    let mut trial = begin.to_vec();
+    let (goals, shift) = (problem.goals(values, HINT), vec![0.0; strict.rows()]);
+    strict.stiffen(true);
+    let found = strict.solve(context, &mut trial, &goals, &problem.bounds, &shift).is_ok();
+    if !found {
+        strict.stiffen(false);
+    }
+    found.then_some(trial)
+}
+
 /// The hints pull a solution a little towards the first guess. Once more from
 /// the solution itself they no longer matter. Returns the goals used at last.
 fn without_hints(
@@ -261,17 +280,13 @@ impl Simulator {
         let aids = self.start_aids();
         // Homotopy and pseudo time are slower, so they come last.
         'search: for method in 0..4 {
-            if method == 1 && strict.is_mechanical() {
-                // Stiff equations can come closer so slowly that nothing is
-                // found at all.
-                let mut trial = values.clone();
-                let goals = problem.goals(&values, HINT);
-                strict.stiffen(true);
-                if strict.solve(&context, &mut trial, &goals, &problem.bounds, &shift).is_ok() {
-                    solution = Some((trial, true));
-                    break 'search;
-                }
-                strict.stiffen(false);
+            // Stiff equations can come closer so slowly that nothing is found.
+            if method == 1
+                && strict.is_mechanical()
+                && let Some(trial) = stiffly(&mut strict, &context, &problem, &values, &values)
+            {
+                solution = Some((trial, true));
+                break 'search;
             }
             if method == 1 && aids.is_empty() {
                 continue;
@@ -311,20 +326,15 @@ impl Simulator {
         // them was hard. Try once more from close by, and then as stiff
         // equations, whose accelerations would come closer only little by
         // little.
-        let mut stiff = false;
-        while !insisted && !steady {
+        if !insisted && !steady {
             let mut trial = found.clone();
             let goals = problem.goals(&values, HINT);
-            if strict.solve(&context, &mut trial, &goals, &problem.bounds, &shift).is_ok() {
-                found = trial;
-                insisted = true;
-            } else if stiff {
-                strict.stiffen(false);
-                break;
-            } else {
-                stiff = true;
-                strict.stiffen(true);
-            }
+            let closer = strict.solve(&context, &mut trial, &goals, &problem.bounds, &shift);
+            let closer = closer.ok().map(|()| trial);
+            let closer =
+                closer.or_else(|| stiffly(&mut strict, &context, &problem, &values, &found));
+            insisted = closer.is_some();
+            found = closer.unwrap_or(found);
         }
         let last = {
             let equations = if insisted { &mut strict } else { &mut loose };

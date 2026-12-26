@@ -165,7 +165,7 @@ A beam from the origin along x that stretches, bends and twists. What is fixed t
 | `young`, needed | A number in `Pa` | Young's modulus of its material. |
 | `poisson` | A number | Poisson's ratio of its material; 0.3 if left out. |
 | `density`, needed | A number in `kg/m^3` | The density of its material. |
-| `damping` | A number in `s` | A vibration with the angular frequency w gets the damping ratio `damping * w / 2`. If left out, only waves as short as two sections are suppressed. |
+| `damping` | A number in `s` | A vibration with the angular frequency w gets the damping ratio `damping * w / 2`. If left out, only waves as short as two sections are suppressed. The first vibrations with 10 sections then get 0.004 in bending and 0.05 in twist and stretch. |
 | `sections` | A number | How many elastic sections it has; 10 if left out. |
 | `color` | Numbers | Red, green, blue and perhaps opacity from 0 to 1, for pictures. |
 

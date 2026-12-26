@@ -526,6 +526,9 @@ impl Reader {
             Profile::round(1.0)
         });
         let poisson = own.number("poisson").unwrap_or(0.3);
+        if !(poisson > -1.0 && poisson <= 0.5) {
+            self.wrong(item, "poisson", "Poisson's ratio is above -1 and at most 0.5");
+        }
         let mut material = Material::new(own.needed("young"), poisson, own.needed("density"));
         material.damping = own.number("damping");
         let mut beam = Beam::new(own.needed("length"), profile, material);

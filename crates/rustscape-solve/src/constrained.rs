@@ -165,6 +165,11 @@ impl Constrained {
         std::mem::swap(&mut self.rates, &mut self.all_rates);
     }
 
+    /// The number of equations.
+    pub fn rows(&self) -> usize {
+        self.rows
+    }
+
     /// Whether second derivatives are among the unknowns, as in mechanisms.
     pub fn is_mechanical(&self) -> bool {
         self.all_rates.len() > self.rates.len()

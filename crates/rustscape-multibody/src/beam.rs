@@ -255,7 +255,7 @@ impl Beam {
             return Some("its material needs moduli and a density above zero".into());
         }
         if !damping.iter().flatten().all(|own| *own >= 0.0 && own.is_finite()) {
-            return Some("the damping of its material must not be negative".into());
+            return Some("the damping of its material must be zero or above, and finite".into());
         }
         // The products can still leave the range of numbers.
         let elastic = self.elastic(1.0);
