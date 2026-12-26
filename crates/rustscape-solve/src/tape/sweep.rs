@@ -117,6 +117,26 @@ fn movers(graph: &Graph, order: &[ExprId]) -> Option<HashMap<ExprId, Vec<u32>>> 
     Some(found)
 }
 
+/// Whether following changes is likely to be faster than an expression for each
+/// derivative, of which there are as many as `work`.
+///
+/// Each pass costs some four thirds of an evaluation of the operations that matter,
+/// and finding these costs one more. What a choice leaves out does not matter: with
+/// one choice in ten operations, as in contacts, half of them were left. Smooth
+/// equations, such as those of beams, have none to leave out, and expressions were
+/// almost twice as fast for them.
+fn pays_off(graph: &Graph, order: &[ExprId], work: usize, passes: usize) -> bool {
+    let is_choice = |id: &&ExprId| {
+        matches!(
+            graph.op(**id),
+            Op::Select(..) | Op::Binary(BinaryOp::Maximum | BinaryOp::Minimum, ..)
+        )
+    };
+    let choices = order.iter().filter(is_choice).count();
+    let left = order.len().saturating_sub(5 * choices).max(order.len() / 4);
+    (3 + 4 * passes) * left < 2 * work
+}
+
 impl Sweep {
     /// Finds the pairs of an equation and one of its symbols, among those that
     /// count, if this way is likely to be the faster one.
@@ -133,7 +153,7 @@ impl Sweep {
         }
         let lists = movers(graph, &order)?;
         let work: usize = lists.values().map(Vec::len).sum();
-        if work < LONG || work < 4 * order.len() {
+        if work < LONG {
             return None;
         }
         let mut pairs = Vec::new();
@@ -159,7 +179,7 @@ impl Sweep {
             }
         }
         let passes = lanes.iter().flatten().max()? / WIDTH + 1;
-        if passes * order.len() > work {
+        if !pays_off(graph, &order, work, passes) {
             return None;
         }
         let equations = Tape::new(graph, rows, symbols, parameters, held);
@@ -505,6 +525,28 @@ mod tests {
         let found = sweep.run(&inputs(&[0.3; COUNT]));
         let last = pairs.iter().zip(&found).filter(|(pair, _)| pair.0 == rows.len() - 1);
         assert_eq!(last.map(|(_, slope)| *slope).collect::<Vec<_>>(), [0.0, 1.0]);
+    }
+
+    /// Nothing can be left out in them, so that following changes took almost twice
+    /// as long for the equations of beams.
+    #[test]
+    fn smooth_equations_keep_their_expressions() {
+        let mut graph = Graph::default();
+        let mut sum = graph.constant(0.0);
+        // Many long parts with 5 symbols each, which meet at the end.
+        for part in 0..COUNT / 5 {
+            let atoms: Vec<ExprId> = (0..5).map(|k| variable(&mut graph, 5 * part + k)).collect();
+            let mut long = atoms[0];
+            for k in 0..500 {
+                let product = graph.binary(BinaryOp::Multiply, long, atoms[k % 5]);
+                long = graph.unary(UnaryOp::Sin, product);
+            }
+            sum = graph.binary(BinaryOp::Add, sum, long);
+        }
+        let (slopes, pairs) =
+            Slopes::new(&mut graph, &[sum], &[], |_| true, (COUNT, 0), &[]).unwrap();
+        assert!(matches!(slopes, Slopes::Listed(_)));
+        assert_eq!(pairs.len(), COUNT);
     }
 
     #[test]
