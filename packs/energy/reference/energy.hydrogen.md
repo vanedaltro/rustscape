@@ -177,7 +177,7 @@ Equations:
 ```scape
 equations
     v / cells == E + b * asinh(d / (2 * j_0)) + r * d + v_c;
-    assert(d <= 1.000001 * j_lim, 'the current must stay below j_lim*area');
+    assert(d <= 0.999999 * j_lim, 'the current must stay below j_lim*area');
     d == j_lim * energy.hydrogen.limited(v_c / B);
     hydrogen == made * {2.01588e-3, 'kg/mol'};
     oxygen == made / 2 * {31.9988e-3, 'kg/mol'};
@@ -364,7 +364,7 @@ Equations:
 ```scape
 equations
     v / cells == E - b * asinh((j_leak - d) / (2 * j_0)) + r * d - v_c;
-    assert(j_leak - d <= 1.000001 * j_lim, 'the current out of the cells must stay below (j_lim - j_leak)*area');
+    assert(j_leak - d <= 0.999999 * j_lim, 'the current out of the cells must stay below (j_lim - j_leak)*area');
     j_leak - d == j_lim * energy.hydrogen.limited(v_c / B);
     power == -v * i;
     hydrogen == -made * {2.01588e-3, 'kg/mol'};
