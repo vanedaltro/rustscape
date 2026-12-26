@@ -10,14 +10,16 @@ use pyo3::types::PyBool;
 use rustscape::multibody::Import;
 use rustscape::session;
 use rustscape::session::{
-    CompileOptions, Error, ExportOptions, Isolation, MixedOptions, Options, UnitOptions, dialect,
-    export_kinds, input_derivative, unit_kind,
+    CompileOptions, Error, ExportOptions, FaultStudy, Isolation, MixedOptions, Options,
+    UnitOptions, dialect, export_kinds, input_derivative, unit_kind,
 };
 
+use crate::analysis::{Stop, Study, borrowed};
 use crate::compiled::{Choices, CompiledModel};
 use crate::data::channels;
 use crate::digital::DigitalModel;
 use crate::error::{messages, panicked, raise, refuse};
+use crate::faults::{FaultTable, stated};
 use crate::mixed::{self, End, MixedModel};
 use crate::running::computed;
 
@@ -233,17 +235,94 @@ impl Project {
     ///     component: Its name. It can be left out if there is only one.
     ///     overrides: Values of parameters and start values as texts with
     ///         units, such as `{"gear.R": "4.7 kOhm"}`.
-    #[pyo3(signature = (component=None, overrides=None))]
+    ///     faults: What can fail during a run, each as a text such as
+    ///         `lamp.burnt(from = 2 ms)`, `open(coil.p)` for a wire, or
+    ///         `touch(a.p, b.n, from = call)`.
+    #[pyo3(signature = (component=None, overrides=None, *, faults=Vec::new()))]
+    #[pyo3(text_signature = "($self, component=None, overrides=None, *, faults=())")]
     fn model(
         &self,
         py: Python<'_>,
         component: Option<&str>,
         overrides: Option<&Bound<'_, PyAny>>,
+        faults: Vec<String>,
     ) -> PyResult<Model> {
-        let given = pairs(overrides)?;
+        let (given, faults) = (pairs(overrides)?, borrowed(&faults));
         let given: Vec<_> = given.iter().map(|(name, text)| (&**name, &**text)).collect();
-        let model = self.read(py, |own| own.model(component, &given))?;
+        let model = self.read(py, |own| own.model_with_faults(component, &given, &faults))?;
         model.map(Model).map_err(|error| raise(py, &error))
+    }
+
+    /// Compares a model without faults with runs that have some.
+    ///
+    /// The table does not depend on the number of threads. A run that fails has
+    /// its error in the table, and the others go on.
+    ///
+    /// Args:
+    ///     component, overrides: As for `model`, for all runs.
+    ///     cases: A text for each run besides the healthy one, as for the `faults`
+    ///         of `model`. With ` + ` between them, several faults act together.
+    ///         Without any, each fault that the parts state has a run.
+    ///     outputs: Values at the end, such as `motor.i`, or the largest or smallest
+    ///         during the run, such as `max(motor.i)`. Without any, the outputs of
+    ///         the model.
+    ///     input_derivatives, phasor, rotating: As in `Model.compile`.
+    ///     stop, rtol, atol, method, max_step, record, conserve_impulses: As in
+    ///         `CompiledModel.simulate`.
+    ///     threads: Number of threads, 0 for one on each processor.
+    ///     keep: Whether to keep the results of each run.
+    ///     canceller: Stops the study early.
+    ///     progress: Is called with the number of finished runs and that of all
+    ///         runs, from any thread but only one at a time.
+    #[allow(clippy::too_many_arguments)]
+    #[pyo3(signature = (
+        component=None, overrides=None, *, cases=Vec::new(), outputs=Vec::new(),
+        input_derivatives=None, phasor=None, rotating=Vec::new(), stop=10.0, rtol=1e-6,
+        atol=1e-9, method="bdf", max_step=None, record=None, conserve_impulses=false, threads=0,
+        keep=false, canceller=None, progress=None
+    ))]
+    #[pyo3(text_signature = "($self, component=None, overrides=None, *, cases=(), outputs=(), \
+        input_derivatives=None, phasor=None, rotating=(), stop=10.0, rtol=1e-06, atol=1e-09, \
+        method='bdf', max_step=None, record=None, conserve_impulses=False, threads=0, \
+        keep=False, canceller=None, progress=None)")]
+    fn fault_study(
+        &self,
+        py: Python<'_>,
+        component: Option<String>,
+        overrides: Option<&Bound<'_, PyAny>>,
+        cases: Vec<String>,
+        outputs: Vec<String>,
+        input_derivatives: Option<&Bound<'_, PyAny>>,
+        phasor: Option<Frequency>,
+        rotating: Vec<String>,
+        stop: f64,
+        rtol: f64,
+        atol: f64,
+        method: &str,
+        max_step: Option<f64>,
+        record: Option<Vec<String>>,
+        conserve_impulses: bool,
+        threads: usize,
+        keep: bool,
+        canceller: Option<&Bound<'_, Stop>>,
+        progress: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<FaultTable> {
+        let sweep = Study::new(threads, keep, canceller, progress)?;
+        let run = Choices { method, record }.read(py)?;
+        let study = FaultStudy {
+            component,
+            overrides: pairs(overrides)?,
+            cases,
+            outputs,
+            compile: compile_options(py, Vec::new(), input_derivatives, (phasor, rotating))?,
+            run: Options { stop, rtol, atol, max_step, conserve_impulses, ..run },
+            sweep: sweep.options.clone(),
+        };
+        // The function for progress may change the project.
+        let project = self.read(py, session::Project::clone)?;
+        let found = computed(py, || project.fault_study(&study))?;
+        sweep.check()?;
+        found.map(FaultTable).map_err(|error| raise(py, &error))
     }
 
     /// Whether this is a design in digital Verilog, which has no equations.
@@ -416,6 +495,13 @@ impl Model {
     #[getter]
     fn parameters<'py>(&self, py: Python<'py>) -> PyResult<Vec<Bound<'py, PyAny>>> {
         channels(py, &self.0.parameters())
+    }
+
+    /// The faults that its parts state, as a list of `Fault`. Any wire can open
+    /// and any two nodes can touch besides.
+    #[getter]
+    fn stated_faults<'py>(&self, py: Python<'py>) -> PyResult<Vec<Bound<'py, PyAny>>> {
+        stated(py, self.0.stated_faults())
     }
 
     /// Prepares the model for running.

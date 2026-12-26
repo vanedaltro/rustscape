@@ -21,6 +21,7 @@ use crate::data::{Floats, array, channels, make, matrix};
 use crate::digital::written;
 use crate::error::{check_callable, messages, raise, unusable};
 use crate::exclusive::Exclusive;
+use crate::faults;
 use crate::functions::{Input, Manner, Owned, equation, failure};
 use crate::report::{energy, method_name, summary};
 use crate::results::Results;
@@ -164,6 +165,24 @@ impl Simulation {
             drop(before);
             Ok(())
         })
+    }
+
+    /// Lets a fault begin now that was chosen with `from = call`. Its name is
+    /// without values, such as `lamp.burnt`.
+    fn start_fault(&self, py: Python<'_>, fault: &str) -> PyResult<()> {
+        self.with(py, |run| run.start_fault(fault))
+    }
+
+    /// Ends a fault that was chosen with `from = call`.
+    fn end_fault(&self, py: Python<'_>, fault: &str) -> PyResult<()> {
+        self.with(py, |run| run.end_fault(fault))
+    }
+
+    /// When faults began and ended until now, as a list of `FaultChange`. For a
+    /// condition, it is the time when it became true.
+    #[getter]
+    fn fault_changes<'py>(&self, py: Python<'py>) -> PyResult<Vec<Bound<'py, PyAny>>> {
+        faults::changes(py, &self.with(py, |run| Ok(run.fault_changes()))?)
     }
 
     /// Lets a function of the time in seconds supply an input from now on.

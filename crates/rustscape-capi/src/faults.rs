@@ -427,7 +427,9 @@ pub extern "C" fn rustscape_project_fault_study(
             run: options(run)?,
             sweep: sweep_options(sweep)?,
         };
-        let found = project.get()?.read().fault_study(&study)?;
+        // The function for progress may use the project.
+        let project = project.get()?.read().clone();
+        let found = project.fault_study(&study)?;
         table.put(Compared::new(found));
         Ok(())
     })

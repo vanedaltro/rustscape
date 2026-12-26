@@ -22,6 +22,7 @@ mod data;
 mod digital;
 mod error;
 mod exclusive;
+mod faults;
 mod functions;
 mod mixed;
 mod netlist;
@@ -47,6 +48,8 @@ mod _native {
     use crate::compiled::CompiledModel;
     #[pymodule_export]
     use crate::digital::{DigitalModel, DigitalSimulation, DigitalSnapshot};
+    #[pymodule_export]
+    use crate::faults::FaultTable;
     #[pymodule_export]
     use crate::mixed::{MixedModel, MixedSimulation, MixedSnapshot};
     #[pymodule_export]

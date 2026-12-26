@@ -36,7 +36,7 @@ use crate::{Diagnostic, Origin};
 /// `filters.active.lowpass`. Its pins are electrical nodes, and its parameters
 /// have no unit. It can include files next to it and in the directories of the
 /// project.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct Project {
     /// Files and directories whose components are meant to be used.
     paths: Vec<PathBuf>,
@@ -63,7 +63,7 @@ pub struct Project {
 }
 
 /// A function of the program.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct Function {
     name: String,
     /// The units of the arguments.

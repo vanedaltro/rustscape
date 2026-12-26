@@ -421,6 +421,48 @@ def reach(record: Record, directory: Path) -> None:
     record.value("arm.tip.x", run.value("arm.tip.x", "mm"))
 
 
+def faults(record: Record, directory: Path) -> None:
+    options: dict[str, Any] = {"stop": 8e-3, "rtol": 1e-8, "atol": 1e-10, "record": ["coil.i"]}
+    project = Project(directory / "faults")
+    chosen = [
+        "lamp.worn(factor = 5, from = coil.i > {2, 'A'}, growth = 1 ms)",
+        "open(coil.p, from = call)",
+    ]
+    model = project.model("circuit", faults=chosen)
+    record.section("faults")
+    for own in model.stated_faults:
+        record.text("fault", f"{own.name} {int(own.grows)} {own.description}")
+        for parameter in own.parameters:
+            record.text("parameter", f"{parameter.name} {parameter.value}")
+    run = model.compile().simulate(**options)
+    run.advance_to(5e-3)
+    run.start_fault("open(coil.p)")
+    run.advance_to(6e-3)
+    run.end_fault("open(coil.p)")
+    run.run()
+    record.column("time", run.results.times)
+    record.column("coil.i", run.results["coil.i"])
+    for change in run.fault_changes:
+        record.text("change", f"{change.fault} {int(change.began)}")
+        record.value("change.time", change.time)
+
+    cases = [
+        "lamp.worn",
+        "lamp.dark(from = 3 ms) + touch(lamp.p, lamp.n, from = 5 ms, until = 6 ms)",
+        "lamp.broken(from = 1 ms)",
+    ]
+    shown = ["coil.i", "max(lamp.v)"]
+    table = project.fault_study("circuit", cases=cases, outputs=shown, threads=2, **options)
+    record.section("fault-study")
+    for case in table.cases:
+        record.text("case", f"{case.status} {case.faults}")
+        record.column("values", case.values.values() if case.values else [])
+        if isinstance(case.error, Error):
+            record.text("code", case.error.code)
+    for line in table.to_csv().splitlines():
+        record.text("csv", line)
+
+
 def compute(directory: Path) -> str:
     """Computes everything and returns the text of the file."""
     model = Project(directory / "boiler.scape").model(overrides={"C": "8 kJ/K"})
@@ -442,6 +484,7 @@ def compute(directory: Path) -> str:
     parts(record, directory)
     feeder(record, directory)
     reach(record, directory)
+    faults(record, directory)
     record.lines.append("end")
     return "\n".join(record.lines) + "\n"
 
