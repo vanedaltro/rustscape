@@ -70,7 +70,7 @@ pub(super) struct Reversal {
     residuals: Tape,
     /// Derivatives of the equations by the symbols, with their places.
     slopes: Tape,
-    places: Vec<(usize, usize)>,
+    places: Vec<Place>,
     /// Flows with positions among the symbols of the component.
     flows: Vec<Flow>,
     crossings: Vec<Crossing>,
@@ -230,13 +230,16 @@ impl Split {
     }
 }
 
+/// The numbers of an equation and a symbol.
+type Place = (usize, usize);
+
 /// The derivatives of equations by the symbols in them, each with the numbers of
 /// both. `None` if something cannot be differentiated.
 fn slopes(
     graph: &mut Graph,
     residuals: &[ExprId],
     hosts: &[HostFunction],
-) -> Option<(Vec<ExprId>, Vec<(usize, usize)>)> {
+) -> Option<(Vec<ExprId>, Vec<Place>)> {
     let (mut slopes, mut places) = (Vec::new(), Vec::new());
     for (row, residual) in residuals.iter().enumerate() {
         for symbol in symbols_in(graph, &[*residual]) {

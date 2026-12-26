@@ -6,6 +6,7 @@ use rustscape_ir::Origin;
 use rustscape_solve::Sample;
 
 use super::claim::{Boards, Claim, Memory, Weights};
+use super::leap::{Leap, corrections};
 use super::offset::{self, Pulsations, Waves};
 use super::ports::{Crossing, Extras, Flow, Moment, Swing};
 use super::report::EnergyAccount;
@@ -80,6 +81,9 @@ pub(super) struct Workspace {
     room: Room,
     /// One for each part.
     direct: Vec<Direct>,
+    /// What each part takes up that jumps between two steps, and within the step.
+    leaps: [Vec<Leap>; 2],
+    changes: Vec<f64>,
 }
 
 /// The memory that a part gets for one step.
@@ -104,13 +108,14 @@ struct Step<'a> {
 
 /// Hands one step to all parts.
 pub(super) fn add_step(
-    parts: &[Part],
+    (parts, networks): (&[Part], &[usize]),
     (extras, boards): (&Extras, &Boards),
     samples: &[Sample],
-    mut totals: &mut [f64],
+    totals: &mut [f64],
     workspace: &mut Workspace,
 ) {
-    let Workspace { weights, values, memory, stored, lost, room, direct } = workspace;
+    let Workspace { weights, values, memory, stored, lost, room, direct, leaps, changes } =
+        workspace;
     direct.resize_with(parts.len(), Direct::default);
     let jump = matches!(samples, [first, .., last] if first.time >= last.time);
     if !extras.rates.is_empty() || boards.stored.has_rates() || boards.lost.has_rates() {
@@ -134,10 +139,41 @@ pub(super) fn add_step(
     // A declared power says nothing about a sudden loss.
     boards.lost.evaluate((samples, weights), |k| !jump && samples[k].weight > 0.0, memory, lost);
     let step = Step { samples, extras, weights, stored, lost, jump };
+    leaps.iter_mut().for_each(Vec::clear);
+    let mut rest = &mut *totals;
     for (part, direct) in parts.iter().zip(direct) {
+        let Some((own, more)) = rest.split_at_mut_checked(part.slots()) else { return };
+        let found = part.add(&step, own, &mut Tools { room, direct });
+        leaps.iter_mut().zip(found).for_each(|(list, own)| list.push(own));
+        rest = more;
+    }
+    for list in leaps {
+        if list.iter().any(|own| own.closed && own.excess != 0.0) {
+            corrections(list, networks, changes);
+            correct(parts, (list, changes), totals);
+        }
+    }
+    let mut rest = totals;
+    for part in parts {
+        let Some((own, more)) = rest.split_at_mut_checked(part.slots()) else { return };
+        own[Slot::Lowest as usize] = own[Slot::Lowest as usize].min(own[Slot::Absorbed as usize]);
+        rest = more;
+    }
+}
+
+/// Adds what parts took up more than with the mean of both sides of a jump.
+fn correct(parts: &[Part], (leaps, changes): (&[Leap], &[f64]), mut totals: &mut [f64]) {
+    for ((part, leap), change) in parts.iter().zip(leaps).zip(changes) {
         let Some((own, rest)) = totals.split_at_mut_checked(part.slots()) else { return };
-        part.add(&step, own, &mut Tools { room, direct });
         totals = rest;
+        let Some(own) = own.first_chunk_mut::<SLOTS>() else { return };
+        if *change != 0.0 {
+            own[Slot::Absorbed as usize] += change;
+            own[Slot::Exchanged as usize] += (leap.energy + change).abs() - leap.energy.abs();
+            let (before, after) = (leap.rest, leap.rest + change);
+            own[Slot::Lost as usize] += after.max(0.0) - before.max(0.0);
+            own[Slot::Gained as usize] += (-after).max(0.0) - (-before).max(0.0);
+        }
     }
 }
 
@@ -288,9 +324,20 @@ impl Part {
         sums
     }
 
-    /// Adds one step to the totals of this component.
-    fn add(&self, step: &Step, totals: &mut [f64], tools: &mut Tools) {
-        let Some((totals, held)) = totals.split_first_chunk_mut::<SLOTS>() else { return };
+    /// Whether all it takes up when something jumps is what it says about its store.
+    fn is_closed(&self, step: &Step) -> bool {
+        let Some(lost) = self.lost.as_ref().filter(|_| self.stored.is_some()) else { return false };
+        // A flow beside those that count by their rate can bring in more than the
+        // values tell, unless the solver knows its impulse.
+        let rates = || self.flows.iter().all(|own| step.extras.rate_at(own.through).is_some());
+        lost.is_steady() && rates() || step.jump && lost.is_zero()
+    }
+
+    /// Adds one step to the totals of this component. Returns what it took up that
+    /// jumped since the last step and within this one.
+    fn add(&self, step: &Step, totals: &mut [f64], tools: &mut Tools) -> [Leap; 2] {
+        let mut leaps = [Leap::default(); 2];
+        let Some((totals, held)) = totals.split_first_chunk_mut::<SLOTS>() else { return leaps };
         let samples = step.samples;
         // What oscillates of a stated store, at each sample.
         let swings = self.stored.as_ref().filter(|_| self.speed != 0.0);
@@ -300,10 +347,12 @@ impl Part {
         // Between two steps, a signal or a discrete variable can change a flow or
         // a store without any motion of the states.
         let begun = totals[Slot::Begun as usize] > 0.0;
-        let mut sudden = self.sudden(samples, held);
+        let (mut sudden, mut size) = self.sudden(samples, held);
         if !begun {
-            sudden = 0.0;
+            (sudden, size) = (0.0, 0.0);
         }
+        let closed = (size != 0.0 || !self.swings.is_empty() || step.jump) && self.is_closed(step);
+        leaps[0] = Leap { energy: sudden, rest: sudden, excess: 0.0, size, closed };
         let mut rounding = 0.0;
         if let (Some(store), [_, .., _]) = (&self.stored, samples) {
             let at = |k: usize| store.evaluate(&samples[k], &step.stored[k]);
@@ -322,20 +371,21 @@ impl Part {
             if begun {
                 let change = before + swing.0 - totals[Slot::Held as usize];
                 totals[Slot::Stored as usize] += change;
-                settle(totals, sudden - change);
+                leaps[0].rest = sudden - change;
+                leaps[0].excess = sudden - change;
             }
             totals[Slot::Held as usize] = after + swing.1;
-        } else {
-            settle(totals, sudden);
         }
+        settle(totals, leaps[0].rest);
         totals[Slot::Begun as usize] = 1.0;
         totals[Slot::Absorbed as usize] += sudden;
         totals[Slot::Exchanged as usize] += sudden.abs();
         let torn = self.torn(step);
-        sums.absorbed += torn.unwrap_or(0.0);
+        sums.absorbed += torn.map_or(0.0, |own| own.0);
         // The means must agree by themselves, whatever an offset adds to them.
         // Heat that leaves through a port is a part of what is lost.
-        let missing = ((sums.absorbed - sums.heat) - (sums.stored + sums.lost)).abs();
+        let excess = (sums.absorbed - sums.heat) - (sums.stored + sums.lost);
+        let missing = excess.abs();
         let ends = totals.split_last_chunk_mut().expect("there are more slots").1;
         let [more, kept, hot] = sums.pulsations.offsets(samples, self.speed, ends);
         sums.absorbed += more;
@@ -351,15 +401,19 @@ impl Part {
         totals[Slot::Exchanged as usize] += sums.exchanged;
         totals[Slot::Heat as usize] += sums.heat;
         totals[Slot::Stored as usize] += sums.stored;
-        settle(totals, sums.absorbed - sums.stored);
-        totals[Slot::Lowest as usize] =
-            totals[Slot::Lowest as usize].min(totals[Slot::Absorbed as usize]);
+        let rest = sums.absorbed - sums.stored;
+        settle(totals, rest);
+        let size = torn.map(|own| own.1).or_else(|| self.jumped(step));
+        if let Some(size) = size {
+            leaps[1] = Leap { energy: sums.absorbed, rest, excess, size, closed };
+        }
         // Rates in a statement are as wrong as those of the flows.
         if self.lost.is_some() && !step.jump && torn.is_none() {
             // Not a number must stay one.
             totals[Slot::Mismatch as usize] += if missing <= rounding { 0.0 } else { missing };
             totals[Slot::Varied as usize] += sums.varied;
         }
+        leaps
     }
 
     /// What the samples miss of the energy that rates bring in, if a signal jumps
@@ -369,16 +423,16 @@ impl Part {
     ///
     /// The mean between neighbours times the change of the flow is rough, but
     /// right for a jump. In a step without one, which gives `None`, both agree far
-    /// better than here.
-    fn torn(&self, step: &Step) -> Option<f64> {
-        let mut sum = None;
+    /// better than here. The second value is the sum of the products of both changes.
+    fn torn(&self, step: &Step) -> Option<(f64, f64)> {
+        let mut sum: Option<(f64, f64)> = None;
         for flow in self.flows.iter().filter(|_| !step.jump) {
             let Some(rate) = step.extras.rate_at(flow.through) else { continue };
             let values = |k: usize| {
                 let values = step.samples[k].values;
                 (values[rate.symbol], values[flow.across])
             };
-            let (mut rough, mut size, mut fine) = (0.0, 0.0, 0.0);
+            let (mut rough, mut size, mut fine, mut both) = (0.0, 0.0, 0.0, 0.0);
             for (k, sample) in step.samples.iter().enumerate() {
                 let now = values(k);
                 if k > 0 {
@@ -386,31 +440,48 @@ impl Part {
                     let part = (now.0 - before.0) * f64::midpoint(now.1, before.1);
                     rough += part;
                     size += part.abs();
+                    both += (now.0 - before.0) * (now.1 - before.1);
                 }
                 if sample.weight > 0.0 {
                     fine += sample.weight * now.1 * step.weights.rate(k, |other| values(other).0);
                 }
             }
             if (rough - fine).abs() > 0.1 * size {
-                *sum.get_or_insert(0.0) += flow.sign() * (rough - fine);
+                let sum = sum.get_or_insert_default();
+                sum.0 += flow.sign() * (rough - fine);
+                sum.1 += flow.sign() * both;
             }
         }
         sum
     }
 
-    /// The energy that enters because flows jumped since the last step. Then
-    /// notes the present ones.
-    fn sudden(&self, samples: &[Sample], held: &mut [f64]) -> f64 {
-        let [first, .., last] = samples else { return 0.0 };
-        let mut sum = 0.0;
+    /// The products of both changes in a step in which something jumps. Those of
+    /// amplitudes do not tell what jumps at the moment.
+    fn jumped(&self, step: &Step) -> Option<f64> {
+        let [first, middle, last] = step.samples else { return None };
+        let size = |flow: &Flow| {
+            let change = |k: usize| last.values[k] - first.values[k];
+            let own = middle.values[flow.through] * change(flow.across)
+                + middle.values[flow.across] * change(flow.through);
+            flow.sign() * middle.weight * own
+        };
+        (step.jump && self.speed == 0.0).then(|| self.flows.iter().map(size).sum())
+    }
+
+    /// The energy that enters because flows jumped since the last step, and the
+    /// products of both changes. Then notes the present values.
+    fn sudden(&self, samples: &[Sample], held: &mut [f64]) -> (f64, f64) {
+        let [first, .., last] = samples else { return (0.0, 0.0) };
+        let mut sum = (0.0, 0.0);
         for (swing, held) in self.swings.iter().zip(held.as_chunks_mut::<2>().0) {
             let at = |sample: &Sample| {
                 [swing.through, swing.across]
                     .map(|own| own.value(sample.values, self.speed, sample.time))
             };
             let now = at(first);
-            let energy = (now[0] - held[0]) * f64::midpoint(now[1], held[1]);
-            sum += if swing.outward { -energy } else { energy };
+            let change = if swing.outward { held[0] - now[0] } else { now[0] - held[0] };
+            sum.0 += change * f64::midpoint(now[1], held[1]);
+            sum.1 += change * (now[1] - held[1]);
             *held = at(last);
         }
         sum

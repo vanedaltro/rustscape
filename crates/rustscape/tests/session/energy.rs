@@ -563,3 +563,53 @@ end"
     }
     close(report.within("burner").unwrap().heat, 0.0, 1e-9);
 }
+
+/// Iron of 100 mm and 100 mm^2 at 100 A holds 3.2 mJ, by the area beside its table:
+/// 30 + 60 + 90 + 140 J/m^3 up to 1000 A/m. Whoever makes it jump gives just that, and gets
+/// it back: a source of force, or one of current through a winding.
+#[test]
+fn iron_that_saturates_gives_nothing_when_it_jumps() {
+    const FIELD: f64 = 3.2e-3;
+    let force = "component bench
+        components
+          pulse = foundation.signal.sources.pulse_train(high = {100, 'A'}, low = {0, 'A'},
+            t_delay = {1, 'ms'}, t_width = {5, 'ms'}, t_period = {10, 'ms'});
+          source = foundation.magnetic.sources.controlled_mmf;
+          iron = foundation.magnetic.elements.saturating_reluctance;
+          zero = foundation.magnetic.elements.reference;
+        end
+        connections
+          connect(pulse.y, source.mmfT); connect(source.N, iron.N);
+          connect(source.S, iron.S, zero.N);
+        end
+      end";
+    let current = "component bench
+        components
+          pulse = foundation.signal.sources.pulse_train(high = {1, 'A'}, low = {0, 'A'},
+            t_delay = {1, 'ms'}, t_width = {5, 'ms'}, t_period = {10, 'ms'});
+          source = foundation.electrical.sources.controlled_current;
+          winding = foundation.magnetic.elements.electromagnetic_converter;
+          iron = foundation.magnetic.elements.saturating_reluctance;
+          zero = foundation.magnetic.elements.reference;
+          ground = foundation.electrical.elements.reference;
+        end
+        connections
+          connect(pulse.y, source.iT); connect(source.n, winding.p);
+          connect(source.p, winding.n, ground.V);
+          connect(winding.N, iron.N); connect(iron.S, winding.S, zero.N);
+        end
+      end";
+    for text in [force, current] {
+        // In the first pulse, after it, and in the third one.
+        for (until, held, passed) in [(5e-3, 1.0, 1.0), (9e-3, 0.0, 2.0), (24e-3, 1.0, 5.0)] {
+            let report = accounts(text, until);
+            let [iron, source] = ["iron", "source"].map(|name| report.account(name).unwrap());
+            close(iron.stored, held * FIELD, 1e-9);
+            close(iron.gained + iron.lost, 0.0, 1e-9);
+            close(iron.exchanged, passed * FIELD, 1e-9);
+            close(iron.lowest, 0.0, 1e-9);
+            close(source.supplied - source.dissipated, held * FIELD, 1e-9);
+            close(report.imbalance(), 0.0, 1e-12);
+        }
+    }
+}

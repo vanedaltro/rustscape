@@ -23,7 +23,7 @@
 //!
 //! When something hits a stop or is connected suddenly, speeds or voltages jump.
 //! The energy exchanged is then the impulse times the mean of the values before
-//! and after. If the solver cannot tell the impulse, it warns, and the accounts
+//! and after, or what the store of a part says about it. If the solver cannot tell the impulse, it warns, and the accounts
 //! leave this moment out.
 //!
 //! In a model with amplitudes, the power is the mean over a period, and the
@@ -32,6 +32,7 @@
 mod audit;
 mod claim;
 mod direct;
+mod leap;
 mod linear;
 mod offset;
 mod part;
@@ -91,6 +92,8 @@ pub struct EnergyMeter {
     model: String,
     names: Arc<BTreeMap<String, usize>>,
     parts: Vec<Part>,
+    /// A number for the network of each part.
+    networks: Arc<Vec<usize>>,
     boards: Arc<Boards>,
     extras: Extras,
     left_out: Vec<LeftOut>,
@@ -109,8 +112,16 @@ impl EnergyMeter {
     /// Finds the ports of all components of a model.
     #[must_use]
     pub fn new(model: &CompiledModel) -> Self {
-        let Ports { flows, mut crossings, mut swings, origins, references, extras, left_out } =
-            Ports::find(model);
+        let Ports {
+            flows,
+            mut crossings,
+            mut swings,
+            origins,
+            references,
+            points,
+            extras,
+            left_out,
+        } = Ports::find(model);
         let source = model.model();
         let equations = equations(model);
         let rates = rates(model);
@@ -137,12 +148,19 @@ impl EnergyMeter {
             parts.push(Part { reference: true, crossings, ..own });
         }
         parts.sort_by(|a, b| a.path.cmp(&b.path));
+        let place = |path: &String| {
+            let place = parts.partition_point(|own| own.path < *path);
+            parts.get(place).filter(|own| own.path == *path && !own.reference).map(|_| place)
+        };
+        let points = points.values().map(|point| point.iter().filter_map(place).collect());
+        let networks = Arc::new(leap::networks(parts.len(), points));
         let names = (0..model.symbol_count()).map(|k| (model.name(model.symbol_at(k)), k));
         Self {
             mark: new_mark(),
             model: source.name.clone(),
             names: Arc::new(names.collect()),
             parts,
+            networks,
             boards: Arc::new(boards),
             extras,
             left_out,
@@ -225,13 +243,14 @@ impl EnergyMeter {
         }
         let (parts, own) = (self.parts.clone(), self.mark);
         let (extras, boards) = (self.extras.clone(), Arc::clone(&self.boards));
+        let networks = Arc::clone(&self.networks);
         let idle: Mutex<Vec<Workspace>> = Mutex::default();
         let tally = move |samples: &[Sample<'_>], totals: &mut [f64]| {
             // Other simulators with the same tally can be in it at the same moment.
             // Each takes any workspace, because none affects a result.
             let taken = idle.lock().ok().and_then(|mut list| list.pop());
             let mut workspace = taken.unwrap_or_default();
-            add_step(&parts, (&extras, &boards), samples, totals, &mut workspace);
+            add_step((&parts, &networks), (&extras, &boards), samples, totals, &mut workspace);
             if let Ok(mut list) = idle.lock() {
                 list.push(workspace);
             }

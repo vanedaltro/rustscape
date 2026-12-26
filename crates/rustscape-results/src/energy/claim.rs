@@ -165,6 +165,9 @@ pub(super) enum Claim {
 pub(super) struct Term {
     value: usize,
     waves: Option<[usize; 4]>,
+    /// Whether it needs a rate of change, and whether it is always zero.
+    has_rates: bool,
+    is_zero: bool,
 }
 
 impl Claim {
@@ -174,6 +177,17 @@ impl Claim {
             Self::Rule(rule) => rule.evaluate(sample),
             Self::Terms(terms) => terms.iter().map(|term| results[term.value]).sum(),
         }
+    }
+
+    /// Whether it is certainly finite as a power, also when something jumps. Then
+    /// it loses nothing at that moment.
+    pub fn is_steady(&self) -> bool {
+        matches!(self, Self::Terms(terms) if terms.iter().all(|term| !term.has_rates))
+    }
+
+    /// Whether it is always zero.
+    pub fn is_zero(&self) -> bool {
+        matches!(self, Self::Terms(terms) if terms.iter().all(|term| term.is_zero))
     }
 
     /// What oscillates of a store at the samples of a step, if anything does.
@@ -237,7 +251,9 @@ impl Board {
             });
             let first = list.len();
             let waves = (own.len() == 5).then(|| [1, 2, 3, 4].map(|k| first + k));
-            terms.push(Term { value: first, waves });
+            let has_rates = !plan.rates.is_empty();
+            let is_zero = source.as_constant(plan.value) == Some(0.0);
+            terms.push(Term { value: first, waves, has_rates, is_zero });
             list.extend(own);
         }
         let tape = Tape::new(&graph, &list, symbols.len(), parameters.len(), &[]);
