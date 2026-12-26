@@ -434,7 +434,7 @@ Energy accounts compare this with the equations at every step. If what enters is
 | Whose product with an across variable is in joules, such as magnetic flux and force, or torque and angle | nothing, because the units do not tell what it means |
 | Others, such as a mass flow with a pressure, and flows in `var` or `VA` | nothing |
 
-What counts for nothing without a reason is listed after the accounts as left out. A domain can say what is right with `Energy` in the section of its flows:
+What counts for nothing without a reason is listed after the accounts as left out. A domain can have another across variable that makes a power of the flow, given by an equation of the domain: `foundation.isothermal_liquid.isothermal_liquid` has the work `w` in J/kg for its mass flow. A domain can say what is right with `Energy` in the section of its flows:
 
 ```scape
 domain field
