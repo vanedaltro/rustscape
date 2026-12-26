@@ -271,9 +271,9 @@ Example: [A heat exchanger with opposite flows](#a-heat-exchanger-with-opposite-
 
 **Interface to an isothermal liquid.** Joins a network that ignores temperature to one that has it, such as a hydraulic circuit to its cooler. Both should describe the same liquid.
 
-**Assumptions:** whatever keeps the isothermal liquid at the temperature T0 also supplies or takes the heat for that. Accounts of energy end here: they show all that passes B as supplied or taken by this element. The element holds no liquid.
+**Assumptions:** whatever keeps the isothermal liquid at the temperature T0 also supplies or takes the heat for that. Accounts of energy show the difference of what passes A and B as supplied or taken by this element. The element holds no liquid.
 
-**Equations:** both ports have one pressure and one mass flow. Liquid that enters the thermal network brings the enthalpy at T0, and what leaves it takes that at B. Mass: passes on all of it. Energy: is created or destroyed on the side of A, whose ports say nothing about it.
+**Equations:** both ports have one pressure and one mass flow. Liquid that enters the thermal network brings the enthalpy at T0, and what leaves it takes that at B. Mass: passes on all of it. Energy: what the liquid at A could do by expanding is not that of the enthalpy at B. The difference is created or destroyed here.
 
 | Port | Kind | Domain or unit |
 |---|---|---|
