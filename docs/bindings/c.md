@@ -411,7 +411,7 @@ int main(void) {
 
 static void must(rustscape_status status) {
   if (status != RUSTSCAPE_STATUS_OK) {
-    fprintf(stderr, "%s\n", rustscape_last_error_message());
+    fprintf(stderr, "%s\n", rustscape_last_error_text());
     exit(1);
   }
 }

@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 
 use common::{experiment, motor, near, q, single, text};
 use rustscape_analysis::{
-    Completion, Design, Distribution, MOST_SAMPLES, Sample, Stop, SweepOptions, linearise, sweep,
-    sweep_with,
+    Completion, Design, Distribution, MOST_SAMPLES, Sample, Stop, SweepOptions, in_parallel,
+    linearise, sweep, sweep_with,
 };
 use rustscape_ir::{HostError, Model, Priority, UnaryOp};
 use rustscape_solve::{Simulator, Start, interruptible};
@@ -267,4 +267,22 @@ fn very_many_threads_are_not_started() {
     });
     assert!(samples.unwrap().iter().all(|sample| sample.done().is_some()));
     assert!(running.lock().unwrap().len() <= rustscape_analysis::MOST_THREADS);
+}
+
+#[test]
+fn other_work_uses_the_same_threads() {
+    let told = Arc::new(Mutex::new(Vec::new()));
+    let list = Arc::clone(&told);
+    let progress = move |done, all| list.lock().unwrap().push((done, all));
+    let options = SweepOptions { threads: 3, progress: Some(Arc::new(progress)), ..threads(3) };
+    let mut found = in_parallel(20, &options, |number, thread| Some((number, thread)));
+    found.sort_unstable();
+    assert!(found.iter().map(|own| own.0).eq(0..20));
+    assert!(found.iter().all(|own| own.1 < 3));
+    assert!(told.lock().unwrap().iter().copied().eq((1..=20).map(|done| (done, 20))));
+
+    // `None` ends the work of a thread.
+    let few = in_parallel(20, &threads(1), |number, _| (number < 4).then_some(number));
+    assert_eq!(few, [0, 1, 2, 3]);
+    assert!(in_parallel(0, &threads(0), |number, _| Some(number)).is_empty());
 }

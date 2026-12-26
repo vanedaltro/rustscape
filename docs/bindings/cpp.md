@@ -264,7 +264,7 @@ int main() {
 ```text
 none 3.000 A
 lamp.worn 1.000 A
-lamp.broken(from = 1 ms) failed: undefined
+lamp.broken(from = 1 ms) failed: no-solution
 ```
 
 `Model::stated_faults` lists the faults of the parts. `Simulation::start_fault` and `end_fault` call a fault that was chosen with `from = call`, and `fault_changes` tells what began and ended. [bindings.md](../bindings.md#faults) describes all of them.

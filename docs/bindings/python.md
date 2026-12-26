@@ -299,31 +299,54 @@ print([f"{own:.1f}" for own in slow.waveform("i", [59.99, 59.995])], slow.phasor
 `project.model(..., faults=[...])` builds a model with [faults](../faults.md), and `project.fault_study` compares several:
 
 ```python
-lamps = rustscape.Project("bindings/scenario/faults")
-dimmed = lamps.model("circuit", faults=["lamp.worn(from = call)"]).compile().simulate(stop=8e-3)
-dimmed.advance_to(2e-3)
-dimmed.start_fault("lamp.worn")
-dimmed.run()
-print(dimmed.fault_changes[0])
+TANK = """component tank
+  parameters
+    leak = {0.1, '1/s'};
+  end
+  variables
+    level = {value = {2, 'm'}, priority = priority.high};
+  end
+  equations
+    law : der(level) == -leak*level;
+  end
+  faults
+    fault worn % It leaks more
+      parameters
+        factor = 3; % How many times as much
+      end
+      changes
+        leak = leak*(1 + (factor - 1)*severity);
+      end
+    end
+    fault blocked % Nothing leaves
+      equations
+        law : der(level) == {0, 'm/s'};
+      end
+    end
+  end
+end
+"""
+tank = rustscape.Project.from_text("tank.scape", TANK)
+called = tank.model(faults=["worn(from = call)"]).compile().simulate(stop=10)
+called.advance_to(5)
+called.start_fault("worn")
+called.run()
+print(called.fault_changes[0], f"{called.value('level'):.3f} m")
 
-table = lamps.fault_study(
-    "circuit",
-    cases=["lamp.worn", "lamp.broken(from = 1 ms)"],
-    outputs=["coil.i"],
-    stop=50e-3,
-)
+table = tank.fault_study(cases=["worn", "blocked(from = 5 s)"], outputs=["level"], stop=10)
 for case in table.cases:
-    print(case.faults or "none", case.status, case.values and f"{case.values['coil.i']:.3f}")
+    if case.values:
+        print(case.faults or "none", case.status, f"{case.values['level']:.3f}")
 ```
 
 ```text
-FaultChange(fault='lamp.worn', time=0.002, began=True)
-none done 3.000
-lamp.worn done 1.000
-lamp.broken(from = 1 ms) failed None
+FaultChange(fault='worn', time=5.0, began=True) 0.271 m
+none done 0.736
+worn done 0.100
+blocked(from = 5 s) done 1.213
 ```
 
-`model.stated_faults` lists the faults of the parts. The error of a failed case is in `case.error`. [bindings.md](../bindings.md#faults) has all options.
+`model.stated_faults` lists the faults of the parts. A case that fails has no `values`; its error is in `case.error`. [bindings.md](../bindings.md#faults) has all options.
 
 ## Verilog
 

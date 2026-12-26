@@ -226,6 +226,36 @@ fn pages_have_everything_that_users_need() {
 }
 
 #[test]
+fn faults_are_shown_with_their_parameters() {
+    let place = Place::new();
+    let faults = "  faults
+    fault scaled % Lime covers the plate
+      parameters
+        share = {60, '%'}; % What still gets through
+        odd = 1;
+      end
+      changes
+        P = P*(1 - (1 - share)*odd*severity);
+      end
+    end
+  end
+end
+";
+    let path = "models/heaters/plate.scape";
+    let before = std::fs::read_to_string(place.0.join(path)).unwrap();
+    assert!(!text(&place.pages(), "heaters.md").contains("| Fault"));
+    place.write(path, &(before.strip_suffix("end\n").unwrap().to_owned() + faults));
+    let pages = place.pages();
+    let page = text(&pages, "heaters.md");
+    for wanted in ["| Fault", "scaled", "Lime covers the plate", "| `scaled.share` | `60` | `%` |"]
+    {
+        assert!(page.contains(wanted), "{wanted} is missing:\n{page}");
+    }
+    let messages: Vec<String> = pages.messages.iter().map(ToString::to_string).collect();
+    assert!(messages.iter().any(|message| message.contains("scaled.odd")), "{messages:?}");
+}
+
+#[test]
 fn a_changed_default_changes_the_page() {
     let place = Place::new();
     place.replace("models/heaters/plate.scape", "P = {50, 'W'}", "P = {0.05, 'kW'}");

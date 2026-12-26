@@ -297,9 +297,10 @@ local study = lamps:fault_study("circuit", {
     stop = 50e-3,
 })
 for _, case in ipairs(study:cases()) do
-    print(case.faults, case.status, case.values and string.format("%.3f", case.values["coil.i"]))
+    local current = case.values and string.format("%.3f", case.values["coil.i"])
+    print(#case.faults > 0 and case.faults or "none", case.status, current)
 end
---> done 3.000
+--> none done 3.000
 --> lamp.worn done 1.000
 --> lamp.broken(from = 1 ms) failed nil
 ```

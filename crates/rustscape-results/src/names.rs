@@ -215,6 +215,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn kept_names_are_chosen_in_any_case() {
+        let selection = Selection::new(&["a*"]).without(&["ab"]).keeping(["ab".into(), "c".into()]);
+        assert_eq!(selection.choose(&["a", "ab", "b", "c"]).unwrap(), ["a", "ab", "c"]);
+        assert!(selection.takes(&["c", "d"]) && !selection.takes(&["b", "d"]));
+        // They need not exist, unlike what the user asks for.
+        assert_eq!(selection.choose(&["a"]).unwrap(), ["a"]);
+    }
+
+    #[test]
     fn stars_stay_within_a_part() {
         for (pattern, name, expected) in [
             ("motor.*", "motor.i", true),
