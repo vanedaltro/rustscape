@@ -284,5 +284,5 @@ fn other_work_uses_the_same_threads() {
     // `None` ends the work of a thread.
     let few = in_parallel(20, &threads(1), |number, _| (number < 4).then_some(number));
     assert_eq!(few, [0, 1, 2, 3]);
-    assert!(in_parallel(0, &threads(0), |number, _| Some(number)).is_empty());
+    assert_eq!(in_parallel(0, &threads(0), |number, _| Some(number)), [] as [usize; 0]);
 }

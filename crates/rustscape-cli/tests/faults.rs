@@ -74,7 +74,7 @@ fn the_guide_shows_what_the_commands_print() {
             let done = here.run(&arguments);
             let output = format!("{}{}", done.output, done.errors);
             assert!(!output.contains("error["), "{command}\n{output}");
-            written.push_str(&format!("console\n$ rustscape {command}\n{output}"));
+            written += &["console\n$ rustscape ", command, "\n", &output].concat();
             commands += 1;
         } else {
             written.push_str(part);
