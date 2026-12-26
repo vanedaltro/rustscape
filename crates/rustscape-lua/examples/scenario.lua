@@ -479,6 +479,59 @@ do
     value("arm.tip.x", run:value("arm.tip.x", "mm"))
 end
 
+-- Sections `faults` and `fault-study`.
+do
+    local options = { stop = 8e-3, rtol = 1e-8, atol = 1e-10, record = { "coil.i" } }
+    local project = rustscape.open(directory .. "faults")
+    local model = project:model("circuit", nil, {
+        "lamp.worn(factor = 5, from = coil.i > {2, 'A'}, growth = 1 ms)",
+        "open(coil.p, from = call)",
+    })
+    section("faults")
+    for _, own in ipairs(model:stated_faults()) do
+        text("fault", own.name .. (own.grows and " 1 " or " 0 ") .. own.description)
+        for _, parameter in ipairs(own.parameters) do
+            text("parameter", parameter.name .. " " .. parameter.value)
+        end
+    end
+    local run = model:compile():simulate(options)
+    run:advance_to(5e-3)
+    run:start_fault("open(coil.p)")
+    run:advance_to(6e-3)
+    run:end_fault("open(coil.p)")
+    run:run()
+    column("time", run:results():times())
+    column("coil.i", run:results():column("coil.i"))
+    for _, change in ipairs(run:fault_changes()) do
+        text("change", change.fault .. (change.began and " 1" or " 0"))
+        value("change.time", change.time)
+    end
+
+    options.cases = {
+        "lamp.worn",
+        "lamp.dark(from = 3 ms) + touch(lamp.p, lamp.n, from = 5 ms, until = 6 ms)",
+        "lamp.broken(from = 1 ms)",
+    }
+    options.outputs = { "coil.i", "max(lamp.v)" }
+    options.threads = 2
+    local found = project:fault_study("circuit", options)
+    section("fault-study")
+    for _, own in ipairs(found:cases()) do
+        text("case", own.status .. " " .. own.faults)
+        local values = {}
+        for k, name in ipairs(own.values and options.outputs or {}) do
+            values[k] = own.values[name]
+        end
+        column("values", values)
+        if own.error then
+            text("code", own.error.code)
+        end
+    end
+    for row in found:to_csv():gmatch("[^\n]+") do
+        text("csv", row)
+    end
+end
+
 line("end")
 local name = assert(arg[1], "name the file to write")
 local file = assert(io.open(name, "wb"))

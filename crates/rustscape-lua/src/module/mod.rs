@@ -4,6 +4,7 @@ mod arguments;
 mod call;
 mod digital;
 mod failure;
+mod faults;
 mod linear;
 mod mixed;
 mod netlist;

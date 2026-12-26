@@ -107,7 +107,7 @@ pub fn options_without_stop(arguments: &mut Arguments, own: Options) -> Answer<O
     settings(&arguments.options(&OPTIONS[1..])?, own)
 }
 
-fn settings(given: &Fields, mut own: Options) -> Answer<Options> {
+pub fn settings(given: &Fields, mut own: Options) -> Answer<Options> {
     given.read("rtol", &mut own.rtol, Given::number)?;
     given.read("atol", &mut own.atol, Given::number)?;
     given.read("method", &mut own.method, |given| Ok(method(&given.text()?)?))?;
@@ -312,6 +312,15 @@ fn add_analyses(methods: &Methods<Running>) -> mlua::Result<()> {
         let mut analysis = "ac".to_owned();
         given.read("analysis", &mut analysis, Given::text)?;
         Ok(response(lua, &own.0.stimulated(&output, &analysis, &frequencies)?)?)
+    })?;
+    methods.change("start_fault", 1, |_, own, arguments| {
+        Ok(own.0.start_fault(&arguments.next("fault").text()?)?)
+    })?;
+    methods.change("end_fault", 1, |_, own, arguments| {
+        Ok(own.0.end_fault(&arguments.next("fault").text()?)?)
+    })?;
+    methods.read("fault_changes", 0, |lua, own, _| {
+        Ok(super::faults::changes(lua, &own.0.fault_changes())?)
     })?;
     methods.object("sweep", 3, study::sweep)?;
     methods.object("sweep_with", 3, study::sweep_with)?;

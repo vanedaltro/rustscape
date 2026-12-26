@@ -8,6 +8,7 @@ use rustscape::session::{
 
 use super::arguments::{Arguments, Fields, Given, to_number};
 use super::failure::{Answer, messages};
+use super::faults;
 use super::mixed::{links, mixed_options};
 use super::object::{Class, Methods, Object, create};
 use super::simulation::{Running, options};
@@ -71,13 +72,17 @@ impl Class for Project {
         })?;
         methods.read("components", 0, |_, own, _| Ok(own.components()))?;
         methods.read("check", 0, |lua, own, _| Ok(messages(lua, &own.check())?))?;
-        methods.read("model", 2, |lua, own, arguments| {
+        methods.read("model", 3, |lua, own, arguments| {
             let component = arguments.next_if("component").map(|own| own.text()).transpose()?;
             let given = overrides(arguments)?;
             let given: Vec<(&str, &str)> =
                 given.iter().map(|(name, value)| (name.as_str(), value.as_str())).collect();
-            create(lua, own.model(component.as_deref(), &given)?)
+            let faults = arguments.next_if("faults").map(|own| own.texts()).transpose()?;
+            let faults = faults.unwrap_or_default();
+            let faults = super::study::names(&faults);
+            create(lua, own.model_with_faults(component.as_deref(), &given, &faults)?)
         })?;
+        methods.object("fault_study", 2, faults::study)?;
         methods.read("is_digital", 0, |_, own, _| Ok(own.is_digital()))?;
         methods.read("digital", 2, |lua, own, arguments| {
             let module = arguments.next_if("module").map(|own| own.text()).transpose()?;
@@ -153,6 +158,9 @@ impl Class for Model {
         methods.read("name", 0, |_, own, _| Ok(own.name().to_owned()))?;
         methods.read("warnings", 0, |lua, own, _| Ok(messages(lua, &own.warnings())?))?;
         methods.read("parameters", 0, |lua, own, _| Ok(channels(lua, &own.parameters())?))?;
+        methods.read("stated_faults", 0, |lua, own, _| {
+            Ok(faults::stated(lua, own.stated_faults())?)
+        })?;
         methods.read("compile", 1, |lua, own, arguments| {
             let options = compile_options(&arguments.options(&COMPILING)?)?;
             create(lua, own.compile(&options)?)

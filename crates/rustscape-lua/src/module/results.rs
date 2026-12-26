@@ -4,6 +4,7 @@ use mlua::{Lua, Table, Value};
 use rustscape::results::ExportUnits;
 use rustscape::session::{Error, Results};
 
+use super::arguments::Arguments;
 use super::arguments::{Given, kind, to_number};
 use super::failure::{Answer, wrong};
 use super::object::{Class, Methods, create};
@@ -150,19 +151,21 @@ impl Class for Results {
         })?;
         methods.read("save", 2, |_, own, arguments| {
             let path = arguments.next("path").text()?;
-            let units = match arguments.next_if("units") {
-                None => ExportUnits::default(),
-                Some(given) => match given.text()?.as_str() {
-                    "declared" => ExportUnits::Declared,
-                    "si" => ExportUnits::Si,
-                    other => {
-                        let text = format!("there are no units `{other}`");
-                        return Err(wrong(text).help("choose `declared` or `si`").into());
-                    }
-                },
-            };
-            Ok(own.save(path, units)?)
+            Ok(own.save(path, units(arguments)?)?)
         })
+    }
+}
+
+/// Reads which units a file has.
+pub fn units(arguments: &mut Arguments) -> Answer<ExportUnits> {
+    let Some(given) = arguments.next_if("units") else { return Ok(ExportUnits::default()) };
+    match given.text()?.as_str() {
+        "declared" => Ok(ExportUnits::Declared),
+        "si" => Ok(ExportUnits::Si),
+        other => {
+            let text = format!("there are no units `{other}`");
+            Err(wrong(text).help("choose `declared` or `si`").into())
+        }
     }
 }
 
