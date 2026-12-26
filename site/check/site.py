@@ -71,9 +71,11 @@ def search(own):
     page.wait_for_url("**/thermal.html#*")
     check(page.evaluate("document.querySelector(location.hash.replace(/[.]/g, '\\\\.')) !== null"),
           f"and the keyboard opens it: {page.url.rsplit('/', 1)[1]}")
-    for word, place in (("resistor", "docs/library/electrical.html"), ("netlist", "docs/spice.html"), ("--interval", "docs/tutorial/")):
+    for word, place in (("resistor", "docs/library/electrical.html"), ("netlist", "docs/spice.html"), ("--interval", "docs/tutorial/"),
+                        ("capacitors", "docs/library/electrical.html#elementscapacitor"), ("how do I install", "docs/")):
         page.fill("#site-find", word)
-        page.wait_for_function("word => document.querySelector('#site-found mark')?.textContent.toLowerCase().includes(word)", arg=word)
+        page.wait_for_function("word => document.querySelector('#site-found mark')?.textContent.toLowerCase().includes(word)",
+                               arg=word.split()[-1].removesuffix("s"))
         links = page.locator("#site-found a").evaluate_all("own => own.map((one) => one.getAttribute('href'))")
         check(any(place in link for link in links[:5]), f"{word} is found in {links[0].split('/', 3)[3]}")
     page.fill("#site-find", "<img src=x onerror=alert(1)>")

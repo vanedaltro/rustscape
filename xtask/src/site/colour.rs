@@ -278,7 +278,8 @@ impl Painter<'_> {
     }
 
     fn counts(&self, word: &str, behind: &str) -> bool {
-        if self.after(|own| own == '.') {
+        // Nor is a word of an option such as `--set`.
+        if self.after(|own| own == '.') || self.text[..self.at].ends_with("--") {
             return false;
         }
         let next = behind.trim_start_matches(' ').chars().next();
@@ -352,6 +353,7 @@ mod tests {
         let text = "$ run a#b \\\n  \"x\" # c\nfor 1\n";
         let found = ["c:$", "s:&quot;x&quot;", "c:# c", "o:for 1\n"];
         assert_eq!(parts(text, "console"), found);
+        assert_eq!(parts("run --set \"a=1\"", "sh"), ["s:&quot;a=1&quot;"]);
         assert_eq!(coloured("a < b", "text"), "a &lt; b");
         assert!(known("text") && !known("cobol"));
     }

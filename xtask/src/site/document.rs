@@ -3,7 +3,8 @@
 use std::collections::BTreeMap;
 
 use pulldown_cmark::{
-    CodeBlockKind, CowStr, Event, HeadingLevel, Options, Parser, Tag, TagEnd, html,
+    BrokenLink, CodeBlockKind, CowStr, Event, HeadingLevel, LinkType, Options, Parser, Tag, TagEnd,
+    html,
 };
 
 use super::{colour, escaped, flow};
@@ -64,6 +65,22 @@ pub struct Site<'s> {
 
 fn events(source: &str) -> Parser<'_> {
     Parser::new_ext(source, Options::ENABLE_TABLES)
+}
+
+/// Links such as `[text][name]` whose name stands nowhere. They would be shown
+/// with their brackets.
+fn unnamed(source: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let note = |link: BrokenLink| {
+        // Brackets alone can also be meant as such.
+        if matches!(link.link_type, LinkType::Reference | LinkType::Collapsed) {
+            found.push(format!("  the link `{}` has no address", &source[link.span]));
+        }
+        None
+    };
+    Parser::new_with_broken_link_callback(source, Options::ENABLE_TABLES, Some(note))
+        .for_each(drop);
+    found
 }
 
 /// What a heading is called in a link, as on GitHub.
@@ -185,7 +202,7 @@ pub fn write(source: &str, site: &Site) -> Result<(String, Vec<Section>), String
         out: Vec::new(),
         anchors: Anchors::default(),
         sections: vec![Section { id: String::new(), heading: String::new(), text: String::new() }],
-        problems: Vec::new(),
+        problems: unnamed(source),
         titled: false,
         lower: u8::from(titles(source) > 1),
         heading: None,
@@ -262,7 +279,12 @@ impl<'e> Writer<'_, 'e> {
             }
             Event::Code(text) => {
                 self.note(&text);
-                self.out.push(Event::Code(text));
+                // An option should not break behind its hyphens.
+                if text.starts_with('-') && text.len() <= 24 {
+                    self.html(format!("<code class=\"whole\">{}</code>", escaped(&text)));
+                } else {
+                    self.out.push(Event::Code(text));
+                }
             }
             Event::Start(Tag::Table(columns)) => {
                 self.html("<div class=\"wide\">");
@@ -395,11 +417,12 @@ mod tests {
     #[test]
     fn every_problem_of_a_page_is_named() {
         let follow = |target: &str| Err(format!("no {target}"));
-        let text = "[a](one) and [b](two)\n\n<div>x</div>\n\n```cobol\n```\n";
+        let text = "[a](one) and [b](two), [c][three] and [four][], [5]\n\n<div>x</div>\n\n```cobol\n```\n";
         let problems = write(text, &site(&follow, &BTreeMap::new())).unwrap_err();
-        for part in ["no one", "no two", "<div>", "cobol"] {
+        for part in ["no one", "no two", "`[c][three]`", "`[four]`", "<div>", "cobol"] {
             assert!(problems.contains(part), "{problems}");
         }
+        assert!(!problems.contains("[5]"), "{problems}");
     }
 
     #[test]

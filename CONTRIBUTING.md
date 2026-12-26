@@ -76,6 +76,7 @@ Whatever a program can do belongs into `rustscape::session` first, with the same
 - `site/plan/machines.toml` has the machines of the gallery and the mechanisms: the command, the picture, the text, and the numbers with the range in which the text remains true. The build fails if a result leaves its range.
 - `site/plan/frame.html` is what these pages share. Their styles are in `site/pages.css`, and those of all pages in `site/style.css`.
 - A Scape example of the documentation gets a link that runs it if it is a whole model. A block of Mermaid with `graph LR` or `flowchart LR` becomes a drawing if it is simple, and otherwise stays text.
+- `licences.txt` has the terms of all crates in the engine and of the fonts. The build collects it, and fails if a crate comes without a file with its licence.
 - `site/share.png` is what other sites show for a link. `site/check/share.py` makes it from the front page; run it when that changes.
 
 A browser has no threads, clock, files, programs or libraries. Code that all targets share asks for them only where it can go on without them, as `crates/rustscape-solve/src/clock.rs` does.

@@ -18,8 +18,8 @@ gallery = true
 motion = ["hinge.q", "tip.y"]
 fact = [
     { text = "Sway of the load after the hinge stops", how = "least", of = "tip.y", times = -2000, unit = "mm", digits = 0, within = [80, 180] },
-    { text = "Fastest speed of the hinge", how = "most", of = "hinge.w", unit = "rad/s", digits = 2, within = [6.2, 6.35] },
-    { text = "Largest torque at the hinge", how = "most", of = "hinge.effort", unit = "N·m", digits = 1, within = [3, 9] },
+    { text = "Fastest speed of the hinge", how = "largest", of = "hinge.w", unit = "rad/s", digits = 2, within = [6.2, 6.35] },
+    { text = "Largest torque at the hinge", how = "largest", of = "hinge.effort", unit = "N·m", digits = 1, within = [3, 9] },
 ]
 [machine.picture]
 kind = "motion"
@@ -217,8 +217,8 @@ options = ["--stop", "5 s", "--interval", "10 ms"]
 browser = { show = ["robot.x", "robot.distance", "robot.servo.angle"] }
 fact = [
     { text = "Distance to the wall at the end", how = "last", of = "robot.signals.d", times = 100, unit = "cm", digits = 1, within = [29.5, 30.5] },
-    { text = "Fastest speed", how = "most", of = "robot.body.v", unit = "m/s", digits = 2, within = [0.4, 0.46] },
-    { text = "Most current through the fuse", how = "most", of = "robot.fuse.i", unit = "A", digits = 2, within = [0.7, 1] },
+    { text = "Fastest speed", how = "largest", of = "robot.body.v", unit = "m/s", digits = 2, within = [0.4, 0.46] },
+    { text = "Most current through the fuse", how = "largest", of = "robot.fuse.i", unit = "A", digits = 2, within = [0.7, 1] },
 ]
 [machine.picture]
 kind = "curves"
@@ -270,7 +270,7 @@ options = ["--stop", "5 s", "--interval", "10 ms"]
 browser = { show = ["shoulder.q", "elbow.q"] }
 motion = ["shoulder.q", "elbow.q"]
 fact = [
-    { text = "Fastest turn of the elbow", how = "most", of = "elbow.w", unit = "rad/s", digits = 1, within = [1, 3] },
+    { text = "Fastest turn of the elbow", how = "largest", of = "elbow.w", unit = "rad/s", digits = 1, within = [2, 2.2] },
 ]
 [machine.picture]
 kind = "motion"
@@ -296,7 +296,7 @@ browser = { not = "This model has two files, and the page that runs models takes
 motion = ["winding.i", "robot.shoulder.w"]
 fact = [
     { text = "Current at the start, which is 24 V / 0.5 Ω", how = "most", of = "winding.i", unit = "A", digits = 1, within = [47.9, 48.1] },
-    { text = "Fastest speed of the shoulder; without a load it could reach 30 rad/s", how = "most", of = "robot.shoulder.w", unit = "rad/s", digits = 1, within = [25, 32] },
+    { text = "Fastest speed of the shoulder; without a load it could reach 30 rad/s", how = "largest", of = "robot.shoulder.w", unit = "rad/s", digits = 1, within = [25, 32] },
 ]
 [machine.picture]
 kind = "motion"
@@ -319,8 +319,8 @@ options = ["--stop", "4.2 s", "--interval", "10 ms"]
 browser = { show = ["shoulder.effort", "elbow.effort"] }
 motion = ["shoulder.effort", "elbow.effort"]
 fact = [
-    { text = "Most torque at the shoulder", how = "most", of = "shoulder.effort", unit = "N·m", digits = 1, within = [10, 40] },
-    { text = "Most torque at the elbow", how = "most", of = "elbow.effort", unit = "N·m", digits = 1, within = [2, 10] },
+    { text = "Most torque at the shoulder", how = "largest", of = "shoulder.effort", unit = "N·m", digits = 1, within = [10, 40] },
+    { text = "Most torque at the elbow", how = "largest", of = "elbow.effort", unit = "N·m", digits = 1, within = [2, 10] },
 ]
 [machine.picture]
 kind = "motion"

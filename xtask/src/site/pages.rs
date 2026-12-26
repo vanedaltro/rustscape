@@ -254,7 +254,10 @@ impl Documents {
                 } else if complete(&block.text) {
                     let stop = stated(&block.text).unwrap_or("1 s");
                     let trial = Trial { stop: stop.to_owned(), show: Vec::new() };
-                    command.runs(&block.text, stop)?.then_some(trial)
+                    command
+                        .runs(&block.text, stop)
+                        .map_err(|problem| format!("{}: {problem}", page.source))?
+                        .then_some(trial)
                 } else {
                     None
                 };

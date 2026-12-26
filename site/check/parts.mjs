@@ -2,6 +2,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { score, sought } from '../find.js';
 import { reach } from '../run/editor.js';
 import { pack, unpack } from '../run/link.js';
 import { digits, range, short, ticks } from '../run/plot.js';
@@ -36,4 +37,20 @@ test('a link gives back what was packed, and nothing too long is packed', async 
   const plan = { text: 'component a % \u03a9 \u{1f600}\nend', stop: '1 s', rtol: '1e-6', every: '', set: '', show: ['a.b'] };
   assert.deepEqual(await unpack(await pack(plan)), plan);
   await assert.rejects(pack({ ...plan, text: 'a'.repeat(1 << 20) }));
+});
+
+test('a search looks for the subject of a question, also in the singular', () => {
+  assert.deepEqual(sought('  How do I install '), ['install']);
+  assert.deepEqual(sought('capacitors batteries valves gases'), ['capacitor', 'batter', 'valve', 'gas']);
+  assert.deepEqual(sought('series mass radius --stops der'), ['series', 'mass', 'radius', '--stops', 'der']);
+  assert.deepEqual(sought('for'), ['for']);
+  assert.deepEqual(sought(' '), []);
+});
+
+test('a part is worth more for its name than for a word in its text', () => {
+  const part = (heading, text) => ({ small: [heading, 'parts', text] });
+  const [name, word] = [part('elements.capacitor', 'stores charge'), part('elements.resistor', 'no capacitor')];
+  assert(score(name, ['capacitor']) > score(word, ['capacitor']));
+  assert(score(word, ['capacitor']) > 0);
+  assert.equal(score(word, ['capacitor', 'charge']), 0);
 });

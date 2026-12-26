@@ -29,7 +29,7 @@ pub struct Results(BTreeMap<String, Vec<f64>>);
 impl Results {
     /// Reads the table that a run writes, with names such as `motor.i [A]`.
     /// Columns with names of modes are left out.
-    fn read(table: &str) -> Option<Self> {
+    pub fn read(table: &str) -> Option<Self> {
         let mut lines = table.lines();
         let names: Vec<String> = fields(lines.next()?);
         let mut columns = vec![Some(Vec::new()); names.len()];
@@ -125,7 +125,7 @@ impl Command {
     }
 
     /// Whether a model can run by itself. A page may also show a part that
-    /// needs others.
+    /// needs others; every other failure is a mistake of the page or the engine.
     pub fn runs(&self, text: &str, stop: &str) -> Result<bool, String> {
         let Some(name) = name(text) else { return Ok(false) };
         let path = self.place.join(format!("{name}.scape"));
@@ -135,7 +135,11 @@ impl Command {
         let arguments = ["run".to_owned(), file, "--stop".into(), stop.into(), "-o".into(), table];
         let ended = self.run(&arguments, SHORT)?;
         fs::remove_file(&path).map_err(|problem| at(&path, &problem))?;
-        Ok(ended.is_ok())
+        match ended {
+            Ok(()) => Ok(true),
+            Err(said) if needs_others(&said) => Ok(false),
+            Err(said) => Err(format!("the model `{name}` does not run: {}", said.trim_end())),
+        }
     }
 
     /// Runs a machine, and also writes the page with its motion to `view`.
@@ -149,6 +153,14 @@ impl Command {
         self.run(&arguments, LONGEST)??;
         Results::read(&read(&table)?).ok_or_else(|| "the run wrote no table".to_owned())
     }
+}
+
+/// Whether a model failed only because its circuit, another part or a file is
+/// not there.
+fn needs_others(said: &str) -> bool {
+    let codes = ["no-reference", "unknown-name", "unreadable-file"];
+    let first = said.lines().find_map(|line| line.strip_prefix("error[")?.split_once(']'));
+    first.is_some_and(|(code, _)| codes.contains(&code))
 }
 
 /// The name of the first component or mechanism.
@@ -172,6 +184,15 @@ mod tests {
         assert_eq!(results.column("time").unwrap(), [0.0, 1.0]);
         assert!(results.column("mode").unwrap_err().contains("mode"));
         assert!(Results::read("").is_none());
+    }
+
+    #[test]
+    fn a_part_of_a_model_is_told_from_a_mistake() {
+        assert!(needs_others("warning[x]: y\nerror[no-reference]: this network has none\n"));
+        assert!(needs_others("error[unknown-name]: nothing is called `heat` here"));
+        assert!(!needs_others("error[unknown-section]: `jointz` is not a section"));
+        assert!(!needs_others("it did not end within 20 s"));
+        assert!(!needs_others("error[unit-mismatch]: a\nerror[no-reference]: b"));
     }
 
     #[test]

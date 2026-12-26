@@ -7,6 +7,7 @@ mod document;
 mod drawing;
 mod engine;
 mod flow;
+mod licences;
 mod machines;
 mod pages;
 mod scene;
@@ -36,6 +37,7 @@ pub fn build() -> Result<(), String> {
         fs::remove_dir_all(place).map_err(|problem| at(place, &problem))?;
     }
     copy(Path::new(SOURCE), place)?;
+    write(&place.join("licences.txt"), licences::text()?.as_bytes())?;
     let packages = packages()?;
     // Mistakes in a link are found before anything takes long.
     let names: Vec<String> = packages.iter().map(|own| own.name.clone()).collect();

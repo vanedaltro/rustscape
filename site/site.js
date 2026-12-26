@@ -1,6 +1,7 @@
 // What the pages of the documentation and the gallery do: they find words, open
 // models in the page that runs them, and let a keyboard scroll what is wide.
 
+import { score, sought } from './find.js';
 import { pack } from './run/link.js';
 
 /** Where the site begins, seen from the page. */
@@ -77,27 +78,6 @@ function load() {
   return index;
 }
 
-/** How well a part answers the words, or 0 if one of them is missing. */
-export function score({ small: [heading, title, text] }, words) {
-  let sum = 0;
-  for (const word of words) {
-    const place = text.indexOf(word);
-    let own = place < 0 ? 0 : 1;
-    // The beginning of a word is worth more than the middle.
-    if (place === 0 || (place > 0 && !/[\p{L}\p{N}]/u.test(text[place - 1]))) own += 1;
-    if (title.includes(word)) own += 3;
-    if (heading.includes(word)) own += 8;
-    if (heading.split(/[^\p{L}\p{N}_]+/u).includes(word)) own += 8;
-    if (heading === word) own += 20;
-    if (!own) return 0;
-    sum += own;
-  }
-  // All words side by side.
-  const phrase = words.join(' ');
-  if (words.length > 1) sum += (heading.includes(phrase) ? 20 : 0) + (text.includes(phrase) ? 6 : 0);
-  return sum;
-}
-
 /** The text around the first word, with all words marked. */
 function around({ text, small }, words) {
   const places = words.map((word) => small[2].indexOf(word)).filter((place) => place >= 0);
@@ -127,7 +107,7 @@ function say(text) {
 }
 
 async function search() {
-  const words = field.value.toLowerCase().split(/\s+/).filter(Boolean);
+  const words = sought(field.value);
   found.hidden = !words.length;
   if (!words.length) return;
   if (!found.firstChild) found.replaceChildren(say('One moment'));
@@ -139,7 +119,7 @@ async function search() {
     return;
   }
   // Somebody may have gone on writing meanwhile.
-  if (words.join(' ') !== field.value.toLowerCase().split(/\s+/).filter(Boolean).join(' ')) return;
+  if (words.join(' ') !== sought(field.value).join(' ')) return;
   const good = parts.map((own) => [score(own, words), own]).filter(([own]) => own > 0);
   good.sort(([a], [b]) => b - a);
   const links = good.slice(0, MOST).map(([, own]) => {

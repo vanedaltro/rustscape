@@ -94,6 +94,8 @@ enum How {
     Last,
     Most,
     Least,
+    /// The most in either direction, for what turns or pushes both ways.
+    Largest,
     /// The most without the least.
     Span,
     Mean,
@@ -171,6 +173,7 @@ impl Fact {
             How::Last => last(own),
             How::Most => most,
             How::Least => lowest,
+            How::Largest => most.max(-lowest),
             How::Span => most - lowest,
             How::Mean => mean(results.column("time")?, own),
         };
@@ -356,7 +359,7 @@ fn network(
             nodes,
             "<span class=\"bus\" style=\"left:{x}%;top:{y}%;--behind:{share:.0}%\"><b>{}</b>{}</span>",
             k + 1,
-            number(values[k], 3)
+            format_args!("{:.3}", values[k])
         );
     }
     let key = format!(
@@ -616,4 +619,35 @@ pub fn build(place: &Path, command: &Command, frame: &Frame) -> Result<(String, 
     let front = some(&|own| own.front).into_iter().map(|own| own.card("")).collect();
     let index = shown.iter().map(Shown::entry).collect::<Vec<_>>().join(",\n");
     Ok((front, index))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fact(how: How, within: [f64; 2]) -> Fact {
+        let (text, of) = ("Speed".to_owned(), "w".to_owned());
+        let unit = "rad/s".to_owned();
+        Fact { text, how, of, by: None, times: 1.0, plus: 0.0, unit, digits: 1, within }
+    }
+
+    #[test]
+    fn the_largest_value_can_be_negative() {
+        let results = Results::read("time [s],w [rad/s]\n0,1.4\n1,-2.1\n2,0.5\n").unwrap();
+        let value = |how| fact(how, [-9.0, 9.0]).value(&results).unwrap();
+        assert_eq!(value(How::Largest), "2.1 rad/s");
+        assert_eq!(value(How::Most), "1.4 rad/s");
+        assert_eq!(value(How::Least), "\u{2212}2.1 rad/s");
+        assert_eq!(value(How::Span), "3.5 rad/s");
+        // (1.4 - 2.1)/2 + (0.5 - 2.1)/2, over two seconds.
+        assert_eq!(fact(How::Mean, [-0.576, -0.574]).value(&results).unwrap(), "\u{2212}0.6 rad/s");
+    }
+
+    #[test]
+    fn a_result_outside_its_range_is_named() {
+        let results = Results::read("time [s],w [rad/s]\n0,1.4\n1,-2.1\n").unwrap();
+        let problem = fact(How::Largest, [1.0, 2.0]).value(&results).unwrap_err();
+        assert!(problem.contains("Speed") && problem.contains("2.1 rad/s"), "{problem}");
+        assert!(problem.contains("1 to 2"), "{problem}");
+    }
 }

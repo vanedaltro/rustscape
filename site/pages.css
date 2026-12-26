@@ -40,7 +40,7 @@ main:focus{outline:0}
 .text li{margin:5px 0;max-width:66ch}.text ul,.text ol{margin:0 0 16px;padding-left:24px}
 .text pre,.machine pre{margin:0 0 18px}
 :not(pre)>code{font:.87em/1.4 "JetBrains Mono",ui-monospace,Menlo,monospace;background:light-dark(#eef1f8,#1c2334);padding:.1em .26em;border-radius:3px;overflow-wrap:anywhere}
-a>code{color:inherit}:is(h1,h2,h3,h4)>code{background:none;padding:0;font-weight:500}
+.whole{white-space:nowrap}a>code{color:inherit}:is(h1,h2,h3,h4)>code{background:none;padding:0;font-weight:500}
 .text blockquote{margin:0 0 16px;padding:2px 0 2px 18px;border-left:4px solid var(--copper)}.text blockquote p:last-child{margin:0}
 pre .c{color:#a3adc6}pre .s{color:#f0b68c}pre .k{color:#9db4ff}pre .n{color:#9fdcc4}pre .o{color:#c3cadb}
 .model pre{border-radius:6px 6px 0 0;margin:0}.model{margin:0 0 20px}
@@ -84,16 +84,16 @@ pre .c{color:#a3adc6}pre .s{color:#f0b68c}pre .k{color:#9db4ff}pre .n{color:#9fd
 .plot span{position:absolute;line-height:1}
 .plot .y{right:calc(100% + 8px);transform:translateY(-50%)}.plot>.unit{left:0;top:0}
 .plot .x{top:calc(100% + 8px);transform:translateX(-50%)}.plot .x.unit{right:0;transform:none;background:var(--bg);padding-left:8px}
-.plot .point{color:var(--ink);font-weight:600;line-height:1.15;white-space:nowrap}.plot .up{transform:translate(-50%,calc(-100% - 7px))}.plot .down{transform:translate(-50%,8px)}.plot .left{transform:translate(calc(-100% - 9px),-50%)}.plot .right{transform:translate(9px,-50%)}
+.plot .point{color:var(--ink);text-shadow:0 0 3px var(--bg),0 0 3px var(--bg),0 0 3px var(--bg);font-weight:600;line-height:1.15;white-space:nowrap}.plot .up{transform:translate(-50%,calc(-100% - 7px))}.plot .down{transform:translate(-50%,8px)}.plot .left{transform:translate(calc(-100% - 9px),-50%)}.plot .right{transform:translate(9px,-50%)}
 .motion{display:block;width:100%;height:auto;max-height:520px}
 .motion .body{fill:var(--c);stroke:var(--c);stroke-width:1.5;stroke-linejoin:round;vector-effect:non-scaling-stroke}
 .motion .way{fill:none;stroke:var(--mark);stroke-width:2;stroke-dasharray:2 6;stroke-linecap:round;vector-effect:non-scaling-stroke}
 .network{position:relative;height:clamp(320px,38vw,480px);font-size:14px}
 .card .network{height:330px;font-size:13px}
 .network svg{position:absolute;inset:0;width:100%;height:100%}.network path{stroke:var(--edge);stroke-width:2;vector-effect:non-scaling-stroke}
-.bus{position:absolute;transform:translate(-50%,-50%);background:color-mix(in oklab,var(--deep) var(--behind),#7ea0ff);color:#fff;text-shadow:0 0 3px #142f84,0 0 3px #142f84;border-radius:4px;padding:3px 7px;text-align:center;line-height:1.2;font-variant-numeric:tabular-nums;border:2px solid var(--bg)}
+.bus{position:absolute;transform:translate(-50%,-50%);background:color-mix(in oklab,var(--deep) var(--behind),#4a6fdc);color:#fff;border-radius:4px;padding:3px 7px;text-align:center;line-height:1.2;font-variant-numeric:tabular-nums;border:2px solid var(--bg)}
 .bus b{display:block;font-size:12px;font-weight:500}
-.key{font-size:14px;color:var(--soft);margin:0;display:flex;flex-wrap:wrap;gap:0 22px}.key i{display:inline-block;width:70px;height:10px;margin-right:8px;background:linear-gradient(90deg,#7ea0ff,var(--deep));border-radius:2px}
+.key{font-size:14px;color:var(--soft);margin:0;display:flex;flex-wrap:wrap;gap:0 22px}.key i{display:inline-block;width:70px;height:10px;margin-right:8px;background:linear-gradient(90deg,#4a6fdc,var(--deep));border-radius:2px}
 .machine{max-width:calc(1240px + 2*max(5vw,16px));margin:auto;padding:34px max(5vw,16px) 72px}
 .machine h2{font-size:clamp(24px,2.5vw,31px);margin:48px 0 10px}
 .show{margin-bottom:28px}.show .plot{--tall:clamp(190px,22vw,270px)}.show .plot:only-of-type{--tall:clamp(300px,36vw,460px)}
