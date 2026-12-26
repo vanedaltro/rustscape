@@ -15,7 +15,7 @@ In short: Simscape has far more ready parts, a graphical environment and many ye
 | Real products | Collections of parts with the data of manufacturers, for electrical and fluids | A few typical examples | Not planned: such data may often not be copied |
 | Parameters from data sheets | Several ways, also from curves and SPICE models | Functions for motors, solar cells, fuel cells, pumps, propellers and more, and fits to measurements | More parts later |
 | Hardware | C code, FPGAs through HDL Coder, ready workflows for test benches | C99 for boards | FPGA: backlog |
-| Large networks | Couplers that split a network | One network, one solver | Backlog |
+| Large networks | Couplers that split a network | One network, one solver | Planned |
 | Harmonics | Functions for distortion and limits | Results can be analysed in Python or another program | Backlog |
 
 ### Electrical
@@ -46,7 +46,7 @@ In short: Simscape has far more ready parts, a graphical environment and many ye
 | Contact | Between any convex shapes | Between simple shapes and hulls. With almost no braking, bounces between two solids do not keep their energy exactly | Better bounces: later |
 | Bodies that bend | Beams, plates, and bodies from finite elements | Beams, also with large bends | Plates and reduced bodies: planned |
 | Tyres | Forces from measured coefficients | Contact with friction; a tyre for one direction in the driveline package | Planned |
-| Pictures | A window that shows the motion while you work | After a run: one HTML page to turn, play and compare with plots, or a film as glTF | While you work: backlog |
+| Pictures | A window that shows the motion while you work | After a run: one HTML page to turn, play and compare with plots, or a film as glTF | During a run: planned |
 
 ## What rustscape has and Simscape does not
 
