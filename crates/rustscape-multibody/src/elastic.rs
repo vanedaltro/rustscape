@@ -3,7 +3,10 @@
 //! The strains are measured from a frame in the middle between the plates, so
 //! that they do not depend on how the section moves as a whole, nor on the side
 //! from which it is seen. A section that is only bent and twisted follows a
-//! helix without any stretch or shear. The forces are the exact slopes of the
+//! helix without any stretch or shear. One whose ends are shifted against each
+//! other bends like an S, and its stretch is that of this longer way; without
+//! this, tension would push the ends aside instead of pulling them into line.
+//! The forces are the exact slopes of the
 //! strain energy, so a section without damping neither gains nor loses energy.
 //! For small strains it is the exact solution of beam theory for loads at the
 //! plates. The method is that of geometrically exact beams: J. C. Simo, Comput.
@@ -23,8 +26,11 @@ pub(crate) struct Elastic {
     pub stretch: Vector,
     /// About x, y and z in N*m/rad.
     pub turn: Vector,
-    /// In s.
-    pub damping: f64,
+    /// For a shift `s` along y or z the way from end to end is longer than the
+    /// section by this times `s^2 / length`.
+    pub detour: [f64; 2],
+    /// Of these strains and turns, in s.
+    pub damping: [Vector; 2],
 }
 
 /// The place and turn of the child as the joint has them, with their rates.
@@ -87,8 +93,18 @@ struct Bent<T> {
     across: Vector<T>,
     /// From plate to plate, along the axes in the middle.
     way: Vector<T>,
-    /// Stretch and shear in m.
+    /// How far the end is from its place without load, in m.
     gap: Vector<T>,
+    /// The stretch in m, and how it grows with the shifts along y and z.
+    stretch: T,
+    lean: [T; 2],
+}
+
+impl<T: Scalar> Bent<T> {
+    /// The stretch and the two shifts, which hold energy.
+    fn strains(&self) -> Vector<T> {
+        [self.stretch.clone(), self.gap[1].clone(), self.gap[2].clone()]
+    }
 }
 
 fn by<T: Scalar>(factors: &Vector, v: &Vector<T>) -> Vector<T> {
@@ -133,10 +149,15 @@ impl Elastic {
         let mut rest = scale(&across, &chord[0]);
         rest[0] = one() + rest[0].clone();
         let gap = sub(&way, &scale(&rest, &T::from(self.length))).map(&mut *keep);
-        Bent { half, middle, turn, curl, chord, across, way, gap }
+        let [_, y, z] = &gap;
+        let more = |shift: &T, detour: f64| T::from(2.0 * detour / self.length) * shift.clone();
+        let lean = [more(y, self.detour[0]), more(z, self.detour[1])];
+        let further = lean[0].clone() * y.clone() + lean[1].clone() * z.clone();
+        let stretch = keep(gap[0].clone() + T::from(0.5) * further);
+        Bent { half, middle, turn, curl, chord, across, way, gap, stretch, lean }
     }
 
-    /// How fast the gap and the turn grow.
+    /// How fast the strains and the turn grow.
     fn rates<T: Scalar>(&self, own: &Bent<T>, now: &Shifted<T>) -> [Vector<T>; 2] {
         let half = T::from(0.5);
         let once = cross(&own.turn, now.spin);
@@ -152,7 +173,11 @@ impl Elastic {
             &scale(&own.across, &(own.chord[1].clone() * angle)),
             &scale(&across, &own.chord[0]),
         );
-        [sub(&way, &scale(&chord, &T::from(self.length))), turn]
+        let mut gap = sub(&way, &scale(&chord, &T::from(self.length)));
+        for (k, lean) in own.lean.iter().enumerate() {
+            gap[0] = gap[0].clone() + lean.clone() * gap[k + 1].clone();
+        }
+        [gap, turn]
     }
 
     /// The force and the torque in the middle of the section, along the axes
@@ -168,13 +193,18 @@ impl Elastic {
         name: &mut dyn FnMut(&'static str, T) -> T,
     ) -> [Vector<T>; 2] {
         let own = self.bent(now.place, now.turn, keep);
-        let mut force = by(&self.stretch, &own.gap);
+        let mut force = by(&self.stretch, &own.strains());
         let mut torque = by(&self.turn, &own.turn);
-        if self.damping > 0.0 {
+        if self.damping.iter().flatten().any(|own| *own > 0.0) {
             let [gap, turn] = self.rates(&own, now);
-            let part = |k: f64| k * self.damping;
-            force = add(&force, &by(&self.stretch.map(part), &gap.map(&mut *keep)));
-            torque = add(&torque, &by(&self.turn.map(part), &turn.map(&mut *keep)));
+            let part = |k: &Vector, d: &Vector| std::array::from_fn(|i| k[i] * d[i]);
+            let [along, about] = &self.damping;
+            force = add(&force, &by(&part(&self.stretch, along), &gap.map(&mut *keep)));
+            torque = add(&torque, &by(&part(&self.turn, about), &turn.map(&mut *keep)));
+        }
+        // The pull along the way has a part across the plates.
+        for (k, lean) in own.lean.iter().enumerate() {
+            force[k + 1] = force[k + 1].clone() + lean.clone() * force[0].clone();
         }
         // Seen from the other side, all strains have the other sign.
         let side = T::from(self.length.signum());
@@ -208,7 +238,7 @@ impl Elastic {
     pub fn energy(&self, place: &Vector, turn: &[f64; 4]) -> f64 {
         let own = self.bent(&constant(*place), turn, &mut |x| x);
         let part = |k: &Vector, x: &Vector| 0.5 * dot(&by(k, x), x);
-        part(&self.stretch, &own.gap) + part(&self.turn, &own.turn)
+        part(&self.stretch, &own.strains()) + part(&self.turn, &own.turn)
     }
 }
 
@@ -221,7 +251,8 @@ mod tests {
         length: 0.3,
         stretch: [900.0, 210.0, 340.0],
         turn: [5.0, 8.0, 3.0],
-        damping: 0.0,
+        detour: [0.6, 0.35],
+        damping: [[0.0; 3]; 2],
     };
 
     fn turned(q: &[f64; 4], step: &Vector) -> [f64; 4] {
@@ -272,13 +303,14 @@ mod tests {
     #[test]
     fn damping_takes_what_the_rates_of_the_strains_say() {
         const STEP: f64 = 1e-4;
-        let damped = Elastic { damping: 0.4, ..OWN };
+        const LOSS: [Vector; 2] = [[0.4, 0.1, 0.7], [0.2, 0.9, 0.3]];
+        let damped = Elastic { damping: LOSS, ..OWN };
         let (speed, spin) = ([0.3, -0.8, 0.5], [0.9, 0.4, -0.7]);
         for (place, turn) in cases() {
             let at = |time: f64| {
                 let place = add(&place, &scale(&speed, &time));
                 let own = OWN.bent(&place, &turned(&turn, &scale(&spin, &time)), &mut |x| x);
-                [own.gap, own.turn]
+                [own.strains(), own.turn]
             };
             let (a, b, c, d) = (at(-2.0 * STEP), at(-STEP), at(STEP), at(2.0 * STEP));
             let mut loss = 0.0;
@@ -286,7 +318,7 @@ mod tests {
                 for k in 0..3 {
                     let wide = d[part][k] - a[part][k];
                     let rate = (8.0 * (c[part][k] - b[part][k]) - wide) / (12.0 * STEP);
-                    loss += 0.4 * stiffness[k] * rate * rate;
+                    loss += LOSS[part][k] * stiffness[k] * rate * rate;
                 }
             }
             let power = |own: [Vector; 2]| dot(&own[0], &speed) + dot(&own[1], &spin);
@@ -322,8 +354,8 @@ mod tests {
     /// Neither the sign of the quaternion nor the side matters.
     #[test]
     fn a_section_is_the_same_from_both_sides() {
-        let other = Elastic { length: -OWN.length, damping: 0.3, ..OWN };
-        let own = Elastic { damping: 0.3, ..OWN };
+        let other = Elastic { length: -OWN.length, damping: [[0.3; 3]; 2], ..OWN };
+        let own = Elastic { damping: [[0.3; 3]; 2], ..OWN };
         for (place, turn) in cases() {
             let mut whole = Frame { position: place, rotation: from_quaternion(&turn) };
             let same = OWN.energy(&place, &turn.map(|x| -3.0 * x));

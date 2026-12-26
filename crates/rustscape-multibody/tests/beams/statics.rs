@@ -218,6 +218,70 @@ fn a_film_shows_a_bent_beam() {
     }
 }
 
+/// Tension `T` pulls a beam straight: a small load `P` across its end shifts it
+/// by `P / T (L - tanh(k L) / k)` with `k^2 = T / (E I)`. Beyond `12 E I / h^2`
+/// for sections of the length `h`, the pull must not push the plates aside.
+#[test]
+fn tension_holds_a_beam_straight() {
+    let cases =
+        [(1, 2.0, 0.01), (4, 20.0, 0.01), (10, 400.0, 0.01), (2, 1e4, 0.12), (10, 1e5, 0.12)];
+    for (sections, pull, tolerance) in cases {
+        let k = f64::sqrt(pull);
+        let expected = 1e-3 / pull * (1.0 - k.tanh() / k);
+        near(-pulled(sections, pull) / expected, 1.0, tolerance);
+    }
+}
+
+/// A beam that is pressed gives way at `pi^2 E I / (4 L^2)`: before that, a load
+/// `P` across its end shifts it by `P / N (tan(k L) / k - L)`.
+#[test]
+fn a_pressed_beam_gives_way_as_euler_says() {
+    for (sections, tolerance) in [(2, 0.02), (4, 5e-3)] {
+        let push = 0.9 * PI * PI / 4.0;
+        let k = push.sqrt();
+        let expected = 1e-3 / push * (k.tan() / k - 1.0);
+        near(-pulled(sections, -push) / expected, 1.0, tolerance);
+    }
+}
+
+/// How far the end of a thin beam with `E I = 1` and `L = 1` rises under a load
+/// of 1e-3 N downward and a pull along the beam.
+fn pulled(sections: usize, pull: f64) -> f64 {
+    let mut beam = thin(sections);
+    beam.material.density = 1e-9;
+    // The formulas leave stretch out.
+    beam.profile.area = 1e6;
+    let (mut m, own) = held(beam);
+    m.set_gravity([pull, 0.0, -1e-3]);
+    let (end, place) = m.on_beam(own, [1.0, 0.0, 0.0]);
+    let load = m.body("load", MassProperties::sphere(1.0, 1e-3));
+    m.joint("hook", end, load, Joint::fixed().on_parent(Frame::at(place)));
+    let own = assembled(&m);
+    let rest = balanced(&own, &own.start(), &[]);
+    own.pose(&rest, load).unwrap().position[2]
+}
+
+/// What acts in a section needs all motions, so it cannot be another joint.
+#[test]
+fn sections_stay_sections() {
+    let found = |change: &dyn Fn(Joint) -> Joint| {
+        let (mut m, own) = held(thin(3));
+        let last = m.sections(own).last().unwrap();
+        let section = m.joint_mut(last).unwrap();
+        *section = change(section.clone());
+        m.assemble().map_or_else(|errors| errors[0].message.clone(), |_| String::new())
+    };
+    let y = [0.0, 1.0, 0.0];
+    let others = [Joint::revolute(y), Joint::spherical(), Joint::fixed(), Joint::free()];
+    for other in others {
+        let message = found(&|_| other.clone());
+        assert!(message.contains("`arm_3` is a section of the beam `arm`"), "{message}");
+    }
+    let moved = found(&|own| own.on_child(Frame::at([0.1, 0.0, 0.0])));
+    assert!(moved.contains("was replaced"), "{moved}");
+    assert_eq!(found(&|own| own.moving_at(&[0.1; 6])), "");
+}
+
 type Change<'a> = &'a dyn Fn(&mut Beam);
 
 #[test]

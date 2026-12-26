@@ -138,7 +138,8 @@ fn beam() -> Word {
             "damping",
             one(&["s"]),
             "A vibration with the angular frequency w gets the damping ratio `damping * w / 2`. \
-             If left out, only waves as short as two sections are suppressed.",
+             If left out, only waves as short as two sections are suppressed. The first vibrations \
+             with 10 sections then get 0.004 in bending and 0.05 in twist and stretch.",
         ),
         may("sections", one(NUMBER), "How many elastic sections it has; 10 if left out."),
         color(),

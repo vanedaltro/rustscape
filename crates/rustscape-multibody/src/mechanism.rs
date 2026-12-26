@@ -327,7 +327,10 @@ impl Mechanism {
         (BodyId(own.body + number), [place[0] - at, place[1], place[2]])
     }
 
-    /// The sections of a beam from its start to its end.
+    /// The sections of a beam from its start to its end. They can start with
+    /// strains or velocities, but stay sections. Each joint leads away from the
+    /// plate that holds the beam: before this plate, its motions are those of
+    /// the plate nearer to the start as seen from the next one.
     pub fn sections(&self, beam: BeamId) -> impl Iterator<Item = JointId> + use<> {
         let own = self.beams.get(beam.0);
         own.map_or(0..0, Chain::joints).map(JointId)
@@ -681,6 +684,7 @@ impl Mechanism {
         for own in &self.beams {
             let text = |problem| format!("the beam `{}` is impossible: {problem}", own.name);
             found.extend(own.beam.problem().map(|own_text| invalid(&text(own_text), &own.origin)));
+            found.extend(self.replaced_sections(own));
         }
         for (index, body) in self.bodies.iter().enumerate() {
             // A beam reports its own problems.
@@ -723,6 +727,24 @@ impl Mechanism {
             }
         }
         found
+    }
+
+    /// Sections of a beam that became other joints. What acts in a section needs
+    /// all its motions.
+    fn replaced_sections(&self, own: &Chain) -> impl Iterator<Item = Diagnostic> {
+        let section = Joint::elastic(own.beam.elastic(1.0), own.beam.step(1.0));
+        let same = move |joint: &Joint| {
+            // Impossible beams have undefined numbers, and are reported anyway.
+            joint.kind == section.kind
+                && joint.elastic.is_some()
+                && joint.on_child == section.on_child
+                && (joint.on_parent == section.on_parent || !section.on_parent.is_finite())
+        };
+        self.joints[own.joints()].iter().filter(move |joint| !same(&joint.joint)).map(|joint| {
+            let text = format!("`{}` is a section of the beam `{}`", joint.name, own.name);
+            let help = "it can have another start, but not become another joint";
+            invalid(&format!("{text} and was replaced"), &joint.origin).help(help)
+        })
     }
 
     fn check_names(&self, found: &mut Vec<Diagnostic>) {

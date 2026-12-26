@@ -127,6 +127,32 @@ fn a_free_vibration_has_the_right_period_and_loss() {
     near(loss / ratio, 1.0, 0.02);
 }
 
+/// Without a value for the damping, only waves as short as two sections are
+/// suppressed. The first vibration of twist then has the damping ratio
+/// `1 / (2 n)`, and so loses `1 - exp(-4 pi ratio)` of its energy in a period.
+#[test]
+fn a_slender_rod_rings_when_it_is_twisted() {
+    use std::f64::consts::{FRAC_PI_2, PI};
+
+    use rustscape_multibody::{Material, Profile};
+    let steel = Material::steel();
+    let count = 10_u32;
+    let (mut m, own) = held(Beam::new(1.0, Profile::round(0.005), steel));
+    m.set_gravity([0.0; 3]);
+    let form = |k: u32| (FRAC_PI_2 * f64::from(k) / f64::from(count)).sin();
+    for (k, joint) in (0..count).zip(m.sections(own)) {
+        let own = m.joint_mut(joint).unwrap();
+        let spin = form(k + 1) - form(k);
+        *own = own.clone().moving_at(&[0.0, 0.0, 0.0, spin, 0.0, 0.0]);
+    }
+    let own = assembled(&m);
+    let mut run = simulator(&own, precise(1e-6));
+    let first = total(&own, &own.start());
+    advance(&mut run, 4.0 / (steel.shear / steel.density).sqrt());
+    let left = total(&own, &state(&own, &run)) / first;
+    near(left, (-4.0 * PI / (2.0 * f64::from(count))).exp(), 0.02);
+}
+
 /// The arm of J. C. Simo and L. Vu-Quoc, *On the dynamics of flexible beams
 /// under large overall motions, the plane case: part II*, J. Appl. Mech. 53,
 /// 855 (1986), which is brought to 6 rad/s in 15 s. Its first vibration has only
@@ -171,6 +197,35 @@ fn an_arm_turns_up_to_speed() {
     let now = seen(&run);
     near(now[0] - 10.0, 36.0 * 1.2 * 1000.0 / (3.0 * 2.8e7), 3e-5);
     near(now[1], 0.0, 0.01);
+}
+
+/// A load of 5 kg swings on a steel wire of 1 mm. It is let go without stretch,
+/// so it stretches the wire by at most twice `m g L / (E A)`, and a little more
+/// by its speed. Its pull is far beyond the stiffness of a section against
+/// bending, and the wire hardly weighs anything next to it.
+#[test]
+fn a_heavy_load_swings_on_a_thin_wire() {
+    use rustscape_multibody::{Frame, Material, Profile};
+    let mut m = Mechanism::new("m");
+    let wire = m.beam("wire", Beam::new(1.0, Profile::round(5e-4), Material::steel()).divided(4));
+    let (start, _) = m.on_beam(wire, [0.0; 3]);
+    let angle = std::f64::consts::FRAC_PI_2 - 0.1;
+    let hinge = Joint::revolute([0.0, 1.0, 0.0]).starting_at(&[angle]);
+    m.joint("hinge", BodyId::GROUND, start, hinge);
+    let (end, place) = m.on_beam(wire, [1.0, 0.0, 0.0]);
+    let load = m.body("load", MassProperties::sphere(5.0, 0.02));
+    m.joint("hook", end, load, Joint::fixed().on_parent(Frame::at(place)));
+    let own = assembled(&m);
+    let mut run = simulator(&own, precise(1e-5));
+    let stretch = 5.0 * 9.80665 / (210e9 * std::f64::consts::PI * 25e-8);
+    let mut longest = 0.0_f64;
+    for step in 1..=20 {
+        advance(&mut run, 0.025 * f64::from(step));
+        let place = own.pose(&state(&own, &run), load).unwrap().position;
+        longest = longest.max(place.iter().map(|x| x * x).sum::<f64>().sqrt() - 1.0);
+    }
+    assert!((stretch..2.1 * stretch).contains(&longest), "{longest} for {stretch}");
+    assert_eq!(run.warnings().len(), 0, "{:?}", run.warnings());
 }
 
 /// The accelerations of the plates of a steel rod hardly matter next to its

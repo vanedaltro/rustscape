@@ -169,7 +169,7 @@ The section `k` of a beam `board` gives `board_k.fx`, `fy`, `fz` and `tx`, `ty`,
 
 ### How many sections
 
-A run takes four to eight times as long with twice the sections. These numbers are enough:
+A run takes two to four times as long with twice the sections. These numbers are enough:
 
 | Question | Sections |
 |---|---|
@@ -184,7 +184,7 @@ In general, use at least three sections for half a wave of the fastest vibration
 
 ### Damping, and long runs
 
-`damping` is a time: a vibration with the angular frequency `w` in rad/s has the damping ratio `damping * w / 2`. From a measured ratio of the first vibration, it is twice the ratio divided by `w`. Fast vibrations are therefore damped more. If it is left out, it is just large enough to suppress waves as short as two sections, which no result needs; a beam with 10 sections that is held at one end then has 0.4% at its first vibration, and one with 20 sections 0.1%.
+`damping` is a time: a vibration with the angular frequency `w` in rad/s has the damping ratio `damping * w / 2`. From a measured ratio of the first vibration, it is twice the ratio divided by `w`. Fast vibrations are therefore damped more. If it is left out, bending, twist and stretch each get one that is just large enough to suppress waves as short as two sections, which no result needs. A beam with 10 sections that is held at one end then has 0.4% at its first bending vibration, and one with 20 sections 0.1%. Its first vibrations of twist and stretch have 5% and 2.5%, so give a value if you want to see these ring.
 
 With `damping = {0, 's'}` a beam keeps its energy, but its shortest waves go on for ever, and a run has to follow them: a steel rod can then need hundreds of thousands of steps for a second. Use this only for soft beams or short times. Relative tolerances of 1e-4 to 1e-6 suit beams.
 

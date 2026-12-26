@@ -28,10 +28,12 @@ pub struct Material {
     /// strain `damping * r`. A vibration with the angular frequency `w` then
     /// has the damping ratio `damping * w / 2`, as long as that is small.
     ///
-    /// Without a value, each beam gets one that just suppresses waves as short
-    /// as two of its sections, which it cannot represent well. The first
-    /// vibration of a beam with ten sections that is held at one end then has a
-    /// damping ratio of 0.4%, and a quarter of it with twice as many. With
+    /// Without a value, bending, twist and stretch each get one that just
+    /// suppresses waves as short as two sections, which a beam cannot represent
+    /// well. The first bending vibration of a beam with ten sections that is
+    /// held at one end then has a damping ratio of 0.4%, and a quarter of it
+    /// with twice as many. The first ones of twist and stretch have 5%, and half
+    /// of it with twice as many, so give a value where these matter. With
     /// `Some(0.0)` nothing is lost, and a run has to follow the fastest of all
     /// vibrations.
     pub damping: Option<f64>,
@@ -252,7 +254,7 @@ impl Beam {
         if ![young, shear, density].iter().all(|x| *x > 0.0 && x.is_finite()) {
             return Some("its material needs moduli and a density above zero".into());
         }
-        if !(damping >= 0.0 && damping.is_finite()) {
+        if !damping.iter().flatten().all(|own| *own >= 0.0 && own.is_finite()) {
             return Some("the damping of its material must not be negative".into());
         }
         // The products can still leave the range of numbers.
@@ -274,22 +276,40 @@ impl Beam {
         let across = |second: f64, sheared: f64| {
             1.0 / (h.powi(3) / (12.0 * young * second) + h / (shear * sheared))
         };
+        let shifts = [across(about_z, areas[0]), across(about_y, areas[1])];
+        // The part `b` of a shift `s` that is not shear is bending like an S,
+        // with the slope `6 b s / h (x - x^2)` to the plates. The way along the
+        // axis is then longer than from plate to plate by `b (1 - 0.4 b) s^2 / h`.
+        let detour = |shift: f64, second: f64| {
+            let bent = shift * h.powi(3) / (12.0 * young * second);
+            bent * (1.0 - 0.4 * bent)
+        };
         Elastic {
             length: side * h,
-            stretch: [young * area / h, across(about_z, areas[0]), across(about_y, areas[1])],
+            stretch: [young * area / h, shifts[0], shifts[1]],
             turn: [shear * torsion / h, young * about_y / h, young * about_z / h],
+            detour: [detour(shifts[0], about_z), detour(shifts[1], about_y)],
             damping: self.damping(),
         }
     }
 
-    /// The damping of its material in s.
-    fn damping(&self) -> f64 {
-        let Material { young, density, damping, .. } = self.material;
-        let Profile { area, bending: [a, b], .. } = self.profile;
+    /// The damping of each stretch and shear, and of each turn, in s.
+    fn damping(&self) -> [Vector; 2] {
+        let Material { young, shear, density, damping } = self.material;
+        if let Some(own) = damping {
+            return [[own; 3]; 2];
+        }
+        let Profile { area, bending: [a, b], torsion, .. } = self.profile;
         // A wave with the number k has the frequency k^2 (E I / (rho A))^0.5.
         // The damping ratio is one for half a wave on each section.
         let speed = (young / density * a.max(b) / area).sqrt();
-        damping.unwrap_or_else(|| 2.0 * (self.section() / PI).powi(2) / speed)
+        let bent = 2.0 * (self.section() / PI).powi(2) / speed;
+        // Waves of stretch and twist have the frequency k c, so the same value
+        // would suppress even the longest ones of a slender beam.
+        let plain = |modulus: f64| 2.0 * self.section() / PI * (density / modulus).sqrt();
+        let along = bent.min(plain(young));
+        let twist = bent.min(plain(shear * torsion / (a + b)));
+        [[along, bent, bent], [twist, bent, bent]]
     }
 
     /// The mass of a plate.
