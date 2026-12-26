@@ -420,6 +420,21 @@ Programs with [a digital and an analog part](mixed-signal.md), and models that r
 | `urdf-mesh` | A mesh of a robot could not be used and was left out; a warning that says why |
 | `urdf-unsupported` | Elements of a robot description were left out; a warning |
 
+## Parts from CAD files
+
+Solids of [STEP files](../cad.md) have these, and `invalid-argument`, `unreadable-file` and `invalid-mesh` from above:
+
+| Code | Meaning |
+|---|---|
+| `ambiguous-feature` | Several features are equally near to the place of a frame; the message lists them |
+| `invalid-step` | A file is damaged or no STEP file; the message names the line or the record |
+| `no-feature` | No feature of this kind is near the place of a frame; the help lists the nearest ones |
+| `open-solid` | The faces of a solid do not enclose it, or cannot be divided into triangles; the message names the edge or face |
+| `step-incomplete` | A file does not say its unit of length |
+| `step-inexact` | The volume of a solid may be wrong by more than 0.1 percent; the message names the face |
+| `step-limit` | A file or a solid is larger or needs more computation than is allowed |
+| `step-unsupported` | A kind of surface, curve or shape is not known. If a shape is no solid, it is left out, and this is a warning |
+
 ## Digital Verilog
 
 The front end for [digital Verilog](verilog.md) has the codes of Verilog-A, and these:

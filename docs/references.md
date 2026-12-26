@@ -142,6 +142,26 @@ External programs, used for checks only:
 | [three.js](https://threejs.org/) 0.188.0 | MIT | Plays films; positions are compared |
 | [example-robot-data](https://github.com/Gepetto/example-robot-data) | BSD-3-Clause; each robot has its own | Public robots, fetched by `crates/rustscape-multibody/tests/urdf/fetch.sh`, never stored |
 
+## Parts from CAD files
+
+The names and values of the records of STEP, ISO 10303-21 and parts 42, 203, 214 and 242, are used as facts; the standard is sold and was not read for this. Methods, in our own words and code:
+
+- Points and derivatives of B-splines: C. de Boor, *A Practical Guide to Splines*, Springer (1978), and L. Piegl and W. Tiller, *The NURBS Book*, Springer (1997).
+- Volume integrals as integrals over the surface, from the theorem of Gauss, and those as integrals along edges, from that of Green.
+- Triangles that keep given edges: L. P. Chew, Algorithmica 4, 97 (1989). The crate [spade](https://github.com/Stoeoef/spade) (MIT or Apache-2.0) makes them.
+
+Public files, fetched by `crates/rustscape-step/tests/files/fetch.sh` and never stored. The files in that folder are our own.
+
+| Source | Licence | Use |
+|---|---|---|
+| [Test models of NIST](https://www.nist.gov/ctl/smart-connected-systems-division/smart-connected-manufacturing-systems-group/mbe-pmi-0) | Public domain | Parts with all common surfaces as AP203 and AP242 |
+| [STEPcode](https://github.com/stepcode/stepcode) | BSD-3-Clause; the samples name none | Samples from four CAD programs |
+| [resources4truck](https://github.com/ricosjp/resources4truck) | None named | Parts of the ABC data set |
+
+Compared once by hand, not by a test: 25 parts of the [library of FreeCAD](https://github.com/FreeCAD/FreeCAD-library), CC BY 3.0. The expected volumes, centres and moments come from [Open CASCADE](https://dev.opencascade.org) 8.0.1 through [cadquery-ocp](https://github.com/CadQuery/OCP), an external program used for checks only.
+
+The crates [step-p21](https://crates.io/crates/step-p21) 0.1.1 and [monstertruck](https://github.com/virtualritz/monstertruck) were tried first. The former ends the whole program on lists nested 10 000 deep, and the latter failed on a plain ring and used over 2 GB for a ball. So the reader and the geometry are our own.
+
 ## Electrical pack
 
 Data in the repository:
