@@ -1,0 +1,81 @@
+//! An editor for rustscape models, as text and as a block diagram, for a
+//! browser and for the desktop.
+
+// Without this, Windows opens a console behind the window. Debug builds keep
+// it for messages.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod diagram;
+mod engine;
+mod icons;
+mod paint;
+mod palette;
+mod results;
+mod scape;
+mod theme;
+#[cfg(target_family = "wasm")]
+mod web;
+mod window;
+
+use gpui::{
+    App, AppContext as _, KeyBinding, Size, TitlebarOptions, WindowBounds, WindowOptions, px, size,
+};
+use gpui_component::{Root, Theme};
+
+use window::{Run, Shell};
+
+/// A browser gets a program without threads, which needs no special headers.
+#[cfg(target_family = "wasm")]
+fn application() -> gpui::Application {
+    gpui_platform::web_init();
+    gpui_platform::single_threaded_web()
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn application() -> gpui::Application {
+    gpui_platform::application()
+}
+
+fn main() {
+    application().with_assets(icons::Icons).run(open);
+}
+
+fn open(cx: &mut App) {
+    gpui_component::init(cx);
+    theme::prepare(cx);
+    let run = if cx.platform_info().is_mac() { "cmd-enter" } else { "ctrl-enter" };
+    // Without the second one, the text editor would make a new line.
+    cx.bind_keys([None, Some("Input")].map(|place| KeyBinding::new(run, Run, place)));
+    #[cfg(target_family = "wasm")]
+    web::bind_keys(cx);
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::centered(None, size(px(1440.0), px(900.0)), cx)),
+        window_min_size: Some(Size::new(px(800.0), px(500.0))),
+        titlebar: Some(TitlebarOptions { title: Some("rustscape".into()), ..Default::default() }),
+        ..Default::default()
+    };
+    let opened = cx.open_window(options, |window, cx| {
+        Theme::sync_system_appearance(Some(window), cx);
+        let shell = cx.new(|cx| Shell::new(window, cx));
+        #[cfg(target_family = "wasm")]
+        // The page shows that it is loading until the first picture is there.
+        window.on_next_frame(|window, _| window.on_next_frame(|_, _| web::opened(None)));
+        cx.new(|cx| Root::new(shell, window, cx))
+    });
+    cx.spawn(async move |cx| {
+        if let Err(problem) = opened.await {
+            #[cfg(target_family = "wasm")]
+            web::opened(Some(&problem.to_string()));
+            eprintln!("the window could not be opened: {problem}");
+            cx.update(|cx| cx.quit());
+        }
+    })
+    .detach();
+    cx.on_window_closed(|cx, _| {
+        if cx.windows().is_empty() {
+            cx.quit();
+        }
+    })
+    .detach();
+    cx.activate(true);
+}

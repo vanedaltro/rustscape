@@ -52,6 +52,7 @@ Every language meets at the equation model. Components from different languages 
 | `rustscape-functions` | The mathematical functions of the engine for C, to check generated code (not published) | ir |
 | `xtask` | Development checks and the build of the site (not published) | none |
 | `rustscape-capi`, `-python`, `-lua`, `-cli`, `-lsp` | Interfaces and tools | facade |
+| `rustscape-editor` | The [window](../CONTRIBUTING.md#the-model-editor) with text and diagram, in the workspace `editor` (not published) | web |
 
 Front ends never depend on the solver, and the solver never depends on a language. The front end for Verilog uses the digital engine to calculate constant functions, so both follow the same rules. The engine knows neither the solver nor a language; what couples it to a solver stands above both, in `session` of the facade. There, the solver leads and goes back if a digital event within a step changes something for it.
 

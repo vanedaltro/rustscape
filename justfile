@@ -196,6 +196,17 @@ lua-lint:
 site:
     cargo xtask site
 
+# Build the page of the model editor into target/editor-site; needs wasm-bindgen
+[group('build')]
+site-editor:
+    cargo xtask site editor
+
+# Open the model editor on the desktop
+[group('run')]
+[working-directory('editor')]
+model-editor:
+    cargo run --locked
+
 # Build the pages and compare their engine with the command line; needs Node.js
 [group('check')]
 site-compare:

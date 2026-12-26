@@ -1,0 +1,118 @@
+//! The engine in the worker of the page that runs models, `site/run/worker.js`.
+
+use futures::channel::mpsc::UnboundedSender;
+use js_sys::{Float64Array, JSON, Object, Reflect};
+use wasm_bindgen::{JsCast as _, JsValue, closure::Closure};
+use web_sys::{ErrorEvent, MessageEvent, WorkerOptions, WorkerType};
+
+use super::{Engine, Event, Plan, Trouble};
+
+/// Where the worker is, seen from the page of the editor. It loads the engine
+/// and the packages from beside itself.
+const PLACE: &str = "../run/worker.js";
+
+/// The bytes of memory at which a run stops with its results. It is half of
+/// what the engine can have, as on the page that runs models: lists double when
+/// they grow, and an engine without memory ends and loses its results.
+const MEMORY: u32 = 256 << 20;
+
+/// A worker with the engine. The first run loads the engine.
+pub struct Worker {
+    inner: Option<web_sys::Worker>,
+    // The browser calls these as long as the worker lives.
+    _heard: Closure<dyn FnMut(MessageEvent)>,
+    _failed: Closure<dyn FnMut(ErrorEvent)>,
+}
+
+/// Why the engine is not there, in place of what a browser says about it.
+fn lost() -> Event {
+    let text = "The engine could not be loaded. Check your connection, then run again.";
+    Event::Broken(Trouble { ended: true, text: text.to_owned(), ..Trouble::default() })
+}
+
+fn field(object: &JsValue, name: &str) -> JsValue {
+    Reflect::get(object, &name.into()).unwrap_or(JsValue::UNDEFINED)
+}
+
+/// Reads a message. Those that the window does not know are left out.
+fn read(data: &JsValue) -> Option<Event> {
+    if field(data, "kind").as_string().as_deref() == Some("column") {
+        // Numbers come as they are, since a text of them would take long.
+        let values = field(data, "values").dyn_into::<Float64Array>().ok()?.to_vec();
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a small count"
+        )]
+        let index = field(data, "index").as_f64()? as usize;
+        return Some(Event::Column { index, values });
+    }
+    super::read(&JSON::stringify(data).ok()?.as_string()?)
+}
+
+impl Worker {
+    /// Starts a worker whose messages go to `sender`.
+    pub fn start(sender: UnboundedSender<Event>) -> Self {
+        let failed = sender.clone();
+        let heard = Closure::<dyn FnMut(MessageEvent)>::new(move |event: MessageEvent| {
+            if let Some(event) = read(&event.data()) {
+                // Without a receiver, the window has a new engine.
+                let _ = sender.unbounded_send(event);
+            }
+        });
+        let options = WorkerOptions::new();
+        options.set_type(WorkerType::Module);
+        let worker = web_sys::Worker::new_with_options(PLACE, &options).ok();
+        if worker.is_none() {
+            let _ = failed.unbounded_send(lost());
+        }
+        let failed = Closure::<dyn FnMut(ErrorEvent)>::new(move |event: ErrorEvent| {
+            event.prevent_default();
+            let _ = failed.unbounded_send(lost());
+        });
+        if let Some(worker) = &worker {
+            worker.set_onmessage(Some(heard.as_ref().unchecked_ref()));
+            worker.set_onerror(Some(failed.as_ref().unchecked_ref()));
+        }
+        Self { inner: worker, _heard: heard, _failed: failed }
+    }
+
+    fn send(&self, fields: &[(&str, JsValue)]) {
+        let request = Object::new();
+        for (name, value) in fields {
+            let _ = Reflect::set(&request, &(*name).into(), value);
+        }
+        if let Some(worker) = &self.inner {
+            let _ = worker.post_message(&request);
+        }
+    }
+}
+
+impl Engine for Worker {
+    fn run(&mut self, plan: Plan) {
+        let own = Object::new();
+        for (name, value) in [("text", plan.text), ("stop", plan.stop)] {
+            let _ = Reflect::set(&own, &name.into(), &value.into());
+        }
+        self.send(&[("do", "run".into()), ("plan", own.into()), ("memory", MEMORY.into())]);
+    }
+
+    fn stop(&mut self) {
+        self.send(&[("do", "stop".into())]);
+    }
+
+    fn column(&mut self, index: usize) {
+        #[expect(clippy::cast_precision_loss, reason = "a small count")]
+        self.send(&[("do", "column".into()), ("index", (index as f64).into())]);
+    }
+}
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        if let Some(worker) = &self.inner {
+            worker.set_onmessage(None);
+            worker.set_onerror(None);
+            worker.terminate();
+        }
+    }
+}

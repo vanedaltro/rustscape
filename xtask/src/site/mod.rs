@@ -5,6 +5,7 @@ mod check;
 mod colour;
 mod document;
 mod drawing;
+mod editor;
 mod engine;
 mod flow;
 mod licences;
@@ -29,6 +30,8 @@ const TARGET: &str = "wasm32-unknown-unknown";
 /// The most bytes that the engine may have, about a tenth more than it had when
 /// this was written. A visitor has to load it.
 const LARGEST: usize = 8_500_000;
+
+pub use editor::build as editor;
 
 /// Builds everything below `target/site`.
 pub fn build() -> Result<(), String> {

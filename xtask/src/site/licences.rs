@@ -22,6 +22,7 @@ struct Crate {
     name: String,
     version: String,
     manifest_path: PathBuf,
+    license: Option<String>,
 }
 
 /// What cargo answers.
@@ -64,27 +65,31 @@ fn chosen(names: &[String]) -> Vec<&String> {
     if others.iter().any(|name| !name.to_uppercase().starts_with("NOTICE")) { others } else { all }
 }
 
-/// All licences as one text.
-pub fn text() -> Result<String, String> {
-    let options = ["--locked", "--package", "rustscape-web", "--target", TARGET];
-    let tree = [&["tree"], &options[..], &["-e", "normal,no-proc-macro", "--prefix", "none"]];
+/// The notices of all crates of others that a package contains when it is
+/// compiled for a browser, each with the names of its crates.
+fn notices(manifest: &str, package: &str) -> Result<Vec<(String, String)>, String> {
+    let options = ["--locked", "--manifest-path", manifest];
+    let own = ["tree", "--package", package, "--target", TARGET];
+    let tree = [&own[..], &options, &["-e", "normal,no-proc-macro", "--prefix", "none"]];
     let tree = ask(&tree.concat())?;
-    let known =
-        ask(&["metadata", "--locked", "--format-version", "1", "--filter-platform", TARGET])?;
+    let own = ["metadata", "--format-version", "1", "--filter-platform", TARGET];
+    let known = ask(&[&own[..], &options].concat())?;
     let known: Metadata =
         serde_json::from_str(&known).map_err(|problem| format!("cargo metadata: {problem}"))?;
     // Many crates share the same text.
     let mut texts: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for (name, version) in foreign(&tree) {
         let own = known.packages.iter().find(|own| own.name == name && own.version == version);
-        let place = own.and_then(|own| own.manifest_path.parent());
-        let place = place.ok_or_else(|| format!("cargo does not know where {name} is"))?;
+        let own = own.ok_or_else(|| format!("cargo does not know {name}"))?;
+        let place = own.manifest_path.parent().unwrap_or(Path::new("."));
         let names: Vec<String> = inside(place)?.iter().map(|path| name_of(path)).collect();
         let files = chosen(&names);
         if files.is_empty() {
-            return Err(format!(
-                "{name} {version} is in the engine but has no file with a licence"
-            ));
+            let terms = own.license.as_deref().ok_or_else(|| {
+                format!("{name} {version} is in the program but says nothing about its licence")
+            })?;
+            let terms = format!("These crates have no file with a licence, but name it: {terms}");
+            texts.entry(terms).or_default().push(format!("{name} {version}"));
         }
         for file in files {
             let terms = read(&place.join(file))?.replace("\r\n", "\n").trim().to_owned();
@@ -94,12 +99,34 @@ pub fn text() -> Result<String, String> {
     let mut parts: Vec<(String, String)> =
         texts.into_iter().map(|(terms, names)| (names.join(", "), terms)).collect();
     parts.sort();
+    Ok(parts)
+}
+
+/// The licences of the site as one text.
+pub fn text() -> Result<String, String> {
+    let begin = "Licences of what this site serves\n\nThe pages, the engine and the models are part of \
+                 rustscape, whose licence comes first. The engine also contains the crates and the \
+                 page uses the fonts that follow.\n";
+    let parts = notices("Cargo.toml", "rustscape-web")?;
+    if let Some((names, _)) =
+        parts.iter().find(|own| own.1.starts_with("These crates have no file"))
+    {
+        return Err(format!("{names}: in the engine but without a file with a licence"));
+    }
+    whole(begin, &parts)
+}
+
+/// The licences of the model editor as one text.
+pub fn editor() -> Result<String, String> {
+    let begin = "Licences of the model editor\n\nThe editor is part of rustscape, whose licence comes \
+                 first. It also contains the crates and the fonts that follow. The engine that it \
+                 uses has a list of its own, licences.txt of the site.\n";
+    whole(begin, &notices("editor/Cargo.toml", "rustscape-editor")?)
+}
+
+fn whole(begin: &str, parts: &[(String, String)]) -> Result<String, String> {
     let own = read(Path::new("LICENSE"))?.trim().to_owned();
-    let mut all = String::from(
-        "Licences of what this site serves\n\nThe pages, the engine and the models are part of \
-         rustscape, whose licence comes first. The engine also contains the crates and the page \
-         uses the fonts that follow.\n",
-    );
+    let mut all = begin.to_owned();
     let mut add = |name: &str, terms: &str| {
         let _ = write!(all, "\n{}\n{name}\n\n{terms}\n", "=".repeat(72));
     };
@@ -113,7 +140,7 @@ pub fn text() -> Result<String, String> {
         }
     });
     add("The standard library of Rust", &standard.collect::<Vec<_>>().join("\n"));
-    for (names, terms) in &parts {
+    for (names, terms) in parts {
         add(names, terms);
     }
     for path in inside(Path::new(FONTS))? {

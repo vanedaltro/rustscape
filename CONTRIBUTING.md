@@ -85,6 +85,14 @@ The examples of the page are listed in `site/run/examples.txt`. `just site-compa
 
 Pages load nothing from another host.
 
+### The model editor
+
+`editor` is a window with the text and the diagram of a model, for a browser and for the desktop. It is a workspace of its own with its own lock file, so its many crates do not become part of the library; run `cargo` for it inside that directory. `just model-editor` opens it on the desktop. On Linux, it needs the development files of Wayland, X11 and Fontconfig.
+
+`just site-editor` builds the page into `target/editor-site`, beside the page that runs models, whose worker it uses. Any server for files can show that directory. It needs `wasm-bindgen` in the version of `editor/Cargo.lock`, and says how to get it; `WASM_BINDGEN` can name the program. `wasm-opt` makes the page smaller if it is there. The build prints the size of each file, and fails if the program becomes larger than the limit in `xtask/src/site/editor.rs`. `editor/check/page.py` uses the page in Chromium, Firefox and WebKit, and needs Playwright.
+
+`cargo xtask site` and `just check` do not include the editor yet.
+
 ## Dependencies
 
 Linked dependencies must use a licence on the allow-list in `deny.toml`. GPL programs may be run as separate tools, never linked.

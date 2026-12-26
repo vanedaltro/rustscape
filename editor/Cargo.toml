@@ -1,0 +1,68 @@
+# The editor has a workspace and a lock file of its own: GPUI brings about 400
+# crates, and nobody who builds the engine should have to load or compile them.
+[workspace]
+resolver = "3"
+
+[package]
+name = "rustscape-editor"
+description = "An editor for rustscape models as text and as block diagrams, for browser and desktop"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.101"
+license = "MIT"
+repository = "https://github.com/vanedaltro/rustscape"
+publish = false
+
+[[bin]]
+name = "rustscape-editor"
+path = "src/main.rs"
+
+[dependencies]
+futures = "0.3"
+gpui = { version = "=0.3.0", features = ["wayland", "x11"] }
+# Its only default feature is threads in a browser. They need a nightly compiler
+# and headers that GitHub Pages cannot send. A Mac compiles the shaders when the
+# program starts, because compiling them before needs all of Xcode.
+gpui_platform = { version = "=0.3.0", default-features = false, features = ["font-kit", "runtime_shaders", "wayland", "x11"] }
+gpui-component = "=1.1.0"
+gpui-kit-assets = "=1.1.0"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+rustscape-web = { path = "../crates/rustscape-web" }
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+js-sys = "0.3"
+wasm-bindgen = "0.2"
+web-sys = { version = "0.3", features = ["ErrorEvent", "MessageEvent", "Window", "Worker", "WorkerOptions", "WorkerType"] }
+
+[lints.rust]
+missing_docs = "warn"
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+# Tests compare exact values on purpose.
+float_cmp = "allow"
+
+# Unoptimised text shaping and drawing make a window feel slow, and an
+# unoptimised engine makes runs slow.
+[profile.dev.package."*"]
+opt-level = 1
+debug = false
+
+[profile.release]
+lto = "thin"
+strip = true
+
+# The program for the page, which every visitor who opens the editor has to load.
+[profile.web]
+inherits = "release"
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+# Without the list of features in it, wasm-bindgen cannot tell what it may use.
+strip = "debuginfo"

@@ -1,0 +1,3 @@
+# A diagnostic has 128 bytes, which is where the lint begins. Errors are rare
+# here, and a box around each would only make them harder to use.
+large-error-threshold = 136
