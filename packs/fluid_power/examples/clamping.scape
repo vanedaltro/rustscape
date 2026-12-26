@@ -2,10 +2,11 @@ component clamping
     % Clamp a workpiece with air
     % A pneumatic cylinder moves out, presses on a workpiece and moves back.
     %
-    % The regulator closes at 5 bar above the room, so the piston of 12.57 cm^2 presses with 628 N.
+    % The regulator closes at 5 bar above the room, so the piston of 12.57 cm^2 gives 628 N. The
+    % seals keep up to 40 N of that to themselves, so 588 N reach the workpiece.
     %
     % Run: 1.5 s
-    % Expect: clamp.force = 6.3e2 N
+    % Expect: clamp.force = 5.9e2 N
 
     components
         command = foundation.signal.sources.pulse_train(t_width = {1.5, 's'}, t_period = {3, 's'}, t_delay = {0.1, 's'});  % at(1, 1)

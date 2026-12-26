@@ -328,7 +328,8 @@ the voltage.
 **Equations:** i = I\_dark (exp(v/v\_t) - 1) + v/R\_sh + C dv/dt - S area E with
 v\_t = n\_e k T\_j/q.
 Energy: stores C v^2/2. What it loses is negative if light drives a current through a load.
-Limits: above 80 v\_t the exponential goes on as a straight line. The time to follow the light is that of C with
+Limits: I\_dark does not follow T\_j, so the voltage without a load rises with T\_j, whereas that of real diodes falls by about
+2.6 mV for each kelvin; give I\_dark for the temperature T\_j. Above 80 v\_t the exponential goes on as a straight line. The time to follow the light is that of C with
 the resistance of the circuit.
 The default values are typical of a silicon diode of 7.5 mm^2 for 850 nm.
 
@@ -764,7 +765,7 @@ temperature at H, and the current that measures it warms it.
 **Equations:** v = R(T) i with R(T) = R\_25 exp(B (1/T - 1/298.15 K)), and
 C\_th dT/dt = v i + G\_th (T\_H - T).
 Energy: stores none for the circuit; v i becomes heat, which leaves at H.
-Limits: real sensors deviate by up to some 1 K at 0 and 100 degC, because B changes.
+Limits: real sensors deviate by up to some 1 K at 0 and 100 degC, because B changes, and by about 3 K at -40 degC.
 The default values are typical of a bead with 10 kOhm. electronics.data\_sheets.thermistor\_constant
 finds B from two points.
 

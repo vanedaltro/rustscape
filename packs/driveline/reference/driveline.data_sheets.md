@@ -69,6 +69,7 @@ back\_efficiency that with which the nut turns the screw; 0 says that the screw 
 
 **Equations:** with tan(a) = lead/(pi diameter), friction = cos(flank\_angle) \* tan(q) and q = atan(tan(a)/efficiency) - a. The
 other efficiency is then tan(a - q)/tan(a), or 0 if this is negative.
+The static\_friction of the screw must be at least as large, so set it too.
 The numbers contradict each other if back\_efficiency differs from that by more than 0.05.
 
 ```scape

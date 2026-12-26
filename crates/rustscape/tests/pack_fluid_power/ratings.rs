@@ -10,7 +10,7 @@ use crate::{ATM, BAR, PACK, bench, full, near, quick};
 #[track_caller]
 fn warned(run: &Bench, words: &str) -> f64 {
     let warnings = run.run.warnings();
-    let found = text(&warnings);
+    let found = text(warnings);
     assert!(warnings.len() == 1 && found.contains(words), "{found}");
     let after = found.split("violated at ").nth(1).expect("no time");
     after.split(' ').next().and_then(|time| time.parse().ok()).expect("no time")
@@ -43,7 +43,7 @@ fn an_accumulator_warns_above_its_rated_pressure() {
     let slowest = 2.0 * (1.0 - 90.0 / 330.0);
     let mut run = quick(&pushed("storage.accumulator", "", "", 2.0));
     run.to(1.0);
-    assert!(run.run.warnings().is_empty());
+    assert_eq!(run.run.warnings(), []);
     run.to(1.6);
     let time = warned(&run, "accumulator is above p_max");
     // The liquid is up to 2 % denser than at the pressure of the air.
@@ -51,7 +51,7 @@ fn an_accumulator_warns_above_its_rated_pressure() {
     // With its own rating, the same part says nothing.
     let mut run = quick(&pushed("storage.accumulator(p_max = {2000, 'bar'})", "", "", 2.0));
     run.to(1.6);
-    assert!(run.run.warnings().is_empty());
+    assert_eq!(run.run.warnings(), []);
 }
 
 #[test]
@@ -101,7 +101,7 @@ fn a_blocked_cylinder_warns() {
         if warns {
             warned(&run, "cylinder is above p_max");
         } else {
-            assert!(run.run.warnings().is_empty());
+            assert_eq!(run.run.warnings(), []);
         }
     }
 }

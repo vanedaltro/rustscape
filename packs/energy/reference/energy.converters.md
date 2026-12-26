@@ -131,16 +131,21 @@ steps it waits once, to learn how the power changes by itself, because the light
 **Equations:** every T, P = v i. The change of P in a time without a step is the drift; the change after a step, less the
 drift, is its effect. If the effect is negative, or v\_ref has reached v\_min or v\_max,
 the direction turns round. Every 2 T, v\_ref changes by v\_step in the
-direction, within v\_min and v\_max. While P is below P\_min, v\_ref is v\_begin.
+direction, within v\_min and v\_max. While P is below P\_min, v\_ref is v\_begin. While hold is above 0.5, v\_ref rests, because the
+power then does not come from the voltage alone.
+If T\_sweep is above 0 s, the search looks at the whole range at the start and again after each T\_sweep: it takes `points` voltages
+from v\_min to v\_max, one every T, and goes on from the one with the most power.
 Energy: exchanges none.
 Limits: at rest the voltage walks to and fro over two steps around the best one. Under partial shade it stays at the first
-maximum that it finds, which need not be the highest. The method with a drift is that of D. Sera et al., Proc. IEEE Int. Symp.
+maximum that it finds, which need not be the highest, unless T\_sweep is above 0 s. A sweep takes points T, in which the module gives
+less, and finds the highest maximum only if that is wider than the distance of its voltages and the light stays the same meanwhile. The method with a drift is that of D. Sera et al., Proc. IEEE Int. Symp.
 Industrial Electronics, 1420 (2006).
 
 | Input | Unit | Meaning |
 | --- | --- | --- |
 | `v` | `V` | v |
 | `i` | `A` | Current out of the module, i |
+| `hold` |  | Above 0.5 the search rests, hold |
 
 | Output | Unit | Meaning |
 | --- | --- | --- |
@@ -155,6 +160,8 @@ Industrial Electronics, 1420 (2006).
 | `v_min` | `10` | `V` | Lowest voltage |
 | `v_max` | `45` | `V` | Highest voltage |
 | `P_min` | `1` | `W` | Power below which it does not search |
+| `T_sweep` | `0` | `s` | Time from one sweep over all voltages to the next; 0 s is no sweep |
+| `points` | `20` |  | Voltages of a sweep |
 
 | Variable | Start | Unit | Meaning |
 | --- | --- | --- | --- |
@@ -189,6 +196,9 @@ Equations:
 intermediates(Access = private)
     P = v * i;
     ends = (way > 0 && held >= v_max) || (way < 0 && held <= v_min);
+    sweeping = place > 0.5;
+    begins = place < 0.5 && T_sweep > {0, 's'} && P >= P_min && hold < 0.5 && time >= t_sweep;
+    highest = if P > most, held else found end;
     turned = if waits < 0.5 && (P - before < drift || ends), -way else way end;
 end
 
@@ -196,9 +206,19 @@ events
     when (initialevent && at_start) || edge(due)
         before = P;
         drift = (if waits > 0.5, P - before else drift end);
-        way = turned;
-        held = (if P < P_min, v_begin elseif waits > 0.5, min(max(held + way * v_step, v_min), v_max) else held end);
-        waits = (if P < P_min, 1 else 1 - waits end);
+        way = (if sweeping || hold > 0.5, way else turned end);
+        held = (if begins, v_min ...
+            elseif sweeping && place < points, v_min + (v_max - v_min) * place / (points - 1) ...
+            elseif sweeping, highest ...
+            elseif hold > 0.5, held ...
+            elseif P < P_min, v_begin ...
+            elseif waits > 0.5, min(max(held + turned * v_step, v_min), v_max) ...
+            else held end);
+        waits = (if begins || sweeping || hold > 0.5 || P < P_min, 1 else 1 - waits end);
+        most = (if begins, {0, 'W'} else max(most, P) end);
+        found = highest;
+        t_sweep = (if begins, time + T_sweep else t_sweep end);
+        place = (if begins, 1 elseif sweeping && place < points, place + 1 else 0 end);
     end
 end
 
@@ -206,6 +226,8 @@ equations
     assert(v_step > {0, 'V'}, 'v_step must be greater than 0 V');
     assert(v_min > {0, 'V'} && v_min <= v_begin && v_begin <= v_max, 'v_begin must be between v_min and v_max, and v_min greater than 0 V');
     assert(P_min >= {0, 'W'}, 'P_min must be 0 W or more');
+    assert(points >= 2 && points == round(points), 'points must be a whole number of 2 or more');
+    assert(T_sweep == {0, 's'} || T_sweep > (points + 1) * T, 'T_sweep must be 0 s or longer than a sweep, points + 1 times T');
     v_ref == held;
 end
 ```
@@ -220,7 +242,10 @@ direct voltage between o and n.
 
 **Equations:** those of its parts.
 Energy: that of voltage\_stage: stores none, and gives its loss as heat.
-Limits: those of its parts. It does not limit the voltage of a battery that is full.
+With limited = true, the input P\_max is the largest power that may leave at o. Above it, the converter raises the voltage of the
+module until the module gives less, and the search for the point of most power rests meanwhile.
+Limits: those of its parts. It does not know when a battery is full; a control has to lower P\_max then. The limit acts with the time
+constant T\_limit, so P\_out is above P\_max for a moment after a change.
 The default values are typical of a charge controller for two modules in series.
 
 ![Parts and connections of `solar_converter`](diagrams/energy.converters.solar_converter.svg)
@@ -230,6 +255,10 @@ The default values are typical of a charge controller for two modules in series.
 | `p` | `foundation.electrical.electrical` | + |
 | `n` | `foundation.electrical.electrical` | - |
 | `o` | `foundation.electrical.electrical` | o |
+
+| Input | Unit | Meaning |
+| --- | --- | --- |
+| `P_max` | `W` | Largest power that leaves at o, Pm |
 
 | Output | Unit | Meaning |
 | --- | --- | --- |
@@ -246,11 +275,16 @@ The default values are typical of a charge controller for two modules in series.
 | `v_step` | `0.4` | `V` | Step of the voltage |
 | `v_min` | `15` | `V` | Lowest voltage |
 | `v_max` | `90` | `V` | Highest voltage |
+| `T_sweep` | `0` | `s` | Time from one sweep over all voltages to the next, for partial shade; 0 s is no sweep |
+| `points` | `20` |  | Voltages of a sweep |
+| `limited` | `false` | `true or false` | Is there an input P\_max for the largest power? |
+| `T_limit` | `50` | `ms` | Time constant with which the power follows P\_max |
 
 | Part | Component | Meaning |
 | --- | --- | --- |
 | `search` | [`energy.converters.perturb_observe`](energy.converters.md#perturb_observe) | at(1, 2) |
 | `stage` | [`energy.converters.voltage_stage`](energy.converters.md#voltage_stage) | at(1, 1) |
+| `limit` |  | at(2, 2) |
 
 Equations:
 
@@ -261,8 +295,30 @@ connections
     connect(stage.o, o);
     connect(stage.v, search.v);
     connect(stage.i, search.i);
-    connect(search.v_ref, stage.v_ref);
     connect(stage.P_out, P_out);
+end
+
+if limited
+    parameters
+        T_limit = {50, 'ms'};  % Time constant with which the power follows P_max
+    end
+    inputs
+        P_max = {0, 'W'};  % Largest power that leaves at o, Pm:left
+    end
+    components
+        limit = energy.converters.power_limiter(P_n = P_n, v_scale = v_begin, T_limit = T_limit);  % at(2, 2)
+    end
+    connections
+        connect(search.v_ref, limit.v_best);
+        connect(stage.P_out, limit.P_out);
+        connect(P_max, limit.P_max);
+        connect(limit.v_ref, stage.v_ref);
+        connect(limit.limited, search.hold);
+    end
+else
+    connections
+        connect(search.v_ref, stage.v_ref);
+    end
 end
 ```
 
@@ -409,13 +465,14 @@ equations
     assert(P_n > {0, 'W'}, 'P_n must be greater than 0 W');
     assert(k_0 >= 0 && k_1 >= 0 && k_2 >= 0, 'k_0, k_1 and k_2 must be 0 or more');
     assert(v_ref > {0, 'V'}, 'v_ref must be greater than 0 V');
-    assert(v_o > {0, 'V'}, 'the voltage of o above n must be greater than 0 V');
+    assert(v_o > {0, 'V'}, 'the output o has no voltage, and the converter cannot start by itself: connect a charged battery or capacitor there');
     assert(P_out <= 1.2 * P_n, 'the converter gives more than 1.2 times P_n', Action = simscape.enum.assert.action.warn);
     v == p.v - n.v;
     v_o == o.v - n.v;
     i == i_p;
     i_p == i_o + i_n;
-    v_o * i_o == P_out;
+    % With no voltage at all the run must still find a start, so that the check above can say what is wrong.
+    max(v_o, {1, 'mV'}) * i_o == P_out;
     heat == energy.converters.loss(P_out, P_n, k_0, k_1, k_2);
     v * i_p == P_out + heat;
 end

@@ -60,10 +60,10 @@ There are functions for modules with [one](../energy.data_sheets.md#solar_module
 ## Traps
 
 - A real shadow on one cell counts for its whole group of cells with one bypass diode.
-- Under partial shade there are several maxima, and the search stays at the one it finds first. Start it with another `v_begin` to see the others.
+- Under partial shade there are several maxima, and the search stays at the one it finds first. With `T_sweep` above 0 s, [solar_converter](../energy.converters.md#solar_converter) goes through its whole range every so often and continues from the best of its `points`; meanwhile it takes less power.
 - The search needs a module that has settled before its next step. Choose `T` longer than the time constants around the module.
-- A solar converter does not stop when the battery is full. The house sends the rest to the grid, but no more than `P_inverter`; the battery of a house whose modules give more is overcharged, with a warning. Without a grid, watch the voltage of the battery.
-- The converters need a voltage at their direct output, so begin with a charged battery or supercapacitor.
+- A solar converter alone does not stop when the battery is full. With `limited = true` it takes no more than its input `P_max`. The house uses that: it sends to the grid what the inverter can take, and holds back the rest once the battery is full. When the battery is empty, the grid also supplies the standby power of the converters.
+- The converters cannot start into an empty output, and say so. Begin with a charged battery or supercapacitor.
 - The inverter follows a grid. It cannot run alone, also not beside a generator set that has stopped.
 - Without a gas of its own, a network contains air. Connect `hydrogen_gas` to that of `H2`, and `oxygen_gas` to that of `O2` unless it is air. The two networks may hold different gases.
 - A wind rotor does not start from rest. Give its shaft a speed.

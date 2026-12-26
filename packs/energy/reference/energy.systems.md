@@ -58,8 +58,8 @@ solar time.
 add up the powers since the start; grid\_energy counts what leaves at a.
 Energy: that of its parts. The modules bring in power, the battery stores it, and the losses of the converters, of the battery and of the wires are
 heat.
-Limits: nothing holds the solar power back. If the battery is full and the modules give more than the load or P\_inverter lets through, the
-battery is overcharged, of which it only warns; choose P\_inverter for the power of the modules. Without the grid the inverter has no voltage to follow. For more than some seconds, run it with phasors, as in
+Limits: if the battery is full, the converter holds back the solar power that P\_inverter does not let through, so P\_solar is then less
+than the modules could give. An empty battery rests, and the grid supplies the converters. Without the grid the inverter has no voltage to follow. For more than some seconds, run it with phasors, as in
 rustscape run --phasor "50 Hz"; otherwise the solver follows every wave.
 The default values are typical of a house with 12 modules of 260 W, 10 kWh in a battery of iron phosphate, and a use of 11 kWh
 on a clear day in June.
@@ -156,6 +156,8 @@ connections
     connect(converter.P_out, control.P_solar, P_solar, sum_solar.u);
     connect(store.level, control.level, level);
     connect(control.P_wanted, inverter.P);
+    connect(inverter.heat, control.P_loss);
+    connect(control.P_solar_max, converter.P_max);
     connect(meter.P, P_grid);
     connect(sum_solar.y, solar_energy);
     connect(sum_load.y, load_energy);
@@ -167,24 +169,30 @@ end
 
 Control of a house with solar modules and a battery
 Decides how much power the inverter of a house gives. The solar power first serves the house, then fills the battery, and
-only what is left goes to the grid. When there is too little of it, the battery helps until it is empty.
+only what is left goes to the grid. When there is too little of it, the battery helps until it is empty. If the battery is full and
+the inverter cannot take more, the solar power is held back.
 
 **Assumptions:** it knows all powers and the state of charge at every moment.
 
-**Equations:** with share(x) = x limited to 0 and 1, low = share((level - level\_min)/band) and high = share((level - level\_max)/band),
-P\_wanted = min(P\_load, P\_solar) + low max(P\_load - P\_solar, 0) + high max(P\_solar - P\_load, 0), at most P\_n.
+**Equations:** with share(x) = x limited to 0 and 1, low = share((level - level\_min)/band), high = share((level - level\_max)/band)
+and full = share((level - level\_max)/band - 1), and the power P = P\_solar - P\_loss that is left of the solar power,
+P\_wanted = min(P\_load, P) + low max(P\_load - P, 0) + high max(P - P\_load, 0), at most P\_n, and
+P\_solar\_max = P\_n + P\_loss + (1 - full) P\_charge.
 Energy: exchanges none.
-Limits: it does not charge the battery from the grid. The losses of the inverter come from the battery or the solar power.
+Limits: it does not charge the battery from the grid. With an empty battery and no sun, P is negative: the grid then supplies what
+the inverter and the solar converter need themselves.
 
 | Input | Unit | Meaning |
 | --- | --- | --- |
 | `P_load` | `W` | PL |
 | `P_solar` | `W` | Ps |
 | `level` |  | soc |
+| `P_loss` | `W` | Loss of the inverter, l |
 
 | Output | Unit | Meaning |
 | --- | --- | --- |
 | `P_wanted` | `W` | P |
+| `P_solar_max` | `W` | Largest solar power, Pm |
 
 | Parameter | Default | Unit | Meaning |
 | --- | --- | --- | --- |
@@ -192,6 +200,7 @@ Limits: it does not charge the battery from the grid. The losses of the inverter
 | `level_min` | `0.1` |  | State of charge below which the battery no longer helps |
 | `level_max` | `0.95` |  | State of charge above which solar power goes to the grid |
 | `band` | `0.02` |  | Range of the state of charge in which this changes |
+| `P_charge` | `5` | `kW` | Largest power into the battery while it is not full |
 
 Equations:
 
@@ -199,12 +208,14 @@ Equations:
 intermediates(Access = private)
     low = min(max((level - level_min) / band, 0), 1);
     high = min(max((level - level_max) / band, 0), 1);
-    solar = max(P_solar, {0, 'W'});
+    full = min(max((level - level_max) / band - 1, 0), 1);
+    left = P_solar - P_loss;
 end
 
 equations
-    assert(P_n > {0, 'W'} && band > 0, 'P_n and band must be greater than 0');
-    assert(level_min >= 0 && level_min + band <= level_max && level_max + band <= 1, 'level_min and level_max must lie between 0 and 1, with band between them and above level_max');
-    P_wanted == min(min(P_load, solar) + low * max(P_load - solar, {0, 'W'}) + high * max(solar - P_load, {0, 'W'}), P_n);
+    assert(P_n > {0, 'W'} && P_charge > {0, 'W'} && band > 0, 'P_n, P_charge and band must be greater than 0');
+    assert(level_min >= 0 && level_min + band <= level_max && level_max + 2 * band <= 1 + 1e-12, 'level_min and level_max must lie between 0 and 1, with band between them and twice band above level_max');
+    P_wanted == min(min(P_load, left) + low * max(P_load - left, {0, 'W'}) + high * max(left - P_load, {0, 'W'}), P_n);
+    P_solar_max == P_n + P_loss + (1 - full) * P_charge;
 end
 ```

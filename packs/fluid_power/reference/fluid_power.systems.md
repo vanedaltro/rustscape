@@ -10,6 +10,7 @@ workpiece and presses on it. Two speed controllers throttle the air that leaves 
 
 **Assumptions:** the supply and the room are so large that their pressures stay the same. The pipes are short: their
 volume counts as part of the cylinder and of the tank behind the regulator. The workpiece is a stiff spring with some damping.
+The seals of the cylinder hold the rod at rest until a force overcomes them.
 
 **Equations:** those of its parts. force is the force on the workpiece.
 Energy: the supply gives the enthalpy of the air. The work of the piston becomes heat in friction and in the
@@ -39,6 +40,7 @@ The default values are typical of a clamp with a bore of 40 mm.
 | `stiffness` | `2e6` | `N/m` | Stiffness of the workpiece |
 | `damping` | `2000` | `N*s/m` | Damping of the workpiece |
 | `opening` | `0.5` |  | Share of both speed controllers that is open |
+| `friction` | `foundation.enum.friction_model.modechart` | `foundation.enum.friction_model`: `smooth`, `modechart` | Behaviour of the friction in the cylinder at rest |
 
 | Part | Component | Meaning |
 | --- | --- | --- |
@@ -91,7 +93,7 @@ u = 1 lifts it and u = -1 lowers it. With u = 0, a counterbalance valve holds th
 position of the valve empties both lines into the tank. The oil returns through a filter.
 
 **Assumptions:** the motor keeps its speed, and the oil its temperature. The pipes are short: each is a volume
-without friction or inertia.
+without friction or inertia. The seals of the cylinder hold the load at rest until a force overcomes them.
 
 **Equations:** those of its parts, and of the weight of the load.
 Energy: the motor gives work, which lifts the load and otherwise becomes heat. work\_in is its power and heat that of
@@ -125,6 +127,7 @@ The default values are typical of a small lifting table for 1 t.
 | `rod` | `28` | `mm` | Diameter of the rod |
 | `stroke` | `0.6` | `m` | Stroke of the cylinder |
 | `x_start` | `0.05` | `m` | Height at the start |
+| `friction` | `foundation.enum.friction_model.modechart` | `foundation.enum.friction_model`: `smooth`, `modechart` | Behaviour of the friction in the cylinder at rest |
 
 | Part | Component | Meaning |
 | --- | --- | --- |

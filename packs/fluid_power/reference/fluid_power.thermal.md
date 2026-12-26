@@ -350,6 +350,7 @@ The friction is drag D mu w + friction D \|dp\|, against the motion. This is the
 fluid\_power.data\_sheets.motor\_losses finds the coefficients from the efficiencies.
 Energy: takes the power of the shaft out of the liquid, so all losses warm it.
 Limits: the liquid at each port needs a chamber or a reservoir.
+Above p\_max at a port, the machine only gives a warning.
 The default values are typical of an axial piston machine of 45 cm^3.
 
 | Node | Domain | Meaning |
@@ -373,6 +374,7 @@ The default values are typical of an axial piston machine of 45 cm^3.
 | `friction` | `k_friction` |  | Coefficient of the friction in proportion to the pressure |
 | `no_load_torque` | `0` | `N*m` | Friction that depends on nothing |
 | `w_transition` | `5` | `rpm` | Speed over which the friction changes its sign |
+| `p_max` | `350` | `bar` | Highest absolute pressure at the ports that is permitted |
 | `dp_nominal` | `200` | `bar` | Pressure difference at which the efficiencies hold |
 | `w_nominal` | `1500` | `rpm` | Speed at which they hold |
 | `nu_nominal` | `46` | `mm^2/s` | Kinematic viscosity at which they hold |
@@ -447,6 +449,8 @@ equations
     assert(leakage >= 0 && drag >= 0 && friction >= 0, 'leakage, drag and friction must be 0 or more');
     assert(no_load_torque >= {0, 'N*m'}, 'no_load_torque must be 0 N*m or more');
     assert(w_transition > {0, 'rad/s'}, 'w_transition must be greater than 0 rad/s');
+    assert(p_max > {0, 'Pa'}, 'p_max must be greater than 0 Pa');
+    assert(max(A.p, B.p) <= p_max, 'the pressure at a port of the machine is above p_max; a relief valve could limit it', Action = simscape.enum.assert.action.warn);
     w == R.w - C.w;
     mdot == rho * (share * displacement * w + leak);
     t == rub - share * displacement * dp;
@@ -468,6 +472,7 @@ The friction is drag D mu w + friction D \|dp\|, against the motion. This is the
 fluid\_power.data\_sheets.pump\_losses finds the coefficients from the efficiencies.
 Energy: gives the liquid the power of the shaft, so all losses warm it.
 Limits: the liquid at each port needs a chamber or a reservoir.
+Above p\_max at a port, the machine only gives a warning.
 The default values are typical of an axial piston machine of 45 cm^3.
 
 | Node | Domain | Meaning |
@@ -491,6 +496,7 @@ The default values are typical of an axial piston machine of 45 cm^3.
 | `friction` | `k_friction` |  | Coefficient of the friction in proportion to the pressure |
 | `no_load_torque` | `0` | `N*m` | Friction that depends on nothing |
 | `w_transition` | `5` | `rpm` | Speed over which the friction changes its sign |
+| `p_max` | `350` | `bar` | Highest absolute pressure at the ports that is permitted |
 | `dp_nominal` | `200` | `bar` | Pressure difference at which the efficiencies hold |
 | `w_nominal` | `1500` | `rpm` | Speed at which they hold |
 | `nu_nominal` | `46` | `mm^2/s` | Kinematic viscosity at which they hold |
@@ -565,6 +571,8 @@ equations
     assert(leakage >= 0 && drag >= 0 && friction >= 0, 'leakage, drag and friction must be 0 or more');
     assert(no_load_torque >= {0, 'N*m'}, 'no_load_torque must be 0 N*m or more');
     assert(w_transition > {0, 'rad/s'}, 'w_transition must be greater than 0 rad/s');
+    assert(p_max > {0, 'Pa'}, 'p_max must be greater than 0 Pa');
+    assert(max(A.p, B.p) <= p_max, 'the pressure at a port of the machine is above p_max; a relief valve could limit it', Action = simscape.enum.assert.action.warn);
     w == R.w - C.w;
     mdot == rho * (share * displacement * w + leak);
     t == rub - share * displacement * dp;

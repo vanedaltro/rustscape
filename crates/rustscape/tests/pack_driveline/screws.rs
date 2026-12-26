@@ -259,8 +259,8 @@ fn the_error_of_a_harmonic_drive_comes_twice_in_each_turn() {
 }
 
 /// The share of the power that arrives, and the one that a part shows as its efficiency.
-fn shown(part: &str, load: &str, port: (&str, &str)) -> [f64; 2] {
-    let (flow, speed) = port;
+fn shown(part: &str, load: &str, output: (&str, &str)) -> [f64; 2] {
+    let (flow, speed) = output;
     let mut bench = Bench::new(
         "driveline",
         &format!(
@@ -273,12 +273,12 @@ fn shown(part: &str, load: &str, port: (&str, &str)) -> [f64; 2] {
                 load = {load};
               end
               connections
-                connect(drive.R, part.S); connect(part.{port}, load.R); connect(drive.C, *); connect(load.C, *);
+                connect(drive.R, part.S); connect(part.{node}, load.R); connect(drive.C, *); connect(load.C, *);
               end
               equations
                 shown == part.efficiency;
               end",
-            port = speed.split('.').next().unwrap()
+            node = speed.split('.').next().unwrap()
         ),
     );
     bench.to(1.0);

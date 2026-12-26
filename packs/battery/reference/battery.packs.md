@@ -18,7 +18,8 @@ The cells are numbered group by group, beginning at n.
 charge from it as long as its voltage is too far above that of the lowest group.
 Energy: stores that of the cells, and makes heat, which flows out at H.
 Limits: the module does not protect its cells. lowest and highest show the voltages of the
-weakest and the strongest group, for a control outside.
+weakest and the strongest group, for a control outside. The time to build a module grows with the square of the number of cells;
+more than 1000 are refused. battery.cells.cell with series and parallel stands for any number of equal cells.
 
 ![Parts and connections of `module`](diagrams/battery.packs.module.svg)
 
@@ -71,7 +72,8 @@ weakest and the strongest group, for a control outside.
 | `bleed_stop` | `3` | `mV` | Difference at which it stops |
 | `bleed_time` | `10` | `s` | Shortest time for which a resistor is connected |
 | `shared_reference` | `false` | `true or false` | Balance towards the voltage of the input reference? |
-| `count` | `series * parallel` |  | Number of cells |
+| `count` | `checked(series * parallel, series * parallel <= 1000 \|\| series == inf \|\| parallel == inf, ... 'more than 1000 cells would take minutes to build; one battery.cells.cell with series and parallel stands for any number of equal ones')` |  |  |
+| `rows` | `if count > 0, series else 0 end` |  | Groups in series that are built |
 
 | Part | Component | Meaning |
 | --- | --- | --- |
@@ -99,7 +101,7 @@ for k = 1:count
     end
 end
 
-for g = 1:series
+for g = 1:rows
     for m = 2:parallel
         connections
             connect(cell((g - 1) * parallel + 1).p, cell((g - 1) * parallel + m).p);
@@ -108,7 +110,7 @@ for g = 1:series
     end
 end
 
-for g = 1:series - 1
+for g = 1:rows - 1
     connections
         connect(cell(g * parallel + 1).n, cell((g - 1) * parallel + 1).p);
     end
@@ -142,7 +144,7 @@ equations
 end
 
 if balancing
-    for g = 1:series
+    for g = 1:rows
         components
             bleed(g) = battery.balancing.bleed_resistor(R = bleed_R, start = bleed_start, stop = bleed_stop, ...
                 least_on = bleed_time, ...
@@ -184,7 +186,8 @@ at n.
 of the lowest group of the whole pack.
 Energy: stores that of the cells, and makes heat, which flows out at H.
 Limits: the pack does not protect its cells. For a pack of equal cells with one
-temperature, cell with series and parallel is much faster.
+temperature, cell with series and parallel is much faster. More than 1000 cells are refused, because the time to build a pack
+grows with the square of their number.
 
 ![Parts and connections of `pack`](diagrams/battery.packs.pack.svg)
 
@@ -236,6 +239,7 @@ temperature, cell with series and parallel is much faster.
 | `plate_capacity` | `500` | `J/K` | Heat capacity of the plate of each module |
 | `plate_resistance` | `0.2` | `K/W` | From each plate to the coolant |
 | `count` | `series * parallel` |  | Number of cells in each module |
+| `length` | `checked(modules, modules * series * parallel <= 1000 \|\| modules == inf \|\| series == inf \|\| parallel == inf, ... 'more than 1000 cells would take minutes to build; one battery.cells.cell with series and parallel stands for any number of equal ones')` |  |  |
 
 | Part | Component | Meaning |
 | --- | --- | --- |
@@ -244,7 +248,7 @@ temperature, cell with series and parallel is much faster.
 Equations:
 
 ```scape
-for k = 1:modules
+for k = 1:length
     components
         part(k) = battery.packs.module(series = series, parallel = parallel, shared_reference = true, ...
             capacity_factors = capacity_factors((k - 1) * count + 1:k * count), ...
@@ -267,7 +271,7 @@ for k = 1:modules
     end
 end
 
-for k = 1:modules - 1
+for k = 1:length - 1
     connections
         connect(part(k + 1).n, part(k).p);
     end
