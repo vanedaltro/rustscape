@@ -20,7 +20,7 @@ Each step is an OpenSpec change in `openspec/changes/`, holding its requirements
 
 **The first version that people can install is 0.1.0,** with everything that is built by then: `release-first-version`. The table shows the order in which the parts were planned.
 
-Next to it come the motion of mechanisms while a model runs, `add-live-view`, and large networks on several processors, `split-large-networks`. Libraries for ngspice from Verilog-A have a plan, `add-osdi-compiler`, but it is not decided whether they will be made.
+Next to it come the motion of mechanisms while a model runs, `add-live-view`, and large networks on several processors, `split-large-networks`.
 
 ## Dependencies
 
