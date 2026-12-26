@@ -1,8 +1,10 @@
 //! What acts on the segments from outside and in the joints, seen from the
 //! ground.
 
-use crate::contact::{Meeting, meetings, moving_with, push};
+use crate::contact::{Meeting, Way, meetings, moving_with, near_hull, push};
+use crate::convex::Pair;
 use crate::dynamics::{Naming, ball_axis, ball_spring};
+use crate::elastic::{Elastic, Shifted};
 use crate::joint::{Law, Motion};
 use crate::layout::{Layout, Seat, Segment};
 use crate::math::{
@@ -115,6 +117,26 @@ pub(crate) fn observed<T: Scalar>(
     (place, speed)
 }
 
+/// The acceleration of a point of a segment, along the axes of the ground,
+/// from the velocities and accelerations of all segments.
+pub(crate) fn accelerated<T: Scalar>(
+    moving: &[Option<Moving<T>>],
+    (speeds, changes): (&[Spatial<T>], &[Spatial<T>]),
+    segment: Option<usize>,
+    point: &Vector,
+    gravity: &Vector,
+) -> Vector<T> {
+    let Some((segment, own)) = segment.and_then(|k| Some((k, moving[k].as_ref()?))) else {
+        return zero();
+    };
+    let point = crate::math::constant(*point);
+    let (speed, change) = (&speeds[segment], &changes[segment]);
+    let turning = cross(&speed.angular, &speed.velocity_at(&point));
+    // The accelerations of segments leave out that of free fall.
+    let whole = times(&own.pose.rotation, &add(&change.velocity_at(&point), &turning));
+    add(&whole, &crate::math::constant(*gravity))
+}
+
 /// Forces on segments, each in the frame of the segment.
 pub(crate) type Loads<T> = Vec<(usize, Spatial<T>)>;
 
@@ -130,8 +152,20 @@ pub(crate) fn touch<T: Scalar>(
     let carriers = [0, 1].map(|k| carrier(moving, &seats[k]));
     let frames =
         [0, 1].map(|k| carriers[k].pose.then(&seats[k].frame.then(&touch.solids[k].frame).lift()));
-    let shapes = [&touch.solids[0].shape, &touch.solids[1].shape];
-    let found = meetings(shapes[0], &frames[0], shapes[1], &frames[1]).unwrap_or_default();
+    let found = match &touch.way {
+        Some(Way::Pair(pair)) => {
+            return together(index, (touch, pair), (seats, &carriers), &frames, naming);
+        }
+        Some(Way::Ball(hull, radius, first)) => {
+            let own = usize::from(!first);
+            let order = [&frames[own], &frames[1 - own]];
+            vec![near_hull((hull, *radius, *first), order, &mut |x| naming.keep(x))]
+        }
+        Some(Way::Points(shapes, _)) => {
+            meetings(&shapes[0], &frames[0], &shapes[1], &frames[1]).unwrap_or_default()
+        }
+        None => Vec::new(),
+    };
     let mut loads = Vec::new();
     for (point, Meeting { gap, normal, place }) in found.into_iter().enumerate() {
         let gap = naming.contact(index, point, "gap", gap);
@@ -154,6 +188,77 @@ pub(crate) fn touch<T: Scalar>(
         if let Some(segment) = seats[0].segment {
             loads.push((segment, carriers[0].load(&place, &force.map(|x| -x))));
         }
+    }
+    loads
+}
+
+/// The forces of a contact between two solids of any form.
+fn together<T: Scalar>(
+    index: usize,
+    (touch, pair): (&Touch, &Pair),
+    (seats, carriers): ([Seat; 2], &[Moving<T>; 2]),
+    frames: &[Frame<T>; 2],
+    naming: &mut impl Naming<T>,
+) -> Loads<T> {
+    let mut name = |what: &str, axis: usize, value: T| {
+        naming.contact(index, 0, &format!("{what}{}", ["x", "y", "z"][axis]), value)
+    };
+    let mut three = |what: &str, value: Vector<T>| {
+        let mut axis = 0;
+        value.map(|own| {
+            axis += 1;
+            name(what, axis - 1, own)
+        })
+    };
+    let seen = frames[0].inverse().then(&frames[1]);
+    let mut row = 0;
+    let seen = Frame {
+        position: three("#p", seen.position),
+        rotation: seen.rotation.map(|own| {
+            row += 1;
+            three(["#rx", "#ry", "#rz"][row - 1], own)
+        }),
+    };
+    let origin = &frames[0].position;
+    let [own, other] = [0, 1].map(|k| (&carriers[k].speed.angular, carriers[k].at(origin)));
+    let speed = Spatial {
+        angular: times_transposed(&frames[0].rotation, &sub(other.0, own.0)),
+        linear: times_transposed(&frames[0].rotation, &sub(&other.1, &own.1)),
+    };
+    let speed = Spatial { angular: three("#w", speed.angular), linear: three("#v", speed.linear) };
+    let act = pair.act(&seen, &speed, &touch.contact, &mut |x| naming.keep(x));
+    naming.contact(index, 0, "gap", act.gap);
+    naming.contact(index, 0, "push", act.push);
+    if touch.contact.static_friction > 0.0 {
+        let rub = frames[0].direction(&act.rub);
+        for (value, axis) in rub.into_iter().zip(["rub_x", "rub_y", "rub_z"]) {
+            naming.contact(index, 0, axis, value);
+        }
+    }
+    let mut part = |letter: &str, value: Vector<T>| {
+        let mut letters = ["x", "y", "z"].iter();
+        value.map(|own| {
+            let axis = letters.next().unwrap_or(&"");
+            naming.contact(index, 0, &format!("#{letter}{axis}"), own)
+        })
+    };
+    // On the second solid, about the origin of the first.
+    let force = frames[0].direction(&part("f", act.load.linear));
+    let moment = frames[0].direction(&part("t", act.load.angular));
+    let mut loads = Vec::new();
+    for (k, sense) in [(1, 1.0), (0, -1.0)] {
+        let Some(segment) = seats[k].segment else { continue };
+        let pose = &carriers[k].pose;
+        let moment = add(&moment, &cross(&sub(origin, &pose.position), &force));
+        let own = Spatial {
+            angular: times_transposed(&pose.rotation, &moment),
+            linear: times_transposed(&pose.rotation, &force),
+        };
+        let sense = T::from(sense);
+        loads.push((
+            segment,
+            Spatial { angular: scale(&own.angular, &sense), linear: scale(&own.linear, &sense) },
+        ));
     }
     loads
 }
@@ -224,6 +329,9 @@ pub(crate) fn access<T: Scalar>(
 /// segment.
 fn effort<T: Scalar>(segment: &Segment, positions: &[T], rates: &[T]) -> Vec<T> {
     let law = &segment.law;
+    if segment.motion == Motion::Still {
+        return Vec::new();
+    }
     if segment.motion == Motion::Ball {
         return ball(segment, law, positions, rates).to_vec();
     }
@@ -287,13 +395,72 @@ fn ball<T: Scalar>(segment: &Segment, law: &Law, positions: &[T], rates: &[T]) -
     sum
 }
 
-/// The same for all motions of a mechanism.
-pub(crate) fn efforts<T: Scalar>(layout: &Layout, positions: &[T], rates: &[T]) -> Vec<T> {
+/// Place, turn and their rates in a section of a beam.
+struct Bending<T> {
+    place: Vector<T>,
+    turn: [T; 4],
+    speed: Vector<T>,
+    spin: Vector<T>,
+}
+
+impl<T: Scalar> Bending<T> {
+    fn new(first: &Segment, positions: &[T], rates: &[T]) -> Self {
+        let (p, v) = (first.position, first.velocity);
+        Self {
+            place: std::array::from_fn(|k| positions[p + k].clone()),
+            turn: std::array::from_fn(|k| positions[p + 3 + k].clone()),
+            speed: std::array::from_fn(|k| rates[v + k].clone()),
+            spin: std::array::from_fn(|k| rates[v + 3 + k].clone()),
+        }
+    }
+}
+
+/// The sections of all beams: the joint, its first segment and what acts.
+fn sections<'a>(
+    mechanism: &'a Mechanism,
+    layout: &'a Layout,
+) -> impl Iterator<Item = (usize, &'a Segment, &'a Elastic)> {
+    mechanism.joints.iter().enumerate().filter_map(|(index, own)| {
+        let first = layout.segments.get(layout.joints[index].start)?;
+        Some((index, first, own.joint.elastic.as_ref()?))
+    })
+}
+
+/// What acts along all motions of a mechanism.
+pub(crate) fn efforts<T: Scalar>(
+    mechanism: &Mechanism,
+    layout: &Layout,
+    (positions, rates): (&[T], &[T]),
+    naming: &mut impl Naming<T>,
+) -> Vec<T> {
     let mut found = vec![T::from(0.0); layout.velocities];
     for segment in &layout.segments {
         for (place, own) in segment.velocities().zip(effort(segment, positions, rates)) {
             found[place] = own;
         }
     }
+    for (joint, first, elastic) in sections(mechanism, layout) {
+        let Bending { place, turn, speed, spin } = &Bending::new(first, positions, rates);
+        // Both what is kept and what gets a name goes to the same place.
+        let naming = std::cell::RefCell::new(&mut *naming);
+        let loads = elastic.act(
+            &Shifted { place, turn, speed, spin },
+            &mut |x| naming.borrow_mut().keep(x),
+            &mut |what, x| naming.borrow_mut().section(joint, what, x),
+        );
+        for (place, own) in (first.velocity..).zip(loads.into_iter().flatten()) {
+            found[place] = found[place].clone() + own;
+        }
+    }
     found
+}
+
+/// The energy that the strains of all beams hold.
+pub(crate) fn strain_energy(mechanism: &Mechanism, layout: &Layout, positions: &[f64]) -> f64 {
+    let still = vec![0.0; layout.velocities];
+    let own = |(_, first, elastic): (usize, &Segment, &Elastic)| {
+        let Bending { place, turn, .. } = Bending::new(first, positions, &still);
+        elastic.energy(&place, &turn)
+    };
+    sections(mechanism, layout).map(own).sum()
 }

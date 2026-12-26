@@ -118,6 +118,7 @@ pub(super) fn build(
         reference_flows,
         stated_flows: old.stated_flows.clone(),
         warnings,
+        scenes: old.scenes.clone(),
     };
     Ok((model, Phasors { frequency, parts: builder.parts }))
 }

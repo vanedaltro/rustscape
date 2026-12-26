@@ -43,6 +43,11 @@ impl Surface {
                     own.face(&[corners[a], corners[b], corners[c]]);
                 }
             }
+            Shape::Mesh(mesh) => {
+                for triangle in mesh.triangles() {
+                    own.face(&triangle.map(|k| mesh.corners()[k]));
+                }
+            }
         }
         own
     }
@@ -120,7 +125,7 @@ fn ball(radius: f64, height: f64) -> Vec<([f64; 2], [f64; 2])> {
 
 /// The triangles of a convex hull, found by adding one corner after another.
 /// None if all points lie in a plane.
-fn hull(points: &[Vector]) -> Vec<[usize; 3]> {
+pub(crate) fn hull(points: &[Vector]) -> Vec<[usize; 3]> {
     let far = points.iter().flatten().fold(0.0_f64, |most, x| most.max(x.abs()));
     let tolerance = 1e-9 * far;
     let normal =

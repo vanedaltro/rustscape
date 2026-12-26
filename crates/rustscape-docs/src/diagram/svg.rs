@@ -12,13 +12,14 @@ const COLOURS: [&str; 8] =
     ["#0b5fa5", "#a8430a", "#0a7a5c", "#a3306b", "#6b4fb3", "#7a5c00", "#1b7f93", "#8c2f2f"];
 
 /// The colours of the usual domains.
-const KNOWN: [(&str, usize); 6] = [
+const KNOWN: [(&str, usize); 7] = [
     ("electrical", 0),
     ("thermal", 1),
     ("translational", 2),
     ("magnetic", 3),
     ("rotational", 4),
     ("gas", 5),
+    ("mechanism", 7),
 ];
 
 fn colour(carrier: &Carrier) -> &'static str {

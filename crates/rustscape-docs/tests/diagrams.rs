@@ -7,9 +7,11 @@
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use rustscape_docs::{BlockKind, Carrier, Diagram};
 use rustscape_lang::model::Project;
+use rustscape_multibody::Vocabulary;
 
 fn repository() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -197,6 +199,38 @@ fn a_motor_has_electrical_and_mechanical_wires() {
             "rotational: machine.R rotor.I",
             "rotational: fan.R rotor.J",
             "rotational: fan.C frame.W machine.C",
+        ],
+    );
+}
+
+#[test]
+fn a_mechanism_has_its_bodies_and_joints() {
+    // A joint is between its two bodies, and a cable meets all that it touches.
+    let mechanics = || Arc::new(Vocabulary);
+    check(
+        &example("docs/examples/mechanisms/arm.scape").mechanics(mechanics()),
+        "arm",
+        1,
+        &[
+            "mechanism: ground.shoulder shoulder.ground",
+            "mechanism: shoulder.upper upper.shoulder",
+            "mechanism: elbow.upper upper.elbow",
+            "mechanism: elbow.lower lower.elbow",
+            "rotational: motor shoulder.motor",
+        ],
+    );
+    check(
+        &example("docs/examples/mechanisms/hoist.scape").mechanics(mechanics()),
+        "hoist",
+        1,
+        &[
+            "mechanism: ground.left left.ground",
+            "mechanism: left.left_weight left_weight.left",
+            "mechanism: ground.right right.ground",
+            "mechanism: right.right_weight right_weight.right",
+            "mechanism: left_weight.rope rope.left_weight",
+            "mechanism: ground.rope rope.ground",
+            "mechanism: right_weight.rope rope.right_weight",
         ],
     );
 }

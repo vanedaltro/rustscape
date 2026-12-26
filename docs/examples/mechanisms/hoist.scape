@@ -1,0 +1,29 @@
+mechanism hoist
+    % Two weights on a cable
+    % The cable runs from one weight over a wheel to the other. `stretch` is zero
+    % as long as the cable keeps its length.
+    parameters
+        heavy = {3, 'kg'};    % Mass at the left
+        light = {2, 'kg'};    % Mass at the right
+        radius = {0.1, 'm'};  % Radius of the wheel
+        height = {2, 'm'};    % Height of the wheel
+    end
+    outputs
+        stretch = {0, 'm'};
+    end
+    equations
+        stretch == left.q + right.q;
+    end
+    bodies
+        left_weight = point(heavy);
+        right_weight = point(light);
+    end
+    joints
+        left = prismatic(ground, left_weight, [0 0 1], on_parent = -radius * [1 0 0]);
+        right = prismatic(ground, right_weight, [0 0 1], on_parent = radius * [1 0 0]);
+    end
+    constraints
+        rope = cable([left_weight ground right_weight], height * [0 0 0; 0 0 1; 0 0 0], ...
+            radii = radius * [0 1 0], normal = [0 1 0]);
+    end
+end

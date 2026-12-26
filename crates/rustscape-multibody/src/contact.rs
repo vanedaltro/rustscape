@@ -2,9 +2,12 @@
 
 use std::array::from_fn;
 
+use crate::Mesh;
+use crate::convex::{Hold, Pair, TOUCHING, nearest};
 use crate::math::{
     Frame, Scalar, Vector, add, column, constant, cross, dot, scale, sub, times_transposed,
 };
+use crate::polytope::Polytope;
 
 /// The most corners of a [`Shape::Hull`].
 const CORNERS: usize = 1000;
@@ -19,12 +22,7 @@ const FLAT: f64 = 2e-2;
 
 /// A simple shape, with lengths in m.
 ///
-/// These pairs can touch each other:
-///
-/// | | Plane | Sphere | Capsule | Block | Cylinder | Hull |
-/// |---|---|---|---|---|---|---|
-/// | Plane | | yes | yes | yes | yes | yes |
-/// | Sphere | yes | yes | yes | yes | yes | |
+/// All pairs can touch each other, except two planes.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Shape {
     /// Everything below the plane through the origin whose normal is the axis z.
@@ -55,11 +53,17 @@ pub enum Shape {
         /// Its length.
         height: f64,
     },
-    /// The convex hull of points.
+    /// The convex hull of points. If it touches anything but a plane, the
+    /// points must not lie in one plane, and only 32 corners count, or 1000 for
+    /// a ball. A warning says how much the others stood out.
     Hull {
         /// Points that include all corners.
         corners: Vec<Vector>,
     },
+    /// Triangles from a file. Pictures show them as they are; in a contact, the
+    /// convex hull of 32 of their corners counts, so that hollows are filled.
+    /// A warning says how much the others stood out.
+    Mesh(Mesh),
 }
 
 impl Shape {
@@ -71,12 +75,14 @@ impl Shape {
             Self::Block { .. } => "block",
             Self::Cylinder { .. } => "cylinder",
             Self::Hull { .. } => "hull",
+            Self::Mesh(_) => "mesh",
         }
     }
 
     pub(crate) fn problem(&self) -> Option<String> {
         let sizes: Vec<f64> = match self {
-            Self::Plane => Vec::new(),
+            // A mesh was checked when it was made.
+            Self::Plane | Self::Mesh(_) => Vec::new(),
             Self::Sphere { radius } => vec![*radius],
             Self::Capsule { radius, height } | Self::Cylinder { radius, height } => {
                 vec![*radius, *height]
@@ -217,11 +223,68 @@ impl<T: Scalar> Meeting<T> {
     }
 }
 
-/// How many points two shapes touch at, or `None` if such a pair is not
-/// supported.
-pub(crate) fn count(a: &Shape, b: &Shape) -> Option<usize> {
-    let ground = Frame::identity();
-    meetings(a, &ground, b, &Frame::at([0.1, 0.2, 5.0])).map(|list| list.len())
+/// What is known about two shapes before a run.
+#[derive(Debug, Clone)]
+pub(crate) enum Way {
+    /// They touch at a fixed number of points, each with its own formula.
+    Points(Box<[Shape; 2]>, usize),
+    /// A ball touches a hull. The second number says whether the hull is first.
+    Ball(Box<Polytope>, f64, bool),
+    /// Both are solids with sides, edges or round surfaces.
+    Pair(Box<Pair>),
+}
+
+impl Way {
+    /// How two shapes touch, and how far corners that do not count stand out.
+    /// `None` for shapes that cannot touch: two planes, or a hull without an
+    /// inside that touches anything but a plane.
+    pub fn of(a: &Shape, b: &Shape) -> Option<(Self, f64)> {
+        if let (Shape::Mesh(mesh), _) | (_, Shape::Mesh(mesh)) = (a, b) {
+            let (hull, lost) = mesh.hull(TOUCHING)?;
+            let is_first = matches!(a, Shape::Mesh(_));
+            let (own, other) = if is_first { Self::of(&hull, b) } else { Self::of(a, &hull) }?;
+            return Some((own, lost.max(other)));
+        }
+        let hull = |corners: &[Vector]| Some(Box::new(Polytope::new(corners, CORNERS)?.0));
+        match (a, b) {
+            (Shape::Hull { corners }, Shape::Sphere { radius }) => {
+                Some((Self::Ball(hull(corners)?, *radius, true), 0.0))
+            }
+            (Shape::Sphere { radius }, Shape::Hull { corners }) => {
+                Some((Self::Ball(hull(corners)?, *radius, false), 0.0))
+            }
+            _ => {
+                let ground = Frame::identity();
+                let found = meetings(a, &ground, b, &Frame::at([0.1, 0.2, 5.0]));
+                if let Some(list) = found {
+                    return Some((Self::Points([a.clone(), b.clone()].into(), list.len()), 0.0));
+                }
+                let own = Pair::new(a, b)?;
+                let lost = own.lost[0].max(own.lost[1]);
+                Some((Self::Pair(Box::new(own)), lost))
+            }
+        }
+    }
+
+    /// How many points have results of their own.
+    pub fn count(&self) -> usize {
+        if let Self::Points(_, count) = self { *count } else { 1 }
+    }
+}
+
+/// A ball next to a hull.
+pub(crate) fn near_hull<T: Scalar>(
+    (own, radius, first): (&Polytope, f64, bool),
+    [hull, ball]: [&Frame<T>; 2],
+    hold: Hold<T>,
+) -> Meeting<T> {
+    let seen = times_transposed(&hull.rotation, &sub(&ball.position, &hull.position));
+    let seen = seen.map(&mut *hold);
+    let (distance, normal) = nearest(own, &seen, hold);
+    let normal = hull.direction(&normal).map(&mut *hold);
+    let place = sub(&ball.position, &scale(&normal, &T::from(radius)));
+    let found = Meeting { gap: distance - T::from(radius), normal, place };
+    if first { found } else { found.reversed() }
 }
 
 /// The points where two shapes touch or are about to.
@@ -259,7 +322,7 @@ fn on_plane<T: Scalar>(
     let axis = column(&frame.rotation, 2);
     let along = |by: f64| add(&frame.position, &scale(&axis, &T::from(by)));
     Some(match shape {
-        Shape::Plane => return None,
+        Shape::Plane | Shape::Mesh(_) => return None,
         Shape::Sphere { radius } => vec![meeting(frame.position.clone(), *radius)],
         Shape::Capsule { radius, height } => {
             [0.5, -0.5].map(|end| meeting(along(end * height), *radius)).to_vec()
@@ -285,7 +348,7 @@ fn on_plane<T: Scalar>(
 }
 
 /// A ball next to a shape: the closest point of the shape decides.
-fn near_ball<T: Scalar>(
+pub(crate) fn near_ball<T: Scalar>(
     shape: &Shape,
     frame: &Frame<T>,
     centre: &Vector<T>,
@@ -296,7 +359,7 @@ fn near_ball<T: Scalar>(
     let within = |x: T, half: f64| x.max(T::from(-half)).min(T::from(half));
     // The closest point of the shape or of its core, and what covers the core.
     let (closest, cover) = match shape {
-        Shape::Plane | Shape::Hull { .. } => return None,
+        Shape::Plane | Shape::Hull { .. } | Shape::Mesh(_) => return None,
         Shape::Sphere { radius } => (constant([0.0; 3]), *radius),
         Shape::Capsule { radius, height } => {
             ([T::from(0.0), T::from(0.0), within(z, 0.5 * height)], *radius)
@@ -467,12 +530,15 @@ mod tests {
 
     #[test]
     fn unsupported_pairs_are_known() {
+        let count = |a: &Shape, b: &Shape| Way::of(a, b).map(|(own, _)| own.count());
         let hull = Shape::Hull { corners: vec![[0.0; 3], [1.0, 0.0, 0.0], [0.0; 3]] };
         assert_eq!(count(&Shape::Plane, &hull), Some(2));
+        // It has no inside.
         assert_eq!(count(&hull, &Shape::Sphere { radius: 1.0 }), None);
         assert_eq!(count(&Shape::Plane, &Shape::Plane), None);
         let block = Shape::Block { size: [1.0; 3] };
-        assert_eq!(count(&block, &block), None);
+        assert_eq!(count(&block, &hull), None);
+        assert_eq!(count(&block, &block), Some(1));
         assert!(Shape::Hull { corners: Vec::new() }.problem().is_some());
         assert!(Shape::Sphere { radius: f64::NAN }.problem().is_some());
     }

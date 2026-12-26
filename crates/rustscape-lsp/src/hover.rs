@@ -6,11 +6,12 @@ use std::sync::LazyLock;
 use rustscape::language::model::{Fact, File};
 use rustscape::language::syntax::Span;
 use rustscape::language::syntax::ast::{
-    self, Comment, Definition, ExprKind, MemberClass, Name, Section,
+    self, Comment, Definition, ExprKind, MemberClass, Name, PartClass, Section,
 };
 use rustscape::language::value::{function, time_operator};
 use rustscape::units::Registry;
 
+use crate::mechanism;
 use crate::names::{Class, Declared, EQUATIONS, Target, names_of, sections};
 use crate::parts::is_unit;
 use crate::snapshot::{Snapshot, is_file};
@@ -82,6 +83,9 @@ fn builtin(name: &str) -> Option<String> {
     if let Some(found) = function(name) {
         return Some(format!("{}\n\n{}", fenced("scape", found.usage()), found.summary()));
     }
+    if let Some((usage, text)) = mechanism::describe(name) {
+        return Some(format!("{}\n\n{text}", fenced("scape", &usage)));
+    }
     let summary = time_operator(name).map(|found| found.summary);
     let summary = summary.or_else(|| {
         EQUATIONS.iter().find(|(other, _)| *other == name).map(|(_, summary)| *summary)
@@ -115,6 +119,12 @@ fn comments(comments: &[Comment]) -> String {
 pub fn word(class: Class) -> &'static str {
     match class {
         Class::Chart => "mode chart",
+        Class::Item(PartClass::Bodies) => "body",
+        Class::Item(PartClass::Joints) => "joint",
+        Class::Item(PartClass::Constraints) => "constraint",
+        Class::Item(PartClass::Contacts) => "contact",
+        Class::Item(PartClass::Ports) => "port",
+        Class::Item(PartClass::Sensors) => "sensor",
         Class::Member(MemberClass::Parameters) => "parameter",
         Class::Member(MemberClass::Variables) => "variable",
         Class::Member(MemberClass::Inputs) => "input",
@@ -206,7 +216,8 @@ fn definition_text(file: File<'_>, definition: &Definition) -> String {
     let mut shown = match definition {
         Definition::Component(component) => {
             let base = component.base.as_ref().map(|base| format!(" < {}", base.path.text()));
-            let head = format!("component {}{}", file.name(), base.unwrap_or_default());
+            let word = if component.mechanism { "mechanism" } else { "component" };
+            let head = format!("{word} {}{}", file.name(), base.unwrap_or_default());
             fenced("scape", &head) + "\n\n" + &comments(&component.description)
         }
         Definition::Domain(domain) => {

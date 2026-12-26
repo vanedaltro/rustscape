@@ -19,6 +19,8 @@ pub struct Hints {
     pub places: BTreeMap<String, (usize, usize)>,
     /// The names of outputs in the order of their declaration.
     pub outputs: Vec<String>,
+    /// Whether it has bodies and joints.
+    pub mechanism: bool,
 }
 
 fn side(text: &str) -> Option<Side> {
@@ -52,6 +54,7 @@ impl Hints {
         let mut hints = Self::default();
         // What a component says itself counts more than what its bases say.
         for (_, component) in chain(project, component).iter().rev() {
+            hints.mechanism |= component.mechanism;
             sections(&component.sections, &mut |section| hints.section(section));
         }
         hints

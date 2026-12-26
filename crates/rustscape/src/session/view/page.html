@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --page: #f4f4f1; --panel: #fcfcfb; --ink: #1a1a19; --soft: #5c5b57; --line: #dcdbd6; --mark: #257de0;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --page: #111110; --panel: #1a1a19; --ink: #f2f1ed; --soft: #a9a8a2; --line: #3a3936; --mark: #338ced; }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; background: var(--page); color: var(--ink); font: 14px/1.4 system-ui, sans-serif; }
+h1 { margin: 0; padding: 8px 14px; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+main { flex: 1; display: flex; min-height: 0; }
+#stage { flex: 1; position: relative; min-width: 0; min-height: 0; }
+#scene { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+#scene:active { cursor: grabbing; }
+#problem { position: absolute; inset: 0; margin: auto; width: 80%; height: max-content; text-align: center; }
+#plots { width: 380px; overflow-y: auto; padding: 0 14px; background: var(--panel); border-left: 1px solid var(--line); }
+#plots:empty { display: none; }
+figure { margin: 12px 0 16px; }
+figcaption { display: flex; justify-content: space-between; gap: 8px; }
+figcaption span { color: var(--soft); overflow-wrap: anywhere; }
+figcaption output, #clock { font-variant-numeric: tabular-nums; white-space: nowrap; }
+figure svg { display: block; width: 100%; height: 130px; cursor: crosshair; touch-action: pan-y; }
+figure text { fill: var(--soft); font-size: 11px; }
+.grid { stroke: var(--line); }
+.curve { fill: none; stroke: var(--mark); stroke-width: 2; stroke-linejoin: round; }
+.now { stroke: var(--ink); }
+footer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 14px; background: var(--panel); border-top: 1px solid var(--line); }
+#time { flex: 1; min-width: 120px; accent-color: var(--mark); }
+#clock { min-width: 90px; text-align: right; }
+button, select { font: inherit; color: inherit; background: var(--page); border: 1px solid var(--line); border-radius: 5px; padding: 4px 10px; max-width: 200px; }
+#play { min-width: 68px; }
+[hidden] { display: none !important; }
+@media (max-width: 760px) {
+  main { flex-direction: column; }
+  #stage { min-height: 45%; }
+  #plots { width: auto; max-height: 45%; border-left: 0; border-top: 1px solid var(--line); }
+}
+</style>
+</head>
+<body>
+<h1>{{title}}</h1>
+<main>
+<div id="stage">
+<canvas id="scene" tabindex="0" role="img" aria-label="The mechanism in three dimensions. Drag to turn it, drag with Shift or the right button to move it, and use the wheel to zoom."></canvas>
+<p id="problem" hidden></p>
+</div>
+<section id="plots" aria-label="Plots"></section>
+</main>
+<footer>
+<button id="play" type="button">Play</button>
+<input id="time" type="range" step="any" aria-label="Time">
+<output id="clock"></output>
+<label>Speed <select id="speed"></select></label>
+<label id="following">Follow <select id="follow"></select></label>
+<button id="reset" type="button">Reset view</button>
+</footer>
+<script type="application/json" id="data">{{data}}</script>
+<script>
+"use strict";
+(() => {
+const $ = (id) => document.getElementById(id);
+const data = JSON.parse($("data").textContent);
+const bytes = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+// The data are little-endian, and so is every computer with a browser.
+const singles = (text) => new Float32Array(bytes(text).buffer);
+const doubles = (text) => new Float64Array(bytes(text).buffer);
+const wholes = (text) => new Uint32Array(bytes(text).buffer);
+const times = doubles(data.times);
+const poses = singles(data.poses);
+const bodies = data.bodies;
+const first = times[0], last = times[times.length - 1];
+let now = first;
+
+/** The last place in a list that is not above a value, and how far to the next. */
+function find(list, value) {
+  let low = 0, high = list.length - 1;
+  while (low < high) {
+    const middle = (low + high + 1) >> 1;
+    if (list[middle] <= value) low = middle; else high = middle - 1;
+  }
+  if (low + 1 >= list.length) return [low, 0];
+  const share = (value - list[low]) / (list[low + 1] - list[low]);
+  return [low, Math.min(Math.max(share, 0), 1)];
+}
+
+/** Position and quaternion (real part last) of a body, between two moments. */
+function pose(body, frame, share) {
+  const at = 7 * (frame * bodies.length + body);
+  const own = poses.slice(at, at + 7);
+  if (share > 0) {
+    const next = at + 7 * bodies.length;
+    let same = 0;
+    for (let k = 3; k < 7; k++) same += own[k] * poses[next + k];
+    let size = 0;
+    for (let k = 0; k < 7; k++) {
+      const to = k > 2 && same < 0 ? -poses[next + k] : poses[next + k];
+      own[k] += share * (to - own[k]);
+      if (k > 2) size += own[k] * own[k];
+    }
+    for (let k = 3; k < 7; k++) own[k] /= Math.sqrt(size) || 1;
+  }
+  return own;
+}
+
+// --- The scene
+
+const canvas = $("scene");
+const gl = canvas.getContext("webgl2", { antialias: true, alpha: true, preserveDrawingBuffer: true });
+const camera = { yaw: 0, pitch: 0, distance: 1, target: [0, 0, 0] };
+let size = 1, middle = [0, 0, 0], parts = [], place = null, dirty = true;
+
+const VERTEX = `#version 300 es
+in vec3 point; in vec3 normal;
+uniform vec3 shift; uniform vec4 turn; uniform mat4 look;
+out vec3 at; out vec3 out_; out vec3 own;
+vec3 turned(vec3 v) { return v + 2.0 * cross(turn.xyz, cross(turn.xyz, v) + turn.w * v); }
+void main() {
+  own = point; at = turned(point) + shift; out_ = turned(normal);
+  gl_Position = look * vec4(at, 1.0);
+}`;
+const FRAGMENT = `#version 300 es
+precision highp float;
+in vec3 at; in vec3 out_; in vec3 own;
+uniform vec3 eye; uniform vec4 color; uniform float grid;
+out vec4 shown;
+void main() {
+  vec3 n = normalize(out_), to = normalize(eye - at);
+  if (dot(n, to) < 0.0) n = -n;
+  float light = 0.45 + 0.2 * n.z + 0.4 * max(dot(n, normalize(vec3(0.4, -0.5, 0.8))), 0.0) + 0.1 * dot(n, to);
+  vec3 c = color.rgb * light;
+  if (grid > 0.0) {
+    vec2 p = own.xy / grid, w = fwidth(p);
+    vec2 d = abs(fract(p - 0.5) - 0.5) / max(w, vec2(1e-6));
+    float line = (1.0 - min(min(d.x, d.y), 1.0)) * clamp(1.0 - 2.0 * max(w.x, w.y), 0.0, 1.0);
+    c = mix(c, c * 0.6, line);
+  }
+  shown = vec4(c * color.a, color.a);
+}`;
+
+function prepare() {
+  const program = gl.createProgram();
+  for (const [kind, text] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
+    const shader = gl.createShader(kind);
+    gl.shaderSource(shader, text);
+    gl.compileShader(shader);
+    gl.attachShader(program, shader);
+  }
+  gl.bindAttribLocation(program, 0, "point");
+  gl.bindAttribLocation(program, 1, "normal");
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error("the shaders do not work here");
+  gl.useProgram(program);
+  place = (name) => gl.getUniformLocation(program, name);
+  parts = [];
+  bodies.forEach((body, index) => body.facets.forEach((facet) => {
+    const own = gl.createVertexArray();
+    gl.bindVertexArray(own);
+    [facet.points, facet.normals].forEach((list, slot) => {
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, singles(list), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(slot);
+      gl.vertexAttribPointer(slot, 3, gl.FLOAT, false, 0, 0);
+    });
+    const corners = wholes(facet.triangles);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, corners, gl.STATIC_DRAW);
+    parts.push({ own, index, count: corners.length, color: facet.color, endless: facet.endless });
+  }));
+  // What one can see through comes last.
+  parts.sort((a, b) => (a.color[3] < 1) - (b.color[3] < 1));
+  gl.enable(gl.DEPTH_TEST);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+}
+
+/** The middle and the size of everything that moves. */
+function measure() {
+  const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
+  const step = Math.max(1, Math.floor(times.length / 200));
+  bodies.forEach((body, index) => {
+    if (!(body.radius > 0)) return;
+    for (let frame = 0; frame < times.length; frame += step) {
+      const own = pose(index, frame, 0);
+      for (let k = 0; k < 3; k++) {
+        low[k] = Math.min(low[k], own[k] - body.radius);
+        high[k] = Math.max(high[k], own[k] + body.radius);
+      }
+    }
+  });
+  if (low[0] <= high[0]) {
+    middle = low.map((x, k) => (x + high[k]) / 2);
+    size = Math.hypot(...low.map((x, k) => high[k] - x)) || 1;
+  }
+}
+
+function reset() {
+  Object.assign(camera, { yaw: -Math.PI / 3, pitch: 0.35, distance: 1.6 * size, target: [...middle] });
+  if (followed() >= 0) camera.target = [0, 0, 0];
+  dirty = true;
+}
+
+const followed = () => Number($("follow").value || -1);
+
+function direction() {
+  const { yaw, pitch } = camera;
+  return [Math.cos(pitch) * Math.cos(yaw), Math.cos(pitch) * Math.sin(yaw), Math.sin(pitch)];
+}
+
+function draw() {
+  const scale = window.devicePixelRatio || 1;
+  const [width, height] = [canvas.clientWidth, canvas.clientHeight].map((x) => Math.max(1, Math.round(x * scale)));
+  if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, { width, height });
+  gl.viewport(0, 0, width, height);
+  gl.clearColor(0, 0, 0, 0);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  const [frame, share] = find(times, now);
+  const own = bodies.map((_, index) => pose(index, frame, share));
+  const centre = [...camera.target];
+  if (followed() >= 0) for (let k = 0; k < 3; k++) centre[k] += own[followed()][k];
+  const back = direction();
+  const eye = back.map((x) => x * camera.distance);
+  // The axes of the picture: right, up and backwards.
+  const right = [-Math.sin(camera.yaw), Math.cos(camera.yaw), 0];
+  const up = [
+    back[1] * right[2] - back[2] * right[1], back[2] * right[0] - back[0] * right[2], back[0] * right[1] - back[1] * right[0],
+  ];
+  const [near, far] = [camera.distance / 100, 20 * camera.distance + 20 * size];
+  const zoom = 1 / Math.tan(0.35), wide = zoom * Math.min(1, height / width), high = wide * width / height;
+  const depth = (near + far) / (near - far);
+  const look = [];
+  for (let k = 0; k < 3; k++) look.push(wide * right[k], high * up[k], depth * back[k], -back[k]);
+  look.push(0, 0, -depth * camera.distance + 2 * near * far / (near - far), camera.distance);
+  gl.uniformMatrix4fv(place("look"), false, look);
+  gl.uniform3fv(place("eye"), eye);
+  const lines = 10 ** Math.round(Math.log10(size / 5));
+  for (const part of parts) {
+    const at = own[part.index];
+    gl.uniform3f(place("shift"), at[0] - centre[0], at[1] - centre[1], at[2] - centre[2]);
+    gl.uniform4f(place("turn"), at[3], at[4], at[5], at[6]);
+    gl.uniform4fv(place("color"), part.color);
+    gl.uniform1f(place("grid"), part.endless ? lines : 0);
+    gl.bindVertexArray(part.own);
+    gl.drawElements(gl.TRIANGLES, part.count, gl.UNSIGNED_INT, 0);
+  }
+}
+
+// --- Turning, moving and zooming
+
+const fingers = new Map();
+const spread = () => {
+  const [a, b] = [...fingers.values()];
+  return Math.hypot(a[0] - b[0], a[1] - b[1]) || 1;
+};
+function zoom(factor) {
+  camera.distance = Math.min(Math.max(camera.distance * factor, size / 1e3), size * 1e3);
+  dirty = true;
+}
+function turn(x, y) {
+  camera.yaw -= x;
+  camera.pitch = Math.min(Math.max(camera.pitch + y, -1.55), 1.55);
+  dirty = true;
+}
+function move(x, y) {
+  const by = camera.distance * 0.73 / Math.min(canvas.clientWidth, canvas.clientHeight);
+  const [sin, cos] = [Math.sin(camera.yaw), Math.cos(camera.yaw)], tilt = Math.sin(camera.pitch);
+  camera.target[0] += by * (x * sin - y * tilt * cos);
+  camera.target[1] += by * (-x * cos - y * tilt * sin);
+  camera.target[2] += by * y * Math.cos(camera.pitch);
+  dirty = true;
+}
+canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+canvas.addEventListener("pointerdown", (event) => {
+  canvas.setPointerCapture(event.pointerId);
+  fingers.set(event.pointerId, [event.clientX, event.clientY]);
+});
+for (const name of ["pointerup", "pointercancel"]) {
+  canvas.addEventListener(name, (event) => fingers.delete(event.pointerId));
+}
+canvas.addEventListener("pointermove", (event) => {
+  const before = fingers.get(event.pointerId);
+  if (!before) return;
+  const [x, y] = [event.clientX - before[0], event.clientY - before[1]];
+  const wide = fingers.size === 2 ? spread() : 0;
+  fingers.set(event.pointerId, [event.clientX, event.clientY]);
+  if (fingers.size === 2) {
+    zoom(wide / spread());
+    move(x / 2, y / 2);
+  } else if (event.shiftKey || event.buttons & 6) {
+    move(x, y);
+  } else {
+    turn(x / 150, y / 150);
+  }
+});
+canvas.addEventListener("wheel", (event) => {
+  event.preventDefault();
+  const lines = event.deltaMode === 1 ? 20 : 1;
+  zoom(Math.exp(Math.min(Math.max(event.deltaY * lines, -200), 200) / 500));
+}, { passive: false });
+canvas.addEventListener("keydown", (event) => {
+  const act = {
+    ArrowLeft: () => turn(0.1, 0), ArrowRight: () => turn(-0.1, 0), ArrowUp: () => turn(0, 0.1),
+    ArrowDown: () => turn(0, -0.1), "+": () => zoom(0.8), "-": () => zoom(1.25), " ": () => play(!playing),
+  }[event.key];
+  if (!act) return;
+  event.preventDefault();
+  act();
+});
+
+// --- Plots
+
+const short = (x) => String(Number(x.toPrecision(4)));
+const SVG = "http://www.w3.org/2000/svg";
+function add(parent, name, attributes, text) {
+  const own = document.createElementNS(SVG, name);
+  for (const [key, value] of Object.entries(attributes)) own.setAttribute(key, value);
+  if (text !== undefined) own.textContent = text;
+  parent.append(own);
+  return own;
+}
+/** Round numbers that divide a range. */
+function ticks(low, high, count) {
+  const rough = (high - low) / count, power = 10 ** Math.floor(Math.log10(rough));
+  const step = [1, 2, 5, 10].map((x) => x * power).find((x) => x >= rough) || rough;
+  const list = [];
+  for (let k = Math.ceil(low / step - 1e-9); k * step <= high + 1e-9 * step && list.length < 20; k++) list.push(k * step);
+  return list;
+}
+const W = 352, H = 130, LEFT = 50, RIGHT = 344, TOP = 8, BOTTOM = 110;
+const across = (time) => LEFT + (RIGHT - LEFT) * (last > first ? (time - first) / (last - first) : 0);
+
+const plots = data.plots.map(({ name, unit, times: at, values }) => {
+  const [t, v] = [doubles(at), doubles(values)];
+  let [low, high] = [Infinity, -Infinity];
+  for (const x of v) { low = Math.min(low, x); high = Math.max(high, x); }
+  const label = `${name}${unit === "1" ? "" : ` in ${unit}`}`;
+  const least = 1e-9 * Math.max(Math.abs(low), Math.abs(high)) || 1;
+  const pad = Math.max((high - low) * 0.05, least);
+  const [from, to] = [low - pad, high + pad];
+  const upward = (x) => BOTTOM - (BOTTOM - TOP) * (x - from) / (to - from);
+  const figure = document.createElement("figure");
+  const caption = document.createElement("figcaption");
+  const title = document.createElement("span"), value = document.createElement("output");
+  title.textContent = label;
+  caption.append(title, value);
+  figure.append(caption);
+  const svg = add(figure, "svg", {
+    viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", role: "img",
+    "aria-label": `${label} from ${short(low)} to ${short(high)} over the time in s`,
+  });
+  for (const tick of ticks(from, to, 3)) {
+    add(svg, "line", { class: "grid", x1: LEFT, x2: RIGHT, y1: upward(tick), y2: upward(tick) });
+    add(svg, "text", { x: LEFT - 5, y: upward(tick) + 4, "text-anchor": "end" }, short(tick));
+  }
+  if (last > first) for (const tick of ticks(first, last, 4)) {
+    // The last one would leave the picture.
+    const [x, anchor] = across(tick) > RIGHT - 20 ? [W, "end"] : [across(tick), "middle"];
+    add(svg, "text", { x, y: H - 5, "text-anchor": anchor }, `${short(tick)} s`);
+  }
+  let path = "";
+  for (let k = 0; k < t.length; k++) path += `${k ? "L" : "M"}${across(t[k]).toFixed(1)} ${upward(v[k]).toFixed(1)}`;
+  add(svg, "path", { class: "curve", d: path });
+  const line = add(svg, "line", { class: "now", y1: TOP, y2: BOTTOM });
+  const show = (time) => {
+    const [k, share] = find(t, time);
+    const x = share > 0 ? v[k] + share * (v[k + 1] - v[k]) : v[k];
+    const place = across(time);
+    line.setAttribute("x1", place);
+    line.setAttribute("x2", place);
+    value.textContent = `${short(x)}${unit === "1" ? "" : ` ${unit}`} at ${short(time)} s`;
+  };
+  const timeAt = (event) => {
+    const box = svg.getBoundingClientRect();
+    const share = ((event.clientX - box.left) / box.width * W - LEFT) / (RIGHT - LEFT);
+    return first + Math.min(Math.max(share, 0), 1) * (last - first);
+  };
+  // Pointing shows a value; pressing goes there.
+  svg.addEventListener("pointerdown", (event) => { play(false); go(timeAt(event)); });
+  svg.addEventListener("pointermove", (event) => {
+    if (event.buttons & 1) go(timeAt(event)); else plots.forEach((own) => own.show(timeAt(event)));
+  });
+  svg.addEventListener("pointerleave", () => plots.forEach((own) => own.show(now)));
+  $("plots").append(figure);
+  return { show };
+});
+
+// --- Time
+
+let playing = false, before = 0;
+function go(time) {
+  now = Math.min(Math.max(time, first), last);
+  $("time").value = now;
+  $("clock").textContent = `${now.toFixed(Math.min(Math.max(3 - Math.floor(Math.log10(last - first || 1)), 0), 9))} s`;
+  plots.forEach((own) => own.show(now));
+  dirty = true;
+}
+function play(on) {
+  if (on && now >= last) go(first);
+  playing = on && last > first;
+  before = 0;
+  $("play").textContent = playing ? "Pause" : "Play";
+}
+Object.assign($("time"), { min: first, max: last, disabled: last <= first });
+$("play").disabled = last <= first;
+$("play").addEventListener("click", () => play(!playing));
+$("time").addEventListener("input", () => { play(false); go(Number($("time").value)); });
+$("reset").addEventListener("click", reset);
+const SPEEDS = [1e-4, 1e-3, 0.01, 0.1, 0.25, 0.5, 1, 2, 5, 10, 100, 1000, 1e4];
+for (const speed of SPEEDS) $("speed").add(new Option(`${speed} x`, speed));
+const good = (speed) => (last - first) / speed >= 1.5 && (last - first) / speed <= 90;
+$("speed").value = good(1) ? 1 : SPEEDS.find(good) ?? (last - first > 90 ? 1e4 : 1e-4);
+$("follow").add(new Option("nothing", -1));
+bodies.forEach((body, index) => { if (body.radius > 0) $("follow").add(new Option(body.name, index)); });
+$("follow").value = -1;
+$("follow").addEventListener("change", reset);
+
+function refuse(why) {
+  $("problem").textContent = `The scene cannot be drawn: ${why}. The plots work without it.`;
+  $("problem").hidden = false;
+  canvas.hidden = $("reset").hidden = $("following").hidden = true;
+}
+let drawing = Boolean(gl);
+if (drawing) try { prepare(); } catch (error) { drawing = false; refuse(error.message); }
+else refuse("this browser has no WebGL 2, or it is turned off");
+canvas.addEventListener("webglcontextlost", (event) => { event.preventDefault(); drawing = false; });
+canvas.addEventListener("webglcontextrestored", () => { prepare(); drawing = dirty = true; });
+new ResizeObserver(() => { dirty = true; }).observe(canvas);
+measure();
+reset();
+go(first);
+function step(moment) {
+  if (playing) {
+    if (before) go(now + (moment - before) / 1000 * Number($("speed").value));
+    before = moment;
+    if (now >= last) play(false);
+  }
+  if (dirty && drawing) { dirty = false; draw(); }
+  requestAnimationFrame(step);
+}
+requestAnimationFrame(step);
+})();
+</script>
+</body>
+</html>

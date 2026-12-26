@@ -94,5 +94,6 @@ From IEEE 1364, the target is behavioural code, hierarchy, gates and user-define
 | Fixed-cost local solvers, partitioning | `add-realtime-codegen` |
 | Tunable parameters in generated code | `add-realtime-codegen` |
 | Functions that refuse their arguments with `checked`, units `lm` and `lx` | `add-part-packs`; additions to the language, `checked` only in `.scape` files |
+| Mechanisms in space, written with `mechanism` | `extend-multibody`; an addition to the language, only in `.scape` files; see [mechanisms](language/mechanisms.md) |
 | Nominal-frequency simulation | `add-domain-packs`; available in every language; see [phasors](phasors.md) for what is neglected, with or without a warning |
 | Splitting a network across processors | none yet (backlog) |

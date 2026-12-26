@@ -224,6 +224,25 @@ fn whole() -> (f64, f64) {
     (f64::NEG_INFINITY, f64::INFINITY)
 }
 
+/// Solves the equations with the strong wishes as stiff ones, beginning from
+/// some values. They stay stiff if that succeeds.
+fn stiffly(
+    strict: &mut Constrained,
+    context: &Context,
+    problem: &Problem,
+    values: &[f64],
+    begin: &[f64],
+) -> Option<Vec<f64>> {
+    let mut trial = begin.to_vec();
+    let (goals, shift) = (problem.goals(values, HINT), vec![0.0; strict.rows()]);
+    strict.stiffen(true);
+    let found = strict.solve(context, &mut trial, &goals, &problem.bounds, &shift).is_ok();
+    if !found {
+        strict.stiffen(false);
+    }
+    found.then_some(trial)
+}
+
 /// The hints pull a solution a little towards the first guess. Once more from
 /// the solution itself they no longer matter. Returns the goals used at last.
 fn without_hints(
@@ -263,9 +282,9 @@ impl Simulator {
         let values = problem.first_values(self.values());
         // First insist on the strong wishes, then only ask for them.
         let (mut graph, rows) = problem.with_strong_wishes(!steady);
-        let mut strict = self.start_equations(&problem, (&mut graph, &rows), values.len())?;
+        let mut strict = self.start_equations(plan, &problem, (&mut graph, &rows), values.len())?;
         let own = (&mut problem.graph.clone(), &problem.rows[..]);
-        let mut loose = self.start_equations(&problem, own, values.len())?;
+        let mut loose = self.start_equations(plan, &problem, own, values.len())?;
         let shift = vec![0.0; rows.len()];
         let context = self.context();
         let mut stuck = Stuck(Vec::new());
@@ -274,6 +293,14 @@ impl Simulator {
         let aids = self.start_aids();
         // Homotopy and pseudo time are slower, so they come last.
         'search: for method in 0..4 {
+            // Stiff equations can come closer so slowly that nothing is found.
+            if method == 1
+                && strict.is_mechanical()
+                && let Some(trial) = stiffly(&mut strict, &context, &problem, &values, &values)
+            {
+                solution = Some((trial, true));
+                break 'search;
+            }
             if method == 1 && aids.is_empty() {
                 continue;
             }
@@ -310,14 +337,18 @@ impl Simulator {
             return Err(vec![self.explain_trim(&problem, &last_trial, failure)]);
         };
         // A difficult model can fail with the wishes only because the way to
-        // them was hard. Try once more from close by.
+        // them was hard. Try once more from close by, and then as stiff
+        // equations, whose accelerations would come closer only little by
+        // little.
         if !insisted && !steady {
             let mut trial = found.clone();
             let goals = problem.goals(&values, HINT);
-            if strict.solve(&context, &mut trial, &goals, &problem.bounds, &shift).is_ok() {
-                found = trial;
-                insisted = true;
-            }
+            let closer = strict.solve(&context, &mut trial, &goals, &problem.bounds, &shift);
+            let closer = closer.ok().map(|()| trial);
+            let closer =
+                closer.or_else(|| stiffly(&mut strict, &context, &problem, &values, &found));
+            insisted = closer.is_some();
+            found = closer.unwrap_or(found);
         }
         let last = {
             let equations = if insisted { &mut strict } else { &mut loose };
@@ -351,6 +382,7 @@ impl Simulator {
     /// Prepares equations of a start for solving.
     fn start_equations(
         &self,
+        plan: usize,
         problem: &Problem,
         (graph, rows): (&mut Graph, &[ExprId]),
         symbols: usize,
@@ -363,7 +395,11 @@ impl Simulator {
         let mut equations = equations.map_err(|error| vec![error])?;
         let limits = &problem.limits;
         equations.limits = Limits::new(&problem.graph, model.runtime(), limits, counts, conditions);
-        equations.rates = self.rates_among(&problem.columns);
+        // A system has more of them than its model: the second derivatives.
+        let own = |symbol: usize| symbol < model.symbol_count();
+        equations.all_rates = rates_among(&self.plan(plan).orders, &problem.columns);
+        let rates = equations.all_rates.iter().copied();
+        equations.rates = rates.filter(|column| own(problem.columns[*column].0)).collect();
         Ok(equations)
     }
 
@@ -486,15 +522,6 @@ impl Simulator {
         Ok(problem)
     }
 
-    /// Positions of the columns that are derivatives.
-    fn rates_among(&self, columns: &[(usize, f64)]) -> Vec<usize> {
-        let model = self.model();
-        let rate = |symbol: usize| {
-            symbol < model.symbol_count() && model.symbol_info(model.symbol_at(symbol)).order > 0
-        };
-        (0..columns.len()).filter(|column| rate(columns[*column].0)).collect()
-    }
-
     /// Warns about strong wishes that were not met.
     fn report_unmet(&mut self, problem: &Problem, values: &[f64]) {
         let (mut unmet, mut too_small) = (Vec::new(), true);
@@ -548,6 +575,12 @@ impl Simulator {
         let (name, _) = problem.labels.get(first + position - own)?;
         self.symbol_named(name)
     }
+}
+
+/// Positions of the columns that are derivatives.
+fn rates_among(orders: &[i32], columns: &[(usize, f64)]) -> Vec<usize> {
+    let rate = |symbol: usize| orders.get(symbol).is_some_and(|order| *order > 0);
+    (0..columns.len()).filter(|column| rate(columns[*column].0)).collect()
 }
 
 fn model_origin(model: &rustscape_ir::Model) -> Origin {

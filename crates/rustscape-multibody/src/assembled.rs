@@ -5,7 +5,7 @@ use std::ops::Range;
 use rustscape_ir::Diagnostic;
 
 use crate::assemble::{Closed, assemble, smallest_solution, solve_positive};
-use crate::contact;
+use crate::contact::{Shape, Way};
 use crate::dynamics::{self, Unnamed, frames, poses, velocities};
 use crate::jet::Jet;
 use crate::joint::Motion;
@@ -71,13 +71,16 @@ fn typical_size(mechanism: &Mechanism) -> f64 {
         Closing::Rod { ends, length: own, .. } => {
             vec![length(&ends[0].1), length(&ends[1].1), *own]
         }
+        Closing::Cable { cable, .. } => vec![cable.extent()],
         _ => Vec::new(),
     });
-    let places = joints
-        .chain(closings)
-        .flat_map(|joint| [length(&joint.on_parent.position), length(&joint.on_child.position)]);
+    let places = joints.chain(closings).flat_map(|joint| {
+        let curve = joint.curve.as_ref().map_or(0.0, |curve| curve.extent());
+        [length(&joint.on_parent.position), length(&joint.on_child.position), curve]
+    });
     let bodies = mechanism.bodies.iter().map(|body| body.mass.extent());
-    let largest = places.chain(rods).chain(bodies).fold(0.0_f64, f64::max);
+    let beams = mechanism.beams.iter().map(|own| own.beam.length);
+    let largest = places.chain(rods).chain(bodies).chain(beams).fold(0.0_f64, f64::max);
     if largest > 0.0 { largest } else { 1.0 }
 }
 
@@ -86,10 +89,10 @@ fn typical_size(mechanism: &Mechanism) -> f64 {
 fn closing_size(mechanism: &Mechanism, size: f64) -> f64 {
     let slides = |joint: usize| {
         let motions = mechanism.joints[joint].joint.kind.motions();
-        matches!(motions[..], [Motion::Slide(_)])
+        matches!(motions[..], [motion] if motion.shifts())
     };
     let offsets = mechanism.closings.iter().map(|closing| match closing {
-        Closing::Gear { driven, offset, .. } if slides(*driven) => offset.abs(),
+        Closing::Gear { motions: [(driven, _), _], offset, .. } if slides(*driven) => offset.abs(),
         _ => 0.0,
     });
     let starts = mechanism.joints.iter().flat_map(|own| {
@@ -98,8 +101,8 @@ fn closing_size(mechanism: &Mechanism, size: f64) -> f64 {
         for motion in own.joint.kind.motions() {
             let first = given.next().map_or(0.0, |x| x.abs());
             match motion {
-                Motion::Slide(_) => found.push(first),
-                Motion::Turn(_) => {}
+                Motion::Slide(_) | Motion::Track => found.push(first),
+                Motion::Turn(_) | Motion::Still => {}
                 Motion::Ball => break,
             }
         }
@@ -121,31 +124,72 @@ impl Mechanism {
         if !mistakes.is_empty() {
             return Err(mistakes);
         }
-        let unsupported: Vec<Diagnostic> = self
-            .touches
-            .iter()
-            .filter(|touch| {
-                contact::count(&touch.solids[0].shape, &touch.solids[1].shape).is_none()
-            })
-            .map(|touch| {
-                let [a, b] = [0, 1].map(|k| touch.solids[k].shape.name());
-                let text = format!("contact between a {a} and a {b} is not supported");
-                Diagnostic::error("unsupported-contact", text)
-                    .at(&touch.origin, format!("needed for `{}`", touch.name))
-                    .help("a plane touches every other shape, and a sphere all but a hull")
-            })
-            .collect();
-        if !unsupported.is_empty() {
-            return Err(unsupported);
+        let mut own = self.clone();
+        own.hang_beams();
+        let notes = own.prepare_contacts()?;
+        own.put_together(notes)
+    }
+
+    /// Finds out how the shapes of all contacts touch.
+    fn prepare_contacts(&mut self) -> Result<Vec<Diagnostic>, Vec<Diagnostic>> {
+        let (mut notes, mut errors) = (Vec::new(), Vec::new());
+        for touch in &mut self.touches {
+            let shapes = [0, 1].map(|k| &touch.solids[k].shape);
+            let [a, b] = shapes.map(Shape::name);
+            let Some((way, lost)) = Way::of(shapes[0], shapes[1]) else {
+                let text = format!("contact between a {a} and a {b} is not possible here");
+                let help = if a == "plane" && b == "plane" {
+                    "one of the two needs a solid shape"
+                } else {
+                    "the corners of a hull lie in one plane; give it some thickness"
+                };
+                let error = Diagnostic::error("unsupported-contact", text)
+                    .at(&touch.origin, format!("needed for `{}`", touch.name));
+                errors.push(error.help(help));
+                continue;
+            };
+            touch.way = Some(way);
+            if lost > 0.0 {
+                let text = format!(
+                    "a shape of `{}` has more than {} corners; the others stand out by up to \
+                     {lost:.1e} m and do not touch",
+                    touch.name,
+                    crate::convex::TOUCHING
+                );
+                notes.push(
+                    Diagnostic::warning("simplified-hull", text)
+                        .at(&touch.origin, "given here")
+                        .help("a simple shape, or several, can come closer"),
+                );
+            }
         }
-        let layout = Layout::new(self)?;
-        let loops = Loop::all(self, &layout);
-        let size = typical_size(self);
-        let closed = assemble(self, &layout, &loops, closing_size(self, size))
+        if errors.is_empty() { Ok(notes) } else { Err(errors) }
+    }
+
+    fn put_together(self, mut warnings: Vec<Diagnostic>) -> Result<Assembled, Vec<Diagnostic>> {
+        warnings.splice(0..0, self.warnings.iter().cloned());
+        let layout = Layout::new(&self)?;
+        let loops = Loop::all(&self, &layout);
+        if let Some(own) = loops.iter().find(|own| own.is_crowded()) {
+            let text = format!("the cable `{}` finds no way past its pulleys", own.name);
+            let help = "at the start, an end is inside a pulley, or two pulleys overlap between \
+                which it changes sides";
+            return Err(vec![invalid(&text, &own.origin).help(help)]);
+        }
+        let size = typical_size(&self);
+        let closed = assemble(&self, &layout, &loops, closing_size(&self, size))
             .map_err(|error| vec![error])?;
         let Closed { positions, velocities, leading, needed, redundant, notes } = closed;
+        let uneven =
+            loops.iter().find(|own| own.unevenness(&frames(&layout, &positions)) > 1e-6 * size);
+        if let Some(own) = uneven {
+            let text = format!("the pulleys of `{}` are not in one plane", own.name);
+            let help = "the ends count as well; give `in_plane`, or `normal` in a file, \
+                the right direction";
+            return Err(vec![invalid(&text, &own.origin).help(help)]);
+        }
         let mut assembled = Assembled {
-            mechanism: self.clone(),
+            mechanism: self,
             layout,
             loops,
             leading,
@@ -153,7 +197,7 @@ impl Mechanism {
             redundant,
             start: State { positions, velocities },
             size,
-            warnings: self.warnings.clone(),
+            warnings,
         };
         assembled.warnings.extend(notes);
         assembled.warnings.extend(assembled.redundancy());
@@ -200,24 +244,26 @@ impl Assembled {
     /// Every motion without a port has to move some mass.
     fn check_masses(&self) -> Result<(), Vec<Diagnostic>> {
         let mechanism = &self.mechanism;
-        let driven = |joint: usize| {
-            let own =
-                |kind: &PortKind| matches!(kind, PortKind::Joint { joint: k, .. } if *k == joint);
-            mechanism.ports.iter().any(|port| own(&port.kind))
+        // The other motions of a joint still need a mass.
+        let driven = |segment: usize| {
+            let is_own =
+                |joint: usize, motion: usize| self.layout.joints[joint].start + motion == segment;
+            mechanism.ports.iter().any(|port| {
+                matches!(port.kind, PortKind::Joint { joint, motion } if is_own(joint, motion))
+            }) || mechanism.drives.iter().any(|drive| is_own(drive.joint, drive.motion))
         };
         // Another joint can lend its mass through a loop.
         let (frames, conditions) = self.all_conditions(&self.start);
         let lent = |segment: usize| {
             let mut own = self.layout.segments[segment].velocities();
-            let rows =
-                self.needed.iter().map(|(k, c)| slopes(&self.layout, &frames, &conditions[*k][*c]));
+            let rows = self.needed.iter().map(|(k, c)| {
+                slopes(&self.layout, (&frames, &self.start.positions), &conditions[*k][*c])
+            });
             let rows: Vec<Vec<f64>> = rows.collect();
             own.any(|k| rows.iter().any(|row| row[k] != 0.0))
         };
         match self.tree_accelerations(&self.start, &vec![0.0; self.layout.velocities], &[]) {
-            Err(dynamics::Weightless(segment))
-                if !driven(self.layout.segments[segment].joint) && !lent(segment) =>
-            {
+            Err(dynamics::Weightless(segment)) if !driven(segment) && !lent(segment) => {
                 let joint = &mechanism.joints[self.layout.segments[segment].joint];
                 let text = format!("nothing with mass moves in the joint `{}`", joint.name);
                 let help = "give the bodies behind it a mass and an inertia, or fix the joint";
@@ -245,10 +291,11 @@ impl Assembled {
         &self.warnings
     }
 
-    /// How many independent motions the mechanism has.
+    /// How many independent motions the mechanism has, without those that
+    /// follow a given one.
     #[must_use]
     pub fn degrees_of_freedom(&self) -> usize {
-        self.layout.velocities - self.needed.len()
+        self.layout.velocities - self.needed.len() - self.mechanism.drives.len()
     }
 
     /// How many conditions of loops follow from others.
@@ -323,7 +370,8 @@ impl Assembled {
             let number = if several { (segment.index + 1).to_string() } else { String::new() };
             let speed = match segment.motion {
                 Motion::Turn(_) => "w",
-                Motion::Slide(_) => "v",
+                Motion::Slide(_) | Motion::Track => "v",
+                Motion::Still => continue,
                 Motion::Ball => {
                     for (k, place) in segment.positions().enumerate() {
                         positions[place] = format!("{}.Q{k}", joint.name);
@@ -392,11 +440,11 @@ impl Assembled {
     fn present(&self, state: &State) -> (Vec<f64>, Vec<Spatial>) {
         let State { positions, velocities: rates } = state;
         let layout = &self.layout;
-        let efforts = world::efforts(layout, positions, rates);
+        let efforts = world::efforts(&self.mechanism, layout, (positions, rates), &mut Unnamed);
         let mut outside = vec![Spatial::zero(); layout.segments.len()];
         if !self.mechanism.touches.is_empty() {
             let frames = frames(layout, positions);
-            let speeds = velocities(layout, &frames, rates, &mut Unnamed);
+            let speeds = velocities(layout, &frames, (positions, rates), &mut Unnamed);
             let needed = world::needed(&self.mechanism, layout);
             let moving = world::moving(layout, &frames, &speeds, &needed, &mut Unnamed);
             for (index, touch) in self.mechanism.touches.iter().enumerate() {
@@ -420,6 +468,9 @@ impl Assembled {
         let mut positions: Vec<Jet> = state.positions.iter().map(|x| Jet::from(*x)).collect();
         for segment in &self.layout.segments {
             let (p, v) = (segment.position, segment.velocity);
+            if segment.motion == Motion::Still {
+                continue;
+            }
             if segment.motion == Motion::Ball {
                 // q' = q w / 2, differentiated once more.
                 let q: [Jet; 4] = std::array::from_fn(|k| positions[p + k]);
@@ -459,8 +510,10 @@ impl Assembled {
         let (frames, conditions) = self.all_conditions(state);
         let conditions: Vec<&Condition<f64>> =
             self.needed.iter().map(|(own, c)| &conditions[*own][*c]).collect();
-        let rows: Vec<Vec<f64>> =
-            conditions.iter().map(|own| slopes(&self.layout, &frames, own)).collect();
+        let rows: Vec<Vec<f64>> = conditions
+            .iter()
+            .map(|own| slopes(&self.layout, (&frames, &state.positions), own))
+            .collect();
         // Rounding would hide a matrix without an inverse.
         let ones = vec![1.0; self.layout.velocities];
         if smallest_solution(&rows, &vec![0.0; rows.len()], &ones, rows.len()).1 < rows.len() {
@@ -530,7 +583,9 @@ impl Assembled {
         let rows: Vec<Vec<f64>> = self
             .needed
             .iter()
-            .map(|(own, c)| slopes(&self.layout, &frames, &conditions[*own][*c]))
+            .map(|(own, c)| {
+                slopes(&self.layout, (&frames, &state.positions), &conditions[*own][*c])
+            })
             .collect();
         let follows = |list: &[f64]| -> Vec<f64> {
             list.iter().zip(&self.leading).map(|(x, own)| if *own { 0.0 } else { *x }).collect()
@@ -594,14 +649,14 @@ impl Assembled {
         let rows: Vec<Vec<f64>> = all
             .iter()
             .map(|(_, _, own)| {
-                let row = slopes(&self.layout, &frames, own);
+                let row = slopes(&self.layout, (&frames, &state.positions), own);
                 row.iter().map(|x| x * scale(own)).collect()
             })
             .collect();
         // What the known reactions do to the motions, made by all of them.
         let mut wanted = vec![0.0; self.layout.velocities];
         for ((own, c), value) in self.needed.iter().zip(&reactions) {
-            let row = slopes(&self.layout, &frames, &conditions[*own][*c]);
+            let row = slopes(&self.layout, (&frames, &state.positions), &conditions[*own][*c]);
             wanted.iter_mut().zip(row).for_each(|(sum, x)| *sum += x * value);
         }
         let columns: Vec<Vec<f64>> =
@@ -674,7 +729,8 @@ impl Assembled {
         self.check(state)?;
         let layout = &self.layout;
         let frames = frames(layout, &state.positions);
-        let speeds = velocities(layout, &frames, &state.velocities, &mut Unnamed);
+        let speeds =
+            velocities(layout, &frames, (&state.positions, &state.velocities), &mut Unnamed);
         let all = vec![true; layout.segments.len()];
         let moving = world::moving(layout, &frames, &speeds, &all, &mut Unnamed);
         let seat = layout.seats.get(body.0);
@@ -691,6 +747,22 @@ impl Assembled {
         self.check(state)?;
         let State { positions, velocities } = state;
         Ok(dynamics::energy(&self.layout, &self.mechanism.gravity, positions, velocities))
+    }
+
+    /// The energy in J that the strains of all beams hold.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the state has the wrong length.
+    pub fn strain_energy(&self, state: &State) -> Result<f64, Diagnostic> {
+        self.check(state)?;
+        Ok(world::strain_energy(&self.mechanism, &self.layout, &state.positions))
+    }
+
+    /// Whether a velocity belongs to a section of a beam.
+    pub(crate) fn is_elastic(&self, velocity: usize) -> bool {
+        let own = self.layout.segments.iter().find(|own| own.velocities().contains(&velocity));
+        own.is_some_and(|own| self.mechanism.joints[own.joint].joint.elastic.is_some())
     }
 
     /// Angular momentum about the origin of the ground in kg*m^2/s, and

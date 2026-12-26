@@ -217,4 +217,30 @@ end
             end)
         end)
     end },
+
+    { "a page shows a mechanism", function()
+        local project = rustscape.from_text("pendulum.scape", [[
+mechanism pendulum
+  bodies
+    bob = sphere({1, 'kg'}, {0.1, 'm'}, at = {[0.5 0 0], 'm'});
+  end
+  joints
+    hinge = revolute(ground, bob, [0 -1 0]);
+  end
+end
+]])
+        local run = project:model():compile():simulate { stop = 0.1 }
+        run:run()
+        with_file(".html", function(path)
+            run:save_view(path)
+            run:save_view(path, { plots = { "hinge.*" }, title = "<A pendulum>" })
+            local file = assert(io.open(path, "rb"))
+            local page = file:read("*a")
+            file:close()
+            equal(page:sub(1, 15), "<!DOCTYPE html>")
+            equal(page:find("&lt;A pendulum&gt;", 1, true) ~= nil, true)
+            fails("unknown-name", "nothing", run.save_view, run, path, { plots = { "nothing" } })
+        end)
+        fails("unreadable-file", "a.urdf", project.add_robot, project, "a.urdf", ".")
+    end },
 }

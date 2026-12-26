@@ -942,6 +942,52 @@ static void amplitudes(void) {
   OK(rustscape_project_release(project));
 }
 
+static void views(void) {
+  static const char *const plots[] = {"hinge.*"};
+  static const char *const wrong[] = {"nothing"};
+  char start[16] = "";
+  rustscape_project *project = NULL;
+  rustscape_model *model = NULL;
+  rustscape_compiled *compiled = NULL;
+  rustscape_simulation *run = NULL;
+  rustscape_options options;
+  FILE *file;
+  OK(rustscape_project_from_text("pendulum.scape", PENDULUM, &project));
+  OK(rustscape_project_model(project, "pendulum", NULL, NULL, 0, &model));
+  OK(rustscape_model_compile(model, NULL, &compiled));
+  OK(rustscape_options_init(&options, sizeof options));
+  options.stop = 0.1;
+  OK(rustscape_compiled_simulate(compiled, &options, &run));
+  WRONG_MODEL(rustscape_simulation_save_view(run, "view.html", NULL, 0, NULL), "recorded yet");
+  OK(rustscape_simulation_run(run, NULL));
+  OK(rustscape_simulation_save_view(run, "view.html", NULL, 0, NULL));
+  OK(rustscape_simulation_save_view(run, "view.html", plots, 1, "A pendulum"));
+  file = fopen("view.html", "rb");
+  CHECK(file != NULL);
+  if (file != NULL) {
+    CHECK(fread(start, 1, 15, file) == 15 && strcmp(start, "<!DOCTYPE html>") == 0);
+    fclose(file);
+  }
+  WRONG_MODEL(rustscape_simulation_save_view(run, "view.html", wrong, 1, NULL), "nothing");
+  REFUSED(rustscape_simulation_save_view(run, "view.html", NULL, 1, NULL), "plots");
+  REFUSED(rustscape_simulation_save_view(run, NULL, NULL, 0, NULL), "path");
+  OK(rustscape_simulation_release(run));
+  OK(rustscape_compiled_release(compiled));
+  OK(rustscape_model_release(model));
+
+  file = fopen("brick.urdf", "wb");
+  CHECK(file != NULL);
+  if (file != NULL) {
+    CHECK(fputs(ROBOT, file) >= 0);
+    fclose(file);
+  }
+  OK(rustscape_project_add_robot_with_meshes(project, "brick.urdf", "."));
+  WRONG_MODEL(rustscape_project_add_robot_with_meshes(project, "brick.urdf", "no/folder"),
+              "no/folder");
+  REFUSED(rustscape_project_add_robot_with_meshes(project, "brick.urdf", NULL), "meshes");
+  OK(rustscape_project_release(project));
+}
+
 int main(void) {
   versions();
   projects();
@@ -960,5 +1006,6 @@ int main(void) {
   designs();
   slopes();
   fits();
+  views();
   return finish();
 }

@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use rustscape::language::model::{Shape, Workspace};
 use rustscape::language::syntax::decode;
+use rustscape::multibody::Vocabulary;
 use rustscape::osdi::Devices;
 use rustscape::session::Netlist;
 use rustscape::{Diagnostic, Guest, Origin, Severity};
@@ -180,6 +181,7 @@ impl Project {
         let all = settings.roots.iter().chain(&settings.libraries);
         let all: Vec<PathBuf> = all.filter(|path| !Netlist::is_netlist(path)).cloned().collect();
         let mut files = Workspace::open(&all);
+        files.set_mechanics(Arc::new(Vocabulary));
         self.parts = Parts::new(&settings.robots, &settings.units, &self.compiled, &mut files);
         self.files = Snapshot {
             files,

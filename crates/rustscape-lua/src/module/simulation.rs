@@ -3,7 +3,7 @@
 use mlua::{AnyUserData, IntoLua, Lua, Table, Value};
 use rustscape::session::{
     HostFunction, InputFunction, OperatingPoint, Options, Outcome, Simulation, Snapshot,
-    analysis_kind, method,
+    ViewOptions, analysis_kind, method,
 };
 use rustscape::solver::{Cancel, Progress};
 
@@ -258,6 +258,16 @@ pub fn add_found<T: Analog>(methods: &Methods<T>) -> mlua::Result<()> {
     methods.read("value", 2, |_, own, arguments| {
         let (name, unit) = (arguments.next("name").text()?, arguments.unit()?);
         Ok(own.analog().value(&name, unit.as_deref())?)
+    })?;
+    methods.read("save_view", 2, |_, own, arguments| {
+        let path = arguments.next("path").text()?;
+        let given = arguments.options(&["plots", "title"])?;
+        let mut options = ViewOptions::default();
+        if let Some(plots) = given.get("plots") {
+            options.plots = plots.texts()?;
+        }
+        options.title = given.get("title").map(Given::text).transpose()?;
+        Ok(own.analog().save_view(path, &options)?)
     })?;
     methods.read("results", 0, |lua, own, _| create(lua, own.analog().results()))?;
     methods.read("energy", 0, |lua, own, _| Ok(energy(lua, &own.analog().energy()?)?))?;

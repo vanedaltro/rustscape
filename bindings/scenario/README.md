@@ -182,3 +182,7 @@ Open `boiler.scape` as a project. Build its only component with the override
     Write the amplitude of `i` in `mA` as the column `amplitude`, its phase as the
     column `phase`, and its waveform in `mA` at 0, 0.001, 0.25 and 0.5 s as the column
     `waveform`. Write `phasor_frequency` as the value `frequency`.
+28. **`mechanism`** Open the directory `reach` and build the component `reach`,
+    which uses a mechanism. Run with `stop` 1, recording `arm.**`. Write the columns `time`,
+    `arm.shoulder.q`, `arm.elbow.effort` and `arm.bearing.fz`, and the value
+    `arm.tip.x` of the run at its end in `mm`.

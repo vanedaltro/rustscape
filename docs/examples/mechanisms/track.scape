@@ -1,0 +1,19 @@
+mechanism track
+    % A cart on a track
+    % The track is a smooth curve through the given points. Without friction the
+    % speed depends only on the height.
+    parameters
+        path = {[0 0 2; 1 0 1; 2 0.3 0.4; 3 0.8 0.8; 4 1 0.5], 'm'};  % Points of the track
+        push = {0.5, 'm/s'};                                          % How fast the cart goes from point to point at the start
+    end
+    bodies
+        cart = sphere({1.5, 'kg'}, {0.05, 'm'});
+    end
+    joints
+        rail = curve(ground, cart, path, speed = push);
+    end
+    sensors
+        place = point(cart, acceleration = true);
+        held = force(rail);
+    end
+end

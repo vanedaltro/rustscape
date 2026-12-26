@@ -48,7 +48,7 @@ fn starts(own: &Mechanism) -> Vec<(JointId, ForeignParameter)> {
     for (index, connection) in own.joints.iter().enumerate() {
         let unit = match connection.joint.kind.motions()[..] {
             [Motion::Turn(_)] => "rad",
-            [Motion::Slide(_)] => "m",
+            [motion] if motion.shifts() => "m",
             _ => continue,
         };
         let value = connection.joint.position.as_ref().and_then(|list| list.first().copied());
@@ -97,7 +97,10 @@ fn component(own: &Mechanism, host: &mut dyn Host) -> Result<Built, Vec<Diagnost
         translational: domain(host, TRANSLATIONAL)?,
     };
     let built = assembled.with_nodes(host.library(), domains).map_err(|error| vec![error])?;
-    Ok((built.0, built.1, assembled.warnings().to_vec()))
+    let (mut component, nodes) = built;
+    // The host shows them, and would find them a second time in the component.
+    let warnings = std::mem::take(&mut component.warnings);
+    Ok((component, nodes, warnings))
 }
 
 impl Guest for Mechanisms {

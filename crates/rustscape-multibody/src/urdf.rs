@@ -2,11 +2,11 @@
 //!
 //! Links become bodies, and joints keep their kind, place, axis, damping,
 //! friction and limits. What has no counterpart, such as transmissions, sensors
-//! and pictures of meshes, is named in a warning and left out.
+//! and meshes of unknown kinds, is named in a warning and left out.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::sync::Arc;
 
@@ -18,9 +18,13 @@ use crate::joint::{Joint, Law, Limits};
 use crate::mass::MassProperties;
 use crate::math::{Frame, unit};
 use crate::mechanism::{BodyId, JointId, Mechanism, Solid, invalid};
+use crate::mesh::{Mesh, within};
 
 /// The most bytes of a description.
 const LARGEST_FILE: u64 = 64 << 20;
+
+/// The most triangles of all meshes together.
+const MOST_TRIANGLES: usize = 6_000_000;
 
 /// The colour of shapes without a material.
 const GREY: [f64; 4] = [0.6, 0.62, 0.65, 1.0];
@@ -38,11 +42,17 @@ pub struct Import {
     pub ground: Option<Contact>,
     /// Whether each driven joint gets a port with its name.
     pub ports: bool,
+    /// The folder with the files that elements `mesh` name. Without it, they
+    /// are left out. A path that begins with `package://` begins in this folder,
+    /// or is that of a package with the name of the folder. Another one begins
+    /// where the description is. No file outside this folder is opened, and
+    /// nothing is fetched from the network.
+    pub meshes: Option<PathBuf>,
 }
 
 impl Default for Import {
     fn default() -> Self {
-        Self { place: Frame::identity(), floating: false, ground: None, ports: true }
+        Self { place: Frame::identity(), floating: false, ground: None, ports: true, meshes: None }
     }
 }
 
@@ -111,8 +121,64 @@ struct Described<'a> {
     child: &'a str,
 }
 
+/// Finds and reads the files of meshes.
+struct Meshes {
+    /// Both without links.
+    folder: PathBuf,
+    /// Where the description is, if it is in the folder.
+    beside: PathBuf,
+    /// Those that were read, by their paths and scales.
+    known: BTreeMap<(PathBuf, [u64; 3]), Result<Mesh, String>>,
+    /// Triangles of all of them.
+    triangles: usize,
+}
+
+impl Meshes {
+    fn new(folder: &Path, file: &str) -> Result<Self, Diagnostic> {
+        let folder = folder.canonicalize().map_err(|error| {
+            let text = format!("cannot open the folder `{}`: {error}", folder.display());
+            Diagnostic::error("unreadable-file", text)
+        })?;
+        let beside = Path::new(file).parent().and_then(|own| own.canonicalize().ok());
+        let beside = beside.filter(|own| !file.is_empty() && own.starts_with(&folder));
+        let beside = beside.unwrap_or_else(|| folder.clone());
+        Ok(Self { folder, beside, known: BTreeMap::new(), triangles: 0 })
+    }
+
+    fn path(&self, name: &str) -> Result<PathBuf, Diagnostic> {
+        let Some(own) = name.strip_prefix("package://") else {
+            return within(&self.folder, &self.beside, name);
+        };
+        let found = within(&self.folder, &self.folder, own);
+        let package = self.folder.file_name().and_then(|own| own.to_str());
+        match own.split_once('/') {
+            Some((first, rest)) if found.is_err() && Some(first) == package => {
+                within(&self.folder, &self.folder, rest)
+            }
+            _ => found,
+        }
+    }
+
+    fn mesh(&mut self, name: &str, scale: [f64; 3]) -> Result<Mesh, String> {
+        let path = self.path(name).map_err(|error| error.message)?;
+        let key = (path, scale.map(f64::to_bits));
+        if let Some(known) = self.known.get(&key) {
+            return known.clone();
+        }
+        let mut found =
+            Mesh::open_within(&key.0, &self.folder, scale).map_err(|error| error.message);
+        self.triangles += found.as_ref().map_or(0, |mesh| mesh.triangles().len());
+        if self.triangles > MOST_TRIANGLES {
+            found = Err(format!("the meshes have more than {MOST_TRIANGLES} triangles together"));
+        }
+        self.known.insert(key, found.clone());
+        found
+    }
+}
+
 /// Reads one file and collects all messages.
 struct Reader<'a> {
+    meshes: Option<Meshes>,
     places: Places,
     errors: Vec<Diagnostic>,
     warnings: Vec<Diagnostic>,
@@ -284,6 +350,7 @@ impl<'a> Reader<'a> {
                 radius: self.needed(own, "radius"),
                 height: self.needed(own, "length"),
             },
+            "mesh" if self.meshes.is_some() => Shape::Mesh(self.mesh(own)?),
             other => {
                 self.left_out(own, other);
                 return None;
@@ -294,6 +361,21 @@ impl<'a> Reader<'a> {
             return None;
         }
         Some(shape.at(frame))
+    }
+
+    /// The mesh of an element, or `None` with a warning.
+    fn mesh(&mut self, own: Node<'a, 'a>) -> Option<Mesh> {
+        let name = self.required(own, "filename")?;
+        let scale = self.numbers(own, "scale").unwrap_or([1.0; 3]);
+        let found = self.meshes.as_mut()?.mesh(name, scale);
+        found
+            .map_err(|why| {
+                let origin = self.places.at(own);
+                let text = format!("the mesh `{name}` is left out: {why}");
+                let warning = Diagnostic::warning("urdf-mesh", text).at(&origin, "given here");
+                self.warnings.push(warning);
+            })
+            .ok()
     }
 
     /// The colour of a material. One with only a name was defined elsewhere.
@@ -472,6 +554,13 @@ impl<'a> Builder<'a> {
         for collision in children(node, "collision") {
             let Some(solid) = reader.solid(collision) else { continue };
             let Some(contact) = import.ground else { continue };
+            if let Shape::Mesh(mesh) = &solid.shape
+                && mesh.hull(4).is_none()
+            {
+                let text = format!("`{}` is flat and touches nothing", mesh.name());
+                reader.warn(collision, text, "");
+                continue;
+            }
             let name = reader.name(&format!("{own}_contact"), "contact");
             self.mechanism.place = Some(reader.places.at(collision));
             self.mechanism.contact(&name, (BodyId::GROUND, Shape::Plane), (body, solid), contact);
@@ -559,7 +648,9 @@ impl Robot {
         })?;
         let root = document.root_element();
         places.file = file.into();
+        let meshes = import.meshes.as_deref().map(|folder| Meshes::new(folder, file));
         let mut reader = Reader {
+            meshes: meshes.transpose().map_err(|error| vec![error])?,
             places,
             errors: Vec::new(),
             warnings: Vec::new(),
@@ -581,10 +672,16 @@ impl Robot {
         mechanism.place = None;
         mechanism.warnings.extend(reader.warnings);
         for (name, (origin, count)) in reader.unknown {
-            let text = if count == 1 {
-                format!("the element `{name}` is not supported and is left out")
+            let why = if name == "mesh" {
+                "left out, since no folder with their files was given"
             } else {
-                format!("{count} elements `{name}` are not supported and are left out")
+                "not supported and are left out"
+            };
+            let text = if count == 1 {
+                let why = why.replace("are", "is").replace("their files", "its file");
+                format!("the element `{name}` is {why}")
+            } else {
+                format!("{count} elements `{name}` are {why}")
             };
             let message = Diagnostic::warning("urdf-unsupported", text);
             mechanism.warnings.push(message.at(&origin, "the first is here"));

@@ -6,8 +6,8 @@ use std::sync::Arc;
 use rustscape_compile::{Options, compile};
 use rustscape_ir::Library;
 use rustscape_multibody::{
-    Assembled, BodyId, Contact, Domains, Frame, Import, Joint, JointId, Law, Limits,
-    MassProperties, Mechanism, Robot, Shape, State, Target,
+    Assembled, Beam, BodyId, Contact, Domains, Frame, Import, Joint, JointId, Law, Limits,
+    MassProperties, Material, Mechanism, Profile, Robot, Shape, State, Target,
 };
 use rustscape_solve::{Settings, Simulator, Start};
 
@@ -115,6 +115,18 @@ impl Dice {
         joint
     }
 
+    fn beam(&mut self) -> Beam {
+        let mut size = || if self.roll(8) == 0 { self.number() } else { 0.05 };
+        let profile = match size() {
+            0.05 => Profile::round(size()),
+            _ => Profile::general(size(), [size(), size()], size()),
+        };
+        let mut material = Material::new(1e7, size(), 1000.0);
+        material.damping = Some(size());
+        let length = 20.0 * size();
+        Beam::new(length, profile, material).divided(self.roll(5))
+    }
+
     fn mechanism(&mut self) -> Mechanism {
         let mut m = Mechanism::new("m");
         if self.roll(10) == 0 {
@@ -132,6 +144,13 @@ impl Dice {
             bodies.push(body);
             let shape = self.shape();
             m.show(body, shape.at(self.frame()), [0.5; 4]);
+        }
+        if self.roll(4) == 0 {
+            let beam = m.beam("beam", self.beam());
+            let (plate, _) = m.on_beam(beam, self.vector());
+            m.joint("held", bodies[self.roll(bodies.len())], plate, self.joint());
+            bodies.push(plate);
+            bodies.push(m.on_beam(beam, self.vector()).0);
         }
         if self.roll(20) == 0 {
             bodies.push(far);
@@ -205,6 +224,7 @@ fn no_mechanism_makes_a_function_panic() {
             let _ = own.inverse_dynamics(&state, &efforts);
             let _ = own.reactions(&state, &efforts);
             let _ = (own.poses(&state), own.energy(&state), own.momentum(&state));
+            let _ = own.strain_energy(&state);
             let _ = own.loop_gap(&state);
             let body = m.find_body("b0").unwrap();
             let _ = own.velocity(&state, body, dice.vector());

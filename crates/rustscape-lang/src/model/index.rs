@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, OnceLock};
 
-use rustscape_ir::{Diagnostic, Guest, Interface, Origin, Severity};
+use rustscape_ir::{Diagnostic, Guest, Interface, Mechanics, Origin, Severity};
 
 use super::external::{External, ExternalFunction};
 use super::hosts::Signature;
@@ -191,6 +191,8 @@ pub(super) struct Index {
     read: BTreeSet<(PathBuf, Vec<String>)>,
     /// Files in other languages with mistakes, by qualified name.
     unread: BTreeMap<String, String>,
+    /// What knows the words for mechanisms.
+    pub mechanics: Option<Arc<dyn Mechanics>>,
     /// Reads files in other languages.
     supplier: Option<Arc<dyn Supplier>>,
     /// What went wrong while reading.

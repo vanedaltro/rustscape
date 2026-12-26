@@ -14,5 +14,8 @@ rustscape-lang.workspace = true
 rustscape-solve.workspace = true
 rustscape-units.workspace = true
 
+[dev-dependencies]
+rustscape-multibody.workspace = true
+
 [lints]
 workspace = true

@@ -1,6 +1,7 @@
 //! Turns a hierarchy of components into one system of equations.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::Arc;
 
 use crate::diagnostic::{Diagnostic, Origin};
 use crate::graph::{
@@ -13,6 +14,7 @@ use crate::model::{
     VariableKind,
 };
 use crate::network::{NetworkData, Tables};
+use crate::scene::Scene;
 
 /// Groups of connected items.
 struct Groups(Vec<usize>);
@@ -189,6 +191,7 @@ impl<'a> Flattener<'a> {
                 reference_flows: Vec::new(),
                 stated_flows: Vec::new(),
                 warnings: Vec::new(),
+                scenes: Vec::new(),
             },
         };
         flat.instantiate(root, "", None);
@@ -231,6 +234,10 @@ impl<'a> Flattener<'a> {
             self.model.parameters.push(Parameter { name, ..parameter.clone() });
         }
         self.model.warnings.extend(component.warnings.iter().cloned());
+        self.model.scenes.extend(component.scenes.iter().map(|own| {
+            let place = if own.path.is_empty() { path.into() } else { join_path(path, &own.path) };
+            Scene { path: place, scenery: Arc::clone(&own.scenery) }
+        }));
         let children = Vec::new();
         self.instances.push(Instance {
             path: path.to_owned(),

@@ -164,6 +164,7 @@ mod quantity;
 mod results;
 mod signals;
 mod simulation;
+mod view;
 
 pub use analysis::{
     Descriptor, EquationCheck, Estimate, Fit, FrequencyResponse, Linear, Matrix, NoiseSpectrum,
@@ -187,6 +188,7 @@ pub use project::{Model, Project};
 pub use quantity::{hertz, seconds};
 pub use results::{Format, Results};
 pub use simulation::{Simulation, Snapshot};
+pub use view::ViewOptions;
 
 pub use crate::analysis::{Analysis, NoiseSource};
 pub use crate::compiler::Phasor;

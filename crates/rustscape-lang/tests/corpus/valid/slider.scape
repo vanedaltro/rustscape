@@ -1,0 +1,40 @@
+mechanism slider < bases.drive(stroke = {2, 'm'})
+% A slide with a hinge
+  parameters
+    long = {0.4, 'm'};   % Length of the rod
+    has_load = true;
+  end
+  nodes
+    pull = foundation.mechanical.translational.translational;
+  end
+  bodies
+    ground = world(gravity = {[0 0 -1.62], 'm/s^2'});
+    cart = block({1, 'kg'}, {[0.1 0.1 0.1], 'm'});   % What slides
+    rod = general({1, 'kg'}, {[1 1 1], 'kg*m^2'}, center = long * [0 0 1]);
+  end
+  if has_load
+    bodies
+      load = sphere({1, 'kg'}, {0.1, 'm'});
+    end
+    joints
+      hold = fixed(rod, load, ...
+        on_parent = long * [0 0 1]);
+    end
+  end
+  joints
+    rail = prismatic(ground, cart, [1 0 0]);
+    hinge = revolute(cart, rod, [0 1 0], follow = sin({1, 'rad/s'} * time));
+  end
+  constraints
+    tie = rod(ground, rod, {1, 'm'})
+  end
+  contacts
+    floor = touch(ground, cart, first_shape = plane());
+  end
+  ports
+    pull = joint(rail);
+  end
+  sensors
+    tip = point(rod, long * [0 0 1]);
+  end
+end

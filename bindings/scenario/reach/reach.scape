@@ -1,0 +1,20 @@
+component reach
+    % A motor moves an arm
+    % A battery drives a motor of the library at the screw of `reacher`.
+
+    components
+        arm = reacher;
+        battery = foundation.electrical.sources.dc_voltage(v0 = {24, 'V'});
+        winding = foundation.electrical.elements.resistor(R = {2, 'Ohm'});
+        machine = foundation.electrical.elements.rotational_converter(K = {0.1, 'V*s/rad'});
+        ground = foundation.electrical.elements.reference;
+        frame = foundation.mechanical.rotational.reference;
+    end
+    connections
+        connect(battery.p, winding.p);
+        connect(winding.n, machine.p);
+        connect(machine.n, battery.n, ground.V);
+        connect(machine.R, arm.screw);
+        connect(machine.C, frame.W);
+    end
+end

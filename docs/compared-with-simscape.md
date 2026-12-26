@@ -6,7 +6,7 @@ In short: Simscape has far more ready parts, a graphical environment and many ye
 
 ## What Simscape has and rustscape does not
 
-"Being built" means that a change in `openspec/changes/` is in progress. "Planned" means that it has a task there. "Backlog" means that the [roadmap](../ROADMAP.md) names it without a task.
+"Planned" means that it has a task in `openspec/changes/`. "Backlog" means that the [roadmap](../ROADMAP.md) names it without a task.
 
 | Subject | Simscape | rustscape | State |
 |---|---|---|---|
@@ -41,12 +41,12 @@ In short: Simscape has far more ready parts, a graphical environment and many ye
 
 | Subject | Simscape Multibody | rustscape | State |
 |---|---|---|---|
-| Shapes | STEP and STL files, extrusions, assemblies from CAD programs | Simple shapes and hulls | Meshes: being built. STEP: not planned, export a mesh |
-| Constraints | Gears of many kinds, belts, cables, screws, points on curves | Gears between joints, rods | Being built, without bevel and worm gears, which are planned |
-| Contact | Between any convex shapes | A plane or a sphere with other shapes | Being built |
-| Bodies that bend | Beams, plates, and bodies from finite elements | None | Beams: being built. Others: planned |
+| Shapes | STEP and STL files, extrusions, assemblies from CAD programs | Simple shapes, hulls, and meshes from STL, OBJ and glTF | STEP: not planned, export a mesh |
+| Constraints | Gears of many kinds, belts, cables, screws, points on curves | Gears between joints, rods, screws, racks, belts, cables, points on curves | Bevel and worm gears: planned |
+| Contact | Between any convex shapes | Between simple shapes and hulls. Slow between two solids, and not exact in energy with almost no braking | Faster contact: later |
+| Bodies that bend | Beams, plates, and bodies from finite elements | Beams, also with large bends | Plates and reduced bodies: planned |
 | Tyres | Forces from measured coefficients | Contact with friction; a tyre for one direction in the driveline package | Planned |
-| Pictures | A window that shows the motion while you work | Films as glTF | Page for the browser: being built |
+| Pictures | A window that shows the motion while you work | After a run: one HTML page to turn, play and compare with plots, or a film as glTF | While you work: backlog |
 
 ## What rustscape has and Simscape does not
 

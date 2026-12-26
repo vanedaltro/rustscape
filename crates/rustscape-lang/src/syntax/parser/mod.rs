@@ -59,6 +59,7 @@ enum Layout {
 enum Container {
     File,
     Component,
+    Mechanism,
     Domain,
     Loop,
     ModeChart,
@@ -415,9 +416,10 @@ impl<'s> Parser<'s> {
                 (Contents::Sections, Container::File | Container::Class) => false,
                 // An indented function was put into the component on purpose,
                 // and `setup` can stand nowhere else.
-                (Contents::Sections, Container::Component | Container::Domain) => {
-                    self.indentation(self.here().start) == 0 && self.nth_text(1) != "setup"
-                }
+                (
+                    Contents::Sections,
+                    Container::Component | Container::Mechanism | Container::Domain,
+                ) => self.indentation(self.here().start) == 0 && self.nth_text(1) != "setup",
                 _ => true,
             };
         }
@@ -433,7 +435,11 @@ impl<'s> Parser<'s> {
         let chart = in_chart && words::CHART_SECTIONS.contains(&word);
         let entry = in_chart && word == "entry";
         let section = match contents {
-            Contents::Statements => chart || entry || words::SECTIONS.contains(&word),
+            Contents::Statements => {
+                let part = self.container == Container::Mechanism
+                    && words::MECHANISM_PARTS.contains(&word);
+                chart || entry || part || words::SECTIONS.contains(&word)
+            }
             Contents::Modes => chart || words::SECTIONS.contains(&word),
             Contents::Mode => chart,
             Contents::Sections | Contents::Names => false,

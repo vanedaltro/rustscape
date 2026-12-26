@@ -20,11 +20,13 @@ mod foreign;
 mod graph;
 mod limit;
 mod lower;
+mod mechanics;
 mod message;
 mod model;
 mod moment;
 mod network;
 mod noise;
+mod scene;
 mod special;
 mod table;
 mod words;
@@ -46,6 +48,9 @@ pub use graph::{
     BinaryOp, ChildId, ComponentId, DomainId, ExprId, Graph, HostId, ModeId, NodeId, NodeRef, Op,
     ParameterId, Shape, TableId, UnaryOp, VariableId,
 };
+pub use mechanics::{
+    Assembly, Count, Description, Given, Item, ItemClass, Mechanics, Setting, Wants, Word,
+};
 pub use message::{Fill, Format, Level, Message, Notation, Part};
 pub use model::{
     Action, Assertion, Branch, Child, Component, Connection, Crossing, DataSource, Direction,
@@ -54,6 +59,7 @@ pub use model::{
     OperatorInstance, Parameter, ParameterSource, Port, Priority, Query, ReferenceFlow, START_AID,
     StatedFlow, Stop, Storage, Target, Trigger, Variable, VariableKind,
 };
+pub use scene::{Facets, Figure, Pose, Scene, Scenery};
 pub use special::{erf, erfc, modulo, remainder};
 pub use table::{
     Ending, Extrapolation, Interpolation, Layout, Line, MAX_AXES, Partial, RANGE_SLACK, Samples,

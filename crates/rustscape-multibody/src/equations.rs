@@ -9,6 +9,7 @@
 //! matrix, so everything is solved together.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use rustscape_ir::{
     Component, ComponentBuilder, Diagnostic, DomainBuilder, DomainId, Expr, ExprKind, Library,
@@ -60,6 +61,31 @@ impl Domains {
     }
 }
 
+/// Where the nodes of ports come from.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Nodes<'a> {
+    /// They are added with these domains.
+    New(Domains),
+    /// The component has them, in the order of the ports.
+    Known(&'a [(NodeRef, DomainId)]),
+}
+
+/// The same for one port.
+#[derive(Debug, Clone, Copy)]
+enum Node {
+    New(Domains),
+    Known(NodeRef, DomainId),
+}
+
+impl Nodes<'_> {
+    fn at(self, port: usize) -> Node {
+        match self {
+            Self::New(domains) => Node::New(domains),
+            Self::Known(list) => Node::Known(list[port].0, list[port].1),
+        }
+    }
+}
+
 /// The unit and the typical size of a variable.
 #[derive(Debug, Clone, Copy)]
 struct Kind {
@@ -77,6 +103,7 @@ struct Recorder<'a> {
 struct Names {
     segments: Vec<String>,
     contacts: Vec<String>,
+    joints: Vec<String>,
     /// How many points each contact has.
     points: Vec<usize>,
 }
@@ -94,13 +121,18 @@ impl Names {
         });
         let touches = &own.mechanism.touches;
         let count = |touch: &crate::mechanism::Touch| {
-            crate::contact::count(&touch.solids[0].shape, &touch.solids[1].shape).unwrap_or(0)
+            touch.way.as_ref().map_or(0, crate::contact::Way::count)
         };
         Self {
             segments: segments.collect(),
             contacts: touches.iter().map(|touch| touch.name.clone()).collect(),
             points: touches.iter().map(count).collect(),
+            joints: own.mechanism.joints.iter().map(|joint| joint.name.clone()).collect(),
         }
+    }
+
+    fn section(&self, joint: usize, what: &str) -> String {
+        format!("{}.{what}", self.joints[joint])
     }
 
     /// Names with `#` are internal and do not appear in results.
@@ -158,6 +190,10 @@ impl Naming<f64> for Recorder<'_> {
         self.values.insert(self.names.contact(contact, point, what), value);
         value
     }
+    fn section(&mut self, joint: usize, what: &'static str, value: f64) -> f64 {
+        self.values.insert(self.names.section(joint, what), value);
+        value
+    }
 }
 
 /// Typical sizes in one mechanism.
@@ -170,12 +206,17 @@ struct Sizes {
 
 /// Writes equations into a component.
 struct Writer<'a, 'l> {
-    c: ComponentBuilder<'l>,
+    c: &'a mut ComponentBuilder<'l>,
     library: &'l Library,
+    /// Variables that the component has already.
+    known: &'a HashMap<String, Expr>,
+    /// The variables of the positions.
+    places: Vec<Option<Expr>>,
     names: &'a Names,
     /// For each segment, contact and so on, where it was described.
     segments: Vec<Origin>,
     contacts: Vec<Origin>,
+    joints: Vec<Origin>,
     first: HashMap<String, f64>,
     /// Segments that only pass on what they get, which need no variables.
     light: Vec<bool>,
@@ -203,7 +244,10 @@ impl Writer<'_, '_> {
     /// Declares a variable and gives it as a plain number.
     fn variable(&mut self, name: &str, kind: Kind, origin: &Origin) -> Built<(Expr, Symbol)> {
         self.c.locate(origin);
-        let variable = self.c.variable(name, kind.unit)?;
+        let variable = match self.known.get(name) {
+            Some(known) => known.clone(),
+            None => self.c.variable(name, kind.unit)?,
+        };
         self.c.nominal(&variable, kind.nominal)?;
         if let Some(value) = self.first.get(name).filter(|value| value.is_finite()) {
             self.c.initial(&variable, Expr::quantity(*value, kind.unit), Priority::None)?;
@@ -323,9 +367,38 @@ impl Naming<Symbol> for Writer<'_, '_> {
     }
 
     fn contact(&mut self, contact: usize, point: usize, what: &str, value: Symbol) -> Symbol {
-        let kind = if what == "gap" { LENGTH } else { self.load()[1] };
+        let kind = match what.get(..2) {
+            Some("ga" | "#p") => LENGTH,
+            Some("#r") => RATIO,
+            Some("#w") => SPEED[0],
+            Some("#v") => SPEED[1],
+            Some("#t") => self.load()[0],
+            _ => self.load()[1],
+        };
         let origin = self.contacts[contact].clone();
+        // What was only kept so far gets its variable here.
+        let value = if let Symbol::Atom(own) = value { Symbol::Term(own) } else { value };
         self.named(&self.names.contact(contact, point, what), kind, value, &origin)
+    }
+
+    fn section(&mut self, joint: usize, what: &'static str, value: Symbol) -> Symbol {
+        let kind = self.load()[usize::from(what.starts_with('f'))];
+        let origin = self.joints[joint].clone();
+        self.named(&self.names.section(joint, what), kind, value, &origin)
+    }
+
+    fn keep(&mut self, value: Symbol) -> Symbol {
+        let Symbol::Term(expr) = &value else { return value };
+        if self.failure.is_some() {
+            return value;
+        }
+        match self.c.keep(expr) {
+            Ok(kept) => Symbol::Atom(plain(&kept, kept.origin())),
+            Err(error) => {
+                self.failure = Some(error);
+                value
+            }
+        }
     }
 }
 
@@ -340,7 +413,7 @@ impl Assembled {
         let changes = changes.unwrap_or_else(|_| vec![0.0; rates.len()]);
         let mut naming = Recorder { names, values: HashMap::new() };
         let frames = frames(layout, &positions);
-        let speeds = velocities(layout, &frames, &rates, &mut naming);
+        let speeds = velocities(layout, &frames, (&positions, &rates), &mut naming);
         let needed = world::needed(&self.mechanism, layout);
         let moving = world::moving(layout, &frames, &speeds, &needed, &mut naming);
         let mut outside = vec![Spatial::zero(); layout.segments.len()];
@@ -349,8 +422,9 @@ impl Assembled {
                 outside[segment] = outside[segment].plus(&load);
             }
         }
-        let rates = (&rates[..], &changes[..]);
-        let moved = accelerations(layout, &frames, &speeds, rates, gravity, &mut naming);
+        world::efforts(&self.mechanism, layout, (&positions, &rates), &mut naming);
+        let states = (&positions[..], &rates[..], &changes[..]);
+        let moved = accelerations(layout, &frames, &speeds, states, gravity, &mut naming);
         loads(layout, &frames, &speeds, &moved, &outside, &mut naming);
         naming.values
     }
@@ -365,7 +439,13 @@ impl Assembled {
         // gravity, the rounding of velocities would look like an error where
         // friction makes bodies stick.
         let impact = (stiffest / mass).sqrt();
-        let acceleration = if gravity > 0.0 { gravity } else { 1.0 }.max(impact);
+        // So has a section of a beam: at a strain where many materials yield,
+        // the plates would have this one.
+        let elastic = self.mechanism.beams.iter().fold(0.0_f64, |most, own| {
+            let material = &own.beam.material;
+            most.max(1e-3 * material.young / (material.density * own.beam.section()))
+        });
+        let acceleration = if gravity > 0.0 { gravity } else { 1.0 }.max(impact).max(elastic);
         Sizes { length: self.size, acceleration, force: mass * acceleration }
     }
 
@@ -390,19 +470,38 @@ impl Assembled {
         library: &Library,
         domains: Domains,
     ) -> Built<(Component, Vec<NodeRef>)> {
+        let mut c = ComponentBuilder::new(library, &self.mechanism.name);
+        c.locate(&self.mechanism.origin);
+        let nodes = self.write(&mut c, library, Nodes::New(domains), &HashMap::new())?;
+        let mut component = c.finish()?;
+        component.warnings.extend(self.warnings().iter().cloned());
+        Ok((component, nodes))
+    }
+
+    /// Adds the equations to a component, which has some of the variables
+    /// already.
+    pub(crate) fn write<'l>(
+        &self,
+        c: &mut ComponentBuilder<'l>,
+        library: &'l Library,
+        given: Nodes,
+        known: &HashMap<String, Expr>,
+    ) -> Built<Vec<NodeRef>> {
         let mut nodes = Vec::new();
         let names = Names::new(self);
         let mechanism = &self.mechanism;
-        let mut c = ComponentBuilder::new(library, &mechanism.name);
-        c.locate(&mechanism.origin);
         c.permit_any_names();
+        c.draw_with(Arc::new(self.clone()));
         let joint_of = |segment: &crate::layout::Segment| &mechanism.joints[segment.joint];
         let mut w = Writer {
             c,
             library,
+            known,
+            places: vec![None; self.layout.positions],
             names: &names,
             segments: self.layout.segments.iter().map(|s| joint_of(s).origin.clone()).collect(),
             contacts: mechanism.touches.iter().map(|touch| touch.origin.clone()).collect(),
+            joints: mechanism.joints.iter().map(|joint| joint.origin.clone()).collect(),
             first: self.guesses(&names),
             light: self.layout.light(),
             sizes: self.sizes(),
@@ -411,7 +510,7 @@ impl Assembled {
         let (positions, rates, changes) = self.states(&mut w)?;
         let layout = &self.layout;
         let frames = frames(layout, &positions);
-        let speeds = velocities(layout, &frames, &rates, &mut w);
+        let speeds = velocities(layout, &frames, (&positions, &rates), &mut w);
         let needed = world::needed(mechanism, layout);
         let moving = world::moving(layout, &frames, &speeds, &needed, &mut w);
         let mut outside = vec![Spatial::zero(); layout.segments.len()];
@@ -423,12 +522,12 @@ impl Assembled {
         for (index, touch) in mechanism.touches.iter().enumerate() {
             push(world::touch(index, touch, layout, &moving, &mut w));
         }
+        let mut efforts = world::efforts(mechanism, layout, (&positions, &rates), &mut w);
         w.done()?;
-        let mut efforts = world::efforts(layout, &positions, &rates);
-        for port in &mechanism.ports {
+        for (index, port) in mechanism.ports.iter().enumerate() {
             let access = access(&port.kind, self, &rates, &speeds, &moving);
             let Access { speed, loads, effort } = access;
-            let (node, value) = self.port(&mut w, port, &speed, domains)?;
+            let (node, value) = self.port(&mut w, port, &speed, given.at(index))?;
             nodes.push(node);
             push(scaled(loads, &value));
             if let Some(effort) = effort {
@@ -436,20 +535,29 @@ impl Assembled {
             }
         }
         self.close(&mut w, &frames, &positions, &mut push, &mut efforts)?;
+        self.drives(&mut w, &mut efforts)?;
         self.probes(&mut w, &moving)?;
         let gravity = &mechanism.gravity;
-        let moved = accelerations(layout, &frames, &speeds, (&rates, &changes), gravity, &mut w);
+        let moved = accelerations(
+            layout,
+            &frames,
+            &speeds,
+            (&positions, &rates, &changes),
+            gravity,
+            &mut w,
+        );
         let loads = loads(layout, &frames, &speeds, &moved, &outside, &mut w);
         w.done()?;
         for (segment, load) in layout.segments.iter().zip(&loads) {
             let origin = &joint_of(segment).origin;
-            for (own, velocity) in segment.along(load).iter().zip(segment.velocities()) {
+            for (own, velocity) in segment.along(&positions, load).iter().zip(segment.velocities())
+            {
                 w.equation(own, &efforts[velocity], origin)?;
             }
         }
-        let mut component = w.c.finish()?;
-        component.warnings.extend(self.warnings().iter().cloned());
-        Ok((component, nodes))
+        self.sense(&mut w, &moving, &speeds, &moved)?;
+        self.gauges(&mut w, &frames, &loads)?;
+        Ok(nodes)
     }
 
     /// Positions, velocities and accelerations as variables.
@@ -466,12 +574,27 @@ impl Assembled {
             let origin = &joint.origin;
             let (place, speed) = match segment.motion {
                 Motion::Turn(_) => (Kind { unit: "rad", nominal: 1.0 }, SPEED[0]),
-                Motion::Slide(_) => (LENGTH, SPEED[1]),
+                Motion::Slide(_) | Motion::Track => (LENGTH, SPEED[1]),
+                Motion::Still => continue,
                 Motion::Ball => (RATIO, SPEED[0]),
+            };
+            // The plates of a beam move little against each other.
+            let (place, speed) = match &joint.joint.elastic {
+                Some(own) if segment.motion.shifts() => {
+                    (Kind { nominal: own.length.abs(), ..place }, speed)
+                }
+                _ => (place, speed),
             };
             // What follows from the loops must not compete with the rest.
             let leading = segment.velocities().all(|k| self.leading[k]);
-            let priority = if leading { Priority::High } else { Priority::Low };
+            let driven = self.mechanism.driven(&self.layout);
+            let priority = if driven.into_iter().any(|(own, _)| own.velocity == segment.velocity) {
+                Priority::None
+            } else if leading {
+                Priority::High
+            } else {
+                Priority::Low
+            };
             let mut slopes = Vec::new();
             for k in segment.positions() {
                 let (own, symbol) = w.variable(&position_names[k], place, origin)?;
@@ -479,6 +602,7 @@ impl Assembled {
                 w.c.initial(&own, value, priority)?;
                 slopes.push(w.atom(&own.der(), origin)?);
                 positions[k] = symbol;
+                w.places[k] = Some(own);
             }
             for k in segment.velocities() {
                 let (own, symbol) = w.variable(&velocity_names[k], speed, origin)?;
@@ -511,7 +635,7 @@ impl Assembled {
         w: &mut Writer,
         port: &crate::mechanism::Port,
         speed: &Symbol,
-        domains: Domains,
+        given: Node,
     ) -> Built<(NodeRef, Symbol)> {
         let turns = match &port.kind {
             PortKind::Joint { joint, motion } => {
@@ -521,10 +645,15 @@ impl Assembled {
             PortKind::Spin { .. } => true,
             PortKind::Push { .. } | PortKind::Line { .. } => false,
         };
-        let (domain, letter) =
-            if turns { (domains.rotational, "t") } else { (domains.translational, "f") };
+        let letter = if turns { "t" } else { "f" };
         w.c.locate(&port.origin);
-        let node: NodeRef = w.c.node(&port.name, domain)?;
+        let (node, domain): (NodeRef, DomainId) = match given {
+            Node::Known(node, domain) => (node, domain),
+            Node::New(domains) => {
+                let domain = if turns { domains.rotational } else { domains.translational };
+                (w.c.node(&port.name, domain)?, domain)
+            }
+        };
         let Kind { nominal, .. } = w.load()[usize::from(!turns)];
         let [speed_kind, _] = if turns { SPEED } else { [SPEED[1], SPEED[0]] };
         let effort_unit = if turns { "N*m" } else { "N" };
@@ -535,8 +664,28 @@ impl Assembled {
                 Diagnostic::error("domain-mismatch", text).at(&port.origin, "is connected here")
             );
         };
+        let wanted = w.library.units.parse(speed_kind.unit);
+        if wanted.is_ok_and(|unit| !unit.is_commensurate(&across.unit)) {
+            let (what, domain) = if turns {
+                ("turns", "rotational")
+            } else {
+                ("moves along a line", "translational")
+            };
+            let text =
+                format!("the port `{}` {what}, but its node is of `{}`", port.name, shape.name);
+            let help = format!("use `foundation.mechanical.{domain}.{domain}`");
+            let error = Diagnostic::error("domain-mismatch", text);
+            return Err(error.at(&port.origin, "is connected here").help(help));
+        }
         let own = w.c.across(node, &across.name)?;
-        let effort = w.c.branch(&format!("{}.{letter}", port.name), &through.name, node, None)?;
+        let name = format!("{}.{letter}", port.name);
+        let asked = w.known.get(&name).cloned();
+        let own_name = if asked.is_some() { format!("{}.#{letter}", port.name) } else { name };
+        let effort = w.c.branch(&own_name, &through.name, node, None)?;
+        if let Some(asked) = asked {
+            w.c.nominal(&asked, nominal)?;
+            w.c.equation(asked, effort.clone())?;
+        }
         w.c.nominal(&effort, nominal)?;
         // The units of the domain are checked against those of the port.
         let unit = |text: &str| Expr::quantity(1.0, text);
@@ -567,7 +716,8 @@ impl Assembled {
                     let segment = self.layout.segments.iter().find(own);
                     segment.is_some_and(|s| matches!(s.motion, Motion::Turn(_)))
                 });
-                let kind = w.load()[usize::from(!(turns || gear_turns))];
+                let force = condition.measure.is_length();
+                let kind = w.load()[usize::from(force || !(turns || gear_turns))];
                 let name = format!("{}.{name}", own.name);
                 let (_, reaction) = w.variable(&name, kind, &own.origin)?;
                 push(scaled(condition.forces, &reaction));
@@ -576,6 +726,70 @@ impl Assembled {
                     efforts[velocity] = efforts[velocity].clone() + own;
                 }
                 w.equation(&condition.gap, &Symbol::from(0.0), &own.origin)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Makes motions follow the given ones, with the efforts that this takes.
+    fn drives(&self, w: &mut Writer, efforts: &mut [Symbol]) -> Built<()> {
+        for (segment, drive) in self.mechanism.driven(&self.layout) {
+            let name = &self.mechanism.joints[drive.joint].name;
+            let several = self.layout.joints[drive.joint].len() > 1;
+            let number = if several { (drive.motion + 1).to_string() } else { String::new() };
+            let kind = w.load()[usize::from(segment.motion.shifts())];
+            let (_, effort) = w.variable(&format!("{name}.effort{number}"), kind, &drive.origin)?;
+            let own = &mut efforts[segment.velocity];
+            *own = own.clone() + effort;
+            let Some(place) = w.places[segment.position].clone() else { continue };
+            w.c.equation(Expr::new(place.kind().clone(), drive.origin.clone()), &drive.value)?;
+        }
+        Ok(())
+    }
+
+    /// Adds the accelerations of points.
+    fn sense(
+        &self,
+        w: &mut Writer,
+        moving: &[Option<world::Moving<Symbol>>],
+        speeds: &[Spatial<Symbol>],
+        moved: &[Spatial<Symbol>],
+    ) -> Built<()> {
+        let kind = Kind { unit: "m/s^2", nominal: w.sizes.acceleration };
+        for probe in self.mechanism.probes.iter().filter(|probe| probe.accelerates) {
+            let seat = &self.layout.seats[probe.body];
+            let point = seat.frame.point(&probe.point);
+            let gravity = &self.mechanism.gravity;
+            let values = world::accelerated(moving, (speeds, moved), seat.segment, &point, gravity);
+            for (value, axis) in values.iter().zip(AXES) {
+                let name = format!("{}.a{axis}", probe.name);
+                let (_, symbol) = w.variable(&name, kind, &probe.origin)?;
+                w.equation(&symbol, value, &probe.origin)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Adds what joints transmit.
+    fn gauges(
+        &self,
+        w: &mut Writer,
+        frames: &[Frame<Symbol>],
+        loads: &[Spatial<Symbol>],
+    ) -> Built<()> {
+        for gauge in &self.mechanism.gauges {
+            let first = self.layout.joints[gauge.joint].start;
+            let own = &self.mechanism.joints[gauge.joint];
+            let place = self.layout.seats[own.parent].frame.then(&own.joint.on_parent);
+            let load = frames[first].force_outward(&loads[first]);
+            let load = place.inverse().lift().force_outward(&load);
+            let [torque, force] = w.load();
+            for (kind, letter, values) in [(force, "f", load.linear), (torque, "t", load.angular)] {
+                for (value, axis) in values.iter().zip(AXES) {
+                    let name = format!("{}.{letter}{axis}", gauge.name);
+                    let (_, symbol) = w.variable(&name, kind, &gauge.origin)?;
+                    w.equation(&symbol, value, &gauge.origin)?;
+                }
             }
         }
         Ok(())

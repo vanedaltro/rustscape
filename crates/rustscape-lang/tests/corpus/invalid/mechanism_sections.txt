@@ -1,0 +1,5 @@
+[misplaced] error: `bodies` is not allowed directly in a component
+  mechanism_sections.scape:5:3: `bodies`
+    |   bodies
+    |   ^
+  help: start the definition with `mechanism` instead of `component`

@@ -20,7 +20,7 @@ component thermometer
 end
 ```
 
-Events, mode charts and delays have a page of their own, [events.md](events.md). What Simscape files may contain, and what is different here, is in [compatibility.md](../compatibility.md).
+Events, mode charts and delays have a page of their own, [events.md](events.md), and so have rigid bodies and joints in space, [mechanisms.md](mechanisms.md). What Simscape files may contain, and what is different here, is in [compatibility.md](../compatibility.md).
 
 ## Files and names
 

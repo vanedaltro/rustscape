@@ -1,0 +1,8 @@
+component mechanism_sections
+  parameters
+    a = 1;
+  end
+  bodies
+    b = point({1, 'kg'});
+  end
+end

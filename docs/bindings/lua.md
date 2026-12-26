@@ -322,7 +322,7 @@ print(string.format("%.3f", filter:run(1):column("out.v")[1])) --> 2.000
 print(string.format("%.3f", filter:run(4):column("out.v")[1])) --> 2.000
 ```
 
-`netlist:run(k)` gives a table with `columns()` and `column(name)` for `op`, `dc` and `ac`, and the results of a run for `tran`. `project:add_robot(path)` adds a robot from a file, `project:set_simulator_value("gmin", 1e-12)` answers programs in Verilog-A, and `project:set_dialect("ltspice")` says how to read netlists. `project:add_unit(path, name, { isolate = true })` uses a simulation unit in a process of its own, and `model:export_unit("tank.fmu", { runtimes = { "librustscape_fmu.so" } })` writes one. [bindings.md](../bindings.md#simulation-units) has all options.
+`netlist:run(k)` gives a table with `columns()` and `column(name)` for `op`, `dc` and `ac`, and the results of a run for `tran`. `project:add_robot(path, meshes)` adds a robot from a file, and its meshes if you name their folder. `run:save_view("run.html", { plots = { "robot.*.q" } })` writes [a page that shows the motion](../multibody.md#a-page-with-the-motion). `project:set_simulator_value("gmin", 1e-12)` answers programs in Verilog-A, and `project:set_dialect("ltspice")` says how to read netlists. `project:add_unit(path, name, { isolate = true })` uses a simulation unit in a process of its own, and `model:export_unit("tank.fmu", { runtimes = { "librustscape_fmu.so" } })` writes one. [bindings.md](../bindings.md#simulation-units) has all options.
 
 ## Memory
 

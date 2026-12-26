@@ -129,6 +129,8 @@ Methods, in our own words and code:
 - Spatial vectors, and the articulated-body, composite-body and Newton-Euler algorithms: R. Featherstone, *Rigid Body Dynamics Algorithms*, Springer (2008).
 - Contact forces that grow with depth and with speed: K. H. Hunt and F. R. E. Crossley, J. Appl. Mech. 42, 440 (1975).
 - Mass properties of a solid from its corners are compared with the example in F. Tonon, *Explicit exact formulas for the 3-D tetrahedron inertia tensor in terms of its vertex coordinates*, J. Math. Stat. 1, 8 (2004).
+- Beams with large motions: J. C. Simo, Comput. Methods Appl. Mech. Eng. 49, 55 (1985). Large turns: J. Argyris, ibid. 32, 85 (1982). Areas that carry shear: G. R. Cowper, J. Appl. Mech. 33, 335 (1966). Torsion of rectangles: S. P. Timoshenko and J. N. Goodier, *Theory of Elasticity*, McGraw-Hill.
+- Beams are compared with K. Mattiasson, Int. J. Numer. Methods Eng. 17, 145 (1981), for large bending; with A. D. Wright and others, J. Appl. Mech. 49, 197 (1982), for beams that turn; and with J. C. Simo and L. Vu-Quoc, J. Appl. Mech. 53, 855 (1986), for one that is brought up to speed.
 - [URDF](https://wiki.ros.org/urdf/XML) and [glTF 2.0](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html): the formats.
 
 External programs, used for checks only:

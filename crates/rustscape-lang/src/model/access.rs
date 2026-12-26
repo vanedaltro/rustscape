@@ -163,6 +163,9 @@ impl<'p> Elaborator<'_, 'p> {
                 self.defined_elsewhere(expr)
             }
             Kind::Field(object, name) => {
+                if let Some(result) = self.mechanism_result(object, name)? {
+                    return Ok(Thing::Value(result));
+                }
                 let head = expr.as_path().map(|path| path.names[0].text.clone());
                 if head.is_some_and(|head| !self.is_local(&head)) {
                     return self.defined_elsewhere(expr);

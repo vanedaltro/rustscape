@@ -257,7 +257,8 @@ fn domain(own: &Domain, parse: &Parse, missing: &mut Vec<Diagnostic>) -> Content
 /// Whether a section says how the component behaves.
 fn behaves(section: &Section) -> bool {
     match section {
-        Section::Branches(_)
+        Section::Mechanism(_)
+        | Section::Branches(_)
         | Section::Equations(_)
         | Section::Events(_)
         | Section::ModeCharts(_)
@@ -274,6 +275,7 @@ fn excerpts(from: &str, parse: &Parse, component: &Component) -> Option<Excerpt>
         sections(std::slice::from_ref(section), &mut |inner| found |= behaves(inner));
         let span = match section {
             Section::Members(section) => section.span,
+            Section::Mechanism(section) => section.span,
             Section::Branches(block) => block.span,
             Section::Connections(block) => block.span,
             Section::Equations(block) => block.span,

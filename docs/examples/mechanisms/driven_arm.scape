@@ -1,0 +1,18 @@
+component driven_arm
+    % A motor of the library turns the shoulder of an arm
+    components
+        robot = arm;
+        battery = foundation.electrical.sources.dc_voltage(v0 = {24, 'V'});
+        winding = foundation.electrical.elements.resistor(R = {0.5, 'Ohm'});
+        machine = foundation.electrical.elements.rotational_converter(K = {0.8, 'V*s/rad'});
+        ground = foundation.electrical.elements.reference;
+        frame = foundation.mechanical.rotational.reference;
+    end
+    connections
+        connect(battery.p, winding.p);
+        connect(winding.n, machine.p);
+        connect(machine.n, battery.n, ground.V);
+        connect(machine.R, robot.motor);
+        connect(machine.C, frame.W);
+    end
+end

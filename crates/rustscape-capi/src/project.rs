@@ -2,6 +2,7 @@
 
 use std::sync::{PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
+use rustscape::multibody::Import;
 use rustscape::session::{Project, dialect};
 
 use crate::foreign::{Give, In, Made, Text, Texts, Use};
@@ -129,6 +130,22 @@ pub extern "C" fn rustscape_project_add_robot(
     path: Text,
 ) -> rustscape_status {
     call(|| project.get()?.write().add_robot(path.get("path")?))
+}
+
+/// Adds a robot like `rustscape_project_add_robot`, with its meshes. `meshes` is
+/// the folder with their files, where paths with `package://` begin; no file
+/// outside it is read.
+#[unsafe(no_mangle)]
+pub extern "C" fn rustscape_project_add_robot_with_meshes(
+    project: Use<rustscape_project>,
+    path: Text,
+    meshes: Text,
+) -> rustscape_status {
+    call(|| {
+        let meshes = Some(meshes.get("meshes")?.into());
+        let import = Import { meshes, ..Import::default() };
+        project.get()?.write().add_robot_with(path.get("path")?, &import)
+    })
 }
 
 /// Answers models in Verilog-A and compiled ones that ask the simulator for a

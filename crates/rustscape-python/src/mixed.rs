@@ -6,7 +6,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use pyo3::PyTraverseError;
 use pyo3::gc::PyVisit;
 use pyo3::prelude::*;
-use rustscape::session::{self, Link, Options, Outcome};
+use rustscape::session::{self, Link, Options, Outcome, ViewOptions};
 use rustscape::solver::{Cancel, Progress};
 use rustscape::verilog::{Flow, InsertedConverter};
 
@@ -407,6 +407,27 @@ impl MixedSimulation {
     /// waveforms, whose name ends in `.vcd` or `.fst`.
     fn save_digital(&self, py: Python<'_>, path: PathBuf) -> PyResult<()> {
         self.work(py, |run| run.save_digital(path))
+    }
+
+    /// Writes a page in HTML that shows the mechanisms of the analog part in motion.
+    /// All is in this one file, which works without a network.
+    ///
+    /// Args:
+    ///     path: The file, which usually ends in `.html`.
+    ///     plots: Patterns of recorded variables to be plotted beside the motion.
+    ///     title: The title. Without it, this is the name of the model.
+    #[pyo3(signature = (path, plots=Vec::new(), title=None))]
+    #[pyo3(text_signature = "($self, path, plots=(), title=None)")]
+    fn save_view(
+        &self,
+        py: Python<'_>,
+        path: PathBuf,
+        plots: Vec<String>,
+        title: Option<String>,
+    ) -> PyResult<()> {
+        let mut options = ViewOptions::default();
+        (options.plots, options.title) = (plots, title);
+        self.work(py, |run| run.analog().save_view(path, &options))
     }
 
     /// The results of the analog part so far.

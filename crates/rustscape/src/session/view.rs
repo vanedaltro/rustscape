@@ -1,0 +1,382 @@
+//! A page that shows how a mechanism moves.
+
+use std::path::Path;
+
+use serde_json::{Value, json};
+
+use super::{Channel, Outcome, Simulation};
+use crate::results::Selection;
+use crate::{Diagnostic, Facets, Figure, Pose};
+
+/// The page, with places for its title and data.
+const PAGE: &str = include_str!("view/page.html");
+/// The most moments, places of bodies, triangles and plots of a page.
+const MOMENTS: usize = 3000;
+const PLACES: usize = 600_000;
+const TRIANGLES: usize = 1_000_000;
+const PLOTS: usize = 40;
+
+/// What a page of [`Simulation::view`] shows in addition to the motion.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ViewOptions {
+    /// Patterns of recorded variables that are plotted, as in `robot.*.q`. See
+    /// [`Selection`].
+    pub plots: Vec<String>,
+    /// The title, or the name of the model if there is none.
+    pub title: Option<String>,
+}
+
+impl ViewOptions {
+    /// Plots of the variables that match these patterns.
+    #[must_use]
+    pub fn plotting(patterns: &[&str]) -> Self {
+        Self { plots: patterns.iter().map(ToString::to_string).collect(), title: None }
+    }
+}
+
+fn wrong(code: &'static str, text: impl Into<String>) -> Diagnostic {
+    Diagnostic::error(code, text)
+}
+
+/// Bytes as text in base 64.
+fn packed(bytes: impl IntoIterator<Item = u8>) -> String {
+    const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut bytes = bytes.into_iter();
+    let mut text = String::new();
+    while let Some(first) = bytes.next() {
+        let others = [bytes.next(), bytes.next()];
+        let all = [0, first, others[0].unwrap_or(0), others[1].unwrap_or(0)];
+        let all = u32::from_be_bytes(all);
+        let present = 2 + others.iter().flatten().count();
+        for k in 0..4 {
+            let letter = LETTERS[(all >> (18 - 6 * k) & 63) as usize];
+            text.push(if k < present { char::from(letter) } else { '=' });
+        }
+    }
+    text
+}
+
+fn doubles(list: &[f64]) -> String {
+    packed(list.iter().flat_map(|x| x.to_le_bytes()))
+}
+
+/// Pictures need half the digits.
+#[allow(clippy::cast_possible_truncation)]
+fn singles(list: impl IntoIterator<Item = f64>) -> String {
+    packed(list.into_iter().flat_map(|x| (x as f32).to_le_bytes()))
+}
+
+fn escaped(text: &str) -> String {
+    let mut own = String::new();
+    for letter in text.chars() {
+        match letter {
+            '&' => own.push_str("&amp;"),
+            '<' => own.push_str("&lt;"),
+            '>' => own.push_str("&gt;"),
+            '"' => own.push_str("&quot;"),
+            '\'' => own.push_str("&#39;"),
+            _ => own.push(letter),
+        }
+    }
+    own
+}
+
+/// Rows at increasing times, at most `most`, that are spread over the whole
+/// time. Of several rows with the same time, the last counts.
+fn moments(times: &[f64], most: usize) -> Vec<usize> {
+    let (Some(first), Some(last)) = (times.first(), times.last()) else { return Vec::new() };
+    let distinct = |row: &usize| times.get(row + 1).is_none_or(|next| *next > times[*row]);
+    let rows: Vec<usize> = (0..times.len()).filter(distinct).collect();
+    if rows.len() <= most {
+        return rows;
+    }
+    // Slots of equal length; each keeps its last row.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_precision_loss)]
+    let slot = |row: usize| ((times[row] - first) / (last - first) * (most - 2) as f64) as usize;
+    let kept = rows
+        .iter()
+        .enumerate()
+        .filter(|(k, row)| *k == 0 || rows.get(k + 1).is_none_or(|next| slot(*next) > slot(**row)));
+    kept.map(|(_, row)| *row).collect()
+}
+
+/// Rows of a plot. If there are more than a screen can show, only the smallest
+/// and the largest value of each group remain.
+fn outline(values: &[f64], most: usize) -> Vec<usize> {
+    if values.len() <= most {
+        return (0..values.len()).collect();
+    }
+    let mut rows = vec![0];
+    let group = values.len().div_ceil(most / 2 - 1);
+    for start in (0..values.len()).step_by(group) {
+        let own = start..(start + group).min(values.len());
+        let by = |a: &usize, b: &usize| values[*a].total_cmp(&values[*b]);
+        let (low, high) = (own.clone().min_by(by), own.max_by(by));
+        rows.extend(low.min(high));
+        rows.extend(low.max(high));
+    }
+    rows.push(values.len() - 1);
+    rows.dedup();
+    rows
+}
+
+fn facet(own: &Facets) -> Value {
+    let whole = |k: &usize| u32::try_from(*k).unwrap_or(0).to_le_bytes();
+    json!({
+        "points": singles(own.points.iter().flatten().copied()),
+        "normals": singles(own.normals.iter().flatten().copied()),
+        "triangles": packed(own.triangles.iter().flatten().flat_map(whole)),
+        "color": own.color,
+        "endless": own.endless
+    })
+}
+
+fn length(own: &[f64; 3]) -> f64 {
+    own.iter().map(|x| x * x).sum::<f64>().sqrt()
+}
+
+/// How far something with an end reaches from the origin of its body.
+fn radius(figure: &Figure) -> f64 {
+    let ends = figure.facets.iter().filter(|own| !own.endless);
+    ends.flat_map(|own| &own.points).map(length).fold(0.0, f64::max)
+}
+
+impl Simulation {
+    /// A page in HTML that shows the mechanisms of the model in motion, with
+    /// plots beside it. Everything is inside: it works without a network and
+    /// from a file, in any browser with WebGL 2.
+    ///
+    /// It needs the positions of all joints among the recorded variables, as
+    /// they are by default. Long runs keep about 3000 moments, spread over the
+    /// time, and plots their smallest and largest values. Bodies look as in
+    /// [`Recording`](crate::multibody::Recording).
+    ///
+    /// ```
+    /// use rustscape::session::{CompileOptions, Options, Project, ViewOptions};
+    ///
+    /// let text = "mechanism pendulum
+    ///   bodies
+    ///     bob = sphere({1, 'kg'}, {0.1, 'm'}, at = {[0.5 0 0], 'm'});
+    ///   end
+    ///   joints
+    ///     hinge = revolute(ground, bob, [0 -1 0]);
+    ///   end
+    /// end";
+    /// let model = Project::from_text("pendulum.scape", text).model(None, &[])?;
+    /// let mut run = model.compile(&CompileOptions::default())?.simulate(&Options::until(1.0))?;
+    /// run.run()?;
+    /// let page = run.view(&ViewOptions::plotting(&["hinge.q"]))?;
+    /// assert!(page.starts_with("<!DOCTYPE html>"));
+    /// # Ok::<(), rustscape::session::Error>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// Fails if the model has no mechanism, nothing was recorded, a position was
+    /// not recorded, a pattern matches nothing, or there is too much to show.
+    pub fn view(&self, options: &ViewOptions) -> Outcome<String> {
+        let model = self.model().inner().model();
+        self.check_view(options)?;
+        let title = options.title.as_deref().unwrap_or(&model.name);
+        let mut data = self.motion()?;
+        data["plots"] = Value::Array(self.plots(&options.plots)?);
+        // Nothing in a text can end the element with the data.
+        let data = data.to_string().replace('<', "\\u003c");
+        let title = escaped(title);
+        let mut page = String::with_capacity(PAGE.len() + data.len() + 2 * title.len());
+        let mut rest = PAGE;
+        while let Some((before, after)) = rest.split_once("{{") {
+            let (name, after) = after.split_once("}}").unwrap_or((after, ""));
+            page.push_str(before);
+            page.push_str(if name == "title" { &title } else { &data });
+            rest = after;
+        }
+        page.push_str(rest);
+        Ok(page)
+    }
+
+    /// Writes the page of [`view`](Self::view) to a file, which usually ends in
+    /// `.html`.
+    ///
+    /// # Errors
+    ///
+    /// Fails like [`view`](Self::view), or if the file cannot be written.
+    pub fn save_view(&self, path: impl AsRef<Path>, options: &ViewOptions) -> Outcome<()> {
+        let (path, page) = (path.as_ref(), self.view(options)?);
+        std::fs::write(path, page).map_err(|problem| {
+            let text = format!("cannot write `{}`: {problem}", path.display());
+            wrong("unwritable", text).into()
+        })
+    }
+
+    /// Finds out before a run whether [`view`](Self::view) can work with what is
+    /// recorded.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the model has no mechanism, a position is not recorded, the
+    /// bodies have more than a million triangles, or the patterns match nothing
+    /// or too much.
+    pub fn check_view(&self, options: &ViewOptions) -> Outcome<()> {
+        let scenes = &self.model().inner().model().scenes;
+        if scenes.is_empty() {
+            let text = format!("`{}` has no mechanism to show", self.model().name());
+            return Err(wrong("nothing-to-show", text).into());
+        }
+        let names: Vec<Vec<String>> = scenes.iter().map(crate::Scene::needed).collect();
+        let lost: Vec<&str> = names.iter().flatten().map(String::as_str).collect();
+        let lost: Vec<&str> =
+            lost.into_iter().filter(|name| self.results.index(name).is_err()).collect();
+        if let Some(name) = lost.first() {
+            let others = match lost.len() - 1 {
+                0 => String::new(),
+                count => format!(" and {count} more"),
+            };
+            let text = format!("the view needs `{name}`{others}, which was not recorded");
+            return Err(wrong("not-recorded", text).help("record all positions of joints").into());
+        }
+        let triangles: usize = scenes.iter().map(|own| own.scenery.triangles()).sum();
+        if triangles > TRIANGLES {
+            let text = format!("the bodies have {triangles} triangles, and a page {TRIANGLES}");
+            return Err(wrong("too-large", text)
+                .help("use simpler meshes for the pictures")
+                .into());
+        }
+        self.chosen(&options.plots).map(drop)
+    }
+
+    /// Where all bodies are at the chosen moments, and what they look like.
+    fn motion(&self) -> Outcome<Value> {
+        let scenes = &self.model().inner().model().scenes;
+        let results = &self.results;
+        let times = results.times()?;
+        if times.is_empty() {
+            let error = wrong("nothing-to-show", "nothing was recorded yet");
+            return Err(error.help("run the simulation first").into());
+        }
+        let names: Vec<Vec<String>> = scenes.iter().map(crate::Scene::needed).collect();
+        let count: usize = scenes.iter().map(|own| own.scenery.figures(1.0).len()).sum();
+        let rows = moments(&times, MOMENTS.min(PLACES / count.max(1)).max(2));
+        // For each scene the places of its bodies at each moment.
+        let mut poses: Vec<Vec<Vec<Pose>>> = Vec::new();
+        for (scene, names) in scenes.iter().zip(&names) {
+            let mut columns = Vec::new();
+            for name in names {
+                let series = results.series(name)?;
+                columns.push(rows.iter().map(|row| series.si()[*row]).collect::<Vec<f64>>());
+            }
+            let at = |k: usize| columns.iter().map(|own| own[k]).collect::<Vec<f64>>();
+            let own: Result<_, _> = (0..rows.len()).map(|k| scene.scenery.poses(&at(k))).collect();
+            poses.push(own?);
+        }
+        let reach = poses.iter().flatten().flatten().map(|own| length(&own.position));
+        let reach = reach.fold(0.0, f64::max);
+        if reach > 1e30 {
+            return Err(wrong("nothing-to-show", "a body is too far away for a picture").into());
+        }
+        let times: Vec<f64> = rows.iter().map(|row| times[*row]).collect();
+        let places = (0..rows.len()).flat_map(|k| poses.iter().flat_map(move |own| &own[k]));
+        let numbers = places.flat_map(|Pose { position: [x, y, z], turn: [w, i, j, k] }| {
+            [*x, *y, *z, *i, *j, *k, *w]
+        });
+        Ok(json!({
+            "times": doubles(&times),
+            "poses": singles(numbers),
+            "bodies": self.bodies(reach)
+        }))
+    }
+
+    fn bodies(&self, reach: f64) -> Vec<Value> {
+        let mut bodies = Vec::new();
+        for scene in &self.model().inner().model().scenes {
+            let size = scene.scenery.figures(1.0).iter().map(radius).fold(0.0, f64::max);
+            let far = if reach + size > 0.0 { 1.5 * (reach + size) } else { 1.0 };
+            for figure in scene.scenery.figures(far) {
+                let name = match &*scene.path {
+                    "" => figure.name.clone(),
+                    path => format!("{path}.{}", figure.name),
+                };
+                bodies.push(json!({
+                    "name": name,
+                    "radius": radius(&figure),
+                    "facets": figure.facets.iter().map(facet).collect::<Vec<_>>()
+                }));
+            }
+        }
+        bodies
+    }
+
+    /// The variables to be plotted.
+    fn chosen(&self, patterns: &[String]) -> Outcome<Vec<Channel>> {
+        if patterns.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut columns = self.results().columns();
+        let names: Vec<&str> = columns.iter().map(|own| own.name.as_str()).collect();
+        let patterns: Vec<&str> = patterns.iter().map(String::as_str).collect();
+        let chosen = Selection::new(&patterns).choose(&names)?;
+        if chosen.len() > PLOTS {
+            let text = format!("{} variables match, and a page has {PLOTS} plots", chosen.len());
+            return Err(wrong("too-large", text).help("choose fewer of them").into());
+        }
+        let chosen: Vec<bool> = names.iter().map(|name| chosen.contains(name)).collect();
+        let mut chosen = chosen.into_iter();
+        columns.retain(|_| chosen.next() == Some(true));
+        Ok(columns)
+    }
+
+    fn plots(&self, patterns: &[String]) -> Outcome<Vec<Value>> {
+        let (results, times) = (self.results(), self.results.times()?);
+        let plot = |own: &Channel| -> Outcome<Value> {
+            let values = results.values(&own.name, Some(&own.unit))?;
+            let rows = outline(&values, MOMENTS);
+            let pick = |list: &[f64]| rows.iter().map(|row| list[*row]).collect::<Vec<f64>>();
+            Ok(json!({
+                "name": own.name,
+                "unit": own.unit,
+                "times": doubles(&pick(&times)),
+                "values": doubles(&pick(&values))
+            }))
+        };
+        self.chosen(patterns)?.iter().map(plot).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn base_64_follows_its_standard() {
+        // The examples of RFC 4648, section 10.
+        let known = ["", "Zg==", "Zm8=", "Zm9v", "Zm9vYg==", "Zm9vYmE=", "Zm9vYmFy"];
+        for (length, expected) in known.iter().enumerate() {
+            assert_eq!(packed(b"foobar"[..length].iter().copied()), *expected);
+        }
+    }
+
+    #[test]
+    fn chosen_moments_cover_the_time() {
+        assert_eq!(moments(&[], 5), [0; 0]);
+        assert_eq!(moments(&[0.0], 5), [0]);
+        assert_eq!(moments(&[0.0, 1.0, 1.0, 1.0, 2.0], 5), [0, 3, 4]);
+        // Many steps in a short time leave room for the others.
+        let mut times: Vec<f64> = (0..1000).map(|k| f64::from(k) * 1e-6).collect();
+        times.extend((1..=100).map(f64::from));
+        let rows = moments(&times, 52);
+        assert!(rows.len() <= 52 && rows.len() > 45, "{}", rows.len());
+        assert_eq!((rows[0], *rows.last().unwrap()), (0, 1099));
+        assert!(rows.windows(2).all(|pair| times[pair[1]] - times[pair[0]] < 4.1));
+    }
+
+    #[test]
+    fn plots_keep_their_peaks() {
+        let mut values = vec![0.0; 100_000];
+        (values[1234], values[77_777]) = (5.0, -3.0);
+        let rows = outline(&values, 1000);
+        assert!(rows.len() <= 1000 && rows.contains(&1234) && rows.contains(&77_777));
+        assert!(rows.windows(2).all(|pair| pair[0] < pair[1]));
+        assert_eq!((rows[0], *rows.last().unwrap()), (0, 99_999));
+    }
+}

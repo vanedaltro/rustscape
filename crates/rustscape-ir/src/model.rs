@@ -11,6 +11,7 @@ use crate::graph::{
     VariableId,
 };
 use crate::message::Message;
+use crate::scene::Scene;
 use crate::table::{Extrapolation, Interpolation, Table};
 
 /// Stores bounds. Formats such as JSON have no infinity, so a side without a
@@ -840,6 +841,9 @@ pub struct Component {
     /// Whether networks on its nodes keep separate domain parameters.
     pub blocks_domain_parameters: bool,
     pub warnings: Vec<Diagnostic>,
+    /// How it can be drawn, with paths that begin here.
+    #[serde(skip)]
+    pub scenes: Vec<Scene>,
     pub origin: Origin,
 }
 
@@ -869,6 +873,7 @@ impl Component {
             data_sources: Vec::new(),
             blocks_domain_parameters: false,
             warnings: Vec::new(),
+            scenes: Vec::new(),
             origin,
         }
     }
@@ -1072,6 +1077,9 @@ pub struct Model {
     #[serde(default)]
     pub stated_flows: Vec<StatedFlow>,
     pub warnings: Vec<Diagnostic>,
+    /// How its parts can be drawn.
+    #[serde(skip)]
+    pub scenes: Vec<Scene>,
 }
 
 impl Component {

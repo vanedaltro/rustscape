@@ -46,3 +46,23 @@ fn a_robot_is_a_component() {
     assert!(done.errors.contains("broken.urdf:1: this is no valid XML"), "{done:?}");
     here.run(&["run", "push.scape", "--robot", "missing.urdf"]).with(2);
 }
+
+#[test]
+fn meshes_of_robots_come_from_a_folder() {
+    let part = "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nf 1 3 2\nf 1 2 4\nf 1 4 3\nf 2 3 4\n";
+    let door = DOOR.replace("leaf.stl", "package://parts/a.obj");
+    let here =
+        Directory::with(&[("push.scape", PUSH), ("door.urdf", &door), ("parts/a.obj", part)]);
+    let base = ["check", "push.scape", "--robot", "door.urdf", "--meshes"];
+    let with = |folder: &str| here.run(&[&base[..], &[folder]].concat());
+    // The folder with the package, or the package itself.
+    for folder in [".", "parts"] {
+        let done = with(folder).with(0);
+        assert!(!done.output.contains("mesh"), "{done:?}");
+    }
+    here.write("parts/a.obj", "f 1 2 3");
+    let done = with(".").with(0);
+    assert!(done.output.contains("is left out"), "{done:?}");
+    with("none").with(2);
+    here.run(&["check", "push.scape", "--meshes", "."]).with(2);
+}

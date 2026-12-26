@@ -48,7 +48,7 @@ One parser reads both kinds of files.
 | `.m` | compatible | The same; meant for files that define an enumeration as a class |
 | `.scape` | native | The same, and the additions below |
 
-An addition in a compatible file is the error `scape-only`, and its message suggests renaming the file to `.scape`. There are only four additions.
+An addition in a compatible file is the error `scape-only`, and its message suggests renaming the file to `.scape`. There are only five additions.
 
 **Edition.** The first line can state the edition of the language, so that later editions can change rules without breaking existing files. The only edition so far is 2026.
 
@@ -57,6 +57,8 @@ An addition in a compatible file is the error `scape-only`, and its message sugg
 **Enumeration definitions.** The compatible form of an enumeration is a MATLAB class in a file of its own, which needs a second language for one short list. The native form needs only the names. A member without `=` has no number; members stand on separate lines or are separated by `,` or `;`.
 
 **Local enumerations.** An enumeration that only one component uses can follow it in the same file, as local functions do.
+
+**Mechanisms.** `mechanism` in place of `component` starts a definition with rigid bodies and joints; [mechanisms.md](mechanisms.md) lists its words.
 
 ```scape
 edition 2026
@@ -204,13 +206,14 @@ end
 ```text
 file        = [ edition ] { import } definition { function | enumeration }
 import      = "import" path [ ".*" | "as" name ]
-definition  = component | domain | function | enumeration | class
+definition  = component | mechanism | domain | function | enumeration | class
 ```
 
-`edition` and `enumeration` are native additions. A file holds one definition; functions after it can be used only inside the file.
+`edition`, `mechanism` and `enumeration` are native additions. A file holds one definition; functions after it can be used only inside the file.
 
 ```text
 component   = "component" [ attributes ] name [ "<" path [ "(" arguments ")" ] ] { section } "end"
+mechanism   = "mechanism" [ attributes ] name [ "<" path [ "(" arguments ")" ] ] { section | parts } "end"
 domain      = "domain" [ attributes ] name { section } "end"
 attributes  = "(" name "=" expression { "," name "=" expression } ")"
 ```
@@ -256,9 +259,13 @@ section     = members | branches | connections | equations | events | modecharts
 members     = class [ attributes ] { member } "end"
 class       = "parameters" | "variables" | "inputs" | "outputs" | "nodes"
             | "intermediates" | "components"
+parts       = ( "bodies" | "joints" | "constraints" | "contacts" | "ports" | "sensors" )
+              { name "=" expression } "end"
 member      = target [ "=" expression ]
 target      = name | name "(" index { "," index } ")" | "[" name { "," name } "]"
 ```
+
+The sections in `parts` belong to a mechanism, which has no section `components`. Their names are no reserved words, so a component can still have a parameter `joints`.
 
 Only inputs and outputs can go without a value. A list of names receives the results of a function in order; `~` skips one.
 

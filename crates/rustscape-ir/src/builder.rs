@@ -1,6 +1,7 @@
 //! Builds domains and components from Rust.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use rustscape_units::{Dimension, Ratio, Temperature, Unit};
 
@@ -18,6 +19,7 @@ use crate::model::{
     Port, Priority, START_AID, Storage, Target, Trigger, Variable, VariableKind,
 };
 use crate::moment::Operand;
+use crate::scene::{Scene, Scenery};
 
 pub(crate) type Built<T> = Result<T, Diagnostic>;
 
@@ -1817,6 +1819,12 @@ impl<'a> ComponentBuilder<'a> {
     pub fn keep(&mut self, expr: &Expr) -> Built<Expr> {
         let Term { id, unit, boolean, origin } = self.component.lower(self.library, expr)?;
         Ok(Expr::new(ExprKind::Kept(id, unit, boolean), origin))
+    }
+
+    /// Says how the component can be drawn. The variables that the scenery
+    /// needs must have their names here.
+    pub fn draw_with(&mut self, scenery: Arc<dyn Scenery>) {
+        self.component.scenes.push(Scene { path: String::new(), scenery });
     }
 
     /// Completes the component.

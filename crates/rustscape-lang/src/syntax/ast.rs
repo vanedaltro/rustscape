@@ -113,9 +113,11 @@ impl Definition {
     }
 }
 
-/// A component definition.
+/// A component definition, or a mechanism, which is a component with bodies.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Component {
+    /// Whether it starts with `mechanism`.
+    pub mechanism: bool,
     /// Attributes such as `Hidden`.
     pub attributes: Vec<Attribute>,
     /// Its name.
@@ -221,6 +223,8 @@ pub struct Attribute {
 pub enum Section {
     /// Declared members.
     Members(MemberSection),
+    /// Parts of a mechanism.
+    Mechanism(MechanismSection),
     /// How through variables flow between nodes.
     Branches(Block<Branch>),
     /// How members are connected.
@@ -280,6 +284,35 @@ pub struct MemberSection {
     /// The attributes in its header, which hold for all members.
     pub attributes: Vec<Attribute>,
     /// The members in source order.
+    pub members: Vec<Member>,
+    /// Where it is.
+    pub span: Span,
+}
+
+/// What the items in a section of a mechanism are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PartClass {
+    /// Rigid bodies.
+    Bodies,
+    /// Joints that hang a body on another one.
+    Joints,
+    /// What closes loops or ties motions together.
+    Constraints,
+    /// Pairs of bodies that can touch.
+    Contacts,
+    /// Where nodes act.
+    Ports,
+    /// What is recorded.
+    Sensors,
+}
+
+/// A section of a mechanism, with items such as
+/// `elbow = revolute(upper, lower)`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MechanismSection {
+    /// What it lists.
+    pub class: PartClass,
+    /// The items in source order.
     pub members: Vec<Member>,
     /// Where it is.
     pub span: Span,

@@ -114,6 +114,24 @@ impl Neg for Symbol {
 }
 
 impl Scalar for Symbol {
+    fn floor(self) -> Self {
+        match self {
+            Number(value) => Number(value.floor()),
+            Atom(expr) | Term(expr) => Term(expr.apply(UnaryOp::Floor).quiet()),
+        }
+    }
+    fn known(&self) -> Option<f64> {
+        if let Number(value) = self { Some(*value) } else { None }
+    }
+    fn if_positive_quietly(self, yes: Self, no: Self) -> Self {
+        match self {
+            Number(_) => self.if_positive(yes, no),
+            Atom(expr) | Term(expr) => {
+                let test = expr.combine(BinaryOp::Greater, 0.0).quiet();
+                Term(test.select(yes.expr(), no.expr()))
+            }
+        }
+    }
     fn sin(self) -> Self {
         self.unary(UnaryOp::Sin, f64::sin)
     }

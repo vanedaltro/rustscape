@@ -1,0 +1,36 @@
+mechanism reacher
+    % An arm on a slide that a screw moves
+    % A port at the screw drives the slide. The elbow follows a given motion.
+
+    parameters
+        long = {0.4, 'm'};     % Length of the upper link
+        lead = {20, 'mm'};     % Way of the slide for each turn
+        reach = {0.6, 'rad'};  % Size of the motion of the elbow
+        rate = {4, 'rad/s'};   % How fast the elbow moves
+    end
+    nodes
+        screw = foundation.mechanical.rotational.rotational;  % screw
+    end
+    bodies
+        slide = block({2, 'kg'}, {[0.1 0.1 0.05], 'm'});
+        nut = cylinder({0.5, 'kg'}, {0.02, 'm'}, {0.1, 'm'}, turn = {[0 90 0], 'deg'});
+        upper = capsule({1, 'kg'}, {0.02, 'm'}, long, at = long / 2 * [1 0 0], turn = {[0 90 0], 'deg'});
+        lower = sphere({0.3, 'kg'}, {0.05, 'm'}, at = {[0.3 0 0], 'm'});
+    end
+    joints
+        rail = prismatic(ground, slide, [1 0 0], damping = {5, 'N*s/m'});
+        spindle = revolute(ground, nut, [1 0 0]);
+        shoulder = revolute(slide, upper, [0 -1 0], start = {-60, 'deg'}, damping = {0.1, 'N*m*s/rad'});
+        elbow = revolute(upper, lower, [0 -1 0], on_parent = long * [1 0 0], follow = reach * sin(rate * time));
+    end
+    constraints
+        thread = rack(rail, spindle, lead / {2 * pi, 'rad'});
+    end
+    ports
+        screw = joint(spindle);
+    end
+    sensors
+        tip = point(lower, {[0.3 0 0], 'm'}, acceleration = true);
+        bearing = force(shoulder);
+    end
+end

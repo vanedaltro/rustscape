@@ -13,10 +13,12 @@ use std::rc::Rc;
 use rustscape::language::model::{File, Reference, Workspace};
 use rustscape::language::syntax::Span;
 use rustscape::language::syntax::ast::{
-    self, Argument, Attribute, Definition, Expr, ExprKind, MemberClass, Name, Path, Section,
-    Statement,
+    self, Argument, Attribute, Definition, Expr, ExprKind, MemberClass, Name, PartClass, Path,
+    Section, Statement,
 };
-use rustscape::{Interface, Origin};
+use rustscape::{Interface, Origin, Wants};
+
+use crate::mechanism;
 
 /// Something that has a name.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -51,6 +53,8 @@ pub enum Class {
     Member(MemberClass),
     /// A mode chart, which is a variable with the number of the mode.
     Chart,
+    /// A body, joint or another part of a mechanism.
+    Item(PartClass),
 }
 
 /// A member of a component or domain.
@@ -88,6 +92,8 @@ pub enum Thing<'w> {
     Enumeration(File<'w>, &'w ast::Enumeration),
     /// A namespace.
     Namespace(String),
+    /// A part of a mechanism: its section and its kind.
+    Item(&'static str, &'w str),
     /// Something without names inside.
     Other,
 }
@@ -114,6 +120,14 @@ fn declared<'w>(sections: &'w [Section], found: &mut dyn FnMut(Class, bool, Item
                     let class = Class::Member(members.class);
                     for name in names_of(&member.target) {
                         found(class, private, (name, Some(member)));
+                    }
+                }
+            }
+            // What is in `ports` has the names of nodes.
+            Section::Mechanism(own) if own.class != PartClass::Ports => {
+                for member in &own.members {
+                    for name in names_of(&member.target) {
+                        found(Class::Item(own.class), false, (name, Some(member)));
                     }
                 }
             }
@@ -327,6 +341,11 @@ impl<'w> Names<'w> {
 
     /// What a member is made from.
     fn inside_of(&self, member: &Declared<'w>) -> Thing<'w> {
+        if let Class::Item(class) = member.class {
+            let kind = member.member.and_then(mechanism::kind_of);
+            let (section, _) = mechanism::section_of(class);
+            return kind.map_or(Thing::Other, |kind| Thing::Item(section, kind));
+        }
         let part = match member.class {
             Class::Member(MemberClass::Components) => true,
             Class::Member(MemberClass::Nodes) => false,
@@ -374,6 +393,11 @@ impl<'w> Names<'w> {
             Thing::Enumeration(file, enumeration) => {
                 let member = enumeration.members.iter().find(|member| member.name.text == name)?;
                 Some((Thing::Other, Some(at(*file, &member.name))))
+            }
+            Thing::Item(section, kind) => {
+                let word = mechanism::kind(section, kind)?;
+                word.results.iter().find(|(result, _)| result == name)?;
+                Some((Thing::Other, Some(Target::Builtin(format!("{section}.{kind}.{name}")))))
             }
             Thing::Namespace(_) | Thing::Other => None,
         }
@@ -522,6 +546,15 @@ impl<'w> Walker<'_, 'w> {
                         self.exprs(&member.value);
                     }
                 }
+                Section::Mechanism(own) => {
+                    let (section, _) = mechanism::section_of(own.class);
+                    for member in &own.members {
+                        self.target(&member.target);
+                        if let Some(value) = &member.value {
+                            self.item(section, value);
+                        }
+                    }
+                }
                 Section::Branches(block) => {
                     for branch in &block.items {
                         self.exprs([&branch.variable, &branch.from, &branch.to]);
@@ -559,6 +592,30 @@ impl<'w> Walker<'_, 'w> {
                     });
                 }
                 Section::Function(function) => self.function(function),
+            }
+        }
+    }
+
+    /// The kind and the settings of a part of a mechanism.
+    fn item(&mut self, section: &'static str, value: &'w Expr) {
+        let word = mechanism::made_of(value)
+            .and_then(|(callee, name, list)| Some((callee, mechanism::kind(section, name)?, list)));
+        let Some((callee, word, arguments)) = word else { return drop(self.expr(value)) };
+        let path = format!("{section}.{}", word.name);
+        self.note(callee.span, Some(Target::Builtin(path.clone())));
+        for (position, argument) in arguments.iter().enumerate() {
+            let name = argument.name.as_ref().and_then(|path| path.names.first());
+            let setting = match name {
+                Some(name) => word.settings.iter().find(|own| own.name == name.text),
+                None => word.settings.get(position),
+            };
+            if let (Some(name), Some(_)) = (name, setting) {
+                self.note(name.span, Some(Target::Builtin(format!("{path}.{}", name.text))));
+            }
+            if setting.is_some_and(|setting| matches!(setting.wants, Wants::Shape)) {
+                self.item(mechanism::SHAPES, &argument.value);
+            } else {
+                self.expr(&argument.value);
             }
         }
     }
@@ -737,7 +794,7 @@ impl<'w> Walker<'_, 'w> {
             Thing::Definition(found) => self.names.definition(*found),
             Thing::Enumeration(found, enumeration) => Some(at(*found, &enumeration.name)),
             Thing::Namespace(name) => Some(Target::Namespace(name.clone())),
-            Thing::Part(_) | Thing::Node(_) | Thing::Other => {
+            Thing::Part(_) | Thing::Node(_) | Thing::Item(..) | Thing::Other => {
                 let functions = &file.ast().functions;
                 let function = functions.iter().find(|own| own.name.text == first.text);
                 function.map(|function| at(file, &function.name))

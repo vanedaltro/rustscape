@@ -5,10 +5,12 @@
 //! evaluated, and handed to the builder at the end. The position in a list is
 //! the identifier that the builder will give out.
 
+use std::collections::{BTreeMap, HashMap};
+
 use rustscape_ir::{
-    ChartBuilder, ChildId, Component, ComponentBuilder, ComponentId, Diagnostic, DomainId,
-    EnergyKind, Expr, ExprKind, Library, ModeId, NodeId, NodeRef, NumberArray, Operator, Origin,
-    ParameterId, Port, Priority, Trigger, VariableId,
+    Assembly, ChartBuilder, ChildId, Component, ComponentBuilder, ComponentId, Diagnostic,
+    DomainId, EnergyKind, Expr, ExprKind, Library, ModeId, NodeId, NodeRef, NumberArray, Operator,
+    Origin, ParameterId, Port, Priority, Trigger, VariableId,
 };
 use rustscape_units::Unit;
 
@@ -149,6 +151,10 @@ pub(super) struct Plan {
     /// What the component says about the energy it stores and loses.
     pub energies: Vec<(Expr, EnergyKind)>,
     pub blocks: bool,
+    /// The nodes of a mechanism with their domains.
+    pub ports: BTreeMap<String, (NodeRef, DomainId)>,
+    /// The variables for those results of a mechanism that something uses.
+    pub results: HashMap<String, Expr>,
 }
 
 fn position(length: usize) -> u32 {
@@ -190,9 +196,13 @@ impl Plan {
         name: &str,
         origin: &Origin,
         fixed: impl Fn(usize) -> bool,
+        mechanism: Option<&dyn Assembly>,
     ) -> Result<Component, Vec<Diagnostic>> {
         let mut builder = ComponentBuilder::new(library, name);
         builder.locate(origin);
+        if mechanism.is_some() {
+            builder.permit_any_names();
+        }
         let mut errors = Vec::new();
         let mut check = |result: Result<(), Diagnostic>| errors.extend(result.err());
         let mut variables = Vec::new();
@@ -220,6 +230,9 @@ impl Plan {
             return Err(errors);
         }
         self.relate(&mut builder, &mut errors);
+        if let Some(mechanism) = mechanism {
+            errors.extend(mechanism.write(&mut builder, library, &self.ports, &self.results).err());
+        }
         if self.blocks {
             builder.block_domain_parameters();
         }

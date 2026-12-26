@@ -1,8 +1,49 @@
 # Mechanisms and robots
 
-A mechanism has rigid bodies in space, joints between them, and contacts. Its joints have the same ports as a shaft or a slide of the [library](library/README.md), so an electric motor, a gear or a hydraulic cylinder drives an arm in one run, with one set of equations. Mechanisms are built in Rust or read from a robot description in URDF.
+A mechanism has rigid bodies and elastic beams in space, joints between them, and contacts. Its joints have the same ports as a shaft or a slide of the [library](library/README.md), so an electric motor, a gear or a hydraulic cylinder drives an arm in one run, with one set of equations. A mechanism is a text like any other model, or is built in Rust, or read from a robot description in URDF. All three give the same equations.
 
-## An arm with a motor
+## An arm in text
+
+```scape
+mechanism arm
+% An arm with one link
+  parameters
+    length = {0.5, 'm'};
+    m = {3, 'kg'};                  % Mass of the link
+    first = {-60, 'deg'};           % Angle at the start
+  end
+  nodes
+    motor = foundation.mechanical.rotational.rotational;
+  end
+  bodies
+    upper = block(m, [length, {[0.04 0.04], 'm'}], at = length/2 * [1 0 0]);
+  end
+  joints
+    % Gravity points against z. About -y, angles grow from x to z.
+    shoulder = revolute(ground, upper, [0 -1 0], start = first, damping = {0.05, 'N*m*s/rad'});
+  end
+  ports
+    motor = joint(shoulder);
+  end
+  sensors
+    tip = point(upper, length * [1 0 0]);
+  end
+end
+```
+
+In a file `arm.scape`, this runs, is checked, formatted, drawn and documented as every component:
+
+```text
+rustscape run arm.scape --set length=0.6 --stop "2 s"
+rustscape check arm.scape
+rustscape diagram arm.scape
+```
+
+A component of the same directory uses it as `robot = arm(length = {0.6, 'm'})` and connects `robot.motor` to a motor. C, C++, Python and Lua open the directory as any project and need no function for mechanisms. [Mechanisms in text](language/mechanisms.md) lists all words, and `docs/examples/mechanisms` has an arm with a motor, an arm that follows a motion, a hoist, a lift with a lead screw, a cart on a track and a flexible arm.
+
+A mistake is shown where it is in the file. If a joint names a body that does not exist, the message lists those that do.
+
+## An arm with a motor in Rust
 
 ```rust
 use rustscape::multibody::{BodyId, Frame, Joint, MassProperties, Mechanism};
@@ -62,10 +103,130 @@ Everything is in SI units, and gravity is 9.80665 m/s^2 against z unless `set_gr
 | `planar` | 3 | Two distances, angle |
 | `spherical` | 3 | Quaternion with the scalar first |
 | `free` | 6 | Place, then a quaternion |
+| `curve` | 1 | Way along a smooth curve in m |
+
+In Rust, `screw` adds a `cylindrical` joint whose motions a thread ties together. In text it is a joint of its own.
 
 `on_parent` and `on_child` say where a joint is on its two bodies. Each motion can have damping, friction, a spring and limits; a limit is a stiff spring with damping.
 
 A tree of bodies has one joint for each body. What closes a loop is given with `close`, which takes a joint, or with `rod`, which keeps the distance of two points. `gear` ties one joint to another. `assemble` then looks for positions that close all loops, near the start of each joint, and names the worst loop and its gap if there are none. Loops can hold something twice, as a flat linkage of hinges does in space. This is reported as a note, and the forces that are not unique are the smallest that suffice.
+
+## Beams
+
+A beam stretches, shears, bends and twists. It lies along x of its own axes and begins at their origin:
+
+```scape
+mechanism springboard
+% A board with a load on its end
+  parameters
+    length = {2, 'm'};
+    m = {60, 'kg'};                 % Mass of the load
+  end
+  bodies
+    board = beam(length, size = {[400 40], 'mm'}, young = {12, 'GPa'}, ...
+        density = {600, 'kg/m^3'}, damping = {50, 'ms'}, sections = 5);
+    load = sphere(m, {0.2, 'm'});
+  end
+  joints
+    clamp = fixed(ground, board);
+    seat = fixed(board, load, on_parent = length * [1 0 0]);
+  end
+  sensors
+    tip = point(board, length * [1 0 0]);
+  end
+end
+```
+
+In Rust, `beam` adds one and `on_beam` finds what belongs to a place on it:
+
+```rust
+use rustscape::multibody::{Beam, BodyId, Frame, Joint, Material, Mechanism, Profile};
+
+let mut m = Mechanism::new("mast");
+let pole = m.beam("pole", Beam::new(3.0, Profile::tube(0.02, 0.025), Material::steel()));
+let (foot, _) = m.on_beam(pole, [0.0; 3]);
+let upright = Frame::from_angles([0.0; 3], [0.0, -90.0_f64.to_radians(), 0.0]);
+m.joint("foot", BodyId::GROUND, foot, Joint::fixed().on_parent(upright));
+let (top, place) = m.on_beam(pole, [3.0, 0.0, 0.0]);
+m.push_port("wind", (top, place), [0.0, 1.0, 0.0]);
+assert!(m.assemble().is_ok());
+```
+
+The cross section is one of these. Its axes y and z must be those about which it bends without bending about the other one too, and its centre is at the origin:
+
+| Rust | Text |
+|---|---|
+| `Profile::round(radius)` | `radius` |
+| `Profile::tube(inner, outer)` | `inner`, `radius` |
+| `Profile::rectangle(y, z)` | `size = [y z]` |
+| `Profile::general(area, bending, torsion)`, `shear` | `area`, `bending`, `torsion`, `shear`. It is drawn as a rectangle of about that size |
+
+`bending` has the second moment of area about y, which counts for bending up and down along z, and then the one about z.
+
+A beam is a chain of elastic sections between plates without thickness, which carry its mass. Everything that is fixed to a beam is fixed to the nearest plate: joints, loads, sensors and shapes for contacts can be at both ends and between them. With 10 sections on 2 m there is a plate every 20 cm, so choose the number such that a plate is where something is fixed. Without a load a beam is straight, and it starts like this. If it closes a loop, the loop has to fit the straight beam. A beam has no shape for contacts of its own: give `first_shape` or `second_shape` with its place `at` on the beam.
+
+The section `k` of a beam `board` gives `board_k.fx`, `fy`, `fz` and `tx`, `ty`, `tz`: the force and the torque in its middle that the farther part exerts on the nearer one, so `fx` is above zero where the beam is pulled. `strain_energy` of an assembled mechanism is what its beams store.
+
+### How many sections
+
+A run takes two to four times as long with twice the sections. These numbers are enough:
+
+| Question | Sections |
+|---|---|
+| Deflection and forces from small loads at the ends or at plates | 1; it is exact for any number |
+| Bending by its own weight, error of the end | 4 for 0.2%, 10 for 0.02% |
+| Large bending, 60 degrees at the end | 4 for 0.5% of the length, 10 for 0.1% |
+| First frequency of a beam that is held at one end, within 1% | 2 |
+| First two, within 1% | 4 |
+| First three or four, within 1% | 10 |
+
+In general, use at least three sections for half a wave of the fastest vibration that matters, and at least one for each 60 degrees of bending. More than half a turn within one section is not possible. If a result matters, run again with twice the number and compare. There are 10 sections if nothing is said, and at most 100.
+
+### Damping, and long runs
+
+`damping` is a time: a vibration with the angular frequency `w` in rad/s has the damping ratio `damping * w / 2`. From a measured ratio of the first vibration, it is twice the ratio divided by `w`. Fast vibrations are therefore damped more. If it is left out, bending, twist and stretch each get one that is just large enough to suppress waves as short as two sections, which no result needs. A beam with 10 sections that is held at one end then has 0.4% at its first bending vibration, and one with 20 sections 0.1%. Its first vibrations of twist and stretch have 5% and 2.5%, so give a value if you want to see these ring. If only slow bending matters, a larger value such as `{1, 'ms'}` can make a run several times faster.
+
+With `damping = {0, 's'}` a beam keeps its energy, but its shortest waves go on for ever, and a run has to follow them: a steel rod can then need hundreds of thousands of steps for a second. Use this only for soft beams or short times. Relative tolerances of 1e-4 to 1e-6 suit beams.
+
+What is left out: warping of thin open sections, sections that change along the beam, an axis that is curved without a load, and materials that yield.
+
+## Screws, racks, belts, cables and curves
+
+| Rust | Text | Is |
+|---|---|---|
+| `screw` | `screw` in `joints` | A thread. `lead` is the way for one turn |
+| `rack` | `rack` | A pinion moves a slide |
+| `belt` | `belt` | A belt around two pulleys whose axes keep their distance, open or crossed |
+| `cable` | `cable` | A taut cable from an end over rings and pulleys to another end, whose ends can be wound on drums |
+| `Joint::curve` | `curve` in `joints` | A bead on a wire: the body moves along a curve and does not turn |
+| `follow` | `on_curve` | A point of a body stays on a curve while the body turns freely |
+
+None of them has friction or slips by itself, so what goes in at one side comes out at the other; damping and friction belong to the joints. Each reports its effort: `load` of a screw, a rack, a belt or a gear is what acts on the joint that is named first, and `tension` is that of a cable. The `load` of a screw is in the constraint `<name>_thread`.
+
+A cable is always taut and keeps its length: it can also push, which its `tension` shows with a value below zero. A real cable would hang loose there, so look at the sign. Its pulleys lie in one plane, whose normal is given. A pulley whose own inertia matters needs a cable on each side, both wound on it.
+
+A curve goes smoothly through the given points; its first and second derivatives have no jumps. `q` of the joint is the sum of the straight distances between the points up to the place, not exactly the length of the curve, and its velocity is that of `q`. A sensor gives the true speed. A position beyond an end of an open curve is on the straight line that continues it.
+
+## Given motions
+
+A joint can follow a motion that is known, and reports what this takes. In Rust it is `drive(joint, motion, value)` with an expression of time, in text a setting:
+
+```scape
+mechanism wiper
+  parameters
+    swing = {40, 'deg'};
+    rate = {3, 'rad/s'};
+  end
+  bodies
+    blade = block({0.4, 'kg'}, {[0.6 0.02 0.01], 'm'}, at = {[0.3 0 0], 'm'});
+  end
+  joints
+    hinge = revolute(ground, blade, [0 -1 0], follow = swing * sin(rate * time));
+  end
+end
+```
+
+`hinge.effort` is the torque that the drive needs, also against damping and friction in the joint. The value has to be smooth: its speed and acceleration are taken from it. A joint that follows a motion cannot start elsewhere. If loops or other drives already decide how the joint moves, the error `over-driven` names a drive to leave out.
 
 ## Ports
 
@@ -85,11 +246,27 @@ A tree of bodies has one joint for each body. What closes a loop is given with `
 | `free.Q0` to `.Q3`, `.wx`, `.wy`, `.wz` | Quaternion, and turning as the child sees it |
 | `shoulder.t`, `slide.f` | Effort at a port |
 | `grip.gap`, `grip.push` | Distance at a contact, negative where the shapes overlap, and the normal force; with a number if there are several points, such as `grip.gap1` |
-| `tip.x`, ..., `tip.vz` | A point that `observe` names |
+| `tip.x`, ..., `tip.vz` | Place and velocity of a point that `observe` names, or a sensor `point` in text |
+| `tip.ax`, `tip.ay`, `tip.az` | Its acceleration, with `sense` in Rust or `acceleration = true` in text |
+| `bearing.fx`, ..., `bearing.tz` | Force and torque that the parent of a joint exerts on the child at the joint, along the axes that the joint has on the parent. `sense_force` in Rust, a sensor `force` in text |
+| `shoulder.effort` | What a given motion takes; with a number if the joint has several motions |
+| `board_1.fx`, ..., `board_1.tz` | Force and torque in a section of a [beam](#beams) |
+| `rope.tension`, `gears.load` | Effort of a cable, or of a gear, rack, belt or screw |
 
 ## Contact
 
-`contact` lets two shapes of two bodies touch. The bodies are slightly compliant, and friction grows with the speed of sliding up to a small creep, 0.01 mm/s unless you change it. A block on a slope that friction can hold therefore moves less than 1 mm in 10 s. The end of a cylinder that tilts by less than 0.02 rad does not touch at its rim but nearer to its axis, so a standing cylinder leans a little under a load beside its centre. A plane or a sphere can touch planes, spheres, capsules, blocks and cylinders, and a plane also convex hulls. Two blocks, for example, cannot touch each other yet; an error says so.
+`contact` lets two shapes of two bodies touch. The bodies are slightly compliant, and friction grows with the speed of sliding up to a small creep, 0.01 mm/s unless you change it. A block on a slope that friction can hold therefore moves less than 1 mm in 10 s. The end of a cylinder that tilts by less than 0.02 rad does not touch at its rim but nearer to its axis, so a standing cylinder leans a little under a load beside its centre.
+
+All shapes can touch each other, except two planes. Two solids of which none is a plane or a sphere touch over an area, along a line or in a point, and one method finds this for all of them:
+
+1. The direction of the contact is the one in which the solids overlap least. It is the normal of a side, or at right angles to an edge or a rim of each solid. Two blocks try all 15 such directions; for hulls and round solids, those near the best one are tried several times. For blocks and hulls, the distance along the direction was that of the true best one within rounding in tests with random solids. Solids with a rim can touch a little early: among 2500 random pairs with a cylinder, 0.2 to 2 m large, 5 did so by more than 1 mm, and the worst by 4.4 mm.
+2. Seen along this direction, the side of one solid covers a part of a side of the other. The ends of the pieces of edges that surround this part share the force, each by its depth and by the length of its piece. At a side that tilts by less than 0.01 rad, the direction follows the side.
+
+The force is `stiffness` times the largest overlap, so a side that lies level carries the same load with the same overlap as a corner. Such a contact has one `gap`, one `push` and the sum of friction, whatever the number of places. It costs far more computing than one with a plane, and two hulls take the longest: a block and a ball that fall on another block needed 9 s of computing for one simulated second. If a floor is large and level, use a plane.
+
+This force does not come from a potential, unlike that of a block on a plane. With `braking` at zero or close to it, a body can therefore gain or lose energy when it bounces on another solid: up to 15% in 32 drops from 0.25 m that were followed for 1.5 s. With a braking of 0.1 s/m, these drops gained nothing; the usual value is 100 s/m.
+
+A hull that touches anything but a plane or a sphere keeps 32 corners, with a warning `simplified-hull` that says how far the others stood out, and its corners must not lie in one plane.
 
 Sticking at such a small creep is close to what numbers with 16 digits can resolve. If a run with contact is slow or stops because its steps became too small, use a relative tolerance of 1e-4 to 1e-6 rather than a smaller one, or a larger `creep`. A cylinder that rolls around on its rim can still be slow with a relative tolerance of 1e-9 or less.
 
@@ -105,7 +282,7 @@ An assembled mechanism also answers questions about single moments:
 | `inverse_dynamics` | Efforts for accelerations |
 | `inverse_kinematics` | Positions that bring bodies to places, or the closest ones with the remaining distance |
 | `reactions` | Forces and torques in all joints |
-| `pose`, `velocity`, `energy`, `momentum` | What their names say |
+| `pose`, `velocity`, `energy`, `strain_energy`, `momentum` | What their names say |
 
 ## Robots from files
 
@@ -121,9 +298,79 @@ In Rust, C, C++, Python and Lua, `add_robot` of a project does the same: the fir
 | `limit` | Stops for the position. Effort and velocity are in `Robot::drives`, but nothing enforces them |
 | `dynamics` | Damping and friction |
 | Boxes, spheres, cylinders | Shown, and used for contact with the ground |
-| Meshes, transmissions, extensions for other programs | Left out, with a warning that names them |
+| Meshes | The same, if a folder with their files is given |
+| Transmissions, extensions for other programs | Left out, with a warning that names them |
+
+Descriptions often name files with meshes. They are read only if you say in which folder they are: `--robot arm.urdf --meshes robots` on the command line, `Import::meshes` with `add_robot_with` in Rust, and an argument of `add_robot` in the other languages. A path `package://arm/meshes/base.stl` is then `robots/arm/meshes/base.stl`, or `meshes/base.stl` if the folder itself is called `arm`. Other paths begin where the description is. Nothing outside the folder is opened, also not through links in it, and nothing is fetched from a network. A mesh that cannot be used is left out with the warning `urdf-mesh`, which says why; masses always come from `inertial`.
 
 Many published files have inertias that no body can have. They are changed as little as possible, with a warning if that matters. xacro files must be expanded first.
+
+## Meshes
+
+A mesh is a surface of triangles from a file: STL as text or binary, OBJ, or glTF 2.0 as `.gltf` or `.glb`. In a mechanism in text, `mesh` is a kind of body and of shape:
+
+```scape
+mechanism lever
+  bodies
+    arm = mesh('parts/arm.stl', {1, 'mm'}, density = {2700, 'kg/m^3'});
+  end
+  joints
+    hinge = revolute(ground, arm, [0 -1 0]);
+  end
+end
+```
+
+The path begins at the folder of the model and cannot leave it. The second setting is the length that a unit in the file has, since STL and OBJ do not say it; glTF is in metres. The axis y of glTF, which points upwards there, becomes z.
+
+In Rust, `Mesh::open` reads a file and `mass_properties` gives mass, centre and inertia of the space inside for a density:
+
+```rust
+use rustscape::multibody::Mesh;
+
+// The corner of a cube with edges of 1 m, cut off.
+let corners = vec![[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+let faces = vec![[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]];
+let mesh = Mesh::new("corner", corners, faces)?;
+let own = mesh.mass_properties(600.0)?;
+assert!((own.mass - 100.0).abs() < 1e-9 && (own.centre[0] - 0.25).abs() < 1e-12);
+# Ok::<(), rustscape::Diagnostic>(())
+```
+
+A mass from a density needs a closed surface whose triangles face outwards. If an edge belongs to one triangle only, the error `open-mesh` names its place. Corners that differ by less than a millionth of the size are taken as one. A surface that is inside out everywhere is turned round, and holes inside a body count as holes. A part beside the others that is inside out is an error. Whether a surface cuts through itself is not checked.
+
+Contacts use the convex hull of a mesh, so a hole or a hook does not catch anything; give such a body several simpler shapes. As for other hulls, [at most 32 corners](#contact) touch. A file has at most 100 MiB and 2 million triangles. Compressed glTF, its materials and textures, and moving parts are not read.
+
+## A page with the motion
+
+```text
+rustscape run crane.scape --stop "5 s" --view crane.html --plot "load.*"
+```
+
+This writes one HTML file, which shows the mechanisms of the model with the plots that `--plot` chooses beside them. Everything is inside, so it needs no network, works from a folder or an attachment, and any browser with WebGL 2 opens it. Drag to turn the scene, drag with Shift or the right button to move it, and use the wheel or two fingers to zoom. The slider and the plots choose the time, and `Follow` keeps a body in the middle.
+
+In the other languages this is `save_view(path, plots, title)` of a simulation:
+
+```rust
+use rustscape::session::{CompileOptions, Options, Project, ViewOptions};
+
+let text = "mechanism pendulum
+  bodies
+    bob = sphere({1, 'kg'}, {0.1, 'm'}, at = {[0.5 0 0], 'm'});
+  end
+  joints
+    hinge = revolute(ground, bob, [0 -1 0]);
+  end
+end";
+let model = Project::from_text("pendulum.scape", text).model(None, &[])?;
+let mut run = model.compile(&CompileOptions::default())?.simulate(&Options::until(2.0))?;
+run.run()?;
+let path = std::env::temp_dir().join("rustscape-pendulum.html");
+run.save_view(&path, &ViewOptions::plotting(&["hinge.q"]))?;
+# std::fs::remove_file(path).ok();
+# Ok::<(), rustscape::session::Error>(())
+```
+
+Bodies look as in films. Several mechanisms of a model are drawn in the same space, each from its own ground. The positions of the joints must be recorded, as they are by default. A page keeps up to 3000 moments, fewer with more than 200 bodies, and has up to 40 plots and a million triangles.
 
 ## Films
 

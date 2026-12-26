@@ -532,6 +532,22 @@ fn feeder(record: &mut Record, directory: &Path) -> Outcome<()> {
     Ok(())
 }
 
+/// Section `mechanism`.
+fn reach(record: &mut Record, directory: &Path) -> Outcome<()> {
+    let model = Project::open(directory.join("reach"))?.model(Some("reach"), &[])?;
+    let own = Options { stop: 1.0, record: vec!["arm.**".into()], ..Options::default() };
+    let mut run = model.compile(&CompileOptions::default())?.simulate(&own)?;
+    run.run()?;
+    let results = run.results();
+    record.section("mechanism");
+    record.column("time", results.times()?);
+    for name in ["arm.shoulder.q", "arm.elbow.effort", "arm.bearing.fz"] {
+        record.column(name, results.column(name)?);
+    }
+    record.value("arm.tip.x", run.value("arm.tip.x", Some("mm"))?);
+    Ok(())
+}
+
 /// Computes everything and returns the text of the file.
 ///
 /// # Errors
@@ -559,6 +575,7 @@ pub fn compute(directory: &Path) -> Outcome<String> {
     filter(&mut record, directory)?;
     parts(&mut record, directory)?;
     feeder(&mut record, directory)?;
+    reach(&mut record, directory)?;
     record.line("end");
     Ok(record.0)
 }

@@ -1213,6 +1213,7 @@ dependencies = [
  "rustscape-spice",
  "rustscape-units",
  "rustscape-vams",
+ "serde_json",
 ]
 
 [[package]]
@@ -1286,6 +1287,7 @@ dependencies = [
  "rustscape-compile",
  "rustscape-ir",
  "rustscape-lang",
+ "rustscape-multibody",
  "rustscape-solve",
  "rustscape-units",
 ]

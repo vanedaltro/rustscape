@@ -505,7 +505,7 @@ pin 1 has 1 at 1.693 ms
 
 `rustscape_netlist_open` reads a [SPICE netlist](../spice.md), which says itself what to compute. `rustscape_netlist_run` makes a `rustscape_table` for an operating point, a sweep or a frequency response, and results for an analysis over time, which `rustscape_netlist_simulate` can also go through in steps.
 
-`rustscape_project_add_robot` adds a robot from a file, `rustscape_project_set_simulator_value` answers programs in Verilog-A, and `rustscape_project_set_dialect` says how to read netlists. `rustscape_project_add_unit` uses a simulation unit, in a process of its own if `isolate` is 1, and `rustscape_model_export_unit` writes one. [bindings.md](../bindings.md#simulation-units) has all options.
+`rustscape_project_add_robot` adds a robot from a file, `rustscape_project_add_robot_with_meshes` also its meshes, and `rustscape_simulation_save_view` writes [a page that shows the motion](../multibody.md#a-page-with-the-motion). `rustscape_project_set_simulator_value` answers programs in Verilog-A, and `rustscape_project_set_dialect` says how to read netlists. `rustscape_project_add_unit` uses a simulation unit, in a process of its own if `isolate` is 1, and `rustscape_model_export_unit` writes one. [bindings.md](../bindings.md#simulation-units) has all options.
 
 ## What the library notices, and what it cannot
 

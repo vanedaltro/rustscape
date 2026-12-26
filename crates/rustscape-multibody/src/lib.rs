@@ -1,7 +1,8 @@
-//! Three-dimensional mechanics of rigid bodies.
+//! Three-dimensional mechanics of rigid bodies and beams.
 //!
-//! A [`Mechanism`] describes bodies with their [`MassProperties`], the
-//! [`Joint`]s between them, loops, contacts, and one-dimensional ports.
+//! A [`Mechanism`] describes bodies with their [`MassProperties`], [`Beam`]s
+//! that bend, the [`Joint`]s between them, loops, contacts, and one-dimensional
+//! ports.
 //! [`Mechanism::assemble`] orders the bodies and closes the loops. The
 //! [`Assembled`] mechanism computes places, velocities, accelerations and
 //! efforts for single moments, and becomes a component of the equation model
@@ -9,8 +10,15 @@
 
 mod assemble;
 mod assembled;
+mod beam;
+mod cable;
 mod contact;
+mod convex;
+mod curve;
+mod described;
+mod drive;
 mod dynamics;
+mod elastic;
 mod equations;
 mod inverse;
 mod jet;
@@ -20,21 +28,29 @@ mod loops;
 mod mass;
 mod math;
 mod mechanism;
+mod mesh;
 mod part;
+mod polytope;
 mod recording;
 mod surface;
 mod symbol;
 mod urdf;
+mod words;
 mod world;
 
 pub use assembled::{Assembled, Reaction, State};
+pub use beam::{Beam, Material, Profile};
+pub use cable::Cable;
 pub use contact::{Contact, Shape};
+pub use curve::Curve;
+pub use described::Vocabulary;
 pub use equations::Domains;
 pub use inverse::{Reach, Target};
 pub use joint::{Joint, Law, Limits};
 pub use mass::MassProperties;
 pub use math::{Frame, Matrix, Scalar, Spatial, Vector};
-pub use mechanism::{BodyId, JointId, Mechanism, Solid};
+pub use mechanism::{BeamId, BodyId, JointId, Mechanism, Solid};
+pub use mesh::Mesh;
 pub use part::Mechanisms;
 pub use recording::Recording;
 pub use urdf::{Drive, Import, Robot};

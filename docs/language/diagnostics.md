@@ -118,6 +118,8 @@ These come from putting the definitions together.
 | `unknown-name` | A name means nothing here, or a pattern matches nothing |
 | `unpaired-root` | A complex pole or zero of a filter has no conjugate |
 | `unreadable` | A file, directory or recorded result cannot be read |
+| `unsupported` | The program that reads the file cannot build mechanisms. All programs of rustscape can |
+| `unused-node` | A node of a mechanism has no item in `ports`, so it acts on nothing; a warning |
 
 ## Solving the equations
 
@@ -250,7 +252,10 @@ These occur while a model is simulated, and name the time.
 | Code | Meaning |
 |---|---|
 | `not-in-memory` | Values were asked for without a copy, but older ones have moved to a file |
+| `not-recorded` | A page needs the position of a joint that was not recorded |
 | `nothing-to-record` | The patterns leave no variable to record |
+| `nothing-to-show` | A page was asked for, but the model has no mechanism or did not run |
+| `too-large` | A page would have too many plots or triangles |
 | `unwritable` | Results cannot be written |
 
 ## Packages and their pages
@@ -378,7 +383,7 @@ Programs with [a digital and an analog part](mixed-signal.md), and models that r
 
 ## Mechanisms
 
-[Mechanisms](../multibody.md) and robots from files have these.
+[Mechanisms](../multibody.md) and robots from files have these. A mechanism [in text](mechanisms.md) also has codes from [above](#meaning-of-a-model), such as `unknown-name` for a body that is not listed, `unit-mismatch` and `no-value` for a setting that is wrong or missing. The messages then show the place in the file.
 
 | Code | Meaning |
 |---|---|
@@ -387,17 +392,22 @@ Programs with [a digital and an analog part](mixed-signal.md), and models that r
 | `duplicate-name` | Two parts of a mechanism, or two mechanisms, have the same name |
 | `invalid-argument` | A state, time or effort has the wrong size or is not finite |
 | `invalid-mechanism` | Something does not fit: a body without a joint or without mass, a second joint for a body, or an impossible number |
+| `invalid-mesh` | A file with triangles is broken, or of an unknown kind |
 | `invalid-name` | A name is no name of the language |
 | `invalid-recording` | A recording cannot be written, for example because it is empty |
 | `invalid-shape` | A shape has a size that is not positive, or corners that enclose nothing |
 | `invalid-urdf` | A robot description cannot be read, or lacks something that is needed |
+| `open-mesh` | The surface of a mesh is not closed or its triangles face different ways, so it has no volume; the message names an edge |
+| `over-driven` | Loops or other drives do not let a joint follow its given motion; the message names a drive to leave out |
 | `redundant-constraint` | A loop holds something that is held already, so forces in it are not unique; a note |
+| `simplified-hull` | A hull has more corners than contact can use; the message says how far the others stood out. A warning |
 | `singular-start` | The mechanism starts, or is, where its loops do not decide how it moves |
 | `start-not-met` | A loop moved a joint away from its given start; a warning |
 | `unknown-name` | A mechanism, joint or variable with this name does not exist |
-| `unreadable-file` | A robot description cannot be opened |
-| `unsupported-contact` | Two shapes cannot touch each other yet |
+| `unreadable-file` | A robot description, a mesh or its folder cannot be opened, or lies outside the folder of the model |
+| `unsupported-contact` | Two planes cannot touch each other, nor can a hull whose corners lie in one plane touch anything but a plane |
 | `urdf-simplified` | Something in a robot description is wrong or inexact and was changed as little as possible; a warning |
+| `urdf-mesh` | A mesh of a robot could not be used and was left out; a warning that says why |
 | `urdf-unsupported` | Elements of a robot description were left out; a warning |
 
 ## Digital Verilog

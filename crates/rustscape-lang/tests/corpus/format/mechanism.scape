@@ -1,0 +1,15 @@
+mechanism   swing
+%  A bob
+parameters
+long={1,'m'};% Length
+end
+bodies
+bob=point({1,'kg'});% The bob
+heavy_bob=sphere( {1,'kg'},{0.1,'m'} );% Another
+end
+joints
+  pivot=revolute(ground,bob,[0 1 0],...
+on_child=long*[0 0 1]);
+other=fixed( bob,heavy_bob );
+end
+end

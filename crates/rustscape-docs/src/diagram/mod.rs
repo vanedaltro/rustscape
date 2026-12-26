@@ -2,6 +2,7 @@
 
 mod hints;
 mod layout;
+mod mechanism;
 mod network;
 mod svg;
 

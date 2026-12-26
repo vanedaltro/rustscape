@@ -74,6 +74,7 @@ pub fn package_pages(directory: impl Into<PathBuf>) -> Outcome<Pages> {
         guides: Some(own.root().join(&manifest.guides)),
         libraries: packages.iter().map(|package| package.models.clone()).collect(),
         needs: packages.iter().map(|own| format!("{} {}", own.name, own.version)).collect(),
+        mechanics: Some(std::sync::Arc::new(crate::multibody::Vocabulary)),
     };
     Ok(described.pages()?)
 }

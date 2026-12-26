@@ -1,0 +1,5 @@
+[scape-only] error: `mechanism` is not part of the Simscape language
+  mechanism.ssc:1:1: `mechanism`
+    | mechanism mechanism
+    | ^
+  help: rename the file to `.scape` to use it

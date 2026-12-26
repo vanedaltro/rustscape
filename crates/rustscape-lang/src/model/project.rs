@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 
-use rustscape_ir::{ComponentId, Diagnostic, Guest, Model, Order, Origin, Severity};
+use rustscape_ir::{ComponentId, Diagnostic, Guest, Mechanics, Model, Order, Origin, Severity};
 
 use super::elaborate::DEPTH_LIMIT;
 use super::external::{External, ExternalFunction};
@@ -35,6 +35,7 @@ pub struct Project {
     externals: Vec<External>,
     guests: Vec<Arc<dyn Guest>>,
     supplier: Option<Arc<dyn Supplier>>,
+    mechanics: Option<Arc<dyn Mechanics>>,
     hosts: Vec<Signature>,
     index: OnceLock<Index>,
 }
@@ -79,6 +80,15 @@ impl Project {
     #[must_use]
     pub fn supplier(mut self, supplier: Arc<dyn Supplier>) -> Self {
         self.supplier = Some(supplier);
+        self.index = OnceLock::new();
+        self
+    }
+
+    /// Lets files describe mechanisms, with the words that `mechanics` knows,
+    /// such as the `Vocabulary` of `rustscape_multibody`.
+    #[must_use]
+    pub fn mechanics(mut self, mechanics: Arc<dyn Mechanics>) -> Self {
+        self.mechanics = Some(mechanics);
         self.index = OnceLock::new();
         self
     }
@@ -133,6 +143,7 @@ impl Project {
             let mut index =
                 Index::new(&self.roots, &self.texts, &self.externals, &self.guests, supplier);
             index.hosts.clone_from(&self.hosts);
+            index.mechanics.clone_from(&self.mechanics);
             index
         })
     }

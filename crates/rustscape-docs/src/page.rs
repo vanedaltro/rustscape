@@ -3,8 +3,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use rustscape_ir::{Diagnostic, Origin, Severity};
+use rustscape_ir::{Diagnostic, Mechanics, Origin, Severity};
 use rustscape_lang::model::{Listing, Project};
 use rustscape_lang::syntax::ast::{Comment, Definition, MemberClass};
 
@@ -39,6 +40,8 @@ pub struct Package {
     pub libraries: Vec<PathBuf>,
     /// The names of these packages with their versions.
     pub needs: Vec<String>,
+    /// What knows the words for mechanisms, if models can contain some.
+    pub mechanics: Option<Arc<dyn Mechanics>>,
 }
 
 /// The files of the documentation, and what is wrong with it.
@@ -359,7 +362,11 @@ type Guides = Vec<(String, String, Vec<u8>)>;
 
 impl Package {
     fn project(&self) -> Project {
-        self.libraries.iter().fold(Project::new().root(&self.models), Project::root)
+        let project = match &self.mechanics {
+            Some(mechanics) => Project::new().mechanics(Arc::clone(mechanics)),
+            None => Project::new(),
+        };
+        self.libraries.iter().fold(project.root(&self.models), Project::root)
     }
 
     /// Writes all pages, checks all links and runs all examples.

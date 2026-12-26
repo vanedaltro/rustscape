@@ -378,7 +378,7 @@ print(divider.analyses, f"{table['out.v'][0]:.3f}", table.units["out.v"])
 ['op'] 4.000 V
 ```
 
-`run` returns a `NetlistTable` for `op`, `dc` and `ac`, and `Results` for `tran`. `project.add_robot(path)` adds a robot from a file, `project.set_simulator_value("gmin", 1e-12)` answers programs in Verilog-A, and `project.set_dialect("ltspice")` says how to read netlists. `project.add_unit(path, isolate=True)` uses a simulation unit in a process of its own, and `model.export_unit("tank.fmu")` writes one. A wheel does not contain the runtime library that a unit needs; name one with `runtimes=[...]`. [bindings.md](../bindings.md#simulation-units) has all options.
+`run` returns a `NetlistTable` for `op`, `dc` and `ac`, and `Results` for `tran`. `project.add_robot(path, meshes)` adds a robot from a file, and its meshes if you name their folder. `run.save_view("run.html", ["robot.*.q"])` writes [a page that shows the motion](../multibody.md#a-page-with-the-motion). `project.set_simulator_value("gmin", 1e-12)` answers programs in Verilog-A, and `project.set_dialect("ltspice")` says how to read netlists. `project.add_unit(path, isolate=True)` uses a simulation unit in a process of its own, and `model.export_unit("tank.fmu")` writes one. A wheel does not contain the runtime library that a unit needs; name one with `runtimes=[...]`. [bindings.md](../bindings.md#simulation-units) has all options.
 
 ## Building models in Python
 

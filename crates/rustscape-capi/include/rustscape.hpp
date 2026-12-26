@@ -1744,6 +1744,18 @@ class Simulation {
     return Results(std::move(handle));
   }
 
+  /// Writes a page in HTML that shows the mechanisms of the model in motion,
+  /// with plots of the recorded variables that match the patterns. All is in this
+  /// one file, which works without a network. Without a title, it has the name of
+  /// the model.
+  void save_view(const std::string &path, const std::vector<std::string> &plots = {},
+                 const std::optional<std::string> &title = std::nullopt) const {
+    const detail::Texts patterns(plots);
+    detail::check(rustscape_simulation_save_view(native(), detail::text(path), patterns.data(),
+                                                 patterns.size(),
+                                                 title ? detail::text(*title) : nullptr));
+  }
+
   /// The energy accounts so far, for a run with the option `energy`.
   Energy energy() const {
     detail::EnergyHandle handle;
@@ -2988,6 +3000,16 @@ class MixedSimulation {
     detail::check(rustscape_mixed_save_digital(native(), detail::text(path)));
   }
 
+  /// Writes a page that shows the mechanisms of the analog part in motion, like
+  /// `Simulation::save_view`.
+  void save_view(const std::string &path, const std::vector<std::string> &plots = {},
+                 const std::optional<std::string> &title = std::nullopt) const {
+    const detail::Texts patterns(plots);
+    detail::check(rustscape_mixed_save_view(native(), detail::text(path), patterns.data(),
+                                            patterns.size(),
+                                            title ? detail::text(*title) : nullptr));
+  }
+
   /// The results of the analog part so far.
   Results results() const {
     detail::ResultsHandle handle;
@@ -3346,6 +3368,13 @@ class Project {
   /// Each driven joint has a port with its name.
   Project &add_robot(const std::string &path) {
     detail::check(rustscape_project_add_robot(handle_.get(), detail::text(path)));
+    return *this;
+  }
+  /// Adds a robot with its meshes, whose files are in the folder `meshes`. Paths
+  /// with `package://` begin there, and no file outside it is read.
+  Project &add_robot(const std::string &path, const std::string &meshes) {
+    detail::check(rustscape_project_add_robot_with_meshes(handle_.get(), detail::text(path),
+                                                          detail::text(meshes)));
     return *this;
   }
   /// Adds a simulation unit of FMI 2.0 or 3.0 as a component with this name, or
