@@ -340,6 +340,8 @@ A mass from a density needs a closed surface whose triangles face outwards. If a
 
 Contacts use the convex hull of a mesh, so a hole or a hook does not catch anything; give such a body several simpler shapes. As for other hulls, [at most 32 corners](#contact) touch. A file has at most 100 MiB and 2 million triangles. Compressed glTF, its materials and textures, and moving parts are not read.
 
+A `mesh` can also be [a part of a STEP file](cad.md#parts-in-the-language), as in `mesh('gearbox.step#lever', density = density)`. Its mass comes from the exact surfaces then, and whole [assemblies](cad.md#assemblies) become mechanisms.
+
 ## A page with the motion
 
 ```text

@@ -1,0 +1,180 @@
+//! Lets texts name parts of STEP files.
+
+use std::collections::BTreeMap;
+use std::fmt;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
+
+use rustscape_ir::{Assembly, Description, Diagnostic, Mechanics, Word};
+use rustscape_multibody::{Drawn, Mechanism, Solids};
+
+use crate::{Limits, Model};
+
+/// How many files are kept in memory.
+const KEPT: usize = 4;
+
+/// How many names a message lists.
+const SHOWN: usize = 20;
+
+/// The words for mechanisms, with bodies whose shape and mass come from a part
+/// of a STEP file, as in `mesh('gearbox.step#lever', density = {7850,
+/// 'kg/m^3'})`.
+///
+/// It keeps the last few files, so that a file that did not change is not
+/// computed again when a text is.
+#[derive(Default)]
+pub struct Vocabulary {
+    known: Mutex<Vec<Known>>,
+}
+
+struct Known {
+    path: PathBuf,
+    /// The content, which decides whether the file is still the same.
+    bytes: Arc<[u8]>,
+    model: Arc<Model>,
+}
+
+impl fmt::Debug for Vocabulary {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Vocabulary").finish_non_exhaustive()
+    }
+}
+
+impl Mechanics for Vocabulary {
+    fn words(&self) -> &[Word] {
+        rustscape_multibody::Vocabulary.words()
+    }
+
+    fn assemble(&self, description: &Description) -> Result<Box<dyn Assembly>, Vec<Diagnostic>> {
+        Ok(Box::new(Mechanism::described_with(description, self)?.assemble()?))
+    }
+}
+
+impl Solids for Vocabulary {
+    fn solid(&self, path: &Path, part: Option<&str>) -> Result<Drawn, Diagnostic> {
+        // A page in a browser has no files, and need not load what reads them.
+        if cfg!(all(target_family = "wasm", target_os = "unknown")) {
+            let text = format!("there are no files here such as `{}`", path.display());
+            return Err(Diagnostic::error("unsupported", text));
+        }
+        let model = self.model(path)?;
+        let part = &model.parts()[model.find(part)?];
+        Ok(Drawn { mesh: part.mesh(None)?, mass: part.mass_properties(1.0) })
+    }
+}
+
+impl Vocabulary {
+    fn model(&self, path: &Path) -> Result<Arc<Model>, Diagnostic> {
+        // Opening a pipe could wait for ever.
+        if !path.is_file() {
+            let text = format!("cannot read `{}`: it is no file", path.display());
+            return Err(Diagnostic::error("unreadable-file", text));
+        }
+        let bytes = crate::model::content(path, Limits::default().bytes)?;
+        let mut known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(at) = known.iter().position(|own| own.path == path) {
+            let own = known.remove(at);
+            if *own.bytes == *bytes {
+                let model = Arc::clone(&own.model);
+                known.push(own);
+                return Ok(model);
+            }
+        }
+        let model = Arc::new(Model::read(&path.display().to_string(), &bytes)?);
+        if known.len() == KEPT {
+            known.remove(0);
+        }
+        known.push(Known { path: path.into(), bytes: bytes.into(), model: Arc::clone(&model) });
+        Ok(model)
+    }
+}
+
+/// A name as one line without space around it.
+pub(crate) fn clean(name: &str) -> String {
+    name.replace(char::is_control, " ").trim().to_owned()
+}
+
+impl Model {
+    /// The parts that have solids, by their names as references have them.
+    fn named(&self) -> BTreeMap<String, Vec<usize>> {
+        let mut found: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+        for (k, part) in self.parts().iter().enumerate().filter(|own| !own.1.solids().is_empty()) {
+            found.entry(clean(part.name())).or_default().push(k);
+        }
+        found
+    }
+
+    /// The place in the list of parts of the one that a text calls
+    /// `file.step#name`. Where several parts have one name, `name#2` is the
+    /// second of them, and `#7` is the seventh of all. Only parts with solids
+    /// count. Without a name it is the only one.
+    ///
+    /// # Errors
+    ///
+    /// Fails if there is no such part, or more than one.
+    pub fn find(&self, name: Option<&str>) -> Result<usize, Diagnostic> {
+        let named = self.named();
+        let listed = || {
+            let mut own: Vec<String> =
+                named.keys().take(SHOWN).map(|own| format!("`{own}`")).collect();
+            if named.len() > SHOWN {
+                own.push("...".into());
+            }
+            format!("the parts are {}", own.join(", "))
+        };
+        let count = named.values().map(Vec::len).sum::<usize>();
+        let several =
+            |text: String, help: String| Err(Diagnostic::error("ambiguous-part", text).help(help));
+        let Some(name) = name.map(clean) else {
+            if count != 1 {
+                let text = format!("the file has {count} parts, and none is named");
+                return several(text, format!("write `file.step#name`; {}", listed()));
+            }
+            return Ok(named.values().flatten().next().copied().unwrap_or(0));
+        };
+        match named.get(&name).map(Vec::as_slice) {
+            Some([own]) => return Ok(*own),
+            Some(all) => {
+                let text = format!("the file has {} parts with the name `{name}`", all.len());
+                return several(text, format!("write `{name}#1` for the first of them"));
+            }
+            None => {}
+        }
+        let numbered = name.rsplit_once('#').and_then(|(name, number)| {
+            let place = number.parse::<usize>().ok()?.checked_sub(1)?;
+            if name.is_empty() {
+                let mut all: Vec<usize> = named.values().flatten().copied().collect();
+                all.sort_unstable();
+                return all.get(place).copied();
+            }
+            named.get(name)?.get(place).copied()
+        });
+        numbered.ok_or_else(|| {
+            let text = format!("the file has no part `{name}` with a solid");
+            Diagnostic::error("unknown-part", text).help(listed())
+        })
+    }
+
+    /// How texts name each part, if it has a solid.
+    pub(crate) fn references(&self) -> Vec<Option<String>> {
+        let named = self.named();
+        let mut found = vec![None; self.parts().len()];
+        let mut all: Vec<usize> = named.values().flatten().copied().collect();
+        all.sort_unstable();
+        for (name, places) in &named {
+            for (k, place) in places.iter().enumerate() {
+                let own = if places.len() == 1 && !name.is_empty() {
+                    name.clone()
+                } else {
+                    format!("{name}#{}", k + 1)
+                };
+                // Another part may be called just so.
+                let taken = places.len() > 1 && named.contains_key(&own) || name.is_empty();
+                let overall = all.partition_point(|own| own < place) + 1;
+                let own = if taken { format!("#{overall}") } else { own };
+                found[*place] = (!taken || !named.contains_key(&own)).then_some(own);
+            }
+        }
+        found
+    }
+}

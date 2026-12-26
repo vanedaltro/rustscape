@@ -11,7 +11,7 @@ use rustscape::Diagnostic;
 use rustscape::diagram::{Action, Sheet};
 use rustscape::documentation::Entry;
 use rustscape::language::model::Project;
-use rustscape::multibody::Vocabulary;
+use rustscape::step::Vocabulary;
 use rustscape_lsp::{Texts, place};
 use serde_json::{Value, json};
 
@@ -205,7 +205,7 @@ fn not_done(own: &Subject, messages: &[Diagnostic]) -> Value {
 
 /// The packages, with a text in the place of the file with its path.
 fn project(packages: &Packages, own: Option<&Subject>) -> Project {
-    let new = Project::new().mechanics(Arc::new(Vocabulary));
+    let new = Project::new().mechanics(Arc::new(Vocabulary::default()));
     let others = packages.values().flatten();
     let others = others.filter(|(path, _)| own.is_none_or(|own| own.path != **path));
     let new = others.fold(new, |new, (path, text)| new.source(path, text));

@@ -70,6 +70,9 @@ pub(crate) struct Surface {
 /// before there are no more. The edges of such a face are beside it.
 const VAIN: u32 = 30;
 
+/// The most places at which a net is compared with a cylinder.
+const FITTED: usize = 4000;
+
 /// The ends of a revolved curve on the axis, seen from a point beside it.
 fn ends(
     curve: &Curve,
@@ -505,8 +508,61 @@ impl Surface {
             {
                 Some((axes.origin, *along, Some(*a)))
             }
+            Kind::Net(_) => self.fitted(),
             _ => None,
         }
+    }
+
+    /// The axis and radius of a cylinder that is written as a net. Many
+    /// programs write all surfaces like that.
+    fn fitted(&self) -> Option<(Vector, Vector, Option<f64>)> {
+        let grid = [0, 1].map(|way| {
+            let range = self.range(way);
+            let breaks = self.breaks(way, range.from, range.to);
+            let inside = breaks.windows(2).flat_map(|own| {
+                [0.0, 0.25, 0.5, 0.75].map(|part| own[0] + (own[1] - own[0]) * part)
+            });
+            inside.chain([range.to]).collect::<Vec<f64>>()
+        });
+        if grid[0].len() * grid[1].len() > FITTED {
+            return None;
+        }
+        let sample = |i: usize, k: usize| {
+            let uv = [grid[0][i], grid[1][k]];
+            Some((self.point(uv), self.normal(uv)?))
+        };
+        // Two places that look in directions as different as possible.
+        let first = sample(0, 0)?;
+        let mut second = first;
+        let turned = |own: &(Vector, Vector)| length(cross(first.1, own.1));
+        for i in 0..=8 {
+            for k in 0..=8 {
+                let own = sample(i * (grid[0].len() - 1) / 8, k * (grid[1].len() - 1) / 8)?;
+                if turned(&own) > turned(&second) {
+                    second = own;
+                }
+            }
+        }
+        if turned(&second) < 0.1 {
+            return None;
+        }
+        let along = unit(cross(first.1, second.1))?;
+        let apart = sub(first.0, second.0);
+        let looks = sub(first.1, second.1);
+        let radius = dot(apart, looks) / dot(looks, looks);
+        let origin = sub(first.0, scale(first.1, radius));
+        let near = 1e-6 * radius.abs();
+        for i in 0..grid[0].len() {
+            for k in 0..grid[1].len() {
+                let way = sub(sample(i, k)?.0, origin);
+                let off = length(sub(way, scale(along, dot(way, along))));
+                let wrong = (off - radius.abs()).abs();
+                if wrong > near || wrong.is_nan() {
+                    return None;
+                }
+            }
+        }
+        (near > 0.0).then_some((origin, along, Some(radius.abs())))
     }
 
     /// Whether u is the angle around an axis.
@@ -756,6 +812,31 @@ mod tests {
                     assert!(far < 1e-7, "{uv:?} from {guess}: {far}");
                 }
             }
+        }
+    }
+
+    /// A quarter of a cylinder as many programs write it, and one that bulges.
+    #[test]
+    fn a_net_can_be_a_cylinder() {
+        let half = std::f64::consts::FRAC_1_SQRT_2;
+        for bulge in [0.0, 1e-3] {
+            let mut points = Vec::new();
+            for ([x, y], weight) in [([2.0, 0.0], 1.0), ([2.0, 2.0], half), ([0.0, 2.0], 1.0)] {
+                for (z, more) in [(0.0, 0.0), (1.5, bulge), (3.0, 0.0)] {
+                    points.push(weighted([5.0 + x + more, y, z], weight));
+                }
+            }
+            let knots = [Knots::even(2, 3, true).unwrap(), Knots::even(2, 3, true).unwrap()];
+            let net = Net::new(knots, points, 1e-9).unwrap();
+            let surface = Surface::new(Kind::Net(Box::new(net)), &[], 1e-9);
+            let Some((origin, along, radius)) = surface.axis() else {
+                assert!(bulge > 0.0);
+                continue;
+            };
+            assert!(bulge < 1e-9);
+            assert!((radius.unwrap() - 2.0).abs() < 1e-12);
+            assert!((along[2].abs() - 1.0).abs() < 1e-12);
+            assert!((origin[0] - 5.0).abs() + origin[1].abs() < 1e-12, "{origin:?}");
         }
     }
 
