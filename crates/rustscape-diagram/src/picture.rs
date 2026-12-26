@@ -1,13 +1,10 @@
 //! Pictures of what is connected to what.
 
-mod hints;
-mod layout;
-mod mechanism;
-mod network;
-mod svg;
-
 use rustscape_ir::Diagnostic;
 use rustscape_lang::model::Project;
+use serde::Serialize;
+
+use crate::{layout, network, svg};
 
 /// The most parts in a picture with several levels.
 const MOST_PARTS: usize = 20_000;
@@ -22,11 +19,26 @@ pub enum Carrier {
 }
 
 /// The side of a block at which a port is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
 #[allow(missing_docs)]
 pub enum Side {
     Left,
     Right,
+}
+
+/// What a connection point does for its component.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Role {
+    /// It is a node, or a member of one that is a bundle.
+    Node,
+    /// It is a signal into the component.
+    Input,
+    /// It is a signal out of the component.
+    Output,
+    /// It is a value inside that an equation uses, so nothing can be connected.
+    Inner,
 }
 
 /// A connection point of a block.
@@ -41,10 +53,13 @@ pub struct BlockPort {
     pub side: Side,
     /// What it connects to.
     pub carrier: Carrier,
+    /// What it does.
+    pub role: Role,
 }
 
 /// What a block stands for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum BlockKind {
     /// A part of the component.
     Part,
@@ -72,6 +87,8 @@ pub struct Block {
     pub inside: Option<Box<Diagram>>,
     /// The column and row that a comment asks for.
     pub place: Option<(usize, usize)>,
+    /// The degrees by which a comment turns it clockwise: 0, 90, 180 or 270.
+    pub turn: u16,
 }
 
 /// One end of a wire: a block and one of its ports, by position.
@@ -92,6 +109,18 @@ pub struct Wire {
     pub ends: Vec<End>,
 }
 
+/// Where a block stands in the grid of a picture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Cell {
+    /// The column, from the left and from zero.
+    pub column: usize,
+    /// The row, from the top and from zero.
+    pub row: usize,
+    /// The degrees by which it is turned clockwise. Without a comment that says
+    /// so, this is 180 if its ports are easier to reach that way.
+    pub turn: u16,
+}
+
 /// The parts of a component and the connections between them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -102,6 +131,13 @@ pub struct Diagram {
     pub blocks: Vec<Block>,
     /// The connections.
     pub wires: Vec<Wire>,
+}
+
+/// Says that a component can be built only inside others.
+pub fn open_type(name: &str) -> Diagnostic {
+    let text = format!("`{name}` has inputs of open type, so it has no diagram of its own");
+    let help = "ask for the diagram of a component that contains it";
+    Diagnostic::error("not-drawable", text).help(help)
 }
 
 impl Diagram {
@@ -119,11 +155,7 @@ impl Diagram {
         overrides: &[(&str, &str)],
         levels: usize,
     ) -> Result<Self, Vec<Diagnostic>> {
-        let built = project.build(name, overrides)?.ok_or_else(|| {
-            let text = format!("`{name}` has inputs of open type, so it has no diagram of its own");
-            let help = "ask for the diagram of a component that contains it";
-            vec![Diagnostic::error("not-drawable", text).help(help)]
-        })?;
+        let built = project.build(name, overrides)?.ok_or_else(|| vec![open_type(name)])?;
         if levels > 1 {
             // A few components within each other can stand for billions of parts.
             let count = network::count(&built.library, built.component, levels);
@@ -135,7 +167,21 @@ impl Diagram {
                 return Err(vec![Diagnostic::error("not-drawable", text).help(help)]);
             }
         }
-        Ok(network::diagram(project, &built.library, built.component, levels.max(1)))
+        Ok(network::diagram(project, &built.library, built.component, levels.max(1), false))
+    }
+
+    /// Where each block stands: where a comment asks for, or else where its
+    /// connections suggest.
+    #[must_use]
+    pub fn cells(&self) -> Vec<Cell> {
+        let (columns, rows, turned) = layout::cells(self);
+        let turn = |block: usize| match self.blocks[block].turn {
+            0 if turned[block] => 180,
+            turn => turn,
+        };
+        (0..columns.len())
+            .map(|block| Cell { column: columns[block], row: rows[block], turn: turn(block) })
+            .collect()
     }
 
     /// Whether there is nothing to show: a component without parts.

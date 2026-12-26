@@ -13,6 +13,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 rustscape.workspace = true
+rustscape-lsp.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 

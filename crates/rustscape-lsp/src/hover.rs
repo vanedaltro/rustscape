@@ -14,7 +14,7 @@ use rustscape::units::Registry;
 use crate::mechanism;
 use crate::names::{Class, Declared, EQUATIONS, FAULTS, Target, names_of, sections};
 use crate::parts::is_unit;
-use crate::snapshot::{Snapshot, is_file};
+use crate::snapshot::Snapshot;
 use crate::verilog::{Sort, Symbol};
 
 /// The units of the language.
@@ -244,7 +244,7 @@ fn definition_text(file: File<'_>, definition: &Definition) -> String {
     };
     if is_unit(file.path()) {
         shown += "\n\nfrom a simulation unit";
-    } else if !is_file(file.path()) {
+    } else if file.is_builtin() {
         shown += "\n\nfrom the built-in library";
     }
     shown.trim_end().to_owned()

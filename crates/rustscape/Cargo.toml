@@ -18,6 +18,7 @@ jit = ["dep:rustscape-jit"]
 rustscape-analysis.workspace = true
 rustscape-codegen-c.workspace = true
 rustscape-compile.workspace = true
+rustscape-diagram.workspace = true
 rustscape-digital.workspace = true
 rustscape-docs.workspace = true
 rustscape-fmi = { workspace = true, features = ["import"] }

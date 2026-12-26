@@ -43,11 +43,12 @@ Every language meets at the equation model. Components from different languages 
 | `rustscape-spice` | [SPICE netlists](spice.md) as components; `session` runs them, and gives their subcircuits to `rustscape-lang` through its trait `Supplier` | ir |
 | `rustscape-osdi` | [Compiled compact models](osdi.md) with the interface OSDI as components; the only crate besides `rustscape-fmi` that loads native libraries into the engine | units, ir, solve |
 | `rustscape-pkg` | Manifest, versions, lock file and sources of packages; the only crate that starts programs (`git`, `curl`) | ir |
-| `rustscape-docs` | Reference pages and diagrams of packages | ir, lang, compile, solve |
+| `rustscape-diagram` | Block diagrams of components as pictures, and changes of models through them | ir, lang |
+| `rustscape-docs` | Reference pages of packages and the catalogue of components | ir, lang, diagram, compile, solve |
 | `rustscape` | Public facade; `session` is the interface with few types that the command line and all bindings use | all engine crates |
 | `rustscape-conformance` | Reference cases and compatibility report (not published) | facade |
 | `rustscape-reference` | Reference pages and examples of the library (not published) | facade |
-| `rustscape-web` | The engine for the browser, which runs models in the pages of `site` (not published) | facade |
+| `rustscape-web` | The engine for the browser, which runs models in the pages of `site` and answers an editor (not published) | facade, `rustscape-lsp` as a library |
 | `rustscape-functions` | The mathematical functions of the engine for C, to check generated code (not published) | ir |
 | `xtask` | Development checks and the build of the site (not published) | none |
 | `rustscape-capi`, `-python`, `-lua`, `-cli`, `-lsp` | Interfaces and tools | facade |

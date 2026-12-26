@@ -3,6 +3,7 @@
 use std::cell::Cell;
 use std::collections::BTreeMap;
 
+use rustscape::diagram::Action;
 use rustscape::language::syntax::{Profile, parse};
 use rustscape::results::ExportUnits;
 use rustscape::session::{
@@ -13,6 +14,7 @@ use rustscape::solver::Progress;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::editor::{Editor, Packages, Subject};
 use crate::reply;
 
 /// The name of a text that does not say what it defines.
@@ -40,6 +42,44 @@ enum Request {
     Motion,
     /// The results as a table; the answer is the file and not JSON.
     Table,
+    /// Describes the components of the library and the packages in alphabetical
+    /// order: all, or `count` of them after the first `from`. Their `total`
+    /// tells when to stop.
+    Catalogue {
+        #[serde(default)]
+        from: usize,
+        count: Option<usize>,
+    },
+    /// Everything that is wrong with a text, for an editor. A text with mistakes
+    /// is an answer here and not a failure. What has no `span` is about the
+    /// whole model.
+    Messages { text: String, path: Option<String> },
+    /// What can be written at a place, as items of the language server protocol.
+    Complete(Spot),
+    /// What the name or unit at a place is, in Markdown.
+    Describe(Spot),
+    /// The diagram of a text, with the places of its parts in the text, or the
+    /// diagram of another component that the text can use.
+    Sheet { text: String, path: Option<String>, component: Option<String> },
+    /// Does something to the diagram of a text. The answer has the edits of the
+    /// text, those that take them back, and the new diagram.
+    Change { text: String, path: Option<String>, action: Action },
+}
+
+/// A place in a text, in bytes of UTF-8.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Spot {
+    text: String,
+    path: Option<String>,
+    at: usize,
+}
+
+/// A text of an editor with its path below the root of all names. Without one,
+/// it is the name in the text, so that a change of the name takes longer.
+fn subject(text: String, path: Option<String>) -> Subject {
+    let path = path.unwrap_or_else(|| format!("{}.scape", name_in(&text)));
+    Subject { path, text }
 }
 
 /// How to run a text. What is left out is as on the command line.
@@ -77,18 +117,29 @@ impl std::fmt::Debug for Run {
 /// The engine with the packages and the last run of a page.
 #[derive(Debug, Default)]
 pub struct Engine {
-    packages: BTreeMap<String, BTreeMap<String, String>>,
+    packages: Packages,
+    editor: Editor,
     run: Option<Run>,
+}
+
+/// The name that a text defines.
+fn name_in(text: &str) -> String {
+    let name = parse(UNNAMED, text, Profile::Native).ast().definition;
+    name.map_or_else(|| UNNAMED.to_owned(), |own| own.name().text.clone())
 }
 
 /// The name of the file in which a text would stand.
 fn file_of(text: &str) -> (String, Vec<rustscape::Diagnostic>) {
     // A mistake is reported with the name of the file, so the name comes first.
-    let name = parse(UNNAMED, text, Profile::Native).ast().definition;
-    let name = name.map_or_else(|| UNNAMED.to_owned(), |own| own.name().text.clone());
+    let name = name_in(text);
     let file = format!("{name}.scape");
     let mistakes = parse(&file, text, Profile::Native).diagnostics();
     (name, mistakes)
+}
+
+/// The name that a path gives to what is defined there.
+fn component_of(path: &str) -> String {
+    path.rsplit_once('.').map_or(path, |(stem, _)| stem).replace('/', ".")
 }
 
 /// A positive time, given as on the command line.
@@ -109,7 +160,7 @@ impl Engine {
     /// An engine that knows only the library.
     #[must_use]
     pub const fn new() -> Self {
-        Self { packages: BTreeMap::new(), run: None }
+        Self { packages: BTreeMap::new(), editor: Editor::new(), run: None }
     }
 
     /// Answers a request in JSON, with JSON except for a table. An answer has
@@ -132,6 +183,7 @@ impl Engine {
             Request::About => Ok(json!({"ok": true, "version": env!("CARGO_PKG_VERSION")})),
             Request::Package { name, files } => {
                 self.packages.insert(name, files);
+                self.editor.clear();
                 Ok(json!({"ok": true}))
             }
             Request::Check { text } => {
@@ -159,6 +211,28 @@ impl Engine {
                 Ok(json!({"ok": true, "page": page}))
             }
             Request::Table => Ok(Value::Null),
+            Request::Catalogue { from, count } => {
+                Ok(Editor::catalogue(&self.packages, from, count.unwrap_or(usize::MAX)))
+            }
+            Request::Messages { text, path } => {
+                Ok(self.editor.messages(&self.packages, &subject(text, path)))
+            }
+            Request::Complete(Spot { text, path, at }) => {
+                Ok(self.editor.complete(&self.packages, &subject(text, path), at))
+            }
+            Request::Describe(Spot { text, path, at }) => {
+                Ok(self.editor.describe(&self.packages, &subject(text, path), at))
+            }
+            Request::Sheet { text, path, component } => {
+                let own = subject(text, path);
+                let component = component.unwrap_or_else(|| component_of(&own.path));
+                Ok(self.editor.sheet(&self.packages, &own, &component))
+            }
+            Request::Change { text, path, action } => {
+                let own = subject(text, path);
+                let component = component_of(&own.path);
+                self.editor.change(&self.packages, &own, &component, &action)
+            }
         }
     }
 

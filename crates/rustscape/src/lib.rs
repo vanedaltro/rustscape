@@ -102,6 +102,7 @@ pub mod session;
 pub use rustscape_analysis as analysis;
 pub use rustscape_codegen_c as codegen_c;
 pub use rustscape_compile as compiler;
+pub use rustscape_diagram as diagram;
 pub use rustscape_digital as digital;
 pub use rustscape_docs as documentation;
 pub use rustscape_fmi as fmi;

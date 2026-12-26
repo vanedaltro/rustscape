@@ -5,8 +5,9 @@ use std::collections::BTreeMap;
 use rustscape_lang::model::Project;
 use rustscape_lang::syntax::ast::{Expr, ExprKind, PartClass, Section, Target};
 
-use super::{Block, BlockKind, BlockPort, Carrier, End, Side, Wire};
 use crate::chain::{chain, sections};
+use crate::hints::Hints;
+use crate::picture::{Block, BlockKind, BlockPort, Carrier, End, Role, Side, Wire};
 
 /// What wires between bodies stand for.
 const FRAME: &str = "mechanism";
@@ -69,7 +70,7 @@ fn items(project: &Project, component: &str) -> Vec<Item> {
 /// Adds blocks for bodies, joints and what else connects them. `node` gives the
 /// end of a wire at a node of the mechanism.
 pub fn draw(
-    project: &Project,
+    (project, hints): (&Project, &Hints),
     component: &str,
     blocks: &mut Vec<Block>,
     wires: &mut Vec<Wire>,
@@ -86,7 +87,8 @@ pub fn draw(
             ports: Vec::new(),
             composite: false,
             inside: None,
-            place: None,
+            place: hints.places.get(name).copied(),
+            turn: hints.turn(name),
         });
         blocks.len() - 1
     };
@@ -103,7 +105,7 @@ pub fn draw(
     let port = |blocks: &mut Vec<Block>, block: usize, side: Side, other: &str, carrier| {
         let (name, label) = (other.to_owned(), String::new());
         let ports = &mut blocks[block].ports;
-        ports.push(BlockPort { name, label, side, carrier });
+        ports.push(BlockPort { name, label, side, carrier, role: Role::Node });
         End { block, port: ports.len() - 1 }
     };
     for item in items.iter().filter(|item| item.class != PartClass::Sensors) {

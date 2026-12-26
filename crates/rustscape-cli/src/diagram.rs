@@ -38,7 +38,8 @@ pub const COMMAND: Command = Command {
     notes: "\
 PATH and COMPONENT are as for `rustscape run`. Lines have the colour of their
 domain. Parts are placed by their connections; a comment that ends in
-`at(COLUMN, ROW)` after a part places it by hand.
+`at(COLUMN, ROW)` after a part places it by hand, and `turn(180)` exchanges its
+sides.
 
 examples:
   rustscape diagram bench.scape -o bench.svg

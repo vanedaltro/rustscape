@@ -117,7 +117,7 @@ impl Job {
 }
 
 /// What is wrong with a component as a complete model.
-fn whole(build: &dyn Fn() -> Result<rustscape::Model, Vec<Diagnostic>>) -> Vec<Diagnostic> {
+pub fn whole(build: &dyn Fn() -> Result<rustscape::Model, Vec<Diagnostic>>) -> Vec<Diagnostic> {
     let is_error = |message: &Diagnostic| message.severity == Severity::Error;
     let model = match build() {
         Ok(model) => model,

@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use rustscape_docs::{BlockKind, Carrier, Diagram};
+use rustscape_diagram::{BlockKind, Carrier, Diagram};
 use rustscape_lang::model::Project;
 use rustscape_multibody::Vocabulary;
 
@@ -66,14 +66,14 @@ fn example(path: &str) -> Project {
 
 /// The ends of each wire by name, sorted, with what it carries.
 fn wires(diagram: &Diagram) -> BTreeSet<String> {
-    let name = |end: &rustscape_docs::End| {
+    let name = |end: &rustscape_diagram::End| {
         let block = &diagram.blocks[end.block];
         match block.kind {
             BlockKind::Part => format!("{}.{}", block.name, block.ports[end.port].name),
             _ => block.name.clone(),
         }
     };
-    let text = |wire: &rustscape_docs::Wire| {
+    let text = |wire: &rustscape_diagram::Wire| {
         let mut ends: Vec<String> = wire.ends.iter().map(name).collect();
         ends.sort();
         let carrier = match &wire.carrier {
@@ -283,7 +283,7 @@ fn a_part_with_ports_of_its_own_and_hints() {
     assert_eq!((first.name.as_str(), first.place), ("first", Some((0, 1))));
     let sides: Vec<_> = first.ports.iter().map(|port| (port.label.as_str(), port.side)).collect();
     // The annotation counts more than the comment.
-    let (left, right) = (rustscape_docs::Side::Left, rustscape_docs::Side::Right);
+    let (left, right) = (rustscape_diagram::Side::Left, rustscape_diagram::Side::Right);
     assert_eq!(sides, [("A", left), ("B", right), ("s", left)]);
 }
 

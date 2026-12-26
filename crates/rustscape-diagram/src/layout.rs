@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use super::{BlockKind, Diagram, Side};
+use crate::picture::{BlockKind, BlockPort, Diagram, End, Side};
 
 /// Distance of the ports at one side.
 const PITCH: i32 = 20;
@@ -120,7 +120,8 @@ fn columns(diagram: &Diagram) -> Vec<usize> {
 /// signals go round in a loop.
 fn forward(diagram: &Diagram, columns: &mut [usize]) {
     let mut follows: Vec<Vec<usize>> = vec![Vec::new(); columns.len()];
-    for wire in diagram.wires.iter().filter(|wire| wire.carrier == super::Carrier::Signal) {
+    for wire in diagram.wires.iter().filter(|wire| wire.carrier == crate::picture::Carrier::Signal)
+    {
         let Some((source, users)) = wire.ends.split_first() else { continue };
         follows[source.block].extend(users.iter().map(|end| end.block));
     }
@@ -252,7 +253,8 @@ fn size(diagram: &Diagram, block: usize, inside: Option<&Layout>) -> (i32, i32) 
     }
 }
 
-/// Which blocks are easier to reach with their sides exchanged.
+/// Which blocks have their sides exchanged: those with a comment that asks for
+/// it, and those that are easier to reach that way.
 fn turned(diagram: &Diagram, columns: &[usize]) -> Vec<bool> {
     let mut balance = vec![0_i32; columns.len()];
     for wire in &diagram.wires {
@@ -270,11 +272,15 @@ fn turned(diagram: &Diagram, columns: &[usize]) -> Vec<bool> {
     let part = |block: usize| diagram.blocks[block].kind != BlockKind::Port;
     // An open block has its picture inside, which would not turn with it.
     let closed = |block: usize| diagram.blocks[block].inside.is_none();
-    (0..columns.len()).map(|b| balance[b] < 0 && part(b) && closed(b)).collect()
+    let asked = |block: usize| match diagram.blocks[block].turn {
+        0 => balance[block] < 0,
+        turn => turn == 180,
+    };
+    (0..columns.len()).map(|b| asked(b) && part(b) && closed(b)).collect()
 }
 
 /// The channel beside a port: channel `k` is left of column `k`.
-fn channel(layout: &Layout, diagram: &Diagram, columns: &[usize], end: super::End) -> usize {
+fn channel(layout: &Layout, diagram: &Diagram, columns: &[usize], end: End) -> usize {
     let left =
         (diagram.blocks[end.block].ports[end.port].side == Side::Left) != layout.turned[end.block];
     columns[end.block] + usize::from(!left)
@@ -320,11 +326,18 @@ fn order(wires: &BTreeMap<usize, Vec<(i32, bool)>>) -> Option<Channel> {
     Some(channel)
 }
 
-pub fn arrange(diagram: &Diagram) -> Layout {
+/// The column and row of each block, and whether its sides are exchanged.
+pub fn cells(diagram: &Diagram) -> (Vec<usize>, Vec<usize>, Vec<bool>) {
     let mut columns = columns(diagram);
     let mut rows = rows(diagram, &columns);
     wishes(diagram, &mut columns, &mut rows);
-    let mut layout = Layout { turned: turned(diagram, &columns), ..Layout::default() };
+    let turned = turned(diagram, &columns);
+    (columns, rows, turned)
+}
+
+pub fn arrange(diagram: &Diagram) -> Layout {
+    let (columns, rows, turned) = cells(diagram);
+    let mut layout = Layout { turned, ..Layout::default() };
     layout.inside =
         diagram.blocks.iter().map(|block| block.inside.as_deref().map(arrange)).collect();
     // Ports at different heights cannot be in each other's way.
@@ -413,10 +426,10 @@ fn place(
         })
         .collect();
     let blocks = &layout.blocks;
-    let left = |end: super::End| channel(layout, diagram, columns, end) == columns[end.block];
+    let left = |end: End| channel(layout, diagram, columns, end) == columns[end.block];
     let spots = (0..columns.len()).map(|block| {
         let spot = |(port, y): (usize, &i32)| {
-            let (own, end) = (blocks[block], super::End { block, port });
+            let (own, end) = (blocks[block], End { block, port });
             (if left(end) { own.x } else { own.x + own.width }, *y)
         };
         ports[block].iter().enumerate().map(spot).collect()
@@ -471,7 +484,7 @@ fn count(positions: &[usize]) -> usize {
 fn port_heights(diagram: &Diagram, block: usize) -> Vec<i32> {
     let own = &diagram.blocks[block];
     let mut next = [HEAD + 8; 2];
-    let height = |port: &super::BlockPort| {
+    let height = |port: &BlockPort| {
         if own.kind != BlockKind::Part {
             return 12;
         }
