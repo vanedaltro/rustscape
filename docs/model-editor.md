@@ -37,7 +37,7 @@ On a Mac, use Cmd where the table says Ctrl, except for proposals.
 | Text | Ctrl+K, then Ctrl+I | Show the documentation at the cursor |
 | Text | Ctrl+F | Search |
 | Text | Ctrl+H, on a Mac Cmd+Shift+F | Search and replace |
-| Text and diagram | Ctrl+Z, Ctrl+Shift+Z | Undo, redo. Both share one history |
+| Text and diagram | Ctrl+Z, Ctrl+Y, on a Mac Cmd+Z, Cmd+Shift+Z | Undo, redo. Both share one history |
 | Text and diagram | Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+A | Copy, cut, paste, select all |
 | Diagram | R, Shift+R | Turn the selected parts |
 | Diagram | F2 or Enter | Give the selected part a new name |
@@ -62,7 +62,7 @@ The program for the desktop contains the engine and all packages, and needs no n
 
 The page needs WebGPU or WebGL 2, which current versions of Chrome, Firefox and Safari have. It loads about 5 MB for the editor and 3 MB for the engine, and only when you open it; no other page of the site loads any of it.
 
-It is made for a computer with a mouse or a touchpad. On a window narrower than 700 pixels, such as on a phone, it loads nothing at first: it says that it needs more room, and offers the page with the text editor. You can still open it there. Touch was not tried.
+It is made for a computer with a mouse or a touchpad. On a phone, and in a window narrower than 700 pixels, it loads nothing large at first: it says that it needs more room, and offers the page with the text editor. You can still open it there. Touch was not tried.
 
 The editor draws everything itself, so screen readers find little in it. The page that [runs a model](https://vanedaltro.github.io/rustscape/run/) as text works with them, on phones, and without WebGL.
 

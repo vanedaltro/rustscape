@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use gpui::{App, AsyncWindowContext, Entity, Window};
 
+use crate::engine::Results;
 use crate::window::{STOP, Shell};
 
 /// How long a trial may take. Drawing without graphics hardware is slow.
@@ -116,7 +117,7 @@ impl Trial {
         let mut report = until(cx, |window, cx| {
             let (said, results) = shell.read(cx).ended(cx)?;
             let mut lines = vec![said.to_owned()];
-            if results.failed || results.rows == 0 {
+            if !whole(results) {
                 let messages = shell.read(cx).document().read(cx).messages();
                 lines.extend(messages.into_iter().map(|own| own.text));
                 return Some(Err(lines.join("\n")));
@@ -143,6 +144,11 @@ impl Trial {
     }
 }
 
+/// Whether a run came to its end. One that ran out of memory has results too.
+fn whole(results: &Results) -> bool {
+    !results.failed && results.why.is_none() && results.rows > 0
+}
+
 fn said(problem: impl std::fmt::Display) -> String {
     problem.to_string()
 }
@@ -162,7 +168,67 @@ async fn until<R>(
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use gpui::TestAppContext;
+
     use super::*;
+    use crate::desk;
+    use crate::window::FIRST;
+
+    /// Tries a text in a window without a screen, and gives what came out and
+    /// the copy, if there is one.
+    fn tried(
+        cx: &mut TestAppContext,
+        name: &str,
+        text: &str,
+        stop: &str,
+    ) -> (Result<String, String>, Option<String>) {
+        // The folder of the build script is in `target`.
+        let place = PathBuf::from(env!("OUT_DIR"));
+        let (model, copy) =
+            (place.join(format!("{name}.scape")), place.join(format!("{name}.copy")));
+        let _ = std::fs::remove_file(&copy);
+        std::fs::write(&model, text).unwrap();
+        let trial = Trial { model, copy: copy.clone(), stop: stop.to_owned() };
+        let mut desk = desk::open(cx);
+        let shell = desk.shell.clone();
+        let done = Rc::new(RefCell::new(None));
+        let own = done.clone();
+        desk.cx.update(|window, cx| {
+            let run = async move |cx: &mut AsyncWindowContext| {
+                *own.borrow_mut() = Some(trial.run(&shell, cx).await);
+            };
+            window.spawn(cx, run).detach();
+        });
+        desk.until(|_, _| done.borrow().is_some());
+        let done = done.take().unwrap();
+        (done, std::fs::read_to_string(copy).ok())
+    }
+
+    #[gpui::test]
+    fn a_copy_is_the_same_byte_by_byte(cx: &mut TestAppContext) {
+        let text = FIRST.replace('\n', "\r\n");
+        let (done, copy) = tried(cx, "ends", &text, "0.5 s");
+        assert!(done.unwrap().contains("\nrotor.w = 235.29"));
+        assert_eq!(copy.as_deref(), Some(text.as_str()));
+    }
+
+    #[gpui::test]
+    fn a_mistake_ends_the_trial_without_a_copy(cx: &mut TestAppContext) {
+        let (done, copy) = tried(cx, "mistake", FIRST, "2 apples");
+        assert!(done.is_err() && copy.is_none(), "{done:?}");
+    }
+
+    #[test]
+    fn a_run_that_ended_early_is_no_success() {
+        let own = Results { rows: 3, ..Results::default() };
+        assert!(whole(&own));
+        assert!(!whole(&Results { why: Some("memory".into()), ..own.clone() }));
+        assert!(!whole(&Results { failed: true, ..own }));
+        assert!(!whole(&Results::default()));
+    }
 
     #[test]
     fn arguments_say_what_to_try() {

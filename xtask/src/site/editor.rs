@@ -171,4 +171,14 @@ mod tests {
         assert_eq!(version(lock, "wasm-bindgen"), Some("0.2.3"));
         assert_eq!(version(lock, "other"), None);
     }
+
+    #[test]
+    fn without_the_tool_a_page_says_so() {
+        crate::at_root();
+        let place = Path::new("target/no-editor");
+        let hint = add(place, Err("install it".to_owned())).unwrap();
+        assert_eq!(hint.as_deref(), Some("install it"));
+        let page = read(&place.join("index.html")).unwrap();
+        assert!(page.contains("has no model editor") && page.contains("../run/"));
+    }
 }

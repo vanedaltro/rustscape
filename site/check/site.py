@@ -185,13 +185,17 @@ def model_editor(browser, address, folder, needed):
         else:
             print("left out: the site was built without the model editor")
         return
-    phone = Page(browser, address, viewport=NARROW)
-    phone.page.goto(address + "editor/")
-    phone.page.wait_for_load_state("networkidle")
-    check("more room" in phone.page.inner_text("h1") and not any(url.endswith(EDITOR) for url in phone.asked),
-          "on a telephone, the model editor loads nothing and says why")
-    if folder:
-        phone.page.screenshot(path=Path(folder) / "editor-phone.png")
+    # The first one lies on its side, where it is wide enough but not high enough.
+    for size in ({"width": 844, "height": 390}, NARROW):
+        phone = Page(browser, address, viewport=size)
+        phone.page.goto(address + "editor/")
+        phone.page.wait_for_load_state("networkidle")
+        check("more room" in phone.page.inner_text("h1") and not any(url.endswith(EDITOR) for url in phone.asked),
+              f"on a telephone with {size['width']} pixels, the model editor loads nothing large and says why")
+        if folder:
+            phone.page.screenshot(path=Path(folder) / f"editor-phone-{size['width']}.png")
+        if size != NARROW:
+            phone.context.close()
     phone.page.click("text=page with the text editor")
     phone.page.wait_for_url("**/run/")
     phone.context.close()
@@ -224,6 +228,8 @@ def model_editor(browser, address, folder, needed):
         check(len(picture) > 60_000, f"and draws something, a picture of {len(picture)} bytes")
         if folder:
             (Path(folder) / f"editor-{scheme}.png").write_bytes(picture)
+        # What the workers ask for has to be among them, or the next check proves little.
+        check(any(url.endswith("/run/engine.wasm") for url in own.asked), "the engine of its workers is loaded")
         others = {url for url in own.asked if not url.startswith((address, "blob:", "data:"))}
         check(not others and not own.problems, f"with {len(own.asked)} requests, none to another host {others} {own.problems}")
         own.context.close()
