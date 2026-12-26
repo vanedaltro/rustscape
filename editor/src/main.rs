@@ -6,6 +6,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod diagram;
+mod document;
 mod engine;
 mod icons;
 mod paint;
@@ -20,6 +21,7 @@ mod window;
 use gpui::{
     App, AppContext as _, KeyBinding, Size, TitlebarOptions, WindowBounds, WindowOptions, px, size,
 };
+use gpui_component::input::{ShowCompletions, ShowHover};
 use gpui_component::{Root, Theme};
 
 use window::{Run, Shell};
@@ -40,14 +42,30 @@ fn main() {
     application().with_assets(icons::Icons).run(open);
 }
 
+/// The keys of the window, besides those of the text editor.
+fn bind_keys(cx: &mut App) {
+    let (run, hover) = if cx.platform_info().is_mac() {
+        ("cmd-enter", "cmd-k cmd-i")
+    } else {
+        ("ctrl-enter", "ctrl-k ctrl-i")
+    };
+    // Without the second one, the text editor would make a new line.
+    cx.bind_keys([None, Some("Input")].map(|place| KeyBinding::new(run, Run, place)));
+    // The menu of proposals, and the documentation at the cursor.
+    let text = Some("Input && mode == editor");
+    cx.bind_keys([
+        KeyBinding::new("ctrl-space", ShowCompletions, text),
+        KeyBinding::new("alt-escape", ShowCompletions, text),
+        KeyBinding::new(hover, ShowHover, text),
+    ]);
+    #[cfg(target_family = "wasm")]
+    web::bind_keys(cx);
+}
+
 fn open(cx: &mut App) {
     gpui_component::init(cx);
     theme::prepare(cx);
-    let run = if cx.platform_info().is_mac() { "cmd-enter" } else { "ctrl-enter" };
-    // Without the second one, the text editor would make a new line.
-    cx.bind_keys([None, Some("Input")].map(|place| KeyBinding::new(run, Run, place)));
-    #[cfg(target_family = "wasm")]
-    web::bind_keys(cx);
+    bind_keys(cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::centered(None, size(px(1440.0), px(900.0)), cx)),
         window_min_size: Some(Size::new(px(800.0), px(500.0))),

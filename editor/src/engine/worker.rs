@@ -16,7 +16,7 @@ const PLACE: &str = "../run/worker.js";
 /// they grow, and an engine without memory ends and loses its results.
 const MEMORY: u32 = 256 << 20;
 
-/// A worker with the engine. The first run loads the engine.
+/// A worker with the engine. The first run or question loads the engine.
 pub struct Worker {
     inner: Option<web_sys::Worker>,
     // The browser calls these as long as the worker lives.
@@ -26,7 +26,7 @@ pub struct Worker {
 
 /// Why the engine is not there, in place of what a browser says about it.
 fn lost() -> Event {
-    let text = "The engine could not be loaded. Check your connection, then run again.";
+    let text = "The engine could not be loaded. Check your connection, then try again.";
     Event::Broken(Trouble { ended: true, text: text.to_owned(), ..Trouble::default() })
 }
 
@@ -35,17 +35,19 @@ fn field(object: &JsValue, name: &str) -> JsValue {
 }
 
 /// Reads a message. Those that the window does not know are left out.
+#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "small counts")]
 fn read(data: &JsValue) -> Option<Event> {
-    if field(data, "kind").as_string().as_deref() == Some("column") {
+    match field(data, "kind").as_string().as_deref() {
         // Numbers come as they are, since a text of them would take long.
-        let values = field(data, "values").dyn_into::<Float64Array>().ok()?.to_vec();
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "a small count"
-        )]
-        let index = field(data, "index").as_f64()? as usize;
-        return Some(Event::Column { index, values });
+        Some("column") => {
+            let values = field(data, "values").dyn_into::<Float64Array>().ok()?.to_vec();
+            return Some(Event::Column { index: field(data, "index").as_f64()? as usize, values });
+        }
+        Some("answer") => {
+            let text = field(data, "text").as_string()?;
+            return Some(Event::Answer { number: field(data, "id").as_f64()? as u64, text });
+        }
+        _ => {}
     }
     super::read(&JSON::stringify(data).ok()?.as_string()?)
 }
@@ -104,6 +106,12 @@ impl Engine for Worker {
     fn column(&mut self, index: usize) {
         #[expect(clippy::cast_precision_loss, reason = "a small count")]
         self.send(&[("do", "column".into()), ("index", (index as f64).into())]);
+    }
+
+    fn ask(&mut self, number: u64, request: String) {
+        #[expect(clippy::cast_precision_loss, reason = "nobody asks so often")]
+        let id = JsValue::from(number as f64);
+        self.send(&[("do", "ask".into()), ("id", id), ("request", request.into())]);
     }
 }
 

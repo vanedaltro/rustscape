@@ -4,9 +4,15 @@
 //! browser the engine runs in the worker of the page that runs models, and on
 //! the desktop in a thread. Both use the crate `rustscape-web`, so a request
 //! has the same form and the same answer.
+//!
+//! The window has two engines. One runs models, and the other one answers a
+//! [`Question`] about the text, also during a long run. [`Helper`] keeps the
+//! second one and the questions that wait for it.
 
+mod helper;
 #[cfg(not(target_family = "wasm"))]
 mod packages;
+mod question;
 #[cfg(not(target_family = "wasm"))]
 mod thread;
 #[cfg(target_family = "wasm")]
@@ -14,6 +20,14 @@ mod worker;
 
 use futures::channel::mpsc::UnboundedReceiver;
 use serde::{Deserialize, Serialize};
+
+pub use helper::Helper;
+pub use question::{
+    About, BlockKind, Changed, Check, Drawing, Edit, Message, Place, Proposals, Question, Sheet,
+    SheetBlock, Subject, read as read_answer,
+};
+#[cfg(test)]
+pub use question::{Cell, SheetPort, SheetWire};
 
 /// What to run.
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -35,6 +49,11 @@ pub trait Engine {
 
     /// Asks for the values of a column of the last results. Column 0 has the times.
     fn column(&mut self, index: usize);
+
+    /// Asks something about a text, with the request of a [`Question`]. The
+    /// answer comes as [`Event::Answer`] with the same number. The first
+    /// question also loads all packages.
+    fn ask(&mut self, number: u64, request: String);
 }
 
 /// What an engine says.
@@ -52,6 +71,9 @@ pub enum Event {
     /// The values of a column of the results.
     #[serde(skip)]
     Column { index: usize, values: Vec<f64> },
+    /// The answer to a question, in JSON. See [`read_answer`].
+    #[serde(skip)]
+    Answer { number: u64, text: String },
     /// The engine gave up.
     Broken(Trouble),
 }
@@ -141,48 +163,6 @@ pub struct Column {
     pub unit: String,
     /// The last value, unless it is not finite.
     pub last: Option<f64>,
-}
-
-/// A message of the compiler or the solver.
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-pub struct Message {
-    pub severity: String,
-    pub text: String,
-    #[serde(default)]
-    pub help: Option<String>,
-    #[serde(default)]
-    pub places: Vec<Place>,
-}
-
-/// A place in a text. Lines and columns are counted from one, and columns in
-/// characters.
-#[derive(Clone, Debug, PartialEq, Deserialize)]
-pub struct Place {
-    pub file: String,
-    pub line: u32,
-    pub column: u32,
-}
-
-impl Message {
-    /// Whether this is more than a warning.
-    pub fn is_error(&self) -> bool {
-        self.severity == "error"
-    }
-
-    /// What kind of message this is, for a title.
-    pub fn title(&self) -> &'static str {
-        match &*self.severity {
-            "error" => "Error",
-            "warning" => "Warning",
-            _ => "Note",
-        }
-    }
-
-    /// Where the message belongs in the text of the window. Files of the
-    /// library and of packages have directories in their names.
-    pub fn place(&self) -> Option<&Place> {
-        self.places.first().filter(|place| !place.file.contains('/'))
-    }
 }
 
 /// Starts an engine. Events arrive as long as the engine is there.

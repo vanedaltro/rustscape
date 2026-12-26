@@ -24,22 +24,27 @@ export class Engine {
     return new Uint8Array(this.calls.memory.buffer, place, length);
   }
 
-  /** Sends a request and returns the bytes of its answer. */
+  /** Sends a request in JSON and returns the bytes of its answer. */
   send(request) {
-    const text = new TextEncoder().encode(JSON.stringify(request));
+    const text = new TextEncoder().encode(request);
     const place = this.calls.request(text.length);
     this.bytes(place, text.length).set(text);
     const length = this.calls.answer();
     return this.bytes(this.calls.text(), length);
   }
 
+  /** Sends a request in JSON and returns its answer in JSON. */
+  words(request) {
+    return new TextDecoder().decode(this.send(request));
+  }
+
   ask(request) {
-    return JSON.parse(new TextDecoder().decode(this.send(request)));
+    return JSON.parse(this.words(JSON.stringify(request)));
   }
 
   /** The results as a file of comma-separated values. */
   table() {
-    return this.send({ do: 'table' }).slice();
+    return this.send(JSON.stringify({ do: 'table' })).slice();
   }
 
   /** The values of a column; column 0 has the times. */

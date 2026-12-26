@@ -20,11 +20,14 @@ SITE = Path(__file__).resolve().parents[2] / "target/editor-site"
 SIZE = {"width": 1440, "height": 900}
 # Where things are in a window of this size.
 RUN, STOP, STOP_AFTER, THEME = (126, 22), (191, 22), (345, 22), (1416, 22)
-TEXT, WINDING, EMPTY, WIRE = (1250, 300), (378, 221), (560, 440), (450, 333)
-CURVES, FIRST_VARIABLE = (28, 600), (17, 629)
-DIAGRAM = {"x": 225, "y": 100, "width": 580, "height": 450}
+TEXT, WINDING, EMPTY, WIRE = (300, 300), (1103, 150), (860, 440), (1165, 326)
+COMPONENT, FIRST_COMPONENT = (808, 63), (900, 170)
+CURVES, MESSAGES, FIRST_VARIABLE, FIRST_MESSAGE = (28, 600), (90, 600), (17, 629), (300, 645)
+DIAGRAM = {"x": 772, "y": 85, "width": 660, "height": 470}
+# The first letter of the text, and the size of letters.
+LETTERS, WIDE, HIGH = (36, 64), 7.8, 20
 
-# Notes which graphics are used and what the page and its worker say to each other.
+# Notes which graphics are used and what the page and its workers say to each other.
 SPY = """
 globalThis.seen = {graphics: [], said: [], heard: []};
 const own = HTMLCanvasElement.prototype.getContext;
@@ -131,11 +134,33 @@ class Visit:
         self.until("([kind, count]) => seen.heard.filter((own) => own.kind === kind).length > count", [kind, count], seconds)
         return self.last(kind)[0]
 
+    def settle(self):
+        """Waits until every question about the text has its answer."""
+        self.page.wait_for_timeout(450)
+        self.until("seen.said.filter((own) => own.do === 'ask').length === seen.heard.filter((own) => own.kind === 'answer').length")
+
+    def answers(self, about):
+        """All questions of a kind with their answers, in the order of the answers."""
+        said = self.page.evaluate("seen.said.filter((own) => own.do === 'ask')")
+        questions = {own["id"]: json.loads(own["request"]) for own in said}
+        heard = self.page.evaluate("seen.heard.filter((own) => own.kind === 'answer')")
+        both = [(questions[own["id"]], json.loads(own["text"])) for own in heard]
+        return [own for own in both if own[0]["do"] == about]
+
+    def text(self):
+        """The text of the editor, as the last check of it had it."""
+        self.settle()
+        return self.answers("messages")[-1][0]["text"]
+
+    def place(self, line, column):
+        return LETTERS[0] + (column - 1) * WIDE, LETTERS[1] + (line - 1) * HIGH
+
     def write_at(self, line, column, letters, text):
         """Replaces letters in the text with the keyboard. Lines and columns begin with 1."""
         keys = self.page.keyboard
         self.page.mouse.click(*TEXT)
         keys.press("ControlOrMeta+Home" if sys.platform != "darwin" else "Meta+ArrowUp")
+        self.page.wait_for_timeout(50)
         for _ in range(line - 1):
             keys.press("ArrowDown")
         for _ in range(column - 1):
@@ -143,6 +168,107 @@ class Visit:
         for _ in range(letters):
             keys.press("Shift+ArrowRight")
         keys.type(text)
+
+
+def help_with_text(visit, first):
+    """Diagram, messages, proposals, documentation, and search while somebody writes."""
+    page, keys = visit.page, visit.page.keyboard
+    page.add_init_script(SPY)
+    page.goto(visit.address + "editor/")
+    page.wait_for_selector("#cover", state="hidden", timeout=60_000)
+    begin = time.perf_counter()
+    assert visit.text() == first
+    print(f"  first answers {time.perf_counter() - begin:.2f} s after the first picture")
+    before = visit.shot(clip=DIAGRAM)
+
+    # A new part appears in the diagram.
+    visit.write_at(22, 1, 0, "")
+    keys.press("End")
+    keys.press("Enter")
+    keys.type("spare = resistor(R = R);", delay=20)
+    assert "\n        spare = resistor(R = R);\n    end\n" in visit.text(), visit.text()
+    sheet = visit.answers("sheet")[-1][1]
+    assert [own["name"] for own in sheet["blocks"]][-1] == "spare", sheet
+    visit.picture("t1-new-part")
+    assert visit.shot(clip=DIAGRAM) != before, "the diagram has the new part"
+
+    # Mistakes behind letters of two and four bytes. The list leads to their places.
+    good = visit.text()
+    visit.write_at(8, 9, 0, "s = \"\u00fc\U0001f50b\"; t = nowhere; ")
+    text = visit.text()
+    line = text.splitlines()[7]
+    assert line.lstrip().startswith("s = \"\u00fc\U0001f50b\"; t = nowhere; supply"), line
+    found = visit.answers("messages")[-1][1]["messages"]
+    start, end = next(own["span"] for own in found if "nowhere" in own["text"])
+    assert text.encode()[start:end] == b"nowhere", found
+    page.mouse.click(*MESSAGES)
+    visit.picture("t2-mistakes")
+    page.mouse.click(*FIRST_MESSAGE)
+    page.wait_for_timeout(100)
+    keys.type("Q")
+    first_place = found[0]["span"][0]
+    raw = text.encode()
+    assert visit.text().encode() == raw[:first_place] + b"Q" + raw[first_place:], "the click did not lead to the place"
+    # Everything that was typed is undone, and the diagram is back.
+    for _ in range(80):
+        if visit.answers("messages")[-1][0]["text"] == good:
+            break
+        keys.press("ControlOrMeta+z")
+        visit.settle()
+    assert visit.text() == good, visit.text()
+
+    # Proposals with the keyboard and with the mouse.
+    visit.write_at(23, 1, 0, "")
+    keys.press("End")
+    keys.press("Enter")
+    keys.type("other = foundation.electrical.elements.re", delay=20)
+    visit.settle()
+    visit.picture("t3-proposals")
+    keys.press("ArrowDown")
+    keys.press("Enter")
+    keys.type(";")
+    line = visit.text().splitlines()[23]
+    assert line.strip() == "other = foundation.electrical.elements.resistor;", line
+    keys.press("Enter")
+    keys.type("third = foundation.electrical.elements.re", delay=20)
+    visit.settle()
+    column = len("        third = foundation.electrical.elements.re") + 1
+    x, y = visit.place(25, column)
+    page.mouse.move(x + 30, y + 56)
+    visit.picture("t4-mouse")
+    page.mouse.click(x + 30, y + 56)
+    keys.type(";")
+    line = visit.text().splitlines()[24]
+    assert line.strip() == "third = foundation.electrical.elements.resistor;", line
+
+    page.mouse.move(*visit.place(16, len("        winding = resi")))
+    visit.until("seen.said.some((own) => own.request?.includes('describe'))")
+    visit.settle()
+    about = visit.answers("describe")[-1][1]
+    assert "esistor" in about["text"], about
+    visit.picture("t5-documentation")
+    page.mouse.move(*EMPTY)
+
+    # Search, and replace all.
+    page.mouse.click(*TEXT)
+    keys.press("Meta+Shift+f" if sys.platform == "darwin" else "Control+h")
+    page.wait_for_timeout(200)
+    keys.type("winding")
+    visit.picture("t6-search")
+    keys.press("Escape")
+    page.wait_for_timeout(100)
+
+    # The diagram of a component that the model uses.
+    before = visit.shot(clip=DIAGRAM)
+    page.mouse.click(*COMPONENT)
+    visit.picture("t7-components")
+    page.mouse.click(*FIRST_COMPONENT)
+    visit.until("seen.said.some((own) => own.request?.includes('\"component\"'))")
+    visit.settle()
+    asked, sheet = visit.answers("sheet")[-1]
+    assert sheet["ok"] and sheet["name"] == asked["component"], (asked["component"], sheet)
+    visit.picture("t8-component")
+    assert visit.shot(clip=DIAGRAM) != before, "the diagram is another one"
 
 
 def check(visit, first):
@@ -171,15 +297,6 @@ def check(visit, first):
     assert abs(speed(results["columns"]) / speed(slow) - 2) < 1e-3, "twice the voltage gives twice the speed"
     visit.picture("3-text")
 
-    clip = {"x": WINDING[0] - 30, "y": WINDING[1] + 45, "width": 100, "height": 30}
-    visit.picture("4-before")
-    before = visit.shot(clip=clip)
-    page.mouse.move(*WINDING)
-    page.mouse.down()
-    page.mouse.move(WINDING[0] + 40, WINDING[1] + 60, steps=8)
-    page.mouse.up()
-    visit.picture("5-moved")
-    assert visit.shot(clip=clip) != before, "there is a block now"
     page.mouse.click(*EMPTY)
     visit.picture("6-nothing")
     before = visit.shot(clip=DIAGRAM)
@@ -220,7 +337,21 @@ def check(visit, first):
     page.keyboard.press("ControlOrMeta+a")
     page.keyboard.type("1e7 s")
     progress = "seen.heard.at(-1).kind === 'progress'"
-    results = visit.run("results", lambda: (visit.until(progress), page.wait_for_timeout(300), visit.picture("11-long"), page.mouse.click(*STOP)))
+
+
+    def meanwhile():
+        # The text has its help while the model runs.
+        visit.until(progress)
+        page.mouse.click(*TEXT)
+        keys = page.keyboard
+        keys.press("ControlOrMeta+Home" if sys.platform != "darwin" else "Meta+ArrowUp")
+        keys.type("% now\n")
+        assert visit.text().startswith("% now\ncomponent"), visit.text()
+        visit.until(progress)
+        visit.picture("11-long")
+        page.mouse.click(*STOP)
+
+    results = visit.run("results", meanwhile)
     text = page.evaluate("seen.said.filter((own) => own.do === 'run').at(-1).plan.text")
     assert text.split() == ENDLESS.split(), text
     assert results["why"] == "asked", results["why"]
@@ -282,7 +413,7 @@ def main():
         for name in sys.argv[2:] or ["chromium", "webgpu", "firefox", "webkit"]:
             browser = launch(playwright, name)
             print(f"{name} {browser.version}")
-            for work in (lambda own: check(own, first), without_graphics, with_failures):
+            for work in (lambda own: help_with_text(own, first), lambda own: check(own, first), without_graphics, with_failures):
                 visit = Visit(browser, address, folder, name)
                 try:
                     work(visit)

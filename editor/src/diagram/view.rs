@@ -4,18 +4,21 @@ use std::cell::Cell;
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
+use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    App, BorderStyle, Bounds, ContentMask, Context, CursorStyle, FocusHandle, Hsla, KeyDownEvent,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PathBuilder, PinchEvent, Pixels,
-    Point, Render, ScrollDelta, ScrollEvent, Window, canvas, div, fill, point, prelude::*, px,
-    quad, size,
+    App, BorderStyle, Bounds, ContentMask, Context, CursorStyle, Entity, FocusHandle, Hsla,
+    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PathBuilder,
+    PinchEvent, Pixels, Point, Render, ScrollDelta, ScrollEvent, Subscription, Window, canvas, div,
+    fill, point, prelude::*, px, quad, size,
 };
 use gpui_component::button::{Button, ButtonVariants as _};
+use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
 use gpui_kit_assets::IconName;
 
 use super::camera::Camera;
-use super::{Area, Block, Diagram, Field, Item, Side, Spot, symbol};
+use super::{Area, Block, Diagram, Face, Item, Side, Spot, grid, short, symbol};
+use crate::document::{Document, News};
 use crate::paint::{Place, label};
 use crate::theme;
 
@@ -24,33 +27,36 @@ const NEAR: f32 = 6.0;
 /// Pixels for a notch of a wheel that has no finer steps.
 const NOTCH: f32 = 40.0;
 
-/// What the mouse does while its button is down.
-#[derive(Clone, Copy, Debug)]
-enum Drag {
-    /// Moves the picture; the last place in pixels.
-    Pan(Spot),
-    /// Moves the selected blocks; the place in the grid that they follow.
-    Move(Spot),
-}
-
-/// A diagram with what is selected and which part of it is shown.
+/// The diagram of a document with what is selected and which part of it is
+/// shown. It can only be looked at: it changes when the text does.
 pub struct DiagramView {
-    diagram: Diagram,
+    document: Entity<Document>,
+    diagram: Rc<Diagram>,
+    /// The component whose diagram this is, as in [`Document::shown`].
+    shown: Option<String>,
     camera: Camera,
     selected: BTreeSet<Item>,
     below: Option<Item>,
-    drag: Option<Drag>,
+    /// The last place of the mouse in pixels while it moves the picture.
+    drag: Option<Spot>,
     bounds: Rc<Cell<Bounds<Pixels>>>,
     /// Whether the picture follows the size of the canvas, until somebody moves it.
     fitted: bool,
     focus: FocusHandle,
+    _heard: Subscription,
 }
 
 impl DiagramView {
-    /// Shows a diagram in the middle of the canvas.
-    pub fn new(diagram: Diagram, cx: &mut Context<Self>) -> Self {
-        Self {
-            diagram,
+    /// Shows the diagram of a document in the middle of the canvas.
+    pub fn new(document: Entity<Document>, cx: &mut Context<Self>) -> Self {
+        let heard = cx.subscribe(&document, |own, _, news, cx| match news {
+            News::Diagram => own.follow(cx),
+            News::Refused(_) | News::Messages => {}
+        });
+        let mut own = Self {
+            document,
+            diagram: Rc::default(),
+            shown: None,
             camera: Camera::default(),
             selected: BTreeSet::new(),
             below: None,
@@ -58,7 +64,32 @@ impl DiagramView {
             bounds: Rc::default(),
             fitted: true,
             focus: cx.focus_handle(),
+            _heard: heard,
+        };
+        own.follow(cx);
+        own
+    }
+
+    /// Takes the last diagram of the document. What is selected stays so if it
+    /// is still there.
+    fn follow(&mut self, cx: &mut Context<Self>) {
+        let document = self.document.read(cx);
+        let new = document.sheet().map_or_else(Diagram::default, |own| grid::diagram(own));
+        let shown = document.shown().map(str::to_owned);
+        if self.shown == shown {
+            self.selected =
+                self.selected.iter().filter_map(|own| self.diagram.same(*own, &new)).collect();
+        } else {
+            self.selected.clear();
+            self.shown = shown;
+            self.fitted = true;
         }
+        self.below = None;
+        self.diagram = Rc::new(new);
+        if self.fitted {
+            self.fit(cx);
+        }
+        cx.notify();
     }
 
     /// A place of the window in pixels from the corner of the canvas.
@@ -95,7 +126,7 @@ impl DiagramView {
         window.prevent_default();
         window.focus(&self.focus, cx);
         let at = self.pixels(event.position);
-        self.drag = Some(Drag::Pan(at));
+        self.drag = Some(at);
         cx.notify();
         if event.button != MouseButton::Left {
             return;
@@ -114,7 +145,6 @@ impl DiagramView {
         } else if !self.selected.contains(&item) {
             self.selected = BTreeSet::from([item]);
         }
-        self.drag = matches!(item, Item::Block(_)).then(|| Drag::Move(self.camera.grid(at)));
     }
 
     fn mouse_move(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
@@ -123,29 +153,16 @@ impl DiagramView {
         if event.pressed_button.is_none() {
             self.drag = None;
         }
-        match self.drag {
-            Some(Drag::Pan(from)) => {
-                self.fitted = false;
-                self.camera.pan_by((at.0 - from.0, at.1 - from.1));
-                self.drag = Some(Drag::Pan(at));
+        if let Some(from) = self.drag {
+            self.fitted = false;
+            self.camera.pan_by((at.0 - from.0, at.1 - from.1));
+            self.drag = Some(at);
+        } else {
+            let below = self.hit(at);
+            if below == self.below {
+                return;
             }
-            Some(Drag::Move(from)) => {
-                let now = self.camera.grid(at);
-                let by = ((now.0 - from.0).round(), (now.1 - from.1).round());
-                if by == (0.0, 0.0) {
-                    return;
-                }
-                self.fitted = false;
-                self.shift(by, cx);
-                self.drag = Some(Drag::Move((from.0 + by.0, from.1 + by.1)));
-            }
-            None => {
-                let below = self.hit(at);
-                if below == self.below {
-                    return;
-                }
-                self.below = below;
-            }
+            self.below = below;
         }
         cx.notify();
     }
@@ -155,26 +172,12 @@ impl DiagramView {
         cx.notify();
     }
 
-    #[expect(clippy::cast_possible_truncation, reason = "places are small")]
-    fn shift(&mut self, by: Spot, cx: &mut Context<Self>) {
-        self.diagram.shift(self.selected.iter().copied(), (by.0 as i32, by.1 as i32));
-        cx.notify();
-    }
-
     fn key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
-        let step = if event.keystroke.modifiers.shift { 5.0 } else { 1.0 };
-        match event.keystroke.key.as_str() {
-            "left" => self.shift((-step, 0.0), cx),
-            "right" => self.shift((step, 0.0), cx),
-            "up" => self.shift((0.0, -step), cx),
-            "down" => self.shift((0.0, step), cx),
-            "escape" => {
-                self.selected.clear();
-                cx.notify();
-            }
-            _ => return,
+        if event.keystroke.key == "escape" {
+            self.selected.clear();
+            cx.notify();
+            cx.stop_propagation();
         }
-        cx.stop_propagation();
     }
 
     fn scroll(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
@@ -201,25 +204,106 @@ impl DiagramView {
         cx.notify();
     }
 
-    /// What is selected, in words.
+    /// What is selected or below the mouse, in words.
     fn about(&self) -> String {
-        let blocks = &self.diagram.blocks;
-        match self.selected.iter().collect::<Vec<_>>()[..] {
-            [] => String::new(),
-            [Item::Block(own)] => blocks
-                .get(*own)
-                .map_or_else(String::new, |own| format!("{}: {}", own.name, own.about)),
-            [Item::Wire(own)] => {
-                let name = |end: super::End| {
-                    let block = blocks.get(end.block)?;
-                    Some(format!("{}.{}", block.name, block.ports.get(end.port)?.name))
-                };
-                let wire = self.diagram.wires.get(*own);
-                wire.and_then(|own| Some(format!("{} to {}", name(own.from)?, name(own.to)?)))
-                    .unwrap_or_default()
-            }
-            ref own => format!("{} selected", own.len()),
+        let mut selected = self.selected.iter();
+        match (selected.next(), selected.len()) {
+            (Some(_), more @ 1..) => format!("{} selected", more + 1),
+            (own, _) => own
+                .copied()
+                .or(self.below)
+                .and_then(|own| self.diagram.about(own))
+                .unwrap_or_default(),
         }
+    }
+
+    /// What somebody has to know about the diagram, with the reason.
+    fn note(&self, cx: &App) -> Option<(&'static str, Option<String>)> {
+        let document = self.document.read(cx);
+        let why = document.undrawn().map(ToString::to_string);
+        match (document.sheet(), why) {
+            (Some(_), Some(_)) if document.shown().is_none() => {
+                Some(("The text has mistakes. This is its last good diagram.", None))
+            }
+            (Some(_), Some(why)) => Some(("This diagram is an older one.", Some(why))),
+            (None, Some(why)) => Some(("There is no diagram.", Some(why))),
+            (Some(sheet), None) if sheet.blocks.is_empty() => {
+                Some(("This component has no parts.", None))
+            }
+            (Some(_), None) if document.shown().is_some() => Some(("Only to look at", None)),
+            (Some(_), None) => None,
+            (None, None) => Some(("The diagram is on its way.", None)),
+        }
+    }
+
+    /// The choice of the component whose diagram is shown.
+    fn choice(&self, cx: &App) -> impl IntoElement + use<> {
+        let document = self.document.read(cx);
+        let (own, others) = (document.name().to_owned(), document.others());
+        let shown = document.shown().map(str::to_owned);
+        let label = shown.as_deref().map_or(&*own, short).to_owned();
+        let document = self.document.clone();
+        Button::new("component")
+            .small()
+            .label(label)
+            .dropdown_caret(true)
+            .tooltip("The component that is shown")
+            .dropdown_menu(move |menu, _, _| {
+                let item = |label: String, component: Option<String>| {
+                    let document = document.clone();
+                    PopupMenuItem::new(label).checked(shown == component).on_click(
+                        move |_, _, cx| {
+                            document.update(cx, |own, cx| own.show(component.clone(), cx));
+                        },
+                    )
+                };
+                let menu = menu.scrollable(true).max_h(px(360.0)).item(item(own.clone(), None));
+                if others.is_empty() {
+                    return menu;
+                }
+                let menu = menu.separator().label("Components of its parts, to look at");
+                others
+                    .iter()
+                    .fold(menu, |menu, own| menu.item(item(own.clone(), Some(own.clone()))))
+            })
+    }
+
+    /// The colours of the domains in the diagram, with their names.
+    fn legend(&self, cx: &App) -> impl IntoElement + use<> {
+        let ports = self.diagram.blocks().iter().flat_map(|own| &own.ports);
+        let domains: BTreeSet<Option<&str>> = ports.map(|own| own.domain.as_deref()).collect();
+        let entry = |own: Option<&str>| {
+            h_flex()
+                .gap_1()
+                .child(div().w(px(14.0)).h(px(3.0)).bg(theme::domain(own, cx)))
+                .child(own.map_or("signal", short).to_owned())
+        };
+        h_flex()
+            .flex_wrap()
+            .gap_x_3()
+            .text_color(cx.theme().muted_foreground)
+            .children(domains.into_iter().map(entry).collect::<Vec<_>>())
+    }
+
+    /// The buttons for the part that is shown.
+    fn tools(cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let tool = |id: &'static str, icon, about: &'static str| {
+            Button::new(id).ghost().small().icon(icon).tooltip(about)
+        };
+        h_flex()
+            .flex_none()
+            .child(
+                tool("smaller", IconName::Minus, "Smaller")
+                    .on_click(cx.listener(|own, _, _, cx| own.zoom(0.8, cx))),
+            )
+            .child(
+                tool("larger", IconName::Plus, "Larger")
+                    .on_click(cx.listener(|own, _, _, cx| own.zoom(1.25, cx))),
+            )
+            .child(
+                tool("fit", IconName::Maximize, "Show everything")
+                    .on_click(cx.listener(|own, _, _, cx| own.fit(cx))),
+            )
     }
 }
 
@@ -268,44 +352,48 @@ impl Render for DiagramView {
             .on_scroll(cx.listener(Self::scroll))
             .on_pinch(cx.listener(Self::pinch))
             .child(drawing);
+        let tools = Self::tools(cx);
         let theme = cx.theme();
-        let tool = |id: &'static str, icon, about: &'static str| {
-            Button::new(id).ghost().small().icon(icon).tooltip(about)
-        };
-        let tools = h_flex()
+        let below = v_flex()
             .absolute()
-            .top_2()
-            .right_2()
-            .p_0p5()
-            .rounded(theme.radius)
-            .bg(theme.popover)
-            .border_1()
+            .left_3()
+            .right_3()
+            .bottom_2()
+            .gap_1()
+            .text_xs()
+            .child(self.about())
+            .child(self.legend(cx));
+        let note = self.note(cx).map(|(text, why)| {
+            let why = why.map_or_default(|own| format!(" {own}"));
+            div().flex_1().min_w_0().truncate().child(format!("{text}{why}"))
+        });
+        let old = self.document.read(cx).undrawn().is_some();
+        let head = h_flex()
+            .flex_none()
+            .h(px(36.0))
+            .px_2()
+            .gap_3()
+            .border_b_1()
             .border_color(theme.border)
+            .text_sm()
+            .child(self.choice(cx))
             .child(
-                tool("smaller", IconName::Minus, "Smaller")
-                    .on_click(cx.listener(|own, _, _, cx| own.zoom(0.8, cx))),
+                h_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .when(old, |own| own.text_color(theme.danger))
+                    .children(note),
             )
-            .child(
-                tool("larger", IconName::Plus, "Larger")
-                    .on_click(cx.listener(|own, _, _, cx| own.zoom(1.25, cx))),
-            )
-            .child(
-                tool("fit", IconName::Maximize, "Show everything")
-                    .on_click(cx.listener(|own, _, _, cx| own.fit(cx))),
-            );
-        let note = v_flex().absolute().left_3().bottom_2().text_xs().child(self.about()).child(
-            div()
-                .text_color(theme.muted_foreground)
-                .child("This diagram is an example. It does not follow the text yet."),
-        );
-        div()
+            .child(tools);
+        let canvas = div()
             .relative()
-            .size_full()
+            .flex_1()
+            .min_h_0()
             .overflow_hidden()
-            .bg(theme.background)
-            .child(stage)
-            .child(note)
-            .child(tools)
+            // An old diagram is paler.
+            .child(stage.when(old, |own| own.opacity(0.55)))
+            .child(below);
+        v_flex().size_full().bg(theme.background).child(head).child(canvas)
     }
 }
 
@@ -316,8 +404,6 @@ struct Inks {
     body: Hsla,
     grid: Hsla,
     chosen: Hsla,
-    electrical: Hsla,
-    rotational: Hsla,
 }
 
 impl Inks {
@@ -329,22 +415,13 @@ impl Inks {
             body: theme.popover,
             grid: theme.muted_foreground.opacity(0.6),
             chosen: theme.ring.opacity(0.45),
-            electrical: theme::series(0, cx),
-            rotational: theme::series(1, cx),
-        }
-    }
-
-    fn field(&self, field: Field) -> Hsla {
-        match field {
-            Field::Electrical => self.electrical,
-            Field::Rotational => self.rotational,
         }
     }
 }
 
 /// All that a drawing needs, since it happens after the view has been left.
 struct Picture {
-    diagram: Diagram,
+    diagram: Rc<Diagram>,
     selected: BTreeSet<Item>,
     below: Option<Item>,
     camera: Camera,
@@ -365,17 +442,21 @@ impl Picture {
 
     fn paint(&self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
         self.grid(bounds, window);
-        for (number, wire) in self.diagram.wires.iter().enumerate() {
-            let Some((corners, field)) = self.diagram.route(wire) else { continue };
+        for (number, (wire, ways)) in self.diagram.wires().enumerate() {
             let item = Item::Wire(number);
-            let ink = self.inks.field(field);
-            let corners: Vec<_> = corners.into_iter().map(|own| self.at(bounds, own)).collect();
+            let ink = theme::domain(wire.domain.as_deref(), cx);
+            let at = |own: &Spot| self.at(bounds, *own);
+            let lines: Vec<Vec<_>> = ways.iter().map(|way| way.iter().map(at).collect()).collect();
             if self.selected.contains(&item) {
-                stroke(&corners, 9.0, self.inks.chosen, window);
+                for own in &lines {
+                    stroke(own, 9.0, self.inks.chosen, window);
+                }
             }
-            stroke(&corners, if self.below == Some(item) { 3.0 } else { 2.0 }, ink, window);
+            for own in &lines {
+                stroke(own, if self.below == Some(item) { 3.0 } else { 2.0 }, ink, window);
+            }
         }
-        for (number, block) in self.diagram.blocks.iter().enumerate() {
+        for (number, block) in self.diagram.blocks().iter().enumerate() {
             self.block(bounds, block, Item::Block(number), window, cx);
         }
     }
@@ -416,26 +497,36 @@ impl Picture {
         let area = block.area();
         let place = self.area(bounds, area);
         let wide = px(if chosen { 2.0 } else { 1.0 });
-        let round = px(0.4 * zoom);
+        let round = px(if block.round { 1.0 } else { 0.4 } * zoom);
         if chosen {
             let around = place.dilate(px(4.0));
             window.paint_quad(fill(around, self.inks.chosen).corner_radii(round + px(4.0)));
         }
         window.paint_quad(quad(place, round, self.inks.body, wide, edge, BorderStyle::Solid));
-        let half = (area.right - area.left).min(area.bottom - area.top) / 2.0;
         let middle = (f32::midpoint(area.left, area.right), f32::midpoint(area.top, area.bottom));
-        for own in symbol::strokes(block.symbol) {
-            let on = |(x, y): Spot| self.at(bounds, (middle.0 + x * half, middle.1 + y * half));
-            let corners: Vec<_> = own.into_iter().map(on).collect();
-            stroke(&corners, (0.13 * zoom).clamp(1.0, 3.0), self.inks.line, window);
+        match &block.face {
+            Face::Symbol(own, quarters) => {
+                for own in symbol::strokes(*own) {
+                    let on = |(x, y): Spot| self.at(bounds, (middle.0 + x, middle.1 + y));
+                    let own = symbol::turned(own, *quarters);
+                    let corners: Vec<_> = own.into_iter().map(on).collect();
+                    stroke(&corners, (0.13 * zoom).clamp(1.0, 3.0), self.inks.line, window);
+                }
+            }
+            Face::Words(own) if zoom >= 5.0 => {
+                let (at, letters) = (self.at(bounds, middle), (0.95 * zoom).min(14.0));
+                label(own, at, Place::Middle, letters, self.inks.line, window, cx);
+            }
+            Face::Words(_) => {}
         }
         for port in &block.ports {
             let at = self.at(bounds, block.spot(port));
             let half = px((0.32 * zoom).max(2.0));
             let mark = Bounds::new(at - point(half, half), size(half * 2.0, half * 2.0));
-            window.paint_quad(fill(mark, self.inks.field(port.field)).corner_radii(px(1.0)));
+            let ink = theme::domain(port.domain.as_deref(), cx);
+            window.paint_quad(fill(mark, ink).corner_radii(px(1.0)));
             // Names of ports would be noise in a small picture.
-            if zoom >= 10.0 {
+            if zoom >= 10.0 && !port.label.is_empty() {
                 let out = port.side.out();
                 let far = 0.9 * zoom;
                 let aside = match port.side {
@@ -444,10 +535,18 @@ impl Picture {
                     Side::Top | Side::Bottom => (0.7 * zoom, out.1 * far, Place::Left),
                 };
                 let at = at + point(px(aside.0), px(aside.1));
-                label(&port.name, at, aside.2, (0.85 * zoom).min(13.0), self.inks.soft, window, cx);
+                label(
+                    &port.label,
+                    at,
+                    aside.2,
+                    (0.85 * zoom).min(13.0),
+                    self.inks.soft,
+                    window,
+                    cx,
+                );
             }
         }
-        if zoom >= 5.0 {
+        if zoom >= 5.0 && block.named {
             let (at, side) = if block.is_named_below() {
                 ((middle.0, area.bottom + 1.1), Place::Middle)
             } else {

@@ -26,6 +26,8 @@ gpui = { version = "=0.3.0", features = ["wayland", "x11"] }
 gpui_platform = { version = "=0.3.0", default-features = false, features = ["font-kit", "runtime_shaders", "wayland", "x11"] }
 gpui-component = "=1.1.0"
 gpui-kit-assets = "=1.1.0"
+# The types of completion and documentation, in the version of gpui-component.
+lsp-types = "0.97"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 
@@ -36,6 +38,10 @@ rustscape-web = { path = "../crates/rustscape-web" }
 js-sys = "0.3"
 wasm-bindgen = "0.2"
 web-sys = { version = "0.3", features = ["ErrorEvent", "MessageEvent", "Window", "Worker", "WorkerOptions", "WorkerType"] }
+
+# Windows without a screen, for tests of what somebody does in them.
+[dev-dependencies]
+gpui = { version = "=0.3.0", features = ["test-support"] }
 
 [lints.rust]
 missing_docs = "warn"

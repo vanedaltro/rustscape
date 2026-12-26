@@ -19,10 +19,12 @@ use gpui_component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v
 
 use kept::{Kept, Values};
 
-use crate::engine::{Message, Place as TextPlace, Results};
+use crate::engine::{Message, Results};
 use crate::paint::{Place, label};
 use crate::theme;
 
+/// The most messages in the list. A text can have a mistake in every line.
+const MOST: usize = 100;
 /// How many curves a new run shows if none of the wanted ones is there.
 const FEW: usize = 2;
 
@@ -30,8 +32,8 @@ const FEW: usize = 2;
 pub enum Asked {
     /// The values of a column, where 0 has the times.
     Column(usize),
-    /// To show a place in the text.
-    Place(TextPlace),
+    /// To show a place in the text, in bytes.
+    Place(usize),
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -43,6 +45,7 @@ enum Page {
 /// The results of the last run.
 pub struct ResultsView {
     kept: Kept,
+    /// What is wrong with the text, and what the last run said.
     messages: Vec<Message>,
     page: Page,
     /// The names of the variables with a curve. They stay for the next run.
@@ -67,7 +70,7 @@ impl ResultsView {
         }
     }
 
-    /// Shows the results of a run.
+    /// Shows the results of a run. Its messages come with those of the text.
     pub fn set(&mut self, results: Results, cx: &mut Context<Self>) {
         let there = |name: &String| results.columns.iter().any(|own| own.name == *name);
         self.shown.retain(there);
@@ -75,7 +78,6 @@ impl ResultsView {
             self.shown = results.columns.iter().take(FEW).map(|own| own.name.clone()).collect();
         }
         self.page = if results.failed { Page::Messages } else { Page::Curves };
-        self.messages.clone_from(&results.messages);
         self.kept = Kept::new(results);
         self.moment = None;
         cx.emit(Asked::Column(0));
@@ -91,9 +93,14 @@ impl ResultsView {
         cx.notify();
     }
 
-    /// Shows messages of a model that could not run. The last curves stay.
+    /// Takes the messages about the text and the last run.
     pub fn set_messages(&mut self, messages: Vec<Message>, cx: &mut Context<Self>) {
         self.messages = messages;
+        cx.notify();
+    }
+
+    /// Turns to the messages. The last curves stay.
+    pub fn show_messages(&mut self, cx: &mut Context<Self>) {
         self.page = Page::Messages;
         cx.notify();
     }
@@ -259,9 +266,9 @@ impl ResultsView {
 
     fn list(&self, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme();
-        let messages = self.messages.iter().enumerate().map(|(number, own)| {
+        let messages = self.messages.iter().take(MOST).enumerate().map(|(number, own)| {
             let ink = if own.is_error() { theme.danger } else { theme.ring };
-            let place = own.place().cloned();
+            let place = own.range().map(|own| own.start);
             let title = own.title();
             let title = own.places.first().map_or_else(
                 || title.to_owned(),
@@ -279,12 +286,13 @@ impl ResultsView {
                     own.help.clone().map(|own| div().text_color(theme.muted_foreground).child(own)),
                 )
                 .when_some(place, |own, place| {
-                    own.cursor_pointer().hover(|own| own.bg(theme.list_hover)).on_click(
-                        cx.listener(move |_, _, _, cx| cx.emit(Asked::Place(place.clone()))),
-                    )
+                    own.cursor_pointer()
+                        .hover(|own| own.bg(theme.list_hover))
+                        .on_click(cx.listener(move |_, _, _, cx| cx.emit(Asked::Place(place))))
                 })
         });
         let nothing = self.messages.is_empty();
+        let more = self.messages.len().saturating_sub(MOST);
         v_flex()
             .size_full()
             .p_3()
@@ -292,6 +300,7 @@ impl ResultsView {
             .text_sm()
             .overflow_y_scrollbar()
             .children(messages)
+            .when(more > 0, |own| own.child(format!("There are {more} more messages.")))
             .when(nothing, |own| {
                 own.child(div().text_color(theme.muted_foreground).child("There are no messages."))
             })

@@ -15,19 +15,19 @@ const fetched = async (path) => {
   return answer;
 };
 
-/** Loads the engine once, and the packages that a text uses. */
+/** Loads the engine once, and the packages that a text uses, or all without a text. */
 async function prepare(text) {
   if (!engine) {
     const [found, file] = await Promise.all([fetched('examples.json'), fetched('engine.wasm')]);
     known = (await found.json()).packages;
     engine = await Engine.load(file);
   }
-  for (const name of needed(text, known)) {
-    if (loaded.has(name)) continue;
+  const names = text === undefined ? Object.keys(known) : needed(text, known);
+  await Promise.all(names.filter((name) => !loaded.has(name)).map(async (name) => {
     const files = await (await fetched(`packages/${name}.json`)).json();
     engine.ask({ do: 'package', name, files });
     loaded.add(name);
-  }
+  }));
 }
 
 /** Lets messages of the page arrive. */
@@ -69,6 +69,11 @@ const TASKS = {
     await prepare(text);
     postMessage({ kind: 'checking' });
     return { kind: 'checked', ...engine.ask({ do: 'check', text }) };
+  },
+  /** A question of the model editor about a text, in JSON as its answer. */
+  ask: async ({ request }) => {
+    await prepare();
+    return { kind: 'answer', text: engine.words(request) };
   },
   column: ({ index }) => ({ kind: 'column', index, values: engine.column(index) }),
   diagram: () => ({ kind: 'diagram', ...engine.ask({ do: 'diagram' }) }),

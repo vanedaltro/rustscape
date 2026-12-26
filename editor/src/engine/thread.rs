@@ -13,7 +13,7 @@ use rustscape_web::Engine as Core;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::packages::needed;
+use super::packages::{PACKAGES, Package, needed};
 use super::{Engine, Event, Message, Plan, Results, Trouble};
 
 /// Seconds that the engine works before it says how far it is.
@@ -28,6 +28,7 @@ const MEMORY: usize = 1 << 30;
 enum Task {
     Run(Plan),
     Column(usize),
+    Ask(u64, String),
 }
 
 /// A thread with the engine.
@@ -75,10 +76,9 @@ impl Desk {
         serde_json::from_slice(&self.ask(request)).map_err(|problem| problem.to_string())
     }
 
-    /// Runs a model in parts, so that it can be stopped between them. Where a
-    /// part ends has no influence on the results.
-    fn run(&mut self, plan: &Plan) -> Result<Event, String> {
-        for own in needed(&plan.text) {
+    /// Gives packages to the engine, unless it has them.
+    fn load(&mut self, packages: impl IntoIterator<Item = &'static Package>) {
+        for own in packages {
             if self.loaded.insert(own.name) {
                 let files: serde_json::Map<_, _> = own
                     .files
@@ -88,6 +88,12 @@ impl Desk {
                 self.ask(&json!({"do": "package", "name": own.name, "files": files}));
             }
         }
+    }
+
+    /// Runs a model in parts, so that it can be stopped between them. Where a
+    /// part ends has no influence on the results.
+    fn run(&mut self, plan: &Plan) -> Result<Event, String> {
+        self.load(needed(&plan.text));
         let _ = self.events.unbounded_send(Event::Begun);
         let begin = Instant::now();
         let started = self.read(&json!({"do": "start", "text": plan.text, "stop": plan.stop}))?;
@@ -144,6 +150,15 @@ impl Desk {
                 index: *index,
                 values: self.core.column(*index).unwrap_or_default(),
             },
+            Task::Ask(number, request) => {
+                // Somebody who writes wants to see also what the text does not use yet.
+                self.load(PACKAGES);
+                let answer = self.core.answer(request.as_bytes());
+                Event::Answer {
+                    number: *number,
+                    text: String::from_utf8_lossy(&answer).into_owned(),
+                }
+            }
         }
     }
 
@@ -205,6 +220,10 @@ impl Engine for Thread {
 
     fn column(&mut self, index: usize) {
         let _ = self.tasks.send(Task::Column(index));
+    }
+
+    fn ask(&mut self, number: u64, request: String) {
+        let _ = self.tasks.send(Task::Ask(number, request));
     }
 }
 
