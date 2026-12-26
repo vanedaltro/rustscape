@@ -28,6 +28,8 @@ jobs:
           - { platform: linux-x86_64, runner: ubuntu-24.04 }
           - { platform: linux-aarch64, runner: ubuntu-24.04-arm }
           - { platform: windows-x86_64, runner: windows-latest }
+    # A test that never ends must not keep the runner for hours.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install stable --profile minimal && rustup default stable

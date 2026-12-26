@@ -43,7 +43,7 @@ fn a_mistake_has_its_place() {
     here.write("models/arm.scape", text);
     let done = here.run(&["check", "models"]).with(1);
     assert!(done.output.contains("error[unknown-name]: there is no body `uper`"), "{done:?}");
-    assert!(done.output.contains("models/arm.scape:20:26"), "{done:?}");
+    assert!(done.output.replace('\\', "/").contains("models/arm.scape:20:26"), "{done:?}");
     assert!(done.output.contains("the bodies are `ground`, `upper`, `lower`"), "{done:?}");
 }
 

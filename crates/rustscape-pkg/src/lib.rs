@@ -29,6 +29,7 @@ mod content;
 mod git;
 mod lock;
 mod manifest;
+mod process;
 mod project;
 mod provider;
 mod resolve;

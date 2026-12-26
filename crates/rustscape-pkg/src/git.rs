@@ -14,6 +14,7 @@ use semver::Version;
 use crate::Outcome;
 use crate::archive::allowed;
 use crate::content::{Content, MOST_BYTES, MOST_FILES, digest};
+use crate::process::stop;
 use crate::source::{Location, below};
 
 /// Settings of a caller that would lead Git to another repository.
@@ -225,7 +226,7 @@ impl Repository {
             |output| self.entries(BufReader::new(output.take(LONGEST_LIST))),
         );
         if read.is_err() {
-            let _ = child.kill();
+            stop(&mut child);
         }
         let done = child.wait_with_output().map_err(|error| failed(&self.address, error))?;
         let wanted = read?;
@@ -305,7 +306,7 @@ impl Repository {
         let found = read();
         let _ = ask.join();
         if found.is_err() {
-            let _ = child.kill();
+            stop(&mut child);
         }
         child.wait().map_err(bad)?;
         found.map_err(bad)

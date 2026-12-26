@@ -10,6 +10,7 @@ use semver::Version;
 
 use crate::Outcome;
 use crate::content::{Content, digest};
+use crate::process::stop;
 use crate::source::{Location, below};
 
 /// The largest archive.
@@ -62,7 +63,7 @@ fn download(address: &str) -> Outcome<Vec<u8>> {
         |output| limited(address, output, MOST),
     );
     if read.is_err() {
-        let _ = child.kill();
+        stop(&mut child);
     }
     let done = child.wait_with_output().map_err(|error| failed(address, error))?;
     let bytes = read?;

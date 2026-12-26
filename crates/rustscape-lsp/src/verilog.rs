@@ -774,9 +774,9 @@ mod tests {
     /// The line of the declaration that a name leads to, by its text and
     /// number.
     fn leads(verilog: &Verilog, name: &str, number: usize) -> Option<(Sort, usize)> {
-        let text = verilog.texts["/t.va"].source();
+        let text = verilog.texts[&path_of("/t.va")].source();
         let (offset, _) = text.match_indices(name).nth(number).unwrap();
-        let (_, meaning) = verilog.meanings("/t.va", offset).next()?;
+        let (_, meaning) = verilog.meanings(&path_of("/t.va"), offset).next()?;
         let Meaning::Here(target) = meaning else { return None };
         let symbol = &verilog.symbols[target];
         let own = &verilog.texts[&symbol.path];
@@ -849,7 +849,7 @@ endmodule
     fn knows_what_belongs_to_other_languages() {
         let verilog = read(PROGRAM);
         let outside: Vec<&Meaning> = verilog
-            .names_in("/t.va")
+            .names_in(&path_of("/t.va"))
             .map(|(_, meaning)| meaning)
             .filter(|meaning| !matches!(meaning, Meaning::Here(_)))
             .collect();

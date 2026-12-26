@@ -394,7 +394,7 @@ fn parts_of_a_file_are_only_read_from_its_folder() {
         Mesh::open(&path, 0.001).map_err(|error| error.to_string())
     };
     assert_eq!(open("my%20data.bin").unwrap().triangles().len(), 12);
-    let absolute = root.join("secret.bin").display().to_string();
+    let absolute = root.join("secret.bin").display().to_string().replace('\\', "/");
     let link = "../inside/../secret.bin";
     for uri in ["../secret.bin", "%2e%2e/secret.bin", link, &absolute, "file:///etc/hosts", ""] {
         let message = open(uri).unwrap_err();
@@ -505,7 +505,7 @@ fn robots_find_their_meshes_in_one_folder() {
     for (mesh, folder) in fine {
         assert_eq!(read(mesh, folder), (true, String::new()), "{mesh}");
     }
-    let absolute = root.join("bytes.STL").display().to_string();
+    let absolute = root.join("bytes.STL").display().to_string().replace('\\', "/");
     let refused = [
         ("../../bytes.STL", "not in the folder"),
         ("package://../bytes.STL", "not in the folder"),

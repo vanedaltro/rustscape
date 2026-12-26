@@ -94,10 +94,10 @@ fn subcircuits_are_parts_of_models() {
     let netlist = "t\n.subckt load a b\nr1 a b 4k7\n.ends\n.option nothing=1\n";
     let here = Directory::with(&[("m/use.scape", model), ("m/parts.cir", netlist)]);
     let done = here.run(&["check", "m"]).with(1);
-    assert!(done.output.contains("m/parts.cir:3:8"), "{}", done.output);
+    assert!(done.output.replace('\\', "/").contains("m/parts.cir:3:8"), "{}", done.output);
     // Warnings about netlists next to the models are for their author.
     let done = here.run(&["check", "m", "--dialect", "ltspice"]).with(0);
-    assert!(done.output.contains("m/parts.cir:5:9"), "{}", done.output);
+    assert!(done.output.replace('\\', "/").contains("m/parts.cir:5:9"), "{}", done.output);
     let done = here.run(&["run", "m", "--stop", "1", "--dialect", "ltspice"]).with(0);
     close(done.last("load.r1.i [A]"), 1.0 / 4700.0, 1e-12);
     here.run(&["run", "m", "--stop", "1", "--dialect", "other"]).with(2);
