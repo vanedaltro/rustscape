@@ -5,7 +5,7 @@ use std::sync::Arc;
 use rustscape_ir::Origin;
 use rustscape_solve::Sample;
 
-use super::claim::{Boards, Claim, Memory, Weights};
+use super::claim::{Board, Boards, Claim, Memory, Weights};
 use super::leap::{Leap, corrections};
 use super::offset::{self, Pulsations, Waves};
 use super::ports::{Crossing, Extras, Flow, Moment, Swing};
@@ -41,13 +41,15 @@ pub(super) enum Slot {
     Begun,
     /// Energy received as heat, which is a part of what was absorbed.
     Heat,
+    /// How far the energies of steps of a fixed length can be wrong.
+    Rough,
 }
 
 /// Number of slots. The last ones have what the oscillations of the power, of
 /// the stored energy and of the heat had added at the end of the last step, and
 /// whether there was one. Behind them come two for each [`Swing`]: the flow and
 /// the across variable at the end of the last step.
-pub(super) const SLOTS: usize = 13 + offset::ENDS;
+pub(super) const SLOTS: usize = 14 + offset::ENDS;
 
 /// A component with ports.
 #[derive(Clone)]
@@ -84,6 +86,7 @@ pub(super) struct Workspace {
     /// What each part takes up that jumps between two steps, and within the step.
     leaps: [Vec<Leap>; 2],
     changes: Vec<f64>,
+    missed: Missed,
 }
 
 /// The memory that a part gets for one step.
@@ -104,17 +107,67 @@ struct Step<'a> {
     lost: &'a [Vec<f64>],
     /// Whether something happens at once.
     jump: bool,
+    /// What the solver missed, if it did not choose the length of the step for it.
+    missed: Option<&'a Missed>,
+}
+
+/// What states missed in a step: a solver meets the equations at the ends of a step
+/// only, so that a state does not change by the integral of its rate.
+#[derive(Default)]
+struct Missed {
+    /// The values at the start with what was missed, and those at the end without.
+    ends: [Vec<f64>; 2],
+    /// What the parts would then store.
+    stored: Vec<Vec<f64>>,
+}
+
+impl Missed {
+    fn find(&mut self, samples: &[Sample], extras: &Extras) {
+        let [first, .., last] = samples else { return };
+        let [start, end] = &mut self.ends;
+        for (list, sample) in [(&mut *start, first), (&mut *end, last)] {
+            list.clear();
+            list.extend_from_slice(sample.values);
+        }
+        for (state, rate) in &extras.states {
+            let passed: f64 = samples.iter().map(|own| own.weight * own.values[*rate]).sum();
+            let missed = last.values[*state] - first.values[*state] - passed;
+            start[*state] += missed;
+            end[*state] -= missed;
+        }
+    }
+
+    /// The samples with other ends.
+    fn samples<'a>(&'a self, samples: &[Sample<'a>]) -> Vec<Sample<'a>> {
+        let mut samples = samples.to_vec();
+        if let [first, .., last] = &mut samples[..] {
+            (first.values, last.values) = (&self.ends[0], &self.ends[1]);
+        }
+        samples
+    }
+
+    fn evaluate(
+        &mut self,
+        (samples, weights): (&[Sample], &Weights),
+        board: &Board,
+        memory: &mut Memory,
+    ) {
+        let mut stored = std::mem::take(&mut self.stored);
+        let (moved, end) = (self.samples(samples), samples.len().saturating_sub(1));
+        board.evaluate((&moved, weights), |k| k == 0 || k == end, memory, &mut stored);
+        self.stored = stored;
+    }
 }
 
 /// Hands one step to all parts.
 pub(super) fn add_step(
     (parts, networks): (&[Part], &[usize]),
     (extras, boards): (&Extras, &Boards),
-    samples: &[Sample],
+    (samples, fixed): (&[Sample], bool),
     totals: &mut [f64],
     workspace: &mut Workspace,
 ) {
-    let Workspace { weights, values, memory, stored, lost, room, direct, leaps, changes } =
+    let Workspace { weights, values, memory, stored, lost, room, direct, leaps, changes, missed } =
         workspace;
     direct.resize_with(parts.len(), Direct::default);
     let jump = matches!(samples, [first, .., last] if first.time >= last.time);
@@ -138,7 +191,12 @@ pub(super) fn add_step(
     boards.stored.evaluate((samples, weights), |k| k == 0 || k == end, memory, stored);
     // A declared power says nothing about a sudden loss.
     boards.lost.evaluate((samples, weights), |k| !jump && samples[k].weight > 0.0, memory, lost);
-    let step = Step { samples, extras, weights, stored, lost, jump };
+    let missed = (fixed && !jump).then(|| {
+        missed.find(samples, extras);
+        missed.evaluate((samples, weights), &boards.stored, memory);
+        &*missed
+    });
+    let step = Step { samples, extras, weights, stored, lost, jump, missed };
     leaps.iter_mut().for_each(Vec::clear);
     let mut rest = &mut *totals;
     for (part, direct) in parts.iter().zip(direct) {
@@ -412,6 +470,10 @@ impl Part {
             // Not a number must stay one.
             totals[Slot::Mismatch as usize] += if missing <= rounding { 0.0 } else { missing };
             totals[Slot::Varied as usize] += sums.varied;
+            if let Some(missed) = step.missed {
+                let rough = self.roughness(step) + self.missed(step, missed);
+                totals[Slot::Rough as usize] += rough;
+            }
         }
         leaps
     }
@@ -453,6 +515,57 @@ impl Part {
             }
         }
         sum
+    }
+
+    /// How much less or more would be stored if the states changed by the integrals of
+    /// their rates, seen from both ends.
+    fn missed(&self, step: &Step, missed: &Missed) -> f64 {
+        let Some(store) = &self.stored else { return 0.0 };
+        let moved = missed.samples(step.samples);
+        let change = |k: usize| {
+            let own = store.evaluate(&step.samples[k], &step.stored[k]);
+            (store.evaluate(&moved[k], &missed.stored[k]) - own).abs()
+        };
+        change(0) + change(step.samples.len() - 1)
+    }
+
+    /// How far the energy of a step can be wrong if its length was not chosen for its
+    /// error: the length times how much the powers change within it.
+    ///
+    /// A solver meets the equations at the ends of a step only, and an implicit step
+    /// of the first order uses the values at one end for all of it. Between the ends,
+    /// a flow and what drives it follow curves of their own. What they give together
+    /// is known no better than between the least and the most that they can.
+    fn roughness(&self, step: &Step) -> f64 {
+        let [first, .., last] = step.samples else { return 0.0 };
+        // The largest size of a value, and how much it changes.
+        let range = |value: &dyn Fn(usize) -> f64, places: std::ops::Range<usize>| {
+            let values = places.map(value);
+            let start = (f64::INFINITY, f64::NEG_INFINITY);
+            let (low, high) = values.fold(start, |own, x| (own.0.min(x), own.1.max(x)));
+            (low.abs().max(high.abs()), high - low)
+        };
+        let count = step.samples.len();
+        let mut sum = 0.0;
+        for (place, flow) in self.flows.iter().enumerate() {
+            let same = |other: &&Flow| other.through == flow.through;
+            // What enters at one port and leaves at another counts once.
+            if self.flows[..place].iter().any(|other| same(&other)) {
+                continue;
+            }
+            let through = |k: usize| step.samples[k].values[flow.through];
+            let across = |k: usize| -> f64 {
+                let all = self.flows.iter().filter(same);
+                all.map(|own| own.sign() * step.samples[k].values[own.across]).sum()
+            };
+            let (through, across) = (range(&through, 0..count), range(&across, 0..count));
+            sum += through.0 * across.1 + across.0 * through.1;
+        }
+        if let Some(lost) = &self.lost {
+            let power = |k: usize| lost.evaluate(&step.samples[k], &step.lost[k]);
+            sum += range(&power, 1..count - 1).1;
+        }
+        sum * (last.time - first.time)
     }
 
     /// The products of both changes in a step in which something jumps. Those of

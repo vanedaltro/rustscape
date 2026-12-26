@@ -50,6 +50,8 @@ pub(crate) struct Extras {
     /// Number of symbols in the model.
     pub symbols: usize,
     pub rates: Vec<Rate>,
+    /// Each symbol whose rate of change is another one, and that one.
+    pub states: Vec<(usize, usize)>,
     /// Whether anything uses the number one.
     pub direct: bool,
 }

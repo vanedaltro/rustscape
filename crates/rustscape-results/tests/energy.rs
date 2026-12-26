@@ -547,9 +547,23 @@ fn errors_of_the_solver_are_no_reason_to_doubt_a_component() {
             let doubts = swinging_circuit(1.0, settings(method, tolerance));
             assert_eq!(doubts, "", "{method:?} {tolerance}");
         }
-        let fixed_step = Some(2e-6);
-        let doubts = swinging_circuit(1.0, Settings { fixed_step, ..settings(method, 1e-6) });
-        assert_eq!(doubts, "", "{method:?}");
+        for step in [2e-4, 2e-5, 2e-6] {
+            let fixed = Settings { fixed_step: Some(step), ..settings(method, 1e-6) };
+            assert_eq!(swinging_circuit(1.0, fixed), "", "{method:?} {step}");
+        }
+    }
+    // Mistakes are found also with fixed steps, the smaller the shorter they are. One
+    // period is 199 us.
+    for (factor, step, method) in [
+        (2.0, 2e-6, Method::BackwardEuler),
+        (0.5, 2e-6, Method::BackwardEuler),
+        (2.0, 2e-6, bdf),
+        (1.05, 1e-7, Method::Trapezoidal),
+    ] {
+        let fixed = Settings { fixed_step: Some(step), ..settings(method, 1e-6) };
+        let doubts = swinging_circuit(factor, fixed);
+        let both = doubts.contains("`coil`") && doubts.contains("`store`");
+        assert!(both, "{method:?} {factor} {step}: {doubts}");
     }
     // A mistake of 5 % is still found, and a large one also with a large tolerance.
     for (factor, tolerance) in [(1.05, 1e-6), (0.95, 1e-6), (2.0, 1e-3)] {

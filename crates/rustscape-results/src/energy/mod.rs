@@ -119,12 +119,13 @@ impl EnergyMeter {
             origins,
             references,
             points,
-            extras,
+            mut extras,
             left_out,
         } = Ports::find(model);
         let source = model.model();
         let equations = equations(model);
         let rates = rates(model);
+        extras.states = rates.iter().map(|(rate, state)| (*state, *rate)).collect();
         let speed = model.phasors().map_or(0.0, |phasors| TAU * phasors.frequency());
         let (mut statements, boards) = Statements::new(model);
         let mut parts = Vec::with_capacity(flows.len() + references.len());
@@ -244,13 +245,20 @@ impl EnergyMeter {
         let (parts, own) = (self.parts.clone(), self.mark);
         let (extras, boards) = (self.extras.clone(), Arc::clone(&self.boards));
         let networks = Arc::clone(&self.networks);
+        let fixed = simulator.settings().fixed_step.is_some();
         let idle: Mutex<Vec<Workspace>> = Mutex::default();
         let tally = move |samples: &[Sample<'_>], totals: &mut [f64]| {
             // Other simulators with the same tally can be in it at the same moment.
             // Each takes any workspace, because none affects a result.
             let taken = idle.lock().ok().and_then(|mut list| list.pop());
             let mut workspace = taken.unwrap_or_default();
-            add_step((&parts, &networks), (&extras, &boards), samples, totals, &mut workspace);
+            add_step(
+                (&parts, &networks),
+                (&extras, &boards),
+                (samples, fixed),
+                totals,
+                &mut workspace,
+            );
             if let Ok(mut list) = idle.lock() {
                 list.push(workspace);
             }
@@ -325,9 +333,11 @@ impl EnergyMeter {
     /// passed the ports plus a millionth of the most that was stored, plus what
     /// the solver may get wrong: in each step twice its relative tolerance of
     /// that store. With a large tolerance and many steps, only large mistakes are
-    /// found. Nobody knows the errors of a run with fixed steps, which gets
-    /// warnings only about values that are infinite or not a number. A mistake
-    /// that made no difference in this run is not found.
+    /// found. In a run with fixed steps nobody holds the errors down. There, as much
+    /// may be missing in addition as the powers change within the steps, times the
+    /// length of each, and as the store would differ if all states had changed by the
+    /// integrals of their rates. A mistake that made no difference in this run is not
+    /// found.
     /// There is no warning about a simulator that this meter does not measure.
     #[must_use]
     pub fn doubts(&self, simulator: &Simulator) -> Vec<Diagnostic> {
@@ -338,11 +348,7 @@ impl EnergyMeter {
         let settings = simulator.settings();
         #[expect(clippy::cast_precision_loss, reason = "a count of steps is far below 2^53")]
         let steps = simulator.statistics().steps as f64;
-        let allowed = if settings.fixed_step.is_some() {
-            f64::INFINITY
-        } else {
-            2.0 * settings.relative_tolerance * steps
-        };
+        let allowed = 2.0 * settings.relative_tolerance * steps;
         let parts = self.parts(simulator.totals()).zip(&report.accounts);
         for ((part, totals), account) in parts {
             let Some(mismatch) = account.mismatch else { continue };
@@ -350,7 +356,8 @@ impl EnergyMeter {
             let limit = DOUBTFUL * totals[Slot::Varied as usize]
                 + UNCERTAIN * account.exchanged
                 + RESTLESS * level
-                + if allowed.is_finite() { allowed * level } else { f64::INFINITY };
+                + allowed * level
+                + totals[Slot::Rough as usize];
             // Also doubtful if something is infinite or not a number.
             if mismatch.is_finite() && mismatch <= limit {
                 continue;
@@ -364,7 +371,7 @@ impl EnergyMeter {
                 );
                 let help = "what enters at the ports must be the increase of what is stored plus \
                             what is lost; if it is, the steps of the solver are too coarse, so \
-                            lower the tolerance";
+                            lower the tolerance or the fixed step";
                 (text, help)
             } else {
                 let text = format!(
