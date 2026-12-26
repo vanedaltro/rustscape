@@ -271,6 +271,59 @@ fn a_liquid_is_a_stiff_spring() {
     }
 }
 
+/// Oil whose modulus grows with the pressure, and oil with bubbles: what the source gives
+/// is the integral of the pressure over the volume that is lost, here in many small steps.
+#[test]
+fn oil_with_bubbles_is_a_softer_spring() {
+    for (gain, air, index) in
+        [(6.0, 0.02, 1.3), (1.0, 0.0, 1.4), (1e-5, 0.0, 1.0), (0.0, 0.1, 1.0), (12.0, 0.005, 1.0)]
+    {
+        let (run, report) = liquid(
+            &format!(
+                "  components
+    oil = foundation.isothermal_liquid.utilities.properties(rho_L_atm = {{870, 'kg/m^3'}},...
+      beta_L_atm = {{1.5e9, 'Pa'}}, beta_gain = {gain}, air_fraction = {air},...
+      polytropic_index = {index});
+    source = foundation.isothermal_liquid.sources.constant_mass_flow(mdot0 = {{10, 'g/s'}});
+    tank = foundation.isothermal_liquid.elements.reservoir;
+    vessel = foundation.isothermal_liquid.elements.constant_volume_chamber(volume = {{1, 'l'}});
+  end
+  connections
+    connect(tank.A, source.A, oil.A);
+    connect(source.B, vessel.A);
+  end"
+            ),
+            2.0,
+        );
+        let ratio = air / (1.0 - air);
+        // Of a kilogram.
+        let volume = |p: f64| {
+            let strain = (p - ROOM) / 1.5e9;
+            let liquid = if gain == 0.0 {
+                f64::exp(-strain)
+            } else {
+                f64::exp(-f64::ln_1p(gain * strain) / gain)
+            };
+            (liquid + ratio * (ROOM / p).powf(1.0 / index)) / (870.0 + ratio * 1.2)
+        };
+        let end = value(&run, "vessel.p");
+        let count = 20_000;
+        let at = |k: i32| ROOM * (end / ROOM).powf(f64::from(k) / f64::from(count));
+        let work: f64 = (0..count)
+            .map(|k| {
+                let (low, high) = (at(k), at(k + 1));
+                (f64::midpoint(low, high) - ROOM) * (volume(low) - volume(high))
+            })
+            .sum();
+        let wanted = value(&run, "vessel.mass") * work;
+        assert!(wanted > 0.1, "{wanted}");
+        let part = |name: &str| report.account(name).unwrap();
+        for found in [part("vessel").stored, part("source").supplied] {
+            assert!((found / wanted - 1.0).abs() < 1e-5, "{gain} {air}: {found}, not {wanted}");
+        }
+    }
+}
+
 /// A motor gives the shaft what it takes from the liquid. Only the engine is a source.
 #[test]
 fn a_hydraulic_motor_is_no_source() {

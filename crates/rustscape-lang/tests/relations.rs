@@ -287,6 +287,52 @@ fn a_domain_can_have_equations() {
     close(values(&model_of(&files, "user", &[]), 0.0, &["y"])[0], 1.5, 1e-12);
 }
 
+/// Each network decides for itself, also where the default alone would decide.
+#[test]
+fn conditions_of_a_domain_follow_the_values_of_the_network() {
+    let domain = "domain gauge
+      parameters
+        g = 0;
+      end
+      variables
+        x = 0; either = 0; both = 0; after = 0;
+      end
+      variables (Balancing = true)
+        f = 0;
+      end
+      equations
+        either == (if g < 1 || g > 5, 10 else 20 end);
+        both == (if g > 1 && g < 5, 30 else 40 end);
+        after == (if g < 1, 50 else 60 end);
+      end
+    end";
+    let user = "component user
+      parameters
+        g = 0;
+      end
+      nodes
+        a = gauge(g = g);
+      end
+      variables
+        f = 0; either = 0; both = 0; after = 0;
+      end
+      branches
+        f : a.f -> *;
+      end
+      equations
+        a.x == 1;
+        either == a.either; both == a.both; after == a.after;
+      end
+    end";
+    let files = [("gauge.scape", domain), ("user.scape", user)];
+    for (g, wanted) in
+        [("0", [10.0, 40.0, 50.0]), ("3", [20.0, 30.0, 60.0]), ("6", [10.0, 40.0, 60.0])]
+    {
+        let model = model_of(&files, "user", &[("g", g)]);
+        assert_eq!(values(&model, 0.0, &["either", "both", "after"]), wanted, "{g}");
+    }
+}
+
 #[test]
 fn bundles_connect_all_their_parts() {
     let pair = "domain pair

@@ -311,18 +311,32 @@ impl<'p> Elaborator<'_, 'p> {
         }
         let first = self.expr(left)?;
         let origin = self.origin(left.span);
+        let mut other = None;
         if let Some(known) = &first.known {
             let decided = self.evaluator.short_circuit(operator, known);
             let origins = std::slice::from_ref(&origin);
             let decided = decided.map_err(|problem| self.problem(problem, span, origins))?;
             if decided.is_some() {
-                // The other side may make no sense, which is why it is second.
-                let _ = self.dropped(|this| this.expr(right));
-                let needs = Rc::clone(&first.needs);
-                return Ok(Term { known: decided, needs, run: None, varies: Varies::Never });
+                // The other side may make no sense, which is why it is second. But each
+                // network has its own values for the parameters of a domain, so there it
+                // must stay, unless it makes no sense for the defaults.
+                let open = self.in_domain && !first.needs.is_empty();
+                if open {
+                    other = self.unused(|this| this.expr(right)).ok();
+                } else {
+                    let _ = self.dropped(|this| this.expr(right));
+                }
+                if other.is_none() {
+                    let needs = Rc::clone(&first.needs);
+                    return Ok(Term { known: decided, needs, run: None, varies: Varies::Never });
+                }
             }
         }
-        let second = Operand { term: self.expr(right)?, origin: self.origin(right.span) };
+        let second = match other {
+            Some(term) => term,
+            None => self.expr(right)?,
+        };
+        let second = Operand { term: second, origin: self.origin(right.span) };
         let operands = [Operand { term: first, origin }, second];
         for (operand, side) in operands.iter().zip([left, right]) {
             if operand.term.dims() != [1, 1] {
