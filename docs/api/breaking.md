@@ -57,3 +57,8 @@ rules are in [api-stability.md](../api-stability.md).
 - `+ pub rustscape_lang::syntax::ast::Section::Mechanism(rustscape_lang::syntax::ast::MechanismSection)`: a definition can describe a mechanism. Add a case for it, or `_`; only mechanisms have it.
 - `+ pub rustscape_ir::Component::scenes: alloc::vec::Vec<rustscape_ir::Scene>`: how a mechanism in the component can be drawn. Use `draw_with` of the builder, or give an empty list.
 - `+ pub rustscape_ir::Model::scenes: alloc::vec::Vec<rustscape_ir::Scene>`: how the mechanisms in the model can be drawn. `Library::flatten` fills it in; give an empty list otherwise.
+- `+ pub rustscape_ir::Component::changes: alloc::vec::Vec<rustscape_ir::Change>`: chosen faults of parts. Use the builders, or give the default, an empty list.
+- `+ pub rustscape_ir::Component::faults: alloc::rcs::arc::Arc<[rustscape_ir::StatedFault]>`: chosen faults of parts. Use the builders, or give the default, an empty list.
+- `+ pub rustscape_ir::Model::faults: alloc::vec::Vec<rustscape_ir::PartFaults>`: chosen faults of parts. Use the builders, or give the default, an empty list.
+- `+ pub rustscape_lang::syntax::ast::Section::Faults(rustscape_lang::syntax::ast::Block<rustscape_lang::syntax::ast::Fault>)`: how a component fails. Add a case for it, or `_`; it occurs only in files that use the section `faults` or name an equation.
+- `+ pub rustscape_lang::syntax::ast::Statement::Named(alloc::boxed::Box<rustscape_lang::syntax::ast::NamedStatement>)`: how a component fails. Add a case for it, or `_`; it occurs only in files that use the section `faults` or name an equation.
