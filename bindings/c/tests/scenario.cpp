@@ -607,6 +607,74 @@ void faults(Record &record, const std::string &directory) {
   }
 }
 
+void lines(Record &record, const std::string &text) {
+  std::istringstream lines(text);
+  for (std::string line; std::getline(lines, line);) {
+    record.text("line", line);
+  }
+}
+
+// Runs the motor with a text of the arm.
+void drive(Record &record, const std::string &folder, const std::string &text) {
+  Options options;
+  options.stop = 0.3;
+  options.record = {"arm.shoulder.w"};
+  Project project = Project::open(folder);
+  project.add_text(folder + "/arm.scape", text);
+  Simulation run = project.model("drive").compile().simulate(options);
+  run.run();
+  const Results results = run.results();
+  record.column("time", results.times());
+  record.column("arm.shoulder.w", results.column("arm.shoulder.w"));
+}
+
+void assembly(Record &record, const std::string &directory) {
+  const std::string folder = directory + "/robot";
+  const Assembly own = Assembly::open(folder + "/arm.step");
+  AssemblyOptions options;
+  options.name = "arm";
+  options.density = 2700.0;
+  options.masses = {{"weight#1", "5 g"}};
+  record.section("assembly");
+  for (const AssemblyPart &part : own.parts(options)) {
+    record.text("part", part.name);
+    record.value("volume", part.volume.value());
+    record.value("mass", part.mass.value());
+    record.column("centre", part.centre.value());
+    record.column("inertia", part.inertia.value().values);
+  }
+  for (const AssemblyFeature &feature : own.features("arm")) {
+    record.text("feature", feature.kind);
+    record.column("position", feature.position);
+  }
+  for (const AssemblyJoint &joint : own.joints()) {
+    record.text("joint", joint.kind + ' ' + joint.confidence + (joint.clear ? " 1 " : " 0 ") +
+                             joint.bodies[0] + ' ' + joint.bodies[1]);
+    record.column("position", joint.position);
+    record.column("axis", joint.axis);
+  }
+  const std::string text =
+      own.accept(own.write(options).text,
+                 {{0, "shoulder"}, {1, "", "fixed"}, {2, "far_seat", "fixed"}}, "stand")
+          .text;
+  lines(record, text);
+  drive(record, folder, text);
+
+  AssemblyOptions newer;
+  newer.file = "arm_new.step";
+  const AssemblyText found = Assembly::open(folder + "/arm_new.step").update(text, newer);
+  record.section("assembly-update");
+  for (const AssemblyChange &change : found.changes) {
+    std::string words = change.kind;
+    for (const std::string &body : change.bodies) {
+      words += ' ' + body;
+    }
+    record.text("change", words);
+  }
+  lines(record, found.text);
+  drive(record, folder, found.text);
+}
+
 std::string compute(const std::string &directory) {
   std::ifstream file(directory + "/wrong.scape", std::ios::binary);
   const std::string wrong((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
@@ -631,6 +699,7 @@ std::string compute(const std::string &directory) {
   feeder(record, directory);
   reach(record, directory);
   faults(record, directory);
+  assembly(record, directory);
   return record.finish();
 }
 

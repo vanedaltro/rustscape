@@ -169,17 +169,14 @@ pub(super) fn place(path: &str) -> (Vec<String>, Profile) {
     (parts, Profile::of_file(&last).unwrap_or(Profile::Native))
 }
 
-/// The part of the path of a text that names it. An absolute path is that of
-/// a file: below a directory of the project it counts from there, and elsewhere
-/// only the file itself has a name.
+/// The part of the path of a text that names it. Below a directory of the
+/// project it counts from there. Elsewhere all of a relative path counts, but only
+/// the file of an absolute one.
 fn below<'a>(roots: &[PathBuf], path: &'a str) -> &'a str {
     let own = Path::new(path);
-    if !own.is_absolute() {
-        return path;
-    }
     let inner = roots.iter().filter_map(|root| own.strip_prefix(root).ok());
     let inner = inner.filter(|inner| !inner.as_os_str().is_empty());
-    let name = own.file_name().map(Path::new);
+    let name = own.file_name().filter(|_| own.is_absolute()).map(Path::new);
     inner.chain(name).find_map(Path::to_str).unwrap_or(path)
 }
 

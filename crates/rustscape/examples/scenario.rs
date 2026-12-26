@@ -12,10 +12,10 @@ use rustscape::HostError;
 use rustscape::analysis::{Design, Distribution, FitOptions, Measurement, Unknown};
 use rustscape::results::ExportUnits;
 use rustscape::session::{
-    Analysis, CompileOptions, CompiledModel, Computed, DigitalOptions, Edge, End, Error,
-    FaultStudy, HostFunction, InputFunction, Link, Matrix, MixedOptions, ModelMessage, Netlist,
-    NetlistOptions, Options, Outcome, Project, SampleOutcome, Simulation, SweepOptions, Written,
-    dialect, hertz, level, sample_failed,
+    Analysis, Assembly, AssemblyOptions, CompileOptions, CompiledModel, Computed, DigitalOptions,
+    Edge, End, Error, FaultStudy, HostFunction, InputFunction, JointChoice, Link, Matrix,
+    MixedOptions, ModelMessage, Netlist, NetlistOptions, Options, Outcome, Project, SampleOutcome,
+    Simulation, SweepOptions, Written, dialect, hertz, level, sample_failed,
 };
 use rustscape::solver::{Progress, Trim};
 
@@ -549,6 +549,72 @@ fn reach(record: &mut Record, directory: &Path) -> Outcome<()> {
     Ok(())
 }
 
+/// Runs the motor with a text of the arm.
+fn drive(record: &mut Record, folder: &Path, text: &str) -> Outcome<()> {
+    let mut project = Project::open(folder)?;
+    project.add_text(folder.join("arm.scape").to_string_lossy(), text);
+    let name = "arm.shoulder.w";
+    let own = Options { stop: 0.3, record: vec![name.into()], ..Options::default() };
+    let compiled = project.model(Some("drive"), &[])?.compile(&CompileOptions::default())?;
+    let mut run = compiled.simulate(&own)?;
+    run.run()?;
+    let results = run.results();
+    record.column("time", results.times()?);
+    record.column(name, results.column(name)?);
+    Ok(())
+}
+
+/// Section `assembly`.
+fn assembly(record: &mut Record, directory: &Path) -> Outcome<()> {
+    let folder = directory.join("robot");
+    let own = Assembly::open(folder.join("arm.step"))?;
+    let options = AssemblyOptions {
+        name: Some("arm".into()),
+        masses: vec![("weight#1".into(), "5 g".into())],
+        ..AssemblyOptions::with_density(2700.0)
+    };
+    record.section("assembly");
+    for part in own.parts(&options)? {
+        record.text("part", &part.name);
+        record.value("volume", part.volume.map_or(0.0, |own| own.0));
+        if let Some(mass) = part.mass {
+            record.value("mass", mass.mass);
+            record.column("centre", &mass.centre);
+            record.column("inertia", &mass.inertia.concat());
+        }
+    }
+    for feature in own.features(Some("arm"))? {
+        record.text("feature", feature.kind.word());
+        record.column("position", &feature.frame.position);
+    }
+    for joint in own.joints() {
+        let (clear, [first, second]) = (i32::from(joint.clear), &joint.bodies);
+        let text = format!("{} {} {clear} {first} {second}", joint.kind, joint.confidence);
+        record.text("joint", &text);
+        record.column("position", &joint.position);
+        record.column("axis", &joint.axis);
+    }
+    let text = own.write(&options)?.text;
+    let joints = [
+        JointChoice::new(0).named("shoulder"),
+        JointChoice::new(1).of_kind("fixed"),
+        JointChoice::new(2).named("far_seat").of_kind("fixed"),
+    ];
+    let text = own.accept(&text, &joints, Some("stand"))?.text;
+    text.lines().for_each(|line| record.text("line", line));
+    drive(record, &folder, &text)?;
+
+    let newer = Assembly::open(folder.join("arm_new.step"))?;
+    let options = AssemblyOptions { file: Some("arm_new.step".into()), ..Default::default() };
+    let found = newer.update(&text, &options)?;
+    record.section("assembly-update");
+    for change in &found.changes {
+        record.text("change", &format!("{} {}", change.kind, change.bodies.join(" ")));
+    }
+    found.text.lines().for_each(|line| record.text("line", line));
+    drive(record, &folder, &found.text)
+}
+
 /// Section `faults`.
 fn faults(record: &mut Record, project: &Project, options: &Options) -> Outcome<()> {
     let chosen = [
@@ -642,6 +708,7 @@ pub fn compute(directory: &Path) -> Outcome<String> {
     let own = Options { record: vec!["coil.i".into()], ..own };
     faults(&mut record, &project, &own)?;
     fault_study(&mut record, &project, own)?;
+    assembly(&mut record, directory)?;
     record.line("end");
     Ok(record.0)
 }

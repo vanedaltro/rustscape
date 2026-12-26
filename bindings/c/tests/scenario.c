@@ -1140,6 +1140,147 @@ static void faulty(const char *directory) {
   must(rustscape_project_release(project));
 }
 
+static void write_lines(const char *text) {
+  while (*text != '\0') {
+    const size_t length = strcspn(text, "\n");
+    fprintf(record, "text line %.*s\n", (int)length, text);
+    text += length + (text[length] == '\n' ? 1 : 0);
+  }
+}
+
+/* Runs the motor with a text of the arm. */
+static void drive(const char *directory, const char *text) {
+  static const char *const names[] = {"arm.shoulder.w"};
+  rustscape_project *project = NULL;
+  rustscape_model *model = NULL;
+  rustscape_compiled *compiled = NULL;
+  rustscape_simulation *run = NULL;
+  rustscape_options options;
+  must(rustscape_project_open(in(directory, "robot"), &project));
+  must(rustscape_project_add_text(project, in(directory, "robot/arm.scape"), text));
+  must(rustscape_project_model(project, "drive", NULL, NULL, 0, &model));
+  must(rustscape_model_compile(model, NULL, &compiled));
+  must(rustscape_options_init(&options, sizeof options));
+  options.stop = 0.3;
+  options.record = names;
+  options.record_count = 1;
+  must(rustscape_compiled_simulate(compiled, &options, &run));
+  must(rustscape_simulation_run(run, NULL));
+  write_results(run, names, 1);
+  must(rustscape_simulation_release(run));
+  must(rustscape_compiled_release(compiled));
+  must(rustscape_model_release(model));
+  must(rustscape_project_release(project));
+}
+
+/* The parts of an assembly and the features of the arm. */
+static void write_parts(const rustscape_assembly *assembly,
+                        const rustscape_assembly_options *options) {
+  rustscape_assembly_parts *parts = NULL;
+  rustscape_assembly_features *features = NULL;
+  rustscape_assembly_part part;
+  rustscape_assembly_feature feature;
+  size_t count = 0, index;
+  must(rustscape_assembly_list_parts(assembly, options, &parts));
+  must(rustscape_assembly_parts_count(parts, &count));
+  for (index = 0; index < count; ++index) {
+    part.size = sizeof part;
+    must(rustscape_assembly_parts_get(parts, index, &part));
+    fprintf(record, "text part %s\n", part.name);
+    write_value("volume", part.volume);
+    write_value("mass", part.mass);
+    write_column("centre", part.centre, 3);
+    write_column("inertia", part.inertia, 9);
+  }
+  must(rustscape_assembly_parts_release(parts));
+  must(rustscape_assembly_list_features(assembly, "arm", &features));
+  must(rustscape_assembly_features_count(features, &count));
+  for (index = 0; index < count; ++index) {
+    feature.size = sizeof feature;
+    must(rustscape_assembly_features_get(features, index, &feature));
+    fprintf(record, "text feature %s\n", feature.kind);
+    write_column("position", feature.position, 3);
+  }
+  must(rustscape_assembly_features_release(features));
+}
+
+static void write_joints(const rustscape_assembly *assembly) {
+  rustscape_assembly_joints *joints = NULL;
+  rustscape_assembly_joint joint;
+  size_t count = 0, index;
+  must(rustscape_assembly_list_joints(assembly, &joints, NULL));
+  must(rustscape_assembly_joints_count(joints, &count));
+  for (index = 0; index < count; ++index) {
+    joint.size = sizeof joint;
+    must(rustscape_assembly_joints_get(joints, index, &joint));
+    fprintf(record, "text joint %s %s %d %s %s\n", joint.kind, joint.confidence,
+            (int)joint.clear, joint.first, joint.second);
+    write_column("position", joint.position, 3);
+    write_column("axis", joint.axis, 3);
+  }
+  must(rustscape_assembly_joints_release(joints));
+}
+
+static void write_differences(const rustscape_assembly_text *text) {
+  rustscape_assembly_change change;
+  const char *body = NULL;
+  size_t count = 0, index, position;
+  must(rustscape_assembly_text_change_count(text, &count));
+  for (index = 0; index < count; ++index) {
+    change.size = sizeof change;
+    must(rustscape_assembly_text_change(text, index, &change));
+    fprintf(record, "text change %s", change.kind);
+    for (position = 0; position < change.body_count; ++position) {
+      must(rustscape_assembly_text_change_body(text, index, position, &body));
+      fprintf(record, " %s", body);
+    }
+    fprintf(record, "\n");
+  }
+}
+
+/* Section `assembly`. */
+static void assembly(const char *directory) {
+  static const char *const part = "weight#1", *const mass = "5 g";
+  static const size_t joints[] = {0, 1, 2};
+  static const char *const kinds[] = {"", "fixed", "fixed"};
+  static const char *const names[] = {"shoulder", "", "far_seat"};
+  rustscape_assembly *own = NULL, *newer = NULL;
+  rustscape_assembly_options options;
+  rustscape_assembly_text *written = NULL, *joined = NULL, *updated = NULL;
+  const char *text = NULL;
+  must(rustscape_assembly_open(in(directory, "robot/arm.step"), &own));
+  must(rustscape_assembly_options_init(&options, sizeof options));
+  options.name = "arm";
+  options.density = 2700.0;
+  options.parts = &part;
+  options.masses = &mass;
+  options.mass_count = 1;
+  fprintf(record, "section assembly\n");
+  write_parts(own, &options);
+  write_joints(own);
+  must(rustscape_assembly_write(own, &options, &written));
+  must(rustscape_assembly_text_get(written, &text));
+  must(rustscape_assembly_accept(own, text, joints, kinds, names, 3, "stand", &joined));
+  must(rustscape_assembly_text_get(joined, &text));
+  write_lines(text);
+  drive(directory, text);
+
+  must(rustscape_assembly_open(in(directory, "robot/arm_new.step"), &newer));
+  must(rustscape_assembly_options_init(&options, sizeof options));
+  options.file = "arm_new.step";
+  must(rustscape_assembly_update(newer, text, &options, &updated));
+  fprintf(record, "section assembly-update\n");
+  write_differences(updated);
+  must(rustscape_assembly_text_get(updated, &text));
+  write_lines(text);
+  drive(directory, text);
+  must(rustscape_assembly_text_release(updated));
+  must(rustscape_assembly_text_release(joined));
+  must(rustscape_assembly_text_release(written));
+  must(rustscape_assembly_release(newer));
+  must(rustscape_assembly_release(own));
+}
+
 static rustscape_compiled *load(const char *file) {
   const char *changed = "C", *value = "8 kJ/K", *adjustable = "G";
   rustscape_project *project = NULL;
@@ -1203,6 +1344,7 @@ int main(int count, char **arguments) {
   feeder(arguments[1]);
   reach(arguments[1]);
   faulty(arguments[1]);
+  assembly(arguments[1]);
   fprintf(record, "end\n");
   return fclose(record) == 0 ? 0 : 1;
 }

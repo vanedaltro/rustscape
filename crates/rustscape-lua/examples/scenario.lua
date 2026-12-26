@@ -532,6 +532,72 @@ do
     end
 end
 
+-- Runs the motor with a text of the arm.
+local function drive(folder, own)
+    local project = rustscape.open(folder)
+    project:add_text(folder .. "/arm.scape", own)
+    local compiled = project:model("drive"):compile()
+    local run = compiled:simulate { stop = 0.3, record = { "arm.shoulder.w" } }
+    run:run()
+    column("time", run:results():times())
+    column("arm.shoulder.w", run:results():column("arm.shoulder.w"))
+end
+
+local function text_lines(own)
+    for row in own:gmatch "([^\n]*)\n" do
+        text("line", row)
+    end
+end
+
+-- Section `assembly`.
+do
+    local folder = directory .. "robot"
+    local own = rustscape.assembly(folder .. "/arm.step")
+    local masses = { ["weight#1"] = "5 g" }
+    section("assembly")
+    for _, part in ipairs(own:parts { density = 2700, masses = masses }) do
+        text("part", part.name)
+        value("volume", part.volume)
+        value("mass", part.mass)
+        column("centre", part.centre)
+        local inertia = {}
+        for _, row in ipairs(part.inertia) do
+            for _, number in ipairs(row) do
+                inertia[#inertia + 1] = number
+            end
+        end
+        column("inertia", inertia)
+    end
+    for _, feature in ipairs(own:features("arm")) do
+        text("feature", feature.kind)
+        column("position", feature.position)
+    end
+    for _, joint in ipairs(own:joints()) do
+        local clear = joint.clear and " 1 " or " 0 "
+        text("joint", joint.kind .. " " .. joint.confidence .. clear .. table.concat(joint.bodies, " "))
+        column("position", joint.position)
+        column("axis", joint.axis)
+    end
+    local written = own:write { density = 2700, masses = masses, name = "arm" }.text
+    -- Lua counts joints from one.
+    written = own:accept(written, {
+        { joint = 1, name = "shoulder" },
+        { joint = 2, kind = "fixed" },
+        { joint = 3, name = "far_seat", kind = "fixed" },
+    }, "stand").text
+    text_lines(written)
+    drive(folder, written)
+
+    local newer = rustscape.assembly(folder .. "/arm_new.step")
+    local found = newer:update(written, { file = "arm_new.step" })
+    section("assembly-update")
+    for _, change in ipairs(found.changes) do
+        text("change", change.kind .. " " .. table.concat(change.bodies, " "))
+    end
+    text_lines(found.text)
+    drive(folder, found.text)
+end
+
 line("end")
 local name = assert(arg[1], "name the file to write")
 local file = assert(io.open(name, "wb"))

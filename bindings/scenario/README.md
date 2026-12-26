@@ -203,3 +203,23 @@ Open `boiler.scape` as a project. Build its only component with the override
     values as the column `values`, and the code of its error, if it has one, as the
     text `code`. Write each line of the table in CSV with the declared units as the
     text `csv`.
+31. **`assembly`** Open `robot/arm.step` as an assembly. List its parts with a density
+    of 2700 kg/m^3 and the mass `5 g` for the part `weight#1`. For each write its name as
+    the text `part`, the values `volume` and `mass`, its centre as the column `centre`,
+    and its matrix of inertia row by row as the column `inertia`. For each feature of the
+    part `arm` write its kind as the text `feature` and its position as the column
+    `position`. For each proposed joint write the text `joint` with its kind, its
+    confidence, 1 if it is clear or else 0, and its two bodies, separated by spaces, and
+    its position and its axis as the columns `position` and `axis`.
+    - Write the mechanism with the same options and the name `arm`. Accept the first
+      joint with the name `shoulder`, the second as `fixed`, and the third as `fixed`
+      with the name `far_seat`, from the base `stand`. Write each line of the text as the
+      text `line`.
+    - Open the directory `robot`, add the text with the name `arm.scape` in this
+      directory, and build the component `drive`. Run with `stop` 0.3, recording
+      `arm.shoulder.w`, and write the columns `time` and `arm.shoulder.w`.
+32. **`assembly-update`** Open `robot/arm_new.step`, a newer state of the file, and bring
+    the text of section 31 up to date with it, naming the file `arm_new.step`. For each
+    change write the text `change` with its kind and its bodies, separated by spaces, and
+    then each line of the new text as the text `line`. Run the same model with this text
+    and write the same columns.
