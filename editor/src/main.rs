@@ -18,6 +18,8 @@ mod parameters;
 mod results;
 mod scape;
 mod theme;
+#[cfg(not(target_family = "wasm"))]
+mod trial;
 #[cfg(target_family = "wasm")]
 mod web;
 mod window;
@@ -40,6 +42,17 @@ fn application() -> gpui::Application {
 #[cfg(not(target_family = "wasm"))]
 fn application() -> gpui::Application {
     gpui_platform::application()
+}
+
+/// Ends the program, since it has no window.
+#[cfg(target_family = "wasm")]
+fn give_up(cx: &mut App) {
+    cx.quit();
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn give_up(_: &mut App) {
+    std::process::exit(1);
 }
 
 fn main() {
@@ -75,6 +88,8 @@ fn open(cx: &mut App) {
         window_bounds: Some(WindowBounds::centered(None, size(px(1440.0), px(900.0)), cx)),
         window_min_size: Some(Size::new(px(800.0), px(500.0))),
         titlebar: Some(TitlebarOptions { title: Some("rustscape".into()), ..Default::default() }),
+        // Linux finds the name and the icon in the file `rustscape-editor.desktop`.
+        app_id: Some("rustscape-editor".to_owned()),
         ..Default::default()
     };
     let opened = cx.open_window(options, |window, cx| {
@@ -83,6 +98,8 @@ fn open(cx: &mut App) {
         #[cfg(target_family = "wasm")]
         // The page shows that it is loading until the first picture is there.
         window.on_next_frame(|window, _| window.on_next_frame(|_, _| web::opened(None)));
+        #[cfg(not(target_family = "wasm"))]
+        trial::begin(&shell, window, cx);
         cx.new(|cx| Root::new(shell, window, cx))
     });
     cx.spawn(async move |cx| {
@@ -90,7 +107,7 @@ fn open(cx: &mut App) {
             #[cfg(target_family = "wasm")]
             web::opened(Some(&problem.to_string()));
             eprintln!("the window could not be opened: {problem}");
-            cx.update(|cx| cx.quit());
+            cx.update(give_up);
         }
     })
     .detach();

@@ -10,7 +10,7 @@ In short: Simscape has far more ready parts, a graphical environment and many ye
 
 | Subject | Simscape | rustscape | State |
 |---|---|---|---|
-| Building models | Block diagrams, beside control and signal blocks of Simulink | Text, with diagrams made from it | An editor for both: planned |
+| Building models | Block diagrams, beside control and signal blocks of Simulink | Text and block diagram beside each other in the [model editor](model-editor.md), in a browser or on the desktop | Early. Parts of parts as diagrams of their own: planned |
 | Faults | Faults of parts that start at a time or on a condition | The [same](faults.md), stated by many parts of the library and the packages, and wires that open or touch at any node | More parts later |
 | Real products | Collections of parts with the data of manufacturers, for electrical and fluids | A few typical examples | Not planned: such data may often not be copied |
 | Parameters from data sheets | Several ways, also from curves and SPICE models | Functions for motors, solar cells, fuel cells, pumps, propellers and more, and fits to measurements | More parts later |

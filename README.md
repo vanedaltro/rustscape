@@ -2,7 +2,7 @@
 
 **Describe a machine as connected parts. Simulate it from Rust, C, C++, Python, Lua or the command line.**
 
-[Website](https://vanedaltro.github.io/rustscape/) with the documentation, a gallery of machines, and a page that [runs models](https://vanedaltro.github.io/rustscape/run/)
+[Website](https://vanedaltro.github.io/rustscape/) with the documentation, a gallery of machines, a page that [runs models](https://vanedaltro.github.io/rustscape/run/), and a [model editor](https://vanedaltro.github.io/rustscape/editor/) with text and block diagram
 
 [![CI](https://github.com/vanedaltro/rustscape/actions/workflows/ci.yml/badge.svg)](https://github.com/vanedaltro/rustscape/actions/workflows/ci.yml)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
@@ -110,6 +110,8 @@ time [s],rotor.w [rad/s]
 The theory agrees: the speed settles at `supply*K / (K^2 + R*drag)`, which is 235.294 rad/s.
 
 Add `--energy` to see where the energy went, or `--set "supply=24 V"` to change a parameter.
+
+Or draw it: the [model editor](docs/model-editor.md) shows this model as text and as a block diagram, changes both and runs it, [in your browser](https://vanedaltro.github.io/rustscape/editor/) or on the desktop.
 
 ## Use it from your language
 
@@ -334,7 +336,7 @@ The [roadmap](ROADMAP.md) has the order and what each release must show.
 ## Documentation
 
 - **Start here:** the [tutorial](docs/tutorial/README.md) goes from a circuit to a domain of your own
-- **Look it up:** [command line](docs/command-line.md), [language](docs/language/reference.md), [library](docs/library/README.md), [mechanisms and robots](docs/multibody.md), [parts from CAD files](docs/cad.md), [SPICE](docs/spice.md), [FMI](docs/fmi.md), [compiled compact models](docs/osdi.md), [editors](docs/editors.md), [packages](docs/packages.md), [debugging](docs/debugging.md), [amplitudes of alternating networks](docs/phasors.md), [faults](docs/faults.md) and [two studies of them](docs/fault-studies.md), and [what all languages share](docs/bindings.md)
+- **Look it up:** [command line](docs/command-line.md), [model editor](docs/model-editor.md), [language](docs/language/reference.md), [library](docs/library/README.md), [mechanisms and robots](docs/multibody.md), [parts from CAD files](docs/cad.md), [SPICE](docs/spice.md), [FMI](docs/fmi.md), [compiled compact models](docs/osdi.md), [editors](docs/editors.md), [packages](docs/packages.md), [debugging](docs/debugging.md), [amplitudes of alternating networks](docs/phasors.md), [faults](docs/faults.md) and [two studies of them](docs/fault-studies.md), and [what all languages share](docs/bindings.md)
 - **Before you depend on it:** [stability of the interface](docs/api-stability.md), [compatibility](docs/compatibility.md) with the Simscape language and Verilog-AMS, a [comparison with Simscape](docs/compared-with-simscape.md), and [references](docs/references.md)
 - **Take part:** [contributing](CONTRIBUTING.md) has the setup, checks and independence rules; `openspec/specs/` has the requirements that are met, and `openspec/changes/` the design and tasks of the steps that are not finished
 

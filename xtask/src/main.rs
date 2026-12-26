@@ -5,6 +5,7 @@ mod battery;
 mod c;
 mod cycle;
 mod declaration;
+mod editor;
 mod fluids;
 mod fmu;
 mod gases;
@@ -24,8 +25,8 @@ struct Gate {
     run: fn() -> Result<(), String>,
 }
 
-const GATES: [Gate; 15] = [
-    Gate { name: "fmt", summary: "formatting", run: || cargo(&["fmt", "--all", "--check"]) },
+const GATES: [Gate; 16] = [
+    Gate { name: "fmt", summary: "formatting", run: fmt },
     Gate { name: "clippy", summary: "lints, with warnings as errors", run: clippy },
     Gate { name: "doc", summary: "documentation, with warnings as errors", run: doc },
     Gate { name: "test", summary: "unit and integration tests", run: test },
@@ -36,6 +37,11 @@ const GATES: [Gate; 15] = [
     Gate { name: "library", summary: "reference pages of the library", run: || library("check") },
     Gate { name: "packs", summary: "model packages in `packs`", run: packs::check },
     Gate { name: "api", summary: "public interface against the last release", run: api::check },
+    Gate {
+        name: "editor",
+        summary: "lints, tests and page of the model editor",
+        run: editor::check,
+    },
     Gate { name: "header", summary: "header of the C interface", run: header::check },
     Gate { name: "provenance", summary: "files that may not be included", run: provenance::check },
     Gate { name: "deny", summary: "dependency licences and advisories", run: deny },
@@ -58,11 +64,14 @@ fn main() -> ExitCode {
         ["packs", "update"] => finish("packs", packs::update()),
         ["c", "install", prefix] => finish("c", c::install(prefix)),
         ["c", "test"] => finish("c", c::test()),
+        ["editor", "program"] => finish("editor", editor::pack()),
+        ["editor", "try"] => finish("editor", editor::try_out()),
         ["fmu", "install", prefix] => finish("fmu", fmu::install(prefix)),
         ["header", "update"] => finish("header", header::update()),
         ["api", "release"] => finish("api", api::release().and_then(|()| header::release())),
         ["scenario", files @ ..] => finish("scenario", scenario::compare(files)),
-        ["site"] => finish("site", site::build()),
+        ["site"] => finish("site", site::build(false)),
+        ["site", "whole"] => finish("site", site::build(true)),
         ["site", "editor"] => finish("site", site::editor()),
         ["site", "compare"] => finish("site", site::compare()),
         ["battery-data", directory] => finish("battery-data", battery::update(directory)),
@@ -82,6 +91,10 @@ fn main() -> ExitCode {
             eprintln!("  c test          install it below target/c and test it with CMake");
             eprintln!("  battery-data DIR  fetch measured discharges for the battery pack");
             eprintln!("  drive-cycle DIR  fetch the urban drive cycle for the vehicle pack");
+            eprintln!(
+                "  editor program  build the model editor for this system into target/editor-program"
+            );
+            eprintln!("  editor try      let that program open, run and save a model");
             eprintln!("  fluids update   compute the property tables of two-phase fluids again");
             eprintln!("  gases update    compute the property tables of gases again");
             eprintln!("  fmu install DIR build and install the runtime of exported FMI units");
@@ -96,6 +109,9 @@ fn main() -> ExitCode {
             );
             eprintln!(
                 "  site editor     build the model editor for the browser into target/editor-site"
+            );
+            eprintln!(
+                "  site whole      build the pages, and fail if the model editor cannot be built"
             );
             eprintln!("  site compare    also compare their engine with the command line");
             ExitCode::from(2)
@@ -138,6 +154,12 @@ fn finish(name: &str, result: Result<(), String>) -> ExitCode {
     }
 }
 
+/// Formatting, also of the model editor, which has a workspace of its own.
+fn fmt() -> Result<(), String> {
+    cargo(&["fmt", "--all", "--check"])?;
+    cargo(&["fmt", "--manifest-path", "editor/Cargo.toml", "--check"])
+}
+
 fn clippy() -> Result<(), String> {
     cargo(&["clippy", "--workspace", "--all-targets", "--locked", "--", "-D", "warnings"])
 }
@@ -175,10 +197,14 @@ fn library(task: &str) -> Result<(), String> {
 }
 
 fn deny() -> Result<(), String> {
-    execute(
-        Command::new("cargo-deny").args(["--locked", "check"]),
-        "install it with `cargo install --locked cargo-deny`",
-    )
+    // The model editor has a list of its own.
+    for manifest in ["Cargo.toml", "editor/Cargo.toml"] {
+        execute(
+            Command::new("cargo-deny").args(["--manifest-path", manifest, "--locked", "check"]),
+            "install it with `cargo install --locked cargo-deny`",
+        )?;
+    }
+    Ok(())
 }
 
 fn openspec() -> Result<(), String> {

@@ -15,11 +15,15 @@ use std::process::Command;
 
 use flate2::{Compression, write::GzEncoder};
 
-use super::{SOURCE, TARGET, at, copy, inside, licences, packages, read, run_page, write};
+use super::{
+    SOURCE, TARGET, at, copy, inside, licences, packages, read, run_page, without_home, write,
+};
 
 /// Where the folder is built. Nothing in it is committed.
 const PLACE: &str = "target/editor-site";
 const EDITOR: &str = "editor";
+/// The page in its place where it cannot be built.
+const MISSING: &str = "site/plan/no-editor.html";
 /// The most bytes that the program may have after compression, about a tenth
 /// more than it had when this was written. A visitor has to load it.
 const LARGEST: usize = 5_250_000;
@@ -33,7 +37,7 @@ pub fn build() -> Result<(), String> {
     copy(Path::new(SOURCE), place)?;
     write(&place.join("licences.txt"), licences::text()?.as_bytes())?;
     run_page(&place.join("run"), &packages()?)?;
-    page(&place.join(EDITOR))?;
+    page(&place.join(EDITOR), &tool()?)?;
     let mut sizes = Vec::new();
     collect(place, place, &mut sizes)?;
     sizes.sort();
@@ -41,40 +45,51 @@ pub fn build() -> Result<(), String> {
     for (name, size, small) in &sizes {
         eprintln!("{size:>10} {small:>10}  {name}");
     }
-    let program = sizes.iter().find(|own| own.0 == "editor/editor_bg.wasm");
-    let small = program.ok_or("there is no program")?.2;
-    if small > LARGEST {
-        return Err(format!(
-            "the editor has {small} bytes with gzip, and visitors should load {LARGEST}"
-        ));
-    }
     eprintln!("the editor is in {PLACE}/{EDITOR}");
     Ok(())
 }
 
+/// Adds the page to the site, or without the tool a page that says why it is
+/// not there. Then the reason comes back.
+pub fn add(place: &Path, tool: Result<PathBuf, String>) -> Result<Option<String>, String> {
+    match tool {
+        Ok(tool) => page(place, &tool).map(|()| None),
+        Err(hint) => {
+            write(&place.join("index.html"), read(Path::new(MISSING))?.as_bytes())?;
+            Ok(Some(hint))
+        }
+    }
+}
+
 /// Writes the page of the editor and its program.
-fn page(place: &Path) -> Result<(), String> {
-    let tool = tool()?;
+fn page(place: &Path, tool: &Path) -> Result<(), String> {
     copy(&Path::new(EDITOR).join("web"), place)?;
     let module = compile()?;
-    let mut command = Command::new(&tool);
+    let mut command = Command::new(tool);
     command.args(["--target", "web", "--no-typescript", "--out-name", "editor"]);
     command.args(["--remove-name-section", "--remove-producers-section", "--out-dir"]);
     crate::execute(command.arg(place).arg(module), "")?;
     let program = place.join("editor_bg.wasm");
     optimise(&program)?;
-    let size = std::fs::metadata(&program).map_err(|problem| at(&program, &problem))?.len();
+    let bytes = std::fs::read(&program).map_err(|problem| at(&program, &problem))?;
+    let small = compressed(&bytes).map_err(|problem| at(&program, &problem))?;
+    if small > LARGEST {
+        return Err(format!(
+            "the editor has {small} bytes with gzip, and visitors should load {LARGEST}"
+        ));
+    }
+    eprintln!("the editor has {} bytes, and {small} with gzip", bytes.len());
     let start = place.join("start.js");
     let text = read(&start)?;
     if !text.contains("__SIZE__") {
         return Err(at(&start, &"there is no place for the size of the program"));
     }
-    write(&start, text.replace("__SIZE__", &size.to_string()).as_bytes())?;
+    write(&start, text.replace("__SIZE__", &bytes.len().to_string()).as_bytes())?;
     write(&place.join("licences.txt"), licences::editor()?.as_bytes())
 }
 
 /// Finds `wasm-bindgen`, whose version has to be that of the library.
-fn tool() -> Result<PathBuf, String> {
+pub fn tool() -> Result<PathBuf, String> {
     let lock = read(&Path::new(EDITOR).join("Cargo.lock"))?;
     let wanted = version(&lock, "wasm-bindgen").ok_or("the editor does not use wasm-bindgen")?;
     let tool =
@@ -98,11 +113,7 @@ fn compile() -> Result<PathBuf, String> {
     let mut command = Command::new(env!("CARGO"));
     command.args(["build", "--locked", "--manifest-path", "editor/Cargo.toml"]);
     command.args(["--profile", "web", "--target", TARGET]);
-    // Messages of the program should not name directories of this computer.
-    if let Some(home) = std::env::home_dir() {
-        let flag = format!("--remap-path-prefix={}=~", home.display());
-        command.env("CARGO_ENCODED_RUSTFLAGS", flag);
-    }
+    without_home(&mut command);
     crate::execute(&mut command, "")?;
     let place =
         std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| "editor/target".into(), PathBuf::from);
@@ -123,6 +134,13 @@ fn optimise(program: &Path) -> Result<(), String> {
     crate::execute(&mut command, "")
 }
 
+/// How many bytes a file has with gzip.
+fn compressed(bytes: &[u8]) -> std::io::Result<usize> {
+    let mut small = GzEncoder::new(Vec::new(), Compression::best());
+    small.write_all(bytes)?;
+    Ok(small.finish()?.len())
+}
+
 fn collect(
     place: &Path,
     root: &Path,
@@ -134,9 +152,7 @@ fn collect(
             continue;
         }
         let bytes = std::fs::read(&path).map_err(|problem| at(&path, &problem))?;
-        let mut small = GzEncoder::new(Vec::new(), Compression::best());
-        let small = small.write_all(&bytes).and_then(|()| small.finish());
-        let small = small.map_err(|problem| at(&path, &problem))?.len();
+        let small = compressed(&bytes).map_err(|problem| at(&path, &problem))?;
         let name = path.strip_prefix(root).unwrap_or(&path);
         let parts: Vec<_> = name.iter().map(|own| own.to_string_lossy()).collect();
         sizes.push((parts.join("/"), bytes.len(), small));

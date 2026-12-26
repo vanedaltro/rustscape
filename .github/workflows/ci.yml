@@ -107,6 +107,43 @@ jobs:
         with:
           command: check
           arguments: --locked
+      # The model editor has a list of its own, editor/deny.toml.
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          manifest-path: ./editor/Cargo.toml
+          command: check
+          arguments: --locked
+
+  # Its programs for the desktop are built by editor.yml.
+  editor:
+    name: model editor
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      RUSTSCAPE_REQUIRE_EDITOR: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - run: >-
+          rustup toolchain install stable --profile minimal --component clippy --target wasm32-unknown-unknown
+          && rustup default stable
+      # The same packages are in docs/model-editor.md.
+      - run: >-
+          sudo apt-get update && sudo apt-get install --yes
+          pkg-config libfontconfig-dev libfreetype-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev
+      # The program has to have the version of the library in the model editor.
+      - id: bindgen
+        run: |
+          version=$(sed -n '/^name = "wasm-bindgen"$/{n;s/^version = "\(.*\)"$/\1/p;}' editor/Cargo.lock)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - id: tool
+        uses: actions/cache@v5
+        with:
+          path: ~/wasm-bindgen
+          key: wasm-bindgen-${{ runner.os }}-${{ runner.arch }}-${{ steps.bindgen.outputs.version }}
+      - if: steps.tool.outputs.cache-hit != 'true'
+        run: cargo install --locked --root ~/wasm-bindgen "wasm-bindgen-cli@${{ steps.bindgen.outputs.version }}"
+      - run: WASM_BINDGEN=~/wasm-bindgen/bin/wasm-bindgen cargo xtask editor
 
   openspec:
     runs-on: ubuntu-24.04

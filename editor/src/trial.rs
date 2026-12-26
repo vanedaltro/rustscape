@@ -1,0 +1,178 @@
+//! A trial of the desktop program that needs nobody at the screen.
+//!
+//! `rustscape-editor --trial MODEL COPY [TIME]` opens a model in the real
+//! window, runs it, saves the text as `COPY`, says what came out, and ends with
+//! a code: 0 if all of it worked, 1 if not, and 2 if the command is wrong. The
+//! workflow that builds the program uses it on each system.
+
+use std::ffi::OsString;
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use gpui::{App, AsyncWindowContext, Entity, Window};
+
+use crate::window::{STOP, Shell};
+
+/// How long a trial may take. Drawing without graphics hardware is slow.
+const LONGEST: Duration = Duration::from_secs(180);
+/// How often the trial looks whether something has happened.
+const PAUSE: Duration = Duration::from_millis(50);
+
+/// What to try.
+#[derive(Debug, PartialEq)]
+struct Trial {
+    model: PathBuf,
+    copy: PathBuf,
+    /// When the run ends, such as `20 ms`.
+    stop: String,
+}
+
+impl Trial {
+    /// Reads the arguments of the program. Without the option there is no trial.
+    fn read(mut all: impl Iterator<Item = OsString>) -> Result<Option<Self>, &'static str> {
+        const USE: &str = "usage: rustscape-editor --trial MODEL COPY [TIME]";
+        if all.next().is_none_or(|own| own != "--trial") {
+            return Ok(None);
+        }
+        let (Some(model), Some(copy)) = (all.next(), all.next()) else { return Err(USE) };
+        let stop = all.next().map_or_else(|| Ok(STOP.to_owned()), OsString::into_string);
+        let (Ok(stop), None) = (stop, all.next()) else { return Err(USE) };
+        Ok(Some(Self { model: model.into(), copy: copy.into(), stop }))
+    }
+}
+
+/// Tries the program if its arguments ask for that. It ends then.
+pub fn begin(shell: &Entity<Shell>, window: &mut Window, cx: &mut App) {
+    let trial = match Trial::read(std::env::args_os().skip(1)) {
+        Ok(None) => return,
+        Ok(Some(own)) => own,
+        Err(usage) => {
+            eprintln!("{usage}");
+            std::process::exit(2);
+        }
+    };
+    // Also ends a window that never draws, or an engine that gives no answer.
+    std::thread::spawn(|| {
+        std::thread::sleep(LONGEST);
+        eprintln!("the trial did not end within {} s", LONGEST.as_secs());
+        std::process::exit(1);
+    });
+    let (sender, drawn) = futures::channel::oneshot::channel();
+    window.on_next_frame(|window, _| {
+        window.on_next_frame(|_, _| {
+            let _ = sender.send(());
+        });
+    });
+    let shell = shell.clone();
+    window
+        .spawn(cx, async move |cx| {
+            let done = match drawn.await {
+                Ok(()) => trial.run(&shell, cx).await,
+                Err(_) => Err("the window was closed".to_owned()),
+            };
+            match done {
+                Ok(said) => println!("{said}"),
+                Err(problem) => {
+                    eprintln!("the trial failed: {problem}");
+                    std::process::exit(1);
+                }
+            }
+            std::process::exit(0);
+        })
+        .detach();
+}
+
+impl Trial {
+    /// Does everything, and gives a report or the reason why something failed.
+    async fn run(
+        self,
+        shell: &Entity<Shell>,
+        cx: &mut AsyncWindowContext,
+    ) -> Result<String, String> {
+        let text = std::fs::read_to_string(&self.model)
+            .map_err(|own| format!("{}: {own}", self.model.display()))?;
+        let begin = Instant::now();
+        cx.update(|window, cx| {
+            let document = shell.read(cx).document().clone();
+            document.update(cx, |own, cx| own.open(&text, window, cx));
+        })
+        .map_err(said)?;
+        // The engine has read the text, and its diagram is there or cannot be drawn.
+        let undrawn = until(cx, |_, cx| {
+            let document = shell.read(cx).document().read(cx);
+            let undrawn = document.undrawn().cloned();
+            let known = document.is_checked() && (document.is_current() || undrawn.is_some());
+            known.then_some(undrawn)
+        })
+        .await?;
+        if let Some(why) = undrawn {
+            return Err(format!("there is no diagram: {why}"));
+        }
+        let stop = self.stop.clone();
+        cx.update(|window, cx| shell.update(cx, |own, cx| own.run_until(stop, window, cx)))
+            .map_err(said)?;
+        // The report has the last value of each variable, to compare with the
+        // command line.
+        let mut report = until(cx, |window, cx| {
+            let (said, results) = shell.read(cx).ended(cx)?;
+            let mut lines = vec![said.to_owned()];
+            if results.failed || results.rows == 0 {
+                let messages = shell.read(cx).document().read(cx).messages();
+                lines.extend(messages.into_iter().map(|own| own.text));
+                return Some(Err(lines.join("\n")));
+            }
+            for own in &results.columns {
+                let last = own.last.map_or_else(|| "none".to_owned(), |own| format!("{own:.6}"));
+                lines.push(format!("{} = {last} {}", own.name, own.unit));
+            }
+            if let Some(own) = window.gpu_specs() {
+                lines.push(format!("drawn with {} {}", own.device_name, own.driver_info));
+            }
+            Some(Ok(lines))
+        })
+        .await??;
+        let now =
+            cx.update(|_, cx| shell.read(cx).document().read(cx).now().to_owned()).map_err(said)?;
+        if now != text {
+            return Err("the window has another text than the file".to_owned());
+        }
+        let place = |own: std::io::Error| format!("{}: {own}", self.copy.display());
+        std::fs::write(&self.copy, now).map_err(place)?;
+        report.push(format!("tried in {:.1} s", begin.elapsed().as_secs_f64()));
+        Ok(report.join("\n"))
+    }
+}
+
+fn said(problem: impl std::fmt::Display) -> String {
+    problem.to_string()
+}
+
+/// Lets the window work until something is there.
+async fn until<R>(
+    cx: &mut AsyncWindowContext,
+    look: impl Fn(&Window, &App) -> Option<R>,
+) -> Result<R, String> {
+    loop {
+        if let Some(own) = cx.update(|window, cx| look(window, cx)).map_err(said)? {
+            return Ok(own);
+        }
+        cx.background_executor().timer(PAUSE).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn arguments_say_what_to_try() {
+        let read = |own: &[&str]| Trial::read(own.iter().map(OsString::from));
+        assert_eq!(read(&[]), Ok(None));
+        assert_eq!(read(&["model.scape"]), Ok(None));
+        let trial = |stop: &str| Trial { model: "a".into(), copy: "b".into(), stop: stop.into() };
+        assert_eq!(read(&["--trial", "a", "b"]), Ok(Some(trial(STOP))));
+        assert_eq!(read(&["--trial", "a", "b", "2 s"]), Ok(Some(trial("2 s"))));
+        assert!(read(&["--trial", "a"]).is_err());
+        assert!(read(&["--trial", "a", "b", "2", "s"]).is_err());
+    }
+}

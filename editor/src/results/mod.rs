@@ -87,6 +87,12 @@ impl ResultsView {
         cx.notify();
     }
 
+    /// The results of the last run, which are empty before the first one.
+    #[cfg(not(target_family = "wasm"))]
+    pub fn last(&self) -> &Results {
+        self.kept.results()
+    }
+
     /// The engine no longer has these results. Curves that are here stay.
     pub fn release(&mut self, cx: &mut Context<Self>) {
         self.kept.release();

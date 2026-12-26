@@ -39,6 +39,10 @@ js-sys = "0.3"
 wasm-bindgen = "0.2"
 web-sys = { version = "0.3", features = ["ErrorEvent", "MessageEvent", "Window", "Worker", "WorkerOptions", "WorkerType"] }
 
+# Puts the icon into the program for Windows. GPUI needs it there too.
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "3.0"
+
 # Windows without a screen, for tests of what somebody does in them.
 [dev-dependencies]
 gpui = { version = "=0.3.0", features = ["test-support"] }
