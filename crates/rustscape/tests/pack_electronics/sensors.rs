@@ -143,7 +143,11 @@ fn a_thermistor_follows_its_curve_and_warms_itself() {
     assert!(low > 326.0, "{low}");
     let mut hot = bench(&around(5.0));
     hot.to(600.0).is("m.T", low, 1e-5).is("m.i", 5.0 / ohms(low), 1e-9);
-    hot.audit(&["s", "warm", "m"]);
+    // The room first warms the cold body, with less than 2 mW/K * 25 K * 10 s = 0.5 J.
+    // This heat comes from the reference, whose account has the name of the model.
+    let report = hot.audit(&["s", "bench"]);
+    let gained = report.account("bench").unwrap().gained;
+    assert!(gained > 0.3 && gained < 0.5, "{report}");
 }
 
 /// A photodiode with 5 V against it, a resistor of 10 kOhm and light.
