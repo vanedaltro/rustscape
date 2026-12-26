@@ -1,6 +1,6 @@
 //! Expressions stored as a graph in which equal parts exist once.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
@@ -226,10 +226,20 @@ pub enum Op {
     Draw(Draw, Vec<ExprId>),
 }
 
+/// The most expressions among which one is found by looking at each.
+const SHORT: usize = 24;
+
 impl Op {
     /// The entries this one refers to, in evaluation order.
     #[must_use]
     pub fn operands(&self) -> Vec<ExprId> {
+        let mut all = Vec::new();
+        self.each_operand(|operand| all.push(operand));
+        all
+    }
+
+    /// Calls a function for each of [`Op::operands`].
+    pub fn each_operand(&self, mut visit: impl FnMut(ExprId)) {
         match self {
             Self::Constant(_)
             | Self::Time
@@ -238,21 +248,25 @@ impl Op {
             | Self::Across(..)
             | Self::DomainParameter(..)
             | Self::DomainData(..)
-            | Self::Member(..) => Vec::new(),
+            | Self::Member(..) => {}
             Self::Derivative(a)
             | Self::Previous(a)
             | Self::Unary(_, a)
             | Self::Element(a, _)
-            | Self::Transpose(a) => vec![*a],
-            Self::Binary(_, a, b) | Self::MatrixProduct(a, b) => vec![*a, *b],
-            Self::Select(c, a, b) => vec![*c, *a, *b],
+            | Self::Transpose(a) => visit(*a),
+            Self::Binary(_, a, b) | Self::MatrixProduct(a, b) => {
+                [*a, *b].into_iter().for_each(visit)
+            }
+            Self::Select(c, a, b) => [*c, *a, *b].into_iter().for_each(visit),
             Self::Array(_, items)
             | Self::Call(_, items)
             | Self::CallDifference(_, _, items)
             | Self::Lookup(_, _, items)
             | Self::Inside(_, items)
-            | Self::Draw(_, items) => items.clone(),
-            Self::NetworkLookup(_, _, data, point) => [data.as_slice(), point].concat(),
+            | Self::Draw(_, items) => items.iter().copied().for_each(visit),
+            Self::NetworkLookup(_, _, data, point) => {
+                data.iter().chain(point).copied().for_each(visit);
+            }
         }
     }
 
@@ -591,16 +605,76 @@ impl Graph {
     /// Every expression needed to compute `roots`, operands first.
     #[must_use]
     pub fn reachable(&self, roots: &[ExprId]) -> Vec<ExprId> {
-        // Costs only as much as the part that is reached, not the whole graph.
-        let mut seen = HashSet::new();
-        let mut pending = roots.to_vec();
+        self.reachable_without(roots, |_| false)
+    }
+
+    /// The same without expressions that are known, and what only they need.
+    pub(crate) fn reachable_without(
+        &self,
+        roots: &[ExprId],
+        known: impl Fn(ExprId) -> bool,
+    ) -> Vec<ExprId> {
+        let mut pending: Vec<ExprId> = roots.iter().copied().filter(|id| !known(*id)).collect();
+        // Most expressions are short. The cost is that of the part that is reached.
+        let mut found: Vec<ExprId> = Vec::new();
         while let Some(id) = pending.pop() {
-            if seen.insert(id) {
-                pending.extend(self.op(id).operands());
+            if found.contains(&id) {
+                continue;
+            }
+            if found.len() == SHORT {
+                pending.push(id);
+                return self.reachable_from_many(&found, pending, known);
+            }
+            found.push(id);
+            self.op(id).each_operand(|own| {
+                if !known(own) {
+                    pending.push(own);
+                }
+            });
+        }
+        found.sort_unstable();
+        found
+    }
+
+    /// Goes on with `pending` where some have been found, with a bit for each
+    /// expression of the graph.
+    fn reachable_from_many(
+        &self,
+        found: &[ExprId],
+        mut pending: Vec<ExprId>,
+        known: impl Fn(ExprId) -> bool,
+    ) -> Vec<ExprId> {
+        const BITS: usize = u64::BITS as usize;
+        // Operands have smaller numbers than what uses them.
+        let last = found.iter().chain(&pending).map(|id| id.index()).max().unwrap_or(0);
+        let mut seen = vec![0_u64; last / BITS + 1];
+        let mut count = 0;
+        let mut insert = |id: ExprId| {
+            let (word, bit) = (&mut seen[id.index() / BITS], 1 << (id.index() % BITS));
+            let new = *word & bit == 0;
+            *word |= bit;
+            count += usize::from(new);
+            new
+        };
+        for id in found {
+            insert(*id);
+        }
+        while let Some(id) = pending.pop() {
+            if insert(id) {
+                self.op(id).each_operand(|own| {
+                    if !known(own) {
+                        pending.push(own);
+                    }
+                });
             }
         }
-        let mut order: Vec<ExprId> = seen.into_iter().collect();
-        order.sort_unstable();
+        let mut order = Vec::with_capacity(count);
+        for (k, mut word) in seen.into_iter().enumerate() {
+            while word != 0 {
+                order.push(ExprId::new(k * BITS + word.trailing_zeros() as usize));
+                word &= word - 1;
+            }
+        }
         order
     }
 

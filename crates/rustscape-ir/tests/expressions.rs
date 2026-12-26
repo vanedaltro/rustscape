@@ -6,7 +6,7 @@ mod common;
 use common::{Outcome, Values};
 use rustscape_ir::{
     BinaryOp, ComponentBuilder, DEFAULT_SIZE_LIMIT, Environment, Expr, ExprId, Graph, HostId,
-    Library, Model, Number, Op, Shape, UnaryOp, compare,
+    Library, Model, Number, Op, Shape, UnaryOp, VariableId, compare,
 };
 
 /// A model with dimensionless `x` and `y` and the residual `f(x, y) - 0`.
@@ -473,4 +473,52 @@ fn deep_expressions_do_not_exhaust_the_stack() {
     let slope = model.graph.differentiate(id, atom, &[], DEFAULT_SIZE_LIMIT).unwrap();
     assert!((value(&model, slope.expression.unwrap(), 0.0, 1.0) - 2.0).abs() < 1e-12);
     assert!(model.dump().len() > 1000);
+}
+
+/// A long chain in which each part uses two before it.
+fn long_chain(graph: &mut Graph) -> (Vec<ExprId>, Vec<ExprId>) {
+    let atoms: Vec<ExprId> =
+        (0..3).map(|k| graph.variable(VariableId::from_index(k), Shape::SCALAR)).collect();
+    let mut all = atoms.clone();
+    for k in 0..400 {
+        let (a, b) = (all[all.len() - 1], all[all.len() / 2]);
+        let op = if k % 3 == 0 { BinaryOp::Multiply } else { BinaryOp::Subtract };
+        let next = graph.binary(op, a, b);
+        all.push(graph.unary(UnaryOp::Sin, next));
+    }
+    (atoms, all)
+}
+
+/// Short and long expressions are searched in different ways.
+#[test]
+fn everything_an_expression_needs_is_found_in_order() {
+    let mut graph = Graph::default();
+    let (_, all) = long_chain(&mut graph);
+    for roots in [vec![all[4]], vec![all[12]], vec![all[30], all[17]], vec![*all.last().unwrap()]] {
+        let mut wanted = std::collections::BTreeSet::new();
+        let mut pending = roots.clone();
+        while let Some(id) = pending.pop() {
+            wanted.insert(id);
+            pending.extend(graph.op(id).operands().into_iter().filter(|id| !wanted.contains(id)));
+        }
+        assert_eq!(graph.reachable(&roots), wanted.into_iter().collect::<Vec<_>>());
+    }
+    assert!(graph.reachable(&[]).is_empty());
+}
+
+/// Derivatives with a memory are the same entries of the graph.
+#[test]
+fn derivatives_with_a_memory_are_the_same() {
+    let mut graph = Graph::default();
+    let (atoms, all) = long_chain(&mut graph);
+    for atom in atoms {
+        let mut known = std::collections::HashMap::new();
+        for root in [all[40], all[25], all[80], all[2]] {
+            let once = graph.differentiate(root, atom, &[], DEFAULT_SIZE_LIMIT).unwrap();
+            let size = graph.len();
+            let again = graph.differentiate_again(root, atom, &[], DEFAULT_SIZE_LIMIT, &mut known);
+            assert_eq!(again.unwrap(), once);
+            assert_eq!(graph.len(), size);
+        }
+    }
 }

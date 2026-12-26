@@ -5,18 +5,16 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
 use rustscape_compile::native::{Acceleration, Accelerator};
-use rustscape_compile::{CompiledModel, Host, Runtime, SymbolId, SymbolKind, System, simplify};
-use rustscape_ir::{
-    DEFAULT_SIZE_LIMIT, Diagnostic, ExprId, Graph, HostFunction, Model, Op, UnaryOp,
-};
+use rustscape_compile::{CompiledModel, Host, Runtime, SymbolId, SymbolKind, System};
+use rustscape_ir::{Diagnostic, ExprId, Graph, HostFunction, Model, Op, UnaryOp};
 
-use crate::constrained::{Constrained, symbols_in, variable};
+use crate::constrained::{Constrained, symbols_in};
 use crate::diagnose::largest;
 use crate::integrate::Past;
 use crate::limit::{self, LIMITED, Limits};
 use crate::linear::{LinearSolver, Pattern, solver};
 use crate::signals::operands;
-use crate::tape::{Direction, Inputs, Tape};
+use crate::tape::{Direction, Inputs, Slopes, Tape};
 
 thread_local! {
     /// Scratch space of the tapes. Asking for it each time would make threads
@@ -36,6 +34,18 @@ pub(crate) struct Context<'a> {
 
 impl Context<'_> {
     pub fn run(&self, tape: &Tape, values: &[f64]) -> Vec<f64> {
+        self.compute(values, |inputs, work, results| tape.run(inputs, work, results))
+    }
+
+    pub fn derive(&self, slopes: &Slopes, values: &[f64]) -> Vec<f64> {
+        self.compute(values, |inputs, work, results| slopes.run(inputs, work, results))
+    }
+
+    fn compute(
+        &self,
+        values: &[f64],
+        run: impl FnOnce(&Inputs, &mut Vec<f64>, &mut Vec<f64>),
+    ) -> Vec<f64> {
         let inputs = Inputs {
             time: self.time,
             symbols: values,
@@ -45,7 +55,7 @@ impl Context<'_> {
         };
         // A function of the host that runs a model finds the place empty.
         let (mut work, mut results) = (WORK.take(), Vec::new());
-        tape.run(&inputs, &mut work, &mut results);
+        run(&inputs, &mut work, &mut results);
         WORK.set(work);
         results
     }
@@ -93,7 +103,7 @@ pub(crate) struct Plan {
     pub watch: Tape,
     pub residual: Tape,
     limits: Option<Limits>,
-    slopes: Tape,
+    slopes: Slopes,
     parts: Vec<Part>,
     pattern: Pattern,
     eliminated: Tape,
@@ -201,13 +211,19 @@ struct Derivatives {
     /// For each unknown and each equation that contains it, the positions of
     /// slopes with the powers of the step coefficient.
     lists: Vec<BTreeMap<usize, Vec<(usize, i32)>>>,
-    slopes: Vec<ExprId>,
+    slopes: Slopes,
     /// For each symbol, how many derivatives lead from it to an unknown.
     powers: Vec<i32>,
 }
 
 impl Derivatives {
-    fn new(graph: &mut Graph, system: &System, model: &Model) -> Result<Self, Diagnostic> {
+    fn new(
+        graph: &mut Graph,
+        system: &System,
+        model: &Model,
+        parameters: usize,
+        held: &[ExprId],
+    ) -> Result<Self, Diagnostic> {
         let symbols = system.symbol_count();
         let mut column = vec![usize::MAX; symbols];
         for (position, id) in system.unknowns().iter().enumerate() {
@@ -229,21 +245,12 @@ impl Derivatives {
 
         let mut lists: Vec<BTreeMap<usize, Vec<(usize, i32)>>> =
             vec![BTreeMap::new(); system.unknowns().len()];
-        let mut slopes = Vec::new();
-        for (row, &residual) in system.equations().iter().enumerate() {
-            for symbol in symbols_in(graph, residual) {
-                let (column, power) = resolve(symbol);
-                if column == usize::MAX {
-                    continue;
-                }
-                let atom = variable(graph, symbol);
-                let slope =
-                    graph.differentiate(residual, atom, &model.hosts, DEFAULT_SIZE_LIMIT)?;
-                let Some(slope) = slope.expression else { continue };
-                let slope = graph.rewrite(&[slope], |graph, op, _| simplify(graph, op))[0];
-                lists[column].entry(row).or_default().push((slopes.len(), power));
-                slopes.push(slope);
-            }
+        let counts = |symbol: usize| resolve(symbol).0 != usize::MAX;
+        let (rows, hosts) = (system.equations(), &model.hosts);
+        let (slopes, pairs) = Slopes::new(graph, rows, hosts, counts, (symbols, parameters), held)?;
+        for (position, (row, symbol)) in pairs.into_iter().enumerate() {
+            let (column, power) = resolve(symbol);
+            lists[column].entry(row).or_default().push((position, power));
         }
         let powers = (0..symbols).map(|symbol| resolve(symbol).1).collect();
         Ok(Self { lists, slopes, powers })
@@ -379,7 +386,8 @@ impl Plan {
         let held = held(&graph, system, operands, read);
         let unknowns = system.unknowns().to_vec();
 
-        let Derivatives { lists, slopes, powers } = Derivatives::new(&mut graph, system, model)?;
+        let Derivatives { lists, slopes, powers } =
+            Derivatives::new(&mut graph, system, model, parameters, &held)?;
         let mut parts = Vec::new();
         for (entry, list) in lists.iter().flat_map(BTreeMap::values).enumerate() {
             parts.extend(list.iter().map(|&(slope, power)| Part { entry, slope, power }));
@@ -447,7 +455,7 @@ impl Plan {
             orders,
             watch: Tape::new(&graph, &held, symbols, parameters, &[]),
             residual: Tape::new(&graph, equations, symbols, parameters, &held),
-            slopes: Tape::new(&graph, &slopes, symbols, parameters, &held),
+            slopes,
             parts,
             pattern,
             limits: Limits::new(&graph, runtime, limits, (symbols, parameters), &held),
@@ -469,14 +477,12 @@ impl Plan {
     /// Runs the equations, their derivatives and all other expressions as native
     /// code where possible.
     pub fn accelerate(&mut self, accelerator: &dyn Accelerator, account: &mut Acceleration) {
-        let tapes = [
-            &mut self.watch,
-            &mut self.residual,
-            &mut self.slopes,
-            &mut self.eliminated,
-            &mut self.delays,
-        ];
-        for tape in tapes {
+        let tapes = [&mut self.watch, &mut self.residual, &mut self.eliminated, &mut self.delays];
+        let slopes = match &mut self.slopes {
+            Slopes::Listed(tape) => Some(tape),
+            Slopes::Swept(_) => None,
+        };
+        for tape in tapes.into_iter().chain(slopes) {
             tape.accelerate(accelerator, account);
         }
     }
@@ -502,7 +508,7 @@ impl Plan {
         coefficient: f64,
         factors: &mut Factors,
     ) -> Result<(), Diverged> {
-        let slopes = context.run(&self.slopes, values);
+        let slopes = context.derive(&self.slopes, values);
         let mut matrix = vec![0.0; self.pattern.entries()];
         for part in &self.parts {
             let weight = if part.power == 0 { 1.0 } else { coefficient.powi(part.power) };
@@ -715,7 +721,7 @@ impl Plan {
         coefficient: f64,
         errors: &[f64],
     ) -> Vec<f64> {
-        let slopes = context.run(&self.slopes, values);
+        let slopes = context.derive(&self.slopes, values);
         let mut terms = vec![0.0_f64; errors.len()];
         // What is left of an equation without its variables, such as a constant.
         let mut rest: Vec<f64> = errors.iter().map(|error| -error).collect();

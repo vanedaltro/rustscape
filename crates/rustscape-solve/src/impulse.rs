@@ -9,12 +9,12 @@
 use std::collections::BTreeMap;
 
 use rustscape_compile::{CompiledModel, Mode, SymbolKind};
-use rustscape_ir::{BinaryOp, DEFAULT_SIZE_LIMIT, ExprId, HostFunction};
+use rustscape_ir::{BinaryOp, ExprId, HostFunction};
 
 use crate::constrained::{Constrained, Goal, symbols_in, variable};
 use crate::linear::{LinearSolver, Pattern, solver};
 use crate::plan::{Context, Plan};
-use crate::tape::Tape;
+use crate::tape::{Slopes, Tape};
 
 /// Lengths of the step in seconds. The results of both must agree.
 const LENGTHS: [f64; 2] = [1e-20, 1e-22];
@@ -43,6 +43,8 @@ struct Unknown {
 
 /// Where a slope belongs.
 struct Part {
+    /// Its position among the slopes.
+    slope: usize,
     entry: usize,
     row: usize,
     column: usize,
@@ -74,7 +76,7 @@ pub(crate) struct Passage {
 pub(crate) struct Balance {
     unknowns: Vec<Unknown>,
     residual: Tape,
-    slopes: Tape,
+    slopes: Slopes,
     parts: Vec<Part>,
     /// Number of entries of the matrix.
     entries: usize,
@@ -127,26 +129,22 @@ impl Balance {
             place.insert(unknown.symbol, (column, false));
             place.extend(unknown.rate.map(|rate| (rate, (column, true))));
         }
-        let mut lists: Vec<BTreeMap<usize, Vec<(ExprId, bool)>>> =
+        let hosts = &model.model().hosts;
+        let counts = |symbol: usize| place.contains_key(&symbol);
+        let sizes = (count, parameters);
+        let (slopes, pairs) = Slopes::new(&mut graph, &rows, hosts, counts, sizes, &[]).ok()?;
+        let mut lists: Vec<BTreeMap<usize, Vec<(usize, bool)>>> =
             vec![BTreeMap::new(); unknowns.len()];
-        for (row, residual) in rows.iter().enumerate() {
-            for symbol in symbols_in(&graph, *residual) {
-                let Some((column, is_rate)) = place.get(&symbol).copied() else { continue };
-                let atom = variable(&mut graph, symbol);
-                let hosts = &model.model().hosts;
-                let slope = graph.differentiate(*residual, atom, hosts, DEFAULT_SIZE_LIMIT).ok()?;
-                if let Some(slope) = slope.expression {
-                    lists[column].entry(row).or_default().push((slope, is_rate));
-                }
-            }
+        for (position, (row, symbol)) in pairs.into_iter().enumerate() {
+            let (column, is_rate) = place[&symbol];
+            lists[column].entry(row).or_default().push((position, is_rate));
         }
-        let (mut slopes, mut parts, mut entries) = (Vec::new(), Vec::new(), 0);
+        let (mut parts, mut entries) = (Vec::new(), 0);
         let mut dynamic = vec![false; rows.len()];
         for (column, list) in lists.iter().enumerate() {
             for (&row, list) in list {
                 for &(slope, is_rate) in list {
-                    parts.push(Part { entry: entries, row, column, is_rate });
-                    slopes.push(slope);
+                    parts.push(Part { slope, entry: entries, row, column, is_rate });
                     dynamic[row] |= is_rate;
                 }
                 entries += 1;
@@ -156,12 +154,18 @@ impl Balance {
         Some(Self {
             unknowns,
             residual: Tape::new(&graph, &rows, count, parameters, &[]),
-            slopes: Tape::new(&graph, &slopes, count, parameters, &[]),
+            slopes,
             parts,
             entries,
             dynamic,
             solver: solver(Pattern::new(&shape)).ok()?,
         })
+    }
+
+    /// A slope for each part.
+    fn derive(&self, context: &Context, values: &[f64]) -> Vec<f64> {
+        let slopes = context.derive(&self.slopes, values);
+        self.parts.iter().map(|part| slopes[part.slope]).collect()
     }
 
     /// The integrated symbols, which are what matters.
@@ -187,7 +191,7 @@ impl Balance {
     pub fn pass(&mut self, context: &Context, before: &[f64], late: f64) -> Option<Passage> {
         let first = self.step(context, before, LENGTHS[0], late)?;
         let second = self.step(context, before, LENGTHS[1], late)?;
-        let slopes = context.run(&self.slopes, before);
+        let slopes = self.derive(context, before);
         let drift = self.drift(&slopes, before, late);
         // How far each variable has to move to close these gaps alone.
         let mut gaps = vec![0.0_f64; self.unknowns.len()];
@@ -248,7 +252,7 @@ impl Balance {
         let mut values = before.to_vec();
         self.unknowns.iter().filter_map(|unknown| unknown.rate).for_each(|k| values[k] = 0.0);
         let mut offset = context.run(&self.residual, &values);
-        let slopes = context.run(&self.slopes, &values);
+        let slopes = self.derive(context, &values);
         let (terms, drift) = (self.terms(&slopes, &values), self.drift(&slopes, before, late));
         let allowed = terms.iter().zip(drift).map(|(terms, drift)| MET * terms + drift);
         for ((offset, allowed), dynamic) in offset.iter_mut().zip(allowed).zip(&self.dynamic) {
@@ -264,7 +268,7 @@ impl Balance {
         for _ in 0..50 {
             let mut change = context.run(&self.residual, &values);
             change.iter_mut().zip(&offset).for_each(|(error, offset)| *error -= offset);
-            let slopes = context.run(&self.slopes, &values);
+            let slopes = self.derive(context, &values);
             if calm >= 2 {
                 let terms = self.terms(&slopes, &values);
                 let met = change.iter().zip(terms).all(|(e, terms)| e.abs() <= ERROR * terms);
