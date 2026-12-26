@@ -1,0 +1,17 @@
+[package]
+name = "rustscape-step"
+description = "Solids from STEP files with their mass, frames on their features, and closed triangles"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+libm.workspace = true
+rustscape-ir.workspace = true
+rustscape-multibody.workspace = true
+spade.workspace = true
+
+[lints]
+workspace = true
