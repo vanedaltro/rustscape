@@ -21,6 +21,15 @@ component relief_valve < fluid_power.valves.restriction(share = y)
         y = {value = 0, priority = priority.high};  % Position of the poppet
     end
 
+    % The poppet is a state, so the account of energy cannot tell by itself that the valve stores nothing.
+    intermediates(Access = private, Energy = stored)
+        kept = {0, 'J'};
+    end
+
+    intermediates(Access = private, Energy = lost)
+        taken = heat;
+    end
+
     equations
         assert(p_set >= {0, 'Pa'}, 'p_set must be 0 Pa or more');
         assert(p_range > {0, 'Pa'}, 'p_range must be greater than 0 Pa');

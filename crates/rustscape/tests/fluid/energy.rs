@@ -222,3 +222,154 @@ fn volumes_of_every_domain_say_what_they_store() {
         }
     }
 }
+
+/// What an account of an isothermal liquid must contain. Its flow of energy is the mass
+/// flow times the integral of dp/density.
+#[track_caller]
+fn liquid(sections: &str, until: f64) -> (Simulator, EnergyReport) {
+    let mut run = bench(&[], sections);
+    let meter = EnergyMeter::new(run.model());
+    meter.attach(&mut run).unwrap();
+    advance(&mut run, until);
+    let (report, doubts) = (meter.report(&run).unwrap(), meter.doubts(&run));
+    assert!(doubts.is_empty(), "{}\n{report}", text(&doubts));
+    assert!(report.left_out.is_empty(), "{report}");
+    assert!(report.accounts.iter().all(|own| own.resolved), "{report}");
+    (run, report)
+}
+
+/// Water at 20 degC, as the domain describes it.
+const WATER: [f64; 2] = [998.21, 2.179e9];
+
+/// A kilogram of pressed water gives back the integral of p dV. Its density grows with
+/// exp(p/modulus), so that this is the modulus times the volume times (exp(s) - 1 - s)
+/// for the logarithm s of the density.
+#[test]
+fn a_liquid_is_a_stiff_spring() {
+    let (run, report) = liquid(
+        "  components
+    source = foundation.isothermal_liquid.sources.constant_mass_flow(mdot0 = {1, 'g/s'});
+    tank = foundation.isothermal_liquid.elements.reservoir;
+    vessel = foundation.isothermal_liquid.elements.constant_volume_chamber(volume = {1, 'l'});
+  end
+  connections
+    connect(tank.A, source.A);
+    connect(source.B, vessel.A);
+  end",
+        2.0,
+    );
+    let [density, modulus] = WATER;
+    let strain = f64::ln_1p(2e-3 / (density * 1e-3));
+    assert!((value(&run, "vessel.p") - ROOM - modulus * strain).abs() < 1.0);
+    let wanted = modulus * 1e-3 * (strain.exp_m1() - strain);
+    // About 4.4 J at 43.6 bar.
+    assert!(wanted > 4.0);
+    for found in
+        [report.account("vessel").unwrap().stored, report.account("source").unwrap().supplied]
+    {
+        assert!((found / wanted - 1.0).abs() < 1e-6, "{found}, not {wanted}\n{report}");
+    }
+}
+
+/// A motor gives the shaft what it takes from the liquid. Only the engine is a source.
+#[test]
+fn a_hydraulic_motor_is_no_source() {
+    let text = include_str!(
+        "../../../rustscape-lang/library/examples/isothermal_liquid/hydrostatic_drive.scape"
+    );
+    let sections = &text[text.find("  components").unwrap()..text.rfind("end").unwrap()];
+    let sections = ["reservoir", "fixed_", "constant_volume"].iter().fold(
+        sections.to_owned(),
+        |text, name| {
+            text.replace(
+                &format!(" = {name}"),
+                &format!(" = foundation.isothermal_liquid.elements.{name}"),
+            )
+        },
+    );
+    let (run, report) = liquid(&sections, 10.0);
+    let part = |name: &str| report.account(name).unwrap();
+    let engine = part("engine").supplied;
+    for own in report.accounts.iter().filter(|own| own.component != "engine") {
+        assert!(own.supplied < 1e-6 * engine, "`{}`\n{report}", own.component);
+    }
+    // What the shaft of each machine moved comes from elsewhere: the brake and the wheel
+    // got it from the motor.
+    let output = part("brake").dissipated + part("wheel").stored;
+    let losses = part("pump").dissipated + part("motor").dissipated;
+    let missing = engine - output - losses - part("line").stored;
+    assert!(output > 0.5 * engine && missing.abs() < 1e-6 * engine, "{missing}\n{report}");
+    // The liquid of the line is a spring again.
+    let [density, modulus] = WATER;
+    let strain = (value(&run, "line.p") - ROOM) / modulus;
+    let volume = value(&run, "line.mass") / (density * strain.exp());
+    let wanted = modulus * volume * (strain.exp_m1() - strain);
+    let found = part("line").stored;
+    assert!((found / wanted - 1.0).abs() < 1e-5, "{found}, not {wanted}");
+}
+
+/// Water that is let go in a pipe with inertia stores m v^2/2 in each piece, and the
+/// friction loses the rest of what enters.
+#[test]
+fn moving_water_has_kinetic_energy() {
+    let (run, report) = liquid(
+        "  components
+    high = foundation.isothermal_liquid.elements.reservoir(p0 = {3, 'bar'});
+    low = foundation.isothermal_liquid.elements.reservoir;
+    line = foundation.isothermal_liquid.elements.pipe(length = {10, 'm'}, diameter = {20, 'mm'},
+      inertia = true);
+  end
+  connections
+    connect(high.A, line.A);
+    connect(line.B, low.A);
+  end",
+        0.3,
+    );
+    let area = std::f64::consts::PI * 0.02 * 0.02 / 4.0;
+    let kinetic: f64 = ["line.rub(1)", "line.rub(2)"]
+        .map(|piece| {
+            let flow = value(&run, &format!("{piece}.mdot"));
+            let own = 5.0 * flow * flow / (2.0 * area * WATER[0]);
+            let found = report.account(piece).unwrap();
+            assert!((found.stored - own).abs() < 1e-9 * own, "{piece}: {own}\n{report}");
+            assert!(found.dissipated > 0.0 && found.gained < 1e-6 * own, "{piece}\n{report}");
+            own
+        })
+        .iter()
+        .sum();
+    assert!(kinetic > 1.0, "{kinetic}");
+}
+
+/// Chambers with a moving wall, also against another pressure than that of the domain.
+#[test]
+fn chambers_of_liquid_say_what_they_store() {
+    for (kind, port, motion) in [
+        ("translational", "translational.reference.V", "velocity(v0 = {0.01, 'm/s'})"),
+        ("rotational", "rotational.reference.W", "angular_velocity(w0 = {0.1, 'rad/s'})"),
+    ] {
+        let (part, node) = port.rsplit_once('.').unwrap();
+        let (_, report) = liquid(
+            &format!(
+                "  components
+    x = foundation.isothermal_liquid.elements.{kind}_mechanical_converter(
+      p_environment = {{1.5, 'bar'}});
+    drive = foundation.mechanical.sources.constant_{motion};
+    ground = foundation.mechanical.{part};
+    supply = foundation.isothermal_liquid.elements.reservoir(p0 = {{4, 'bar'}});
+    neck = foundation.isothermal_liquid.elements.flow_resistance;
+  end
+  connections
+    connect(drive.R, x.R);
+    connect(drive.C, x.C, ground.{node});
+    connect(supply.A, neck.A);
+    connect(neck.B, x.A);
+  end"
+            )
+            .replace("converter(\n", "converter(...\n"),
+            2.0,
+        );
+        let own = report.account("x").unwrap();
+        let open = own.gained.max(own.lost) / own.exchanged;
+        assert!(own.exchanged > 1.0 && open < 1e-6, "{kind}: {open:e}\n{report}");
+    }
+}

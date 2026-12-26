@@ -57,6 +57,20 @@ component accumulator
         warming = (p_inside * rate - heat) / capacity;
         % The rate of p, written out: the solver would otherwise keep p on its equation by corrections.
         p_rate = p_inside * (warming / T + rate / (V_gas - V_liquid)) + resting * rate / softness;
+        pressed = nozc(max(-V_liquid / {1, 'ml'}, 0));
+    end
+
+    intermediates(Access = private, Energy = stored)
+        gas = capacity * T;
+        liquid = mass * A.w - (p - A.p_atm) * (dead_volume + V_liquid);
+        % The liquid counts from p_atm, but the gas from zero.
+        behind = -A.p_atm * V_liquid;
+        % The integral of the pressure in the resting bladder, which begins over 1 ml
+        bladder = {1, 'ml'}^2 / softness * (if nozc(pressed < 1), pressed^3 / 6 else (pressed^2 - pressed) / 2 + 1 / 6 end);
+    end
+
+    intermediates(Access = private, Energy = lost)
+        given = heat;
     end
 
     equations

@@ -2,8 +2,8 @@ domain isothermal_liquid
 % Isothermal liquid
 % A liquid of constant temperature that may contain some undissolved gas.
 % Connected ports have one absolute pressure, and the mass flows into a junction
-% add up to zero. Pressure times mass flow is not a power. The values describe
-% water at 20 degC until `foundation.isothermal_liquid.utilities.properties` in
+% add up to zero. Mass flow times the work `w` is a power: what the liquid could do by
+% expanding to p_atm. The values describe water at 20 degC until `foundation.isothermal_liquid.utilities.properties` in
 % the same network gives others.
 
   parameters
@@ -21,6 +21,9 @@ domain isothermal_liquid
 
   variables
     p = {value = {101325, 'Pa'}, nominal = {1e5, 'Pa'}};
+    % Only accounts of energy need it. With a smaller typical size, its last digits would
+    % decide the length of the steps.
+    w = {value = {0, 'J/kg'}, nominal = {1e5, 'J/kg'}};   % Integral of dp/density from p_atm
   end
 
   variables (Balancing = true)
@@ -28,6 +31,8 @@ domain isothermal_liquid
   end
 
   equations
+    w == foundation.isothermal_liquid.specific_work(p, p_atm, rho_L_atm, beta_L_atm, beta_gain, ...
+        air_fraction, rho_g_atm, polytropic_index);
     % These hold at every junction, also where nothing stores liquid.
     assert(p >= p_min || properties_range_check ~= 1, ...
         'the pressure is below the range of the liquid');

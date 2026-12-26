@@ -72,6 +72,10 @@ const UNCERTAIN: f64 = 1e-4;
 /// states of a full store at rest only up to its tolerance.
 const RESTLESS: f64 = 1e-6;
 
+/// How much of the largest energy in the whole model is noise in each part. The
+/// little that a chamber at rest holds is a difference of rounded numbers.
+const NOISE: f64 = 1e-9;
+
 /// Measures the energy that each component exchanges during a run.
 ///
 /// The accounts tell three things apart: energy a component *supplied*, energy
@@ -330,8 +334,8 @@ impl EnergyMeter {
     /// Together they must explain what passed the ports in every step, apart
     /// from the errors of the solver. There is a warning if more is missing than
     /// 1 % of the changes that are declared plus 0.01 % of all energy that
-    /// passed the ports plus a millionth of the most that was stored, plus what
-    /// the solver may get wrong: in each step twice its relative tolerance of
+    /// passed the ports plus a millionth of the most that was stored plus a billionth
+    /// of the largest energy in any component, plus what the solver may get wrong: in each step twice its relative tolerance of
     /// that store. With a large tolerance and many steps, only large mistakes are
     /// found. In a run with fixed steps nobody holds the errors down. There, as much
     /// may be missing in addition as the powers change within the steps, times the
@@ -349,6 +353,10 @@ impl EnergyMeter {
         #[expect(clippy::cast_precision_loss, reason = "a count of steps is far below 2^53")]
         let steps = simulator.statistics().steps as f64;
         let allowed = 2.0 * settings.relative_tolerance * steps;
+        let sizes = self.parts(simulator.totals()).flat_map(|(_, totals)| {
+            [Slot::Level, Slot::Exchanged].map(|slot| totals[slot as usize])
+        });
+        let noise = NOISE * sizes.filter(|size| size.is_finite()).fold(0.0, f64::max);
         let parts = self.parts(simulator.totals()).zip(&report.accounts);
         for ((part, totals), account) in parts {
             let Some(mismatch) = account.mismatch else { continue };
@@ -357,7 +365,8 @@ impl EnergyMeter {
                 + UNCERTAIN * account.exchanged
                 + RESTLESS * level
                 + allowed * level
-                + totals[Slot::Rough as usize];
+                + totals[Slot::Rough as usize]
+                + noise;
             // Also doubtful if something is infinite or not a number.
             if mismatch.is_finite() && mismatch <= limit {
                 continue;

@@ -1,6 +1,8 @@
 //! The account of every part between reservoirs: what a hydraulic part takes out of the
 //! liquid is its heat, and a pneumatic one passes on mass and enthalpy.
 
+use rustscape::session::{CompileOptions, Options, Project};
+
 use crate::oil::work;
 use crate::{ATM, BAR, held};
 
@@ -74,5 +76,41 @@ fn pneumatic_parts_pass_on_mass_and_enthalpy() {
             let sum: f64 = flows.iter().sum();
             assert!(size > 1e-6 && sum.abs() < 1e-9 * size, "{part}: {quantity} {flows:?}");
         }
+    }
+}
+
+/// The examples of the package with an isothermal liquid: every part is resolved, no
+/// statement is doubted, nothing is left out, and only drives give energy.
+#[test]
+fn every_hydraulic_example_accounts_for_its_oil() {
+    for (name, until, givers) in [
+        ("charged_accumulator", 0.5, &["pump"][..]),
+        ("held_load", 0.9, &[]),
+        ("hydrostatic_drive", 4.0, &["shaft", "boost"]),
+        ("lifting", 2.0, &["circuit.motor"]),
+        ("pressure_valves", 2.0, &["motor"]),
+        ("steady_flow", 1.0, &["pump"]),
+        ("switched_cylinder", 2.5, &["supply", "battery"]),
+    ] {
+        let packs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs");
+        let example = packs.join(format!("fluid_power/examples/{name}.scape"));
+        let mut project = Project::open(example).unwrap();
+        project.add_library(packs.join("fluid_power/models")).unwrap();
+        let compiled = project.model(None, &[]).unwrap();
+        let compiled = compiled.compile(&CompileOptions::default()).unwrap();
+        let options = Options { energy: true, ..Options::until(until) };
+        let mut run = compiled.simulate(&options).unwrap();
+        run.run().unwrap();
+        assert!(run.warnings().is_empty(), "{name}: {:?}", run.warnings());
+        let report = run.energy().unwrap();
+        assert!(report.left_out.is_empty(), "{name}\n{report}");
+        let most = report.accounts.iter().map(|own| own.exchanged).fold(0.0, f64::max);
+        for own in &report.accounts {
+            assert!(own.resolved, "{name}: `{}`\n{report}", own.component);
+            let gives = givers.contains(&own.component.as_str());
+            let much = own.supplied > 1e-6 * most;
+            assert_eq!(much, gives, "{name}: `{}`\n{report}", own.component);
+        }
+        assert!(report.imbalance().abs() < 1e-9 * most, "{name}\n{report}");
     }
 }

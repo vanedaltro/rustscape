@@ -1,7 +1,9 @@
 component (Hidden = true) volume
 % Isothermal liquid volume
 % Base for elements that store liquid. An element that extends this one gives the
-% intermediates `space`, the volume, and `growth`, its rate.
+% intermediates `space`, the volume, and `growth`, its rate. It also gives `given` if the
+% pressure behind a moving wall is not p_atm; its rate, at a constant pressure, is the work
+% of the wall.
 
   nodes
     A = foundation.isothermal_liquid.isothermal_liquid;   % A:left
@@ -24,6 +26,16 @@ component (Hidden = true) volume
     growth = {0, 'm^3/s'};
     [rho, softness] = foundation.isothermal_liquid.density(p, A.p_atm, A.rho_L_atm, A.beta_L_atm, ...
         A.beta_gain, A.air_fraction, A.rho_g_atm, A.polytropic_index);
+    given = (p - A.p_atm)*space;
+  end
+
+  intermediates (Access = private, Energy = stored)
+    % The work that came with the liquid, less what it has done by growing
+    elastic = mass*A.w - given;
+  end
+
+  intermediates (Access = private, Energy = lost)
+    none = {0, 'W'};
   end
 
   equations
