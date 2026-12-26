@@ -1,0 +1,17 @@
+@font-face{font-family:Archivo;src:url(../fonts/archivo.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{color-scheme:light dark}
+html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;background:light-dark(#fff,#10141f);color:light-dark(#141a2b,#e9ecf4)}
+body{font:17px/1.55 Archivo,system-ui,sans-serif}
+canvas{display:block}
+#cover{position:fixed;inset:0;z-index:1;display:grid;place-items:center;background:inherit;overflow:auto}
+#cover>div{width:min(30rem,100vw - 3rem);padding:1.5rem 0}
+h1{font-size:28px;line-height:1.1;font-weight:750;margin:0 0 12px}
+p{margin:0 0 14px}
+a{color:light-dark(#1b3fae,#9db4ff);text-underline-offset:3px}
+progress{appearance:none;display:block;width:100%;height:6px;border:0;margin:0 0 20px;background:light-dark(#d5d9e2,#30384c)}
+progress::-webkit-progress-bar{background:light-dark(#d5d9e2,#30384c)}
+progress::-webkit-progress-value{background:#e08a4f}
+progress::-moz-progress-bar{background:#e08a4f}
+button{font:600 15px Archivo,system-ui,sans-serif;min-height:44px;padding:0 18px;border:0;border-radius:4px;background:#1b3fae;color:#fff;cursor:pointer}
+:focus-visible{outline:3px solid #e08a4f;outline-offset:3px}
+[hidden]{display:none!important}

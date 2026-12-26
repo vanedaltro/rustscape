@@ -1977,6 +1977,7 @@ dependencies = [
 name = "xtask"
 version = "0.0.0"
 dependencies = [
+ "flate2",
  "pulldown-cmark",
  "serde",
  "serde_json",

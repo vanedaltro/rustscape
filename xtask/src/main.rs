@@ -63,6 +63,7 @@ fn main() -> ExitCode {
         ["api", "release"] => finish("api", api::release().and_then(|()| header::release())),
         ["scenario", files @ ..] => finish("scenario", scenario::compare(files)),
         ["site"] => finish("site", site::build()),
+        ["site", "editor"] => finish("site", site::editor()),
         ["site", "compare"] => finish("site", site::compare()),
         ["battery-data", directory] => finish("battery-data", battery::update(directory)),
         ["drive-cycle", directory] => finish("drive-cycle", cycle::update(directory)),
@@ -92,6 +93,9 @@ fn main() -> ExitCode {
             eprintln!("  scenario [FILE ...]  compare what several languages computed");
             eprintln!(
                 "  site            build the pages, the documentation and the gallery into target/site"
+            );
+            eprintln!(
+                "  site editor     build the model editor for the browser into target/editor-site"
             );
             eprintln!("  site compare    also compare their engine with the command line");
             ExitCode::from(2)
