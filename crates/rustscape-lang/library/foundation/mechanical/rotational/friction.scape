@@ -90,6 +90,9 @@ component friction < foundation.mechanical.rotational.branch
         Col_trq = Col_trq*(1 + (factor - 1)*severity);
         visc_coef = visc_coef*(1 + (factor - 1)*severity);
       end
+      equations
+        assert(factor >= 0, 'factor must be 0 or more');
+      end
     end
     fault seized
     % The surfaces jam and brake with a large friction until they rest. The deformation of
@@ -100,6 +103,9 @@ component friction < foundation.mechanical.rotational.branch
       changes
         brkwy_trq = brkwy_trq + torque;
         Col_trq = Col_trq + torque;
+      end
+      equations
+        assert(torque >= {0, 'N*m'}, 'torque must be 0 N*m or more');
       end
     end
   end

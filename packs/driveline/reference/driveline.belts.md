@@ -121,6 +121,9 @@ faults
         changes
             pretension = pretension * (1 - (1 - share) * severity);
         end
+        equations
+            assert(share >= 0 && share <= 1, 'share must be between 0 and 1');
+        end
     end
 end
 ```
@@ -329,6 +332,14 @@ branches
     t_B : B.t -> *;
 end
 
+intermediates(Access = private, Energy = stored)
+    stretched = stiffness * x^2 / 2;
+end
+
+intermediates(Access = private, Energy = lost)
+    warmth = damping * der(x)^2;
+end
+
 equations
     assert(radius_A > {0, 'm'}, 'radius_A must be greater than 0 m');
     assert(radius_B > {0, 'm'}, 'radius_B must be greater than 0 m');
@@ -338,15 +349,18 @@ equations
     pull : F == stiffness * x + damping * der(x);
     t_A == radius_A * F;
     t_B == -radius_B * F;
-    warming : heat == damping * der(x)^2;
+    heat == warmth;
 end
 
 faults
     fault torn
         % The belt is gone. What it stored counts as lost.
+        changes
+            stretched = {0, 'J'};
+            warmth = {0, 'W'};
+        end
         equations
             pull : F == {0, 'N'};
-            warming : heat == {0, 'W'};
         end
     end
 end

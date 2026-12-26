@@ -74,6 +74,9 @@ component readout < foundation.signal.sources.random_base
             changes
                 noise = sqrt(noise^2 + (deviation * severity * unit(u))^2);
             end
+            equations
+                assert(deviation >= 0, 'deviation must be 0 or more');
+            end
         end
     end
 end

@@ -723,9 +723,16 @@ impl<'p> Elaborator<'_, 'p> {
         let mut own: Vec<[Relations; 2]> = (0..count).map(|_| Default::default()).collect();
         for (position, statement) in &replacements.assertions {
             let mut found = Relations::default();
-            let result = self.in_fault(*position, |this| this.statement(statement, &mut found));
-            self.note(result);
-            own[*position][1].checks.extend(found.checks);
+            let result = self.in_fault(*position, |this| {
+                this.statement(statement, &mut found)?;
+                this.is_about_parameters(statement)
+            });
+            // A parameter with a wrong value is a mistake before the fault begins, too.
+            if self.note(result) == Some(true) {
+                self.plan.checks.extend(found.checks.into_iter().map(|check| (check, false)));
+            } else {
+                own[*position][1].checks.extend(found.checks);
+            }
         }
         for (place, list) in &replacements.statements {
             let (Placed { item, layer, scope }, _) = self.equations[*place].clone();
@@ -768,6 +775,13 @@ impl<'p> Elaborator<'_, 'p> {
             let result = self.fault_chart(position, healthy, faulty);
             self.note(result);
         }
+    }
+
+    /// Whether an assertion depends only on parameters.
+    fn is_about_parameters(&mut self, statement: &'p Statement) -> Outcome<bool> {
+        let Statement::Assert(assert) = statement else { return Ok(false) };
+        let Some(condition) = assert.arguments.first() else { return Ok(false) };
+        Ok(self.expr(&condition.value)?.varies == Varies::Never)
     }
 
     fn other_count(

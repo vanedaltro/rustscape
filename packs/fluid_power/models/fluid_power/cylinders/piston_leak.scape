@@ -34,6 +34,9 @@ component (Hidden = true) piston_leak < foundation.isothermal_liquid.branch
             changes
                 conductance = conductance + added * severity;
             end
+            equations
+                assert(added >= {0, 'ml/(s*bar)'}, 'added must be 0 ml/(s*bar) or more');
+            end
         end
     end
 end

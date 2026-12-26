@@ -54,6 +54,9 @@ component check_valve < foundation.thermal_liquid.branch
       changes
         area = nozc(max(area, gap*severity));
       end
+      equations
+        assert(gap >= {0, 'm^2'} && gap < port_area, 'gap must be 0 m^2 or more and below port_area');
+      end
     end
   end
 end

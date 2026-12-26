@@ -85,6 +85,9 @@ component brushless < electrical.machines.machine
             changes
                 K = K * (1 - (1 - share) * severity);
             end
+            equations
+                assert(share > 0 && share <= 1, 'share must be greater than 0 and at most 1');
+            end
         end
         fault lost_phase
             % The way through one winding is interrupted. Its last current ends in the interruption,
@@ -95,6 +98,7 @@ component brushless < electrical.machines.machine
             end
             equations
                 assert(phase == 1 || phase == 2 || phase == 3, 'phase must be 1, 2 or 3');
+                assert(resistance >= {0, 'Ohm'}, 'resistance must be 0 Ohm or more');
                 star : 3 * v_star == sum(s.V) - K * w * sum(shape) - resistance * sum(double([1, 2, 3] == phase) .* I);
                 winding_1 : s.V(1) - v_star == (R_s + resistance * double(phase == 1)) * i_1 + L_s * der(i_1) + K * w * shape(1);
                 winding_2 : s.V(2) - v_star == (R_s + resistance * double(phase == 2)) * i_2 + L_s * der(i_2) + K * w * shape(2);

@@ -53,6 +53,9 @@ component tank < foundation.thermal_liquid.volume(space = area * h, growth = are
             changes
                 K = K * (1 - (1 - share) * severity);
             end
+            equations
+                assert(share >= 0 && share <= 1, 'share must be between 0 and 1');
+            end
         end
     end
 end

@@ -46,6 +46,7 @@ component igbt < electrical.semiconductors.controlled_device
                 resistance = {1, 'mOhm'};  % Resistance of the short circuit
             end
             equations
+                assert(resistance >= {0, 'Ohm'}, 'resistance must be 0 Ohm or more');
                 law : v == resistance * i_s;
             end
         end

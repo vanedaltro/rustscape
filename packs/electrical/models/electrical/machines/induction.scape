@@ -73,6 +73,9 @@ component induction < electrical.machines.rotor_frame_machine
             changes
                 R_r = R_r * (1 + (factor - 1) * severity);
             end
+            equations
+                assert(factor > 0, 'factor must be greater than 0');
+            end
         end
     end
 end

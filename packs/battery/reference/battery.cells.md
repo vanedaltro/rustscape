@@ -164,6 +164,9 @@ faults
         changes
             resistance_factor = resistance_factor * (1 + (factor - 1) * severity);
         end
+        equations
+            assert(factor > 0, 'factor must be greater than 0');
+        end
     end
 end
 ```
@@ -301,6 +304,9 @@ faults
         end
         changes
             resistance_factor = resistance_factor * (1 + (factor - 1) * severity);
+        end
+        equations
+            assert(factor > 0, 'factor must be greater than 0');
         end
     end
 end

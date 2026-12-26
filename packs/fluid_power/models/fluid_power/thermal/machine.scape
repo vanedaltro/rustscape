@@ -55,6 +55,10 @@ component (Hidden = true) machine < foundation.thermal_liquid.branch(power = t *
                 drag = drag * (1 + (rubs - 1) * severity);
                 friction = friction * (1 + (rubs - 1) * severity);
             end
+            equations
+                assert(leaks >= 0, 'leaks must be 0 or more');
+                assert(rubs >= 0, 'rubs must be 0 or more');
+            end
         end
     end
 end

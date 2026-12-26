@@ -40,6 +40,7 @@ component gear_box
         drag = {1e-6, 'N*m*s/rad'};   % What still holds loose ends, for the slip at S
       end
       equations
+        assert(drag >= {0, 'N*m*s/rad'}, 'drag must be 0 N*m*s/rad or more');
         mesh : t_S == drag*(S.w - ratio*O.w);
       end
     end

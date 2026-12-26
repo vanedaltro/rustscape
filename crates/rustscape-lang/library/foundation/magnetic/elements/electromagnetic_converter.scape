@@ -53,6 +53,9 @@ component electromagnetic_converter < foundation.electrical.branch
       changes
         n_turns = n_turns*(1 - share);
       end
+      equations
+        assert(share >= 0 && share < 1, 'share must be at least 0 and below 1');
+      end
     end
   end
 end

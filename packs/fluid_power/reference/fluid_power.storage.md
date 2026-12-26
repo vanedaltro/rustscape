@@ -199,6 +199,9 @@ faults
         changes
             blocked = nozc(min(blocked + (1 - blocked) * share * severity, 0.99));
         end
+        equations
+            assert(share >= 0 && share <= 1, 'share must be between 0 and 1');
+        end
     end
 end
 ```

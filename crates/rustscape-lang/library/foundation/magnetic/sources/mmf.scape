@@ -31,6 +31,9 @@ component mmf < foundation.magnetic.branch(mmf.nominal = {100, 'A'})
       changes
         mmf0 = mmf0*(1 - (1 - share)*severity);
       end
+      equations
+        assert(share >= 0 && share <= 1, 'share must be between 0 and 1');
+      end
     end
   end
 end

@@ -144,7 +144,7 @@ A section `faults` holds any number of `fault NAME ... end`. The comment below t
 | Section | Says |
 |---|---|
 | `parameters` | What the user can choose. The names `from`, `until`, `growth` and `call` have a meaning in every fault |
-| `equations` | Statements with a name. Each replaces the statement of the component with the same name. It must have as many equations, and it can use everything that the component can. An [`assert`](language/reference.md#checks) needs no name and counts only while the fault is active |
+| `equations` | Statements with a name. Each replaces the statement of the component with the same name. It must have as many equations, and it can use everything that the component can. An [`assert`](language/reference.md#checks) needs no name and counts only while the fault is active. If it is only about parameters, it counts from the start, so a wrong value is reported before the run |
 | `changes` | `NAME = value;` for parameters and intermediates of the component, which have this value while the fault is active |
 
 In `equations` and `changes` there are two more names:

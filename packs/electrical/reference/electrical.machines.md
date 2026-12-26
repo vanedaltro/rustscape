@@ -110,6 +110,9 @@ faults
         changes
             D = D + drag * severity;
         end
+        equations
+            assert(drag >= {0, 'N*m*s/rad'}, 'drag must be 0 N*m*s/rad or more');
+        end
     end
     fault seized
         % The bearings jam and brake with a constant torque until the rotor rests. Near rest it
@@ -119,6 +122,8 @@ faults
             slow = {0.1, 'rad/s'};  % Speed at which it has 76 % of this
         end
         equations
+            assert(torque >= {0, 'N*m'}, 'torque must be 0 N*m or more');
+            assert(slow > {0, 'rad/s'}, 'slow must be greater than 0 rad/s');
             turning : J * der(w_rotor) == t_e - D * w - torque * tanh(w / slow) - t;
             holding : t_case == D * w + torque * tanh(w / slow) - t_e;
             losses : loss == P_copper + D * w^2 + torque * tanh(w / slow) * w;
@@ -157,6 +162,9 @@ faults
         changes
             K = K * (1 - (1 - share) * severity);
         end
+        equations
+            assert(share > 0 && share <= 1, 'share must be greater than 0 and at most 1');
+        end
     end
     fault shorted
         % Some turns of the armature touch each other. Their own current is neglected.
@@ -167,6 +175,9 @@ faults
             R_a = R_a * (1 - share);
             L_a = L_a * (1 - share)^2;
             K = K * (1 - share);
+        end
+        equations
+            assert(share >= 0 && share < 1, 'share must be at least 0 and below 1');
         end
     end
 end
@@ -285,6 +296,9 @@ faults
         changes
             D = D + drag * severity;
         end
+        equations
+            assert(drag >= {0, 'N*m*s/rad'}, 'drag must be 0 N*m*s/rad or more');
+        end
     end
     fault seized
         % The bearings jam and brake with a constant torque until the rotor rests. Near rest it
@@ -294,6 +308,8 @@ faults
             slow = {0.1, 'rad/s'};  % Speed at which it has 76 % of this
         end
         equations
+            assert(torque >= {0, 'N*m'}, 'torque must be 0 N*m or more');
+            assert(slow > {0, 'rad/s'}, 'slow must be greater than 0 rad/s');
             turning : J * der(w_rotor) == t_e - D * w - torque * tanh(w / slow) - t;
             holding : t_case == D * w + torque * tanh(w / slow) - t_e;
             losses : loss == P_copper + D * w^2 + torque * tanh(w / slow) * w;
@@ -336,6 +352,9 @@ faults
             R_a = R_a * (1 - share);
             L_a = L_a * (1 - share)^2;
             L_af = L_af * (1 - share);
+        end
+        equations
+            assert(share >= 0 && share < 1, 'share must be at least 0 and below 1');
         end
     end
 end
@@ -473,6 +492,9 @@ faults
         changes
             D = D + drag * severity;
         end
+        equations
+            assert(drag >= {0, 'N*m*s/rad'}, 'drag must be 0 N*m*s/rad or more');
+        end
     end
     fault seized
         % The bearings jam and brake with a constant torque until the rotor rests. Near rest it
@@ -482,6 +504,8 @@ faults
             slow = {0.1, 'rad/s'};  % Speed at which it has 76 % of this
         end
         equations
+            assert(torque >= {0, 'N*m'}, 'torque must be 0 N*m or more');
+            assert(slow > {0, 'rad/s'}, 'slow must be greater than 0 rad/s');
             turning : J * der(w_rotor) == t_e - D * w - torque * tanh(w / slow) - t;
             holding : t_case == D * w + torque * tanh(w / slow) - t_e;
             losses : loss == P_copper + D * w^2 + torque * tanh(w / slow) * w;
@@ -525,6 +549,7 @@ faults
         end
         equations
             assert(phase == 1 || phase == 2 || phase == 3, 'phase must be 1, 2 or 3');
+            assert(resistance >= {0, 'Ohm'}, 'resistance must be 0 Ohm or more');
             terminals : v_dq0 == electrical.frames.rotor_from_phases(s.V - n.v - resistance * double([1, 2, 3] == phase) .* I, theta);
             losses : loss == P_copper + D * w^2 + resistance * sum(double([1, 2, 3] == phase) .* I.^2);
         end
@@ -560,6 +585,9 @@ faults
         end
         changes
             R_r = R_r * (1 + (factor - 1) * severity);
+        end
+        equations
+            assert(factor > 0, 'factor must be greater than 0');
         end
     end
 end
@@ -688,6 +716,9 @@ faults
         changes
             D = D + drag * severity;
         end
+        equations
+            assert(drag >= {0, 'N*m*s/rad'}, 'drag must be 0 N*m*s/rad or more');
+        end
     end
     fault seized
         % The bearings jam and brake with a constant torque until the rotor rests. Near rest it
@@ -697,6 +728,8 @@ faults
             slow = {0.1, 'rad/s'};  % Speed at which it has 76 % of this
         end
         equations
+            assert(torque >= {0, 'N*m'}, 'torque must be 0 N*m or more');
+            assert(slow > {0, 'rad/s'}, 'slow must be greater than 0 rad/s');
             turning : J * der(w_rotor) == t_e - D * w - torque * tanh(w / slow) - t;
             holding : t_case == D * w + torque * tanh(w / slow) - t_e;
             losses : loss == P_copper + D * w^2 + torque * tanh(w / slow) * w;
@@ -740,6 +773,7 @@ faults
         end
         equations
             assert(phase == 1 || phase == 2 || phase == 3, 'phase must be 1, 2 or 3');
+            assert(resistance >= {0, 'Ohm'}, 'resistance must be 0 Ohm or more');
             terminals : v_dq0 == electrical.frames.rotor_from_phases(s.V - n.v - resistance * double([1, 2, 3] == phase) .* I, theta);
             losses : loss == P_copper + D * w^2 + resistance * sum(double([1, 2, 3] == phase) .* I.^2);
         end
@@ -773,6 +807,9 @@ faults
         end
         changes
             psi_m = psi_m * (1 - (1 - share) * severity);
+        end
+        equations
+            assert(share > 0 && share <= 1, 'share must be greater than 0 and at most 1');
         end
     end
 end
@@ -930,6 +967,9 @@ faults
         changes
             D = D + drag * severity;
         end
+        equations
+            assert(drag >= {0, 'N*m*s/rad'}, 'drag must be 0 N*m*s/rad or more');
+        end
     end
     fault seized
         % The bearings jam and brake with a constant torque until the rotor rests. Near rest it
@@ -939,6 +979,8 @@ faults
             slow = {0.1, 'rad/s'};  % Speed at which it has 76 % of this
         end
         equations
+            assert(torque >= {0, 'N*m'}, 'torque must be 0 N*m or more');
+            assert(slow > {0, 'rad/s'}, 'slow must be greater than 0 rad/s');
             turning : J * der(w_rotor) == t_e - D * w - torque * tanh(w / slow) - t;
             holding : t_case == D * w + torque * tanh(w / slow) - t_e;
             losses : loss == P_copper + D * w^2 + torque * tanh(w / slow) * w;
@@ -982,6 +1024,7 @@ faults
         end
         equations
             assert(phase == 1 || phase == 2 || phase == 3, 'phase must be 1, 2 or 3');
+            assert(resistance >= {0, 'Ohm'}, 'resistance must be 0 Ohm or more');
             terminals : v_dq0 == electrical.frames.rotor_from_phases(s.V - n.v - resistance * double([1, 2, 3] == phase) .* I, theta);
             losses : loss == P_copper + D * w^2 + resistance * sum(double([1, 2, 3] == phase) .* I.^2);
         end

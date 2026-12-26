@@ -79,6 +79,7 @@ component (Hidden = true) band_limited_amplifier
         supply = {0, 'W'};
       end
       equations
+        assert(leakage >= {0, '1/Ohm'}, 'leakage must be 0 1/Ohm or more');
         output_side : i == leakage*out.v;
       end
     end

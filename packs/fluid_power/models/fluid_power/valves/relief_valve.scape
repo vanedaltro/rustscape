@@ -37,6 +37,9 @@ component relief_valve < fluid_power.valves.restriction(share = y)
             changes
                 p_set = p_set * (1 - (1 - part) * severity);
             end
+            equations
+                assert(part >= 0 && part <= 1, 'part must be between 0 and 1');
+            end
         end
     end
 end

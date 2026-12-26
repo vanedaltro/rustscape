@@ -108,6 +108,9 @@ component friction
         Col_frc = Col_frc*(1 + (factor - 1)*severity);
         visc_coef = visc_coef*(1 + (factor - 1)*severity);
       end
+      equations
+        assert(factor >= 0, 'factor must be 0 or more');
+      end
     end
     fault seized
     % The surfaces jam and brake with a large friction until they rest. The deformation of
@@ -118,6 +121,9 @@ component friction
       changes
         brkwy_frc = brkwy_frc + force;
         Col_frc = Col_frc + force;
+      end
+      equations
+        assert(force >= {0, 'N'}, 'force must be 0 N or more');
       end
     end
   end

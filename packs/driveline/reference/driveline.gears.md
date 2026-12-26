@@ -613,6 +613,7 @@ faults
             lost = {0, 'N*m'};
         end
         equations
+            assert(loose >= {0, 'N*m*s/rad'}, 'loose must be 0 N*m*s/rad or more');
             mesh : teeth == loose * (w - ratio * O.w);
             warming : heat == teeth * (w - ratio * O.w) + bearing_drag * w^2;
         end
@@ -624,6 +625,9 @@ faults
         end
         changes
             efficiency = efficiency * (1 - (1 - share) * severity);
+        end
+        equations
+            assert(share > 0 && share <= 1, 'share must be greater than 0 and at most 1');
         end
     end
 end

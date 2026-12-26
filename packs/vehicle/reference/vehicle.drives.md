@@ -225,6 +225,9 @@ faults
         changes
             D = D + drag * severity;
         end
+        equations
+            assert(drag >= {0, 'N*m*s/rad'}, 'drag must be 0 N*m*s/rad or more');
+        end
     end
     fault seized
         % The bearings jam and brake with a constant torque until the rotor rests. Near rest it
@@ -234,6 +237,8 @@ faults
             slow = {0.1, 'rad/s'};  % Speed at which it has 76 % of this
         end
         equations
+            assert(torque >= {0, 'N*m'}, 'torque must be 0 N*m or more');
+            assert(slow > {0, 'rad/s'}, 'slow must be greater than 0 rad/s');
             turning : J * der(w_rotor) == t_e - D * w - torque * tanh(w / slow) - t;
             holding : t_case == D * w + torque * tanh(w / slow) - t_e;
             losses : loss == P_copper + D * w^2 + torque * tanh(w / slow) * w;
@@ -279,6 +284,9 @@ faults
         end
         changes
             psi_m = psi_m * (1 - (1 - share) * severity);
+        end
+        equations
+            assert(share > 0 && share <= 1, 'share must be greater than 0 and at most 1');
         end
     end
 end

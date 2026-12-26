@@ -80,6 +80,9 @@ component belt_drive < driveline.heated
             changes
                 pretension = pretension * (1 - (1 - share) * severity);
             end
+            equations
+                assert(share >= 0 && share <= 1, 'share must be between 0 and 1');
+            end
         end
     end
 end

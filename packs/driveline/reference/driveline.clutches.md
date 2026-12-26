@@ -326,6 +326,9 @@ faults
             friction = friction * (1 - (1 - share) * severity);
             static_friction = static_friction * (1 - (1 - share) * severity);
         end
+        equations
+            assert(share > 0 && share <= 1, 'share must be greater than 0 and at most 1');
+        end
     end
 end
 ```
@@ -493,6 +496,9 @@ faults
         end
         changes
             capacity = capacity * (1 - (1 - share) * severity);
+        end
+        equations
+            assert(share > 0 && share <= 1, 'share must be greater than 0 and at most 1');
         end
     end
     fault stuck

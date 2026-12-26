@@ -48,6 +48,9 @@ component variable_local_restriction < foundation.gas.branch
       changes
         area = nozc(max(area, gap*severity));
       end
+      equations
+        assert(gap >= {0, 'm^2'}, 'gap must be 0 m^2 or more');
+      end
     end
     fault clogged
     % Dirt narrows the opening
@@ -56,6 +59,9 @@ component variable_local_restriction < foundation.gas.branch
       end
       changes
         area = area*(1 - (1 - share)*severity);
+      end
+      equations
+        assert(share >= 0 && share <= 1, 'share must be between 0 and 1');
       end
     end
   end

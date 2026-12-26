@@ -325,6 +325,9 @@ faults
         changes
             friction = friction * (1 - (1 - share) * severity);
         end
+        equations
+            assert(share > 0 && share <= 1, 'share must be greater than 0 and at most 1');
+        end
     end
     fault stuck
         % The pistons stay pressed as they are

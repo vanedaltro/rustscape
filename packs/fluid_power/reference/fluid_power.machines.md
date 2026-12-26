@@ -121,6 +121,10 @@ faults
             drag = drag * (1 + (rubs - 1) * severity);
             friction = friction * (1 + (rubs - 1) * severity);
         end
+        equations
+            assert(leaks >= 0, 'leaks must be 0 or more');
+            assert(rubs >= 0, 'rubs must be 0 or more');
+        end
     end
 end
 ```
@@ -271,6 +275,10 @@ faults
             drag = drag * (1 + (rubs - 1) * severity);
             friction = friction * (1 + (rubs - 1) * severity);
         end
+        equations
+            assert(leaks >= 0, 'leaks must be 0 or more');
+            assert(rubs >= 0, 'rubs must be 0 or more');
+        end
     end
 end
 ```
@@ -390,6 +398,10 @@ faults
             leakage = leakage * (1 + (leaks - 1) * severity);
             drag = drag * (1 + (rubs - 1) * severity);
             friction = friction * (1 + (rubs - 1) * severity);
+        end
+        equations
+            assert(leaks >= 0, 'leaks must be 0 or more');
+            assert(rubs >= 0, 'rubs must be 0 or more');
         end
     end
 end

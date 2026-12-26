@@ -61,6 +61,7 @@ component three_phase_star_load
       end
       equations
         assert(phase == 1 || phase == 2 || phase == 3, 'phase must be 1, 2 or 3');
+        assert(resistance >= {0, 'Ohm'}, 'resistance must be 0 Ohm or more');
         way : V == p.V - n.v - resistance*double([1, 2, 3] == phase).*I;
       end
     end

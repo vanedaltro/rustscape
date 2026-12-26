@@ -15,6 +15,14 @@ component spring < foundation.mechanical.rotational.branch
     phi = {value = {0, 'rad'}, priority = priority.high};   % Deformation
   end
 
+  intermediates (Access = private, Energy = stored)
+    held = spr_rate*phi^2/2;
+  end
+
+  intermediates (Access = private, Energy = lost)
+    warmth = {0, 'W'};
+  end
+
   equations
     assert(spr_rate > {0, 'N*m/rad'}, 'spr_rate must be greater than 0 N*m/rad');
     der(phi) == w;
@@ -27,7 +35,12 @@ component spring < foundation.mechanical.rotational.branch
       parameters
         drag = {1e-6, 'N*m*s/rad'};   % What still holds loose ends
       end
+      changes
+        held = {0, 'J'};
+        warmth = drag*w^2;
+      end
       equations
+        assert(drag >= {0, 'N*m*s/rad'}, 'drag must be 0 N*m*s/rad or more');
         pull : t == drag*w;
       end
     end
@@ -38,6 +51,9 @@ component spring < foundation.mechanical.rotational.branch
       end
       changes
         spr_rate = spr_rate*share;
+      end
+      equations
+        assert(share > 0 && share <= 1, 'share must be greater than 0 and at most 1');
       end
     end
   end

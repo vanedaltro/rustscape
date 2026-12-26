@@ -166,7 +166,7 @@ finds the values of the coil from voltages and times.
 
 | Fault | Default | Unit | Meaning |
 | --- | --- | --- | --- |
-| `welded` |  |  | The contact between c and no does not open any more. That to nc closes as before, so c may touch both. |
+| `welded` |  |  | The contact between c and no is closed from then on, also if it was open, and does not open any more. That to nc closes as before, so c may touch both. |
 | `dirty` |  |  | The contact between c and no does not conduct any more |
 
 Equations:
@@ -235,7 +235,7 @@ end
 
 faults
     fault welded
-        % The contact between c and no does not open any more. That to nc closes as before, so c may touch both.
+        % The contact between c and no is closed from then on, also if it was open, and does not open any more. That to nc closes as before, so c may touch both.
         equations
             making : v_no == R_contact * i_no;
         end
@@ -432,6 +432,9 @@ faults
         end
         changes
             V_1 = V_1 * (1 - (1 - share) * severity);
+        end
+        equations
+            assert(share > 0 && share <= 1, 'share must be greater than 0 and at most 1');
         end
     end
 end

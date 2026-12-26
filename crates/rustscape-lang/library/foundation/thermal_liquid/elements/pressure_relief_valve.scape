@@ -55,6 +55,9 @@ component pressure_relief_valve < foundation.thermal_liquid.branch
       changes
         area = nozc(max(area, gap*severity));
       end
+      equations
+        assert(gap >= {0, 'm^2'} && gap < port_area, 'gap must be 0 m^2 or more and below port_area');
+      end
     end
     fault weak_spring
     % The spring lost a part of its force
@@ -63,6 +66,9 @@ component pressure_relief_valve < foundation.thermal_liquid.branch
       end
       changes
         dp_set = dp_set*(1 - (1 - share)*severity);
+      end
+      equations
+        assert(share > 0 && share <= 1, 'share must be greater than 0 and at most 1');
       end
     end
   end

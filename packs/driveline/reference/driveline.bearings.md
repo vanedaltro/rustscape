@@ -209,6 +209,9 @@ faults
             churning = churning * (1 + (factor - 1) * severity);
             rolling = rolling * (1 + (factor - 1) * severity);
         end
+        equations
+            assert(factor >= 0, 'factor must be 0 or more');
+        end
     end
     fault seized
         % The rolling elements jam. The bearing brakes with a constant torque and then holds the shaft.
@@ -220,6 +223,9 @@ faults
             hold_behind = hold_behind + torque;
             slide_ahead = slide_ahead + torque;
             slide_behind = slide_behind + torque;
+        end
+        equations
+            assert(torque >= {0, 'N*m'}, 'torque must be 0 N*m or more');
         end
     end
 end

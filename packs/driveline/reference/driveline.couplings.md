@@ -194,6 +194,7 @@ faults
             warmth = drag * w^2;
         end
         equations
+            assert(drag >= {0, 'N*m*s/rad'}, 'drag must be 0 N*m*s/rad or more');
             pull : t == drag * w;
         end
     end

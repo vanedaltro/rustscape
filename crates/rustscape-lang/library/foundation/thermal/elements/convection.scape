@@ -26,6 +26,9 @@ component convection < foundation.thermal.branch
       changes
         heat_tr_coeff = heat_tr_coeff*(1 - (1 - share)*severity);
       end
+      equations
+        assert(share >= 0 && share <= 1, 'share must be between 0 and 1');
+      end
     end
   end
 end

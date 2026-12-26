@@ -64,6 +64,10 @@ component (Hidden = true) displacement_machine < foundation.isothermal_liquid.br
         slip = slip*(1 + (leakage - 1)*severity);
         rub = rub*(1 + (friction - 1)*severity);
       end
+      equations
+        assert(leakage >= 0, 'leakage must be 0 or more');
+        assert(friction >= 0, 'friction must be 0 or more');
+      end
     end
   end
 end

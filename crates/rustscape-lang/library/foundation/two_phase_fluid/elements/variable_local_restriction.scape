@@ -38,6 +38,7 @@ component variable_local_restriction < foundation.two_phase_fluid.throttle
         gap = {1e-7, 'm^2'};   % Area of the gap
       end
       equations
+        assert(gap >= {0, 'm^2'} && gap < port_area, 'gap must be 0 m^2 or more and below port_area');
         edge : opening == nozc(max(min(max(S, area_min), area_max), gap*severity));
       end
     end

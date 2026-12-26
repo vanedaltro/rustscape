@@ -141,6 +141,11 @@ fn amplifier(name: &str, choice: &str) -> Case {
 fn three_phases() -> Vec<Case> {
     // At 7 ms: each voltage against the neutral of the source.
     let phase = |k: f64| 325.0 * (2.0 * PI * 50.0 * 7e-3 - k * 2.0 * PI / 3.0).sin();
+    let reactance = 2.0 * PI * 50.0 * 0.03;
+    let behind = |k: f64| {
+        let angle = 2.0 * PI * 50.0 * 7e-3 + PI / 6.0 - k * 2.0 * PI / 3.0;
+        325.0 * 3.0_f64.sqrt() / reactance.hypot(10.0) * (angle - reactance.atan2(10.0)).sin()
+    };
     let star = "s = three_phase_voltage; x = three_phase_star_load; n = resistor(R = {1, 'GOhm'}); g = reference;";
     let star = star.replace("{1, 'GOhm'}", "{1e9, 'Ohm'}");
     let nets = "s.p x.p; x.n n.p; n.n s.n g.V";
@@ -167,6 +172,19 @@ fn three_phases() -> Vec<Case> {
         )
         .is("x.I(1)", (phase(0.0) - phase(1.0)) / 20.0, 1e-3)
         .is("x.I(3)", (phase(2.0) - phase(1.0)) / 20.0, 1e-3),
+        // Ten periods later, with 30 mH in each branch: 325 sqrt(3) V behind each.
+        case(
+            "electrical.elements.three_phase_delta_load.lost_branch",
+            &delta.replace("{20, 'Ohm'}", "{10, 'Ohm'}, L = {30, 'mH'}"),
+            "s.p x.p; s.n g.V",
+            "x.lost_branch(from = 3 ms, branch = 2)",
+            0.207,
+        )
+        .is("x.I_b(1)", behind(0.0), 1e-3)
+        .is("x.I_b(3)", behind(2.0), 1e-3)
+        // Only the first branch is left at the second phase.
+        .is("x.I(2)", -behind(0.0), 1e-3)
+        .stores("x", 0.015 * (behind(0.0).powi(2) + behind(2.0).powi(2)), 1e-2),
     ]
 }
 

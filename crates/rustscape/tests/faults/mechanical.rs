@@ -137,14 +137,16 @@ impl Domain {
                 10.0 * 2.0 * 0.6,
                 1e-9,
             ),
-            self.driven("spring.broken", &spring, "x.broken(from = 1 s)", 1e-5, 1e-12),
+            self.driven("spring.broken", &spring, "x.broken(from = 1 s)", 1e-5, 1e-12)
+                .stores("x", 0.0, 0.0),
             self.driven(
                 "spring.weakened",
                 &spring,
                 "x.weakened(from = 1 s)",
                 0.7 * 5.0 * 20.0,
                 1e-6,
-            ),
+            )
+            .stores("x", 0.7 * 5.0 * 20.0 * 20.0 / 2.0, 1e-5),
         ]
     }
 }

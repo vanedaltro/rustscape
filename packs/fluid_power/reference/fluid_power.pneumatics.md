@@ -106,6 +106,9 @@ faults
         changes
             share = nozc(max(share, gap * severity));
         end
+        equations
+            assert(gap >= 0 && gap <= 1, 'gap must be between 0 and 1');
+        end
     end
     fault clogged
         % Dirt narrows the way
@@ -114,6 +117,9 @@ faults
         end
         changes
             share = share * (1 - (1 - left) * severity);
+        end
+        equations
+            assert(left >= 0 && left <= 1, 'left must be between 0 and 1');
         end
     end
 end
@@ -557,6 +563,9 @@ faults
         changes
             share = nozc(max(share, gap * severity));
         end
+        equations
+            assert(gap >= 0 && gap <= 1, 'gap must be between 0 and 1');
+        end
     end
     fault clogged
         % Dirt narrows the way
@@ -565,6 +574,9 @@ faults
         end
         changes
             share = share * (1 - (1 - left) * severity);
+        end
+        equations
+            assert(left >= 0 && left <= 1, 'left must be between 0 and 1');
         end
     end
 end

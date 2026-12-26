@@ -55,7 +55,7 @@ where V is the voltage of p above n.
 
 | Fault | Default | Unit | Meaning |
 | --- | --- | --- | --- |
-| `welded` |  |  | The contacts do not open any more |
+| `welded` |  |  | The contacts are closed from then on, also if they were open, and do not open any more |
 
 Equations:
 
@@ -130,7 +130,7 @@ end
 
 faults
     fault welded
-        % The contacts do not open any more
+        % The contacts are closed from then on, also if they were open, and do not open any more
         equations
             contacts : phases .* (V - R_closed * I) + (1 - phases) .* (I - G_open * V) * {1, 'Ohm'} == {[0, 0, 0], 'V'};
         end

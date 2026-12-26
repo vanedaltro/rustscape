@@ -62,6 +62,7 @@ component (Hidden = true) rotor_frame_machine < electrical.machines.machine
             end
             equations
                 assert(phase == 1 || phase == 2 || phase == 3, 'phase must be 1, 2 or 3');
+                assert(resistance >= {0, 'Ohm'}, 'resistance must be 0 Ohm or more');
                 terminals : v_dq0 == electrical.frames.rotor_from_phases(s.V - n.v - resistance * double([1, 2, 3] == phase) .* I, theta);
                 losses : loss == P_copper + D * w^2 + resistance * sum(double([1, 2, 3] == phase) .* I.^2);
             end

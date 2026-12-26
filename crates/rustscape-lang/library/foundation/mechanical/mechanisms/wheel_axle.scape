@@ -47,6 +47,8 @@ component wheel_axle
         creep = {0.01, 'm/s'};   % Slip at which it has 76 % of this
       end
       equations
+        assert(grip >= {0, 'N'}, 'grip must be 0 N or more');
+        assert(creep > {0, 'm/s'}, 'creep must be greater than 0 m/s');
         rim : let
             arm = if reversed, -radius else radius end;
           in

@@ -42,6 +42,9 @@ component translational_converter < foundation.electrical.branch
       changes
         K = K*(1 - (1 - share)*severity);
       end
+      equations
+        assert(share > 0 && share <= 1, 'share must be greater than 0 and at most 1');
+      end
     end
   end
 end

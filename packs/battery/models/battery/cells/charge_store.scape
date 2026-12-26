@@ -83,6 +83,7 @@ component (Hidden = true) charge_store < foundation.electrical.branch
                 resistance = {1, 'Ohm'};  % Resistance of this path in one cell
             end
             equations
+                assert(resistance > {0, 'Ohm'}, 'resistance must be greater than 0 Ohm');
                 charging : health * capacity * der(soc) == current - v / series / resistance;
                 warming : heat == series * parallel * (T * slope * (current - v / series / resistance) + (v / series)^2 / resistance);
             end

@@ -43,6 +43,9 @@ component inductor < foundation.electrical.branch
       changes
         r = resistance;
       end
+      equations
+        assert(resistance >= {0, 'Ohm'}, 'resistance must be 0 Ohm or more');
+      end
     end
     fault shorted
     % Some turns touch each other. Their own current, which holds the field for a moment,
@@ -53,6 +56,9 @@ component inductor < foundation.electrical.branch
       changes
         l = l*(1 - share)^2;
         r = r*(1 - share);
+      end
+      equations
+        assert(share >= 0 && share < 1, 'share must be at least 0 and below 1');
       end
     end
   end

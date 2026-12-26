@@ -735,6 +735,9 @@ faults
         changes
             noise = sqrt(noise^2 + (deviation * severity * unit(u))^2);
         end
+        equations
+            assert(deviation >= 0, 'deviation must be 0 or more');
+        end
     end
 end
 ```
@@ -906,6 +909,7 @@ faults
             resistance = {1e9, 'Ohm'};  % What is left of the way through it
         end
         equations
+            assert(resistance >= {0, 'Ohm'}, 'resistance must be 0 Ohm or more');
             law : v == resistance * i;
         end
     end
@@ -915,6 +919,7 @@ faults
             resistance = {1, 'mOhm'};  % Resistance of the short circuit
         end
         equations
+            assert(resistance >= {0, 'Ohm'}, 'resistance must be 0 Ohm or more');
             law : v == resistance * i;
         end
     end
@@ -925,6 +930,9 @@ faults
         end
         changes
             R_25 = R_25 * (1 + (factor - 1) * severity);
+        end
+        equations
+            assert(factor > 0, 'factor must be greater than 0');
         end
     end
 end

@@ -118,6 +118,10 @@ faults
             C_v = C_v * capacitance;
             R_1 = R_1 * resistance;
         end
+        equations
+            assert(capacitance > 0 && capacitance <= 1, 'capacitance must be greater than 0 and at most 1');
+            assert(resistance > 0, 'resistance must be greater than 0');
+        end
     end
 end
 ```

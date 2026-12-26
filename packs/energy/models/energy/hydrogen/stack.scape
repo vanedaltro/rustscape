@@ -130,6 +130,9 @@ component (Hidden = true, Propagation = blocks) stack < foundation.electrical.br
             changes
                 r = r * (1 + (factor - 1) * severity);
             end
+            equations
+                assert(factor > 0, 'factor must be greater than 0');
+            end
         end
     end
 end

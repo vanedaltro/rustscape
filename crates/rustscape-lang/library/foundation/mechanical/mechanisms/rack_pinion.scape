@@ -47,6 +47,7 @@ component rack_pinion
         drag = {1e-6, 'N*s/m'};   % What still holds loose ends, for the slip of the teeth
       end
       equations
+        assert(drag >= {0, 'N*s/m'}, 'drag must be 0 N*s/m or more');
         mesh : f == drag*(v - radius*w);
       end
     end

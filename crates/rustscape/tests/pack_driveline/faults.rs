@@ -68,12 +68,15 @@ fn pairs() -> Vec<Case> {
             .is("x.t_B", -0.1 * slack, 1e-9),
         driven("belts.toothed_belt.torn:x.torn(from = 1 s)", "belts.toothed_belt", [10.0, 4.99], ["", ""], 2.0)
             .is("x.t_A", 0.0, 0.0)
-            .is("x.t_B", 0.0, 0.0),
+            .is("x.t_B", 0.0, 0.0)
+            .stores("x", 0.0, 1e-9),
         driven("belts.chain.torn:x.torn(from = 2 s)", "belts.chain", [10.0, 4.9], ["", ""], 3.0)
             .is("x.t_A", 0.0, 0.0)
-            .is("x.t_B", 0.0, 0.0),
+            .is("x.t_B", 0.0, 0.0)
+            .stores("x", 0.0, 1e-9),
         driven("couplings.flexible_coupling.torn:x.torn(from = 1 s)", "couplings.flexible_coupling", [10.01, 10.0], ["", ""], 2.0)
-            .is("x.t", 1e-8, 1e-15),
+            .is("x.t", 1e-8, 1e-15)
+            .stores("x", 0.0, 1e-9),
         // Two linings with 20 cm^2 at 12 cm: 0.4 of the friction, and then what 40 bar give.
         driven("brakes.disk_brake.slipping:x.slipping(from = 1 s)", "brakes.disk_brake", [100.0, 0.0], [steady, "hand.y x.p"], 2.0)
             .is("x.t", 0.4 * 2.0 * 0.4 * 50e5 * 20e-4 * 0.12, 1e-9),

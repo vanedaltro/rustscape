@@ -101,6 +101,7 @@ faults
             leakage = {1e-9, '1/Ohm'};  % What still conducts
         end
         equations
+            assert(leakage >= {0, '1/Ohm'}, 'leakage must be 0 1/Ohm or more');
             curve : i == leakage * v_j;
         end
     end
@@ -114,6 +115,7 @@ faults
             I_v = {0, 'cd'};
         end
         equations
+            assert(resistance >= {0, 'Ohm'}, 'resistance must be 0 Ohm or more');
             curve : v_j == resistance * i;
         end
     end
@@ -125,6 +127,9 @@ faults
         changes
             P_light = P_light * (1 - (1 - share) * severity);
             I_v = I_v * (1 - (1 - share) * severity);
+        end
+        equations
+            assert(share >= 0 && share <= 1, 'share must be between 0 and 1');
         end
     end
 end

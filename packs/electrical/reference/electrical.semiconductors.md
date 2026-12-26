@@ -101,6 +101,7 @@ faults
             leakage = {1e-9, '1/Ohm'};  % What still conducts
         end
         equations
+            assert(leakage >= {0, '1/Ohm'}, 'leakage must be 0 1/Ohm or more');
             law : i == leakage * v;
         end
     end
@@ -110,6 +111,7 @@ faults
             resistance = {1, 'mOhm'};  % Resistance of the short circuit
         end
         equations
+            assert(resistance >= {0, 'Ohm'}, 'resistance must be 0 Ohm or more');
             law : v == resistance * i;
         end
     end
@@ -272,6 +274,7 @@ faults
             resistance = {1, 'mOhm'};  % Resistance of the short circuit
         end
         equations
+            assert(resistance >= {0, 'Ohm'}, 'resistance must be 0 Ohm or more');
             law : v == resistance * i_s;
         end
     end
@@ -434,6 +437,7 @@ faults
             resistance = {1, 'mOhm'};  % Resistance of the short circuit
         end
         equations
+            assert(resistance >= {0, 'Ohm'}, 'resistance must be 0 Ohm or more');
             law : v == resistance * i_s;
         end
     end

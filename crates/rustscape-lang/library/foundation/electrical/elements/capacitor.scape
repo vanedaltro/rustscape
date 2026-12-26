@@ -43,6 +43,9 @@ component capacitor < foundation.electrical.branch
       changes
         r = resistance;
       end
+      equations
+        assert(resistance >= {0, 'Ohm'}, 'resistance must be 0 Ohm or more');
+      end
     end
     fault shorted
     % The plates touch, and their energy becomes heat at once
@@ -51,6 +54,9 @@ component capacitor < foundation.electrical.branch
       end
       changes
         g = 1/resistance;
+      end
+      equations
+        assert(resistance > {0, 'Ohm'}, 'resistance must be greater than 0 Ohm');
       end
     end
     fault dried
@@ -63,6 +69,10 @@ component capacitor < foundation.electrical.branch
       changes
         c = c*share;
         r = r + added;
+      end
+      equations
+        assert(share > 0 && share <= 1, 'share must be greater than 0 and at most 1');
+        assert(added >= {0, 'Ohm'}, 'added must be 0 Ohm or more');
       end
     end
   end

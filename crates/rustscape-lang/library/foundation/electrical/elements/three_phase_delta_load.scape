@@ -30,6 +30,14 @@ component three_phase_delta_load
     I : p.I -> *;
   end
 
+  intermediates (Access = private, Energy = stored)
+    field = L*sum(I_b.^2)/2;
+  end
+
+  intermediates (Access = private, Energy = lost)
+    warmth = R*sum(I_b.^2);
+  end
+
   equations
     assert(R >= {0, 'Ohm'}, 'R must be 0 Ohm or more');
     assert(L >= {0, 'H'}, 'L must be 0 H or more');
@@ -59,8 +67,12 @@ component three_phase_delta_load
         branch = 1;                  % Number of the branch, 1, 2 or 3
         resistance = {1e6, 'Ohm'};   % What is left of it
       end
+      changes
+        warmth = R*sum(I_b.^2) + resistance*sum(double([1, 2, 3] == branch).*I_b.^2);
+      end
       equations
         assert(branch == 1 || branch == 2 || branch == 3, 'branch must be 1, 2 or 3');
+        assert(resistance >= {0, 'Ohm'}, 'resistance must be 0 Ohm or more');
         way : V == p.V - [p.V(2), p.V(3), p.V(1)] - resistance*double([1, 2, 3] == branch).*I_b;
       end
     end

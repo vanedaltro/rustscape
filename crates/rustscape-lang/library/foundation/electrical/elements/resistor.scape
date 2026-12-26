@@ -23,6 +23,9 @@ component resistor < foundation.electrical.branch
       changes
         R = resistance;
       end
+      equations
+        assert(resistance >= {0, 'Ohm'}, 'resistance must be 0 Ohm or more');
+      end
     end
     fault shorted
     % Its ends touch
@@ -32,6 +35,9 @@ component resistor < foundation.electrical.branch
       changes
         R = resistance;
       end
+      equations
+        assert(resistance >= {0, 'Ohm'}, 'resistance must be 0 Ohm or more');
+      end
     end
     fault drifted
     % The resistance moves away from its value
@@ -40,6 +46,9 @@ component resistor < foundation.electrical.branch
       end
       changes
         R = R*(1 + (factor - 1)*severity);
+      end
+      equations
+        assert(factor >= 0, 'factor must be 0 or more');
       end
     end
   end

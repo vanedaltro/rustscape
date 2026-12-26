@@ -103,7 +103,7 @@ component breaker
 
     faults
         fault welded
-            % The contacts do not open any more
+            % The contacts are closed from then on, also if they were open, and do not open any more
             equations
                 contacts : phases .* (V - R_closed * I) + (1 - phases) .* (I - G_open * V) * {1, 'Ohm'} == {[0, 0, 0], 'V'};
             end

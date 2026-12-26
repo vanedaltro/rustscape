@@ -185,6 +185,9 @@ faults
         changes
             K = K * (1 - (1 - share) * severity);
         end
+        equations
+            assert(share >= 0 && share <= 1, 'share must be between 0 and 1');
+        end
     end
 end
 ```
@@ -303,6 +306,9 @@ faults
         changes
             share = nozc(max(share, gap * severity));
         end
+        equations
+            assert(gap >= 0 && gap <= 1, 'gap must be between 0 and 1');
+        end
     end
     fault clogged
         % Dirt narrows the way
@@ -311,6 +317,9 @@ faults
         end
         changes
             share = share * (1 - (1 - left) * severity);
+        end
+        equations
+            assert(left >= 0 && left <= 1, 'left must be between 0 and 1');
         end
     end
 end
@@ -525,6 +534,10 @@ faults
             drag = drag * (1 + (rubs - 1) * severity);
             friction = friction * (1 + (rubs - 1) * severity);
         end
+        equations
+            assert(leaks >= 0, 'leaks must be 0 or more');
+            assert(rubs >= 0, 'rubs must be 0 or more');
+        end
     end
 end
 ```
@@ -663,6 +676,10 @@ faults
             leakage = leakage * (1 + (leaks - 1) * severity);
             drag = drag * (1 + (rubs - 1) * severity);
             friction = friction * (1 + (rubs - 1) * severity);
+        end
+        equations
+            assert(leaks >= 0, 'leaks must be 0 or more');
+            assert(rubs >= 0, 'rubs must be 0 or more');
         end
     end
 end

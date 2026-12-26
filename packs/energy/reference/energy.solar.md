@@ -277,6 +277,9 @@ faults
         changes
             g = g * (1 - (1 - share) * severity);
         end
+        equations
+            assert(share >= 0 && share <= 1, 'share must be between 0 and 1');
+        end
     end
     fault open
         % A connection between the cells is broken
@@ -285,6 +288,9 @@ faults
         end
         changes
             R_s = resistance;
+        end
+        equations
+            assert(resistance >= {0, 'Ohm'}, 'resistance must be 0 Ohm or more');
         end
     end
 end

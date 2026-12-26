@@ -79,6 +79,9 @@ component stepper < electrical.machines.machine
                 K = K * share;
                 t_detent = t_detent * share^2;
             end
+            equations
+                assert(share > 0 && share <= 1, 'share must be greater than 0 and at most 1');
+            end
         end
     end
 end

@@ -162,6 +162,9 @@ faults
         changes
             share = share * (1 - (1 - left) * severity);
         end
+        equations
+            assert(left >= 0 && left <= 1, 'left must be between 0 and 1');
+        end
     end
 end
 ```

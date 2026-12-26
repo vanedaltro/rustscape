@@ -13,6 +13,9 @@ use rustscape::session::{
 /// Energy that may be missing, relative to what the sources gave or took.
 const CLOSED: f64 = 1e-6;
 
+/// Parameters of faults that can have either sign.
+const SIGNED: [&str; 4] = [".stuck.voltage", ".gain", ".offset", ".readout.biased.added"];
+
 enum Expected {
     Value(f64),
     /// The value of another variable, such as that of a healthy part beside the
@@ -33,6 +36,8 @@ pub struct Case {
     choice: String,
     stop: f64,
     expected: Vec<(String, Expected, f64)>,
+    /// Parts with the energy in J that they have taken up in the end.
+    stored: Vec<(String, f64, f64)>,
 }
 
 /// A test of the fault `fault`, such as `electrical.elements.resistor.open`.
@@ -55,6 +60,7 @@ pub fn case(fault: &str, parts: &str, nets: &str, choice: &str, stop: f64) -> Ca
         choice: choice.to_owned(),
         stop,
         expected: Vec::new(),
+        stored: Vec::new(),
     }
 }
 
@@ -76,18 +82,25 @@ impl Case {
         self
     }
 
-    /// Runs until `stop`, with the packages and imports of the test program.
-    fn run(
-        &self,
-        [packs, imports]: [&str; 2],
-        faults: &[&str],
-        stop: f64,
-    ) -> Result<Simulation, String> {
+    /// What a part has stored since the start. Where a store fails, the rest of its
+    /// energy must be in the losses, and not in a part that cannot give it back.
+    pub fn stores(mut self, part: &str, expected: f64, tolerance: f64) -> Self {
+        self.stored.push((part.to_owned(), expected, tolerance));
+        self
+    }
+
+    fn project(&self, [packs, imports]: [&str; 2]) -> Result<Project, String> {
         let mut project = Project::from_text("bench.scape", &format!("{imports}\n{}", self.model));
         for pack in packs.split_whitespace() {
             project.add_library(root().join("packs").join(pack).join("models")).map_err(text)?;
         }
-        let model = project.model_with_faults(Some("bench"), &[], faults).map_err(text)?;
+        Ok(project)
+    }
+
+    /// Runs until `stop`, with the packages and imports of the test program.
+    fn run(&self, bench: [&str; 2], faults: &[&str], stop: f64) -> Result<Simulation, String> {
+        let model =
+            self.project(bench)?.model_with_faults(Some("bench"), &[], faults).map_err(text)?;
         let options = Options { energy: true, rtol: 1e-9, atol: 1e-12, ..Options::until(stop) };
         let compiled = model.compile(&CompileOptions::default()).map_err(text)?;
         let mut run = compiled.simulate(&options).map_err(text)?;
@@ -121,6 +134,51 @@ impl Case {
         Ok(None)
     }
 
+    fn audit_stores(&self, run: &Simulation) -> Result<(), String> {
+        let report = run.energy().map_err(text)?;
+        for (part, expected, tolerance) in &self.stored {
+            let own = report.accounts.iter().find(|own| own.component == *part);
+            let stored = own.ok_or_else(|| format!("no account of `{part}`"))?.stored;
+            if (stored - expected).abs() > *tolerance {
+                return Err(format!("`{part}` stores {stored} J instead of {expected} J"));
+            }
+        }
+        Ok(())
+    }
+
+    /// No parameter of the fault can be negative, apart from a few, and none that is a
+    /// share of what is left can be above one. That must be said before a run, however
+    /// late the fault begins.
+    fn refuse_wrong_values(&self, bench: [&str; 2]) -> Result<(), String> {
+        let project = self.project(bench)?;
+        let name = self.choice.split('(').next().unwrap();
+        let stated = project.model(Some("bench"), &[]).map_err(text)?.stated_faults();
+        let fault = stated.iter().find(|fault| fault.name == name).ok_or("it is not stated")?;
+        for (parameter, default, _) in &fault.parameters {
+            let own = format!("{}.{parameter}", self.fault);
+            if SIGNED.iter().any(|end| own.ends_with(end)) {
+                continue;
+            }
+            let shares = ["share", "left", "part", "capacitance"].contains(&parameter.as_str());
+            for wrong in [Some(-1.0), shares.then_some(1.5)].into_iter().flatten() {
+                let wrong = match default.split('\'').nth(1) {
+                    Some(unit) => format!("{{{wrong}, '{unit}'}}"),
+                    None => wrong.to_string(),
+                };
+                let choice = format!("{name}(from = 1 s, {parameter} = {wrong})");
+                let model = project.model_with_faults(Some("bench"), &[], &[&choice]);
+                let built = model.and_then(|model| model.compile(&CompileOptions::default()));
+                let Err(error) = built else {
+                    return Err(format!("`{choice}` is accepted"));
+                };
+                if error.code() != "assertion" || !error.to_string().contains(parameter) {
+                    return Err(format!("`{choice}` is refused with\n{error}"));
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn check(&self, bench: [&str; 2]) -> Result<(), String> {
         let run = self.run(bench, &[&self.choice], self.stop)?;
         if let Some(difference) = self.difference(bench, &run, 1.0)? {
@@ -130,6 +188,8 @@ impl Case {
             return Err("the fault never began".to_owned());
         }
         audit(&run)?;
+        self.audit_stores(&run)?;
+        self.refuse_wrong_values(bench)?;
         // Without the fault, something has to be clearly different.
         let healthy = self.run(bench, &[], self.stop)?;
         match self.difference(bench, &healthy, 10.0)? {

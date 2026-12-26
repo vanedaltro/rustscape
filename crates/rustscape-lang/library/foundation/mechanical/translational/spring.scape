@@ -15,6 +15,14 @@ component spring < foundation.mechanical.translational.branch
     x = {value = {0, 'm'}, priority = priority.high};   % Deformation
   end
 
+  intermediates (Access = private, Energy = stored)
+    held = spr_rate*x^2/2;
+  end
+
+  intermediates (Access = private, Energy = lost)
+    warmth = {0, 'W'};
+  end
+
   equations
     assert(spr_rate > {0, 'N/m'}, 'spr_rate must be greater than 0 N/m');
     der(x) == v;
@@ -27,7 +35,12 @@ component spring < foundation.mechanical.translational.branch
       parameters
         drag = {1e-6, 'N*s/m'};   % What still holds loose ends
       end
+      changes
+        held = {0, 'J'};
+        warmth = drag*v^2;
+      end
       equations
+        assert(drag >= {0, 'N*s/m'}, 'drag must be 0 N*s/m or more');
         pull : f == drag*v;
       end
     end
@@ -38,6 +51,9 @@ component spring < foundation.mechanical.translational.branch
       end
       changes
         spr_rate = spr_rate*share;
+      end
+      equations
+        assert(share > 0 && share <= 1, 'share must be greater than 0 and at most 1');
       end
     end
   end
