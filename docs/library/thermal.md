@@ -83,6 +83,11 @@ Example: [A chip on a cold plate, and a hot plate that radiates](#a-chip-on-a-co
 | `area` | `1e-4` | `m^2` | Area of the surface |
 | `heat_tr_coeff` | `20` | `W/(m^2*K)` | Heat transfer coefficient |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `fan_stopped` | | | The surface is cooled by still air only, which this counts as a share of the flow |
+| `fan_stopped.share` | `0.2` |  | Heat transfer that is left, as a share |
+
 Example: [A heated room behind a wall](#a-heated-room-behind-a-wall)
 
 ### `elements.mass`
@@ -169,6 +174,11 @@ Example: [A heated room behind a wall](#a-heated-room-behind-a-wall)
 |---|---|---|---|
 | `resistance` | `1` | `K/W` | Thermal resistance |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `loosened` | | | The parts do not touch well any more |
+| `loosened.factor` | `5` |  | Resistance relative to that before |
+
 Example: [A heated room behind a wall](#a-heated-room-behind-a-wall)
 
 ## `foundation.thermal.sensors`
@@ -187,6 +197,14 @@ Example: [A heated room behind a wall](#a-heated-room-behind-a-wall)
 | `B` | node | `foundation.thermal.thermal` |
 | `H` | output | `W` |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `no_signal` | | | The signal is zero, as with a broken wire |
+| `stuck` | | | The signal is as before, whatever happens |
+| `biased` | | | The signal has a wrong scale and a wrong zero |
+| `biased.gain` | `1.1` |  | Factor for the signal |
+| `biased.offset` | `0` | `W` | Added to it |
+
 Example: [A heated room behind a wall](#a-heated-room-behind-a-wall)
 
 ### `sensors.temperature`
@@ -202,6 +220,14 @@ Example: [A heated room behind a wall](#a-heated-room-behind-a-wall)
 | `A` | node | `foundation.thermal.thermal` |
 | `B` | node | `foundation.thermal.thermal` |
 | `S` | output | `K` |
+
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `no_signal` | | | The signal is zero, as with a broken wire |
+| `stuck` | | | The signal is as before, whatever happens |
+| `biased` | | | The signal has a wrong scale and a wrong zero |
+| `biased.gain` | `1.1` |  | Factor for the signal |
+| `biased.offset` | `0` | `K` | Added to it |
 
 Example: [A chip on a cold plate, and a hot plate that radiates](#a-chip-on-a-cold-plate-and-a-hot-plate-that-radiates)
 

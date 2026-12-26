@@ -32,10 +32,29 @@ component mosfet < electrical.semiconductors.controlled_device( ...
 
     equations
         assert(all(R_on > {0, 'Ohm'}), 'R_on must be greater than 0 Ohm');
-        if on > 0.5
+        law : if on > 0.5
             v == tablelookup(T_data, R_on, H.T) * i_s;
         else
             i_s == i_block;
+        end
+    end
+
+    faults
+        fault stuck_open
+            % The gate has no signal any more. The diode still conducts.
+            equations
+                law : i_s == i_block;
+            end
+        end
+        fault shorted
+            % The switch conducts in both directions
+            parameters
+                resistance = {1, 'mOhm'};  % Resistance of the short circuit
+            end
+            equations
+                assert(resistance >= {0, 'Ohm'}, 'resistance must be 0 Ohm or more');
+                law : v == resistance * i_s;
+            end
         end
     end
 end

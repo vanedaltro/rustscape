@@ -63,4 +63,19 @@ component induction < electrical.machines.rotor_frame_machine
         der(psi_r) == -R_r * i_r;
         P_copper == R_s * sum(i_dq0.^2) + R_r * sum(i_r.^2);
     end
+
+    faults
+        fault broken_bars
+            % Some bars of the rotor are broken. This is spread over the whole rotor, so the torque does not pulsate.
+            parameters
+                factor = 1.5;  % Resistance of the rotor relative to that before
+            end
+            changes
+                R_r = R_r * (1 + (factor - 1) * severity);
+            end
+            equations
+                assert(factor > 0, 'factor must be greater than 0');
+            end
+        end
+    end
 end

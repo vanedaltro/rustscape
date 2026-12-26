@@ -33,4 +33,33 @@ component inductor < foundation.electrical.branch
     v == l*der(i_L) + r*i_L;
     i == i_L + g*v;
   end
+
+  faults
+    fault open
+    % The winding is interrupted. Its energy ends in the interruption, which has no arc.
+      parameters
+        resistance = max({1e6, 'Ohm'}, 1000*r);   % What is left of the way through it
+      end
+      changes
+        r = resistance;
+      end
+      equations
+        assert(resistance >= {0, 'Ohm'}, 'resistance must be 0 Ohm or more');
+      end
+    end
+    fault shorted
+    % Some turns touch each other. Their own current, which holds the field for a moment,
+    % is neglected; the energy of the lost field counts as lost.
+      parameters
+        share = 0.1;   % Share of the turns that is bridged
+      end
+      changes
+        l = l*(1 - share)^2;
+        r = r*(1 - share);
+      end
+      equations
+        assert(share >= 0 && share < 1, 'share must be at least 0 and below 1');
+      end
+    end
+  end
 end

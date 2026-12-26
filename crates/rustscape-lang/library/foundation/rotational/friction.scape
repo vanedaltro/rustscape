@@ -96,4 +96,35 @@ component friction
       end
     end
   end
+
+  faults
+    fault worn
+    % The surfaces are rough or dry, so all friction grows
+      parameters
+        factor = 3;   % Friction relative to that before
+      end
+      changes
+        brkwy_trq = brkwy_trq*(1 + (factor - 1)*severity);
+        Col_trq = Col_trq*(1 + (factor - 1)*severity);
+        visc_coef = visc_coef*(1 + (factor - 1)*severity);
+      end
+      equations
+        assert(factor >= 0, 'factor must be 0 or more');
+      end
+    end
+    fault seized
+    % The surfaces jam and brake with a large friction until they rest. The deformation of
+    % the parts is neglected.
+      parameters
+        torque = {1000, 'N*m'};   % Friction besides that before
+      end
+      changes
+        brkwy_trq = brkwy_trq + torque;
+        Col_trq = Col_trq + torque;
+      end
+      equations
+        assert(torque >= {0, 'N*m'}, 'torque must be 0 N*m or more');
+      end
+    end
+  end
 end

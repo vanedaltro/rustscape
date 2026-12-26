@@ -47,6 +47,11 @@ Networks of magnetic potentials and fluxes, with windings that join them to elec
 |---|---|---|---|
 | `n_turns` | `100` |  | Number of turns |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `shorted` | | | Some turns touch each other. Their own current is neglected. |
+| `shorted.share` | `0.1` |  | Share of the turns that is bridged |
+
 Example: [Winding on a core with an air gap](#winding-on-a-core-with-an-air-gap)
 
 ### `elements.fundamental_reluctance`
@@ -210,6 +215,14 @@ Example: [Sources of potential and flux](#sources-of-potential-and-flux)
 | `S` | node | `foundation.magnetic.magnetic` |
 | `PHI` | output | `Wb` |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `no_signal` | | | The signal is zero, as with a broken wire |
+| `stuck` | | | The signal is as before, whatever happens |
+| `biased` | | | The signal has a wrong scale and a wrong zero |
+| `biased.gain` | `1.1` |  | Factor for the signal |
+| `biased.offset` | `0` | `Wb` | Added to it |
+
 Example: [Winding on a core with an air gap](#winding-on-a-core-with-an-air-gap)
 
 ### `sensors.mmf`
@@ -225,6 +238,14 @@ Example: [Winding on a core with an air gap](#winding-on-a-core-with-an-air-gap)
 | `N` | node | `foundation.magnetic.magnetic` |
 | `S` | node | `foundation.magnetic.magnetic` |
 | `MMF` | output | `A` |
+
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `no_signal` | | | The signal is zero, as with a broken wire |
+| `stuck` | | | The signal is as before, whatever happens |
+| `biased` | | | The signal has a wrong scale and a wrong zero |
+| `biased.gain` | `1.1` |  | Factor for the signal |
+| `biased.offset` | `0` | `A` | Added to it |
 
 Example: [Winding on a core with an air gap](#winding-on-a-core-with-an-air-gap)
 
@@ -297,6 +318,11 @@ Example: [Sources of potential and flux](#sources-of-potential-and-flux)
 | Parameter | Default | Unit | Meaning |
 |---|---|---|---|
 | `mmf0` | `100` | `A` | Magnetomotive force |
+
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `weakened` | | | The magnet lost a part of its strength |
+| `weakened.share` | `0.8` |  | Strength that is left, as a share |
 
 Example: [Force of a lifting magnet](#force-of-a-lifting-magnet)
 

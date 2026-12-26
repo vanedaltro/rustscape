@@ -58,7 +58,7 @@ component diode < foundation.electrical.branch
         assert(V_data > {0, 'V'}, 'V_data must be greater than 0 V');
         assert(t_rec > {0, 's'}, 't_rec must be greater than 0 s');
         assert(G_off > {0, '1/Ohm'}, 'G_off must be greater than 0 1/Ohm');
-        if v > {0, 'V'}
+        law : if v > {0, 'V'}
             v == tablelookup(I_data, T_data, V_on, i, H.T);
         else
             % The millivolt lets both states be possible up to a nanoampere, so rounding
@@ -67,5 +67,28 @@ component diode < foundation.electrical.branch
         end
         recent.x == i;
         Q == -v * i;
+    end
+
+    faults
+        fault open
+            % It never conducts
+            parameters
+                leakage = {1e-9, '1/Ohm'};  % What still conducts
+            end
+            equations
+                assert(leakage >= {0, '1/Ohm'}, 'leakage must be 0 1/Ohm or more');
+                law : i == leakage * v;
+            end
+        end
+        fault shorted
+            % It conducts in both directions
+            parameters
+                resistance = {1, 'mOhm'};  % Resistance of the short circuit
+            end
+            equations
+                assert(resistance >= {0, 'Ohm'}, 'resistance must be 0 Ohm or more');
+                law : v == resistance * i;
+            end
+        end
     end
 end

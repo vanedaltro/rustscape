@@ -165,6 +165,16 @@ The default values are typical of a car with 80 kW.
 | `Q` | `0` | `W` | Heat flow out of H |
 | `i` | `[0, 0]` | `1 by 2 array A` | Currents along d and along q |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `worn` |  |  | The bearings are dry and brake in proportion to the speed |
+| `worn.drag` | `1e-3` | `N*m*s/rad` | Friction besides D |
+| `seized` |  |  | The bearings jam and brake with a constant torque until the rotor rests. Near rest it creeps. The heat of the bearings counts as a loss of the machine. |
+| `seized.torque` | `10` | `N*m` | Friction besides D |
+| `seized.slow` | `0.1` | `rad/s` | Speed at which it has 76 % of this |
+| `weakened` |  |  | The magnets lost a part of their field |
+| `weakened.share` | `0.8` |  | Field that is left, as a share |
+
 Equations from `electrical.machines.machine`:
 
 ```scape
@@ -186,9 +196,9 @@ equations
     assert(D >= {0, 'N*m*s/rad'}, 'D must be 0 N*m*s/rad or more');
     w_rotor == R.w;
     w == R.w - C.w;
-    J * der(w_rotor) == t_e - D * w - t;
-    t_case == D * w - t_e;
-    loss == P_copper + D * w^2;
+    turning : J * der(w_rotor) == t_e - D * w - t;
+    holding : t_case == D * w - t_e;
+    losses : loss == P_copper + D * w^2;
 end
 
 if heat_port
@@ -203,6 +213,36 @@ if heat_port
     end
     equations
         Q == loss;
+    end
+end
+
+faults
+    fault worn
+        % The bearings are dry and brake in proportion to the speed
+        parameters
+            drag = {1e-3, 'N*m*s/rad'};  % Friction besides D
+        end
+        changes
+            D = D + drag * severity;
+        end
+        equations
+            assert(drag >= {0, 'N*m*s/rad'}, 'drag must be 0 N*m*s/rad or more');
+        end
+    end
+    fault seized
+        % The bearings jam and brake with a constant torque until the rotor rests. Near rest it
+        % creeps. The heat of the bearings counts as a loss of the machine.
+        parameters
+            torque = {10, 'N*m'};   % Friction besides D
+            slow = {0.1, 'rad/s'};  % Speed at which it has 76 % of this
+        end
+        equations
+            assert(torque >= {0, 'N*m'}, 'torque must be 0 N*m or more');
+            assert(slow > {0, 'rad/s'}, 'slow must be greater than 0 rad/s');
+            turning : J * der(w_rotor) == t_e - D * w - torque * tanh(w / slow) - t;
+            holding : t_case == D * w + torque * tanh(w / slow) - t_e;
+            losses : loss == P_copper + D * w^2 + torque * tanh(w / slow) * w;
+        end
     end
 end
 ```
@@ -234,6 +274,21 @@ equations
     s.v(2) == R_s * i(2) + L_q * der(i(2)) + w_e * psi_d;
     t_e == pole_pairs * (psi_d * i(2) - psi_q * i(1));
     P_copper == R_s * (i(1)^2 + i(2)^2);
+end
+
+faults
+    fault weakened
+        % The magnets lost a part of their field
+        parameters
+            share = 0.8;  % Field that is left, as a share
+        end
+        changes
+            psi_m = psi_m * (1 - (1 - share) * severity);
+        end
+        equations
+            assert(share > 0 && share <= 1, 'share must be greater than 0 and at most 1');
+        end
+    end
 end
 ```
 

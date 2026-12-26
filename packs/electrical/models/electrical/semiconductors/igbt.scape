@@ -26,10 +26,29 @@ component igbt < electrical.semiconductors.controlled_device
 
     equations
         assert(V_on(1, 1) == {0, 'V'}, 'the first voltage of V_on must be 0 V');
-        if on > 0.5 && v > {0, 'V'}
+        law : if on > 0.5 && v > {0, 'V'}
             v == tablelookup(I_data, T_data, V_on, i_s, H.T);
         else
             i_s == i_block;
+        end
+    end
+
+    faults
+        fault stuck_open
+            % The gate has no signal any more. The diode still conducts.
+            equations
+                law : i_s == i_block;
+            end
+        end
+        fault shorted
+            % The switch conducts in both directions
+            parameters
+                resistance = {1, 'mOhm'};  % Resistance of the short circuit
+            end
+            equations
+                assert(resistance >= {0, 'Ohm'}, 'resistance must be 0 Ohm or more');
+                law : v == resistance * i_s;
+            end
         end
     end
 end

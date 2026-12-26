@@ -560,7 +560,13 @@ an input without a torque, even if the efficiency is below one half.
 | Part | Component | Meaning |
 | --- | --- | --- |
 | `mesh` |  |  |
-| `pair` |  |  |
+
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `broken` |  |  | The teeth are gone, so the shafts turn freely |
+| `broken.loose` | `1e-6` | `N*m*s/rad` | What still holds loose ends, for the slip at S |
+| `worn` |  |  | The teeth are rough |
+| `worn.share` | `0.9` |  | Efficiency that is left, as a share |
 
 Equations from `driveline.heated`:
 
@@ -604,27 +610,66 @@ if friction == foundation.enum.friction_model.smooth
     end
 
     equations
-        w == ratio * O.w;
+        pairing : w == ratio * O.w;
         t_O == -ratio * (teeth - lost);
-        heat == lost * w + bearing_drag * w^2;
+        warming : heat == lost * w + bearing_drag * w^2;
     end
 else
     components(ExternalAccess = observe)
         mesh = driveline.gears.gripping_teeth(efficiency = efficiency, drag = bearing_drag);
-        pair = foundation.mechanical.mechanisms.gear_box(ratio = ratio);
+    end
+
+    nodes(Access = private)
+        behind = foundation.mechanical.rotational.rotational;  % Between the teeth and the ideal gear
+    end
+
+    branches
+        teeth : behind.t -> *;
+        t_O : O.t -> *;
+    end
+
+    variables(Access = private)
+        teeth = {0, 'N*m'};  % Torque that the teeth pass on
     end
 
     connections
         connect(S, mesh.R);
         connect(mesh.C, *);
-        connect(mesh.B, pair.S);
-        connect(pair.O, O);
+        connect(mesh.B, behind);
     end
 
     equations
         t_S == mesh.load + mesh.t;
-        t_O == pair.t_O;
-        heat == mesh.heat;
+        t_O == -ratio * teeth;
+        pairing : behind.w == ratio * O.w;
+        warming : heat == mesh.heat;
+    end
+end
+
+faults
+    fault broken
+        % The teeth are gone, so the shafts turn freely
+        parameters
+            loose = {1e-6, 'N*m*s/rad'};  % What still holds loose ends, for the slip at S
+        end
+        equations
+            assert(loose >= {0, 'N*m*s/rad'}, 'loose must be 0 N*m*s/rad or more');
+            pairing : teeth == loose * (w - ratio * O.w);
+            % What goes in at one shaft and not out at the other
+            warming : heat == t_S * w + t_O * O.w;
+        end
+    end
+    fault worn
+        % The teeth are rough
+        parameters
+            share = 0.9;  % Efficiency that is left, as a share
+        end
+        changes
+            efficiency = efficiency * (1 - (1 - share) * severity);
+        end
+        equations
+            assert(share > 0 && share <= 1, 'share must be greater than 0 and at most 1');
+        end
     end
 end
 ```

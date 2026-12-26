@@ -43,4 +43,19 @@ component electromagnetic_converter < foundation.electrical.branch
     mmf == n_turns*i;
     v == -n_turns*der(phi);
   end
+
+  faults
+    fault shorted
+    % Some turns touch each other. Their own current is neglected.
+      parameters
+        share = 0.1;   % Share of the turns that is bridged
+      end
+      changes
+        n_turns = n_turns*(1 - share);
+      end
+      equations
+        assert(share >= 0 && share < 1, 'share must be at least 0 and below 1');
+      end
+    end
+  end
 end

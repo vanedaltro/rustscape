@@ -11,7 +11,7 @@ In short: Simscape has far more ready parts, a graphical environment and many ye
 | Subject | Simscape | rustscape | State |
 |---|---|---|---|
 | Building models | Block diagrams, beside control and signal blocks of Simulink | Text, with diagrams made from it | An editor for both: planned |
-| Faults | Faults of parts that start at a time or on a condition | Any wire can open and any two nodes can touch, at a time, on a condition or by a call. Parts can [state faults](faults.md) of their own, and a study compares them | Faults of the library: planned |
+| Faults | Faults of parts that start at a time or on a condition | The [same](faults.md), stated by many parts of the library and the packages, and wires that open or touch at any node | More parts later |
 | Real products | Collections of parts with the data of manufacturers, for electrical and fluids | A few typical examples | Not planned: such data may often not be copied |
 | Parameters from data sheets | Several ways, also from curves and SPICE models | Functions for motors, solar cells, fuel cells, pumps, propellers and more, and fits to measurements | More parts later |
 | Hardware | C code, FPGAs through HDL Coder, ready workflows for test benches | C99 for boards | FPGA: backlog |

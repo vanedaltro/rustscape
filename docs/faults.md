@@ -4,6 +4,8 @@ A part can say in what ways it fails. A model that uses it can then run with som
 
 Nothing of this is in a model until somebody chooses it. A model without a chosen fault has the same equations, steps and results as one whose faults were deleted from the file.
 
+The parts of the [library](library/README.md) and of the packages state their usual faults, which their reference pages list. [Two studies](fault-studies.md) use them: a motor that loses a phase, and a hydraulic power unit whose cooling fails.
+
 The examples on this page are complete, and the tests run them. Tools in other languages have [the same functions](bindings.md#faults).
 
 ## A part that fails
@@ -82,12 +84,16 @@ The parts say what can go wrong:
 
 ```console
 $ rustscape faults . circuit --list
-lamp.burnt           The filament breaks
-    G = {1e-9, 'S'}  What still conducts
-lamp.worn            The filament gets thinner
-    factor = 3       How many times as high the resistance is at the end
-    growth           it can grow slowly, over this time
-lamp.stuck           The current stays as it is
+coil.open                                   The winding is interrupted. Its energy ends in the interruption, which has no arc.
+    resistance = max({1e6, 'Ohm'}, 1000*r)  What is left of the way through it
+coil.shorted                                Some turns touch each other. Their own current, which holds the field for a moment, is neglected; the energy of the lost field counts as lost.
+    share = 0.1                             Share of the turns that is bridged
+lamp.burnt                                  The filament breaks
+    G = {1e-9, 'S'}                         What still conducts
+lamp.worn                                   The filament gets thinner
+    factor = 3                              How many times as high the resistance is at the end
+    growth                                  it can grow slowly, over this time
+lamp.stuck                                  The current stays as it is
 ```
 
 A run can have one of these faults, or several:
@@ -138,7 +144,7 @@ A section `faults` holds any number of `fault NAME ... end`. The comment below t
 | Section | Says |
 |---|---|
 | `parameters` | What the user can choose. The names `from`, `until`, `growth` and `call` have a meaning in every fault |
-| `equations` | Statements with a name. Each replaces the statement of the component with the same name. It must have as many equations, and it can use everything that the component can. An [`assert`](language/reference.md#checks) needs no name and counts only while the fault is active |
+| `equations` | Statements with a name. Each replaces the statement of the component with the same name. It must have as many equations, and it can use everything that the component can. An [`assert`](language/reference.md#checks) needs no name and counts only while the fault is active. If it is only about parameters, it counts from the start, so a wrong value is reported before the run |
 | `changes` | `NAME = value;` for parameters and intermediates of the component, which have this value while the fault is active |
 
 In `equations` and `changes` there are two more names:

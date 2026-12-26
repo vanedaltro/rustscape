@@ -238,6 +238,11 @@ Example: [Controlled sources](#controlled-sources)
 | `dp_laminar` | `100` | `Pa` | Pressure difference below which the flow is proportional to it |
 | `area` | `1e-6` | `m^2` | Area of the narrowest place |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `clogged` | | | Dirt narrows the opening |
+| `clogged.share` | `0.2` |  | Area that is left, as a share |
+
 Example: [Absolute pressure](#absolute-pressure)
 
 ### `elements.pipe`
@@ -440,6 +445,12 @@ Example: [Boiling at constant pressure](#boiling-at-constant-pressure)
 | `area_min` | `1e-10` | `m^2` | Area if the valve is closed, which is its leakage |
 | `area_max` | `1e-5` | `m^2` | Area if the valve is open |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `stuck` | | | The valve does not move any more |
+| `leaking` | | | Dirt or wear leaves a gap, also if the valve is closed |
+| `leaking.gap` | `1e-7` | `m^2` | Area of the gap |
+
 Example: [Controlled supply](#controlled-supply)
 
 ## `foundation.two_phase_fluid.sensors`
@@ -460,6 +471,14 @@ Example: [Controlled supply](#controlled-supply)
 | `V` | output | `m^3/s` |
 | `E` | output | `W` |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `no_signal` | | | The signals are zero, as with a broken wire |
+| `stuck` | | | The signals are as before, whatever happens |
+| `biased` | | | M has a wrong scale and a wrong zero |
+| `biased.gain` | `1.1` |  | Factor for the signal |
+| `biased.offset` | `0` | `kg/s` | Added to it |
+
 Example: [Controlled sources](#controlled-sources)
 
 ### `sensors.pressure`
@@ -475,6 +494,14 @@ Example: [Controlled sources](#controlled-sources)
 | `A` | node | `foundation.two_phase_fluid.two_phase_fluid` |
 | `B` | node | `foundation.two_phase_fluid.two_phase_fluid` |
 | `S` | output | `Pa` |
+
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `no_signal` | | | The signal is zero, as with a broken wire |
+| `stuck` | | | The signal is as before, whatever happens |
+| `biased` | | | The signal has a wrong scale and a wrong zero |
+| `biased.gain` | `1.1` |  | Factor for the signal |
+| `biased.offset` | `0` | `Pa` | Added to it |
 
 Example: [Absolute pressure](#absolute-pressure)
 

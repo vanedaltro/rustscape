@@ -110,6 +110,11 @@ lambda\_opt from the numbers of a data sheet.
 | `w` | `0` | `rad/s` | Speed of R relative to C |
 | `t` | `0` | `N*m` | Torque from R to C |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `iced` |  |  | Ice or dirt on the blades takes a part of the torque at every speed |
+| `iced.left` | `0.7` |  | Torque that is left, as a share |
+
 Equations from `foundation.mechanical.rotational.branch`:
 
 ```scape
@@ -149,5 +154,20 @@ equations
     power == -t * w;
     C_p == (if wind > {0.01, 'm/s'}, share else 0 end);
     assert(ratio <= 3 || wind < {1, 'm/s'}, 'the rotor turns more than three times as fast as lambda_opt demands, where its curve is only a guess', Action = simscape.enum.assert.action.warn);
+end
+
+faults
+    fault iced
+        % Ice or dirt on the blades takes a part of the torque at every speed
+        parameters
+            left = 0.7;  % Torque that is left, as a share
+        end
+        changes
+            share = share * (1 - (1 - left) * severity);
+        end
+        equations
+            assert(left >= 0 && left <= 1, 'left must be between 0 and 1');
+        end
+    end
 end
 ```

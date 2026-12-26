@@ -12,6 +12,31 @@ component force < foundation.mechanical.translational.branch
 
   equations
     v == {0, 'm/s'};
-    F == f;
+    reading : F == f;
+  end
+
+  faults
+    fault no_signal
+    % The signal is zero, as with a broken wire
+      equations
+        reading : F == {0, 'N'};
+      end
+    end
+    fault stuck
+    % The signal is as before, whatever happens
+      equations
+        reading : F == frozen(f);
+      end
+    end
+    fault biased
+    % The signal has a wrong scale and a wrong zero
+      parameters
+        gain = 1.1;          % Factor for the signal
+        offset = {0, 'N'};   % Added to it
+      end
+      equations
+        reading : F == f*(1 + (gain - 1)*severity) + offset*severity;
+      end
+    end
   end
 end

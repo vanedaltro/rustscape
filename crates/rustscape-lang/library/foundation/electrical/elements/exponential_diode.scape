@@ -24,7 +24,7 @@ component exponential_diode < foundation.electrical.branch
     assert(I_s > {0, 'A'}, 'I_s must be greater than 0 A');
     assert(n_e > 0, 'n_e must be greater than 0');
     assert(R_s >= {0, 'Ohm'}, 'R_s must be 0 Ohm or more');
-    let
+    law : let
       v_t = {1.380649e-23, 'J/K'}*p.Temperature/{1.602176634e-19, 'C'};
       u = v_j/(n_e*v_t);
       growth = if u > 80, exp(80)*(u - 79) else exp(u) end;
@@ -32,5 +32,28 @@ component exponential_diode < foundation.electrical.branch
       i == I_s*(growth - 1) + p.GMIN*v_j;
     end
     v == v_j + R_s*i;
+  end
+
+  faults
+    fault open
+    % It never conducts
+      parameters
+        leakage = {1e-9, '1/Ohm'};   % What still conducts
+      end
+      equations
+        assert(leakage >= {0, '1/Ohm'}, 'leakage must be 0 1/Ohm or more');
+        law : i == leakage*v_j;
+      end
+    end
+    fault shorted
+    % It conducts in both directions, with R_s in series
+      parameters
+        resistance = {1, 'mOhm'};   % Resistance of the short circuit
+      end
+      equations
+        assert(resistance >= {0, 'Ohm'}, 'resistance must be 0 Ohm or more');
+        law : v_j == resistance*i;
+      end
+    end
   end
 end

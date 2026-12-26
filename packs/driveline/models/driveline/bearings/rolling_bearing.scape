@@ -59,4 +59,36 @@ component rolling_bearing < driveline.friction_pair( ...
         assert(start_share >= 1, 'start_share must be 1 or greater');
         assert(T >= {233.15, 'K'} && T <= {473.15, 'K'}, 'the temperature of the oil must be between 233 K and 473 K');
     end
+
+    faults
+        fault worn
+            % The grease is used up or dirty, so all friction grows
+            parameters
+                factor = 5;  % Friction relative to that before
+            end
+            changes
+                thick = thick * (1 + (factor - 1) * severity);
+                churning = churning * (1 + (factor - 1) * severity);
+                rolling = rolling * (1 + (factor - 1) * severity);
+            end
+            equations
+                assert(factor >= 0, 'factor must be 0 or more');
+            end
+        end
+        fault seized
+            % The rolling elements jam. The bearing brakes with a constant torque and then holds the shaft.
+            parameters
+                torque = {50, 'N*m'};  % Friction besides that before
+            end
+            changes
+                hold_ahead = hold_ahead + torque;
+                hold_behind = hold_behind + torque;
+                slide_ahead = slide_ahead + torque;
+                slide_behind = slide_behind + torque;
+            end
+            equations
+                assert(torque >= {0, 'N*m'}, 'torque must be 0 N*m or more');
+            end
+        end
+    end
 end

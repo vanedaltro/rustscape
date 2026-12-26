@@ -12,6 +12,31 @@ component torque < foundation.rotational.branch
 
   equations
     theta_rel == {0, 'rad'};
-    T == t;
+    reading : T == t;
+  end
+
+  faults
+    fault no_signal
+    % The signal is zero, as with a broken wire
+      equations
+        reading : T == {0, 'N*m'};
+      end
+    end
+    fault stuck
+    % The signal is as before, whatever happens
+      equations
+        reading : T == frozen(t);
+      end
+    end
+    fault biased
+    % The signal has a wrong scale and a wrong zero
+      parameters
+        gain = 1.1;            % Factor for the signal
+        offset = {0, 'N*m'};   % Added to it
+      end
+      equations
+        reading : T == t*(1 + (gain - 1)*severity) + offset*severity;
+      end
+    end
   end
 end

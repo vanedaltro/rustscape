@@ -356,6 +356,13 @@ fn held(
 /// tolerance.
 const REFINEMENTS: usize = 4;
 
+/// The largest last step of an iteration, relative to the weights. That of a good
+/// iteration is far smaller.
+const TRUSTED: f64 = 1e3;
+
+/// No quantity in SI units is this large, so an iteration that gets there is lost.
+const RUNAWAY: f64 = 1e100;
+
 /// The last change of a refined solution, relative to the tolerance. The next
 /// one would be several times smaller.
 const CLOSE: f64 = 0.05;
@@ -823,7 +830,9 @@ impl Plan {
                 *count += u64::from(size > 0.0);
             }
             self.follow(values, coefficient, offsets);
-            if !size.is_finite() {
+            // Beside numbers that ran away, all others would pass as rounding.
+            let away = |id: &SymbolId| values[id.index()].abs() > RUNAWAY;
+            if !size.is_finite() || self.unknowns.iter().any(away) {
                 break;
             }
             let rate = size / before;
@@ -834,7 +843,8 @@ impl Plan {
             } else {
                 size * (rate / (1.0 - rate.min(0.99))).min(1.0)
             };
-            if expected <= tolerance || size <= 1e-3 * tolerance {
+            // A rate says nothing about the rest if the step before had run away.
+            if (expected <= tolerance && size <= TRUSTED) || size <= 1e-3 * tolerance {
                 return Ok(());
             }
             let stuck = iteration >= 2 && fresh && rate > 0.5;

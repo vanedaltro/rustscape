@@ -72,7 +72,20 @@ const TWICE: &str = "component twice < foundation.toys.base
   end
 
   equations
-    y == 2*u + a_b;
+    law : y == 2*u + a_b;
+  end
+
+  faults
+    fault broken
+    % It gives
+    % nothing | at all
+      parameters
+        rest = 3*a_b;   % What is left
+      end
+      equations
+        law : y == rest;
+      end
+    end
   end
 end
 ";
@@ -86,6 +99,11 @@ const BASE: &str = "component (Hidden = true) base
 
   outputs
     y;   % y:right
+  end
+
+  faults
+    fault loose % A contact is loose
+    end
   end
 end
 ";
@@ -139,6 +157,8 @@ end
         "| `y` | output | any |",
         "| `a_b` | `1` | `mV` | Offset \\| shift |",
         "| `c` | `2*a_b/{1, 's'}` | `mV/s` | Speed |",
+        "| `loose` | | | A contact is loose |\n| `broken` | | | It gives nothing \\| at all |\n\
+         | `broken.rest` | `3*a_b` | `mV` | What is left |",
         "Example: [A doubled value](#a-doubled-value)",
         "After 1 s, `d.y` is 0.001 V.",
     ] {

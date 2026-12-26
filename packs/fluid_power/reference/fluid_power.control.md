@@ -261,6 +261,10 @@ The default values are typical of a proportional valve of size 6.
 | `x` | `s_start` |  | Position |
 | `v` | `0` | `1/s` | Speed |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `stuck` |  |  | The spool jams where it is. Its friction is not modelled, so it stops at once. |
+
 Equations:
 
 ```scape
@@ -274,7 +278,16 @@ equations
     in
         der(v) == 2 * damping * w_n * (held - v);
     end
-    der(x) == v;
+    moving : der(x) == v;
     s == x;
+end
+
+faults
+    fault stuck
+        % The spool jams where it is. Its friction is not modelled, so it stops at once.
+        equations
+            moving : der(x) == {0, '1/s'};
+        end
+    end
 end
 ```

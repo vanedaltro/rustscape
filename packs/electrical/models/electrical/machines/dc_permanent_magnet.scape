@@ -46,4 +46,33 @@ component dc_permanent_magnet < electrical.machines.machine
         t_e == K * i;
         P_copper == R_a * i^2;
     end
+
+    faults
+        fault weakened
+            % The magnets lost a part of their field
+            parameters
+                share = 0.8;  % Field that is left, as a share
+            end
+            changes
+                K = K * (1 - (1 - share) * severity);
+            end
+            equations
+                assert(share > 0 && share <= 1, 'share must be greater than 0 and at most 1');
+            end
+        end
+        fault shorted
+            % Some turns of the armature touch each other. Their own current is neglected.
+            parameters
+                share = 0.1;  % Share of the turns that is bridged
+            end
+            changes
+                R_a = R_a * (1 - share);
+                L_a = L_a * (1 - share)^2;
+                K = K * (1 - share);
+            end
+            equations
+                assert(share >= 0 && share < 1, 'share must be at least 0 and below 1');
+            end
+        end
+    end
 end

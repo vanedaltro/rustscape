@@ -46,4 +46,13 @@ component (Hidden = true) spool_edges
         bt == ahead + (if ab_to_t, resting else 0 end);
         pt == (if p_to_t, resting else 0 end);
     end
+
+    faults
+        fault stuck
+            % The spool jams where it is
+            changes
+                x = frozen(x);
+            end
+        end
+    end
 end

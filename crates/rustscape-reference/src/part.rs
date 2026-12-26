@@ -26,6 +26,14 @@ pub struct Parameter {
     pub text: String,
 }
 
+/// A way to fail that the user can choose.
+#[derive(Debug, Clone)]
+pub struct Fault {
+    pub name: String,
+    pub text: String,
+    pub parameters: Vec<Parameter>,
+}
+
 /// Everything about a component or domain.
 #[derive(Debug, Clone)]
 pub struct Part {
@@ -39,6 +47,8 @@ pub struct Part {
     pub equations: Option<String>,
     pub ports: Vec<Port>,
     pub parameters: Vec<Parameter>,
+    /// Its own faults and those of its bases.
+    pub faults: Vec<Fault>,
     /// The potentials and flows of a domain with their units.
     pub quantities: Vec<(String, String, bool)>,
     pub missing: Vec<String>,
@@ -123,6 +133,9 @@ impl Units<'_> {
             | ExprKind::Transpose(inner)
             | ExprKind::Unary(UnaryOperator::Plus | UnaryOperator::Minus, inner) => of(inner),
             ExprKind::Matrix(rows) => rows.first()?.first().map_or(Some(String::new()), of),
+            ExprKind::Call(callee, arguments) if matches!(&callee.kind, ExprKind::Name(name) if name == "max" || name == "min") => {
+                of(&arguments.first()?.value)
+            }
             ExprKind::Call(callee, _) => {
                 let unit = matches!(&callee.kind, ExprKind::Name(name) if name == "unit");
                 Some(if unit { parse.text(value.span).to_owned() } else { String::new() })
@@ -193,6 +206,7 @@ impl Part {
             equations: None,
             ports: Vec::new(),
             parameters: Vec::new(),
+            faults: Vec::new(),
             quantities: Vec::new(),
             missing: Vec::new(),
             component: false,
@@ -293,6 +307,7 @@ impl Part {
             own.append(&mut found);
             found = own;
         }
+        self.faults(chain, &mut units);
         for (class, name, value, comment) in found {
             let text = comment.as_ref().map_or("", |c| c.text.trim());
             match class {
@@ -311,6 +326,49 @@ impl Part {
                     self.ports.push(Port { name: name.to_owned(), class, kind });
                 }
                 _ => {}
+            }
+        }
+    }
+
+    /// The faults of all bases, with those of the last base first.
+    fn faults<'a>(&mut self, chain: &Chain<'a>, units: &mut Units<'a>) {
+        for (parse, component) in chain.iter().rev() {
+            let blocks = component.sections.iter().filter_map(|section| match section {
+                Section::Faults(block) => Some(&block.items),
+                _ => None,
+            });
+            for fault in blocks.flatten() {
+                let name = &fault.name.text;
+                let text: Vec<&str> = fault.description.iter().map(|c| c.text.trim()).collect();
+                if text.is_empty() {
+                    self.missing.push(format!("fault `{name}` has no description"));
+                }
+                // Its parameters are known only within it, and hide those of the component.
+                let own = fault.parameters.iter().filter_map(|member| {
+                    let Target::Name(name) = &member.target else { return None };
+                    Some((member, name.text.as_str(), member.value.as_ref()?))
+                });
+                let own: Vec<_> = own.collect();
+                units.values.splice(
+                    0..0,
+                    own.iter().map(|(_, name, value)| (*name, *value, false, *parse)),
+                );
+                let mut parameters = Vec::new();
+                for (member, parameter, value) in &own {
+                    let text = member.comment.as_ref().map_or("", |c| c.text.trim());
+                    if text.is_empty() {
+                        let place = format!("parameter `{parameter}` of fault `{name}`");
+                        self.missing.push(format!("{place} has no description"));
+                    }
+                    parameters.push(Parameter {
+                        name: (*parameter).to_owned(),
+                        default: default(value, parse),
+                        unit: units.of_parameter(parameter, 0).unwrap_or_default(),
+                        text: text.to_owned(),
+                    });
+                }
+                units.values.drain(..own.len());
+                self.faults.push(Fault { name: name.clone(), text: text.join(" "), parameters });
             }
         }
     }

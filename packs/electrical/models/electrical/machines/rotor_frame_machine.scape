@@ -44,11 +44,28 @@ component (Hidden = true) rotor_frame_machine < electrical.machines.machine
         assert(pole_pairs == round(pole_pairs), 'pole_pairs must be a whole number');
         i_n == -sum(I);
         der(theta) == w_e;
-        v_dq0 == electrical.frames.rotor_from_phases(s.V - n.v, theta);
+        terminals : v_dq0 == electrical.frames.rotor_from_phases(s.V - n.v, theta);
         I == electrical.frames.phases_from_rotor(i_dq0, theta);
         v_dq0(1) == R_1 * i_dq0(1) + der(psi_d) - w_e * psi_q;
         v_dq0(2) == R_1 * i_dq0(2) + der(psi_q) + w_e * psi_d;
         v_dq0(3) == R_1 * i_dq0(3) + der(psi_0);
         t_e == pole_pairs * (psi_d * i_dq0(2) - psi_q * i_dq0(1));
+    end
+
+    faults
+        fault lost_phase
+            % The way through one phase is interrupted. Its last current ends in the interruption,
+            % without an arc, and what remains there counts as a loss of the machine.
+            parameters
+                phase = 1;                  % Number of the phase, 1, 2 or 3
+                resistance = {1e6, 'Ohm'};  % What is left of this way
+            end
+            equations
+                assert(phase == 1 || phase == 2 || phase == 3, 'phase must be 1, 2 or 3');
+                assert(resistance >= {0, 'Ohm'}, 'resistance must be 0 Ohm or more');
+                terminals : v_dq0 == electrical.frames.rotor_from_phases(s.V - n.v - resistance * double([1, 2, 3] == phase) .* I, theta);
+                losses : loss == P_copper + D * w^2 + resistance * sum(double([1, 2, 3] == phase) .* I.^2);
+            end
+        end
     end
 end

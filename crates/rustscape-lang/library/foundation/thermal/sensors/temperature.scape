@@ -13,6 +13,31 @@ component temperature < foundation.thermal.branch(T.value = {293.15, 'K'})
 
   equations
     Q == {0, 'J/s'};
-    S == T;
+    reading : S == T;
+  end
+
+  faults
+    fault no_signal
+    % The signal is zero, as with a broken wire
+      equations
+        reading : S == {0, 'K'};
+      end
+    end
+    fault stuck
+    % The signal is as before, whatever happens
+      equations
+        reading : S == frozen(T);
+      end
+    end
+    fault biased
+    % The signal has a wrong scale and a wrong zero
+      parameters
+        gain = 1.1;          % Factor for the signal
+        offset = {0, 'K'};   % Added to it
+      end
+      equations
+        reading : S == T*(1 + (gain - 1)*severity) + offset*severity;
+      end
+    end
   end
 end

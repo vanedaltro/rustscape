@@ -13,4 +13,43 @@ component resistor < foundation.electrical.branch
     assert(R >= {0, 'Ohm'}, 'R must be 0 Ohm or more');
     v == R*i;
   end
+
+  faults
+    fault open
+    % It is interrupted. The arc at that moment is neglected.
+      parameters
+        resistance = max({1e6, 'Ohm'}, 1000*R);   % What is left of the way through it
+      end
+      changes
+        R = resistance;
+      end
+      equations
+        assert(resistance >= {0, 'Ohm'}, 'resistance must be 0 Ohm or more');
+      end
+    end
+    fault shorted
+    % Its ends touch
+      parameters
+        resistance = {1, 'mOhm'};   % Resistance of the short circuit
+      end
+      changes
+        R = resistance;
+      end
+      equations
+        assert(resistance >= {0, 'Ohm'}, 'resistance must be 0 Ohm or more');
+      end
+    end
+    fault drifted
+    % The resistance moves away from its value
+      parameters
+        factor = 2;   % Resistance at the end relative to that before
+      end
+      changes
+        R = R*(1 + (factor - 1)*severity);
+      end
+      equations
+        assert(factor >= 0, 'factor must be 0 or more');
+      end
+    end
+  end
 end

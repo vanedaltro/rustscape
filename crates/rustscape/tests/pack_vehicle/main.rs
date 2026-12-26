@@ -11,6 +11,9 @@ mod control;
 mod cycle;
 mod drives;
 mod energy;
+mod faults;
+#[path = "../pack_bench/faults.rs"]
+mod faulty;
 mod limits;
 mod trace;
 

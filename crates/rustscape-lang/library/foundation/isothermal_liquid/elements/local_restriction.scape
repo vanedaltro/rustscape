@@ -26,4 +26,19 @@ component local_restriction < foundation.isothermal_liquid.branch
     assert(Re_critical > 0, 'Re_critical must be greater than 0');
     mdot == foundation.fluid.liquid_orifice(dp, rho, A.nu_atm, area, port_area, Cd, Re_critical);
   end
+
+  faults
+    fault clogged
+    % Dirt narrows the opening
+      parameters
+        share = 0.2;   % Area that is left, as a share
+      end
+      changes
+        area = area*(1 - (1 - share)*severity);
+      end
+      equations
+        assert(share > 0 && share <= 1, 'share must be greater than 0 and at most 1');
+      end
+    end
+  end
 end

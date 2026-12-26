@@ -68,6 +68,52 @@ end
 
 After 10 us, `varistor.v` is 32.00 V and `suppressor.v` is 16.00 V.
 
+## Motor of a fan that loses one of its three phases
+
+![Parts and connections](diagrams/examples.drive_loses_a_phase.svg)
+
+```scape
+component drive_loses_a_phase
+    % Motor of a fan that loses one of its three phases
+    % A brushless motor with six steps drives a fan. Its parts state what can fail; the guide compares these
+    % faults, above all a phase that is lost while the motor turns.
+    %
+    % Two windings in series and two switches make 0.8 Ohm, and K counts twice:
+    % 2 K 12 V/0.8 Ohm = (4 K^2/0.8 Ohm + D) w gives 197 rad/s for the healthy drive.
+    %
+
+    outputs
+        speed = {0, 'rad/s'};  % Speed of the fan
+        current = {0, 'A'};    % Current from the supply
+    end
+
+    components
+        supply = foundation.electrical.sources.dc_voltage(v0 = {24, 'V'});                                        % at(1, 2)
+        share = foundation.signal.sources.constant(c = 0.5);                                                      % at(1, 1)
+        bridge = electronics.drivers.six_step_bridge;                                                             % at(2, 2)
+        motor = electronics.motors.brushless(L_s = {0.03, 'mH'}, J = {1e-3, 'kg*m^2'}, D = {1e-3, 'N*m*s/rad'});  % at(3, 2)
+        frame = foundation.mechanical.rotational.reference;                                                       % at(3, 3)
+        ground = foundation.electrical.elements.reference;                                                        % at(1, 3)
+    end
+
+    connections
+        connect(supply.p, bridge.p);
+        connect(supply.n, bridge.n, ground.V);
+        connect(share.y, bridge.u);
+        connect(motor.h, bridge.h);
+        connect(bridge.a, motor.s);
+        connect(motor.C, frame.W);
+    end
+
+    equations
+        speed == motor.w;
+        current == -supply.i;
+    end
+end
+```
+
+After 4 s, `motor.w` is 2.0e2 rad/s.
+
 ## Gear motor with bridge, current sensor and encoder
 
 ![Parts and connections](diagrams/examples.geared_motor.svg)

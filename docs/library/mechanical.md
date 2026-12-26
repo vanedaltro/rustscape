@@ -25,6 +25,11 @@ Motion along a line and around an axis.
 |---|---|---|---|
 | `ratio` | `5` |  | Turns of S for one turn of O |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `broken` | | | The teeth are gone, so the shafts turn freely |
+| `broken.drag` | `1e-6` | `N*m*s/rad` | What still holds loose ends, for the slip at S |
+
 Example: [A motor that drives a brake through a gear box](#a-motor-that-drives-a-brake-through-a-gear-box)
 
 ### `mechanisms.lever`
@@ -67,6 +72,11 @@ Example: [A hand lever that presses a spring](#a-hand-lever-that-presses-a-sprin
 |---|---|---|---|
 | `radius` | `0.05` | `m` | Pitch radius of the pinion |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `broken` | | | The teeth are gone, so rack and pinion move freely |
+| `broken.drag` | `1e-6` | `N*s/m` | What still holds loose ends, for the slip of the teeth |
+
 Example: [A winch that lifts a load, and a rack that is pushed by its pinion](#a-winch-that-lifts-a-load-and-a-rack-that-is-pushed-by-its-pinion)
 
 ### `mechanisms.wheel_axle`
@@ -86,6 +96,12 @@ Example: [A winch that lifts a load, and a rack that is pushed by its pinion](#a
 |---|---|---|---|
 | `radius` | `0.05` | `m` | Radius of the wheel |
 | `reversed` | `false` |  | Moves backwards if the shaft turns forwards? |
+
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `slipping` | | | The rope or road slips on the wheel. The friction does not depend on the load, and slow slip needs almost none. |
+| `slipping.grip` | `100` | `N` | Friction at the rim |
+| `slipping.creep` | `0.01` | `m/s` | Slip at which it has 76 % of this |
 
 Example: [A winch that lifts a load, and a rack that is pushed by its pinion](#a-winch-that-lifts-a-load-and-a-rack-that-is-pushed-by-its-pinion)
 
@@ -107,6 +123,11 @@ Example: [A winch that lifts a load, and a rack that is pushed by its pinion](#a
 | Parameter | Default | Unit | Meaning |
 |---|---|---|---|
 | `D` | `0.001` | `N*m*s/rad` | Damping coefficient |
+
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `leaking` | | | The fluid is lost |
+| `leaking.share` | `0.1` |  | Damping that is left, as a share |
 
 Example: [A motor that drives a brake through a gear box](#a-motor-that-drives-a-brake-through-a-gear-box)
 
@@ -144,6 +165,13 @@ Example: [Two shafts that are turned at given speeds](#two-shafts-that-are-turne
 | `Col_trq` | `20` | `N*m` | Coulomb friction torque |
 | `visc_coef` | `0.001` | `N*m*s/rad` | Viscous friction coefficient |
 | `model` | `foundation.enum.friction_model.smooth` |  | Behaviour at rest |
+
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `worn` | | | The surfaces are rough or dry, so all friction grows |
+| `worn.factor` | `3` |  | Friction relative to that before |
+| `seized` | | | The surfaces jam and brake with a large friction until they rest. The deformation of the parts is neglected. |
+| `seized.torque` | `1000` | `N*m` | Friction besides that before |
 
 Example: [A brake that holds, one that slips, and a stop](#a-brake-that-holds-one-that-slips-and-a-stop)
 
@@ -236,6 +264,13 @@ Example: [A motor that drives a brake through a gear box](#a-motor-that-drives-a
 |---|---|---|---|
 | `spr_rate` | `10` | `N*m/rad` | Spring rate |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `broken` | | | It passes on almost nothing any more. What was stored counts as lost. |
+| `broken.drag` | `1e-6` | `N*m*s/rad` | What still holds loose ends |
+| `weakened` | | | It is softer, and a part of what was stored counts as lost |
+| `weakened.share` | `0.7` |  | Spring rate that is left, as a share |
+
 Example: [Two shafts that are turned at given speeds](#two-shafts-that-are-turned-at-given-speeds)
 
 ## `foundation.mechanical.sensors`
@@ -254,6 +289,14 @@ Example: [Two shafts that are turned at given speeds](#two-shafts-that-are-turne
 | `C` | node | `foundation.mechanical.translational.translational` |
 | `F` | output | `N` |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `no_signal` | | | The signal is zero, as with a broken wire |
+| `stuck` | | | The signal is as before, whatever happens |
+| `biased` | | | The signal has a wrong scale and a wrong zero |
+| `biased.gain` | `1.1` |  | Factor for the signal |
+| `biased.offset` | `0` | `N` | Added to it |
+
 Example: [A hand lever that presses a spring](#a-hand-lever-that-presses-a-spring)
 
 ### `sensors.rotational_motion`
@@ -271,6 +314,14 @@ Example: [A hand lever that presses a spring](#a-hand-lever-that-presses-a-sprin
 | `W` | output | `rad/s` |
 | `A` | output | `rad` |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `no_signal` | | | The signals are zero, as with a broken wire |
+| `stuck` | | | The signals are as before, whatever happens |
+| `biased` | | | W has a wrong scale and a wrong zero |
+| `biased.gain` | `1.1` |  | Factor for the signal |
+| `biased.offset` | `0` | `rad/s` | Added to it |
+
 Example: [A motor that drives a brake through a gear box](#a-motor-that-drives-a-brake-through-a-gear-box)
 
 ### `sensors.torque`
@@ -286,6 +337,14 @@ Example: [A motor that drives a brake through a gear box](#a-motor-that-drives-a
 | `R` | node | `foundation.mechanical.rotational.rotational` |
 | `C` | node | `foundation.mechanical.rotational.rotational` |
 | `T` | output | `N*m` |
+
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `no_signal` | | | The signal is zero, as with a broken wire |
+| `stuck` | | | The signal is as before, whatever happens |
+| `biased` | | | The signal has a wrong scale and a wrong zero |
+| `biased.gain` | `1.1` |  | Factor for the signal |
+| `biased.offset` | `0` | `N*m` | Added to it |
 
 Example: [A motor that drives a brake through a gear box](#a-motor-that-drives-a-brake-through-a-gear-box)
 
@@ -303,6 +362,14 @@ Example: [A motor that drives a brake through a gear box](#a-motor-that-drives-a
 | `C` | node | `foundation.mechanical.translational.translational` |
 | `V` | output | `m/s` |
 | `P` | output | `m` |
+
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `no_signal` | | | The signals are zero, as with a broken wire |
+| `stuck` | | | The signals are as before, whatever happens |
+| `biased` | | | V has a wrong scale and a wrong zero |
+| `biased.gain` | `1.1` |  | Factor for the signal |
+| `biased.offset` | `0` | `m/s` | Added to it |
 
 Example: [A hand lever that presses a spring](#a-hand-lever-that-presses-a-spring)
 
@@ -467,6 +534,11 @@ Example: [Two rods that are pulled at given velocities](#two-rods-that-are-pulle
 |---|---|---|---|
 | `D` | `100` | `N*s/m` | Damping coefficient |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `leaking` | | | The fluid is lost |
+| `leaking.share` | `0.1` |  | Damping that is left, as a share |
+
 Example: [Two rods that are pulled at given velocities](#two-rods-that-are-pulled-at-given-velocities)
 
 ### `translational.free_end`
@@ -503,6 +575,13 @@ Example: [Two rods that are pulled at given velocities](#two-rods-that-are-pulle
 | `Col_frc` | `20` | `N` | Coulomb friction force |
 | `visc_coef` | `100` | `N*s/m` | Viscous friction coefficient |
 | `model` | `foundation.enum.friction_model.smooth` |  | Behaviour at rest |
+
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `worn` | | | The surfaces are rough or dry, so all friction grows |
+| `worn.factor` | `3` |  | Friction relative to that before |
+| `seized` | | | The surfaces jam and brake with a large friction until they rest. The deformation of the parts is neglected. |
+| `seized.force` | `1000` | `N` | Friction besides that before |
 
 Example: [A block that sticks, one that slides, and one at a stop](#a-block-that-sticks-one-that-slides-and-one-at-a-stop)
 
@@ -585,6 +664,13 @@ Example: [Two rods that are pulled at given velocities](#two-rods-that-are-pulle
 | Parameter | Default | Unit | Meaning |
 |---|---|---|---|
 | `spr_rate` | `1000` | `N/m` | Spring rate |
+
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `broken` | | | It passes on almost nothing any more. What was stored counts as lost. |
+| `broken.drag` | `1e-6` | `N*s/m` | What still holds loose ends |
+| `weakened` | | | It is softer, and a part of what was stored counts as lost |
+| `weakened.share` | `0.7` |  | Spring rate that is left, as a share |
 
 Example: [Two rods that are pulled at given velocities](#two-rods-that-are-pulled-at-given-velocities)
 

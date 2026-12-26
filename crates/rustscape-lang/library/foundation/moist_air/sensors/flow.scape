@@ -45,11 +45,46 @@ component flow
     A.x_w == B.x_w;
     A.x_g == B.x_g;
     A.r_d == B.r_d;
-    M == mdot;
-    V == mdot/A.rho;
-    E == Phi;
-    MW == mdot_w;
-    MG == mdot_g;
-    MD == mdot_d;
+    reading_M : M == mdot;
+    reading_V : V == mdot/A.rho;
+    reading_E : E == Phi;
+    reading_MW : MW == mdot_w;
+    reading_MG : MG == mdot_g;
+    reading_MD : MD == mdot_d;
+  end
+
+  faults
+    fault no_signal
+    % The signals are zero, as with a broken wire
+      equations
+        reading_M : M == {0, 'kg/s'};
+        reading_V : V == {0, 'm^3/s'};
+        reading_E : E == {0, 'W'};
+        reading_MW : MW == {0, 'kg/s'};
+        reading_MG : MG == {0, 'kg/s'};
+        reading_MD : MD == {0, 'kg/s'};
+      end
+    end
+    fault stuck
+    % The signals are as before, whatever happens
+      equations
+        reading_M : M == frozen(mdot);
+        reading_V : V == frozen(mdot/A.rho);
+        reading_E : E == frozen(Phi);
+        reading_MW : MW == frozen(mdot_w);
+        reading_MG : MG == frozen(mdot_g);
+        reading_MD : MD == frozen(mdot_d);
+      end
+    end
+    fault biased
+    % M has a wrong scale and a wrong zero
+      parameters
+        gain = 1.1;             % Factor for the signal
+        offset = {0, 'kg/s'};   % Added to it
+      end
+      equations
+        reading_M : M == mdot*(1 + (gain - 1)*severity) + offset*severity;
+      end
+    end
   end
 end

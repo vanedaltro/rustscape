@@ -15,9 +15,46 @@ component spring < foundation.mechanical.rotational.branch
     phi = {value = {0, 'rad'}, priority = priority.high};   % Deformation
   end
 
+  intermediates (Access = private, Energy = stored)
+    held = spr_rate*phi^2/2;
+  end
+
+  intermediates (Access = private, Energy = lost)
+    warmth = {0, 'W'};
+  end
+
   equations
     assert(spr_rate > {0, 'N*m/rad'}, 'spr_rate must be greater than 0 N*m/rad');
     der(phi) == w;
-    t == spr_rate*phi;
+    pull : t == spr_rate*phi;
+  end
+
+  faults
+    fault broken
+    % It passes on almost nothing any more. What was stored counts as lost.
+      parameters
+        drag = {1e-6, 'N*m*s/rad'};   % What still holds loose ends
+      end
+      changes
+        held = {0, 'J'};
+        warmth = drag*w^2;
+      end
+      equations
+        assert(drag >= {0, 'N*m*s/rad'}, 'drag must be 0 N*m*s/rad or more');
+        pull : t == drag*w;
+      end
+    end
+    fault weakened
+    % It is softer, and a part of what was stored counts as lost
+      parameters
+        share = 0.7;   % Spring rate that is left, as a share
+      end
+      changes
+        spr_rate = spr_rate*share;
+      end
+      equations
+        assert(share > 0 && share <= 1, 'share must be greater than 0 and at most 1');
+      end
+    end
   end
 end

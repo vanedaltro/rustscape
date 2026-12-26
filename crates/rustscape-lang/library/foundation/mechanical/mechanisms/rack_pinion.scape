@@ -36,7 +36,20 @@ component rack_pinion
     assert(radius > {0, 'm'}, 'radius must be greater than 0 m');
     w == R.w - C.w;
     v == P.v - G.v;
-    v == radius*w;
+    mesh : v == radius*w;
     t == -radius*f;
+  end
+
+  faults
+    fault broken
+    % The teeth are gone, so rack and pinion move freely
+      parameters
+        drag = {1e-6, 'N*s/m'};   % What still holds loose ends, for the slip of the teeth
+      end
+      equations
+        assert(drag >= {0, 'N*s/m'}, 'drag must be 0 N*s/m or more');
+        mesh : f == drag*(v - radius*w);
+      end
+    end
   end
 end

@@ -128,17 +128,20 @@ fn moments(run: &Simulator, name: &str, expected: &[(f64, f64)]) {
 #[test]
 fn stated_faults_leave_the_model_as_it_was() {
     let plain = plain_lamp();
-    let before = model_of(&[("bulb.scape", &plain), FILES[1]], "loop", &[]);
+    let mut before = model_of(&[("bulb.scape", &plain), FILES[1]], "loop", &[]);
     let mut after = model_of(&FILES, "loop", &[]);
-    assert_eq!(after.faults.len(), 1);
-    assert_eq!(after.faults[0].path, "lamp");
-    let names: Vec<_> = after.faults[0].faults.iter().map(|own| own.name.as_str()).collect();
+    // The coil is from the library, which states faults too.
+    let paths = |model: &Model| model.faults.iter().map(|own| own.path.clone()).collect::<Vec<_>>();
+    assert_eq!(paths(&before), ["coil"]);
+    assert_eq!(paths(&after), ["coil", "lamp"]);
+    let names: Vec<_> = after.faults[1].faults.iter().map(|own| own.name.as_str()).collect();
     assert_eq!(names, ["burnt", "drift", "stuck"]);
-    let drift = &after.faults[0].faults[1];
+    let drift = &after.faults[1].faults[1];
     assert_eq!((drift.description.as_str(), drift.grows), ("The resistance moves away", true));
     let factor = &drift.parameters[0];
     assert_eq!((&*factor.name, &*factor.default, &*factor.description), ("factor", "2", "How far"));
     // Places in the text and all values are the same; only the list is not.
+    before.faults.clear();
     after.faults.clear();
     let (before, after) = (bytes(&before), bytes(&after));
     let same = before.bytes().zip(after.bytes()).take_while(|(a, b)| a == b).count();

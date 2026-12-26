@@ -19,6 +19,31 @@ component mmf < foundation.magnetic.branch
 
   equations
     phi == {0, 'Wb'};
-    MMF == mmf;
+    reading : MMF == mmf;
+  end
+
+  faults
+    fault no_signal
+    % The signal is zero, as with a broken wire
+      equations
+        reading : MMF == {0, 'A'};
+      end
+    end
+    fault stuck
+    % The signal is as before, whatever happens
+      equations
+        reading : MMF == frozen(mmf);
+      end
+    end
+    fault biased
+    % The signal has a wrong scale and a wrong zero
+      parameters
+        gain = 1.1;          % Factor for the signal
+        offset = {0, 'A'};   % Added to it
+      end
+      equations
+        reading : MMF == mmf*(1 + (gain - 1)*severity) + offset*severity;
+      end
+    end
   end
 end

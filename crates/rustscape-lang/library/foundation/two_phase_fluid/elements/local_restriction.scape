@@ -21,4 +21,19 @@ component local_restriction < foundation.two_phase_fluid.throttle
         'area must be above 0 m^2 and below port_area');
     opening == area;
   end
+
+  faults
+    fault clogged
+    % Dirt narrows the opening
+      parameters
+        share = 0.2;   % Area that is left, as a share
+      end
+      changes
+        area = area*(1 - (1 - share)*severity);
+      end
+      equations
+        assert(share > 0 && share <= 1, 'share must be greater than 0 and at most 1');
+      end
+    end
+  end
 end

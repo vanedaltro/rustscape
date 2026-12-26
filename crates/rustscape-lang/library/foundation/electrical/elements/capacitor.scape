@@ -32,4 +32,48 @@ component capacitor < foundation.electrical.branch
     i == c*der(vc) + g*vc;
     v == vc + r*i;
   end
+
+  faults
+    fault open
+    % A connection inside is interrupted. The plates keep their charge, apart from what
+    % flows through g and the interruption.
+      parameters
+        resistance = max({1e6, 'Ohm'}, 1000*r);   % What is left of the way through it
+      end
+      changes
+        r = resistance;
+      end
+      equations
+        assert(resistance >= {0, 'Ohm'}, 'resistance must be 0 Ohm or more');
+      end
+    end
+    fault shorted
+    % The plates touch, and their energy becomes heat at once
+      parameters
+        resistance = {1, 'mOhm'};   % Resistance of the short circuit
+      end
+      changes
+        g = 1/resistance;
+      end
+      equations
+        assert(resistance > {0, 'Ohm'}, 'resistance must be greater than 0 Ohm');
+      end
+    end
+    fault dried
+    % The electrolyte dries out. The voltage of the plates stays, and the energy of the lost
+    % part counts as lost.
+      parameters
+        share = 0.5;            % Capacitance that is left, as a share
+        added = {0.1, 'Ohm'};   % Growth of the series resistance
+      end
+      changes
+        c = c*share;
+        r = r + added;
+      end
+      equations
+        assert(share > 0 && share <= 1, 'share must be greater than 0 and at most 1');
+        assert(added >= {0, 'Ohm'}, 'added must be 0 Ohm or more');
+      end
+    end
+  end
 end

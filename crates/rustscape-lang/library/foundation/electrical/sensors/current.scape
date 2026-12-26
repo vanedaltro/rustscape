@@ -11,6 +11,31 @@ component current < foundation.electrical.branch
 
   equations
     v == {0, 'V'};
-    I == i;
+    reading : I == i;
+  end
+
+  faults
+    fault no_signal
+    % The signal is zero, as with a broken wire
+      equations
+        reading : I == {0, 'A'};
+      end
+    end
+    fault stuck
+    % The signal is as before, whatever happens
+      equations
+        reading : I == frozen(i);
+      end
+    end
+    fault biased
+    % The signal has a wrong scale and a wrong zero
+      parameters
+        gain = 1.1;          % Factor for the signal
+        offset = {0, 'A'};   % Added to it
+      end
+      equations
+        reading : I == i*(1 + (gain - 1)*severity) + offset*severity;
+      end
+    end
   end
 end

@@ -28,8 +28,37 @@ component three_phase
 
   equations
     p.V == n.V;
-    V == p.V;
-    I == i;
-    P == sum(V.*I);
+    reading_V : V == p.V;
+    reading_I : I == i;
+    reading_P : P == sum(V.*I);
+  end
+
+  faults
+    fault no_signal
+    % The signals are zero, as with broken wires
+      equations
+        reading_V : V == {[0, 0, 0], 'V'};
+        reading_I : I == {[0, 0, 0], 'A'};
+        reading_P : P == {0, 'W'};
+      end
+    end
+    fault stuck
+    % The signals are as before, whatever happens
+      equations
+        reading_V : V == frozen(p.V);
+        reading_I : I == frozen(i);
+        reading_P : P == frozen(sum(p.V.*i));
+      end
+    end
+    fault biased
+    % I has wrong scales and wrong zeros, and P follows it
+      parameters
+        gain = [1.1, 1.1, 1.1];      % Factor for each phase
+        offset = {[0, 0, 0], 'A'};   % Added to each phase
+      end
+      equations
+        reading_I : I == i.*(1 + (gain - 1)*severity) + offset*severity;
+      end
+    end
   end
 end

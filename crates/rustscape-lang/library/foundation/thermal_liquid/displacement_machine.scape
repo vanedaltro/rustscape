@@ -59,4 +59,23 @@ component (Hidden = true) displacement_machine < foundation.thermal_liquid.branc
     t == (no_load_torque + (rub*displacement*dp_nominal - no_load_torque)*load/dp_nominal) ...
         *tanh(w/w_transition) - displacement*dp;
   end
+
+  faults
+    fault worn
+    % The gaps have become wider and the surfaces rough. The losses keep their dependence on
+    % pressure and speed.
+      parameters
+        leakage = 3;    % Leak relative to that before
+        friction = 1;   % Friction relative to that before
+      end
+      changes
+        slip = slip*(1 + (leakage - 1)*severity);
+        rub = rub*(1 + (friction - 1)*severity);
+      end
+      equations
+        assert(leakage >= 0, 'leakage must be 0 or more');
+        assert(friction >= 0, 'friction must be 0 or more');
+      end
+    end
+  end
 end

@@ -14,4 +14,19 @@ component damper < foundation.mechanical.translational.branch
     assert(D >= {0, 'N*s/m'}, 'D must be 0 N*s/m or greater');
     f == D*v;
   end
+
+  faults
+    fault leaking
+    % The fluid is lost
+      parameters
+        share = 0.1;   % Damping that is left, as a share
+      end
+      changes
+        D = D*(1 - (1 - share)*severity);
+      end
+      equations
+        assert(share >= 0 && share <= 1, 'share must be between 0 and 1');
+      end
+    end
+  end
 end

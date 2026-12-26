@@ -73,6 +73,11 @@ points of the curve.
 | `Q_out` | `0` | `W` | Heat flow out of H |
 | `v_c` | `0` | `V` | Loss near the largest current |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `dried` |  |  | The membrane is dry and conducts badly |
+| `dried.factor` | `3` |  | Resistance relative to that before |
+
 Equations from `foundation.electrical.branch`:
 
 ```scape
@@ -170,6 +175,21 @@ if thermal_port
 else
     equations
         T == T_fixed;
+    end
+end
+
+faults
+    fault dried
+        % The membrane is dry and conducts badly
+        parameters
+            factor = 3;  % Resistance relative to that before
+        end
+        changes
+            r = r * (1 + (factor - 1) * severity);
+        end
+        equations
+            assert(factor > 0, 'factor must be greater than 0');
+        end
     end
 end
 ```
@@ -262,6 +282,11 @@ of the curve.
 | `Q_out` | `0` | `W` | Heat flow out of H |
 | `v_c` | `0` | `V` | Loss near the largest current |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `dried` |  |  | The membrane is dry and conducts badly |
+| `dried.factor` | `3` |  | Resistance relative to that before |
+
 Equations from `foundation.electrical.branch`:
 
 ```scape
@@ -359,6 +384,21 @@ if thermal_port
 else
     equations
         T == T_fixed;
+    end
+end
+
+faults
+    fault dried
+        % The membrane is dry and conducts badly
+        parameters
+            factor = 3;  % Resistance relative to that before
+        end
+        changes
+            r = r * (1 + (factor - 1) * severity);
+        end
+        equations
+            assert(factor > 0, 'factor must be greater than 0');
+        end
     end
 end
 ```

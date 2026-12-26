@@ -59,4 +59,19 @@ component magnet_machine < electrical.machines.machine
         t_e == pole_pairs * (psi_d * i(2) - psi_q * i(1));
         P_copper == R_s * (i(1)^2 + i(2)^2);
     end
+
+    faults
+        fault weakened
+            % The magnets lost a part of their field
+            parameters
+                share = 0.8;  % Field that is left, as a share
+            end
+            changes
+                psi_m = psi_m * (1 - (1 - share) * severity);
+            end
+            equations
+                assert(share > 0 && share <= 1, 'share must be greater than 0 and at most 1');
+            end
+        end
+    end
 end

@@ -68,6 +68,13 @@ A copy of a file of the library works in a project of your own and can be change
 | `v_min` | `-15` | `V` | Lowest voltage before the output resistance |
 | `v_max` | `15` | `V` | Highest voltage before the output resistance |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `stuck` | | | The output keeps one voltage, whatever the inputs do |
+| `stuck.voltage` | `v_max` | `V` | Voltage before the output resistance |
+| `dead` | | | It has no supply. The output only loads the circuit, by no more than the leakage. |
+| `dead.leakage` | `1e-9` | `1/Ohm` | What still conducts |
+
 Example: [Three amplifiers with a gain of ten](#three-amplifiers-with-a-gain-of-ten)
 
 ### `elements.capacitor`
@@ -88,6 +95,16 @@ Example: [Three amplifiers with a gain of ten](#three-amplifiers-with-a-gain-of-
 | `c` | `1` | `uF` | Capacitance |
 | `r` | `0` | `Ohm` | Series resistance |
 | `g` | `0` | `1/Ohm` | Parallel conductance |
+
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `open` | | | A connection inside is interrupted. The plates keep their charge, apart from what flows through g and the interruption. |
+| `open.resistance` | `max({1e6, 'Ohm'}, 1000*r)` | `Ohm` | What is left of the way through it |
+| `shorted` | | | The plates touch, and their energy becomes heat at once |
+| `shorted.resistance` | `1` | `mOhm` | Resistance of the short circuit |
+| `dried` | | | The electrolyte dries out. The voltage of the plates stays, and the energy of the lost part counts as lost. |
+| `dried.share` | `0.5` |  | Capacitance that is left, as a share |
+| `dried.added` | `0.1` | `Ohm` | Growth of the series resistance |
 
 Example: [Filter for a pulsed supply](#filter-for-a-pulsed-supply)
 
@@ -111,6 +128,13 @@ Example: [Filter for a pulsed supply](#filter-for-a-pulsed-supply)
 | `G_open` | `1e-8` | `1/Ohm` | Conductance when open |
 | `threshold` | `0.5` | `V` | Level of the signal above which it is closed |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `stuck_open` | | | It does not close any more |
+| `stuck_closed` | | | It does not open any more |
+| `worn` | | | The contacts are burnt. The resistance does not depend on the current. |
+| `worn.factor` | `10` |  | Resistance of the closed switch relative to that before |
+
 Example: [Lamps behind switches](#lamps-behind-switches)
 
 ### `elements.diode`
@@ -132,6 +156,13 @@ Example: [Lamps behind switches](#lamps-behind-switches)
 | `R_on` | `0.3` | `Ohm` | Resistance when conducting |
 | `G_off` | `1e-8` | `1/Ohm` | Conductance when blocking |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `open` | | | It never conducts |
+| `open.leakage` | `1e-9` | `1/Ohm` | What still conducts |
+| `shorted` | | | It conducts in both directions |
+| `shorted.resistance` | `1` | `mOhm` | Resistance of the short circuit |
+
 Example: [Lamp behind a diode](#lamp-behind-a-diode)
 
 ### `elements.exponential_diode`
@@ -152,6 +183,13 @@ Example: [Lamp behind a diode](#lamp-behind-a-diode)
 | `I_s` | `1e-14` | `A` | Saturation current |
 | `n_e` | `1` |  | Emission coefficient |
 | `R_s` | `0.1` | `Ohm` | Series resistance |
+
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `open` | | | It never conducts |
+| `open.leakage` | `1e-9` | `1/Ohm` | What still conducts |
+| `shorted` | | | It conducts in both directions, with R\_s in series |
+| `shorted.resistance` | `1` | `mOhm` | Resistance of the short circuit |
 
 Example: [Lamps behind switches](#lamps-behind-switches)
 
@@ -215,6 +253,13 @@ Example: [Three ways to couple circuits](#three-ways-to-couple-circuits)
 | `l` | `1` | `mH` | Inductance |
 | `r` | `0` | `Ohm` | Series resistance |
 | `g` | `0` | `1/Ohm` | Parallel conductance |
+
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `open` | | | The winding is interrupted. Its energy ends in the interruption, which has no arc. |
+| `open.resistance` | `max({1e6, 'Ohm'}, 1000*r)` | `Ohm` | What is left of the way through it |
+| `shorted` | | | Some turns touch each other. Their own current, which holds the field for a moment, is neglected; the energy of the lost field counts as lost. |
+| `shorted.share` | `0.1` |  | Share of the turns that is bridged |
 
 Example: [Filter for a pulsed supply](#filter-for-a-pulsed-supply)
 
@@ -342,6 +387,15 @@ Example: [Lamp behind a diode](#lamp-behind-a-diode)
 |---|---|---|---|
 | `R` | `1` | `Ohm` | Resistance |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `open` | | | It is interrupted. The arc at that moment is neglected. |
+| `open.resistance` | `max({1e6, 'Ohm'}, 1000*R)` | `Ohm` | What is left of the way through it |
+| `shorted` | | | Its ends touch |
+| `shorted.resistance` | `1` | `mOhm` | Resistance of the short circuit |
+| `drifted` | | | The resistance moves away from its value |
+| `drifted.factor` | `2` |  | Resistance at the end relative to that before |
+
 Example: [Lamp behind a diode](#lamp-behind-a-diode)
 
 ### `elements.rotational_converter`
@@ -362,6 +416,11 @@ Example: [Lamp behind a diode](#lamp-behind-a-diode)
 | Parameter | Default | Unit | Meaning |
 |---|---|---|---|
 | `K` | `0.1` | `V*s/rad` | Volts for each radian per second, or newton metres for each ampere |
+
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `weakened` | | | The magnets lost a part of their field |
+| `weakened.share` | `0.8` |  | Field that is left, as a share |
 
 Example: [Motor and voice coil](#motor-and-voice-coil)
 
@@ -389,6 +448,13 @@ Example: [Motor and voice coil](#motor-and-voice-coil)
 | `v_max` | `15` | `V` | Highest voltage before the output resistance |
 | `softness` | `0.01` |  | Width of the bend at a limit, in volts |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `stuck` | | | The output keeps one voltage, whatever the inputs do |
+| `stuck.voltage` | `v_max` | `V` | Voltage before the output resistance |
+| `dead` | | | It has no supply. The output only loads the circuit, by no more than the leakage. |
+| `dead.leakage` | `1e-9` | `1/Ohm` | What still conducts |
+
 Example: [Three amplifiers with a gain of ten](#three-amplifiers-with-a-gain-of-ten)
 
 ### `elements.smooth_controlled_switch`
@@ -412,6 +478,13 @@ Example: [Three amplifiers with a gain of ten](#three-amplifiers-with-a-gain-of-
 | `threshold` | `0.5` | `V` | Level of the signal in the middle of the change |
 | `width` | `0.1` | `V` | Range of the signal in which it changes |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `stuck_open` | | | It does not close any more |
+| `stuck_closed` | | | It does not open any more |
+| `worn` | | | The contacts are burnt. The resistance does not depend on the current. |
+| `worn.factor` | `10` |  | Resistance of the closed switch relative to that before |
+
 Example: [Lamps behind switches](#lamps-behind-switches)
 
 ### `elements.three_phase_delta_load`
@@ -430,6 +503,12 @@ Example: [Lamps behind switches](#lamps-behind-switches)
 |---|---|---|---|
 | `R` | `10` | `Ohm` | Resistance of each branch |
 | `L` | `0` | `H` | Inductance in series with it |
+
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `lost_branch` | | | One branch is interrupted, without an arc |
+| `lost_branch.branch` | `1` |  | Number of the branch, 1, 2 or 3 |
+| `lost_branch.resistance` | `1e6` | `Ohm` | What is left of it |
 
 Example: [Three-phase supply with two loads](#three-phase-supply-with-two-loads)
 
@@ -465,6 +544,12 @@ Example: [Three-phase supply with two loads](#three-phase-supply-with-two-loads)
 | `R` | `10` | `Ohm` | Resistance of each branch |
 | `L` | `0` | `H` | Inductance in series with it |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `lost_phase` | | | The way from one phase to the star point is interrupted, without an arc |
+| `lost_phase.phase` | `1` |  | Number of the phase, 1, 2 or 3 |
+| `lost_phase.resistance` | `1e6` | `Ohm` | What is left of this way |
+
 Example: [Three-phase supply with two loads](#three-phase-supply-with-two-loads)
 
 ### `elements.translational_converter`
@@ -485,6 +570,11 @@ Example: [Three-phase supply with two loads](#three-phase-supply-with-two-loads)
 | Parameter | Default | Unit | Meaning |
 |---|---|---|---|
 | `K` | `0.1` | `V*s/m` | Volts for each metre per second, or newtons for each ampere |
+
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `weakened` | | | The magnets lost a part of their field |
+| `weakened.share` | `0.8` |  | Field that is left, as a share |
 
 Example: [Motor and voice coil](#motor-and-voice-coil)
 
@@ -566,6 +656,14 @@ Example: [Parts with a value from a signal](#parts-with-a-value-from-a-signal)
 | `n` | node | `foundation.electrical.electrical` |
 | `I` | output | `A` |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `no_signal` | | | The signal is zero, as with a broken wire |
+| `stuck` | | | The signal is as before, whatever happens |
+| `biased` | | | The signal has a wrong scale and a wrong zero |
+| `biased.gain` | `1.1` |  | Factor for the signal |
+| `biased.offset` | `0` | `A` | Added to it |
+
 Example: [Lamps behind switches](#lamps-behind-switches)
 
 ### `sensors.three_phase`
@@ -584,6 +682,14 @@ Example: [Lamps behind switches](#lamps-behind-switches)
 | `I` | output | `A` |
 | `P` | output | `W` |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `no_signal` | | | The signals are zero, as with broken wires |
+| `stuck` | | | The signals are as before, whatever happens |
+| `biased` | | | I has wrong scales and wrong zeros, and P follows it |
+| `biased.gain` | `[1.1, 1.1, 1.1]` |  | Factor for each phase |
+| `biased.offset` | `[0, 0, 0]` | `A` | Added to each phase |
+
 Example: [Three-phase supply with two loads](#three-phase-supply-with-two-loads)
 
 ### `sensors.voltage`
@@ -599,6 +705,14 @@ Example: [Three-phase supply with two loads](#three-phase-supply-with-two-loads)
 | `p` | node | `foundation.electrical.electrical` |
 | `n` | node | `foundation.electrical.electrical` |
 | `V` | output | `V` |
+
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `no_signal` | | | The signal is zero, as with a broken wire |
+| `stuck` | | | The signal is as before, whatever happens |
+| `biased` | | | The signal has a wrong scale and a wrong zero |
+| `biased.gain` | `1.1` |  | Factor for the signal |
+| `biased.offset` | `0` | `V` | Added to it |
 
 Example: [Lamp behind a diode](#lamp-behind-a-diode)
 

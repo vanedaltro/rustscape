@@ -77,6 +77,13 @@ Example: [Water that becomes warmer as it loses pressure](#water-that-becomes-wa
 | `Cd` | `0.64` |  | Discharge coefficient |
 | `Re_critical` | `150` |  | Reynolds number at which the flow turns laminar |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `stuck` | | | The valve does not move any more |
+| `stuck_shut` | | | It does not open any more |
+| `leaking` | | | Dirt or wear leaves a gap, also if the valve is closed |
+| `leaking.gap` | `1e-6` | `m^2` | Area of the gap |
+
 Example: [Water that becomes warmer as it loses pressure](#water-that-becomes-warmer-as-it-loses-pressure)
 
 ### `elements.constant_volume_chamber`
@@ -174,6 +181,12 @@ Example: [A cylinder, a piston, a vane and a motor](#a-cylinder-a-piston-a-vane-
 | `no_load_torque` | `0` | `N*m` | Friction that does not depend on the pressure |
 | `w_transition` | `1` | `rpm` | Speed over which the friction changes its sign |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `worn` | | | The gaps have become wider and the surfaces rough. The losses keep their dependence on pressure and speed. |
+| `worn.leakage` | `3` |  | Leak relative to that before |
+| `worn.friction` | `1` |  | Friction relative to that before |
+
 Example: [A cylinder, a piston, a vane and a motor](#a-cylinder-a-piston-a-vane-and-a-motor)
 
 ### `elements.fixed_displacement_pump`
@@ -202,6 +215,12 @@ Example: [A cylinder, a piston, a vane and a motor](#a-cylinder-a-piston-a-vane-
 | `efficiency_mechanical` | `0.9` |  | Mechanical efficiency |
 | `no_load_torque` | `0` | `N*m` | Friction that does not depend on the pressure |
 | `w_transition` | `1` | `rpm` | Speed over which the friction changes its sign |
+
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `worn` | | | The gaps have become wider and the surfaces rough. The losses keep their dependence on pressure and speed. |
+| `worn.leakage` | `3` |  | Leak relative to that before |
+| `worn.friction` | `1` |  | Friction relative to that before |
 
 Example: [A pump, a heater and a radiator](#a-pump-a-heater-and-a-radiator)
 
@@ -310,6 +329,11 @@ Example: [Warm and cold water that mix](#warm-and-cold-water-that-mix)
 | `Cd` | `0.64` |  | Discharge coefficient |
 | `Re_critical` | `150` |  | Reynolds number at which the flow turns laminar |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `clogged` | | | Dirt narrows the opening |
+| `clogged.share` | `0.2` |  | Area that is left, as a share |
+
 Example: [Water that becomes warmer as it loses pressure](#water-that-becomes-warmer-as-it-loses-pressure)
 
 ### `elements.pipe`
@@ -368,6 +392,15 @@ Example: [A pump, a heater and a radiator](#a-pump-a-heater-and-a-radiator)
 | `area_leak` | `1e-10` | `m^2` | Area of the leak when closed |
 | `Cd` | `0.64` |  | Discharge coefficient |
 | `Re_critical` | `150` |  | Reynolds number at which the flow turns laminar |
+
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `stuck` | | | The valve does not move any more |
+| `stuck_shut` | | | It does not open any more |
+| `leaking` | | | Dirt or wear leaves a gap, also if the valve is closed |
+| `leaking.gap` | `1e-6` | `m^2` | Area of the gap |
+| `weak_spring` | | | The spring lost a part of its force |
+| `weak_spring.share` | `0.8` |  | Opening pressure that is left, as a share |
 
 Example: [Water that becomes warmer as it loses pressure](#water-that-becomes-warmer-as-it-loses-pressure)
 
@@ -473,6 +506,14 @@ Example: [A cylinder, a piston, a vane and a motor](#a-cylinder-a-piston-a-vane-
 | `Cd` | `0.64` |  | Discharge coefficient |
 | `Re_critical` | `150` |  | Reynolds number at which the flow turns laminar |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `stuck` | | | The valve does not move any more |
+| `leaking` | | | Dirt or wear leaves a gap, also if the valve is closed |
+| `leaking.gap` | `1e-6` | `m^2` | Area of the gap |
+| `clogged` | | | Dirt narrows the opening |
+| `clogged.share` | `0.2` |  | Area that is left, as a share |
+
 Example: [Water that becomes warmer as it loses pressure](#water-that-becomes-warmer-as-it-loses-pressure)
 
 ## `foundation.thermal_liquid.sensors`
@@ -493,6 +534,14 @@ Example: [Water that becomes warmer as it loses pressure](#water-that-becomes-wa
 | `V` | output | `m^3/s` |
 | `E` | output | `W` |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `no_signal` | | | The signals are zero, as with a broken wire |
+| `stuck` | | | The signals are as before, whatever happens |
+| `biased` | | | M has a wrong scale and a wrong zero |
+| `biased.gain` | `1.1` |  | Factor for the signal |
+| `biased.offset` | `0` | `kg/s` | Added to it |
+
 Example: [Warm and cold water that mix](#warm-and-cold-water-that-mix)
 
 ### `sensors.pressure`
@@ -509,6 +558,14 @@ Example: [Warm and cold water that mix](#warm-and-cold-water-that-mix)
 | `B` | node | `foundation.thermal_liquid.thermal_liquid` |
 | `S` | output | `Pa` |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `no_signal` | | | The signal is zero, as with a broken wire |
+| `stuck` | | | The signal is as before, whatever happens |
+| `biased` | | | The signal has a wrong scale and a wrong zero |
+| `biased.gain` | `1.1` |  | Factor for the signal |
+| `biased.offset` | `0` | `Pa` | Added to it |
+
 Example: [Warm and cold water that mix](#warm-and-cold-water-that-mix)
 
 ### `sensors.temperature`
@@ -523,6 +580,14 @@ Example: [Warm and cold water that mix](#warm-and-cold-water-that-mix)
 |---|---|---|
 | `A` | node | `foundation.thermal_liquid.thermal_liquid` |
 | `S` | output | `K` |
+
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `no_signal` | | | The signal is zero, as with a broken wire |
+| `stuck` | | | The signal is as before, whatever happens |
+| `biased` | | | The signal has a wrong scale and a wrong zero |
+| `biased.gain` | `1.1` |  | Factor for the signal |
+| `biased.offset` | `0` | `K` | Added to it |
 
 Example: [Warm and cold water that mix](#warm-and-cold-water-that-mix)
 

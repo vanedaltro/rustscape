@@ -3,6 +3,9 @@
 
 mod bench;
 mod converters;
+mod faults;
+#[path = "../pack_bench/faults.rs"]
+mod faulty;
 mod harmonics;
 mod load_flow;
 mod machines;

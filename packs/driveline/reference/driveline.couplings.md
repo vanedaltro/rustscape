@@ -132,6 +132,11 @@ The default values are typical of a jaw coupling with a ring of polyurethane for
 | `w` | `0` | `rad/s` | Speed of R relative to C |
 | `t` | `0` | `N*m` | Torque from R to C |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `torn` |  |  | The ring is torn. What it stored counts as lost. |
+| `torn.drag` | `1e-6` | `N*m*s/rad` | What still holds loose ends |
+
 Equations from `driveline.heated`:
 
 ```scape
@@ -174,8 +179,25 @@ equations
     assert(abs(t) <= torque_limit, 'the torque of the coupling is above torque_limit', Action = simscape.enum.assert.action.warn);
     w == R.w - C.w;
     der(twist) == w;
-    t == stiffness * twist + stiffening * twist^3 + damping * w;
+    pull : t == stiffness * twist + stiffening * twist^3 + damping * w;
     heat == warmth;
+end
+
+faults
+    fault torn
+        % The ring is torn. What it stored counts as lost.
+        parameters
+            drag = {1e-6, 'N*m*s/rad'};  % What still holds loose ends
+        end
+        changes
+            ring = {0, 'J'};
+            warmth = drag * w^2;
+        end
+        equations
+            assert(drag >= {0, 'N*m*s/rad'}, 'drag must be 0 N*m*s/rad or more');
+            pull : t == drag * w;
+        end
+    end
 end
 ```
 

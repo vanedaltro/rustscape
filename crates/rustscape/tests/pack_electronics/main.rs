@@ -5,6 +5,9 @@
 
 #[path = "../pack_bench/mod.rs"]
 mod bench;
+mod faults;
+#[path = "../pack_bench/faults.rs"]
+mod faulty;
 
 mod brushless;
 mod data_sheets;

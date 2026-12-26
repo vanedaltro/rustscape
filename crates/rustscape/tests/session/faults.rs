@@ -105,7 +105,8 @@ fn a_model_without_a_chosen_fault_is_the_same() {
     let (before, after) = (without.model(Some("loop"), &[]).unwrap(), model(&[]));
     let bytes = |model: &Model| serde_json::to_vec(model.equations()).unwrap();
     assert!(bytes(&before) == bytes(&after));
-    assert!(before.stated_faults().is_empty() && after.stated_faults().len() == 3);
+    // The coil of the library has faults of its own.
+    assert_eq!((before.stated_faults().len(), after.stated_faults().len()), (2, 5));
     let before = before.compile(&CompileOptions::default()).unwrap();
     assert_eq!(csv(&before), csv(&compiled(&[])));
 }
@@ -114,7 +115,8 @@ fn a_model_without_a_chosen_fault_is_the_same() {
 fn faults_are_listed_with_what_they_do() {
     let faults = model(&[]).stated_faults();
     let names: Vec<_> = faults.iter().map(|own| own.name.as_str()).collect();
-    assert_eq!(names, ["lamp.burnt", "lamp.drift", "lamp.stuck"]);
+    assert_eq!(names, ["coil.open", "coil.shorted", "lamp.burnt", "lamp.drift", "lamp.stuck"]);
+    let faults = &faults[2..];
     assert_eq!(faults[0].description, "The filament breaks");
     let parameter = ("leakage".into(), "{1, 'uS'}".into(), "What still conducts".into());
     assert_eq!(faults[0].parameters, [parameter]);
@@ -251,12 +253,12 @@ fn a_study_without_cases_tries_every_stated_fault() {
     wanted.sweep.keep = true;
     let table = project().fault_study(&wanted).unwrap();
     let names: Vec<_> = table.cases.iter().map(|own| own.faults.as_str()).collect();
-    assert_eq!(names, ["", "lamp.burnt", "lamp.drift", "lamp.stuck"]);
+    assert_eq!(names, ["", "coil.open", "coil.shorted", "lamp.burnt", "lamp.drift", "lamp.stuck"]);
     // The declared output, in its own unit where that is wanted.
     assert_eq!((table.outputs[0].name.as_str(), &*table.outputs[0].unit), ("current", "mA"));
     let line = table.to_csv(ExportUnits::Declared);
     assert!(line.lines().nth(1).unwrap().starts_with(",,,done,3000"), "{line}");
-    assert!(table.cases[2].results.as_ref().unwrap().column("lamp.v").is_ok());
+    assert!(table.cases[4].results.as_ref().unwrap().column("lamp.v").is_ok());
 }
 
 #[test]
@@ -521,4 +523,69 @@ fn amplitudes_change_with_a_fault() {
     let error = model.compile(&options).unwrap_err();
     assert_eq!(error.code(), "phasor-switching", "{error}");
     assert!(error.to_string().contains("this fault is chosen"), "{error}");
+}
+
+/// A source of 9 A with a diode, and a resistance to the outside that jumps. Without
+/// states, only the equations say where the voltage goes.
+const LIT: &str = "component lit < foundation.electrical.branch
+  parameters
+    R = {5, 'mOhm'};
+  end
+  outputs
+    power = {0, 'W'};
+  end
+  variables
+    u = {0.4, 'V'};
+  end
+  equations
+    v == u + R*i;
+    -i == {9, 'A'} - {5e-11, 'A'}*(exp(u/{0.0244, 'V'}) - 1) - u/{3, 'Ohm'};
+    power == -v*i;
+  end
+  faults
+    fault loose
+      parameters
+        resistance = {1, 'Ohm'};
+      end
+      changes
+        R = resistance;
+      end
+    end
+  end
+end";
+
+#[test]
+fn an_abrupt_change_without_states_finds_the_solution() {
+    let mut project = Project::from_text(
+        "bench.scape",
+        "component bench
+          components
+            x = lit;
+            r = foundation.electrical.elements.resistor(R = {0.05, 'Ohm'});
+            g = foundation.electrical.elements.reference;
+          end
+          connections
+            connect(x.p, r.p);
+            connect(x.n, r.n, g.V);
+          end
+        end",
+    );
+    project.add_text("lit.scape", LIT);
+    for resistance in [0.02, 0.1, 0.5, 1.0, 100.0, 1e3, 1e5, 1e6] {
+        // The current that leaves falls with u, and u rises with it: halve the interval.
+        let left =
+            |u: f64| 9.0 - 5e-11 * ((u / 0.0244).exp() - 1.0) - u / 3.0 - u / (resistance + 0.05);
+        let (mut low, mut high) = (0.0_f64, 1.0_f64);
+        for _ in 0..60 {
+            let middle = f64::midpoint(low, high);
+            if left(middle) > 0.0 { low = middle } else { high = middle }
+        }
+        let fault = format!("x.loose(from = 1 s, resistance = {resistance} Ohm)");
+        let model = project.model_with_faults(Some("bench"), &[], &[&fault]).unwrap();
+        let mut run =
+            model.compile(&CompileOptions::default()).unwrap().simulate(&precise(2.0)).unwrap();
+        run.run().unwrap_or_else(|e| panic!("{resistance} Ohm: {e}"));
+        close(run.value("x.u", None).unwrap(), low, 1e-8);
+        close(run.value("r.i", None).unwrap(), low / (resistance + 0.05), 1e-6);
+    }
 }

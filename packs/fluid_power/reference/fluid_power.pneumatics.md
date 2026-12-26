@@ -38,6 +38,14 @@ Limits: gas between two closed valves needs a chamber.
 | `work` | `0` | `W` | Power given to the gas |
 | `dp` | `0` | `Pa` | Pressure of A above B |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `stuck` |  |  | It does not move any more |
+| `leaking` |  |  | Dirt or wear leaves a gap, also if it is closed |
+| `leaking.gap` | `0.02` |  | Share of the area that is always open |
+| `clogged` |  |  | Dirt narrows the way |
+| `clogged.left` | `0.2` |  | Area that is left, as a share |
+
 Equations from `foundation.gas.branch`:
 
 ```scape
@@ -81,6 +89,39 @@ equations
     assert(rho_0 > {0, 'kg/m^3'} && T_0 > {0, 'K'}, 'rho_0 and T_0 must be greater than 0');
     assert(linear > 0 && linear < 0.1, 'linear must be above 0 and below 0.1');
     mdot == share * fluid_power.pneumatics.sonic_flow(A.p, B.p, A.T, B.T, C, b, rho_0, T_0, linear);
+end
+
+faults
+    fault stuck
+        % It does not move any more
+        changes
+            share = frozen(share);
+        end
+    end
+    fault leaking
+        % Dirt or wear leaves a gap, also if it is closed
+        parameters
+            gap = 0.02;  % Share of the area that is always open
+        end
+        changes
+            share = nozc(max(share, gap * severity));
+        end
+        equations
+            assert(gap >= 0 && gap <= 1, 'gap must be between 0 and 1');
+        end
+    end
+    fault clogged
+        % Dirt narrows the way
+        parameters
+            left = 0.2;  % Area that is left, as a share
+        end
+        changes
+            share = share * (1 - (1 - left) * severity);
+        end
+        equations
+            assert(left >= 0 && left <= 1, 'left must be between 0 and 1');
+        end
+    end
 end
 ```
 
@@ -459,6 +500,14 @@ Limits: C holds for the gas for which it was measured, usually air.
 | `work` | `0` | `W` | Power given to the gas |
 | `dp` | `0` | `Pa` | Pressure of A above B |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `stuck` |  |  | It does not move any more |
+| `leaking` |  |  | Dirt or wear leaves a gap, also if it is closed |
+| `leaking.gap` | `0.02` |  | Share of the area that is always open |
+| `clogged` |  |  | Dirt narrows the way |
+| `clogged.left` | `0.2` |  | Area that is left, as a share |
+
 Equations from `foundation.gas.branch`:
 
 ```scape
@@ -502,6 +551,39 @@ equations
     assert(rho_0 > {0, 'kg/m^3'} && T_0 > {0, 'K'}, 'rho_0 and T_0 must be greater than 0');
     assert(linear > 0 && linear < 0.1, 'linear must be above 0 and below 0.1');
     mdot == share * fluid_power.pneumatics.sonic_flow(A.p, B.p, A.T, B.T, C, b, rho_0, T_0, linear);
+end
+
+faults
+    fault stuck
+        % It does not move any more
+        changes
+            share = frozen(share);
+        end
+    end
+    fault leaking
+        % Dirt or wear leaves a gap, also if it is closed
+        parameters
+            gap = 0.02;  % Share of the area that is always open
+        end
+        changes
+            share = nozc(max(share, gap * severity));
+        end
+        equations
+            assert(gap >= 0 && gap <= 1, 'gap must be between 0 and 1');
+        end
+    end
+    fault clogged
+        % Dirt narrows the way
+        parameters
+            left = 0.2;  % Area that is left, as a share
+        end
+        changes
+            share = share * (1 - (1 - left) * severity);
+        end
+        equations
+            assert(left >= 0 && left <= 1, 'left must be between 0 and 1');
+        end
+    end
 end
 ```
 

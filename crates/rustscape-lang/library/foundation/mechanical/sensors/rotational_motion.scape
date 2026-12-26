@@ -19,7 +19,34 @@ component rotational_motion < foundation.mechanical.rotational.branch
   equations
     t == {0, 'N*m'};
     der(phi) == w;
-    W == w;
-    A == phi;
+    reading_W : W == w;
+    reading_A : A == phi;
+  end
+
+  faults
+    fault no_signal
+    % The signals are zero, as with a broken wire
+      equations
+        reading_W : W == {0, 'rad/s'};
+        reading_A : A == {0, 'rad'};
+      end
+    end
+    fault stuck
+    % The signals are as before, whatever happens
+      equations
+        reading_W : W == frozen(w);
+        reading_A : A == frozen(phi);
+      end
+    end
+    fault biased
+    % W has a wrong scale and a wrong zero
+      parameters
+        gain = 1.1;              % Factor for the signal
+        offset = {0, 'rad/s'};   % Added to it
+      end
+      equations
+        reading_W : W == w*(1 + (gain - 1)*severity) + offset*severity;
+      end
+    end
   end
 end

@@ -5,7 +5,7 @@ use std::fmt::Write;
 use rustscape::language::syntax::ast::MemberClass;
 
 use crate::examples::Example;
-use crate::part::{Parameter, Part};
+use crate::part::{Fault, Parameter, Part};
 
 const NOTE: &str =
     "<!-- Made from the library by `cargo xtask library update`. Change the library instead. -->";
@@ -60,6 +60,20 @@ fn parameters(page: &mut String, parameters: &[Parameter]) {
     }
 }
 
+fn faults(page: &mut String, faults: &[Fault]) {
+    if faults.is_empty() {
+        return;
+    }
+    page.push_str("\n| Fault | Default | Unit | Meaning |\n|---|---|---|---|\n");
+    for Fault { name, text, parameters } in faults {
+        let _ = writeln!(page, "| `{name}` | | | {} |", plain(text));
+        for Parameter { name: own, default, unit, text } in parameters {
+            let (default, unit, text) = (code(default), code(unit), plain(text));
+            let _ = writeln!(page, "| `{name}.{own}` | {default} | {unit} | {text} |");
+        }
+    }
+}
+
 fn component(page: &mut String, part: &Part, examples: &[Example]) {
     for (title, text) in [("Assumptions", &part.assumptions), ("Equations", &part.equations)] {
         if let Some(text) = text {
@@ -84,6 +98,7 @@ fn component(page: &mut String, part: &Part, examples: &[Example]) {
         }
     }
     parameters(page, &part.parameters);
+    faults(page, &part.faults);
     if let Some(example) = example_of(part, examples) {
         let own = example.path.split('/').next().unwrap_or_default();
         let file = if own == part.area() { String::new() } else { format!("{own}.md") };

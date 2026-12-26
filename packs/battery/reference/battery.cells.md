@@ -108,6 +108,11 @@ heat capacity are then those of all of them, and the parameters those of one.
 | `wear` | `battery.cells.wear` |  |
 | `body` | `battery.cells.warm_body` |  |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `aged` |  |  | The resistances have grown. An inner short circuit is a fault of its part store. |
+| `aged.factor` | `2` |  | Resistances relative to those before |
+
 Equations:
 
 ```scape
@@ -148,6 +153,21 @@ equations
     T == body.T;
     health == wear.capacity_left;
     heat == store.heat + ohmic.heat + fast.heat + slow.heat;
+end
+
+faults
+    fault aged
+        % The resistances have grown. An inner short circuit is a fault of its part store.
+        parameters
+            factor = 2;  % Resistances relative to those before
+        end
+        changes
+            resistance_factor = resistance_factor * (1 + (factor - 1) * severity);
+        end
+        equations
+            assert(factor > 0, 'factor must be greater than 0');
+        end
+    end
 end
 ```
 
@@ -229,6 +249,11 @@ resistance and a long life. They are not those of a product.
 | `wear` | `battery.cells.wear` |  |
 | `body` | `battery.cells.warm_body` |  |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `aged` |  |  | The resistances have grown. An inner short circuit is a fault of its part store. |
+| `aged.factor` | `2` |  | Resistances relative to those before |
+
 Equations from [`battery.cells.cell`](battery.cells.md#cell):
 
 ```scape
@@ -269,5 +294,20 @@ equations
     T == body.T;
     health == wear.capacity_left;
     heat == store.heat + ohmic.heat + fast.heat + slow.heat;
+end
+
+faults
+    fault aged
+        % The resistances have grown. An inner short circuit is a fault of its part store.
+        parameters
+            factor = 2;  % Resistances relative to those before
+        end
+        changes
+            resistance_factor = resistance_factor * (1 + (factor - 1) * severity);
+        end
+        equations
+            assert(factor > 0, 'factor must be greater than 0');
+        end
+    end
 end
 ```

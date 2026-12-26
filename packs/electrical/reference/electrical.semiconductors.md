@@ -45,6 +45,13 @@ Limits: the tables go on in straight lines beyond their last points.
 | `i` | `0` | `A` | Current from p to n |
 | `Q` | `0` | `W` | Heat flow that enters at H |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `open` |  |  | It never conducts |
+| `open.leakage` | `1e-9` | `1/Ohm` | What still conducts |
+| `shorted` |  |  | It conducts in both directions |
+| `shorted.resistance` | `1` | `mOhm` | Resistance of the short circuit |
+
 Equations from `foundation.electrical.branch`:
 
 ```scape
@@ -76,7 +83,7 @@ equations
     assert(V_data > {0, 'V'}, 'V_data must be greater than 0 V');
     assert(t_rec > {0, 's'}, 't_rec must be greater than 0 s');
     assert(G_off > {0, '1/Ohm'}, 'G_off must be greater than 0 1/Ohm');
-    if v > {0, 'V'}
+    law : if v > {0, 'V'}
         v == tablelookup(I_data, T_data, V_on, i, H.T);
     else
         % The millivolt lets both states be possible up to a nanoampere, so rounding
@@ -85,6 +92,29 @@ equations
     end
     recent.x == i;
     Q == -v * i;
+end
+
+faults
+    fault open
+        % It never conducts
+        parameters
+            leakage = {1e-9, '1/Ohm'};  % What still conducts
+        end
+        equations
+            assert(leakage >= {0, '1/Ohm'}, 'leakage must be 0 1/Ohm or more');
+            law : i == leakage * v;
+        end
+    end
+    fault shorted
+        % It conducts in both directions
+        parameters
+            resistance = {1, 'mOhm'};  % Resistance of the short circuit
+        end
+        equations
+            assert(resistance >= {0, 'Ohm'}, 'resistance must be 0 Ohm or more');
+            law : v == resistance * i;
+        end
+    end
 end
 ```
 
@@ -145,6 +175,12 @@ default values are typical of a module for 1200 V and 200 A.
 | `i_s` | `0` | `A` | Current through the switch |
 | `i_d` | `0` | `A` | Current through the diode, negative when it conducts |
 | `Q` | `0` | `W` | Heat flow that enters at H |
+
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `stuck_open` |  |  | The gate has no signal any more. The diode still conducts. |
+| `shorted` |  |  | The switch conducts in both directions |
+| `shorted.resistance` | `1` | `mOhm` | Resistance of the short circuit |
 
 Equations from `foundation.electrical.branch`:
 
@@ -218,10 +254,29 @@ Equations:
 ```scape
 equations
     assert(V_on(1, 1) == {0, 'V'}, 'the first voltage of V_on must be 0 V');
-    if on > 0.5 && v > {0, 'V'}
+    law : if on > 0.5 && v > {0, 'V'}
         v == tablelookup(I_data, T_data, V_on, i_s, H.T);
     else
         i_s == i_block;
+    end
+end
+
+faults
+    fault stuck_open
+        % The gate has no signal any more. The diode still conducts.
+        equations
+            law : i_s == i_block;
+        end
+    end
+    fault shorted
+        % The switch conducts in both directions
+        parameters
+            resistance = {1, 'mOhm'};  % Resistance of the short circuit
+        end
+        equations
+            assert(resistance >= {0, 'Ohm'}, 'resistance must be 0 Ohm or more');
+            law : v == resistance * i_s;
+        end
     end
 end
 ```
@@ -283,6 +338,12 @@ default values are typical of silicon carbide for 1200 V and 100 A.
 | `i_s` | `0` | `A` | Current through the switch |
 | `i_d` | `0` | `A` | Current through the diode, negative when it conducts |
 | `Q` | `0` | `W` | Heat flow that enters at H |
+
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `stuck_open` |  |  | The gate has no signal any more. The diode still conducts. |
+| `shorted` |  |  | The switch conducts in both directions |
+| `shorted.resistance` | `1` | `mOhm` | Resistance of the short circuit |
 
 Equations from `foundation.electrical.branch`:
 
@@ -356,10 +417,29 @@ Equations:
 ```scape
 equations
     assert(all(R_on > {0, 'Ohm'}), 'R_on must be greater than 0 Ohm');
-    if on > 0.5
+    law : if on > 0.5
         v == tablelookup(T_data, R_on, H.T) * i_s;
     else
         i_s == i_block;
+    end
+end
+
+faults
+    fault stuck_open
+        % The gate has no signal any more. The diode still conducts.
+        equations
+            law : i_s == i_block;
+        end
+    end
+    fault shorted
+        % The switch conducts in both directions
+        parameters
+            resistance = {1, 'mOhm'};  % Resistance of the short circuit
+        end
+        equations
+            assert(resistance >= {0, 'Ohm'}, 'resistance must be 0 Ohm or more');
+            law : v == resistance * i_s;
+        end
     end
 end
 ```

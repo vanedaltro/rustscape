@@ -43,6 +43,7 @@ component brushless < electrical.machines.machine
     end
 
     intermediates(Access = private)
+        works = [1, 1, 1];  % 0 for a sensor without a signal
         shape = [electronics.motors.trapezoid(theta), electronics.motors.trapezoid(theta - 2 * pi / 3), electronics.motors.trapezoid(theta + 2 * pi / 3)];
     end
 
@@ -61,17 +62,60 @@ component brushless < electrical.machines.machine
         assert(K > {0, 'V*s/rad'}, 'K must be greater than 0 V*s/rad');
         der(theta) == pole_pairs * w;
         I == [i_1, i_2, -i_1 - i_2];
-        3 * v_star == sum(s.V) - K * w * sum(shape);
-        s.V(1) - v_star == R_s * i_1 + L_s * der(i_1) + K * w * shape(1);
-        s.V(2) - v_star == R_s * i_2 + L_s * der(i_2) + K * w * shape(2);
+        star : 3 * v_star == sum(s.V) - K * w * sum(shape);
+        winding_1 : s.V(1) - v_star == R_s * i_1 + L_s * der(i_1) + K * w * shape(1);
+        winding_2 : s.V(2) - v_star == R_s * i_2 + L_s * der(i_2) + K * w * shape(2);
         t_e == K * sum(shape .* I);
-        P_copper == R_s * sum(I.^2);
+        copper : P_copper == R_s * sum(I.^2);
         let
             seen = theta - hall_error - pi / 6;
         in
-            h(1) == (if sin(seen) > 0, 1 else 0 end);
-            h(2) == (if sin(seen - 2 * pi / 3) > 0, 1 else 0 end);
-            h(3) == (if sin(seen + 2 * pi / 3) > 0, 1 else 0 end);
+            h(1) == works(1) * (if sin(seen) > 0, 1 else 0 end);
+            h(2) == works(2) * (if sin(seen - 2 * pi / 3) > 0, 1 else 0 end);
+            h(3) == works(3) * (if sin(seen + 2 * pi / 3) > 0, 1 else 0 end);
+        end
+    end
+
+    faults
+        fault weakened
+            % The magnets lost a part of their field
+            parameters
+                share = 0.8;  % Field that is left, as a share
+            end
+            changes
+                K = K * (1 - (1 - share) * severity);
+            end
+            equations
+                assert(share > 0 && share <= 1, 'share must be greater than 0 and at most 1');
+            end
+        end
+        fault lost_phase
+            % The way through one winding is interrupted. Its last current ends in the interruption,
+            % without an arc.
+            parameters
+                phase = 1;                  % Number of the winding, 1, 2 or 3
+                resistance = {1e5, 'Ohm'};  % What is left of this way
+            end
+            equations
+                assert(phase == 1 || phase == 2 || phase == 3, 'phase must be 1, 2 or 3');
+                assert(resistance >= {0, 'Ohm'}, 'resistance must be 0 Ohm or more');
+                star : 3 * v_star == sum(s.V) - K * w * sum(shape) - resistance * sum(double([1, 2, 3] == phase) .* I);
+                winding_1 : s.V(1) - v_star == (R_s + resistance * double(phase == 1)) * i_1 + L_s * der(i_1) + K * w * shape(1);
+                winding_2 : s.V(2) - v_star == (R_s + resistance * double(phase == 2)) * i_2 + L_s * der(i_2) + K * w * shape(2);
+                copper : P_copper == R_s * sum(I.^2) + resistance * sum(double([1, 2, 3] == phase) .* I.^2);
+            end
+        end
+        fault lost_sensor
+            % One of the Hall sensors shows zero all the time
+            parameters
+                sensor = 1;  % Number of the sensor, 1, 2 or 3
+            end
+            changes
+                works = double([1, 2, 3] ~= sensor);
+            end
+            equations
+                assert(sensor == 1 || sensor == 2 || sensor == 3, 'sensor must be 1, 2 or 3');
+            end
         end
     end
 end

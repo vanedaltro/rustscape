@@ -47,6 +47,10 @@ component phase_leg < driveline.heated
         i_n : n.i -> *;
     end
 
+    intermediates(Access = private)
+        active = on;  % Above 0.5 while the switches work
+    end
+
     intermediates(Access = private, Energy = stored)
         nothing = {0, 'J'};
     end
@@ -68,12 +72,21 @@ component phase_leg < driveline.heated
             above = a.v - p.v;
             below = n.v - a.v;
         in
-            if on > 0.5
+            if active > 0.5
                 a.v - n.v == s * (p.v - n.v) - R_on * i;
                 i_p == s * i;
             else
                 i_p == -(if above > V_diode, (above - V_diode) / R_diode else {0, 'A'} end) - G_off * above;
                 i_n == (if below > V_diode, (below - V_diode) / R_diode else {0, 'A'} end) + G_off * below;
+            end
+        end
+    end
+
+    faults
+        fault dead
+            % Both switches stay open, as without the voltage for their gates. The diodes still work.
+            changes
+                active = 0;
             end
         end
     end

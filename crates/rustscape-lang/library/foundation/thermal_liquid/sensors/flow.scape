@@ -32,8 +32,37 @@ component flow
   equations
     A.p == B.p;
     A.T == B.T;
-    M == mdot;
-    V == mdot/foundation.thermal_liquid.property(A.T_TLU, A.p_TLU, A.rho_TLU, A.T, A.p);
-    E == Phi;
+    reading_M : M == mdot;
+    reading_V : V == mdot/foundation.thermal_liquid.property(A.T_TLU, A.p_TLU, A.rho_TLU, A.T, A.p);
+    reading_E : E == Phi;
+  end
+
+  faults
+    fault no_signal
+    % The signals are zero, as with a broken wire
+      equations
+        reading_M : M == {0, 'kg/s'};
+        reading_V : V == {0, 'm^3/s'};
+        reading_E : E == {0, 'W'};
+      end
+    end
+    fault stuck
+    % The signals are as before, whatever happens
+      equations
+        reading_M : M == frozen(mdot);
+        reading_V : V == frozen(mdot/foundation.thermal_liquid.property(A.T_TLU, A.p_TLU, A.rho_TLU, A.T, A.p));
+        reading_E : E == frozen(Phi);
+      end
+    end
+    fault biased
+    % M has a wrong scale and a wrong zero
+      parameters
+        gain = 1.1;             % Factor for the signal
+        offset = {0, 'kg/s'};   % Added to it
+      end
+      equations
+        reading_M : M == mdot*(1 + (gain - 1)*severity) + offset*severity;
+      end
+    end
   end
 end

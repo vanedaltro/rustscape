@@ -24,6 +24,33 @@ component smooth_controlled_switch < foundation.electrical.branch
     assert(R_closed > {0, 'Ohm'}, 'R_closed must be greater than 0 Ohm');
     assert(G_open > {0, '1/Ohm'} && G_open*R_closed < 1, 'G_open must be greater than 0 1/Ohm and less than 1/R_closed');
     assert(width > {0, 'V'}, 'width must be greater than 0 V');
-    i == v*G_open*exp(-log(G_open*R_closed)*(1 + tanh(4*(vT - threshold)/width))/2);
+    law : i == v*G_open*exp(-log(G_open*R_closed)*(1 + tanh(4*(vT - threshold)/width))/2);
+  end
+
+  faults
+    fault stuck_open
+    % It does not close any more
+      equations
+        law : i == G_open*v;
+      end
+    end
+    fault stuck_closed
+    % It does not open any more
+      equations
+        law : v == R_closed*i;
+      end
+    end
+    fault worn
+    % The contacts are burnt. The resistance does not depend on the current.
+      parameters
+        factor = 10;   % Resistance of the closed switch relative to that before
+      end
+      changes
+        R_closed = R_closed*(1 + (factor - 1)*severity);
+      end
+      equations
+        assert(factor > 0, 'factor must be greater than 0');
+      end
+    end
   end
 end

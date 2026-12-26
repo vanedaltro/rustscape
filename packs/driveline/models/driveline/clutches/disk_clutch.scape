@@ -31,4 +31,25 @@ component disk_clutch < driveline.friction_pair( ...
         assert(capacity > {0, 'N*m'}, 'capacity must be greater than 0 N*m');
         assert(slip_share > 0 && slip_share <= 1, 'slip_share must be greater than 0 and at most 1');
     end
+
+    faults
+        fault slipping
+            % Oil or heat took a part of the friction of the lining
+            parameters
+                share = 0.4;  % Torque that is left, as a share
+            end
+            changes
+                capacity = capacity * (1 - (1 - share) * severity);
+            end
+            equations
+                assert(share > 0 && share <= 1, 'share must be greater than 0 and at most 1');
+            end
+        end
+        fault stuck
+            % It stays as far closed as it is
+            changes
+                pressed = frozen(pressed);
+            end
+        end
+    end
 end

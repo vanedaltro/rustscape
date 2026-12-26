@@ -47,7 +47,16 @@ component spool
         in
             der(v) == 2 * damping * w_n * (held - v);
         end
-        der(x) == v;
+        moving : der(x) == v;
         s == x;
+    end
+
+    faults
+        fault stuck
+            % The spool jams where it is. Its friction is not modelled, so it stops at once.
+            equations
+                moving : der(x) == {0, '1/s'};
+            end
+        end
     end
 end

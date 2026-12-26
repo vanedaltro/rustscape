@@ -22,6 +22,25 @@ component variable_local_restriction < foundation.two_phase_fluid.throttle
     assert(area_min > {0, 'm^2'}, 'area_min must be greater than 0 m^2');
     assert(area_max > area_min && area_max < port_area, 'area_max must be above area_min and below port_area');
     % Without events, because a signal that rests at a limit would cause many.
-    opening == nozc(min(max(S, area_min), area_max));
+    edge : opening == nozc(min(max(S, area_min), area_max));
+  end
+
+  faults
+    fault stuck
+    % The valve does not move any more
+      equations
+        edge : opening == frozen(opening);
+      end
+    end
+    fault leaking
+    % Dirt or wear leaves a gap, also if the valve is closed
+      parameters
+        gap = {1e-7, 'm^2'};   % Area of the gap
+      end
+      equations
+        assert(gap >= {0, 'm^2'} && gap < port_area, 'gap must be 0 m^2 or more and below port_area');
+        edge : opening == nozc(max(min(max(S, area_min), area_max), gap*severity));
+      end
+    end
   end
 end

@@ -122,4 +122,19 @@ component (Hidden = true, Propagation = blocks) stack < foundation.electrical.br
             T == T_fixed;
         end
     end
+
+    faults
+        fault dried
+            % The membrane is dry and conducts badly
+            parameters
+                factor = 3;  % Resistance relative to that before
+            end
+            changes
+                r = r * (1 + (factor - 1) * severity);
+            end
+            equations
+                assert(factor > 0, 'factor must be greater than 0');
+            end
+        end
+    end
 end

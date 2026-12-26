@@ -43,4 +43,19 @@ component permanent_magnet_synchronous < electrical.machines.rotor_frame_machine
         psi_0 == L_0 * i_dq0(3);
         P_copper == R_s * sum(i_dq0.^2);
     end
+
+    faults
+        fault weakened
+            % The magnets lost a part of their field
+            parameters
+                share = 0.8;  % Field that is left, as a share
+            end
+            changes
+                psi_m = psi_m * (1 - (1 - share) * severity);
+            end
+            equations
+                assert(share > 0 && share <= 1, 'share must be greater than 0 and at most 1');
+            end
+        end
+    end
 end

@@ -33,15 +33,36 @@ component toothed_belt < driveline.heated
         t_B : B.t -> *;
     end
 
+    intermediates(Access = private, Energy = stored)
+        stretched = stiffness * x^2 / 2;
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = damping * der(x)^2;
+    end
+
     equations
         assert(radius_A > {0, 'm'}, 'radius_A must be greater than 0 m');
         assert(radius_B > {0, 'm'}, 'radius_B must be greater than 0 m');
         assert(stiffness > {0, 'N/m'}, 'stiffness must be greater than 0 N/m');
         assert(damping >= {0, 'N*s/m'}, 'damping must be 0 N*s/m or greater');
         der(x) == radius_A * A.w - radius_B * B.w;
-        F == stiffness * x + damping * der(x);
+        pull : F == stiffness * x + damping * der(x);
         t_A == radius_A * F;
         t_B == -radius_B * F;
-        heat == damping * der(x)^2;
+        heat == warmth;
+    end
+
+    faults
+        fault torn
+            % The belt is gone. What it stored counts as lost.
+            changes
+                stretched = {0, 'J'};
+                warmth = {0, 'W'};
+            end
+            equations
+                pull : F == {0, 'N'};
+            end
+        end
     end
 end

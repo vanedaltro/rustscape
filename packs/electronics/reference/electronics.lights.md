@@ -45,6 +45,15 @@ R\_s from two points of the curve.
 | `v` | `0` | `V` | Voltage of p above n |
 | `i` | `0` | `A` | Current from p to n |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `open` |  |  | A bond wire is broken |
+| `open.leakage` | `1e-9` | `1/Ohm` | What still conducts |
+| `shorted` |  |  | It conducts in both directions, with R\_s in series, and gives no light |
+| `shorted.resistance` | `1` | `mOhm` | Resistance of the short circuit |
+| `dimmed` |  |  | Age has taken a part of the light |
+| `dimmed.share` | `0.7` |  | Light that is left, as a share |
+
 Equations from `foundation.electrical.branch`:
 
 ```scape
@@ -74,7 +83,7 @@ equations
     assert(V_f > R_s * I_test, 'V_f must be greater than R_s*I_test');
     assert(P_light >= {0, 'W'} && P_light < V_f * I_test, 'P_light must be 0 W or more and less than V_f*I_test');
     assert(I_v >= {0, 'cd'}, 'I_v must be 0 cd or more');
-    let
+    curve : let
         x = v_j / v_t;
     in
         i == I_s * ((if x > 80, exp(80) * (x - 79) else exp(x) end) - 1);
@@ -83,5 +92,45 @@ equations
     light == P_light * max(i, {0, 'A'}) / I_test;
     intensity == I_v * max(i, {0, 'A'}) / I_test;
     heat == v * i - light;
+end
+
+faults
+    fault open
+        % A bond wire is broken
+        parameters
+            leakage = {1e-9, '1/Ohm'};  % What still conducts
+        end
+        equations
+            assert(leakage >= {0, '1/Ohm'}, 'leakage must be 0 1/Ohm or more');
+            curve : i == leakage * v_j;
+        end
+    end
+    fault shorted
+        % It conducts in both directions, with R_s in series, and gives no light
+        parameters
+            resistance = {1, 'mOhm'};  % Resistance of the short circuit
+        end
+        changes
+            P_light = {0, 'W'};
+            I_v = {0, 'cd'};
+        end
+        equations
+            assert(resistance >= {0, 'Ohm'}, 'resistance must be 0 Ohm or more');
+            curve : v_j == resistance * i;
+        end
+    end
+    fault dimmed
+        % Age has taken a part of the light
+        parameters
+            share = 0.7;  % Light that is left, as a share
+        end
+        changes
+            P_light = P_light * (1 - (1 - share) * severity);
+            I_v = I_v * (1 - (1 - share) * severity);
+        end
+        equations
+            assert(share >= 0 && share <= 1, 'share must be between 0 and 1');
+        end
+    end
 end
 ```

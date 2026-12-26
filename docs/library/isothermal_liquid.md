@@ -77,6 +77,13 @@ Example: [Two vessels that share their pressure](#two-vessels-that-share-their-p
 | `Cd` | `0.64` |  | Discharge coefficient |
 | `Re_critical` | `150` |  | Reynolds number at which the flow turns laminar |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `stuck` | | | The valve does not move any more |
+| `stuck_shut` | | | It does not open any more |
+| `leaking` | | | Dirt or wear leaves a gap, also if the valve is closed |
+| `leaking.gap` | `1e-6` | `m^2` | Area of the gap |
+
 Example: [Water that leaves a vessel at 6 bar in four ways](#water-that-leaves-a-vessel-at-6-bar-in-four-ways)
 
 ### `elements.constant_volume_chamber`
@@ -167,6 +174,12 @@ Example: [A cylinder, a vane and four kinds of sources](#a-cylinder-a-vane-and-f
 | `no_load_torque` | `0` | `N*m` | Friction that does not depend on the pressure |
 | `w_transition` | `1` | `rpm` | Speed over which the friction changes its sign |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `worn` | | | The gaps have become wider and the surfaces rough. The losses keep their dependence on pressure and speed. |
+| `worn.leakage` | `3` |  | Leak relative to that before |
+| `worn.friction` | `1` |  | Friction relative to that before |
+
 Example: [A pump that turns a motor](#a-pump-that-turns-a-motor)
 
 ### `elements.fixed_displacement_pump`
@@ -193,6 +206,12 @@ Example: [A pump that turns a motor](#a-pump-that-turns-a-motor)
 | `efficiency_mechanical` | `0.9` |  | Mechanical efficiency |
 | `no_load_torque` | `0` | `N*m` | Friction that does not depend on the pressure |
 | `w_transition` | `1` | `rpm` | Speed over which the friction changes its sign |
+
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `worn` | | | The gaps have become wider and the surfaces rough. The losses keep their dependence on pressure and speed. |
+| `worn.leakage` | `3` |  | Leak relative to that before |
+| `worn.friction` | `1` |  | Friction relative to that before |
 
 Example: [A pump that turns a motor](#a-pump-that-turns-a-motor)
 
@@ -236,6 +255,11 @@ Example: [Two vessels that share their pressure](#two-vessels-that-share-their-p
 | `port_area` | `1e-3` | `m^2` | Area of the flow at the ports |
 | `Cd` | `0.64` |  | Discharge coefficient |
 | `Re_critical` | `150` |  | Reynolds number at which the flow turns laminar |
+
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `clogged` | | | Dirt narrows the opening |
+| `clogged.share` | `0.2` |  | Area that is left, as a share |
 
 Example: [Water that leaves a vessel at 6 bar in four ways](#water-that-leaves-a-vessel-at-6-bar-in-four-ways)
 
@@ -290,6 +314,15 @@ Example: [Oil that flows through a pipe](#oil-that-flows-through-a-pipe)
 | `port_area` | `1e-3` | `m^2` | Area of the flow at the ports |
 | `Cd` | `0.64` |  | Discharge coefficient |
 | `Re_critical` | `150` |  | Reynolds number at which the flow turns laminar |
+
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `stuck` | | | The valve does not move any more |
+| `stuck_shut` | | | It does not open any more |
+| `leaking` | | | Dirt or wear leaves a gap, also if the valve is closed |
+| `leaking.gap` | `1e-6` | `m^2` | Area of the gap |
+| `weak_spring` | | | The spring lost a part of its force |
+| `weak_spring.share` | `0.8` |  | Opening pressure that is left, as a share |
 
 Example: [Water that leaves a vessel at 6 bar in four ways](#water-that-leaves-a-vessel-at-6-bar-in-four-ways)
 
@@ -391,6 +424,14 @@ Example: [A small force that makes a large one](#a-small-force-that-makes-a-larg
 | `Cd` | `0.64` |  | Discharge coefficient |
 | `Re_critical` | `150` |  | Reynolds number at which the flow turns laminar |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `stuck` | | | The valve does not move any more |
+| `leaking` | | | Dirt or wear leaves a gap, also if the valve is closed |
+| `leaking.gap` | `1e-6` | `m^2` | Area of the gap |
+| `clogged` | | | Dirt narrows the opening |
+| `clogged.share` | `0.2` |  | Area that is left, as a share |
+
 Example: [Water that leaves a vessel at 6 bar in four ways](#water-that-leaves-a-vessel-at-6-bar-in-four-ways)
 
 ## `foundation.isothermal_liquid.sensors`
@@ -410,6 +451,14 @@ Example: [Water that leaves a vessel at 6 bar in four ways](#water-that-leaves-a
 | `M` | output | `kg/s` |
 | `V` | output | `m^3/s` |
 
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `no_signal` | | | The signals are zero, as with a broken wire |
+| `stuck` | | | The signals are as before, whatever happens |
+| `biased` | | | M has a wrong scale and a wrong zero |
+| `biased.gain` | `1.1` |  | Factor for the signal |
+| `biased.offset` | `0` | `kg/s` | Added to it |
+
 Example: [Oil that flows through a pipe](#oil-that-flows-through-a-pipe)
 
 ### `sensors.pressure`
@@ -425,6 +474,14 @@ Example: [Oil that flows through a pipe](#oil-that-flows-through-a-pipe)
 | `A` | node | `foundation.isothermal_liquid.isothermal_liquid` |
 | `B` | node | `foundation.isothermal_liquid.isothermal_liquid` |
 | `S` | output | `Pa` |
+
+| Fault | Default | Unit | Meaning |
+|---|---|---|---|
+| `no_signal` | | | The signal is zero, as with a broken wire |
+| `stuck` | | | The signal is as before, whatever happens |
+| `biased` | | | The signal has a wrong scale and a wrong zero |
+| `biased.gain` | `1.1` |  | Factor for the signal |
+| `biased.offset` | `0` | `Pa` | Added to it |
 
 Example: [Oil that flows through a pipe](#oil-that-flows-through-a-pipe)
 
