@@ -49,7 +49,7 @@ use crawl::Crawl;
 pub use exchange::{EventOutcome, Exchange, Layout, SavedExchange};
 use monitor::Monitor;
 use ringing::Stretch;
-use search::Parts;
+use search::{Credit, Parts};
 pub(crate) use sensitivity::StartSolution;
 use sensitivity::Variation;
 use turns::{Angles, Turning};
@@ -229,6 +229,7 @@ pub(crate) struct State {
     pub strain: u32,
     pub lowering: Lowering,
     pub stretch: Stretch,
+    pub credit: Credit,
     pub turning: Turning,
     /// How many of the last events had no measurable time between them.
     pub stalled: usize,
@@ -411,6 +412,7 @@ impl Simulator {
             strain: 0,
             lowering: Lowering::default(),
             stretch: Stretch::default(),
+            credit: Credit::default(),
             turning: Turning::default(),
             stalled: 0,
             violated: Vec::new(),
@@ -1077,6 +1079,7 @@ impl Simulator {
         self.state.disturbed = false;
         self.state.samples = 0.0;
         (self.state.crowded, self.state.stalled) = (0, 0);
+        self.state.credit = self.parts.credit();
         self.restart();
         self.trace = Trace::new(std::mem::take(&mut self.trace.names));
         self.recording = Arc::new(());

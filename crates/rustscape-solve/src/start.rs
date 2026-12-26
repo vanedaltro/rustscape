@@ -41,8 +41,9 @@ const HINT: f64 = 1e-9;
 /// Wishes that are missed by less than this part of the largest miss are not in
 /// conflict with others. They were given up only because the hints of variables
 /// that hardly matter to anything, such as the voltage of an open switch, add up
-/// to more than a tiny miss.
-const DISPUTED: f64 = 1e-3;
+/// to more than a tiny miss. There can be a second conflict with far smaller
+/// misses, so smaller parts are tried after the first one.
+const DISPUTED: [f64; 7] = [1e-2, 1e-3, 1e-4, 1e-5, 1e-6, 1e-7, 1e-8];
 
 /// Below this, the factors that help to find a start become zero.
 const LEAST_AID: f64 = 1e-10;
@@ -109,9 +110,9 @@ impl Problem {
     }
 
     /// The strong wishes that have no part in a conflict between them, judged by
-    /// how little an approximate solution misses them. `None` if this does not
-    /// tell them from the others.
-    fn undisputed(&self, values: &[f64]) -> Option<Vec<bool>> {
+    /// how little an approximate solution misses them: sets that get smaller, and
+    /// none if this does not tell them from the others.
+    fn undisputed(&self, values: &[f64]) -> Vec<Vec<bool>> {
         let own = self.wishes.iter().zip(&self.columns);
         let misses = own.map(|(wish, (symbol, size))| match wish {
             Some((value, Priority::High)) => Some((values[*symbol] - value).abs() / size),
@@ -119,9 +120,13 @@ impl Problem {
         });
         let misses: Vec<Option<f64>> = misses.collect();
         let most = misses.iter().flatten().fold(0.0_f64, |most, miss| most.max(*miss));
-        let met: Vec<bool> =
-            misses.iter().map(|miss| miss.is_some_and(|miss| miss <= DISPUTED * most)).collect();
-        met.contains(&true).then_some(met)
+        let met = |part: &f64| -> Vec<bool> {
+            misses.iter().map(|miss| miss.is_some_and(|miss| miss <= part * most)).collect()
+        };
+        let mut sets: Vec<Vec<bool>> = DISPUTED.iter().map(met).collect();
+        sets.dedup();
+        sets.retain(|met| met.contains(&true));
+        sets
     }
 
     /// What to aim for: the wishes, and `values` where there is none.
@@ -421,15 +426,18 @@ impl Simulator {
         problem: &Problem,
         values: &[f64],
     ) -> Result<Option<(Constrained, Vec<f64>, Vec<bool>)>, Vec<Diagnostic>> {
-        let Some(met) = problem.undisputed(values) else { return Ok(None) };
-        let (mut graph, rows) = problem.with_wishes(&met);
-        let mut equations =
-            self.start_equations(plan, problem, (&mut graph, &rows), values.len())?;
-        let (mut trial, shift) = (values.to_vec(), vec![0.0; rows.len()]);
         let goals = problem.goals(values, STRONG);
         let context = self.context();
-        let solved = equations.solve(&context, &mut trial, &goals, &problem.bounds, &shift);
-        Ok(solved.is_ok().then_some((equations, trial, met)))
+        for met in problem.undisputed(values) {
+            let (mut graph, rows) = problem.with_wishes(&met);
+            let mut equations =
+                self.start_equations(plan, problem, (&mut graph, &rows), values.len())?;
+            let (mut trial, shift) = (values.to_vec(), vec![0.0; rows.len()]);
+            if equations.solve(&context, &mut trial, &goals, &problem.bounds, &shift).is_ok() {
+                return Ok(Some((equations, trial, met)));
+            }
+        }
+        Ok(None)
     }
 
     /// Prepares equations of a start for solving.

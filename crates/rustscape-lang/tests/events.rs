@@ -744,3 +744,35 @@ fn events_that_are_hardly_apart_are_told_from_those_that_never_end() {
     assert!(message.contains("e-10 s apart"), "{message}");
     assert!(message.contains("event_tolerance"), "{message}");
 }
+
+/// A carrier passes a whole number a hundred thousand times in one step. Looking
+/// for each of these moments took minutes. The window of another condition is
+/// found although the carrier gets no more attention by then.
+#[test]
+fn a_fast_carrier_in_a_condition_does_not_stop_the_run() {
+    let model = model(
+        "variables
+           x = 0;
+         end
+         variables (Event = true)
+           n = 0;
+           m = 0;
+         end
+         events
+           when edge(mod(time, {1, 'us'}) < {0, 's'})
+             m = m + 1;
+           end
+           when edge(time >= {2.3, 's'} && time < {2.301, 's'})
+             n = n + 1;
+           end
+         end
+         equations
+           der(x) == (1 - x)*{1, '1/s'};
+           assert(x > -1 || mod(time, {1, 'us'}) < {0, 's'}, 'never');
+         end",
+    );
+    let clock = std::time::Instant::now();
+    assert_eq!(values(&model, 3.0, &["n", "m"]), [1.0, 0.0]);
+    let seconds = clock.elapsed().as_secs_f64();
+    assert!(seconds < 20.0, "{seconds} s");
+}

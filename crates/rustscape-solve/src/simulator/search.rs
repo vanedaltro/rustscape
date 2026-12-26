@@ -28,6 +28,38 @@ const DOUBTFUL: usize = 3;
 /// The most changes of parts that are looked at between two places.
 const MOST_CHANGES: usize = 100;
 
+/// How many changes of one part are looked at beyond those that it regains with
+/// each step. A part such as the number of periods of a fast carrier can change
+/// thousands of times in each step, and to find every moment would take far
+/// longer than the steps themselves.
+const CREDIT: u32 = 1000;
+
+/// The same for all parts together, where there are many.
+const SHARED_CREDIT: u32 = 10_000;
+
+/// Regained with each step.
+const REGAINED: u32 = 2;
+
+/// How many changes of each part may still be looked at.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Credit {
+    events: Vec<u32>,
+    checks: Vec<u32>,
+}
+
+/// The most that a part can have if there are so many.
+fn most_credit(parts: usize) -> u32 {
+    let parts = u32::try_from(parts).unwrap_or(u32::MAX).max(1);
+    (SHARED_CREDIT / parts).clamp(REGAINED, CREDIT)
+}
+
+fn regain(credit: &mut [u32]) {
+    let most = most_credit(credit.len());
+    for own in credit {
+        *own = (*own + REGAINED).min(most);
+    }
+}
+
 /// What conditions consist of, as far as it is not watched itself.
 pub(super) struct Parts {
     /// Those of conditions that cause something.
@@ -58,6 +90,11 @@ impl Parts {
         let events = if watched.is_empty() { tape(&[], &[]) } else { tape(&residuals, &watched) };
         Self { events, checks: tape(&[], &checks) }
     }
+
+    pub fn credit(&self) -> Credit {
+        let full = |tape: &Tape| vec![most_credit(tape.len()); tape.len()];
+        Credit { events: full(&self.events), checks: full(&self.checks) }
+    }
 }
 
 /// A condition without the mark that it causes no event.
@@ -79,8 +116,9 @@ fn conjuncts(graph: &Graph, id: ExprId, found: &mut Vec<ExprId>) {
     }
 }
 
-fn same(a: &[f64], b: &[f64]) -> bool {
-    a.iter().zip(b).all(|(a, b)| a.to_bits() == b.to_bits())
+/// Whether no part differs that still has credit.
+fn same(a: &[f64], b: &[f64], credit: &[u32]) -> bool {
+    a.iter().zip(b).zip(credit).all(|((a, b), credit)| a.to_bits() == b.to_bits() || *credit == 0)
 }
 
 /// An event: its time and the values there.
@@ -89,7 +127,12 @@ type Found = (f64, Vec<f64>);
 impl Simulator {
     /// Values at a time within the last step.
     pub(super) fn look(&mut self, time: f64) -> Vec<f64> {
-        let mut values = self.interpolate(time);
+        let values = self.interpolate(time);
+        self.look_closely(time, values)
+    }
+
+    /// The same, if the `values` of the polynomial are known.
+    fn look_closely(&mut self, time: f64, mut values: Vec<f64>) -> Vec<f64> {
         if self.state.crowded < DOUBTFUL || time >= self.state.time {
             return values;
         }
@@ -112,13 +155,13 @@ impl Simulator {
         values
     }
 
-    /// The next moment between two places at which a part changes, and the
-    /// parts there. `old` are those at the first place.
+    /// The next moment between two places at which a part changes. `old` are the
+    /// parts at the first place.
     fn next_change(
         &self,
         tape: &Tape,
         (mut left, mut right): (f64, f64),
-        old: &[f64],
+        (old, credit): (&[f64], &[u32]),
         tolerance: f64,
     ) -> f64 {
         while right - left > tolerance {
@@ -126,7 +169,7 @@ impl Simulator {
             if middle <= left || middle >= right {
                 break;
             }
-            if same(&self.run_base(tape, middle, &self.interpolate(middle)), old) {
+            if same(&self.run_base(tape, middle, &self.interpolate(middle)), old, credit) {
                 left = middle;
             } else {
                 right = middle;
@@ -136,24 +179,29 @@ impl Simulator {
     }
 
     /// The times at which a part changes, each just after it, between two
-    /// places. `parts` are those at the first place and then at the second.
+    /// places. `parts` are those at the first place and then at the second, where
+    /// the values are `last`. Parts without `credit` do not count.
     fn changes_between(
         &self,
         tape: &Tape,
-        (mut left, right): (f64, f64),
-        parts: &mut Vec<f64>,
+        (mut left, (right, last)): (f64, (f64, &[f64])),
+        (parts, credit): (&mut Vec<f64>, &mut [u32]),
         tolerance: f64,
     ) -> Vec<f64> {
         let mut found = Vec::new();
-        let end = self.run_base(tape, right, &self.interpolate(right));
-        while found.len() < MOST_CHANGES && !same(parts, &end) {
-            let time = self.next_change(tape, (left, right), parts, tolerance);
+        let end = self.run_base(tape, right, last);
+        while found.len() < MOST_CHANGES && !same(parts, &end, credit) {
+            let time = self.next_change(tape, (left, right), (parts, credit), tolerance);
             if time >= right {
                 break;
             }
             found.push(time);
             left = time;
-            *parts = self.run_base(tape, time, &self.interpolate(time));
+            let now = self.run_base(tape, time, &self.interpolate(time));
+            for ((credit, now), before) in credit.iter_mut().zip(&now).zip(&*parts) {
+                *credit = credit.saturating_sub(u32::from(now.to_bits() != before.to_bits()));
+            }
+            *parts = now;
         }
         *parts = end;
         found
@@ -161,7 +209,20 @@ impl Simulator {
 
     /// Where the last step is searched for violations of checks, from its start
     /// to `end`.
-    pub(super) fn places_to_check(&self, start: f64, end: f64, tolerance: f64) -> Vec<f64> {
+    pub(super) fn places_to_check(&mut self, start: f64, end: f64, tolerance: f64) -> Vec<f64> {
+        let mut credit = std::mem::take(&mut self.state.credit.checks);
+        let places = self.checked_places((start, end), tolerance, &mut credit);
+        regain(&mut credit);
+        self.state.credit.checks = credit;
+        places
+    }
+
+    fn checked_places(
+        &self,
+        (start, end): (f64, f64),
+        tolerance: f64,
+        credit: &mut [u32],
+    ) -> Vec<f64> {
         let place = |probe: f64| if probe < 1.0 { start + probe * (end - start) } else { end };
         let probes = self.probes().map(place).filter(|time| *time > start);
         let tape = &self.parts.checks;
@@ -172,7 +233,9 @@ impl Simulator {
         let mut left = start;
         let mut parts = self.run_base(tape, start, &self.interpolate(start));
         for time in probes {
-            places.extend(self.changes_between(tape, (left, time), &mut parts, tolerance));
+            let found = (&mut parts, &mut *credit);
+            let last = self.interpolate(time);
+            places.extend(self.changes_between(tape, (left, (time, &last)), found, tolerance));
             places.push(time);
             left = time;
         }
@@ -182,6 +245,14 @@ impl Simulator {
     /// Finds the first event in the step from `start` to the present time.
     /// Conditions that become false on the way are noted in `truth`.
     pub(super) fn first_event(&mut self, start: f64, truth: &mut [bool]) -> Option<Found> {
+        let mut credit = std::mem::take(&mut self.state.credit.events);
+        let found = self.search_step(start, truth, &mut credit);
+        regain(&mut credit);
+        self.state.credit.events = credit;
+        found
+    }
+
+    fn search_step(&mut self, start: f64, truth: &mut [bool], credit: &mut [u32]) -> Option<Found> {
         let end = self.state.time;
         let length = end - start;
         let tolerance = self.settings.event_tolerance.min(1e-3 * length);
@@ -193,15 +264,21 @@ impl Simulator {
         let mut left = start;
         for probe in self.probes() {
             let time = if probe < 1.0 { start + probe * length } else { end };
+            let last = self.interpolate(time);
             let mut places = Vec::new();
             if watching {
                 let own = tolerance.max(self.coarseness(time));
-                let tape = &self.parts.events;
-                places = self.changes_between(tape, (left, time), &mut parts, own);
+                let (tape, both) = (&self.parts.events, (left, (time, &last[..])));
+                places = self.changes_between(tape, both, (&mut parts, credit), own);
             }
+            let known = places.len();
             places.push(time);
-            for time in places {
-                let values = self.look(time);
+            let mut last = Some(last);
+            for (k, time) in places.into_iter().enumerate() {
+                let values = match last.take_if(|_| k == known) {
+                    Some(last) => self.look_closely(time, last),
+                    None => self.look(time),
+                };
                 if self.interrupts(time, &values, truth, time >= end) {
                     return Some(self.locate(left, (time, values), truth, length));
                 }
