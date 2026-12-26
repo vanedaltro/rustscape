@@ -31,6 +31,8 @@
 
 mod audit;
 mod claim;
+mod direct;
+mod linear;
 mod offset;
 mod part;
 pub(crate) mod ports;
@@ -51,7 +53,7 @@ pub use ports::LeftOut;
 pub use report::{EnergyAccount, EnergyReport};
 
 pub(crate) use claim::Rule;
-use claim::{Claim, Statements};
+use claim::{Boards, Claim, Statements};
 use part::{Part, Slot, Workspace, add_step};
 use ports::{Extras, Flow, Ports, Reference, owner};
 use split::{Split, rates, symbols_in};
@@ -89,6 +91,7 @@ pub struct EnergyMeter {
     model: String,
     names: Arc<BTreeMap<String, usize>>,
     parts: Vec<Part>,
+    boards: Arc<Boards>,
     extras: Extras,
     left_out: Vec<LeftOut>,
     /// Components that say something about their energy, but have no ports that
@@ -112,7 +115,7 @@ impl EnergyMeter {
         let equations = equations(model);
         let rates = rates(model);
         let speed = model.phasors().map_or(0.0, |phasors| TAU * phasors.frequency());
-        let mut statements = Statements::new(model);
+        let (mut statements, boards) = Statements::new(model);
         let mut parts = Vec::with_capacity(flows.len() + references.len());
         for (path, flows) in flows {
             let origin = origins[&path].clone();
@@ -140,6 +143,7 @@ impl EnergyMeter {
             model: source.name.clone(),
             names: Arc::new(names.collect()),
             parts,
+            boards: Arc::new(boards),
             extras,
             left_out,
             idle: statements.rest(),
@@ -219,14 +223,17 @@ impl EnergyMeter {
         if !same {
             return Err(error("the energy meter was made for another model"));
         }
-        let (parts, extras, own) = (self.parts.clone(), self.extras.clone(), self.mark);
-        let workspace = Mutex::new(Workspace::default());
+        let (parts, own) = (self.parts.clone(), self.mark);
+        let (extras, boards) = (self.extras.clone(), Arc::clone(&self.boards));
+        let idle: Mutex<Vec<Workspace>> = Mutex::default();
         let tally = move |samples: &[Sample<'_>], totals: &mut [f64]| {
-            // Another simulator with the same tally can be in it at the same
-            // moment. Nothing in it lasts from one step to the next.
-            match workspace.try_lock() {
-                Ok(mut own) => add_step(&parts, &extras, samples, totals, &mut own),
-                Err(_) => add_step(&parts, &extras, samples, totals, &mut Workspace::default()),
+            // Other simulators with the same tally can be in it at the same moment.
+            // Each takes any workspace, because none affects a result.
+            let taken = idle.lock().ok().and_then(|mut list| list.pop());
+            let mut workspace = taken.unwrap_or_default();
+            add_step(&parts, (&extras, &boards), samples, totals, &mut workspace);
+            if let Ok(mut list) = idle.lock() {
+                list.push(workspace);
             }
             if let Some(mark) = totals.last_mut() {
                 // Totals of another meter can come from a snapshot.

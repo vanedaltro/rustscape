@@ -5,11 +5,11 @@ use std::sync::Arc;
 use rustscape_ir::Origin;
 use rustscape_solve::Sample;
 
-use super::claim::{Claim, Memory, Weights};
+use super::claim::{Boards, Claim, Memory, Weights};
 use super::offset::{self, Pulsations, Waves};
 use super::ports::{Crossing, Extras, Flow, Moment, Swing};
 use super::report::EnergyAccount;
-use super::split::{Room, Split};
+use super::split::{Direct, Room, Split};
 
 /// What is added up for each component, by position.
 #[derive(Debug, Clone, Copy)]
@@ -74,7 +74,18 @@ pub(super) struct Workspace {
     /// The values at each sample with those of [`Extras`].
     values: Vec<Vec<f64>>,
     memory: Memory,
+    /// What the parts say themselves, at each sample.
+    stored: Vec<Vec<f64>>,
+    lost: Vec<Vec<f64>>,
     room: Room,
+    /// One for each part.
+    direct: Vec<Direct>,
+}
+
+/// The memory that a part gets for one step.
+struct Tools<'a> {
+    room: &'a mut Room,
+    direct: &'a mut Direct,
 }
 
 /// The samples of one step, and how to find rates from them.
@@ -82,6 +93,11 @@ struct Step<'a> {
     samples: &'a [Sample<'a>],
     extras: &'a Extras,
     weights: &'a Weights,
+    /// What the parts say themselves, at each sample: the energy they store, not
+    /// between the ends unless it oscillates, and the power they lose, not at the
+    /// ends nor if something jumps.
+    stored: &'a [Vec<f64>],
+    lost: &'a [Vec<f64>],
     /// Whether something happens at once.
     jump: bool,
 }
@@ -89,16 +105,15 @@ struct Step<'a> {
 /// Hands one step to all parts.
 pub(super) fn add_step(
     parts: &[Part],
-    extras: &Extras,
+    (extras, boards): (&Extras, &Boards),
     samples: &[Sample],
     mut totals: &mut [f64],
     workspace: &mut Workspace,
 ) {
-    let Workspace { weights, values, memory, room } = workspace;
+    let Workspace { weights, values, memory, stored, lost, room, direct } = workspace;
+    direct.resize_with(parts.len(), Direct::default);
     let jump = matches!(samples, [first, .., last] if first.time >= last.time);
-    let needed = |claim: &Option<Claim>| claim.as_ref().is_some_and(Claim::has_rates);
-    if !extras.rates.is_empty() || parts.iter().any(|own| needed(&own.stored) || needed(&own.lost))
-    {
+    if !extras.rates.is_empty() || boards.stored.has_rates() || boards.lost.has_rates() {
         weights.set(samples);
     }
     let more = extras.direct || !extras.rates.is_empty();
@@ -114,10 +129,14 @@ pub(super) fn add_step(
     } else {
         samples
     };
-    let step = Step { samples, extras, weights, jump };
-    for part in parts {
+    let end = samples.len().saturating_sub(1);
+    boards.stored.evaluate((samples, weights), |k| k == 0 || k == end, memory, stored);
+    // A declared power says nothing about a sudden loss.
+    boards.lost.evaluate((samples, weights), |k| !jump && samples[k].weight > 0.0, memory, lost);
+    let step = Step { samples, extras, weights, stored, lost, jump };
+    for (part, direct) in parts.iter().zip(direct) {
         let Some((own, rest)) = totals.split_at_mut_checked(part.slots()) else { return };
-        part.add(&step, own, (memory, room));
+        part.add(&step, own, &mut Tools { room, direct });
         totals = rest;
     }
 }
@@ -205,7 +224,7 @@ impl Part {
         step: &Step,
         unknown: &mut f64,
         swings: Option<&[Waves]>,
-        (memory, room): (&mut Memory, &mut Room),
+        Tools { room, direct }: &mut Tools,
     ) -> Sums {
         let mut sums = Sums::default();
         let samples = step.samples;
@@ -213,21 +232,24 @@ impl Part {
         let inner = samples.iter().enumerate().filter(|(_, sample)| sample.weight > 0.0);
         for (position, (place, sample)) in inner.enumerate() {
             let weight = sample.weight;
-            let powers = self.flows.iter().map(|flow| flow.power(sample.values));
-            let (power, size) = powers.fold((0.0, 0.0), |(sum, size), p| (sum + p, size + p.abs()));
+            let (mut power, mut size, mut heat) = (0.0, 0.0, 0.0);
+            for flow in &self.flows {
+                let own = flow.power(sample.values);
+                power += own;
+                size += own.abs();
+                heat += if flow.heat { own } else { 0.0 };
+            }
             sums.absorbed += weight * power;
             sums.exchanged += weight * size;
-            let hot = self.flows.iter().filter(|flow| flow.heat);
-            sums.heat += weight * hot.map(|flow| flow.power(sample.values)).sum::<f64>();
+            sums.heat += weight * heat;
             let waves = |only_heat: bool| {
                 let chosen = |heat: bool| heat || !only_heat;
                 let own = || offset::waves(&self.flows, &self.crossings, sample.values, chosen);
                 if turning { own() } else { Waves::default() }
             };
             let (all, hot) = (waves(false), waves(true));
-            // A declared power says nothing about a sudden loss.
             if let Some(lost) = self.lost.as_ref().filter(|_| !step.jump) {
-                let power = weight * lost.evaluate((samples, step.weights), place, memory);
+                let power = weight * lost.evaluate(sample, &step.lost[place]);
                 sums.lost += power;
                 sums.varied += power.abs();
             }
@@ -249,7 +271,7 @@ impl Part {
                 // Once in each step is often enough for the costly check.
                 Split::Reversible(reversal) => {
                     let check = position == 0 && !step.jump;
-                    match reversal.stored(sample, (power, all), check, room) {
+                    match reversal.stored(sample, (power, all), check, (room, direct)) {
                         Some((power, waves)) => {
                             sums.stored += weight * power;
                             kept = waves;
@@ -267,14 +289,14 @@ impl Part {
     }
 
     /// Adds one step to the totals of this component.
-    fn add(&self, step: &Step, totals: &mut [f64], (memory, room): (&mut Memory, &mut Room)) {
+    fn add(&self, step: &Step, totals: &mut [f64], tools: &mut Tools) {
         let Some((totals, held)) = totals.split_first_chunk_mut::<SLOTS>() else { return };
         let samples = step.samples;
         // What oscillates of a stated store, at each sample.
         let swings = self.stored.as_ref().filter(|_| self.speed != 0.0);
-        let swings = swings.and_then(|own| own.waves((samples, step.weights), memory));
+        let swings = swings.and_then(|own| own.waves(&step.stored[..samples.len()]));
         let unknown = &mut totals[Slot::Unknown as usize];
-        let mut sums = self.integrate(step, unknown, swings.as_deref(), (memory, room));
+        let mut sums = self.integrate(step, unknown, swings.as_deref(), tools);
         // Between two steps, a signal or a discrete variable can change a flow or
         // a store without any motion of the states.
         let begun = totals[Slot::Begun as usize] > 0.0;
@@ -284,7 +306,7 @@ impl Part {
         }
         let mut rounding = 0.0;
         if let (Some(store), [_, .., _]) = (&self.stored, samples) {
-            let mut at = |k: usize| store.evaluate((samples, step.weights), k, memory);
+            let at = |k: usize| store.evaluate(&samples[k], &step.stored[k]);
             let (before, after) = (at(0), at(samples.len() - 1));
             sums.stored = after - before;
             // What oscillates counts here only if it jumps.

@@ -96,13 +96,12 @@ impl Weights {
     }
 }
 
-/// Working memory for expressions, which every part uses again.
+/// Working memory for expressions.
 #[derive(Default)]
 pub(super) struct Memory {
-    pub symbols: Vec<f64>,
-    pub parameters: Vec<f64>,
-    pub work: Vec<f64>,
-    pub results: Vec<f64>,
+    symbols: Vec<f64>,
+    parameters: Vec<f64>,
+    work: Vec<f64>,
 }
 
 /// An expression with symbols and parameters of its own numbers, because most
@@ -118,6 +117,13 @@ pub(super) struct Local {
 pub(super) fn atom(graph: &mut Graph, symbol: usize) -> ExprId {
     let index = u32::try_from(symbol).expect("fewer than 2^32 symbols");
     graph.variable(VariableId::from_index(index), Shape::SCALAR)
+}
+
+/// The parameter with the number that `id` has among some of the model.
+fn parameter(graph: &mut Graph, among: &[usize], id: ParameterId) -> ExprId {
+    let place = among.binary_search(&id.index()).unwrap_or_default();
+    let place = u32::try_from(place).expect("fewer than 2^32 parameters");
+    graph.parameter(ParameterId::from_index(place))
 }
 
 impl Local {
@@ -138,11 +144,7 @@ impl Local {
             Op::Variable(id) => {
                 Some(atom(graph, symbols.binary_search(&id.index()).unwrap_or_default()))
             }
-            Op::Parameter(id) => {
-                let place = parameters.binary_search(&id.index()).unwrap_or_default();
-                let place = u32::try_from(place).expect("fewer than 2^32 parameters");
-                Some(graph.parameter(ParameterId::from_index(place)))
-            }
+            Op::Parameter(id) => Some(parameter(graph, &parameters, *id)),
             _ => None,
         });
         Self { graph, roots, symbols, parameters }
@@ -153,145 +155,175 @@ impl Local {
 #[derive(Clone)]
 pub(super) enum Claim {
     Rule(Rule),
-    Term(Arc<Term>),
-    Sum(Vec<Self>),
+    /// The sum of some results of a [`Board`].
+    Terms(Vec<Term>),
+}
+
+/// Where a [`Board`] has the value of a statement, and what oscillates of it if
+/// anything does.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Term {
+    value: usize,
+    waves: Option<[usize; 4]>,
 }
 
 impl Claim {
-    /// Whether it needs rates of change.
-    pub fn has_rates(&self) -> bool {
+    /// The value at one sample, for which the board has these results.
+    pub fn evaluate(&self, sample: &Sample, results: &[f64]) -> f64 {
         match self {
-            Self::Rule(_) => false,
-            Self::Term(term) => term.alternates || term.symbols.iter().any(|(_, rate)| *rate),
-            Self::Sum(terms) => terms.iter().any(Self::has_rates),
+            Self::Rule(rule) => rule.evaluate(sample),
+            Self::Terms(terms) => terms.iter().map(|term| results[term.value]).sum(),
         }
     }
 
-    /// The value at one sample of a step.
-    pub fn evaluate(
-        &self,
-        (samples, weights): (&[Sample], &Weights),
-        position: usize,
-        memory: &mut Memory,
-    ) -> f64 {
-        match self {
-            Self::Rule(rule) => rule.evaluate(&samples[position]),
-            Self::Sum(terms) => {
-                terms.iter().map(|term| term.evaluate((samples, weights), position, memory)).sum()
-            }
-            Self::Term(term) => {
-                term.evaluate((samples, weights), position, memory);
-                memory.results[0]
-            }
+    /// What oscillates of a store at the samples of a step, if anything does.
+    pub fn waves(&self, results: &[Vec<f64>]) -> Option<Vec<Waves>> {
+        let Self::Terms(terms) = self else { return None };
+        let places: Vec<[usize; 4]> = terms.iter().filter_map(|term| term.waves).collect();
+        if places.is_empty() {
+            return None;
         }
-    }
-
-    /// What oscillates of a store at each sample of a step, if anything does.
-    pub fn waves(&self, step: (&[Sample], &Weights), memory: &mut Memory) -> Option<Vec<Waves>> {
-        match self {
-            Self::Sum(terms) => {
-                let add = |mut sum: Vec<Waves>, more: Vec<Waves>| {
-                    let pairs = sum.iter_mut().flatten().flatten();
-                    pairs.zip(more.iter().flatten().flatten()).for_each(|(a, b)| *a += b);
-                    sum
-                };
-                terms.iter().filter_map(|term| term.waves(step, memory)).reduce(add)
-            }
-            Self::Term(term) if term.alternates => {
-                let at = |position| {
-                    term.evaluate(step, position, memory);
-                    let found = &memory.results;
-                    [[found[1], found[2]], [found[3], found[4]]]
-                };
-                Some((0..step.0.len()).map(at).collect())
-            }
-            Self::Rule(_) | Self::Term(_) => None,
-        }
+        let at = |found: &Vec<f64>| {
+            let sum = |k: usize| places.iter().map(|own| found[own[k]]).sum();
+            [[sum(0), sum(1)], [sum(2), sum(3)]]
+        };
+        Some(results.iter().map(at).collect())
     }
 }
 
-/// An expression of the model.
-pub(super) struct Term {
-    /// Its value, and what oscillates of it if it `alternates`.
+/// Expressions of a model that accounts evaluate together, which takes much less
+/// time than one after the other.
+pub(super) struct Board {
     tape: Tape,
-    alternates: bool,
     /// The symbols of the model that it needs, and whether it needs their rates.
     symbols: Vec<(usize, bool)>,
     parameters: Vec<usize>,
+    alternates: bool,
 }
 
-impl Term {
-    fn new(model: &CompiledModel, plan: &EnergyPlan) -> Self {
-        let wanted: Vec<ExprId> = std::iter::once(plan.value).chain(plan.waves.clone()).collect();
-        let own = Local::new(model.graph(), &wanted, BTreeSet::new());
-        let (count, given) = (own.symbols.len(), own.parameters.len());
-        // Behind the symbols of the model are the rates.
-        let source = |symbol: &usize| match symbol.checked_sub(model.symbol_count()) {
-            Some(rate) => (plan.rates[rate].index(), true),
-            None => (*symbol, false),
+impl Board {
+    /// Copies the expressions of some statements, each with the symbols of which
+    /// it needs the rates. These count from behind the symbols of the model.
+    fn new(model: &CompiledModel, plans: &[&EnergyPlan]) -> (Self, Vec<Term>) {
+        let source = model.graph();
+        let sort = |plan: &EnergyPlan, id: VariableId| {
+            let place = id.index().checked_sub(model.symbol_count());
+            place.map_or((id.index(), false), |rate| (plan.rates[rate].index(), true))
         };
-        Self {
-            tape: Tape::new(&own.graph, &own.roots, count, given, &[]),
-            alternates: !plan.waves.is_empty(),
-            symbols: own.symbols.iter().map(source).collect(),
-            parameters: own.parameters,
+        let roots = |plan: &EnergyPlan| -> Vec<ExprId> {
+            std::iter::once(plan.value).chain(plan.waves.iter().copied()).collect()
+        };
+        let (mut symbols, mut parameters) = (BTreeSet::new(), BTreeSet::new());
+        for plan in plans {
+            for id in source.reachable(&roots(plan)) {
+                match source.op(id) {
+                    Op::Variable(id) => _ = symbols.insert(sort(plan, *id)),
+                    Op::Parameter(id) => _ = parameters.insert(id.index()),
+                    _ => {}
+                }
+            }
         }
+        let symbols: Vec<(usize, bool)> = symbols.into_iter().collect();
+        let parameters: Vec<usize> = parameters.into_iter().collect();
+        let (mut graph, mut list, mut terms) = (Graph::default(), Vec::new(), Vec::new());
+        for plan in plans {
+            let own = graph.rewrite_from(source, &roots(plan), |graph, op, _| match op {
+                Op::Variable(id) => {
+                    let place = symbols.binary_search(&sort(plan, *id)).unwrap_or_default();
+                    Some(atom(graph, place))
+                }
+                Op::Parameter(id) => Some(parameter(graph, &parameters, *id)),
+                _ => None,
+            });
+            let first = list.len();
+            let waves = (own.len() == 5).then(|| [1, 2, 3, 4].map(|k| first + k));
+            terms.push(Term { value: first, waves });
+            list.extend(own);
+        }
+        let tape = Tape::new(&graph, &list, symbols.len(), parameters.len(), &[]);
+        let alternates = terms.iter().any(|term| term.waves.is_some());
+        (Self { tape, symbols, parameters, alternates }, terms)
     }
 
-    /// Leaves the results in the memory.
-    fn evaluate(
+    /// Whether it needs rates of change.
+    pub fn has_rates(&self) -> bool {
+        self.alternates || self.symbols.iter().any(|(_, rate)| *rate)
+    }
+
+    /// The values of all expressions at the samples of a step that `chosen` names
+    /// by position. The others keep what they had.
+    pub fn evaluate(
         &self,
         (samples, weights): (&[Sample], &Weights),
-        position: usize,
+        chosen: impl Fn(usize) -> bool,
         memory: &mut Memory,
+        results: &mut Vec<Vec<f64>>,
     ) {
-        let sample = &samples[position];
-        let Memory { symbols, parameters, work, results } = memory;
-        symbols.clear();
-        symbols.extend(self.symbols.iter().map(|(symbol, rate)| {
-            let value = |k: usize| samples[k].values[*symbol];
-            if *rate { weights.rate(position, value) } else { value(position) }
-        }));
-        parameters.clear();
-        parameters.extend(self.parameters.iter().map(|k| sample.parameters[*k]));
-        let inputs =
-            Inputs { time: sample.time, symbols, parameters, fixed: &[], host: sample.host };
-        self.tape.run(&inputs, work, results);
+        results.resize_with(samples.len().max(results.len()), Vec::new);
+        let Memory { symbols, parameters, work } = memory;
+        for (position, (sample, results)) in samples.iter().zip(results).enumerate() {
+            if !chosen(position) && !self.alternates {
+                continue;
+            }
+            symbols.clear();
+            symbols.extend(self.symbols.iter().map(|(symbol, rate)| {
+                let value = |k: usize| samples[k].values[*symbol];
+                if *rate { weights.rate(position, value) } else { value(position) }
+            }));
+            parameters.clear();
+            parameters.extend(self.parameters.iter().map(|k| sample.parameters[*k]));
+            let (time, host) = (sample.time, sample.host);
+            let inputs = Inputs { time, symbols, parameters, fixed: &[], host };
+            self.tape.run(&inputs, work, results);
+        }
     }
+}
+
+/// What all components of a model say themselves.
+pub(super) struct Boards {
+    /// The energy that they store.
+    pub stored: Board,
+    /// The power that they lose.
+    pub lost: Board,
 }
 
 /// What each component of a model says itself: the energy it stores, the power
 /// it loses, and where this is written.
 pub(super) struct Statements<'m> {
-    model: &'m CompiledModel,
-    owners: BTreeMap<&'m str, Vec<&'m EnergyPlan>>,
+    owners: BTreeMap<&'m str, ([Vec<Term>; 2], &'m Origin)>,
 }
 
 impl<'m> Statements<'m> {
-    pub fn new(model: &'m CompiledModel) -> Self {
-        let mut owners: BTreeMap<&str, Vec<&EnergyPlan>> = BTreeMap::new();
+    pub fn new(model: &'m CompiledModel) -> (Self, Boards) {
+        let mut owners: BTreeMap<&str, ([Vec<Term>; 2], &Origin)> = BTreeMap::new();
         for plan in &model.runtime().energies {
-            owners.entry(plan.owner.as_str()).or_default().push(plan);
+            owners.entry(plan.owner.as_str()).or_insert_with(|| (Default::default(), &plan.origin));
         }
-        Self { model, owners }
+        let [stored, lost] = [EnergyKind::Stored, EnergyKind::Lost].map(|kind| {
+            let plans = model.runtime().energies.iter().filter(|plan| plan.kind == kind);
+            let plans: Vec<&EnergyPlan> = plans.collect();
+            let (board, terms) = Board::new(model, &plans);
+            for (plan, term) in plans.iter().zip(terms) {
+                if let Some((own, _)) = owners.get_mut(plan.owner.as_str()) {
+                    own[usize::from(kind == EnergyKind::Lost)].push(term);
+                }
+            }
+            board
+        });
+        (Self { owners }, Boards { stored, lost })
     }
 
     /// The store and the loss of a component, if it states both.
     pub fn take(&mut self, path: &str) -> Option<([Claim; 2], Origin)> {
-        let plans = self.owners.remove(path)?;
-        let [stored, lost] = [EnergyKind::Stored, EnergyKind::Lost].map(|kind| {
-            let own = plans.iter().filter(|plan| plan.kind == kind);
-            let term = |plan: &&EnergyPlan| Claim::Term(Arc::new(Term::new(self.model, plan)));
-            own.map(term).collect::<Vec<Claim>>()
-        });
-        let both = !stored.is_empty() && !lost.is_empty();
-        both.then(|| ([Claim::Sum(stored), Claim::Sum(lost)], plans[0].origin.clone()))
+        let (own, origin) = self.owners.remove(path)?;
+        let both = own.iter().all(|terms| !terms.is_empty());
+        both.then(|| (own.map(Claim::Terms), origin.clone()))
     }
 
     /// The components that nobody asked for, and where they say something.
     pub fn rest(self) -> Vec<(String, Origin)> {
         let rest = self.owners.into_iter();
-        rest.map(|(path, own)| (path.to_owned(), own[0].origin.clone())).collect()
+        rest.map(|(path, (_, origin))| (path.to_owned(), origin.clone())).collect()
     }
 }
 
