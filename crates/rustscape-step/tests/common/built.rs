@@ -1,6 +1,7 @@
 //! Compiles texts of mechanisms, and shows what came of them.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use rustscape_ir::{Assembly, Description, Diagnostic, Mechanics, Severity, Word};
@@ -26,21 +27,35 @@ impl Mechanics for Watch {
     }
 }
 
-/// An empty folder of a test.
-pub fn folder(name: &str) -> PathBuf {
-    let own = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
-    let _ = std::fs::remove_dir_all(&own);
-    std::fs::create_dir_all(&own).unwrap();
-    own
+/// An empty folder that no other test has, also of another process.
+struct Folder(PathBuf);
+
+impl Folder {
+    fn new(name: &str) -> Self {
+        static COUNT: AtomicUsize = AtomicUsize::new(0);
+        let count = COUNT.fetch_add(1, Ordering::Relaxed);
+        let own = format!("{name}-{}-{count}", std::process::id());
+        let own = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(own);
+        let _ = std::fs::remove_dir_all(&own);
+        std::fs::create_dir_all(&own).unwrap();
+        Self(own)
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
 }
 
 /// Compiles the text of the mechanism `own` beside a STEP file.
 pub fn try_compile(folder: &str, step: &str, text: &str) -> Result<Mechanism, Vec<Diagnostic>> {
-    let folder = self::folder(folder);
+    let folder = Folder::new(folder);
+    let folder = &folder.0;
     std::fs::write(folder.join("own.step"), step).unwrap();
     std::fs::write(folder.join("own.scape"), text).unwrap();
     let watch = Arc::new(Watch::default());
-    let project = Project::new().mechanics(watch.clone()).root(&folder);
+    let project = Project::new().mechanics(watch.clone()).root(folder);
     project.model("own", &[])?;
     let mut found = project.check();
     // Closed loops of hinges in a plane have more conditions than they need.

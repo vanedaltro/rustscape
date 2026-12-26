@@ -117,7 +117,7 @@ impl<'t> Tree<'t> {
             return None;
         }
         let (_, item) = self.above.get(body)?;
-        matches!(item.mark, Some((Mark::Place { .. }, _))).then_some(*item)
+        item.holds().is_some().then_some(*item)
     }
 
     /// Whether other bodies hang on one.

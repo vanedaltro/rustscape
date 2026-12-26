@@ -282,12 +282,8 @@ pub(crate) fn sum(item: &str) -> u32 {
 
 /// Which bodies still wait for a joint.
 pub(crate) fn without_joint(text: &Text) -> Option<Diagnostic> {
-    let waiting: Vec<String> = text
-        .items
-        .iter()
-        .filter(|own| matches!(own.mark, Some((Mark::Place { .. }, _))))
-        .filter_map(|own| Some(format!("`{}`", own.ends()?[1])))
-        .collect();
+    let waiting: Vec<String> =
+        text.items.iter().filter_map(|own| Some(format!("`{}`", own.holds()?))).collect();
     if waiting.is_empty() {
         return None;
     }

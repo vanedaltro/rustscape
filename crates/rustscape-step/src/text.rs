@@ -310,6 +310,21 @@ impl Item {
         let own = |name, place| self.setting(name, place)?.names.as_deref();
         Some([own("parent", 0)?, own("child", 1)?])
     }
+
+    /// The body that this keeps at its place in the file until it has a joint.
+    /// Something else that someone wrote in its place is a joint.
+    pub fn holds(&self) -> Option<&str> {
+        let waits = matches!(self.mark, Some((Mark::Place { .. }, _))) && self.kind == "fixed";
+        self.ends().filter(|own| waits && own[0] == "ground").map(|own| own[1])
+    }
+
+    /// The body that this is a copy of.
+    pub fn copied(&self) -> Option<&str> {
+        if self.kind != "copy" || self.class != PartClass::Bodies {
+            return None;
+        }
+        self.setting("body", 0)?.names.as_deref()
+    }
 }
 
 /// A text with a mechanism.
@@ -434,6 +449,38 @@ impl Text {
     pub fn words(&self) -> impl Iterator<Item = (&str, Span)> {
         let tokens = self.parse.tree().root().tokens();
         tokens.filter(|own| own.kind() == SyntaxKind::Ident).map(|own| (own.text(), own.span()))
+    }
+
+    /// All places that use something by its name. A setting or a kind of item
+    /// may have the same name as a part.
+    pub fn used(&self) -> impl Iterator<Item = (&str, Span)> {
+        self.words().filter(|(_, at)| {
+            let before = self.source()[..at.start].trim_end();
+            let after = self.source()[at.end..].trim_start();
+            let is_setting = after.starts_with('=') && !after.starts_with("==");
+            !before.ends_with('.') && !after.starts_with('(') && !is_setting
+        })
+    }
+
+    /// All texts in quotes, wherever they are, without comments.
+    pub fn quotes(&self) -> impl Iterator<Item = (String, Span)> {
+        self.parse.tree().root().tokens().filter_map(|own| {
+            let (mark, twice) = match own.kind() {
+                SyntaxKind::SingleString => ('\'', "''"),
+                SyntaxKind::DoubleString => ('"', "\"\""),
+                _ => return None,
+            };
+            let text = own.text().strip_prefix(mark)?.strip_suffix(mark)?;
+            Some((text.replace(twice, &twice[1..]), own.span()))
+        })
+    }
+
+    /// Whether someone wrote something beside the mark of an item.
+    pub fn has_words(&self, item: &Item) -> bool {
+        item.comment.zip(item.mark.as_ref()).is_some_and(|(all, (_, own))| {
+            let beside = [&self.source()[all.start..own.start], &self.source()[own.end..all.end]];
+            beside.iter().any(|own| !own.trim_matches(['%', ' ', '\t', '\r']).is_empty())
+        })
     }
 
     /// A number that changes when someone changes where a joint is.

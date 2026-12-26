@@ -88,7 +88,9 @@ impl fmt::Display for Change {
             }
             Self::Reshaped { bodies, volumes: [old, new] } => {
                 let [old, new] = [old, new].map(|x| (x * 1e9).round() / 1e3);
-                write!(f, "{} has another shape: {old} cm^3 before, {new} cm^3 now", listed(bodies))
+                let has = if bodies.len() == 1 { "has" } else { "have" };
+                let bodies = listed(bodies);
+                write!(f, "{bodies} {has} another shape: {old} cm^3 before, {new} cm^3 now")
             }
             Self::Moved { body, distance } if *distance < 1e-9 => write!(f, "`{body}` is turned"),
             Self::Moved { body, distance } => write!(f, "`{body}` moved by {}", mm(*distance)),
@@ -153,6 +155,8 @@ struct Update<'a> {
     /// The path of the file in the text, before and now.
     files: Option<[String; 2]>,
     references: Vec<Option<String>>,
+    /// The shape of each part, if it is used and can be computed.
+    shapes: BTreeMap<usize, Vec<f64>>,
     changes: Vec<Change>,
     messages: Vec<Diagnostic>,
 }
@@ -181,7 +185,7 @@ impl Assembly {
         let mut edits = decided.edits;
         edits.extend(own.joints());
         let gone: Vec<usize> = (0..own.old.len()).filter(|k| own.now[*k].is_none()).collect();
-        let homeless = own.remove(&gone, &mut edits);
+        let homeless = own.remove(&gone, &decided.saved, &mut edits);
         let text = own.text.changed(edits)?;
         let taken = own.now.iter().flatten().copied().collect::<BTreeSet<usize>>();
         let text = own.add(&text, &taken, &homeless, decided.declared)?;
@@ -197,6 +201,17 @@ struct Decided {
     edits: Edits,
     /// Which body declares each part.
     declared: BTreeMap<usize, String>,
+    /// Bodies of the user that were copies of one that is gone and are copies
+    /// of another one now, as places in the list of items.
+    saved: BTreeSet<usize>,
+}
+
+/// A copy that is declared itself now.
+struct Fresh {
+    /// Its place in the list of bodies of the text.
+    old: usize,
+    /// The one that it was a copy of, as a place in the list of items.
+    source: Option<usize>,
 }
 
 impl<'a> Update<'a> {
@@ -234,10 +249,19 @@ impl<'a> Update<'a> {
                 continue;
             };
             if let Some((name, _)) = named {
-                file.get_or_insert_with(|| name.to_owned());
+                let first = file.get_or_insert_with(|| name.to_owned());
+                if first != name {
+                    let message = format!(
+                        "the text has parts of `{first}` and of `{name}`, and all but those of one \
+                         file would be lost"
+                    );
+                    let own =
+                        refused(message).help("keep the parts of each file in a text of its own");
+                    return Err(vec![text.at(own, item.named)]);
+                }
             }
             let shape = shape.clone().or_else(|| {
-                let source = copied(item).and_then(|own| bodies.get(own))?;
+                let source = item.copied().and_then(|own| bodies.get(own))?;
                 let Some((Mark::Body { shape, .. }, _)) = &source.mark else { return None };
                 shape.clone()
             });
@@ -255,6 +279,12 @@ impl<'a> Update<'a> {
         let files = new.map(|new| [file.unwrap_or_else(|| new.clone()), new]);
         let now = vec![None; old.len()];
         let references = assembly.model().references();
+        let parts = assembly.uses().into_keys();
+        let shapes = parts.filter_map(|part| {
+            let mass = assembly.model().parts()[part].mass_properties(1.0).ok()?;
+            Some((part, crate::text::shape(&mass)))
+        });
+        let shapes = shapes.collect();
         Ok(Self {
             assembly,
             updating,
@@ -263,6 +293,7 @@ impl<'a> Update<'a> {
             now,
             files,
             references,
+            shapes,
             changes: Vec::new(),
             messages,
         })
@@ -274,14 +305,47 @@ impl<'a> Update<'a> {
 
     /// The shape of a part now, if it can be computed.
     fn shape(&self, body: usize) -> Option<Vec<f64>> {
-        self.assembly.part(body).mass_properties(1.0).ok().map(|own| crate::text::shape(&own))
+        self.shapes.get(&self.assembly.bodies()[body].part).cloned()
     }
 
     fn is_same(&self, old: usize, new: usize) -> bool {
-        match (&self.old[old].shape, self.shape(new)) {
-            (Some(a), Some(b)) => same_shape(a, &b),
+        let part = self.assembly.bodies()[new].part;
+        match (&self.old[old].shape, self.shapes.get(&part)) {
+            (Some(a), Some(b)) => same_shape(a, b),
             _ => false,
         }
+    }
+
+    /// Pairs bodies with one name. The result are those that are left.
+    fn nearest(
+        &self,
+        mut old: Vec<usize>,
+        mut new: Vec<usize>,
+        places: &[[f64; 6]],
+        pairs: &mut Vec<(usize, usize)>,
+        unclear: &mut Vec<String>,
+    ) -> (Vec<usize>, Vec<usize>) {
+        // First those that did not move, by their places in some order.
+        old.retain(|k| {
+            let at = &self.old[*k].at;
+            let found = new.iter().position(|own| apart(&places[*own], at) <= NEAR);
+            found.map(|place| pairs.push((*k, new.remove(place)))).is_none()
+        });
+        let several = old.len() > 1 && !new.is_empty() || new.len() > 1 && !old.is_empty();
+        if several {
+            unclear.extend(old.iter().map(|k| self.item(*k).name.clone()));
+        }
+        // Then the nearest ones, those with the same shape before others.
+        for same in [true, false] {
+            old.retain(|k| {
+                let at: Vector = std::array::from_fn(|i| self.old[*k].at[i]);
+                let far = |own: &usize| distance(std::array::from_fn(|i| places[*own][i]), at);
+                let fits = new.iter().enumerate().filter(|own| !same || self.is_same(*k, *own.1));
+                let best = fits.min_by(|a, b| far(a.1).total_cmp(&far(b.1))).map(|own| own.0);
+                best.map(|place| pairs.push((*k, new.remove(place)))).is_none()
+            });
+        }
+        (old, new)
     }
 
     /// Finds the new use of each part that the text has.
@@ -298,28 +362,8 @@ impl<'a> Update<'a> {
         let mut pairs: Vec<(usize, usize)> = Vec::new();
         let mut rest: (Vec<usize>, Vec<usize>) = (Vec::new(), Vec::new());
         let mut unclear = Vec::new();
-        for (mut old, mut new) in paths.into_values() {
-            // First those that did not move, by their places in some order.
-            old.retain(|k| {
-                let at = &self.old[*k].at;
-                let found = new.iter().position(|own| apart(&places[*own], at) <= NEAR);
-                found.map(|place| pairs.push((*k, new.remove(place)))).is_none()
-            });
-            let several = old.len() > 1 && !new.is_empty() || new.len() > 1 && !old.is_empty();
-            if several {
-                unclear.extend(old.iter().map(|k| self.item(*k).name.clone()));
-            }
-            // Then the nearest ones, those with the same shape before others.
-            for same in [true, false] {
-                old.retain(|k| {
-                    let at: Vector = std::array::from_fn(|i| self.old[*k].at[i]);
-                    let far = |own: &usize| distance(std::array::from_fn(|i| places[*own][i]), at);
-                    let fits =
-                        new.iter().enumerate().filter(|own| !same || self.is_same(*k, *own.1));
-                    let best = fits.min_by(|a, b| far(a.1).total_cmp(&far(b.1))).map(|own| own.0);
-                    best.map(|place| pairs.push((*k, new.remove(place)))).is_none()
-                });
-            }
+        for (old, new) in paths.into_values() {
+            let (old, new) = self.nearest(old, new, &places, &mut pairs, &mut unclear);
             rest.0.extend(old);
             rest.1.extend(new);
         }
@@ -330,6 +374,26 @@ impl<'a> Update<'a> {
             let found = rest.1.iter().position(fits);
             found.map(|place| pairs.push((*k, rest.1.remove(place)))).is_none()
         });
+        // The same names with one assembly more or less around them. A file
+        // with a part beside its assembly has the name of that too.
+        let short = |own: &str| own.split_once('/').map(|own| own.1.to_owned());
+        let old_paths: BTreeSet<&str> = rest.0.iter().map(|k| self.old[*k].path.as_str()).collect();
+        let new_paths: BTreeSet<&str> =
+            rest.1.iter().map(|k| self.assembly.bodies()[*k].path.as_str()).collect();
+        let key = |path: &str, others: &BTreeSet<&str>| {
+            short(path).filter(|own| others.contains(own.as_str())).unwrap_or_else(|| path.into())
+        };
+        let mut paths: BTreeMap<String, (Vec<usize>, Vec<usize>)> = BTreeMap::new();
+        for k in &rest.0 {
+            paths.entry(key(&self.old[*k].path, &new_paths)).or_default().0.push(*k);
+        }
+        for k in &rest.1 {
+            let path = &self.assembly.bodies()[*k].path;
+            paths.entry(key(path, &old_paths)).or_default().1.push(*k);
+        }
+        for (old, new) in paths.into_values() {
+            self.nearest(old, new, &places, &mut pairs, &mut unclear);
+        }
         if !unclear.is_empty() {
             let names: Vec<String> =
                 unclear.iter().take(20).map(|own| format!("`{own}`")).collect();
@@ -357,78 +421,189 @@ impl<'a> Update<'a> {
         }
     }
 
+    /// Whether a body has nothing but the density of all parts.
+    fn is_plain(&self, item: &Item) -> bool {
+        let density = item.setting("density", 2).and_then(|own| own.names.as_ref());
+        item.kind == "mesh"
+            && item.settings.len() == 2
+            && density.is_some()
+            && density == self.text.density.as_ref()
+    }
+
     /// Brings the declarations of bodies up to date.
     fn bodies(&mut self) -> Result<Decided, Vec<Diagnostic>> {
         let mut edits = Edits::new();
         let mut errors = Vec::new();
-        let mut declared: BTreeMap<usize, String> = BTreeMap::new();
         // Which part each body has now, by name.
-        let mut parts: BTreeMap<String, usize> = BTreeMap::new();
+        let mut parts: BTreeMap<&str, usize> = BTreeMap::new();
+        // What other things of the text call a part, and which one it is now.
+        let mut called: BTreeMap<&str, Option<usize>> = BTreeMap::new();
+        let mut own_files: BTreeSet<usize> = BTreeSet::new();
         let kept: Vec<(usize, usize)> =
             self.now.iter().enumerate().filter_map(|(k, own)| Some((k, (*own)?))).collect();
-        let is_copy = |own: &Item| copied(own).is_some();
         for (old, new) in &kept {
             let item = self.item(*old);
-            if is_copy(item) {
+            if item.copied().is_some() {
                 continue;
             }
             let part = self.assembly.bodies()[*new].part;
-            parts.insert(item.name.clone(), part);
+            parts.insert(&item.name, part);
             if item.kind != "mesh" {
                 continue;
             }
             let Some(file) = item.setting("file", 0) else { continue };
             let Some((name, reference)) = file.text.as_deref().and_then(drawing) else { continue };
+            own_files.insert(file.value.start);
             // The text must still compile, and with the right mass.
             let own = &self.assembly.model().parts()[part];
             if let Err(error) = own.mass_properties(1.0).and_then(|_| own.mesh(None)) {
                 errors.push(self.text.at(error, item.named));
                 continue;
             }
-            declared.entry(part).or_insert_with(|| item.name.clone());
             let Some(wanted) = &self.references[part] else {
                 errors.push(refused(format!("a text cannot name the part `{}`", own.name())));
                 continue;
             };
+            let same = called.entry(reference).or_insert(Some(part));
+            if *same != Some(part) {
+                *same = None;
+            }
             let to = self.updating.file.as_deref().unwrap_or(name);
             if self.assembly.model().find(Some(reference)).ok() != Some(part) || to != name {
                 edits.push((file.value, quoted(&format!("{to}#{wanted}"))));
             }
         }
-        // Copies of what is gone, or of what is another part now.
-        let mut fresh: Vec<(usize, Option<Vec<f64>>)> = Vec::new();
-        for (old, new) in &kept {
+        let (declared, saved, fresh) = self.copies(&kept, &parts, &mut edits, &mut errors);
+        if !errors.is_empty() {
+            return Err(errors);
+        }
+        let messages = self.others(&called, &own_files, &mut edits);
+        self.messages.extend(messages);
+        self.header(&mut edits);
+        self.marks(&kept, &fresh, &mut edits);
+        Ok(Decided { edits, declared, saved })
+    }
+
+    /// Brings copies up to date, also those of what is gone or of what is
+    /// another part now. The result is which body declares each part, which
+    /// copies of the user have another source, and which are none any more.
+    fn copies(
+        &self,
+        kept: &[(usize, usize)],
+        parts: &BTreeMap<&str, usize>,
+        edits: &mut Edits,
+        errors: &mut Vec<Diagnostic>,
+    ) -> (BTreeMap<usize, String>, BTreeSet<usize>, Vec<Fresh>) {
+        // Copies of a part are best made of one with nothing of its own.
+        let mut declared: BTreeMap<usize, String> = BTreeMap::new();
+        let mut plain: BTreeSet<usize> = BTreeSet::new();
+        for is_plain in [true, false] {
+            for (old, new) in kept {
+                let item = self.item(*old);
+                let part = self.assembly.bodies()[*new].part;
+                if self.is_plain(item) == is_plain && has_mass(item) {
+                    declared.entry(part).or_insert_with(|| item.name.clone());
+                    if is_plain {
+                        plain.insert(part);
+                    }
+                }
+            }
+        }
+        let mut fresh: Vec<Fresh> = Vec::new();
+        // Which copy now stands for one that is gone or is another part.
+        let mut heirs: BTreeMap<(&str, usize), String> = BTreeMap::new();
+        for (old, new) in kept {
             let item = self.item(*old);
-            let Some(source) = copied(item) else { continue };
+            let Some(source) = item.copied() else { continue };
             let part = self.assembly.bodies()[*new].part;
             if parts.get(source) == Some(&part) {
                 continue;
             }
-            let own = self.old.iter().position(|own| self.text.items[own.item].name == source);
-            if parts.contains_key(source) && own.is_none() {
+            if let Some(heir) = heirs.get(&(source, part)) {
+                edits.push((item.value, format!("copy({heir})")));
                 continue;
             }
-            if let Some(first) = declared.get(&part) {
+            let mut bodies = self.text.items.iter().enumerate();
+            let before =
+                bodies.find(|own| own.1.class == PartClass::Bodies && own.1.name == source);
+            // A copy of a body that is the user's own stays one.
+            if before.is_some_and(|own| !matches!(own.1.mark, Some((Mark::Body { .. }, _)))) {
+                continue;
+            }
+            // What the user said about the mass of the source counts for it too.
+            let before = before.filter(|own| own.1.copied().is_none());
+            let as_all = before.is_none_or(|own| self.is_plain(own.1));
+            if let Some(first) = declared.get(&part)
+                && as_all
+                && (plain.contains(&part) || before.is_none())
+            {
                 edits.push((item.value, format!("copy({first})")));
+                heirs.insert((source, part), first.clone());
                 continue;
             }
-            // With the mass that the user gave to what it was a copy of.
-            let before = own.filter(|own| self.now[*own].is_none()).map(|own| self.item(own));
-            match self.inherited(part, before) {
+            match self.inherited(part, before.map(|own| own.1)) {
                 Ok(value) => {
-                    declared.insert(part, item.name.clone());
+                    declared.entry(part).or_insert_with(|| item.name.clone());
+                    if as_all && plain.insert(part) {
+                        declared.insert(part, item.name.clone());
+                    }
+                    heirs.insert((source, part), item.name.clone());
                     edits.push((item.value, value));
-                    fresh.push((*old, self.shape(*new)));
+                    fresh.push(Fresh { old: *old, source: before.map(|own| own.0) });
                 }
                 Err(error) => errors.push(error),
             }
         }
-        if !errors.is_empty() {
-            return Err(errors);
+        // Copies that the user made of a body that is gone.
+        let mut saved = BTreeSet::new();
+        for (k, item) in self.text.items.iter().enumerate() {
+            let Some(source) = item.copied() else { continue };
+            let is_own = !matches!(item.mark, Some((Mark::Body { .. }, _)));
+            if !is_own || parts.contains_key(source) {
+                continue;
+            }
+            if let Some((_, heir)) = heirs.iter().find(|own| own.0.0 == source) {
+                edits.push((item.value, format!("copy({heir})")));
+                saved.insert(k);
+            }
         }
-        self.header(&mut edits);
-        self.marks(&kept, &fresh, &mut edits);
-        Ok(Decided { edits, declared })
+        (declared, saved, fresh)
+    }
+
+    /// Brings up to date what else names parts of the file, such as shapes for
+    /// contact, and says which of them are gone.
+    fn others(
+        &self,
+        called: &BTreeMap<&str, Option<usize>>,
+        done: &BTreeSet<usize>,
+        edits: &mut Edits,
+    ) -> Vec<Diagnostic> {
+        let mut messages = Vec::new();
+        let Some([old, new]) = &self.files else { return messages };
+        for (text, at) in self.text.quotes() {
+            if text == *old && old != new {
+                edits.push((at, quoted(new)));
+            }
+            let Some((file, reference)) = drawing(&text) else { continue };
+            if file != old || done.contains(&at.start) {
+                continue;
+            }
+            let model = self.assembly.model();
+            let found = model.find(Some(reference));
+            let part = called.get(reference).copied().flatten().or(found.as_ref().ok().copied());
+            let wanted = part.and_then(|own| self.references[own].as_deref());
+            if wanted.is_none() {
+                let message =
+                    format!("the text still names `{reference}`, which is not in the file");
+                let own = Diagnostic::warning("unknown-part", message);
+                messages.push(self.text.at(own.help("name another part"), at));
+            }
+            let wanted = if found.ok() == part { reference } else { wanted.unwrap_or(reference) };
+            if file != new || wanted != reference {
+                edits.push((at, quoted(&format!("{new}#{wanted}"))));
+            }
+        }
+        messages
     }
 
     /// The declaration of a part whose first use is gone.
@@ -436,7 +611,8 @@ impl<'a> Update<'a> {
         let own = &self.assembly.model().parts()[part];
         let Some(before) = before else { return self.declaration(part).map(|own| own.0) };
         let whole = self.text.parse.text(before.value);
-        let Some(file) = before.setting("file", 0).filter(|_| before.kind == "mesh") else {
+        let file = before.setting("file", 0).filter(|_| before.kind == "mesh");
+        let Some(file) = file.filter(|own| own.text.as_deref().and_then(drawing).is_some()) else {
             // A body that the user described.
             return Ok(whole.to_owned());
         };
@@ -491,24 +667,32 @@ impl<'a> Update<'a> {
 
     /// Writes the marks of all bodies that are still there again, and says
     /// which shapes are others.
-    fn marks(
-        &mut self,
-        kept: &[(usize, usize)],
-        fresh: &[(usize, Option<Vec<f64>>)],
-        edits: &mut Edits,
-    ) {
+    fn marks(&mut self, kept: &[(usize, usize)], fresh: &[Fresh], edits: &mut Edits) {
         let mut reshaped: BTreeMap<usize, (Vec<String>, [f64; 2])> = BTreeMap::new();
+        let news: BTreeMap<usize, &Fresh> = fresh.iter().map(|own| (own.old, own)).collect();
+        let owns = self.text.items.iter().filter(|own| {
+            own.class == PartClass::Bodies && !matches!(own.mark, Some((Mark::Body { .. }, _)))
+        });
+        let owns: BTreeMap<&str, &Item> = owns.map(|own| (own.name.as_str(), own)).collect();
         let mut messages = Vec::new();
         for (old, new) in kept {
             let part = self.assembly.bodies()[*new].part;
             let item = self.item(*old);
             let Some((Mark::Body { path, at, shape }, span)) = &item.mark else { continue };
-            let now = fresh.iter().find(|own| own.0 == *old);
+            let now = news.get(old);
             let is_new = now.is_some();
-            let mut wanted = now.and_then(|own| own.1.clone());
-            if !is_new && shape.is_some() {
-                wanted = self.shape(*new);
-            }
+            // What the mass comes from: the body itself, the one that it was a
+            // copy of, or a body of the user that it is a copy of.
+            let source = match now {
+                Some(own) => own.source.map(|own| &self.text.items[own]),
+                None => match item.copied() {
+                    Some(name) => owns.get(name).copied(),
+                    None => Some(item),
+                },
+            };
+            // Only copies of what came from the file need no shape of their own.
+            let states = is_new || shape.is_some() || source.is_some();
+            let mut wanted = if states { self.shape(*new) } else { None };
             let same = match (&self.old[*old].shape, self.shape(*new)) {
                 (Some(a), Some(b)) => {
                     let same = same_shape(a, &b);
@@ -520,13 +704,15 @@ impl<'a> Update<'a> {
                 }
                 _ => None,
             };
-            if same != Some(true) && !is_new {
-                messages.extend(self.own_mass(*old, same.is_none()));
+            if same != Some(true)
+                && let Some(source) = source
+            {
+                messages.extend(self.own_mass(item, source, same.is_none()));
             }
             let body = &self.assembly.bodies()[*new];
             // Small differences of another export would only make noise.
             let place = if apart(&six(&body.frame), at) > NEAR { six(&body.frame) } else { *at };
-            if same == Some(true) && !is_new {
+            if same == Some(true) && !is_new && shape.is_some() {
                 wanted.clone_from(shape);
             }
             let mark = Mark::Body { path: body.path.clone(), at: place, shape: wanted.clone() };
@@ -540,11 +726,11 @@ impl<'a> Update<'a> {
         self.changes.extend(reshaped.map(|(bodies, volumes)| Change::Reshaped { bodies, volumes }));
     }
 
-    /// Whether the text gives a mass that a new shape does not change.
-    fn own_mass(&self, old: usize, unknown: bool) -> Option<Diagnostic> {
-        let item = self.item(old);
-        let total = item.kind == "mesh" && item.setting("mass", 3).is_some();
-        if item.kind == "mesh" && !total || copied(item).is_some() {
+    /// Whether the text gives a mass that a new shape does not change. `source`
+    /// is the body that says it.
+    fn own_mass(&self, item: &Item, source: &Item, unknown: bool) -> Option<Diagnostic> {
+        let total = source.kind == "mesh" && source.setting("mass", 3).is_some();
+        if source.kind == "mesh" && !total {
             return None;
         }
         let what = if total { "mass" } else { "mass, centre and inertia" };
@@ -773,38 +959,62 @@ impl<'a> Update<'a> {
     /// Takes bodies away with the joints that kept their places, and makes a
     /// comment of all else that names them. The result are bodies that hang on
     /// nothing now.
-    fn remove(&mut self, gone: &[usize], edits: &mut Edits) -> Vec<String> {
+    fn remove(
+        &mut self,
+        gone: &[usize],
+        saved: &BTreeSet<usize>,
+        edits: &mut Edits,
+    ) -> Vec<String> {
+        if gone.is_empty() {
+            return Vec::new();
+        }
+        let items = &self.text.items;
+        // Which items use each name, and where else it is used.
+        let mut inside: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+        let mut outside: BTreeMap<&str, Vec<Span>> = BTreeMap::new();
+        let mut order: Vec<usize> = (0..items.len()).collect();
+        order.sort_by_key(|k| items[*k].span.start);
+        for (word, at) in self.text.used() {
+            let place = order.partition_point(|k| items[*k].span.start <= at.start);
+            let item = place.checked_sub(1).map(|own| order[own]);
+            match item.filter(|k| at.end <= items[*k].span.end) {
+                Some(k) if items[k].value.start <= at.start => {
+                    inside.entry(word).or_default().push(k);
+                }
+                Some(_) => {}
+                None => outside.entry(word).or_default().push(at),
+            }
+        }
         let mut homeless = Vec::new();
-        let mut done: BTreeSet<usize> = BTreeSet::new();
+        let mut messages = Vec::new();
+        let mut removed = Vec::new();
+        let mut cut: Vec<Span> = Vec::new();
+        let mut new = Edits::new();
+        let mut done: BTreeSet<usize> = self.old.iter().map(|own| own.item).collect();
+        done.extend(saved);
         for old in gone {
             let own = self.old[*old].item;
-            let body = self.text.items[own].name.clone();
+            let body = items[own].name.clone();
             let mut names: Vec<String> = vec![body.clone()];
             let mut silenced = Vec::new();
-            if done.insert(own) {
-                edits.extend(self.dropped(&self.text.items[own]));
-            }
+            cut.push(Span::new(items[own].span.start, self.text.end_of(&items[own])));
+            new.extend(self.dropped(&items[own]));
             while let Some(name) = names.pop() {
-                for (k, item) in self.text.items.iter().enumerate() {
-                    let inside =
-                        |at: Span| item.value.start <= at.start && at.end <= item.value.end;
-                    let is_named = self.text.words().any(|(word, at)| word == name && inside(at));
-                    // Copies have become something else already.
-                    let is_body = item.class == PartClass::Bodies;
-                    if is_body || !is_named || !done.insert(k) {
+                for k in inside.get(name.as_str()).into_iter().flatten() {
+                    if !done.insert(*k) {
                         continue;
                     }
-                    // Edits inside of it would overlap with this.
-                    edits.retain(|(at, _)| {
-                        at.start < item.span.start || at.end > self.text.end_of(item)
-                    });
-                    if matches!(item.mark, Some((Mark::Place { .. }, _)))
-                        && item.ends().is_some_and(|own| own[1] == body)
-                    {
-                        edits.push(self.text.delete(item));
+                    let item = &items[*k];
+                    cut.push(Span::new(item.span.start, self.text.end_of(item)));
+                    // Only what nobody changed goes without a trace.
+                    let is_untouched = matches!(
+                        item.mark, Some((Mark::Place { sum }, _)) if sum == self.text.sum(item)
+                    );
+                    if is_untouched && item.holds() == Some(&body) && !self.text.has_words(item) {
+                        new.push(self.text.delete(item));
                         continue;
                     }
-                    edits.extend(self.text.silence(item));
+                    new.extend(self.text.silence(item));
                     silenced.push(item.name.clone());
                     if item.class == PartClass::Joints
                         && let Some([_, child]) = item.ends()
@@ -818,51 +1028,42 @@ impl<'a> Update<'a> {
                 }
             }
             // Equations and the like cannot be changed safely.
-            let mut left: Vec<&str> = vec![&body];
-            left.extend(silenced.iter().map(String::as_str));
-            let spans: Vec<Span> = self
-                .text
-                .items
-                .iter()
-                .map(|own| Span::new(own.span.start, self.text.end_of(own)))
-                .collect();
-            let messages: Vec<Diagnostic> = self
-                .text
-                .words()
-                .filter(|(word, at)| {
-                    let inside = |own: &Span| own.start <= at.start && at.end <= own.end;
-                    left.contains(word) && !spans.iter().any(inside)
-                })
-                .map(|(word, at)| {
+            for word in std::iter::once(&body).chain(&silenced) {
+                for at in outside.get(word.as_str()).into_iter().flatten() {
                     let text = format!("the text still uses `{word}`, which is gone");
-                    self.text.at(Diagnostic::warning("unknown-name", text), at)
-                })
-                .collect();
-            self.messages.extend(messages);
-            self.changes.push(Change::Removed { body, silenced });
+                    messages.push(self.text.at(Diagnostic::warning("unknown-name", text), *at));
+                }
+            }
+            removed.push(Change::Removed { body, silenced });
         }
+        // Edits inside of what is a comment now would overlap with it.
+        cut.sort_by_key(|own| own.start);
+        edits.retain(|(at, _)| {
+            let place = cut.partition_point(|own| own.start <= at.start);
+            place == 0 || at.end > cut[place - 1].end
+        });
+        edits.extend(new);
         let gone: BTreeSet<&str> = gone.iter().map(|own| self.item(*own).name.as_str()).collect();
-        homeless.retain(|own| !gone.contains(own.as_str()));
+        // A body of the user that is a comment now needs no place.
+        let there = |own: &String| {
+            let k =
+                items.iter().position(|item| item.class == PartClass::Bodies && item.name == *own);
+            k.is_some_and(|k| cut.iter().all(|cut| cut.start != items[k].span.start))
+        };
+        homeless.retain(|own| !gone.contains(own.as_str()) && there(own));
+        self.messages.extend(messages);
+        self.changes.extend(removed);
         homeless
     }
 
     /// A body that is gone. One that someone changed stays as a comment.
     fn dropped(&self, item: &Item) -> Edits {
-        let plain = match item.kind.as_str() {
-            "copy" => item.settings.len() == 1,
-            "mesh" => {
-                item.settings.len() == 2
-                    && item.setting("density", 2).is_some_and(|own| own.names == self.text.density)
-            }
-            _ => false,
-        };
-        // Words of the user beside the mark.
-        let around = item.comment.zip(item.mark.as_ref()).is_some_and(|(all, (_, own))| {
-            let source = self.text.source();
-            let beside = [&source[all.start..own.start], &source[own.end..all.end]];
-            beside.iter().any(|own| !own.trim_matches(['%', ' ', '\t', '\r']).is_empty())
-        });
-        if plain && !around { vec![self.text.delete(item)] } else { self.text.silence(item) }
+        let plain = self.is_plain(item) || item.copied().is_some() && item.settings.len() == 1;
+        if plain && !self.text.has_words(item) {
+            vec![self.text.delete(item)]
+        } else {
+            self.text.silence(item)
+        }
     }
 
     /// Adds bodies for new uses of parts, and places for all that hang on
@@ -929,10 +1130,7 @@ fn only_axis(part: &Part, features: &[Feature]) -> Option<Feature> {
     same.next().is_none().then(|| Feature::axis(own.middle).radius(own.radius))
 }
 
-/// The body that an item is a copy of.
-fn copied(item: &Item) -> Option<&str> {
-    if item.kind != "copy" || item.class != PartClass::Bodies {
-        return None;
-    }
-    item.setting("body", 0)?.names.as_deref()
+/// Whether a body says its mass, so that others can be copies of it.
+fn has_mass(item: &Item) -> bool {
+    !["copy", "beam", "massless", "world"].contains(&item.kind.as_str())
 }

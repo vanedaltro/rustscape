@@ -166,10 +166,11 @@ The joint takes the place of `fixed`, and both bodies stay where the file has th
 | A part has another shape | Its mass follows by itself; the change names the volumes before and now |
 | A part is at another place | Its place and the joints on it follow |
 | A new part | A new body at its place, with the density of the text |
-| A part is gone | Its body goes. What names it, such as joints and sensors, becomes a comment, and what hung on it falls back to its place in the file |
-| A part has another name, but the same shape and place | The body keeps its name |
+| A part is used once more | A copy of the body that has this part already, with its mass |
+| A part is gone | Its body goes, and a copy of it takes over its declaration with the mass that you gave. What names it, such as joints and sensors, becomes a comment, and what hung on it falls back to its place in the file |
+| A part has another name, but the same shape and place | The body keeps its name, and all that names the part, such as shapes for contact, follows |
 
-Your joints, names, comments and masses stay. Messages say what needs a look: an accepted joint whose hole or face is gone (`no-feature`) keeps its old place, as does a joint whose place you changed (`own-place`), and a mass from the text stays though the shape is another one (`own-mass`). A joint finds its hole again near its old place, or anywhere on the part if it is the only one with its radius. If several parts with one name moved, each is taken for the nearest one, and a warning says so. Lines whose marks are gone are not compared with the file. If an equation still uses something that is gone, a warning shows the place (`unknown-name`), and the text does not compile until you change it.
+Your joints, names, comments and masses stay, also a joint that you wrote in place of `fixed` with its mark still behind it, and copies of bodies of your own. Messages say what needs a look: an accepted joint whose hole or face is gone (`no-feature`) keeps its old place, as does a joint whose place you changed (`own-place`), and a mass from the text stays though the shape is another one (`own-mass`). A joint finds its hole again near its old place, or anywhere on the part if it is the only one with its radius. If several parts with one name moved, each is taken for the nearest one, and a warning says so. Lines whose marks are gone are not compared with the file. A text with parts of several STEP files is refused, because those of the others would count as gone. If an equation still uses something that is gone, a warning shows the place (`unknown-name`), and the text does not compile until you change it.
 
 Nothing is guessed about masses: if a new part needs a density and the text has no parameter with the mark `@(density)`, the update is an error until `Updating::density` gives one. An update with a file that did not change gives the same text.
 

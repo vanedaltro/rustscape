@@ -436,7 +436,7 @@ Solids of [STEP files](../cad.md) have these, and `invalid-argument`, `unreadabl
 | `step-inexact` | The volume of a solid may be wrong by more than 0.1 percent; the message names the face |
 | `step-limit` | A file or a solid is larger or needs more computation than is allowed |
 | `step-unsupported` | A kind of surface, curve or shape is not known, or a part is used scaled or mirrored. If a shape is no solid, it is left out, and this is a warning |
-| `unknown-part` | A file has no part with solids of this name; the message lists those that it has |
+| `unknown-part` | A file has no part with solids of this name; the message lists those that it has. As a warning, a text still names a part that a changed file does not have |
 | `unsupported` | The program that compiles a text cannot read STEP files, such as a page in a browser |
 
 [Mechanisms from assemblies](../cad.md#assemblies) have these too:
@@ -449,7 +449,7 @@ Solids of [STEP files](../cad.md) have these, and `invalid-argument`, `unreadabl
 | `invalid-name` | A name for a joint is used already or cannot be a name |
 | `moved-feature` | The hole or pin of a joint is far from its old place and was taken for the only one with its radius; a note |
 | `no-joint` | A body has no joint yet, or two parts suggest none; the note says why |
-| `not-changeable` | A text cannot be changed as asked, because it is no mechanism from this file, two bodies are joined already, or a body is not in it |
+| `not-changeable` | A text cannot be changed as asked, because it is no mechanism from this file, it has parts of several files, two bodies are joined already, or a body is not in it |
 | `own-mass` | A part has another shape, but its mass is given in the text; a warning |
 | `own-place` | A part changed, but the place of a joint on it is your own and was kept; a warning |
 | `unknown-density` | A new part needs a density, and neither the text nor the caller says one |
