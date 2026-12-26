@@ -7,9 +7,11 @@
 //! of them suggests a lower order. With the order three the instability is much
 //! weaker, and steps can be several times longer.
 //!
-//! Whether this is so is not computed but tried: after a stretch of many steps of
-//! high order with regular rejections, the next stretch is made with the order
-//! three at most, and the order stays so if this came further. The error of each
+//! Whether this is so is not computed but tried: after two stretches of many steps
+//! with high orders and regular rejections, the next one is made with the order
+//! three at most, and the order stays so if this came further than both. A single
+//! stretch says little, since it can contain a moment that is hard at any order,
+//! and nothing can be compared unless both came about equally far. The error of each
 //! step is controlled in the same way with every order.
 
 /// The highest order that is tried instead.
@@ -22,6 +24,8 @@ const REJECTED: u32 = 3;
 const HIGH: u32 = 15;
 /// How much further the low order must come to be kept.
 const BETTER: f64 = 1.05;
+/// How different two stretches can be that are compared with a third one.
+const STEADY: f64 = 2.0;
 /// Stretches after which a low order is questioned.
 const LONG: u32 = 30;
 /// The most stretches to wait after a trial in vain.
@@ -33,6 +37,8 @@ pub(crate) struct Ceiling {
     /// Whether the order is limited, and the way in time for each attempt that
     /// this must beat.
     low: Option<f64>,
+    /// The pace of the stretch before, if a lower order could have helped it.
+    suspect: Option<f64>,
     /// Attempts in this stretch, those that were rejected, and steps with an
     /// order above [`LOW`].
     attempts: u32,
@@ -73,24 +79,27 @@ impl Ceiling {
         }
         let pace = self.way / f64::from(self.attempts);
         self.age += 1;
-        match self.low {
-            None if self.wait > 0 => self.wait -= 1,
-            None if self.rejected >= REJECTED && self.high >= HIGH => {
-                self.low = Some(pace);
+        if let Some(before) = self.low {
+            let is_better = pace >= BETTER * before;
+            if !is_better || self.age >= LONG {
+                self.low = None;
+                // A limit that has helped may do so again soon.
+                let helped = self.age > 1;
+                self.patience = if helped { 0 } else { (2 * self.patience).clamp(1, PATIENCE) };
+                self.wait = self.patience;
+                self.suspect = None;
+            }
+        } else {
+            let could_help = self.rejected >= REJECTED && self.high >= HIGH;
+            let suspect = self.suspect.take();
+            self.suspect = could_help.then_some(pace);
+            self.wait = self.wait.saturating_sub(1);
+            if let (Some(before), Some(pace), 0) = (suspect, self.suspect, self.wait)
+                && before.max(pace) <= STEADY * before.min(pace)
+            {
+                self.low = Some(before.max(pace));
                 self.age = 0;
             }
-            Some(before) if pace < BETTER * before => {
-                self.low = None;
-                // A limit that has helped before may do so again soon.
-                self.patience =
-                    if self.age > 1 { 1 } else { (2 * self.patience).clamp(1, PATIENCE) };
-                self.wait = self.patience;
-            }
-            Some(_) if self.age >= LONG => {
-                self.low = None;
-                self.patience = 0;
-            }
-            None | Some(_) => {}
         }
         self.restart();
     }
@@ -111,6 +120,7 @@ mod tests {
     fn a_low_order_is_kept_while_it_comes_further() {
         let mut own = Ceiling::default();
         assert_eq!(stretch(&mut own, 1.0, 5, 0), 5);
+        assert_eq!(stretch(&mut own, 1.0, 5, 5), 5);
         assert_eq!(stretch(&mut own, 1.0, 5, 5), 3);
         assert_eq!(own.limit(2), 2);
         for _ in 1..LONG {
@@ -118,7 +128,19 @@ mod tests {
         }
         // It is questioned from time to time.
         assert_eq!(stretch(&mut own, 2.0, 3, 0), 5);
+        assert_eq!(stretch(&mut own, 1.0, 5, 5), 5);
         assert_eq!(stretch(&mut own, 1.0, 5, 5), 3);
+    }
+
+    /// The low order must not look good only because it follows a hard moment.
+    #[test]
+    fn a_low_order_is_compared_with_the_better_stretch() {
+        let mut own = Ceiling::default();
+        stretch(&mut own, 1.0, 5, 5);
+        assert_eq!(stretch(&mut own, 0.01, 5, 20), 5);
+        stretch(&mut own, 1.0, 5, 5);
+        assert_eq!(stretch(&mut own, 0.6, 5, 20), 3);
+        assert_eq!(stretch(&mut own, 0.8, 3, 5), 5);
     }
 
     #[test]
