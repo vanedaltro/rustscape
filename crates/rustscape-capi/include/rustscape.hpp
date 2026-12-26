@@ -1533,6 +1533,114 @@ struct Sample {
   std::exception_ptr original;
 };
 
+/// A fault that a part of a model states.
+struct Fault {
+  struct Parameter {
+    std::string name;
+    /// What it is if nothing else is chosen.
+    std::string value;
+    std::string description;
+  };
+  /// Its name with that of its part, such as `lamp.burnt`.
+  std::string name;
+  std::string description;
+  /// Whether it can grow slowly.
+  bool grows = false;
+  std::vector<Parameter> parameters;
+};
+
+/// The begin or the end of a fault.
+struct FaultChange {
+  std::string fault;
+  /// In seconds. For a condition, it is the time when it became true.
+  double time = 0.0;
+  bool began = false;
+};
+
+/// What `Project::fault_study` computes.
+struct FaultStudy {
+  /// The component, or nothing for the only one.
+  std::string component;
+  /// Parameters and start values that all runs change.
+  std::vector<std::pair<std::string, std::string>> overrides;
+  /// One for each run besides the healthy one, such as `lamp.burnt(from = 2 ms)`.
+  /// With ` + ` between them, several faults act together. Without any, each
+  /// fault that the parts state has a run.
+  std::vector<std::string> cases;
+  /// Values at the end, such as `motor.i`, or the largest or smallest during the
+  /// run, such as `max(motor.i)`. Without any, the outputs of the model.
+  std::vector<std::string> outputs;
+  CompileOptions compile;
+  Options run;
+  SweepOptions sweep;
+};
+
+/// One run of a study of faults.
+struct FaultCase {
+  /// The faults as they were given. Empty for the first run, which has none.
+  std::string faults;
+  SampleOutcome outcome = SampleOutcome::cancelled;
+  /// The outputs in SI units; empty if the run did not come to its end.
+  std::vector<double> values;
+  /// When a fault first began, and when the last one ended.
+  std::optional<double> began;
+  std::optional<double> ended;
+  std::vector<FaultChange> changes;
+  /// The results, if they were to be kept.
+  std::optional<Results> results;
+  /// Why it failed.
+  std::optional<Error> error;
+};
+
+/// The healthy run and those with faults, in the order of the cases. It can move,
+/// but not be copied.
+struct FaultTable {
+  std::vector<Channel> outputs;
+  std::vector<FaultCase> cases;
+
+  /// The text of a file in CSV.
+  std::string to_csv(Units units = Units::declared) const {
+    return written(rustscape_fault_table_csv, units);
+  }
+  /// The text of a file in JSON.
+  std::string to_json(Units units = Units::declared) const {
+    return written(rustscape_fault_table_json, units);
+  }
+  /// A text for people, with short numbers.
+  std::string to_text(Units units = Units::declared) const {
+    return written(rustscape_fault_table_text, units);
+  }
+
+ private:
+  friend class Project;
+  using Writer = rustscape_status (*)(const rustscape_fault_table *, std::int32_t, const char **);
+
+  std::string written(Writer writer, Units units) const {
+    const char *text = nullptr;
+    detail::check(writer(handle_.get(), static_cast<std::int32_t>(units),
+                         &text));
+    return text;
+  }
+
+  detail::Handle<rustscape_fault_table, rustscape_fault_table_release> handle_;
+};
+
+namespace detail {
+using FaultChangesHandle = Handle<rustscape_fault_changes, rustscape_fault_changes_release>;
+inline std::vector<FaultChange> read(const FaultChangesHandle &handle) {
+  std::size_t count = 0;
+  check(rustscape_fault_changes_count(handle.get(), &count));
+  std::vector<FaultChange> list;
+  list.reserve(count);
+  for (std::size_t index = 0; index < count; ++index) {
+    auto own = sized<rustscape_fault_change>();
+    check(rustscape_fault_changes_get(handle.get(), index, &own));
+    list.push_back({own.fault, own.time, own.began != 0});
+  }
+  return list;
+}
+}  // namespace detail
+
 /// Outputs at chosen times, and their derivatives by parameters.
 struct Sensitivities {
   std::vector<double> times;
@@ -1634,6 +1742,22 @@ class Simulation {
   void set_ramp(const std::string &name, double value, double rate, const std::string &unit = {}) {
     detail::check(rustscape_simulation_set_ramp(native(), detail::text(name), value, rate,
                                                 detail::text_or_null(unit)));
+  }
+
+  /// Lets a fault begin now that was chosen with `from = call`. Its name is
+  /// without values, such as `lamp.burnt`.
+  void start_fault(const std::string &fault) {
+    detail::check(rustscape_simulation_start_fault(native(), detail::text(fault)));
+  }
+  /// Ends a fault that was chosen with `from = call`.
+  void end_fault(const std::string &fault) {
+    detail::check(rustscape_simulation_end_fault(native(), detail::text(fault)));
+  }
+  /// When faults began and ended until now.
+  std::vector<FaultChange> fault_changes() const {
+    detail::FaultChangesHandle handle;
+    detail::check(rustscape_simulation_fault_changes(native(), handle.out()));
+    return detail::read(handle);
   }
 
   /// Lets a function supply an input, until the input is set again.
@@ -1973,11 +2097,16 @@ class Study {
   /// Where the library puts the samples.
   rustscape_samples **out() noexcept { return handle_.out(); }
 
-  /// The samples, or the exception of the progress function.
-  std::vector<Sample> samples() const {
+  /// Throws the exception of the progress function, if there was one.
+  void rethrow() const {
     if (watcher_.thrown != nullptr) {
       std::rethrow_exception(watcher_.thrown);
     }
+  }
+
+  /// The samples, or the exception of the progress function.
+  std::vector<Sample> samples() const {
+    rethrow();
     std::size_t count = 0;
     check(rustscape_samples_count(handle_.get(), &count));
     std::vector<Sample> list;
@@ -2419,6 +2548,31 @@ class Model {
   /// All parameters.
   std::vector<Channel> parameters() const {
     return detail::ask(rustscape_model_parameters, native());
+  }
+
+  /// The faults that its parts state. Any wire can open and any two nodes can
+  /// touch besides.
+  std::vector<Fault> stated_faults() const {
+    detail::Handle<rustscape_faults, rustscape_faults_release> handle;
+    detail::check(rustscape_model_faults(native(), handle.out()));
+    std::size_t count = 0;
+    detail::check(rustscape_faults_count(handle.get(), &count));
+    std::vector<Fault> list;
+    for (std::size_t index = 0; index < count; ++index) {
+      auto own = detail::sized<rustscape_fault>();
+      detail::check(rustscape_faults_get(handle.get(), index, &own));
+      Fault fault{own.name, own.description, own.grows != 0, {}};
+      for (std::size_t position = 0; position < own.parameter_count; ++position) {
+        const char *name = nullptr;
+        const char *value = nullptr;
+        const char *text = nullptr;
+        detail::check(
+            rustscape_faults_parameter(handle.get(), index, position, &name, &value, &text));
+        fault.parameters.push_back({name, value, text});
+      }
+      list.push_back(std::move(fault));
+    }
+    return list;
   }
 
   /// Prepares the model for running.
@@ -3430,6 +3584,56 @@ class Project {
     return model;
   }
 
+  /// Builds a component with faults that can happen during a run, such as
+  /// `lamp.burnt(from = 2 ms)`, `open(coil.p)` for a wire, or
+  /// `touch(a.p, b.n, from = call)`.
+  Model model_with_faults(const std::string &component,
+                          const std::vector<std::pair<std::string, std::string>> &overrides,
+                          const std::vector<std::string> &faults) const {
+    const detail::Pairs pairs(overrides);
+    const detail::Texts chosen(faults);
+    Model model;
+    detail::check(rustscape_project_model_with_faults(
+        native(), detail::text_or_null(component), pairs.names(), pairs.values(), pairs.size(),
+        chosen.data(), chosen.size(), model.handle_.out()));
+    return model;
+  }
+
+  /// Compares a model without faults with runs that have some. The runs use all
+  /// processors, and the table does not depend on their number. A run that fails
+  /// has its error in the table, and the others go on.
+  FaultTable fault_study(const FaultStudy &study) const {
+    const detail::Pairs pairs(study.overrides);
+    const detail::Texts cases(study.cases);
+    const detail::Texts outputs(study.outputs);
+    const detail::Study sweep(study.sweep);
+    rustscape_fault_study own{};
+    detail::check(rustscape_fault_study_init(&own, sizeof own));
+    own.component = detail::text_or_null(study.component);
+    own.names = pairs.names();
+    own.values = pairs.values();
+    own.value_count = pairs.size();
+    own.cases = cases.data();
+    own.case_count = cases.size();
+    own.outputs = outputs.data();
+    own.output_count = outputs.size();
+    FaultTable table;
+    const rustscape_status status = rustscape_project_fault_study(
+        native(), &own, detail::CompileChoices(study.compile).get(),
+        detail::RunChoices(study.run).get(), sweep.get(), table.handle_.out());
+    sweep.rethrow();
+    detail::check(status);
+    const rustscape_fault_table *found = table.handle_.get();
+    table.outputs = detail::ask(rustscape_fault_table_outputs, found);
+    std::size_t count = 0;
+    detail::check(rustscape_fault_table_count(found, &count));
+    table.cases.reserve(count);
+    for (std::size_t index = 0; index < count; ++index) {
+      table.cases.push_back(fault_case(found, index));
+    }
+    return table;
+  }
+
   /// Whether this is a design in digital Verilog.
   bool is_digital() const {
     std::int32_t digital = 0;
@@ -3479,6 +3683,37 @@ class Project {
   const rustscape_project *native() const noexcept { return handle_.get(); }
 
  private:
+  static FaultCase fault_case(const rustscape_fault_table *table, std::size_t index) {
+    auto own = detail::sized<rustscape_fault_case>();
+    detail::check(rustscape_fault_table_get(table, index, &own));
+    FaultCase found;
+    found.faults = own.faults;
+    found.outcome = static_cast<SampleOutcome>(own.outcome);
+    const Numbers values(own.values, own.value_count);
+    found.values.assign(values.begin(), values.end());
+    // Only numbers that are not NaN equal themselves.
+    if (own.began == own.began) {
+      found.began = own.began;
+    }
+    if (own.ended == own.ended) {
+      found.ended = own.ended;
+    }
+    detail::FaultChangesHandle changes;
+    detail::check(rustscape_fault_table_changes(table, index, changes.out()));
+    found.changes = detail::read(changes);
+    detail::ResultsHandle results;
+    detail::check(rustscape_fault_table_results(table, index, results.out()));
+    if (results) {
+      found.results.emplace(std::move(results));
+    }
+    detail::ErrorHandle error;
+    detail::check(rustscape_fault_table_error(table, index, error.out()));
+    if (error) {
+      found.error = std::move(detail::read(error).error);
+    }
+    return found;
+  }
+
   detail::Handle<rustscape_project, rustscape_project_release> handle_;
 };
 

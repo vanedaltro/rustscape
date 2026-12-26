@@ -14,7 +14,7 @@ use crate::arguments::Arguments;
 use crate::digital::{Waves, paths, ticks};
 use crate::report::{complain, print};
 use crate::run::{
-    compiling, fail, open, options, overrides, quiet, show, tables, target, tell, view,
+    compiling, fail, open, options, overrides, quiet, show, tables, target, tell, tell_faults, view,
 };
 use crate::{Outcome, Verdict, check, files, refuse};
 
@@ -70,6 +70,7 @@ pub fn work(arguments: &Arguments, path: &OsStr, component: Option<&str>) -> Out
         Ok(()) => Verdict::Good,
         Err(error) => fail(&error),
     };
+    tell_faults(run.analog());
     let known = model.warnings();
     tell(run.analog().warnings().iter().filter(|warning| !known.contains(warning)));
     let units = if arguments.has("--si") { ExportUnits::Si } else { ExportUnits::Declared };
@@ -95,7 +96,7 @@ type Built = Result<MixedModel, rustscape::session::Error>;
 
 /// A program in Verilog-AMS.
 fn program(arguments: &Arguments, path: &OsStr, module: Option<&str>) -> Outcome<Built> {
-    for name in ["--digital", "--link", "--phasor", "--rotating"] {
+    for name in ["--digital", "--link", "--phasor", "--rotating", "--fault"] {
         if arguments.has(name) {
             return refuse(format!("`{name}` is for models in Scape; this program has both parts"));
         }
@@ -148,7 +149,7 @@ fn coupled(arguments: &Arguments, path: &OsStr, component: Option<&str>) -> Outc
         digital.program().items.iter().map(|item| digital.program().path(item)).collect();
     let links = arguments.texts("--link")?.into_iter().map(|text| link(text, &names));
     let links = links.collect::<Outcome<Vec<Link>>>()?;
-    let model = project.model(Some(&name), &given);
+    let model = project.model_with_faults(Some(&name), &given, &crate::faults::chosen(arguments)?);
     Ok(model.and_then(|model| model.coupled(Some(&digital), &links, &compiling)))
 }
 

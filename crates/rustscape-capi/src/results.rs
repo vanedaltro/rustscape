@@ -9,7 +9,7 @@ use std::ffi::CString;
 use std::sync::OnceLock;
 
 use rustscape::results::ExportUnits;
-use rustscape::session::Results;
+use rustscape::session::{Outcome, Results};
 
 use crate::foreign::{Buffer, Give, In, Made, Numbers, Out, OutNumbers, OutText, RecordOut, Text};
 use crate::list::{channels, entry, rustscape_channels, rustscape_names, texts};
@@ -336,16 +336,21 @@ pub extern "C" fn rustscape_results_save(
     path: Text,
     units: i32,
 ) -> rustscape_status {
-    const DECLARED: i32 = rustscape_units::Declared as i32;
-    const SI: i32 = rustscape_units::Si as i32;
     call(|| {
-        let units = match units {
-            DECLARED => ExportUnits::Declared,
-            SI => ExportUnits::Si,
-            _ => return Err(invalid(format!("{units} is not one of `rustscape_units`"))),
-        };
+        let units = self::units(units)?;
         results.get()?.results.save(path.get("path")?, units)
     })
+}
+
+/// Reads one of `rustscape_units`.
+pub fn units(units: i32) -> Outcome<ExportUnits> {
+    const DECLARED: i32 = rustscape_units::Declared as i32;
+    const SI: i32 = rustscape_units::Si as i32;
+    match units {
+        DECLARED => Ok(ExportUnits::Declared),
+        SI => Ok(ExportUnits::Si),
+        _ => Err(invalid(format!("{units} is not one of `rustscape_units`"))),
+    }
 }
 
 /// Releases results. Columns that were taken from them are not valid any more.

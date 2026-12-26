@@ -10,6 +10,7 @@ mod digital;
 mod doc;
 mod explain;
 mod export;
+mod faults;
 mod files;
 mod fmt;
 mod generate;
@@ -60,9 +61,10 @@ impl From<rustscape::session::Error> for Refusal {
 /// Stack for the work, the same on every system.
 const STACK: usize = 64 << 20;
 
-const COMMANDS: [&Command; 12] = [
+const COMMANDS: [&Command; 13] = [
     &check::COMMAND,
     &run::COMMAND,
+    &faults::COMMAND,
     &explain::COMMAND,
     &realtime::COMMAND,
     &generate::COMMAND,

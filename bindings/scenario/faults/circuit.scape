@@ -1,0 +1,17 @@
+component circuit
+    % A coil and a lamp on 12 V.
+    nodes
+        g = foundation.electrical.electrical;
+    end
+    components(ExternalAccess = observe)
+        source = foundation.electrical.sources.dc_voltage(v0 = {12, 'V'});
+        coil = foundation.electrical.elements.inductor(l = {10, 'mH'});
+        ground = foundation.electrical.elements.reference;
+        lamp = bulb;
+    end
+    connections
+        connect(g, ground.V, source.n, lamp.n);
+        connect(source.p, coil.p);
+        connect(coil.n, lamp.p);
+    end
+end

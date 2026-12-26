@@ -1,0 +1,41 @@
+component bulb
+    % A lamp that can fail.
+    nodes
+        p = foundation.electrical.electrical;
+        n = foundation.electrical.electrical;
+    end
+    parameters
+        R = {4, 'Ohm'};
+    end
+    variables(ExternalAccess = observe)
+        v = {0, 'V'};
+        i = {0, 'A'};
+    end
+    branches
+        i : p.i -> n.i;
+    end
+    equations
+        v == p.v - n.v;
+        law : v == i * R;
+    end
+    faults
+        fault worn  % The resistance grows
+            parameters
+                factor = 3;  % How many times as high it is at the end
+            end
+            changes
+                R = R * (1 + (factor - 1) * severity);
+            end
+        end
+        fault dark  % Hardly any current gets through
+            equations
+                law : i == {0.1, 'S'} * v;
+            end
+        end
+        fault broken  % No current fits
+            equations
+                law : v == R * i + {1, 'V'} * sqrt(-1 - i / {1, 'A'} * 0);
+            end
+        end
+    end
+end

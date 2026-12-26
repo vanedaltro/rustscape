@@ -10,11 +10,12 @@ use std::path::Path;
 
 use rustscape::HostError;
 use rustscape::analysis::{Design, Distribution, FitOptions, Measurement, Unknown};
+use rustscape::results::ExportUnits;
 use rustscape::session::{
     Analysis, CompileOptions, CompiledModel, Computed, DigitalOptions, Edge, End, Error,
-    HostFunction, InputFunction, Link, Matrix, MixedOptions, ModelMessage, Netlist, NetlistOptions,
-    Options, Outcome, Project, SampleOutcome, Simulation, SweepOptions, Written, dialect, hertz,
-    level, sample_failed,
+    FaultStudy, HostFunction, InputFunction, Link, Matrix, MixedOptions, ModelMessage, Netlist,
+    NetlistOptions, Options, Outcome, Project, SampleOutcome, Simulation, SweepOptions, Written,
+    dialect, hertz, level, sample_failed,
 };
 use rustscape::solver::{Progress, Trim};
 
@@ -548,6 +549,66 @@ fn reach(record: &mut Record, directory: &Path) -> Outcome<()> {
     Ok(())
 }
 
+/// Section `faults`.
+fn faults(record: &mut Record, project: &Project, options: &Options) -> Outcome<()> {
+    let chosen = [
+        "lamp.worn(factor = 5, from = coil.i > {2, 'A'}, growth = 1 ms)",
+        "open(coil.p, from = call)",
+    ];
+    let model = project.model_with_faults(Some("circuit"), &[], &chosen)?;
+    record.section("faults");
+    for own in model.stated_faults() {
+        let text = format!("{} {} {}", own.name, i32::from(own.grows), own.description);
+        record.text("fault", &text);
+        for (name, value, _) in own.parameters {
+            record.text("parameter", &format!("{name} {value}"));
+        }
+    }
+    let mut run = model.compile(&CompileOptions::default())?.simulate(options)?;
+    run.advance_to(5e-3)?;
+    run.start_fault("open(coil.p)")?;
+    run.advance_to(6e-3)?;
+    run.end_fault("open(coil.p)")?;
+    run.run()?;
+    let results = run.results();
+    record.column("time", results.times()?);
+    record.column("coil.i", results.column("coil.i")?);
+    for own in run.fault_changes() {
+        record.text("change", &format!("{} {}", own.fault, i32::from(own.began)));
+        record.value("change.time", own.time);
+    }
+    Ok(())
+}
+
+/// Section `fault-study`.
+fn fault_study(record: &mut Record, project: &Project, options: Options) -> Outcome<()> {
+    let cases = [
+        "lamp.worn",
+        "lamp.dark(from = 3 ms) + touch(lamp.p, lamp.n, from = 5 ms, until = 6 ms)",
+        "lamp.broken(from = 1 ms)",
+    ];
+    let table = project.fault_study(&FaultStudy {
+        component: Some("circuit".into()),
+        cases: cases.map(String::from).to_vec(),
+        outputs: vec!["coil.i".into(), "max(lamp.v)".into()],
+        run: options,
+        sweep: SweepOptions { threads: 2, ..SweepOptions::default() },
+        ..FaultStudy::default()
+    })?;
+    record.section("fault-study");
+    for own in &table.cases {
+        record.text("case", &format!("{} {}", own.status(), own.faults));
+        record.column("values", own.values().unwrap_or_default());
+        if let Some(error) = own.error() {
+            record.text("code", error.code());
+        }
+    }
+    for line in table.to_csv(ExportUnits::Declared).lines() {
+        record.text("csv", line);
+    }
+    Ok(())
+}
+
 /// Computes everything and returns the text of the file.
 ///
 /// # Errors
@@ -576,6 +637,11 @@ pub fn compute(directory: &Path) -> Outcome<String> {
     parts(&mut record, directory)?;
     feeder(&mut record, directory)?;
     reach(&mut record, directory)?;
+    let project = Project::open(directory.join("faults"))?;
+    let own = Options { stop: 8e-3, rtol: 1e-8, atol: 1e-10, ..Options::default() };
+    let own = Options { record: vec!["coil.i".into()], ..own };
+    faults(&mut record, &project, &own)?;
+    fault_study(&mut record, &project, own)?;
     record.line("end");
     Ok(record.0)
 }

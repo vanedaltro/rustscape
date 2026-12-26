@@ -551,6 +551,62 @@ void reach(Record &record, const std::string &directory) {
   record.value("arm.tip.x", run.value("arm.tip.x", "mm"));
 }
 
+void faults(Record &record, const std::string &directory) {
+  Options options;
+  options.stop = 8e-3;
+  options.rtol = 1e-8;
+  options.atol = 1e-10;
+  options.record = {"coil.i"};
+  const Project project = Project::open(directory + "/faults");
+  const Model model = project.model_with_faults(
+      "circuit", {},
+      {"lamp.worn(factor = 5, from = coil.i > {2, 'A'}, growth = 1 ms)",
+       "open(coil.p, from = call)"});
+  record.section("faults");
+  for (const Fault &own : model.stated_faults()) {
+    record.text("fault", own.name + (own.grows ? " 1 " : " 0 ") + own.description);
+    for (const Fault::Parameter &parameter : own.parameters) {
+      record.text("parameter", parameter.name + " " + parameter.value);
+    }
+  }
+  Simulation run = model.compile().simulate(options);
+  run.advance_to(5e-3);
+  run.start_fault("open(coil.p)");
+  run.advance_to(6e-3);
+  run.end_fault("open(coil.p)");
+  run.run();
+  const Results results = run.results();
+  record.column("time", results.times());
+  record.column("coil.i", results.column("coil.i"));
+  for (const FaultChange &own : run.fault_changes()) {
+    record.text("change", own.fault + (own.began ? " 1" : " 0"));
+    record.value("change.time", own.time);
+  }
+
+  FaultStudy study;
+  study.component = "circuit";
+  study.cases = {"lamp.worn",
+                 "lamp.dark(from = 3 ms) + touch(lamp.p, lamp.n, from = 5 ms, until = 6 ms)",
+                 "lamp.broken(from = 1 ms)"};
+  study.outputs = {"coil.i", "max(lamp.v)"};
+  study.run = options;
+  study.sweep.threads = 2;
+  const FaultTable table = project.fault_study(study);
+  record.section("fault-study");
+  for (const FaultCase &own : table.cases) {
+    record.text("case",
+                (own.outcome == SampleOutcome::done ? "done " : "failed ") + own.faults);
+    record.column("values", own.values);
+    if (own.error) {
+      record.text("code", own.error->code());
+    }
+  }
+  std::istringstream lines(table.to_csv());
+  for (std::string line; std::getline(lines, line);) {
+    record.text("csv", line);
+  }
+}
+
 std::string compute(const std::string &directory) {
   std::ifstream file(directory + "/wrong.scape", std::ios::binary);
   const std::string wrong((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
@@ -574,6 +630,7 @@ std::string compute(const std::string &directory) {
   parts(record, directory);
   feeder(record, directory);
   reach(record, directory);
+  faults(record, directory);
   return record.finish();
 }
 

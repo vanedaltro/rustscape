@@ -1,0 +1,132 @@
+//! Faults in `rustscape run`, `rustscape faults` and other commands.
+
+mod common;
+
+use common::Directory;
+
+/// 1 V over 1 kOhm and 1 uF. The resistor can change.
+const RC: &str = "component rc
+  outputs
+    level = {0, 'mV'}; % Of the capacitor
+  end
+  parameters
+    R = {1, 'kOhm'};
+  end
+  variables
+    v = {value = {1, 'V'}, priority = priority.high};
+    i = {0, 'mA'};
+  end
+  equations
+    level == v;
+    law : v == R*i;
+    {1, 'uF'}*der(v) == -i;
+  end
+  faults
+    fault open % It breaks
+      equations
+        law : i == {0, 'A'};
+      end
+    end
+    fault drift % It moves away
+      parameters
+        factor = 2; % How far
+      end
+      changes
+        R = R*(1 + (factor - 1)*severity);
+      end
+    end
+    fault wrong % It has no value
+      equations
+        law : v == i*{1, 'Ohm'}*sqrt(-1 - i/{1, 'mA'}*0);
+      end
+    end
+  end
+end
+";
+
+fn number(text: &str) -> f64 {
+    text.parse().unwrap_or_else(|_| panic!("`{text}` is no number"))
+}
+
+#[test]
+fn a_run_has_faults_and_says_when_they_began() {
+    let here = Directory::with(&[("rc.scape", RC)]);
+    let base = ["run", "rc.scape", "--stop", "2 ms", "--record", "level", "--rtol", "1e-9"];
+    let run = |fault: &str| here.run(&[&base[..], &["--fault", fault]].concat());
+    let done = run("open(from = 1 ms)").with(0);
+    let last = done.output.lines().last().unwrap();
+    // The capacitor keeps what it had. The fault is recorded in any case.
+    let fields: Vec<&str> = last.split(',').collect();
+    assert!((number(fields[2]) - 1e3 * (-1.0_f64).exp()).abs() < 1e-4, "{last}");
+    assert_eq!(fields[1], "faulty");
+    assert!(done.output.starts_with("time [s],open,level [mV]\n"), "{}", done.output);
+    let begun = done.errors.lines().find(|line| line.starts_with("note:")).unwrap();
+    assert!(begun.starts_with("note: the fault `open` began at 0.00100000"), "{begun}");
+    let late = run("open(from = 1 s)").with(0);
+    assert!(late.errors.contains("the fault `open` did not begin"), "{}", late.errors);
+    let unknown = run("opne").with(1);
+    assert!(unknown.errors.contains("error[unknown-fault]"), "{}", unknown.errors);
+    assert!(unknown.errors.contains("did you mean `open`?"), "{}", unknown.errors);
+    let failed = run("wrong(from = 1 ms)").with(1);
+    assert!(failed.errors.contains("fault `wrong`"), "{}", failed.errors);
+    run("open(from = call)").with(2);
+}
+
+#[test]
+fn a_study_writes_a_table_in_every_format() {
+    let here = Directory::with(&[("rc.scape", RC)]);
+    let base = ["faults", "rc.scape", "--stop", "1 ms", "--rtol", "1e-9"];
+    let run = |more: &[&str]| here.run(&[&base[..], more].concat());
+    let listed = run(&["--list"]).with(0).output;
+    assert_eq!(
+        listed,
+        "open            It breaks\n\
+         drift           It moves away\n    \
+             factor = 2  How far\n    \
+             growth      it can grow slowly, over this time\n\
+         wrong           It has no value\n"
+    );
+    // All stated faults, one of which fails.
+    let all = run(&["--format", "csv"]).with(1);
+    let lines: Vec<&str> = all.output.lines().collect();
+    assert_eq!(lines[0], "fault,began [s],ended [s],status,level [mV],reason");
+    let end = |line: &str| number(line.split(',').nth(4).unwrap());
+    assert!((end(lines[1]) - 1e3 * (-1.0_f64).exp()).abs() < 1e-4);
+    assert!((end(lines[2]) - 1e3).abs() < 1e-9);
+    assert!((end(lines[3]) - 1e3 * (-0.5_f64).exp()).abs() < 1e-4);
+    assert!(lines[4].starts_with("wrong,,,failed,,"), "{}", lines[4]);
+    assert_eq!(all.errors.trim_end(), "1 of 4 runs failed");
+
+    let cases = ["--fault", "drift(factor = 4, from = 0.5 ms) + open(from = 0.8 ms)"];
+    let more = ["--show", "max(i)", "--show", "level", "--threads", "3"];
+    let text = run(&[&cases[..], &more].concat()).with(0).output;
+    let lines: Vec<&str> = text.lines().collect();
+    assert!(lines[0].starts_with("fault") && lines[0].ends_with("max(i) [mA]  level [mV]"));
+    assert!(lines[1].starts_with("(none)") && lines[1].ends_with("367.879"), "{}", lines[1]);
+    // exp(-0.5 - 0.3/4)
+    assert!(lines[2].ends_with("562.705"), "{}", lines[2]);
+
+    run(&["--fault", "drift", "-o", "table.json", "--si"]).with(0);
+    let json: serde_json::Value = serde_json::from_str(&here.read("table.json")).unwrap();
+    assert_eq!(json["outputs"][0]["unit"], "kg*m^2*s^-3*A^-1");
+    let value = json["cases"][1]["values"][0].as_f64().unwrap();
+    assert!((value - (-0.5_f64).exp()).abs() < 1e-7);
+    run(&["--fault", "drift", "-o", "table.txt"]).with(2);
+    run(&["--format", "xml"]).with(2);
+    run(&["--threads", "0"]).with(2);
+    let wrong = run(&["--fault", "drift", "--fault", "short"]).with(1);
+    assert!(wrong.errors.contains("has no fault `short`"), "{}", wrong.errors);
+}
+
+#[test]
+fn other_commands_know_faults() {
+    let here = Directory::with(&[("rc.scape", RC)]);
+    let fault = ["--fault", "drift(from = call, growth = 1 ms)"];
+    let base = ["generate", "rc.scape", "--step", "10 us"];
+    here.run(&[&base[..], &fault].concat()).with(0);
+    let header = here.read("rc.h");
+    assert!(header.contains("rc_u_drift_call"), "{header}");
+    let base = ["realtime", "rc.scape", "--stop", "2 ms"];
+    here.run(&[&base[..], &["--fault", "open(from = 1 ms)"]].concat()).with(0);
+    here.run(&["explain", "rc.scape", "--fault", "open"]).with(0);
+}

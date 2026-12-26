@@ -158,6 +158,23 @@ typedef struct rustscape_samples rustscape_samples;
 
 typedef struct rustscape_sample rustscape_sample;
 
+/** The faults that the parts of a model state. */
+typedef struct rustscape_faults rustscape_faults;
+
+typedef struct rustscape_fault rustscape_fault;
+
+/** When faults began and ended. */
+typedef struct rustscape_fault_changes rustscape_fault_changes;
+
+typedef struct rustscape_fault_change rustscape_fault_change;
+
+typedef struct rustscape_fault_study rustscape_fault_study;
+
+/** The runs of a study of faults. */
+typedef struct rustscape_fault_table rustscape_fault_table;
+
+typedef struct rustscape_fault_case rustscape_fault_case;
+
 /** Outputs at chosen times, and their derivatives by parameters. */
 typedef struct rustscape_sensitivities rustscape_sensitivities;
 
@@ -2214,6 +2231,272 @@ rustscape_status rustscape_samples_results(
 
 /** Releases a list of samples. Errors and results that were taken from it stay. */
 rustscape_status rustscape_samples_release(rustscape_samples *samples);
+
+/* --------------------------------------------------------------------------
+ * Faults of parts and connections, and studies that compare them.
+ * -------------------------------------------------------------------------- */
+
+/**
+ * A fault that a part states. Set `size` before asking for it. The texts belong
+ * to the list.
+ */
+struct rustscape_fault {
+  /** The size of this struct. */
+  size_t size;
+  /** Its name with that of its part, such as `lamp.burnt`. */
+  const char *name;
+  /** What it does. Empty if the model does not say so. */
+  const char *description;
+  /** 1 if it can grow slowly, otherwise 0. */
+  int32_t grows;
+  /** Has no meaning yet, and is 0. */
+  int32_t reserved;
+  /** How many parameters it has itself, besides those of every fault. */
+  size_t parameter_count;
+};
+
+/**
+ * The begin or the end of a fault. Set `size` before asking for it. The name
+ * belongs to the list.
+ */
+struct rustscape_fault_change {
+  /** The size of this struct. */
+  size_t size;
+  /** The name of the fault, such as `open(coil.p)`. */
+  const char *fault;
+  /** The time in seconds. */
+  double time;
+  /** 1 if it began, 0 if it ended. */
+  int32_t began;
+  /** Has no meaning yet, and is 0. */
+  int32_t reserved;
+};
+
+/** What a study of faults computes. */
+struct rustscape_fault_study {
+  /** The size of this struct. */
+  size_t size;
+  /** The component, or null if there is only one. */
+  const char *component;
+  /** Parameters and start values that all runs change. */
+  const char *const *names;
+  /** Their values, such as `4.7 kOhm`. */
+  const char *const *values;
+  /** How many there are. */
+  size_t value_count;
+  /**
+   * One text for each run besides the healthy one, such as
+   * `lamp.burnt(from = 2 ms)`. With ` + ` between them, several faults act
+   * together. Without any, each fault that the parts state has a run.
+   */
+  const char *const *cases;
+  /** How many there are. */
+  size_t case_count;
+  /**
+   * What the table shows of each run: values at the end, such as `motor.i`, or
+   * the largest or smallest during the run, such as `max(motor.i)`. Without
+   * any, the outputs of the model.
+   */
+  const char *const *outputs;
+  /** How many there are. */
+  size_t output_count;
+};
+
+/**
+ * A run of a study of faults. Set `size` before asking for it. The text and the
+ * numbers belong to the table.
+ */
+struct rustscape_fault_case {
+  /** The size of this struct. */
+  size_t size;
+  /** The faults as they were given. Empty for the first run, which has none. */
+  const char *faults;
+  /** When a fault first began, in seconds, or NaN if none did. */
+  double began;
+  /** When the last fault ended, or NaN if one was active at the end. */
+  double ended;
+  /** The outputs in SI units, in their order. */
+  const double *values;
+  /** How many there are: 0 if the run did not come to its end. */
+  size_t value_count;
+  /** One of `rustscape_sample_outcome`. */
+  int32_t outcome;
+  /** Has no meaning yet, and is 0. */
+  int32_t reserved;
+};
+
+/**
+ * Builds a component as `rustscape_project_model` does, with faults that can
+ * happen during a run.
+ *
+ * Each of the `fault_count` texts is one fault, such as
+ * `lamp.burnt(from = 2 ms)`, `open(coil.p)` for a wire, or
+ * `touch(a.p, b.n, from = call)`. `docs/faults.md` describes them.
+ */
+rustscape_status rustscape_project_model_with_faults(
+    const rustscape_project *project,
+    const char *component,
+    const char *const *names,
+    const char *const *values,
+    size_t count,
+    const char *const *faults,
+    size_t fault_count,
+    rustscape_model **model);
+
+/**
+ * Gives the faults that the parts of a model state. Any wire can open and any
+ * two nodes can touch besides.
+ */
+rustscape_status rustscape_model_faults(
+    const rustscape_model *model,
+    rustscape_faults **faults);
+
+/** Gives the number of faults. */
+rustscape_status rustscape_faults_count(
+    const rustscape_faults *faults,
+    size_t *count);
+
+/** Gives a fault. The first has the index 0. */
+rustscape_status rustscape_faults_get(
+    const rustscape_faults *faults,
+    size_t index,
+    rustscape_fault *fault);
+
+/**
+ * Gives a parameter of a fault: its name, the value that it has if none is
+ * chosen, and what it means. The texts belong to the list.
+ */
+rustscape_status rustscape_faults_parameter(
+    const rustscape_faults *faults,
+    size_t index,
+    size_t parameter,
+    const char **name,
+    const char **value,
+    const char **description);
+
+/** Releases a list of faults. */
+rustscape_status rustscape_faults_release(rustscape_faults *faults);
+
+/**
+ * Lets a fault begin at the present time that was chosen with `from = call`.
+ * Its name is without values, such as `lamp.burnt`.
+ */
+rustscape_status rustscape_simulation_start_fault(
+    rustscape_simulation *simulation,
+    const char *fault);
+
+/** Ends a fault that was chosen with `from = call`. */
+rustscape_status rustscape_simulation_end_fault(
+    rustscape_simulation *simulation,
+    const char *fault);
+
+/**
+ * Gives when faults began and ended until now, in the order of the times. For a
+ * condition, it is the time when it became true.
+ */
+rustscape_status rustscape_simulation_fault_changes(
+    const rustscape_simulation *simulation,
+    rustscape_fault_changes **changes);
+
+/** Gives the number of changes. */
+rustscape_status rustscape_fault_changes_count(
+    const rustscape_fault_changes *changes,
+    size_t *count);
+
+/** Gives a change. The first has the index 0. */
+rustscape_status rustscape_fault_changes_get(
+    const rustscape_fault_changes *changes,
+    size_t index,
+    rustscape_fault_change *change);
+
+/** Releases a list of changes. */
+rustscape_status rustscape_fault_changes_release(
+    rustscape_fault_changes *changes);
+
+/** Sets the defaults. Pass the size of the struct. */
+rustscape_status rustscape_fault_study_init(
+    rustscape_fault_study *study,
+    size_t size);
+
+/**
+ * Compares a model without faults with runs that have some.
+ *
+ * The runs use all processors unless `sweep` says otherwise, and the table has
+ * the same order and numbers in any case. A run that fails has its error in the
+ * table, and the others go on. Mistakes in the names of faults and outputs fail
+ * the function. Each of the three kinds of options can be null.
+ */
+rustscape_status rustscape_project_fault_study(
+    const rustscape_project *project,
+    const rustscape_fault_study *study,
+    const rustscape_compile_options *compile,
+    const rustscape_options *run,
+    const rustscape_sweep_options *sweep,
+    rustscape_fault_table **table);
+
+/** Gives what the table shows of each run, with units. */
+rustscape_status rustscape_fault_table_outputs(
+    const rustscape_fault_table *table,
+    rustscape_channels **outputs);
+
+/** Gives the number of runs with the healthy one. */
+rustscape_status rustscape_fault_table_count(
+    const rustscape_fault_table *table,
+    size_t *count);
+
+/** Gives a run. The one with the index 0 has no fault. */
+rustscape_status rustscape_fault_table_get(
+    const rustscape_fault_table *table,
+    size_t index,
+    rustscape_fault_case *run);
+
+/** Gives when the faults of a run began and ended. */
+rustscape_status rustscape_fault_table_changes(
+    const rustscape_fault_table *table,
+    size_t index,
+    rustscape_fault_changes **changes);
+
+/** Gives the error of a run that failed, or a null pointer for others. */
+rustscape_status rustscape_fault_table_error(
+    const rustscape_fault_table *table,
+    size_t index,
+    rustscape_error **error);
+
+/** Gives the results of a run, or a null pointer if they were not kept. */
+rustscape_status rustscape_fault_table_results(
+    const rustscape_fault_table *table,
+    size_t index,
+    rustscape_results **results);
+
+/**
+ * Gives the table as a text for a file in CSV, which belongs to the table.
+ * `units` is one of `rustscape_units`.
+ */
+rustscape_status rustscape_fault_table_csv(
+    const rustscape_fault_table *table,
+    int32_t units,
+    const char **text);
+
+/**
+ * Gives the table as a text for a file in JSON, like
+ * `rustscape_fault_table_csv`.
+ */
+rustscape_status rustscape_fault_table_json(
+    const rustscape_fault_table *table,
+    int32_t units,
+    const char **text);
+
+/**
+ * Gives the table as a text for people, with short numbers, like
+ * `rustscape_fault_table_csv`.
+ */
+rustscape_status rustscape_fault_table_text(
+    const rustscape_fault_table *table,
+    int32_t units,
+    const char **text);
+
+/** Releases a table of faults. Errors and results that were taken from it stay. */
+rustscape_status rustscape_fault_table_release(rustscape_fault_table *table);
 
 /* --------------------------------------------------------------------------
  * Sensitivities: how outputs depend on parameters.

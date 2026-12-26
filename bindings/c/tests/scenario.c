@@ -1013,6 +1013,133 @@ static void reach(const char *directory) {
   must(rustscape_project_release(project));
 }
 
+/* When faults began and ended. Releases the list. */
+static void write_changes(rustscape_fault_changes *changes) {
+  rustscape_fault_change change;
+  size_t count = 0, index;
+  must(rustscape_fault_changes_count(changes, &count));
+  for (index = 0; index < count; ++index) {
+    change.size = sizeof change;
+    must(rustscape_fault_changes_get(changes, index, &change));
+    fprintf(record, "text change %s %d\n", change.fault, (int)change.began);
+    write_value("change.time", change.time);
+  }
+  must(rustscape_fault_changes_release(changes));
+}
+
+/* The faults that the parts of a model state. */
+static void write_faults(const rustscape_model *model) {
+  rustscape_faults *faults = NULL;
+  rustscape_fault fault;
+  const char *name = NULL, *value = NULL, *text = NULL;
+  size_t count = 0, index, position;
+  must(rustscape_model_faults(model, &faults));
+  must(rustscape_faults_count(faults, &count));
+  for (index = 0; index < count; ++index) {
+    fault.size = sizeof fault;
+    must(rustscape_faults_get(faults, index, &fault));
+    fprintf(record, "text fault %s %d %s\n", fault.name, (int)fault.grows, fault.description);
+    for (position = 0; position < fault.parameter_count; ++position) {
+      must(rustscape_faults_parameter(faults, index, position, &name, &value, &text));
+      fprintf(record, "text parameter %s %s\n", name, value);
+    }
+  }
+  must(rustscape_faults_release(faults));
+}
+
+/* Section `faults`. */
+static void faults(const rustscape_project *project, const rustscape_options *options) {
+  static const char *const chosen[] = {
+      "lamp.worn(factor = 5, from = coil.i > {2, 'A'}, growth = 1 ms)",
+      "open(coil.p, from = call)"};
+  static const char *const names[] = {"coil.i"};
+  rustscape_model *model = NULL;
+  rustscape_compiled *compiled = NULL;
+  rustscape_simulation *run = NULL;
+  rustscape_fault_changes *changes = NULL;
+  must(rustscape_project_model_with_faults(project, "circuit", NULL, NULL, 0, chosen, 2, &model));
+  fprintf(record, "section faults\n");
+  write_faults(model);
+  must(rustscape_model_compile(model, NULL, &compiled));
+  must(rustscape_compiled_simulate(compiled, options, &run));
+  must(rustscape_simulation_advance_to(run, 5e-3, NULL));
+  must(rustscape_simulation_start_fault(run, "open(coil.p)"));
+  must(rustscape_simulation_advance_to(run, 6e-3, NULL));
+  must(rustscape_simulation_end_fault(run, "open(coil.p)"));
+  must(rustscape_simulation_run(run, NULL));
+  write_results(run, names, 1);
+  must(rustscape_simulation_fault_changes(run, &changes));
+  write_changes(changes);
+  must(rustscape_simulation_release(run));
+  must(rustscape_compiled_release(compiled));
+  must(rustscape_model_release(model));
+}
+
+/* Section `fault-study`. */
+static void fault_study(const rustscape_project *project, const rustscape_options *options) {
+  static const char *const cases[] = {
+      "lamp.worn", "lamp.dark(from = 3 ms) + touch(lamp.p, lamp.n, from = 5 ms, until = 6 ms)",
+      "lamp.broken(from = 1 ms)"};
+  static const char *const outputs[] = {"coil.i", "max(lamp.v)"};
+  rustscape_fault_study study;
+  rustscape_sweep_options sweeping;
+  rustscape_fault_table *table = NULL;
+  rustscape_fault_case own;
+  rustscape_error *error = NULL;
+  rustscape_error_info info;
+  const char *text = NULL;
+  size_t count = 0, index;
+  must(rustscape_fault_study_init(&study, sizeof study));
+  study.component = "circuit";
+  study.cases = cases;
+  study.case_count = 3;
+  study.outputs = outputs;
+  study.output_count = 2;
+  must(rustscape_sweep_options_init(&sweeping, sizeof sweeping));
+  sweeping.threads = 2;
+  must(rustscape_project_fault_study(project, &study, NULL, options, &sweeping, &table));
+  fprintf(record, "section fault-study\n");
+  must(rustscape_fault_table_count(table, &count));
+  for (index = 0; index < count; ++index) {
+    own.size = sizeof own;
+    must(rustscape_fault_table_get(table, index, &own));
+    fprintf(record, "text case %s %s\n",
+            own.outcome == RUSTSCAPE_SAMPLE_OUTCOME_DONE ? "done" : "failed", own.faults);
+    write_column("values", own.values, own.value_count);
+    must(rustscape_fault_table_error(table, index, &error));
+    if (error != NULL) {
+      info.size = sizeof info;
+      must(rustscape_error_get(error, &info));
+      fprintf(record, "text code %s\n", info.code);
+      must(rustscape_error_release(error));
+    }
+  }
+  must(rustscape_fault_table_csv(table, RUSTSCAPE_UNITS_DECLARED, &text));
+  while (*text != '\0') {
+    const size_t length = strcspn(text, "\n");
+    fprintf(record, "text csv %.*s\n", (int)length, text);
+    text += length + (text[length] == '\n' ? 1 : 0);
+  }
+  must(rustscape_fault_table_release(table));
+}
+
+/* Sections `faults` and `fault-study`. */
+static void faulty(const char *directory) {
+  static const char *const wanted[] = {"coil.i"};
+  rustscape_project *project = NULL;
+  rustscape_options options;
+  must(rustscape_project_open(in(directory, "faults"), &project));
+  must(rustscape_options_init(&options, sizeof options));
+  options.stop = 8e-3;
+  options.rtol = 1e-8;
+  options.atol = 1e-10;
+  options.record = wanted;
+  options.record_count = 1;
+  faults(project, &options);
+  fault_study(project, &options);
+  must(rustscape_project_release(project));
+}
+
 static rustscape_compiled *load(const char *file) {
   const char *changed = "C", *value = "8 kJ/K", *adjustable = "G";
   rustscape_project *project = NULL;
@@ -1075,6 +1202,7 @@ int main(int count, char **arguments) {
   parts(arguments[1]);
   feeder(arguments[1]);
   reach(arguments[1]);
+  faulty(arguments[1]);
   fprintf(record, "end\n");
   return fclose(record) == 0 ? 0 : 1;
 }

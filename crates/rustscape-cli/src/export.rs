@@ -7,6 +7,7 @@ use rustscape::session::{
 };
 
 use crate::arguments::{Arguments, Command, Flag};
+use crate::faults::FAULT;
 use crate::quantity::{number, time};
 use crate::report::print;
 use crate::run::{PHASOR, compiling, fail, model, tell};
@@ -81,6 +82,7 @@ pub const COMMAND: Command = Command {
             "keep momentum and charge when a change of mode makes states jump",
         ),
         Flag::list("--set", "NAME=VALUE", "change a parameter, as for `rustscape run`"),
+        FAULT,
         check::LIBRARY,
         PHASOR[0],
         PHASOR[1],
