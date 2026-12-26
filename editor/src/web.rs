@@ -21,6 +21,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-z", input::Undo, INPUT),
         KeyBinding::new("cmd-shift-z", input::Redo, INPUT),
         KeyBinding::new("cmd-f", input::Search, INPUT),
+        KeyBinding::new("cmd-shift-f", input::Replace, INPUT),
         KeyBinding::new("cmd-left", input::MoveHome, INPUT),
         KeyBinding::new("cmd-right", input::MoveEnd, INPUT),
         KeyBinding::new("cmd-up", input::MoveToStart, INPUT),

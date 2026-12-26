@@ -109,6 +109,45 @@ pub fn parts(text: &str) -> Vec<Part> {
     found
 }
 
+/// A text with nothing in the places of its comments.
+pub fn without_comments(text: &str) -> String {
+    let mut own = text.to_owned();
+    for (range, _) in parts(text).into_iter().rev().filter(|own| own.1 == COMMENT) {
+        own.replace_range(range, "");
+    }
+    own
+}
+
+/// Words that begin what a text defines.
+const DEFINITIONS: [&str; 5] = ["component", "domain", "enumeration", "function", "mechanism"];
+
+/// The name of what a text defines, also if there are mistakes behind it.
+pub fn defined(text: &str) -> Option<&str> {
+    let comments: Vec<_> = parts(text).into_iter().filter(|own| own.1 == COMMENT).collect();
+    let mut start = 0;
+    for line in text.split_inclusive('\n') {
+        let first = start + line.len() - line.trim_start().len();
+        start += line.len();
+        let word = &text[first..first + length(&text[first..], is_word)];
+        if !DEFINITIONS.contains(&word) || comments.iter().any(|own| own.0.contains(&first)) {
+            continue;
+        }
+        let mut rest = text[first + word.len()..].trim_start();
+        if rest.starts_with('(') {
+            rest = rest.split_once(')')?.1.trim_start();
+        }
+        if word == "function"
+            && let Some((_, after)) = rest.lines().next().and_then(|own| own.split_once('='))
+        {
+            // What it returns stands before.
+            rest = after.trim_start();
+        }
+        let name = &rest[..length(rest, is_word)];
+        return name.starts_with(|own: char| own.is_ascii_alphabetic()).then_some(name);
+    }
+    None
+}
+
 /// The length of the letters at the beginning for which `own` holds.
 fn length(text: &str, own: impl Fn(char) -> bool) -> usize {
     text.find(|letter| !own(letter)).unwrap_or(text.len())
@@ -261,6 +300,12 @@ fn cover(parts: &[Part], range: &Range<usize>) -> Vec<(Range<usize>, Option<&'st
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_text_is_left_without_its_comments() {
+        let text = "a = '%'; % \u{fc} b\n%{\nc\n%}\nd";
+        assert_eq!(without_comments(text), "a = '%'; \n\n\n\nd");
+    }
+
     fn named(text: &str) -> Vec<(&str, &str)> {
         parts(text).into_iter().map(|(range, name)| (&text[range], name)).collect()
     }
@@ -292,6 +337,17 @@ mod tests {
                 ("end", KEYWORD)
             ]
         );
+    }
+
+    #[test]
+    fn a_text_says_what_it_defines() {
+        assert_eq!(defined("import a.*;\n\ncomponent motor\nend\n"), Some("motor"));
+        assert_eq!(defined("% component a\n%{\ncomponent b\n%}\nmechanism c < d"), Some("c"));
+        assert_eq!(defined("component (Hidden = true) lamp % x"), Some("lamp"));
+        assert_eq!(defined("function [a, b] = both(c)"), Some("both"));
+        for text in ["", "component", "component 3", "components\nend", "component ("] {
+            assert_eq!(defined(text), None, "{text}");
+        }
     }
 
     #[test]

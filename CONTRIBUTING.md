@@ -91,7 +91,11 @@ Pages load nothing from another host.
 
 `just site-editor` builds the page into `target/editor-site`, beside the page that runs models, whose worker it uses. Any server for files can show that directory. It needs `wasm-bindgen` in the version of `editor/Cargo.lock`, and says how to get it; `WASM_BINDGEN` can name the program. `wasm-opt` makes the page smaller if it is there. The build prints the size of each file, and fails if the program becomes larger than the limit in `xtask/src/site/editor.rs`. `editor/check/page.py` uses the page in Chromium, Firefox and WebKit, and needs Playwright.
 
-`cargo xtask site` and `just check` do not include the editor yet.
+`src/document` has the one text of the window with its version, and all that follows from it: messages, the diagram and the component that is shown. A panel reads `Document` and hears of `News`; it never keeps a copy. The text is the only source of truth, so a change in a diagram goes through `Document::change`: the engine answers with edits, and they go into the text as one step of its history. `src/engine/helper.rs` asks the engine about the text. It works on one question at a time, the most urgent first. Whoever asks drops the answer when the text has a new version. A second engine, `Shell::engine`, runs the models, so a long run does not hold up the text. In a browser both are workers with the script of the page that runs models; on the desktop both are threads. `src/catalogue.rs` asks for the whole library in pages when nothing else is asked. The document asks after a short pause in typing, because a large model can take seconds.
+
+`src/diagram` draws the diagram and changes it. `view.rs` has what is selected and every change, `hand.rs` what the mouse does, `actions.rs` the keys, `clip.rs` copying, and `picture.rs` the drawing. Who asks for a change gets a number and hears `News::Done` or `News::Refused` with it, so that the reason of a refusal stands where the change was tried. `symbol` has the drawings of the parts, in lines that belong to this project; a part without one has its name. `src/palette.rs` is the list of parts, and `src/parameters.rs` the panel for the selected one.
+
+`src/desk.rs` is a window without a screen for tests, with a mouse and keys. `cargo test` in `editor` uses it with the real engine, and places and changes every component of the library, which takes about a minute. `cargo xtask site` and `just check` do not include the editor yet.
 
 ## Dependencies
 
