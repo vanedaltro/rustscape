@@ -5,13 +5,13 @@
 //!
 //! ```text
 //! index.html, style.css, fonts/
-//! editor/    index.html, start.js, cover.css, editor.js, editor_bg.wasm, licences.txt
+//! editor/    index.html, start.js, cover.css, editor.js, editor_bg.wasm, catalogue.json, ...
 //! run/       index.html, worker.js, engine.js, engine.wasm, packages/, ...
 //! ```
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use flate2::{Compression, write::GzEncoder};
 
@@ -34,6 +34,8 @@ pub fn build() -> Result<(), String> {
     write(&place.join("licences.txt"), licences::text()?.as_bytes())?;
     run_page(&place.join("run"), &packages()?)?;
     page(&place.join(EDITOR))?;
+    let catalogue = catalogue(&place.join("run/packages"))?;
+    write(&place.join(EDITOR).join("catalogue.json"), &catalogue)?;
     let mut sizes = Vec::new();
     collect(place, place, &mut sizes)?;
     sizes.sort();
@@ -71,6 +73,21 @@ fn page(place: &Path) -> Result<(), String> {
     }
     write(&start, text.replace("__SIZE__", &size.to_string()).as_bytes())?;
     write(&place.join("licences.txt"), licences::editor()?.as_bytes())
+}
+
+/// What the engine says about all components. The page loads this file, since
+/// the engine needs seconds for the answer in a browser.
+fn catalogue(packages: &Path) -> Result<Vec<u8>, String> {
+    // Optimised as for tests, it takes less than a second.
+    let mut command = Command::new(env!("CARGO"));
+    command.args(["run", "--locked", "--quiet", "--profile", "test"]);
+    command.args(["--package", "rustscape-web", "--example", "catalogue", "--"]);
+    let output = command.arg(packages).stderr(Stdio::inherit()).output();
+    let output = output.map_err(|problem| format!("cannot run cargo: {problem}"))?;
+    if output.status.success() && output.stdout.starts_with(b"{") {
+        return Ok(output.stdout);
+    }
+    Err(format!("the catalogue was not written ({})", output.status))
 }
 
 /// Finds `wasm-bindgen`, whose version has to be that of the library.

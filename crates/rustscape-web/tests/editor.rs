@@ -287,6 +287,123 @@ fn texts_take_the_place_of_files_with_their_path() {
     assert_eq!(good(&mut engine, &from)["components"][0]["name"], "shop.lamp");
 }
 
+/// The files after an own copy, with the text among them.
+fn with_copies(text: &str, answer: &Value) -> (String, BTreeMap<String, String>, String) {
+    let made: Vec<(String, String)> = serde_json::from_value(answer["files"].clone()).unwrap();
+    let last = made.last().unwrap().0.clone();
+    let mut files: BTreeMap<String, String> = made.into_iter().collect();
+    let text = files.remove("bench.scape").unwrap_or_else(|| text.to_owned());
+    (text, files, last)
+}
+
+#[test]
+fn components_can_be_copied_into_own_files() {
+    let mut engine = with_packages();
+    let names: Vec<String> =
+        catalogue(&mut engine).iter().map(|own| own["name"].as_str().unwrap().to_owned()).collect();
+    let start = "component bench\n    % A bench\nend\n";
+    let mut composite = 0;
+    for (number, name) in names.iter().enumerate() {
+        let action = json!({"act": "add", "component": name, "name": "part_1"});
+        let answer = ask(&mut engine, &json!({"do": "change", "text": start, "action": action}));
+        if answer["ok"] == false {
+            continue;
+        }
+        let text = edited(start, &answer["edits"]);
+        let old = block(&answer["sheet"], "part_1").clone();
+        if old["composite"] == true {
+            composite += 1;
+        } else if number % 10 != 0 {
+            // All of them take a minute, and are copied in the same way.
+            continue;
+        }
+        let request = json!({"do": "own", "text": text, "way": ["part_1"]});
+        let (text, files, last) = with_copies(&text, &good(&mut engine, &request));
+        let short = name.rsplit('.').next().unwrap();
+        assert_eq!(last, format!("my_{short}.scape"));
+        let request = json!({"do": "sheet", "text": text, "files": files});
+        let sheet = good(&mut engine, &request)["sheet"].clone();
+        let new = block(&sheet, "part_1");
+        assert_eq!(new["component"], format!("my_{short}"));
+        assert_eq!((&new["ports"], &new["composite"]), (&old["ports"], &old["composite"]));
+        assert_eq!(sheet["own"][0]["name"], format!("my_{short}"));
+        let own = json!({"do": "messages", "text": files[&last], "path": last,
+            "files": {"bench.scape": text}});
+        let found = good(&mut engine, &own);
+        let errors: Vec<&Value> = found["messages"].as_array().unwrap().iter().collect();
+        assert!(errors.is_empty(), "{name}: {errors:#?}");
+    }
+    assert!(composite > 20, "{composite}");
+}
+
+#[test]
+fn a_part_within_a_part_gets_own_copies_on_the_way() {
+    let mut engine = Engine::new();
+    let gear = "component gear\n nodes\n  p = foundation.electrical.electrical;\n  \
+                n = foundation.electrical.electrical;\n end\n components\n  \
+                r = foundation.electrical.elements.resistor;\n end\n connections\n  \
+                connect(p, r.p);\n  connect(r.n, n);\n end\nend\n";
+    let packed = json!({"shop/gear.scape": gear,
+        "shop/box.scape": gear.replace("component gear", "component box")
+            .replace("foundation.electrical.elements.resistor", "shop.gear")});
+    good(&mut engine, &json!({"do": "package", "name": "shop", "files": packed}));
+    let bench = CIRCUIT
+        .replace("component circuit", "component bench")
+        .replace("foundation.electrical.elements.resistor", "shop.box");
+    let request = json!({"do": "own", "text": bench, "way": ["load", "r"]});
+    let answer = good(&mut engine, &request);
+    let (text, mut files, last) = with_copies(&bench, &answer);
+    assert_eq!((answer["files"].as_array().unwrap().len(), &*last), (3, "my_gear.scape"));
+    assert!(text.contains("load = my_box; % The load at(1, 0)"), "{text}");
+    assert!(files["my_box.scape"].contains("r = my_gear;"));
+    // The copy is changed, and the model runs with it.
+    let own = json!({"do": "change", "text": files[&last], "path": last, "files": {},
+        "action": {"act": "set", "block": "r", "parameter": "R", "value": "5", "unit": "Ohm"}});
+    let changed = good(&mut engine, &own);
+    let new = edited(&files[&last], &changed["edits"]);
+    files.insert(last, new);
+    let mut current = |files: &BTreeMap<String, String>| {
+        good(&mut engine, &json!({"do": "start", "text": text, "files": files, "stop": "1 ms"}));
+        while good(&mut engine, &json!({"do": "advance", "steps": 100}))["done"] == false {}
+        let results = good(&mut engine, &json!({"do": "results"}));
+        let columns = results["columns"].as_array().unwrap().clone();
+        let own = columns.iter().find(|own| own["name"] == "load.r.r.i").unwrap();
+        own["last"].as_f64().unwrap()
+    };
+    assert!((current(&files) - 1.0).abs() < 1e-9);
+    // Another name if the first one is taken, and no copy of what is own already.
+    files.insert("my_resistor.scape".to_owned(), "component my_resistor\nend\n".to_owned());
+    let request = json!({"do": "own", "text": text, "files": files, "way": ["load", "r", "r"]});
+    let (_, _, last) = with_copies(&text, &good(&mut engine, &request));
+    assert_eq!(last, "my_resistor_2.scape");
+    let request = json!({"do": "own", "text": text, "files": files, "way": ["load"]});
+    assert!(ask(&mut engine, &request)["messages"][0]["text"].as_str().unwrap().contains("own"));
+    // A file that is gone is not used any more, and a mistake names its file.
+    let mut request = json!({"do": "messages", "text": text, "files": files});
+    assert_eq!(good(&mut engine, &request)["messages"], json!([]));
+    request["files"] = json!({});
+    let found = good(&mut engine, &request);
+    assert!(found["messages"][0]["text"].as_str().unwrap().contains("my_box"), "{found}");
+    files.insert("my_gear.scape".to_owned(), "component my_gear\n x\nend\n".to_owned());
+    let request = json!({"do": "start", "text": text, "files": files});
+    let answer = ask(&mut engine, &request);
+    assert_eq!(answer["messages"][0]["places"][0]["file"], "my_gear.scape", "{answer}");
+}
+
+#[test]
+fn bodies_and_joints_say_what_they_can_be_given() {
+    let mut engine = Engine::new();
+    let text = include_str!("../../../docs/examples/mechanisms/arm.scape");
+    let sheet = good(&mut engine, &json!({"do": "sheet", "text": text}))["sheet"].clone();
+    let elbow = block(&sheet, "elbow");
+    assert_eq!((&elbow["fixed"], elbow["locked"].is_string()), (&Value::Null, true));
+    let fields = elbow["fields"].as_array().unwrap();
+    let damping = fields.iter().find(|own| own["name"] == "damping").unwrap();
+    assert_eq!(damping["kind"], "N*m*s/rad", "{fields:#?}");
+    let names: Vec<&str> = fields.iter().map(|own| own["name"].as_str().unwrap()).collect();
+    assert!(names.contains(&"axis") && !names.contains(&"parent"), "{names:?}");
+}
+
 #[test]
 fn requests_with_mistakes_are_refused() {
     let mut engine = Engine::new();
@@ -300,6 +417,8 @@ fn requests_with_mistakes_are_refused() {
         json!({"do": "messages", "text": "component", "path": ""}),
         json!({"do": "sheet", "text": "", "path": "../lamp.scape"}),
         json!({"do": "complete", "text": "", "path": "a//lamp.scape", "at": 0}),
+        json!({"do": "messages", "text": "", "files": {"../lamp.scape": ""}}),
+        json!({"do": "start", "text": CIRCUIT, "files": {"lamp.txt": ""}}),
     ] {
         let answer = ask(&mut engine, &request);
         assert_eq!(answer["messages"][0]["code"], "invalid-request", "{request}");

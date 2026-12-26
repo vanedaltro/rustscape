@@ -14,7 +14,7 @@ use crate::edit::{Edit, Lines, apply, arranged, hints, inverse};
 use crate::hints::{MOST_CELLS, Marks};
 use crate::names::occurrences;
 use crate::picture::{BlockKind, BlockPort, Carrier, End, Role};
-use crate::sheet::{Declaration, Sheet, called, declarations};
+use crate::sheet::{Declaration, Sheet, argument_name, called, declarations};
 use crate::wiring::Wiring;
 
 /// Reasons why something is not done.
@@ -286,6 +286,7 @@ impl<'s> Planner<'s> {
             Action::Set { block, parameter, value, unit } => {
                 self.set(block, parameter, value.as_deref(), unit.as_deref())
             }
+            Action::Replace { block, component } => self.replace(block, component),
             Action::Copy { blocks, by } => self.copy(blocks, *by),
         }
     }
@@ -301,15 +302,17 @@ impl<'s> Planner<'s> {
 
     /// The declaration of a part that can be changed.
     fn part(&self, name: &str) -> Result<Declaration<'s>, Refusals> {
-        let block = self.block(name)?;
-        let text = &self.sheet.blocks[block];
-        if let Some(why) = &text.locked {
-            return match text.span {
-                Some(span) => Err(vec![self.sheet.refusal(why, span)]),
-                None => refuse(why, "change it where it is declared"),
-            };
+        let text = &self.sheet.blocks[self.block(name)?];
+        self.unlocked(name, text.locked.as_deref())
+    }
+
+    /// The declaration of something, unless there is a reason against a change.
+    fn unlocked(&self, name: &str, why: Option<&str>) -> Result<Declaration<'s>, Refusals> {
+        let Some(why) = why else { return self.declaration(name) };
+        match self.sheet.blocks[self.block(name)?].span {
+            Some(span) => Err(vec![self.sheet.refusal(why, span)]),
+            None => refuse(why, "change it where it is declared"),
         }
-        self.declaration(name)
     }
 
     fn declaration(&self, name: &str) -> Result<Declaration<'s>, Refusals> {
@@ -797,17 +800,17 @@ impl<'s> Planner<'s> {
         value: Option<&str>,
         unit: Option<&str>,
     ) -> Result<Plan, Refusals> {
-        let own = self.part(block)?;
+        let text = &self.sheet.blocks[self.block(block)?];
+        let own = self.unlocked(block, text.fixed.as_deref())?;
         let Some(declared) = &own.member.value else { return unknown("block", block) };
         let (component, arguments) = called(declared);
         let given = arguments.unwrap_or_default();
-        let name = |position: usize| {
-            given
-                .get(position)
-                .and_then(|own| own.name.as_ref())
-                .map(rustscape_lang::syntax::ast::Path::text)
-        };
+        let name = |position: usize| argument_name(text.word.as_ref(), position, &given[position]);
         let known = (0..given.len()).find(|own| name(*own).as_deref() == Some(parameter));
+        if value.is_none() && known.is_some_and(|own| given[own].name.is_none()) {
+            let why = format!("`{parameter}` has its value by its place, so it cannot be left out");
+            return Err(vec![self.sheet.refusal(&why, own.member.span)]);
+        }
         let view = View::new(self.sheet);
         let edit = match (value, known) {
             (None, None) => None,
@@ -840,6 +843,29 @@ impl<'s> Planner<'s> {
             return Err(vec![self.sheet.refusal(why, own.member.span)]);
         }
         let edits = edit.into_iter().collect();
+        Ok(Plan { edits, names: Vec::new(), expected: Expected::View(view) })
+    }
+
+    /// Makes a part one of another component.
+    fn replace(&self, block: &str, component: &str) -> Result<Plan, Refusals> {
+        self.part(block)?;
+        if !is_path(component) {
+            return refuse(format!("`{component}` cannot be the name of a component"), "");
+        }
+        let Some(old) = self.sheet.blocks[self.block(block)?].component else {
+            return unknown("block", block);
+        };
+        let short = self.short(component);
+        let first = short.split('.').next().unwrap_or_default();
+        if self.sheet.members.contains(first) {
+            let text = format!("`{first}` is also the name of something in this component");
+            return Err(vec![Diagnostic::error("duplicate-name", text)]);
+        }
+        let mut view = View::new(self.sheet);
+        if let Some(look) = view.blocks.get_mut(block) {
+            component.clone_into(&mut look.0);
+        }
+        let edits = vec![Edit::replace(old, short)];
         Ok(Plan { edits, names: Vec::new(), expected: Expected::View(view) })
     }
 

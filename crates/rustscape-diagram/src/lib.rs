@@ -30,8 +30,9 @@
 //! action is refused, so a change can never do more than it says.
 //!
 //! What no `connect` or declaration of its own stands for cannot be changed in
-//! the diagram: what is inherited, in a loop or under a condition, single
-//! elements of arrays, and the bodies and joints of mechanisms.
+//! the diagram: what is inherited, in a loop or under a condition, and single
+//! elements of arrays. Bodies and joints of a mechanism can be moved, turned and
+//! set, but not added, removed or connected.
 //!
 //! # Hints for the picture
 //!

@@ -292,6 +292,31 @@ fn values_are_set_and_cleared() {
 }
 
 #[test]
+fn a_part_becomes_one_of_another_component() {
+    let own = "component my_resistor\n parameters\n  R = {1, 'Ohm'};\n end\n nodes\n  \
+               p = foundation.electrical.electrical;\n  n = foundation.electrical.electrical;\n \
+               end\n components\n  r = foundation.electrical.elements.resistor(R = R);\n end\n \
+               connections\n  connect(p, r.p);\n  connect(r.n, n);\n end\nend\n";
+    let project = Project::new().source("circuit.scape", CIRCUIT);
+    let project = Arc::new(project.source("my_resistor.scape", own));
+    let sheet = Sheet::new(&project, "circuit").unwrap();
+    let replace = |block: &str, component: &str| Action::Replace {
+        block: block.to_owned(),
+        component: component.to_owned(),
+    };
+    let new = done(&sheet, &replace("r", "my_resistor")).sheet;
+    let (added, gone) = differences(CIRCUIT, new.text());
+    assert_eq!(added, ["r = my_resistor(R=load) % first"], "{gone:?}");
+    let look = new.diagram.blocks.iter().find(|own| own.name == "r").unwrap();
+    assert!(look.component == "my_resistor" && look.composite);
+    assert_eq!(new.diagram.wires, sheet.diagram.wires);
+    // The connections and values have to fit the other component too.
+    for component in ["nothing", "foundation.mechanical.rotational.inertia", "a b"] {
+        assert!(sheet.change(&replace("r", component)).is_err(), "{component}");
+    }
+}
+
+#[test]
 fn ports_of_different_domains_are_not_connected() {
     let text = "component c\n components\n  r = foundation.electrical.elements.resistor;\n  \
                 j = foundation.mechanical.rotational.inertia;\n  \
@@ -503,7 +528,24 @@ fn a_mechanism_is_shown_and_its_bodies_can_be_moved() {
         let look = new.diagram.blocks.iter().find(|own| own.name == block.name).unwrap();
         assert_eq!((look.place, look.turn), (Some((3, 2)), 90));
         assert!(refused(&sheet, &remove([&block.name])).1.contains("mechanism"));
+        assert!(refused(&sheet, &rename(&block.name, "other")).1.contains("mechanism"));
     }
+    let line =
+        |action: &Action| differences(sheet.text(), done(&sheet, action).sheet.text()).0.join("|");
+    // Values are known by their places too, and names of bodies are none.
+    let lower = &sheet.blocks[sheet.diagram.blocks.iter().position(|b| b.name == "lower").unwrap()];
+    let names: Vec<&str> = lower.settings.iter().map(|own| own.name.as_str()).collect();
+    assert_eq!(names, ["mass", "size", "at"]);
+    assert!(lower.word.as_ref().is_some_and(|own| own.name == "block"));
+    let new = line(&set("lower", "mass", Some("4"), Some("kg")));
+    assert!(new.starts_with("lower = block({4, 'kg'}, [l2,"), "{new}");
+    let new = line(&set("elbow", "damping", None, None));
+    assert_eq!(new, "elbow = revolute(upper, lower, [0 -1 0], on_parent = l1 * [1 0 0]);");
+    let new = line(&set("elbow", "stiffness", Some("2"), Some("N*m/rad")));
+    assert!(new.ends_with("damping = rub, stiffness = {2, 'N*m/rad'});"), "{new}");
+    let (_, why) = refused(&sheet, &set("lower", "mass", None, None));
+    assert!(why.contains("by its place"), "{why}");
+    assert!(sheet.change(&set("lower", "mass", Some("4"), Some("V"))).is_err());
     assert!(
         refused(&sheet, &add("foundation.electrical.elements.resistor")).1.contains("mechanism")
     );

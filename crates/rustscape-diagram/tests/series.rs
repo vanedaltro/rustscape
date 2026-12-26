@@ -154,6 +154,9 @@ fn expected(old: &Picture, action: &Action, names: &[String]) -> Option<Picture>
         }
         Action::Cut { end } => new.nets.retain(|net| !net.ends.contains(end)),
         Action::Set { .. } => {}
+        Action::Replace { block, component } => {
+            new.blocks.get_mut(block).unwrap().0.clone_from(component);
+        }
         Action::Disconnect { .. } | Action::Copy { .. } => return None,
     }
     Some(new)
@@ -370,6 +373,7 @@ fn kind(action: &Action) -> &'static str {
         Action::Cut { .. } => "cut",
         Action::Set { .. } => "set",
         Action::Copy { .. } => "copy",
+        Action::Replace { .. } => "replace",
     }
 }
 

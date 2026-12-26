@@ -3,11 +3,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use rustscape_ir::Diagnostic;
+use rustscape_ir::{Diagnostic, ItemClass, Word};
 use rustscape_lang::model::{Listing, Project};
 use rustscape_lang::syntax::Span;
 use rustscape_lang::syntax::ast::{
-    Argument, Component, Definition, Expr, ExprKind, Member, MemberClass, PartClass, Section,
+    Argument, Component, Definition, Expr, ExprKind, Member, MemberClass, PartClass, Path, Section,
     Target,
 };
 
@@ -47,8 +47,12 @@ pub struct BlockText {
     pub turn: Option<Span>,
     /// Whether it can be moved and turned.
     pub movable: bool,
-    /// Why it cannot be renamed, removed, copied or set, if this is so.
+    /// Why it cannot be renamed, removed or copied, if this is so.
     pub locked: Option<String>,
+    /// Why its values cannot be set, if this is so.
+    pub fixed: Option<String>,
+    /// What a body, a joint or something like it can be given.
+    pub word: Option<Word>,
 }
 
 /// One argument of a `connect`.
@@ -103,13 +107,19 @@ pub enum Nesting {
     Loop,
 }
 
+/// What is declared: something of a component, or of a mechanism.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Class {
+    Member(MemberClass),
+    Item(PartClass),
+}
+
 /// A declaration of something that has a block.
 #[derive(Debug, Clone, Copy)]
 pub struct Declaration<'p> {
     pub member: &'p Member,
     pub name: Span,
-    /// Its class, or nothing for something in a mechanism.
-    pub class: Option<MemberClass>,
+    pub class: Class,
     pub nesting: Nesting,
     /// Whether it has an index or stands for several names.
     pub several: bool,
@@ -143,12 +153,12 @@ fn declared<'p>(
                         | MemberClass::Outputs
                 ) =>
             {
-                own.members.iter().for_each(|member| add(member, Some(own.class)));
+                own.members.iter().for_each(|member| add(member, Class::Member(own.class)));
             }
             Section::Mechanism(own)
                 if !matches!(own.class, PartClass::Ports | PartClass::Sensors) =>
             {
-                own.members.iter().for_each(|member| add(member, None));
+                own.members.iter().for_each(|member| add(member, Class::Item(own.class)));
             }
             _ => {}
         }
@@ -318,8 +328,9 @@ impl Sheet {
             let (listing, component) = sheet.source()?;
             let declarations = declarations(component);
             let blocks = sheet.diagram.blocks.iter();
-            let blocks: Vec<BlockText> =
-                blocks.map(|block| block_text(&listing, component, &declarations, block)).collect();
+            let blocks: Vec<BlockText> = blocks
+                .map(|block| block_text(project, &listing, component, &declarations, block))
+                .collect();
             (blocks, sheet.read_connections(component))
         };
         (sheet.blocks, sheet.connections) = (blocks, connections);
@@ -407,14 +418,38 @@ impl Sheet {
     }
 }
 
+/// What the sections of a mechanism list, in the words for mechanisms.
+fn item_class(class: PartClass) -> ItemClass {
+    match class {
+        PartClass::Bodies => ItemClass::Body,
+        PartClass::Joints => ItemClass::Joint,
+        PartClass::Constraints => ItemClass::Constraint,
+        PartClass::Contacts => ItemClass::Contact,
+        PartClass::Ports => ItemClass::Port,
+        PartClass::Sensors => ItemClass::Sensor,
+    }
+}
+
+/// The name of an argument. Those of a body or a joint can be given without
+/// names, in the order of the word for its kind.
+pub fn argument_name(word: Option<&Word>, position: usize, own: &Argument) -> Option<String> {
+    let usual = || Some(word?.settings.get(position)?.name.clone());
+    own.name.as_ref().map(Path::text).or_else(usual)
+}
+
 /// Finds the declaration of a block.
 fn block_text(
+    project: &Project,
     listing: &Listing<'_>,
     component: &Component,
     declarations: &BTreeMap<&str, Vec<Declaration<'_>>>,
     block: &Block,
 ) -> BlockText {
-    let lock = |text: String| BlockText { locked: Some(text), ..BlockText::default() };
+    let lock = |text: String| BlockText {
+        fixed: Some(text.clone()),
+        locked: Some(text),
+        ..BlockText::default()
+    };
     let name = &block.name;
     if block.kind == BlockKind::Reference {
         return lock("the reference is an end of its wire".to_owned());
@@ -422,8 +457,8 @@ fn block_text(
     let is_port = block.kind == BlockKind::Port;
     let own = declarations.get(stem(name).split('.').next().unwrap_or(name));
     let fits = |own: &&Declaration<'_>| match own.class {
-        Some(MemberClass::Components) | None => !is_port,
-        Some(_) => is_port,
+        Class::Member(MemberClass::Components) | Class::Item(_) => !is_port,
+        Class::Member(_) => is_port,
     };
     let own: Vec<&Declaration<'_>> = own.into_iter().flatten().filter(fits).collect();
     let Some(first) = own.first() else {
@@ -438,17 +473,24 @@ fn block_text(
     let member = first.member;
     let value = member.value.as_ref().filter(|_| !is_port);
     let element = stem(name) != name || value.is_some_and(is_repeated) || first.several;
-    let locked = if own.len() > 1 {
+    let fixed = if own.len() > 1 {
         Some(format!("`{name}` is declared {} times", own.len()))
     } else if element {
         Some(format!("`{name}` is one of several with one declaration"))
     } else if is_port {
         Some(format!("others use the port `{name}` by its name"))
-    } else if first.class.is_none() {
-        Some(format!("`{name}` belongs to a mechanism, whose bodies and joints are only shown"))
     } else {
         nested(&format!("`{name}`"), first.nesting)
     };
+    let item = match first.class {
+        Class::Item(class) => Some(class),
+        Class::Member(_) => None,
+    };
+    let locked = fixed.clone().or_else(|| {
+        item.map(|_| {
+            format!("`{name}` belongs to a mechanism, where the diagram only moves, turns and sets")
+        })
+    });
     let mut found = BlockText {
         span: Some(member.span),
         name: Some(first.name),
@@ -457,6 +499,7 @@ fn block_text(
             && !name.contains('.')
             && first.nesting != Nesting::Loop,
         locked,
+        fixed,
         ..BlockText::default()
     };
     if let Some(comment) = &member.comment {
@@ -470,10 +513,17 @@ fn block_text(
     if let Some(value) = value {
         let (component, arguments) = called(value);
         found.component = Some(component.span);
-        for argument in arguments.into_iter().flatten() {
-            let Some(name) = &argument.name else { continue };
+        found.word = item.and_then(|class| {
+            let kind = listing.parse.text(component.span);
+            let is_it = |own: &&Word| own.class == item_class(class) && own.name == kind;
+            project.words().iter().find(is_it).cloned()
+        });
+        for (position, argument) in arguments.into_iter().flatten().enumerate() {
+            let Some(name) = argument_name(found.word.as_ref(), position, argument) else {
+                continue;
+            };
             found.settings.push(Setting {
-                name: name.text(),
+                name,
                 value: listing.parse.text(argument.value.span).to_owned(),
                 value_span: argument.value.span,
                 span: argument.span,

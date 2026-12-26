@@ -10,7 +10,7 @@ use rustscape::documentation::{Entry, Field, PortKind};
 use rustscape::language::syntax::Span;
 use rustscape::results::EnergyReport;
 use rustscape::session::{Channel, Error, Fault, FaultChange, readable, severity};
-use rustscape::{Diagnostic, Origin};
+use rustscape::{Count, Diagnostic, Origin, Wants, Word};
 use serde_json::{Value, json};
 
 /// Messages of the compiler or the solver, with their places.
@@ -134,6 +134,34 @@ pub fn entry(own: &Entry) -> Value {
     })
 }
 
+/// The numbers and choices that something in a mechanism can be given. Names of
+/// other things and shapes are left to the text.
+fn word(own: &Word) -> Value {
+    let kind = |wants: &Wants| {
+        Some(match wants {
+            Wants::Numbers(units, count) => {
+                let unit = units.first().copied().unwrap_or_default();
+                let unit = if unit == "1" { "" } else { unit };
+                match count {
+                    Count::One => unit.to_owned(),
+                    Count::Exactly(length) => format!("1 by {length} array {unit}"),
+                    Count::Any => format!("1 by n array {unit}"),
+                    Count::Rows(length) => format!("n by {length} array {unit}"),
+                }
+            }
+            Wants::Truth => "true or false".to_owned(),
+            Wants::Motion(unit) => (*unit).to_owned(),
+            _ => return None,
+        })
+    };
+    let setting = |own: &rustscape::Setting| {
+        let kind = kind(&own.wants)?;
+        let kind = kind.trim_end();
+        Some(json!({"name": own.name, "text": own.text, "value": "", "kind": kind, "choices": []}))
+    };
+    own.settings.iter().filter_map(setting).collect()
+}
+
 fn carrier(own: &Carrier) -> Value {
     match own {
         Carrier::Domain(name) => json!(name),
@@ -181,7 +209,10 @@ pub fn sheet(own: &Sheet, editable: bool) -> Value {
             "turn_span": span(text.turn),
             "settings": text.settings.iter().map(setting).collect::<Vec<_>>(),
             "movable": text.movable,
-            "locked": text.locked
+            "locked": text.locked,
+            "fixed": text.fixed,
+            "composite": block.composite,
+            "fields": text.word.as_ref().map(word)
         })
     };
     let wire = |own: &Wire| json!({"domain": carrier(&own.carrier), "ends": ends(&own.ends)});
