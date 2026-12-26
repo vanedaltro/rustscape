@@ -20,7 +20,9 @@ SITE = Path(__file__).resolve().parents[2] / "target/editor-site"
 SIZE = {"width": 1440, "height": 900}
 # Where things are in a window of this size.
 RUN, STOP, STOP_AFTER, THEME = (126, 22), (191, 22), (345, 22), (1416, 22)
-TEXT, WINDING, EMPTY, WIRE = (1250, 300), (378, 221), (560, 440), (282, 350)
+TEXT, WINDING, EMPTY, WIRE = (1250, 300), (378, 221), (560, 440), (450, 333)
+CURVES, FIRST_VARIABLE = (28, 600), (17, 629)
+DIAGRAM = {"x": 225, "y": 100, "width": 580, "height": 450}
 
 # Notes which graphics are used and what the page and its worker say to each other.
 SPY = """
@@ -120,13 +122,13 @@ class Visit:
         found = self.page.evaluate("(kind) => seen.heard.filter((own) => own.kind === kind)", kind)
         return (found[-1] if found else None), len(found)
 
-    def run(self, kind, act=None):
+    def run(self, kind, act=None, seconds=60):
         """Runs the model, and waits for a message of this kind."""
         count = self.last(kind)[1]
         self.page.mouse.click(*RUN)
         if act:
             act()
-        self.until("([kind, count]) => seen.heard.filter((own) => own.kind === kind).length > count", [kind, count])
+        self.until("([kind, count]) => seen.heard.filter((own) => own.kind === kind).length > count", [kind, count], seconds)
         return self.last(kind)[0]
 
     def write_at(self, line, column, letters, text):
@@ -150,7 +152,7 @@ def check(visit, first):
     page.goto(visit.address + "editor/")
     page.wait_for_selector("#cover", state="hidden", timeout=60_000)
     print(f"  drawn after {time.perf_counter() - begin:.2f} s, with {page.evaluate('seen.graphics')}")
-    start = visit.picture("1-start")
+    visit.picture("1-start")
     lines = first.splitlines()
     line = next(number for number, own in enumerate(lines, 1) if "supply = {12" in own)
     column = lines[line - 1].index("12") + 1
@@ -178,22 +180,38 @@ def check(visit, first):
     page.mouse.up()
     visit.picture("5-moved")
     assert visit.shot(clip=clip) != before, "there is a block now"
+    page.mouse.click(*EMPTY)
+    visit.picture("6-nothing")
+    before = visit.shot(clip=DIAGRAM)
     page.mouse.click(*WIRE)
-    visit.picture("6-wire")
     page.mouse.move(*EMPTY)
+    visit.picture("6-wire")
+    after = visit.shot(clip=DIAGRAM)
+    assert after != before, "the wire is selected"
     page.keyboard.down("Control")
     page.mouse.wheel(0, 240)
     page.keyboard.up("Control")
     visit.picture("7-zoomed")
+    before = visit.shot(clip=DIAGRAM)
+    assert before != after, "the diagram is smaller"
 
     page.mouse.click(*THEME)
     visit.picture("8-other-colours")
+    assert visit.shot(clip=DIAGRAM) != before, "the colours are others"
     page.mouse.move(700, 760)
     visit.picture("9-moment")
     visit.write_at(line, column, 2, "24 +")
     failed = visit.run("failed")
     assert failed["messages"][0]["places"][0]["line"] == line, failed
     visit.picture("10-mistake")
+    # The engine has the last results no longer, so it cannot be asked for more.
+    asked = "seen.said.filter((own) => own.do === 'column').length"
+    before = page.evaluate(asked)
+    page.mouse.click(*CURVES)
+    page.wait_for_timeout(200)
+    page.mouse.click(*FIRST_VARIABLE)
+    visit.picture("10-old-curves")
+    assert page.evaluate(asked) == before, "a variable was asked for that is not there"
 
     page.mouse.click(*TEXT)
     page.keyboard.press("ControlOrMeta+a")
@@ -208,9 +226,19 @@ def check(visit, first):
     assert results["why"] == "asked", results["why"]
     visit.picture("12-stopped")
 
+    begin = time.perf_counter()
+    results = visit.run("results", seconds=300)
+    print(f"  the memory was used up after {time.perf_counter() - begin:.0f} s, with {results['rows']} rows")
+    assert results["why"] == "memory", results["why"]
+    visit.picture("12-memory")
+    page.mouse.dblclick(*STOP_AFTER)
+    page.keyboard.press("ControlOrMeta+a")
+    page.keyboard.type("1 ms")
+    results = visit.run("results")
+    assert results["why"] is None, "a run after a large one has its memory again"
+
     page.set_viewport_size({"width": 1000, "height": 640})
     visit.picture("13-small")
-    assert start
 
 
 def without_graphics(visit):
@@ -224,6 +252,27 @@ def without_graphics(visit):
     page.wait_for_url("**/run/")
 
 
+def with_failures(visit):
+    """The page says why there is no editor. Its own errors are expected here."""
+    page = visit.page
+    trap = "export default async () => { throw new WebAssembly.RuntimeError('unreachable'); }"
+    page.route("**/editor.js", lambda route: route.fulfill(body=trap, content_type="text/javascript"))
+    page.goto(visit.address + "editor/")
+    visit.until("document.querySelector('#title').textContent === 'The editor has ended'")
+    page.unroute("**/editor.js")
+    page.route("**/editor_bg.wasm", lambda route: route.fulfill(status=404))
+    page.click("#again")
+    visit.until("document.querySelector('#title').textContent === 'The editor did not load'")
+    page.unroute("**/editor_bg.wasm")
+    page.click("#again")
+    page.wait_for_selector("#cover", state="hidden", timeout=60_000)
+    lost = "Boolean(document.querySelector('canvas').getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext() ?? document.querySelector('canvas').getContext('webgl2'))"
+    if page.evaluate(lost):
+        page.wait_for_selector("#cover", timeout=5000)
+        visit.picture("lost")
+    visit.trouble.clear()
+
+
 def main():
     folder = Path(sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp())
     folder.mkdir(parents=True, exist_ok=True)
@@ -233,7 +282,7 @@ def main():
         for name in sys.argv[2:] or ["chromium", "webgpu", "firefox", "webkit"]:
             browser = launch(playwright, name)
             print(f"{name} {browser.version}")
-            for work in (lambda own: check(own, first), without_graphics):
+            for work in (lambda own: check(own, first), without_graphics, with_failures):
                 visit = Visit(browser, address, folder, name)
                 try:
                     work(visit)

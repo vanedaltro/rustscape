@@ -31,10 +31,14 @@ globalThis.editorOpened = (trouble) => {
 
 // After such a failure the program answers no more, and the page would look frozen.
 const ended = (reason) => {
-  if (reason instanceof WebAssembly.RuntimeError) say('The editor has ended', 'Something went wrong inside it, and changes of the model are lost.', 'Start again', reload);
+  const own = reason instanceof WebAssembly.RuntimeError;
+  if (own) say('The editor has ended', 'Something went wrong inside it, and changes of the model are lost.', 'Start again', reload);
+  return own;
 };
 addEventListener('error', (event) => ended(event.error));
 addEventListener('unhandledrejection', (event) => ended(event.reason));
+// A browser can take WebGL away, such as after a fault of its driver. The program cannot draw again then.
+document.addEventListener('webglcontextlost', () => say('The editor has ended', 'Your browser took the graphics away from it, and changes of the model are lost.', 'Start again', reload), true);
 
 /** Whether there is something to draw with. A browser may know WebGPU and have no device for it. */
 async function draws() {
@@ -69,7 +73,7 @@ async function start() {
     await program.default({ module_or_path: counted(answer) });
   } catch (error) {
     console.error(error);
-    say('The editor did not load', 'Check your connection, then try again.', 'Try again', reload);
+    if (!ended(error)) say('The editor did not load', 'Check your connection, then try again.', 'Try again', reload);
   }
 }
 

@@ -14,13 +14,16 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::packages::needed;
-use super::{Engine, Event, Message, Plan, Results};
+use super::{Engine, Event, Message, Plan, Results, Trouble};
 
 /// Seconds that the engine works before it says how far it is.
 const PART: f64 = 0.04;
 /// Bytes for the calls of the thread. Models with many levels need more than
 /// a thread has usually.
 const STACK: usize = 64 << 20;
+/// The most bytes for the results of a run, which are kept in memory. A run
+/// that somebody forgets would otherwise take all of the computer.
+const MEMORY: usize = 1 << 30;
 
 enum Task {
     Run(Plan),
@@ -53,9 +56,17 @@ struct Desk {
     loaded: HashSet<&'static str>,
     events: UnboundedSender<Event>,
     stopped: Arc<AtomicBool>,
+    /// The most bytes for the results of a run.
+    memory: usize,
 }
 
 impl Desk {
+    /// What the run has given up to now.
+    fn results(&mut self) -> Result<Results, String> {
+        serde_json::from_slice(&self.ask(&json!({"do": "results"})))
+            .map_err(|problem| problem.to_string())
+    }
+
     fn ask(&mut self, request: &Value) -> Vec<u8> {
         self.core.answer(request.to_string().as_bytes())
     }
@@ -84,41 +95,51 @@ impl Desk {
             return Ok(Event::Failed { messages: started.messages });
         }
         let mut steps = 10_u32;
-        let (part, asked) = loop {
+        // Bytes of a row, and steps since rows were counted.
+        let row = 8 * (self.results()?.columns.len() + 1);
+        let mut since = 0_usize;
+        let (part, why) = loop {
             let before = Instant::now();
             let part = self.read(&json!({"do": "advance", "steps": steps}))?;
             let took = before.elapsed().as_secs_f64();
             #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "in range")]
             let next = (f64::from(steps) * (PART / took.max(1e-3)).min(4.0)).clamp(1.0, 1e6) as u32;
+            since = since.saturating_add(usize::try_from(steps).unwrap_or(usize::MAX));
             steps = next;
-            let asked = self.stopped.load(Ordering::Relaxed);
-            if !part.ok || part.done || asked {
-                break (part, asked);
+            if !part.ok || part.done {
+                break (part, None);
+            }
+            if self.stopped.load(Ordering::Relaxed) {
+                break (part, Some("asked"));
+            }
+            // Counting asks for more than the count, so it is not done each time.
+            if since.saturating_mul(row) > self.memory / 16 {
+                since = 0;
+                if self.results()?.rows.saturating_mul(row) > self.memory {
+                    break (part, Some("memory"));
+                }
             }
             if let Some(time) = part.time {
                 let _ = self.events.unbounded_send(Event::Progress { time, stop: started.stop });
             }
         };
-        let mut results: Results = serde_json::from_slice(&self.ask(&json!({"do": "results"})))
-            .map_err(|problem| problem.to_string())?;
+        let mut results = self.results()?;
         for own in started.messages.into_iter().chain(part.messages) {
             if !results.messages.contains(&own) {
                 results.messages.push(own);
             }
         }
         results.failed = !part.ok;
-        results.why = (asked && part.ok && !part.done).then(|| "asked".to_owned());
+        results.why = why.map(str::to_owned);
         results.took = begin.elapsed().as_secs_f64();
         Ok(Event::Results(results))
     }
 
     fn work(&mut self, task: &Task) -> Event {
         match task {
-            Task::Run(plan) => self.run(plan).unwrap_or_else(|text| Event::Broken {
-                ended: false,
-                full: false,
-                text,
-            }),
+            Task::Run(plan) => self
+                .run(plan)
+                .unwrap_or_else(|text| Event::Broken(Trouble { text, ..Trouble::default() })),
             Task::Column(index) => Event::Column {
                 index: *index,
                 values: self.core.column(*index).unwrap_or_default(),
@@ -130,10 +151,9 @@ impl Desk {
         while let Ok(task) = tasks.recv() {
             let event = catch_unwind(AssertUnwindSafe(|| self.work(&task)));
             let broken = event.is_err();
-            let event = event.unwrap_or_else(|panic| Event::Broken {
-                ended: true,
-                full: false,
-                text: said(&*panic),
+            let event = event.unwrap_or_else(|panic| {
+                let text = format!("The engine has ended: {}", said(&*panic));
+                Event::Broken(Trouble { ended: true, text, ..Trouble::default() })
             });
             if self.events.unbounded_send(event).is_err() || broken {
                 return;
@@ -156,12 +176,18 @@ impl Thread {
         let (tasks, received) = channel();
         let stopped = Arc::new(AtomicBool::new(false));
         let failed = events.clone();
-        let desk =
-            Desk { core: Core::new(), loaded: HashSet::new(), events, stopped: stopped.clone() };
+        let desk = Desk {
+            core: Core::new(),
+            loaded: HashSet::new(),
+            events,
+            stopped: stopped.clone(),
+            memory: MEMORY,
+        };
         let thread = std::thread::Builder::new().name("engine".to_owned()).stack_size(STACK);
         if let Err(problem) = thread.spawn(move || desk.serve(&received)) {
             let text = format!("The engine could not be started: {problem}");
-            let _ = failed.unbounded_send(Event::Broken { ended: true, full: false, text });
+            let trouble = Trouble { ended: true, text, ..Trouble::default() };
+            let _ = failed.unbounded_send(Event::Broken(trouble));
         }
         Self { tasks, stopped }
     }
@@ -245,13 +271,31 @@ mod tests {
         assert!(matches!(heard.last(), Some(Event::Results(own)) if !own.failed), "{heard:?}");
     }
 
+    const ENDLESS: &str = "component endless\n variables\n \
+        x = {value = 1, priority = priority.high};\n y = {value = 0, priority = priority.high};\n \
+        end\n equations\n der(x) == {1e4, '1/s'}*y;\n der(y) == -{1e4, '1/s'}*x;\n end\nend\n";
+
+    #[test]
+    fn a_run_ends_before_its_results_fill_the_memory() {
+        let (events, _heard) = futures::channel::mpsc::unbounded();
+        let mut desk = Desk {
+            core: Core::new(),
+            loaded: HashSet::new(),
+            events,
+            stopped: Arc::default(),
+            memory: 1 << 20,
+        };
+        // It has an end, so that the test ends without the limit too.
+        let plan = Plan { text: ENDLESS.to_owned(), stop: "2 s".to_owned() };
+        let Ok(Event::Results(results)) = desk.run(&plan) else { panic!() };
+        assert_eq!(results.why.as_deref(), Some("memory"));
+        assert!(results.time < 2.0 && results.rows * 24 > 1 << 20, "{results:?}");
+    }
+
     #[test]
     fn a_long_run_can_be_stopped() {
-        let text = "component endless\n variables\n x = {value = 1, priority = priority.high};\n \
-                    y = {value = 0, priority = priority.high};\n end\n equations\n \
-                    der(x) == {1e4, '1/s'}*y;\n der(y) == -{1e4, '1/s'}*x;\n end\nend\n";
         let (mut engine, events) = start();
-        engine.run(Plan { text: text.to_owned(), stop: "1e6 s".to_owned() });
+        engine.run(Plan { text: ENDLESS.to_owned(), stop: "1e6 s".to_owned() });
         let mut events = block_on_stream(events);
         let run = events.by_ref().find(|own| matches!(own, Event::Progress { .. }));
         assert!(run.is_some());

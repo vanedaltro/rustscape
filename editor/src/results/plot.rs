@@ -49,15 +49,21 @@ pub fn number(value: f64) -> String {
     }
 }
 
-/// The least and the greatest finite value, with room around them. Values that
-/// differ only by rounding get a scale on which they are flat.
-pub fn range<'v>(values: impl IntoIterator<Item = &'v f64>) -> Option<(f64, f64)> {
+/// The points of a curve without a gap, as times and values.
+pub type Piece = Vec<(f64, f64)>;
+
+/// The least and the greatest finite value.
+pub fn ends<'v>(values: impl IntoIterator<Item = &'v f64>) -> Option<(f64, f64)> {
     let finite = values.into_iter().copied().filter(|own| own.is_finite());
     let (low, high) = finite
         .fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), own| (low.min(own), high.max(own)));
-    if low > high {
-        return None;
-    }
+    (low <= high).then_some((low, high))
+}
+
+/// The least and the greatest finite value, with room around them. Values that
+/// differ only by rounding get a scale on which they are flat.
+pub fn range<'v>(values: impl IntoIterator<Item = &'v f64>) -> Option<(f64, f64)> {
+    let (low, high) = ends(values)?;
     let size = low.abs().max(high.abs());
     let room = if high - low > size * 1e-9 { (high - low) * 0.06 } else { (size * 0.1).max(1e-12) };
     Some((low - room, high + room))
@@ -71,13 +77,13 @@ pub fn row(times: &[f64], time: f64) -> usize {
 /// The points of a curve for a drawing that is `columns` wide. Where many
 /// points share a column, the first, the lowest, the highest and the last one
 /// remain, so that no peak is lost. A value that is not finite ends a piece.
-pub fn thinned(times: &[f64], values: &[f64], columns: f64) -> Vec<Vec<(f64, f64)>> {
+pub fn thinned(times: &[f64], values: &[f64], columns: f64) -> Vec<Piece> {
     let (Some(first), Some(last)) = (times.first(), times.last()) else { return Vec::new() };
     let scale = if last > first { columns / (last - first) } else { 0.0 };
-    let mut pieces: Vec<Vec<(f64, f64)>> = vec![Vec::new()];
-    let mut group: Vec<(f64, f64)> = Vec::new();
+    let mut pieces: Vec<Piece> = vec![Vec::new()];
+    let mut group: Piece = Vec::new();
     let mut column = f64::NAN;
-    let flush = |group: &mut Vec<(f64, f64)>, piece: &mut Vec<(f64, f64)>| {
+    let flush = |group: &mut Piece, piece: &mut Piece| {
         if group.len() <= 4 {
             piece.append(group);
             return;

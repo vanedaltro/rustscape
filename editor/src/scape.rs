@@ -36,6 +36,7 @@ const SECTIONS: &[&str] = &[
     "faults",
     "function",
     "import",
+    "initial",
     "inputs",
     "intermediates",
     "joints",

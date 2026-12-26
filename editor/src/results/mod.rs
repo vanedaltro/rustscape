@@ -1,11 +1,11 @@
 //! The panel with the results of a run: curves, variables and messages.
 
+mod kept;
 mod plot;
 
 pub use plot::number;
 
 use std::cell::Cell;
-use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use gpui::{
@@ -15,7 +15,9 @@ use gpui::{
 use gpui_component::checkbox::Checkbox;
 use gpui_component::scroll::ScrollableElement as _;
 use gpui_component::tab::TabBar;
-use gpui_component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
+use gpui_component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
+
+use kept::{Kept, Values};
 
 use crate::engine::{Message, Place as TextPlace, Results};
 use crate::paint::{Place, label};
@@ -40,13 +42,11 @@ enum Page {
 
 /// The results of the last run.
 pub struct ResultsView {
-    results: Results,
+    kept: Kept,
     messages: Vec<Message>,
     page: Page,
     /// The names of the variables with a curve. They stay for the next run.
     shown: Vec<String>,
-    /// Columns that have arrived, by their numbers.
-    values: BTreeMap<usize, Rc<Vec<f64>>>,
     /// The time below the mouse.
     moment: Option<f64>,
     bounds: Rc<Cell<Bounds<Pixels>>>,
@@ -58,11 +58,10 @@ impl ResultsView {
     /// An empty panel, which will show these variables.
     pub fn new(shown: &[&str]) -> Self {
         Self {
-            results: Results::default(),
+            kept: Kept::default(),
             messages: Vec::new(),
             page: Page::Curves,
             shown: shown.iter().map(|own| (*own).to_owned()).collect(),
-            values: BTreeMap::new(),
             moment: None,
             bounds: Rc::default(),
         }
@@ -77,13 +76,18 @@ impl ResultsView {
         }
         self.page = if results.failed { Page::Messages } else { Page::Curves };
         self.messages.clone_from(&results.messages);
-        self.results = results;
-        self.values.clear();
+        self.kept = Kept::new(results);
         self.moment = None;
         cx.emit(Asked::Column(0));
         for number in self.numbers() {
             cx.emit(Asked::Column(number));
         }
+        cx.notify();
+    }
+
+    /// The engine no longer has these results. Curves that are here stay.
+    pub fn release(&mut self, cx: &mut Context<Self>) {
+        self.kept.release();
         cx.notify();
     }
 
@@ -96,31 +100,30 @@ impl ResultsView {
 
     /// Takes the values of a column.
     pub fn arrived(&mut self, number: usize, values: Vec<f64>, cx: &mut Context<Self>) {
-        self.values.insert(number, Rc::new(values));
+        self.kept.take(number, values);
         cx.notify();
     }
 
     /// The numbers of the columns with a curve, in the order in which they were chosen.
     fn numbers(&self) -> Vec<usize> {
-        let number = |name: &String| self.results.columns.iter().position(|own| own.name == *name);
-        self.shown.iter().filter_map(number).map(|own| own + 1).collect()
+        self.shown.iter().filter_map(|name| self.kept.number(name)).collect()
     }
 
     fn show(&mut self, name: &str, wanted: bool, cx: &mut Context<Self>) {
         self.shown.retain(|own| own != name);
         if wanted {
             self.shown.push(name.to_owned());
-            if let Some(number) = self.results.columns.iter().position(|own| own.name == name)
-                && !self.values.contains_key(&(number + 1))
+            if let Some(number) = self.kept.number(name)
+                && self.kept.values(number).is_none()
             {
-                cx.emit(Asked::Column(number + 1));
+                cx.emit(Asked::Column(number));
             }
         }
         cx.notify();
     }
 
     fn mouse_move(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
-        let moment = self.values.get(&0).and_then(|times| {
+        let moment = self.kept.values(0).and_then(|times| {
             let (from, to) = (*times.first()?, *times.last()?);
             let area = inner(self.bounds.get());
             let part = f64::from((event.position.x - area.left()) / area.size.width);
@@ -136,8 +139,8 @@ impl ResultsView {
     fn charts(&self, cx: &App) -> Vec<Chart> {
         let mut charts: Vec<Chart> = Vec::new();
         for (order, number) in self.numbers().into_iter().enumerate() {
-            let column = &self.results.columns[number - 1];
-            let Some(values) = self.values.get(&number) else { continue };
+            let column = &self.kept.columns()[number - 1];
+            let Some(values) = self.kept.values(number) else { continue };
             let curve = Curve {
                 name: column.name.clone(),
                 values: values.clone(),
@@ -153,7 +156,7 @@ impl ResultsView {
 
     fn curves(&self, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme();
-        if self.results.columns.is_empty() {
+        if self.kept.columns().is_empty() {
             return div()
                 .p_4()
                 .text_color(theme.muted_foreground)
@@ -162,7 +165,7 @@ impl ResultsView {
         }
         let picture = Picture {
             charts: self.charts(cx),
-            times: self.values.get(&0).cloned().unwrap_or_default(),
+            times: self.kept.values(0).cloned().unwrap_or_default(),
             moment: self.moment,
             grid: theme.border,
             soft: theme.muted_foreground,
@@ -185,6 +188,12 @@ impl ResultsView {
                     .min_w_0()
                     .h_full()
                     .on_mouse_move(cx.listener(Self::mouse_move))
+                    .on_hover(cx.listener(|own, inside, _, cx| {
+                        if !inside {
+                            own.moment = None;
+                            cx.notify();
+                        }
+                    }))
                     .child(drawing),
             )
             .into_any_element()
@@ -192,7 +201,9 @@ impl ResultsView {
 
     fn variables(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let view = cx.weak_entity();
-        let columns = Rc::new(self.results.columns.clone());
+        let columns = Rc::new(self.kept.columns().to_vec());
+        let offered: Vec<bool> = (1..=columns.len()).map(|own| self.kept.offers(own)).collect();
+        let few = offered.contains(&false);
         let shown = self.shown.clone();
         let soft = cx.theme().muted_foreground;
         let list = uniform_list("variables", columns.len(), move |range, _, _| {
@@ -211,6 +222,7 @@ impl ResultsView {
                             .small()
                             .label(column.name.clone())
                             .checked(shown.contains(&column.name))
+                            .disabled(!offered[number])
                             .on_click(move |wanted, _, cx| {
                                 let _ = view.update(cx, |own, cx| own.show(&name, *wanted, cx));
                             }),
@@ -225,14 +237,24 @@ impl ResultsView {
             };
             range.map(row).collect()
         });
-        div()
+        v_flex()
             .w(px(270.0))
             .flex_none()
             .h_full()
             .border_r_1()
             .border_color(cx.theme().border)
             .text_sm()
-            .child(list.size_full())
+            .when(few, |own| {
+                own.child(
+                    div()
+                        .px_3()
+                        .py_1()
+                        .text_xs()
+                        .text_color(soft)
+                        .child("These are from an earlier run. Run the model to see other curves."),
+                )
+            })
+            .child(list.flex_1().min_h_0())
     }
 
     fn list(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -240,7 +262,7 @@ impl ResultsView {
         let messages = self.messages.iter().enumerate().map(|(number, own)| {
             let ink = if own.is_error() { theme.danger } else { theme.ring };
             let place = own.place().cloned();
-            let title = if own.is_error() { "Error" } else { "Warning" };
+            let title = own.title();
             let title = own.places.first().map_or_else(
                 || title.to_owned(),
                 |place| format!("{title} in {}, line {}", place.file, place.line),
@@ -313,7 +335,7 @@ impl Render for ResultsView {
 
 struct Curve {
     name: String,
-    values: Rc<Vec<f64>>,
+    values: Rc<Values>,
     ink: Hsla,
 }
 
@@ -324,7 +346,7 @@ struct Chart {
 
 struct Picture {
     charts: Vec<Chart>,
-    times: Rc<Vec<f64>>,
+    times: Rc<Values>,
     moment: Option<f64>,
     grid: Hsla,
     soft: Hsla,
@@ -404,7 +426,7 @@ impl Picture {
             left += label(&text, at, Place::Left, 12.0, self.line, window, cx) + px(40.0);
         }
         let area = Bounds::from_corners(point(area.left(), area.top() + HEAD), area.bottom_right());
-        let values = chart.curves.iter().flat_map(|own| own.values.iter());
+        let values = chart.curves.iter().flat_map(|own| own.values.ends());
         let Some((low, high)) = plot::range(values) else { return };
         let tall = f64::from(area.size.height);
         if tall < 10.0 {
@@ -418,7 +440,7 @@ impl Picture {
             label(&plot::number(value), at, Place::Right, 11.0, self.soft, window, cx);
         }
         for own in &chart.curves {
-            for piece in plot::thinned(&self.times, &own.values, f64::from(area.size.width)) {
+            for piece in own.values.pieces(&self.times, f64::from(area.size.width)).iter() {
                 let mut path = PathBuilder::stroke(px(1.75));
                 for (number, (time, value)) in piece.iter().enumerate() {
                     let at = point(x(*time), y(*value));

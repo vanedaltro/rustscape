@@ -128,6 +128,14 @@ impl Render for Palette {
                     Icon::new(IconName::Search).small().text_color(theme.muted_foreground),
                 )),
             )
+            .child(
+                div()
+                    .px_3()
+                    .pb_2()
+                    .text_xs()
+                    .text_color(theme.muted_foreground)
+                    .child("Some parts of the library, to look at. They cannot be placed yet."),
+            )
             .child(div().flex_1().min_h_0().child(
                 v_flex().size_full().text_sm().overflow_y_scrollbar().children(list).when(
                     nothing,
@@ -136,7 +144,7 @@ impl Render for Palette {
                             div()
                                 .px_3()
                                 .text_color(theme.muted_foreground)
-                                .child("No part has this name or description."),
+                                .child("None of these parts has this name or description."),
                         )
                     },
                 ),

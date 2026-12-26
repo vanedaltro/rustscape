@@ -60,9 +60,13 @@ pub struct Shell {
     engine: Option<Box<dyn Engine>>,
     listening: Task<()>,
     state: State,
+    /// Whether the next run needs a new engine.
+    heavy: bool,
     /// Counts the runs, so that an old wish to stop does not end a new one.
     run: usize,
     said: SharedString,
+    /// The text of the last run, which its messages belong to.
+    ran: String,
     /// How much of the run is done, from 0 to 1.
     done: f32,
     _heard: [Subscription; 2],
@@ -113,8 +117,10 @@ impl Shell {
             engine: None,
             listening: Task::ready(()),
             state: State::Idle,
+            heavy: false,
             run: 0,
             said: "Ready".into(),
+            ran: String::new(),
             done: 0.0,
             _heard: heard,
         }
@@ -128,6 +134,9 @@ impl Shell {
             text: self.text.read(cx).value().to_string(),
             stop: self.stop.read(cx).value().trim().to_owned(),
         };
+        if std::mem::take(&mut self.heavy) {
+            self.engine = None;
+        }
         if self.engine.is_none() {
             let (engine, mut events) = engine::start();
             self.engine = Some(engine);
@@ -142,6 +151,8 @@ impl Shell {
         } else {
             self.said = "Compiling".into();
         }
+        self.ran.clone_from(&plan.text);
+        self.results.update(cx, ResultsView::release);
         self.run += 1;
         self.done = 0.0;
         self.state = State::Beginning;
@@ -173,6 +184,7 @@ impl Shell {
     /// Gives the engine up. The next run starts a new one.
     fn end(&mut self, said: SharedString, cx: &mut Context<Self>) {
         self.engine = None;
+        self.results.update(cx, ResultsView::release);
         self.listening = Task::ready(());
         self.state = State::Idle;
         self.said = said;
@@ -197,27 +209,31 @@ impl Shell {
             }
             Event::Failed { messages } => {
                 self.state = State::Idle;
-                self.said = "The model has a mistake".into();
+                // A mistake outside of the text, such as in the time, has no place.
+                self.said = if messages.iter().all(|own| own.places.is_empty()) {
+                    "The model did not run".into()
+                } else {
+                    "The model has a mistake".into()
+                };
                 self.mark(&messages, cx);
                 self.results.update(cx, |own, cx| own.set_messages(messages, cx));
             }
             Event::Results(results) => {
                 self.state = State::Idle;
                 self.said = ending(&results).into();
+                self.heavy = results.is_heavy();
                 self.mark(&results.messages, cx);
                 self.results.update(cx, |own, cx| own.set(results, cx));
             }
             Event::Column { index, values } => {
                 self.results.update(cx, |own, cx| own.arrived(index, values, cx));
             }
-            Event::Broken { ended, full, text } => {
-                let text =
-                    if full { "The run needed more memory than it may have".into() } else { text };
+            Event::Broken(trouble) => {
+                let ended = trouble.ended;
+                self.state = State::Idle;
+                self.said = trouble.said().into();
                 if ended {
-                    self.end(text.into(), cx);
-                } else {
-                    self.state = State::Idle;
-                    self.said = text.into();
+                    self.end(self.said.clone(), cx);
                 }
             }
         }
@@ -226,25 +242,12 @@ impl Shell {
 
     /// Underlines the places of messages in the text.
     fn mark(&mut self, messages: &[Message], cx: &mut Context<Self>) {
+        let ran = &self.ran;
         self.text.update(cx, |text, cx| {
             let own = text.text().clone();
-            let lines: Vec<String> = own.to_string().lines().map(str::to_owned).collect();
             let Some(marks) = text.diagnostics_mut() else { return };
             marks.reset(&own);
-            let mut found: Vec<(Position, Position, &Message)> = messages
-                .iter()
-                .filter_map(|message| {
-                    let place = message.place()?;
-                    let start = position(place);
-                    let line = lines.get(usize::try_from(start.line).ok()?)?;
-                    let end =
-                        Position::new(start.line, start.character + word(line, start.character));
-                    Some((start, end, message))
-                })
-                .collect();
-            // The editor looks for marks in the order of the text.
-            found.sort_by_key(|(start, ..)| *start);
-            for (start, end, message) in found {
+            for (start, end, message) in places(&own.to_string(), ran, messages) {
                 let severity = if message.is_error() {
                     DiagnosticSeverity::Error
                 } else {
@@ -305,6 +308,28 @@ impl Shell {
                     .on_click(move |_, window, cx| Theme::change(other, Some(window), cx)),
             )
     }
+}
+
+/// Where messages about the text `ran` stand in `text`, in its order, as the
+/// editor needs them. Lines of a text that was changed since may be others.
+fn places<'m>(
+    text: &str,
+    ran: &str,
+    messages: &'m [Message],
+) -> Vec<(Position, Position, &'m Message)> {
+    if text != ran {
+        return Vec::new();
+    }
+    let lines: Vec<&str> = text.lines().collect();
+    let place = |message: &'m Message| {
+        let start = position(message.place()?);
+        let line = lines.get(usize::try_from(start.line).ok()?)?;
+        let end = Position::new(start.line, start.character + word(line, start.character));
+        Some((start, end, message))
+    };
+    let mut found: Vec<_> = messages.iter().filter_map(place).collect();
+    found.sort_by_key(|(start, ..)| *start);
+    found
 }
 
 /// How a run ended, in words.
@@ -395,6 +420,27 @@ mod tests {
         assert_eq!(word("é", 9), 1);
         let place = Place { file: "a.scape".to_owned(), line: 3, column: 1 };
         assert_eq!(position(&place), Position::new(2, 0));
+    }
+
+    #[test]
+    fn messages_are_marked_only_in_the_text_that_ran() {
+        let message = |file: &str, line, column| Message {
+            severity: "error".to_owned(),
+            text: String::new(),
+            help: None,
+            places: vec![Place { file: file.to_owned(), line, column }],
+        };
+        let all = [
+            message("a.scape", 2, 1),
+            message("battery/cell.scape", 1, 1),
+            message("a.scape", 9, 1),
+            message("a.scape", 1, 3),
+        ];
+        let text = "a bc\ndef";
+        let found: Vec<_> = places(text, text, &all).iter().map(|own| (own.0, own.1)).collect();
+        let at = Position::new;
+        assert_eq!(found, [(at(0, 2), at(0, 4)), (at(1, 0), at(1, 3))]);
+        assert_eq!(places("new\na bc\ndef", text, &all).len(), 0);
     }
 
     #[test]

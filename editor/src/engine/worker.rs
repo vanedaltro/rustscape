@@ -5,14 +5,16 @@ use js_sys::{Float64Array, JSON, Object, Reflect};
 use wasm_bindgen::{JsCast as _, JsValue, closure::Closure};
 use web_sys::{ErrorEvent, MessageEvent, WorkerOptions, WorkerType};
 
-use super::{Engine, Event, Plan};
+use super::{Engine, Event, Plan, Trouble};
 
 /// Where the worker is, seen from the page of the editor. It loads the engine
 /// and the packages from beside itself.
 const PLACE: &str = "../run/worker.js";
 
-/// The most memory of a run in bytes, as on the page that runs models.
-const MEMORY: u32 = 512 << 20;
+/// The bytes of memory at which a run stops with its results. It is half of
+/// what the engine can have, as on the page that runs models: lists double when
+/// they grow, and an engine without memory ends and loses its results.
+const MEMORY: u32 = 256 << 20;
 
 /// A worker with the engine. The first run loads the engine.
 pub struct Worker {
@@ -25,7 +27,7 @@ pub struct Worker {
 /// Why the engine is not there, in place of what a browser says about it.
 fn lost() -> Event {
     let text = "The engine could not be loaded. Check your connection, then run again.";
-    Event::Broken { ended: true, full: false, text: text.to_owned() }
+    Event::Broken(Trouble { ended: true, text: text.to_owned(), ..Trouble::default() })
 }
 
 fn field(object: &JsValue, name: &str) -> JsValue {
@@ -45,8 +47,7 @@ fn read(data: &JsValue) -> Option<Event> {
         let index = field(data, "index").as_f64()? as usize;
         return Some(Event::Column { index, values });
     }
-    let text = JSON::stringify(data).ok()?.as_string()?;
-    serde_json::from_str(&text).ok()
+    super::read(&JSON::stringify(data).ok()?.as_string()?)
 }
 
 impl Worker {

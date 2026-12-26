@@ -116,8 +116,10 @@ fn optimise(program: &Path) -> Result<(), String> {
         eprintln!("wasm-opt is not there; the editor would be smaller with it");
         return Ok(());
     }
+    // It reads from the program what a browser needs to know, and may use no
+    // more than that: Safari knows less than others.
     let mut command = Command::new(&tool);
-    command.args(["-Oz", "--all-features"]).arg(program).arg("-o").arg(program);
+    command.arg("-Oz").arg(program).arg("-o").arg(program);
     crate::execute(&mut command, "")
 }
 
