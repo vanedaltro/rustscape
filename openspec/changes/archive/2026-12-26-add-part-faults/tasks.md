@@ -13,5 +13,5 @@
 
 ## 3. Parts
 
-- [ ] 3.1 State the usual faults of the library and verify each against a closed form with its energy
-- [ ] 3.2 State the usual faults of the packages and verify one system study, such as a drive that loses a phase
+- [x] 3.1 State the usual faults of the library and verify each against a closed form with its energy
+- [x] 3.2 State the usual faults of the packages and verify one system study, such as a drive that loses a phase

@@ -161,10 +161,11 @@ fn no_dependency_uses_the_network() {
     assert!(found.is_empty(), "{}", found.join("\n"));
     for (name, directory) in packages.iter().filter(|(name, _)| name.starts_with("rustscape")) {
         search(&directory.join("src"), &["Command::new"], &mut found);
-        // A `git` and a `curl`, the process around an isolated simulation unit,
-        // and nowhere else anything.
+        // A `git` and a `curl`, and on Windows what ends them with all that they
+        // started; the process around an isolated simulation unit; and nowhere
+        // else anything.
         let expected = match name.as_str() {
-            "rustscape-pkg" => 2,
+            "rustscape-pkg" => 3,
             "rustscape-fmi" => 1,
             _ => 0,
         };

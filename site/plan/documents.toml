@@ -18,6 +18,7 @@ about = "Robots, parts that fail, controller boards, networks, files of other pr
 pages = [
     "docs/multibody.md",
     "docs/faults.md",
+    "docs/fault-studies.md",
     "docs/packages.md",
     "docs/realtime.md",
     "docs/realtime-boards.md",

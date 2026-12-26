@@ -62,7 +62,14 @@ fn gone(matches: &dyn Fn(&str) -> bool, within: Duration) {
 fn failing(token: &'static str, more: &[&str]) -> (Done, Duration) {
     let here = part(unit::unit(3, token));
     let program = format!("rustscape-{token}-{}", std::process::id());
-    std::fs::hard_link(env!("CARGO_BIN_EXE_rustscape"), here.0.join(&program)).unwrap();
+    let own = env!("CARGO_BIN_EXE_rustscape");
+    // While hard links to a program come and go, macOS now and then kills it as it
+    // starts. Linux tells a program where a symbolic link leads, not its name.
+    if cfg!(target_os = "macos") {
+        std::os::unix::fs::symlink(own, here.0.join(&program)).unwrap();
+    } else {
+        std::fs::hard_link(own, here.0.join(&program)).unwrap();
+    }
     let before = Instant::now();
     let mut command = Command::new(here.0.join(&program));
     command.current_dir(&here.0).args(["run", "part.fmu", "--stop", "2", "--isolate"]);
