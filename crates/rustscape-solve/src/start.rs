@@ -261,6 +261,18 @@ impl Simulator {
         let aids = self.start_aids();
         // Homotopy and pseudo time are slower, so they come last.
         'search: for method in 0..4 {
+            if method == 1 && strict.is_mechanical() {
+                // Stiff equations can come closer so slowly that nothing is
+                // found at all.
+                let mut trial = values.clone();
+                let goals = problem.goals(&values, HINT);
+                strict.stiffen(true);
+                if strict.solve(&context, &mut trial, &goals, &problem.bounds, &shift).is_ok() {
+                    solution = Some((trial, true));
+                    break 'search;
+                }
+                strict.stiffen(false);
+            }
             if method == 1 && aids.is_empty() {
                 continue;
             }

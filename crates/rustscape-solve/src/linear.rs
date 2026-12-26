@@ -20,6 +20,9 @@ const ACCURATE: f64 = 1e-12;
 /// Old pivots are not reused once they are this small relative to their column.
 const REUSE: f64 = 1e-6;
 
+/// Factors with this many times the expected entries call for another order.
+const CROWDED: usize = 2;
+
 /// The positions of the nonzero entries of a square matrix, by column.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pattern {
@@ -327,10 +330,22 @@ struct Order {
     rows: Vec<usize>,
     /// Start and end of the block at each position.
     blocks: Vec<(usize, usize)>,
+    /// How many entries the factors have if this order promises the truth.
+    fill: usize,
+}
+
+/// Which pivots an order counts on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Pivots {
+    /// The preferred ones.
+    Preferred,
+    /// Any. The factors then have at most as many entries as those of the
+    /// product of the transposed matrix with the matrix.
+    Any,
 }
 
 impl Order {
-    fn new(pattern: &Pattern) -> Result<Self, Singular> {
+    fn new(pattern: &Pattern, pivots: Pivots) -> Result<Self, Singular> {
         let size = pattern.size;
         let mut rows = vec![Vec::new(); size];
         for column in 0..size {
@@ -343,7 +358,7 @@ impl Order {
         if let Some(column) = pairs.columns.iter().position(Option::is_none) {
             return Err(Singular { column });
         }
-        let mut order = Self { columns: Vec::new(), rows: Vec::new(), blocks: Vec::new() };
+        let mut order = Self { columns: Vec::new(), rows: Vec::new(), blocks: Vec::new(), fill: 0 };
         let mut local = vec![NONE; size];
         for block in incidence.blocks(&pairs) {
             let columns: Vec<usize> = block.iter().filter_map(|row| pairs.rows[*row]).collect();
@@ -351,7 +366,9 @@ impl Order {
                 local[*row] = position;
             }
             let (start, end) = (order.columns.len(), order.columns.len() + block.len());
-            for position in least_fill(pattern, &columns, &local) {
+            let (positions, fill) = least_fill(pattern, &columns, &local, pivots);
+            order.fill = order.fill.saturating_add(fill);
+            for position in positions {
                 order.columns.push(columns[position]);
                 order.rows.push(block[position]);
                 order.blocks.push((start, end));
@@ -365,24 +382,53 @@ impl Order {
 }
 
 /// Orders a block by approximate minimum degree. `local` gives the position in
-/// the block of each of its rows.
-fn least_fill(pattern: &Pattern, columns: &[usize], local: &[usize]) -> Vec<usize> {
+/// the block of each of its rows. Also returns how many entries the factors
+/// will have.
+fn least_fill(
+    pattern: &Pattern,
+    columns: &[usize],
+    local: &[usize],
+    pivots: Pivots,
+) -> (Vec<usize>, usize) {
     let size = columns.len();
     if size > 2 {
+        let mut lists: Vec<Vec<usize>> = columns
+            .iter()
+            .map(|&column| {
+                let own = pattern.column(column).map(|entry| local[pattern.rows[entry]]);
+                own.filter(|row| *row != NONE).collect()
+            })
+            .collect();
+        if pivots == Pivots::Any {
+            lists = neighbours(&lists);
+        }
         let (mut starts, mut rows) = (vec![0], Vec::new());
-        for &column in columns {
-            let own = pattern.column(column).map(|entry| local[pattern.rows[entry]]);
-            let mut own: Vec<usize> = own.filter(|row| *row != NONE).collect();
+        for mut own in lists {
             own.sort_unstable();
             own.dedup();
             rows.extend(own);
             starts.push(rows.len());
         }
-        if let Ok((order, ..)) = amd::order(size, &starts, &rows, &amd::Control::default()) {
-            return order;
+        if let Ok((order, _, info)) = amd::order(size, &starts, &rows, &amd::Control::default()) {
+            return (order, 2 * info.lnz + size);
         }
     }
-    (0..size).collect()
+    ((0..size).collect(), size * size)
+}
+
+/// For each column all columns that share a row with it.
+fn neighbours(columns: &[Vec<usize>]) -> Vec<Vec<usize>> {
+    let mut rows = vec![Vec::new(); columns.len()];
+    for (column, own) in columns.iter().enumerate() {
+        own.iter().for_each(|row| rows[*row].push(column));
+    }
+    let near = |own: &Vec<usize>| {
+        let mut near: Vec<usize> = own.iter().flat_map(|row| &rows[*row]).copied().collect();
+        near.sort_unstable();
+        near.dedup();
+        near
+    };
+    columns.iter().map(near).collect()
 }
 
 /// A triangular factor without its diagonal, by column.
@@ -428,6 +474,8 @@ impl<T: Scalar> Triangle<T> {
 pub struct Sparse<T = f64> {
     matrix: Scaled<T>,
     order: Order,
+    /// Whether the order stays, whatever the factors become.
+    settled: bool,
     /// Position of the pivot in each row, or `NONE` during elimination.
     place: Vec<usize>,
     lower: Triangle<T>,
@@ -454,11 +502,12 @@ impl<T: Scalar> Sparse<T> {
     ///
     /// Fails if every matrix with this pattern is singular.
     pub fn with_pattern(pattern: Pattern) -> Result<Self, Singular> {
-        let order = Order::new(&pattern)?;
+        let order = Order::new(&pattern, Pivots::Preferred)?;
         let size = pattern.size;
         Ok(Self {
             matrix: Scaled::new(pattern),
             order,
+            settled: false,
             place: vec![NONE; size],
             lower: Triangle::default(),
             upper: Triangle::default(),
@@ -473,8 +522,9 @@ impl<T: Scalar> Sparse<T> {
         self.lower.rows.len() + self.upper.rows.len() + self.pivots.len()
     }
 
-    /// Eliminates with a search for pivots.
-    fn eliminate(&mut self) -> Result<(), Singular> {
+    /// Eliminates with a search for pivots. Returns false if it gave up since
+    /// the factors have more entries than `most`.
+    fn eliminate(&mut self, most: usize) -> Result<bool, Singular> {
         let size = self.matrix.pattern.size;
         self.lower.clear();
         self.upper.clear();
@@ -529,11 +579,40 @@ impl<T: Scalar> Sparse<T> {
                 }
             }
             self.lower.starts.push(self.lower.rows.len());
+            if self.fill() > most {
+                return Ok(false);
+            }
         }
         for row in &mut self.lower.rows {
             *row = self.place[*row];
         }
-        Ok(())
+        Ok(true)
+    }
+
+    /// Eliminates, and settles for an order the first time. If the preferred
+    /// pivots are so small that others have to be taken, the factors of a long
+    /// chain can fill with the square of its length. Then the order for any
+    /// pivots is taken if it surely needs fewer entries.
+    fn settle(&mut self) -> Result<(), Singular> {
+        let expected = CROWDED.saturating_mul(self.order.fill);
+        let most = if self.settled { usize::MAX } else { expected };
+        if self.eliminate(most)? {
+            return Ok(());
+        }
+        self.settled = true;
+        // Long rows make the other order useless and expensive to find.
+        let mut lengths = vec![0_usize; self.matrix.pattern.size];
+        self.matrix.pattern.rows.iter().for_each(|row| lengths[*row] += 1);
+        let work = lengths.iter().fold(0_usize, |sum, own| sum.saturating_add(own * own));
+        if work <= expected.saturating_mul(16)
+            && let Ok(other) = Order::new(&self.matrix.pattern, Pivots::Any)
+        {
+            if self.eliminate(other.fill)? {
+                return Ok(());
+            }
+            self.order = other;
+        }
+        self.eliminate(usize::MAX).map(|_| ())
     }
 
     /// Eliminates with the pivots found before. Returns false if they do not
@@ -578,7 +657,7 @@ impl<T: Scalar> LinearSolver<T> for Sparse<T> {
         if self.pivots.len() == self.matrix.pattern.size && self.repeat() {
             return Ok(());
         }
-        let result = self.eliminate();
+        let result = self.settle();
         if result.is_err() {
             self.pivots.clear();
         }
@@ -586,7 +665,7 @@ impl<T: Scalar> LinearSolver<T> for Sparse<T> {
     }
 
     fn solve(&mut self, right: &mut [T]) {
-        let Self { matrix, order, place, lower, upper, pivots, work } = self;
+        let Self { matrix, order, place, lower, upper, pivots, work, .. } = self;
         matrix.refine(right, |matrix, right| {
             let (pattern, x) = (&matrix.pattern, &mut *work);
             for (row, value) in right.iter().enumerate() {

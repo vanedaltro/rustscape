@@ -154,11 +154,20 @@ impl Constrained {
     }
 
     /// Sets whether rates matter that typical slopes would hide, such as the
-    /// accelerations of light masses between stiff springs. This is sharp too.
+    /// accelerations of light masses between stiff springs. This is sharp too,
+    /// with hardly any slack: a heavy load on a thin wire would still hide them.
     pub fn stiffen(&mut self, stiff: bool) {
         self.stiff = stiff;
         self.sharpen(stiff);
+        if stiff {
+            self.slack = 1e-8 * SLACK;
+        }
         std::mem::swap(&mut self.rates, &mut self.all_rates);
+    }
+
+    /// Whether second derivatives are among the unknowns, as in mechanisms.
+    pub fn is_mechanical(&self) -> bool {
+        self.all_rates.len() > self.rates.len()
     }
 
     /// Whether a part of a step led to a place from where much less is left to go.

@@ -202,6 +202,45 @@ fn large_networks_stay_sparse() {
     assert!(solver(Pattern::new(&[vec![0]])).is_ok());
 }
 
+/// The equations of a long chain with multipliers, as at a start: next to tiny
+/// numbers on the diagonal there are always better pivots. They must not fill
+/// the factors with the square of the length.
+#[test]
+fn chains_with_tiny_pivots_stay_sparse() {
+    let fill = |cells: usize| {
+        // Six unknowns and five equations for each cell, which also reach into
+        // the next cell.
+        let (unknowns, rows) = (6 * cells, 5 * cells);
+        let mut entries: Entries = Vec::new();
+        entries.extend((0..unknowns).map(|k| (k, k, 1e-12)));
+        entries.extend((0..rows).map(|k| (unknowns + k, unknowns + k, -1e-14)));
+        for row in 0..rows {
+            for near in 0..12 {
+                let column = 6 * (row / 5) + near;
+                if column < unknowns {
+                    let value = f64::from(u32::try_from(row * 12 + near + 1).unwrap()).sin();
+                    entries.push((unknowns + row, column, value));
+                    entries.push((column, unknowns + row, value));
+                }
+            }
+        }
+        let size = unknowns + rows;
+        let (pattern, values) = build(size, &entries);
+        let mut sparse = Sparse::new(pattern).unwrap();
+        for _ in 0..2 {
+            sparse.factor(&values).unwrap();
+            let b = vec![1.0; size];
+            let mut x = b.clone();
+            sparse.solve(&mut x);
+            let error = backward_error(&entries, &x, &b);
+            assert!(error < 1e-10, "{error}");
+        }
+        sparse.fill()
+    };
+    let (short, long) = (fill(30), fill(120));
+    assert!(long < 5 * short, "{short} entries became {long}");
+}
+
 /// Builds a random expression from instructions for a small stack.
 fn grow(graph: &mut Graph, steps: &[(u8, usize, usize, usize)]) -> Vec<ExprId> {
     const UNARY: [UnaryOp; 8] = [
