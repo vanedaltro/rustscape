@@ -77,7 +77,7 @@ fn a_pump_against_a_closed_volume_warns() {
         run.to(5e-3);
         assert!(run.run.warnings().is_empty(), "{part}");
         // The thermal liquid itself ends the run above 500 bar.
-        run.to(0.025);
+        run.to(if chamber == "TL" { 0.025 } else { 0.05 });
         let time = warned(&run, "port of the machine is above p_max");
         // 1.125 l/s less a leak of up to 9 % into 1 l with a bulk modulus of 1 to 2 GPa.
         let bulk = 350.0 * BAR / (time * 1.125);

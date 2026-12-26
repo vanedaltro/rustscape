@@ -1,0 +1,67 @@
+component (Hidden = true) arm_control
+    % Control of an arm with a propeller
+    % Finds the voltage of the motor that brings the arm to an angle and keeps it there.
+    %
+    % It asks for the torque that carries the weight at the present angle, and corrects it with a PID control. From the
+    % thrust at rest it finds the speed of the propeller and so the voltage. The angle that is wanted passes through two equal
+    % filters first, so that the weight can still brake the arm where it is almost upright.
+
+    inputs
+        wanted = {0, 'deg'};  % wanted:left
+        tilt = {0, 'deg'};    % angle:left
+    end
+
+    outputs
+        voltage = {0, 'V'};  % V:right
+    end
+
+    parameters
+        len = {0.5, 'm'};             % Length of the arm
+        weight = {0.86, 'N*m'};       % Torque of the weight when the arm is level
+        start = {-90, 'deg'};         % Angle at the start
+        supply = {11.1, 'V'};         % Largest voltage
+        K = {0.0106, 'V*s/rad'};      % Constant of the motor
+        resistance = {0.1, 'Ohm'};    % Resistance of its winding
+        diameter = {254, 'mm'};       % Diameter of the propeller
+        C_T = 0.11;                   % Coefficient of its thrust at rest
+        C_P = 0.045;                  % Coefficient of its power at rest
+        density = {1.225, 'kg/m^3'};  % Density of the air
+        gain = {2.8, 'N*m/rad'};      % Gain
+        t_integral = {0.6, 's'};      % Integral time
+        t_ahead = {0.2, 's'};         % Derivative time
+        t_follow = {0.4, 's'};        % Time constant of each filter for the angle that is wanted
+    end
+
+    parameters(Access = private)
+        t_filter = {20, 'ms'};  % Time constant of the filter for the rate of change
+        % voltage = drop*F + turning*sqrt(F), with the thrust F at rest
+        drop = resistance / K * C_P * diameter / (2 * pi * C_T);
+        turning = K * sqrt(4 * pi^2 / (C_T * density * diameter^4)) * {1, 'rad'};
+        most = ((sqrt(turning^2 + 4 * drop * supply) - turning) / (2 * drop))^2;  % Thrust with the supply
+        blend = {1e-4, 'N'};                                                      % Thrust below which the root is smooth
+    end
+
+    variables
+        goal = {value = start, priority = priority.high};         % Angle that the arm follows
+        rate = {value = {0, 'rad/s'}, priority = priority.high};  % Its speed
+        x = {value = {0, 'N*m'}, priority = priority.high};       % Integral part
+        z = {value = {0, 'rad'}, priority = priority.high};       % Filtered error
+    end
+
+    intermediates(Access = private)
+        e = goal - tilt;
+        asked = weight * cos(tilt) + gain * (e + t_ahead * (e - z) / t_filter) + x;
+        push = nozc(min(max(asked / len, {0, 'N'}), most));
+    end
+
+    equations
+        assert(gain > {0, 'N*m/rad'}, 'gain must be greater than 0 N*m/rad');
+        assert(t_integral > {0, 's'} && t_ahead >= {0, 's'} && t_follow > {0, 's'}, ...
+            't_integral and t_follow must be greater than 0 s, and t_ahead not negative');
+        der(goal) == rate;
+        t_follow^2 * der(rate) == wanted - goal - 2 * t_follow * rate;
+        t_filter * der(z) == e - z;
+        der(x) == gain * e / t_integral + (push * len - asked) / t_integral;
+        voltage == drop * push + turning * push / sqrt(push + blend);
+    end
+end
