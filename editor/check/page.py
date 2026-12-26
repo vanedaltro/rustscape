@@ -24,6 +24,9 @@ TEXT, WINDING, EMPTY, WIRE = (300, 300), (1103, 150), (860, 440), (1165, 326)
 COMPONENT, FIRST_COMPONENT = (808, 63), (900, 170)
 CURVES, MESSAGES, FIRST_VARIABLE, FIRST_MESSAGE = (28, 600), (90, 600), (17, 629), (300, 645)
 DIAGRAM = {"x": 772, "y": 85, "width": 660, "height": 470}
+REPLACEMENT, REPLACE_ALL = (170, 90), (451, 90)
+# In the menu for line 25, when that is the last one that can be seen.
+SECOND_PROPOSAL = (460, 563)
 # The first letter of the text, and the size of letters.
 LETTERS, WIDE, HIGH = (36, 64), 7.8, 20
 
@@ -141,9 +144,10 @@ class Visit:
 
     def answers(self, about):
         """All questions of a kind with their answers, in the order of the answers."""
+        # First what was heard, since each answer has its question.
+        heard = self.page.evaluate("seen.heard.filter((own) => own.kind === 'answer')")
         said = self.page.evaluate("seen.said.filter((own) => own.do === 'ask')")
         questions = {own["id"]: json.loads(own["request"]) for own in said}
-        heard = self.page.evaluate("seen.heard.filter((own) => own.kind === 'answer')")
         both = [(questions[own["id"]], json.loads(own["text"])) for own in heard]
         return [own for own in both if own[0]["do"] == about]
 
@@ -151,6 +155,17 @@ class Visit:
         """The text of the editor, as the last check of it had it."""
         self.settle()
         return self.answers("messages")[-1][0]["text"]
+
+    def reads(self, right, seconds=20):
+        """Waits for a text that is right: a busy computer draws, and so asks, late."""
+        end = time.perf_counter() + seconds
+        while not right(text := self.text()):
+            assert time.perf_counter() < end, f"the text is another one:\n{text}"
+        return text
+
+    def line(self, number, wanted):
+        """Waits until a line of the text has these words."""
+        self.reads(lambda own: own.splitlines()[number - 1].strip() == wanted)
 
     def place(self, line, column):
         return LETTERS[0] + (column - 1) * WIDE, LETTERS[1] + (line - 1) * HIGH
@@ -177,7 +192,7 @@ def help_with_text(visit, first):
     page.goto(visit.address + "editor/")
     page.wait_for_selector("#cover", state="hidden", timeout=60_000)
     begin = time.perf_counter()
-    assert visit.text() == first
+    visit.reads(first.__eq__)
     print(f"  first answers {time.perf_counter() - begin:.2f} s after the first picture")
     before = visit.shot(clip=DIAGRAM)
 
@@ -186,18 +201,15 @@ def help_with_text(visit, first):
     keys.press("End")
     keys.press("Enter")
     keys.type("spare = resistor(R = R);", delay=20)
-    assert "\n        spare = resistor(R = R);\n    end\n" in visit.text(), visit.text()
-    sheet = visit.answers("sheet")[-1][1]
+    good = visit.reads(lambda own: "\n        spare = resistor(R = R);\n    end\n" in own)
+    sheet = visit.answers("sheet")[-1][1]["sheet"]
     assert [own["name"] for own in sheet["blocks"]][-1] == "spare", sheet
     visit.picture("t1-new-part")
     assert visit.shot(clip=DIAGRAM) != before, "the diagram has the new part"
 
     # Mistakes behind letters of two and four bytes. The list leads to their places.
-    good = visit.text()
     visit.write_at(8, 9, 0, "s = \"\u00fc\U0001f50b\"; t = nowhere; ")
-    text = visit.text()
-    line = text.splitlines()[7]
-    assert line.lstrip().startswith("s = \"\u00fc\U0001f50b\"; t = nowhere; supply"), line
+    text = visit.reads(lambda own: "\n        s = \"\u00fc\U0001f50b\"; t = nowhere; supply" in own)
     found = visit.answers("messages")[-1][1]["messages"]
     start, end = next(own["span"] for own in found if "nowhere" in own["text"])
     assert text.encode()[start:end] == b"nowhere", found
@@ -208,14 +220,12 @@ def help_with_text(visit, first):
     keys.type("Q")
     first_place = found[0]["span"][0]
     raw = text.encode()
-    assert visit.text().encode() == raw[:first_place] + b"Q" + raw[first_place:], "the click did not lead to the place"
+    visit.reads(lambda own: own.encode() == raw[:first_place] + b"Q" + raw[first_place:])
     # Everything that was typed is undone, and the diagram is back.
-    for _ in range(80):
-        if visit.answers("messages")[-1][0]["text"] == good:
-            break
+    text = visit.text()
+    while text != good:
         keys.press("ControlOrMeta+z")
-        visit.settle()
-    assert visit.text() == good, visit.text()
+        text = visit.reads(lambda own, before=text: own != before)
 
     # Proposals with the keyboard and with the mouse.
     visit.write_at(23, 1, 0, "")
@@ -226,21 +236,22 @@ def help_with_text(visit, first):
     visit.picture("t3-proposals")
     keys.press("ArrowDown")
     keys.press("Enter")
+    # The library puts the word into the text a moment later.
+    page.wait_for_timeout(100)
     keys.type(";")
-    line = visit.text().splitlines()[23]
-    assert line.strip() == "other = foundation.electrical.elements.resistor;", line
+    visit.line(24, "other = foundation.electrical.elements.resistor;")
     keys.press("Enter")
     keys.type("third = foundation.electrical.elements.re", delay=20)
     visit.settle()
-    column = len("        third = foundation.electrical.elements.re") + 1
-    x, y = visit.place(25, column)
-    page.mouse.move(x + 30, y + 56)
+    page.mouse.move(*SECOND_PROPOSAL)
     visit.picture("t4-mouse")
-    page.mouse.click(x + 30, y + 56)
+    page.mouse.click(*SECOND_PROPOSAL)
+    page.wait_for_timeout(100)
     keys.type(";")
-    line = visit.text().splitlines()[24]
-    assert line.strip() == "third = foundation.electrical.elements.resistor;", line
+    visit.line(25, "third = foundation.electrical.elements.resistor;")
 
+    visit.write_at(1, 1, 0, "")
+    page.wait_for_timeout(100)
     page.mouse.move(*visit.place(16, len("        winding = resi")))
     visit.until("seen.said.some((own) => own.request?.includes('describe'))")
     visit.settle()
@@ -249,12 +260,17 @@ def help_with_text(visit, first):
     visit.picture("t5-documentation")
     page.mouse.move(*EMPTY)
 
-    # Search, and replace all.
+    # Search and replace.
     page.mouse.click(*TEXT)
     keys.press("Meta+Shift+f" if sys.platform == "darwin" else "Control+h")
     page.wait_for_timeout(200)
     keys.type("winding")
+    page.mouse.click(*REPLACEMENT)
+    keys.type("wire")
     visit.picture("t6-search")
+    before = visit.text()
+    page.mouse.click(*REPLACE_ALL)
+    visit.reads(before.replace("winding", "wire").__eq__)
     keys.press("Escape")
     page.wait_for_timeout(100)
 
@@ -266,7 +282,7 @@ def help_with_text(visit, first):
     visit.until("seen.said.some((own) => own.request?.includes('\"component\"'))")
     visit.settle()
     asked, sheet = visit.answers("sheet")[-1]
-    assert sheet["ok"] and sheet["name"] == asked["component"], (asked["component"], sheet)
+    assert sheet["sheet"]["name"] == asked["component"], (asked["component"], sheet)
     visit.picture("t8-component")
     assert visit.shot(clip=DIAGRAM) != before, "the diagram is another one"
 
@@ -346,7 +362,7 @@ def check(visit, first):
         keys = page.keyboard
         keys.press("ControlOrMeta+Home" if sys.platform != "darwin" else "Meta+ArrowUp")
         keys.type("% now\n")
-        assert visit.text().startswith("% now\ncomponent"), visit.text()
+        visit.reads(lambda own: own.startswith("% now\ncomponent"))
         visit.until(progress)
         visit.picture("11-long")
         page.mouse.click(*STOP)
