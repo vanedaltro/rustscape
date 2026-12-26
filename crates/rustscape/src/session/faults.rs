@@ -56,8 +56,9 @@ pub struct FaultStudy {
     pub outputs: Vec<String>,
     /// How each model is compiled.
     pub compile: CompileOptions,
-    /// How each model runs. What it records matters only with
-    /// [`keep`](SweepOptions::keep).
+    /// How each model runs. What it records and how often matters only with
+    /// [`keep`](SweepOptions::keep); the extremes are then those of the recorded
+    /// points.
     pub run: Options,
     /// Threads, progress, and whether to keep all results.
     pub sweep: SweepOptions,
@@ -394,7 +395,8 @@ impl Project {
             let help = "the run without faults is always a part of the study";
             return Err(Diagnostic::error("invalid-fault", text).help(help).into());
         }
-        let study = Prepared { study, watched, options: options(study, &outputs), prepare };
+        let options = options(study, &watched);
+        let study = Prepared { study, watched, options, prepare };
         // After the first case with a mistake, no others are begun. Those before
         // it have been, so the first of all is found with any number of threads.
         let wrong = AtomicUsize::new(usize::MAX);
@@ -438,18 +440,23 @@ impl Project {
 }
 
 /// How the runs of a study go.
-fn options(study: &FaultStudy, outputs: &[String]) -> Options {
+fn options(study: &FaultStudy, watched: &[Watched]) -> Options {
     let mut options = study.run.clone();
+    let extremes = watched.iter().filter(|own| !matches!(own, Watched::End(_)));
     if study.sweep.keep {
+        // An extreme is found among what is recorded.
+        if !options.record.is_empty() {
+            options.record.extend(extremes.map(|own| own.name().to_owned()));
+        }
         return options;
     }
     options.record.clone_from(&vec!["**".to_owned()]);
     options.without.clear();
-    if !outputs.iter().any(|own| own.contains('(')) {
-        // Only the end matters. The begin of faults is noted in any case.
-        options.interval = Some(options.stop).filter(|stop| *stop > 0.0);
-        options.events = false;
-    }
+    let only_end = extremes.count() == 0;
+    // Only the end matters, or else every step. The begin of faults is noted in
+    // any case.
+    options.interval = Some(options.stop).filter(|stop| only_end && *stop > 0.0);
+    options.events = false;
     options
 }
 

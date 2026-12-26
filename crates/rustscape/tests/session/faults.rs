@@ -260,6 +260,31 @@ fn a_study_without_cases_tries_every_stated_fault() {
 }
 
 #[test]
+fn extremes_do_not_depend_on_what_is_recorded() {
+    // The contact raises the current, and the time after it lowers it again.
+    let cases = ["touch(lamp.p, lamp.n, from = 0.5 ms, until = 1 ms)"];
+    let wanted = study(&cases, &["max(coil.i)"]);
+    let value = |study: &FaultStudy| {
+        let table = project().fault_study(study).unwrap();
+        table.cases[1].values().unwrap_or_else(|| panic!("{}", table.to_text(ExportUnits::Si)))[0]
+    };
+    // 4 Ohm next to 1 mOhm, for 0.5 ms from 3 A.
+    let total = 4.0 * 1e-3 / 4.001;
+    let peak = 12.0 / total + (3.0 - 12.0 / total) * (-total * 0.05_f64).exp();
+    close(value(&wanted), peak, 1e-6);
+    // Without its results, a study looks at every step, whatever the interval.
+    let mut rare = wanted.clone();
+    rare.run.interval = Some(2e-3);
+    rare.run.events = false;
+    close(value(&rare), peak, 1e-6);
+    // With them, it records what it compares besides what is wanted.
+    let mut kept = wanted;
+    kept.sweep.keep = true;
+    kept.run.record = vec!["lamp.v".into()];
+    close(value(&kept), peak, 1e-6);
+}
+
+#[test]
 fn mistakes_in_a_study_stop_it() {
     let code = |cases: &[&str], outputs: &[&str]| {
         project().fault_study(&study(cases, outputs)).unwrap_err().code().to_owned()
