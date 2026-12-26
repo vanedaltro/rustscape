@@ -14,7 +14,7 @@ The system SHALL give the diagram of a component with its blocks, ports, connect
 - **THEN** each of its parts is one block, and each connection of the text is in the diagram
 
 ### Requirement: Changes through the diagram
-The system SHALL add, remove, rename, move and turn blocks, add and remove connections, and set parameters, by changing only the lines of the text that concern them.
+The system SHALL add, remove, rename, move and turn blocks, add and remove connections, and set parameters, by changing only the lines of the text that concern them. What the diagram only shows, such as inherited parts, loops and parts under conditions, SHALL be refused with the reason.
 
 #### Scenario: Comments stay
 - **WHEN** a block is added to and removed from a text with comments

@@ -17,6 +17,10 @@ The editor SHALL show a model as text and as a block diagram, and a change in on
 - **WHEN** the text has a mistake
 - **THEN** the message is at its line, and the last good diagram stays visible
 
+#### Scenario: Only the mouse
+- **WHEN** a circuit is built from an empty model with the mouse alone and run
+- **THEN** its curve agrees with the closed form
+
 ### Requirement: The whole library
 The palette SHALL offer every component of the library and of the packages of the project, found by name, domain and description, with its documentation.
 
@@ -26,6 +30,10 @@ The palette SHALL offer every component of the library and of the packages of th
 
 ### Requirement: Runs and results
 The editor SHALL run the model and show its curves, messages and energy, let faults be chosen, and show the motion of a mechanism.
+
+#### Scenario: Value still being typed
+- **WHEN** a parameter is typed and the model is run without leaving the field
+- **THEN** the run uses the new value, or says why it was refused
 
 #### Scenario: Same result
 - **WHEN** an example runs in the editor and with the command line at the same tolerance

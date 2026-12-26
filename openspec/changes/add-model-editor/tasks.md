@@ -8,9 +8,9 @@
 
 ## 2. Editing
 
-- [ ] 2.1 Implement the text editor with colours, messages, completion and documentation, and verify each with an example
-- [ ] 2.2 Implement the diagram with placing, connecting, moving, turning, copying and undo, and verify by driving a browser that builds a circuit without the keyboard
-- [ ] 2.3 Implement palette, symbols and the sheet of parameters, and verify that every component can be placed and set
+- [x] 2.1 Implement the text editor with colours, messages, completion and documentation, and verify each with an example
+- [x] 2.2 Implement the diagram with placing, connecting, moving, turning, copying and undo, and verify by driving a browser that builds a circuit without the keyboard
+- [x] 2.3 Implement palette, symbols and the sheet of parameters, and verify that every component can be placed and set
 - [ ] 2.4 Open composite parts and mechanisms as their own diagrams, and verify by changing one inside another
 
 ## 3. Results
@@ -20,6 +20,6 @@
 
 ## 4. Release
 
-- [ ] 4.1 Add examples of each field, files, saved work and links, and verify that no request leaves the site
+- [ ] 4.1 Make the palette load in about a second, add examples of each field, files, saved work and links, and verify that no request leaves the site
 - [ ] 4.2 Add the checks of the editor to those of the project, publish it with the site, with a limit of its size, and verify the published page
 - [ ] 4.3 Build the desktop program for Linux, macOS and Windows and verify it opens, runs and saves an example on each

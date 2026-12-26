@@ -51,6 +51,10 @@ The system SHALL allow a domain to bundle several other domains so that one conn
 ### Requirement: Domain parameters
 Domain parameters SHALL propagate through a connected network from a single source, except across components declared to block them.
 
+#### Scenario: Value that decided how the domain was built
+- **WHEN** a network sets a parameter whose default already decided a size, an index or a range of its domain
+- **THEN** an error names the parameter, the place that sets it and the place that used the default
+
 #### Scenario: Two sources
 - **WHEN** two components set the same domain parameter on one network
 - **THEN** an error identifies both components

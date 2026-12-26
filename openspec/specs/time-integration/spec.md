@@ -20,7 +20,7 @@ The user SHALL be able to select variable-order BDF, trapezoidal or backward Eul
 - **THEN** amplitude changes by less than 0.1 percent
 
 ### Requirement: Event location
-The simulator SHALL locate zero crossings within a configurable time tolerance and restart from a consistent state.
+The simulator SHALL locate zero crossings within a configurable time tolerance and restart from a consistent state. A step of a fixed length with an event in it SHALL end at the event.
 
 #### Scenario: Bouncing ball
 - **WHEN** a ball is dropped from a known height
@@ -29,6 +29,10 @@ The simulator SHALL locate zero crossings within a configurable time tolerance a
 #### Scenario: Suppressed crossing
 - **WHEN** a condition is marked as not generating crossings
 - **THEN** the simulator does not stop at it
+
+#### Scenario: Edge shorter than a fixed step
+- **WHEN** a source has an edge that is much shorter than the fixed step
+- **THEN** the result after the edge agrees with the closed form within the error of the method
 
 ### Requirement: Interactive control
 The simulator SHALL support advancing to a given time, changing inputs between advances, and cancelling a run.

@@ -9,9 +9,9 @@
 
 ## 2. Assemblies
 
-- [ ] 2.1 Write a mechanism from an assembly and verify places and repeated parts
-- [ ] 2.2 Propose joints from pins, holes and slides and verify with a hinge, a slider and a four-bar linkage
-- [ ] 2.3 Read a changed assembly again and verify what is kept and what is reported
+- [x] 2.1 Write a mechanism from an assembly and verify places and repeated parts
+- [x] 2.2 Propose joints from pins, holes and slides and verify with a hinge, a slider and a four-bar linkage
+- [x] 2.3 Read a changed assembly again and verify what is kept and what is reported
 
 ## 3. Use
 

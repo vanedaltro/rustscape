@@ -30,7 +30,7 @@ GPUI 0.3 draws in a browser with WebGPU, or WebGL 2 where that is missing. Witho
 
 ## Risks / Trade-offs
 
-- The page is several megabytes. It loads only on request, shows its progress, and the build fails above 5.25 MB with gzip. The engine adds about 2.7 MB at the first run.
+- The page is several megabytes. The engine loads when the editor opens, because messages and completion need it, and a second one loads at the first run, so that a long run does not block editing. The page of the editor itself loads only on request, shows its progress, and the build fails above 5.25 MB with gzip. The engine adds about 2.8 MB.
 - GPUI is young and changes. Its version is fixed exactly.
 - Text drawn on a canvas is hard for screen readers. The page with the text editor stays, and the editor links to it.
 - A text with a mistake has no complete diagram. The last good diagram stays visible and cannot be changed until the text is right again.
