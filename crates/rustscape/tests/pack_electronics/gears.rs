@@ -92,9 +92,10 @@ fn a_loaded_servo_gives_way_a_little_and_a_lost_signal_switches_it_off() {
     let load = "weight = constant_torque(t0 = {-0.2, 'N*m'}); stop = foundation.signal.sources.step(before = 1, after = 0, t_step = {30, 's'}); gate = foundation.signal.arithmetic.multiply;";
     let wires = "connect(m.R, weight.R); connect(weight.C, *); connect(pulses.y, gate.u1); connect(stop.y, gate.u2);";
     let text = servo(1.75, load, wires)
-        .replace("connect(pulses.y, m.pulse);", "connect(gate.y, m.pulse);");
+        .replace("connect(pulses.y, m.pulse);", "connect(gate.y, m.pulse);")
+        .replace("hobby_servo", "hobby_servo(friction = foundation.enum.friction_model.smooth)");
     let mut bench = quick(&text);
-    // The gear creeps on for seconds, because its losses fade out near rest.
+    // With the smooth friction, the gear creeps on for seconds, because its losses fade out near rest.
     bench.to(29.95);
     // At rest the gear has no losses, so the motor needs 0.2 N*m/250. The control asks for
     // the share of 5 V that makes this current in the motor and two switches. The share grows from
@@ -128,5 +129,30 @@ fn a_small_load_does_not_make_a_servo_switch_without_end() {
         let angle = bench.value("m.angle") * 180.0 / PI;
         let error = (22.5 - angle) * f64::signum(load);
         assert!((0.29..0.8).contains(&error), "{angle} with {load} N*m");
+    }
+}
+
+#[test]
+fn a_loaded_servo_stands_still() {
+    // The teeth hold every torque of the motor between the efficiency and 1/efficiency times the one
+    // without losses. The servo comes from below, so it stops where the motor gives too little to go
+    // on, and the angle lies between those for these two torques.
+    let free = 60.0 / 0.17 * PI / 180.0;
+    let k = (5.0 - 5.0 * 0.12) / (250.0 * free);
+    let efficiency = 0.4 / (250.0 * k);
+    for load in [0.2, 0.1, -0.1] {
+        let mut bench = quick(&servo(
+            1.75,
+            &format!("weight = constant_torque(t0 = {{{}, 'N*m'}});", -load),
+            "connect(m.R, weight.R); connect(weight.C, *);",
+        ));
+        let early = bench.to(1.0).value("m.angle");
+        let late = bench.to(5.0).value("m.angle");
+        assert!((late - early).abs() < 1e-9, "creeps by {} rad", late - early);
+        let error =
+            |torque: f64| 0.3 + 4.7 * f64::abs(load) / 250.0 / k * (5.0 + 0.2) / 5.0 * torque;
+        let angle = (22.5 - late * 180.0 / PI) * f64::signum(load);
+        assert!(angle > error(efficiency) && angle < error(1.0 / efficiency), "{angle}");
+        bench.audit(&["s", "weight"]);
     }
 }

@@ -12,8 +12,11 @@ component simple_gear < driveline.heated
     % O to S, the teeth divide by the efficiency instead. A negative ratio
     % turns the output the other way. Torques are positive if they act on the gears.
     % Energy: makes heat of all losses.
-    % Limits: below about slow the losses of the teeth fade out, so the gears
-    % do not lock themselves, even if the efficiency is below one half.
+    % Limits: with the smooth friction, the losses of the teeth fade out below about slow, so a loaded gear
+    % creeps until the torques agree without losses. With friction = foundation.enum.friction_model.modechart the teeth keep
+    % their losses down to rest, and there hold every torque t_S between efficiency and 1/efficiency times
+    % the one without losses. That costs an event for each stop, and S needs an inertia. In both cases a load turns
+    % an input without a torque, even if the efficiency is below one half.
 
     nodes
         S = foundation.mechanical.rotational.rotational;  % S:left
@@ -21,10 +24,11 @@ component simple_gear < driveline.heated
     end
 
     parameters
-        ratio = 3;                        % Turns of S for one turn of O
-        efficiency = 0.98;                % Share of the power that the teeth pass on
-        bearing_drag = {0, 'N*m*s/rad'};  % Viscous drag of the bearings, at S
-        slow = {0.1, 'rad/s'};            % Speed of S below which the losses fade out
+        ratio = 3;                                         % Turns of S for one turn of O
+        efficiency = 0.98;                                 % Share of the power that the teeth pass on
+        bearing_drag = {0, 'N*m*s/rad'};                   % Viscous drag of the bearings, at S
+        slow = {0.1, 'rad/s'};                             % Speed of S below which the losses fade out (smooth)
+        friction = foundation.enum.friction_model.smooth;  % Behaviour of the teeth at rest
     end
 
     variables
@@ -33,24 +37,47 @@ component simple_gear < driveline.heated
         t_O = {0, 'N*m'};  % Torque at the output shaft
     end
 
-    branches
-        t_S : S.t -> *;
-        t_O : O.t -> *;
-    end
-
-    intermediates(Access = private)
-        teeth = t_S - bearing_drag * w;
-        lost = driveline.gears.mesh_loss(teeth, w, efficiency, slow);
-    end
-
     equations
         assert(ratio < 0 || ratio > 0, 'ratio must not be 0');
         assert(efficiency > 0 && efficiency <= 1, 'efficiency must be greater than 0 and at most 1');
         assert(bearing_drag >= {0, 'N*m*s/rad'}, 'bearing_drag must be 0 N*m*s/rad or greater');
         assert(slow > {0, 'rad/s'}, 'slow must be greater than 0 rad/s');
         w == S.w;
-        w == ratio * O.w;
-        t_O == -ratio * (teeth - lost);
-        heat == lost * w + bearing_drag * w^2;
+    end
+
+    if friction == foundation.enum.friction_model.smooth
+        branches
+            t_S : S.t -> *;
+            t_O : O.t -> *;
+        end
+
+        intermediates(Access = private)
+            teeth = t_S - bearing_drag * w;
+            lost = driveline.gears.mesh_loss(teeth, w, efficiency, slow);
+        end
+
+        equations
+            w == ratio * O.w;
+            t_O == -ratio * (teeth - lost);
+            heat == lost * w + bearing_drag * w^2;
+        end
+    else
+        components(ExternalAccess = observe)
+            mesh = driveline.gears.gripping_teeth(efficiency = efficiency, drag = bearing_drag);
+            pair = foundation.mechanical.mechanisms.gear_box(ratio = ratio);
+        end
+
+        connections
+            connect(S, mesh.R);
+            connect(mesh.C, *);
+            connect(mesh.B, pair.S);
+            connect(pair.O, O);
+        end
+
+        equations
+            t_S == mesh.load + mesh.t;
+            t_O == pair.t_O;
+            heat == mesh.heat;
+        end
     end
 end

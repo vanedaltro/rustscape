@@ -4,6 +4,7 @@ function friction = screw(lead, diameter, flank_angle, efficiency, back_efficien
     % back_efficiency that with which the nut turns the screw; 0 says that the screw locks itself.
     % Equations: with tan(a) = lead/(pi diameter), friction = cos(flank_angle) * tan(q) and q = atan(tan(a)/efficiency) - a. The
     % other efficiency is then tan(a - q)/tan(a), or 0 if this is negative.
+    % The static_friction of the screw must be at least as large, so set it too.
     % The numbers contradict each other if back_efficiency differs from that by more than 0.05.
     definitions
         positive = lead > 0 * lead && diameter > 0 * diameter;

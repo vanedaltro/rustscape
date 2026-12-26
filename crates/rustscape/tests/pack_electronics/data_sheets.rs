@@ -4,7 +4,7 @@ use std::f64::consts::PI;
 use std::fmt::Write as _;
 
 use crate::bench::try_compile;
-use crate::{PACKS, bench, near};
+use crate::{PACKS, bench, near, quick};
 
 /// A bench that shows the results of a function in SI units.
 fn calling(function: &str, arguments: &str, units: &[&str]) -> String {
@@ -300,4 +300,78 @@ fn a_simulated_relay_and_fuse_need_their_times() {
     run.to(7e-3 + 1e-6).is("r.i", 12.0 / 10.02, 1e-6);
     run.to(0.3 - 1e-4).is("f.blown", 0.0, 0.0);
     run.to(0.3 + 1e-4).is("f.blown", 1.0, 0.0);
+}
+
+/// A brushless motor for 230 rpm/V with 0.6 Ohm and 0.6 mH between two terminals, at a bridge with
+/// 12 V and almost no resistance.
+fn drone_motor(rest: &str, wires: &str) -> String {
+    format!(
+        "parameters
+           [R_s, L_s, K] = electronics.data_sheets.brushless_motor({{230, 'rpm/V'}}, {{0.0415, 'N*m/A'}}, {{0.6, 'Ohm'}}, {{0.6, 'mH'}});
+         end
+         components
+           s = foundation.electrical.sources.dc_voltage(v0 = {{12, 'V'}});
+           share = foundation.signal.sources.constant(c = 1);
+           d = electronics.drivers.six_step_bridge(R_on = {{1e-6, 'Ohm'}});
+           m = electronics.motors.brushless(R_s = R_s, L_s = L_s, K = K, D = {{0, 'N*m*s/rad'}}, J = {{2e-6, 'kg*m^2'}}, theta.value = {{1.5, 'rad'}});
+           {rest}
+         end
+         connections
+           connect(s.p, d.p); connect(s.n, d.n, *);
+           connect(share.y, d.u); connect(m.h, d.h); connect(d.a, m.s); connect(m.C, *);
+           {wires}
+         end"
+    )
+}
+
+#[test]
+fn a_simulated_brushless_motor_has_the_numbers_of_its_data_sheet() {
+    // Without a load, 230 rpm for each volt.
+    let mut free = quick(&drone_motor("", ""));
+    free.to(0.3);
+    near(free.value("m.w"), 230.0 * 12.0 * PI / 30.0, 1e-3);
+    // Held at rest, the current grows to 12 V/0.6 Ohm with the time constant 0.6 mH/0.6 Ohm, and each
+    // ampere gives 0.0415 N*m.
+    let mut held = quick(&drone_motor(
+        "stop = constant_angular_velocity(w0 = {0, 'rad/s'});",
+        "connect(m.R, stop.R); connect(stop.C, *);",
+    ));
+    held.to(1e-3);
+    near(held.value("s.i").abs(), 20.0 * (1.0 - f64::exp(-1.0)), 1e-4);
+    held.to(0.05);
+    near(held.value("s.i").abs(), 20.0, 1e-4);
+    // K_v decides, and 1/K_v is 0.04152 N*m/A.
+    near(held.value("m.t_e") / held.value("s.i").abs(), 0.0415, 1e-3);
+}
+
+/// The voltage of a part `d` that carries a constant current.
+fn volts_at(parameters: &str, part: &str, amperes: f64) -> f64 {
+    let mut run = quick(&format!(
+        "parameters
+           {parameters};
+         end
+         components
+           s = foundation.electrical.sources.dc_current(i0 = {{{amperes}, 'A'}});
+           d = electronics.{part};
+         end
+         connections
+           connect(s.n, d.p); connect(s.p, d.n, *);
+         end"
+    ));
+    // 10 nF need 0.2 ms to reach 24 V with 1 mA.
+    run.to(2e-3).value("d.v")
+}
+
+#[test]
+fn a_simulated_varistor_and_diode_meet_the_points_of_their_data_sheets() {
+    let exponent = "alpha = electronics.data_sheets.varistor_exponent({24, 'V'}, {1, 'mA'}, {43, 'V'}, {10, 'A'})";
+    let varistor = "protection.varistor(V_1 = {24, 'V'}, alpha = alpha, R_s = {0, 'Ohm'}, W_max = {1000, 'J'})";
+    near(volts_at(exponent, varistor, 1e-3), 24.0, 1e-5);
+    near(volts_at(exponent, varistor, 10.0), 43.0, 1e-5);
+
+    // A red diode with 1.8 V at 2 mA and 2.0 V at 20 mA.
+    let curve = "[I_s, R_s] = electronics.data_sheets.diode_curve({1.8, 'V'}, {2, 'mA'}, {2.0, 'V'}, {20, 'mA'}, 2, {300.15, 'K'})";
+    let diode = "lights.led(V_f = {2.0, 'V'}, I_test = {20, 'mA'}, n_e = 2, R_s = R_s, T_j = {300.15, 'K'})";
+    near(volts_at(curve, diode, 2e-3), 1.8, 1e-6);
+    near(volts_at(curve, diode, 20e-3), 2.0, 1e-6);
 }

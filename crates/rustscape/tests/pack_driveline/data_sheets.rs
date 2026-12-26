@@ -261,3 +261,108 @@ fn a_propeller_has_the_thrust_and_power_of_its_test() {
         try_compile("driveline", &calling("propeller", &test(6.0, 1.001 * ideal), &["1"])).is_ok()
     );
 }
+
+/// Parameters from a function, and a bench that uses them.
+fn using(parameters: &str, rest: &str) -> Bench {
+    Bench::new("driveline", &format!("parameters\n{parameters};\nend\n{rest}"))
+}
+
+#[test]
+fn a_simulated_worm_gear_has_the_efficiencies_of_its_data_sheet() {
+    // A gear of 40 to 1 that keeps 70 % while it runs and 52 % when it starts.
+    let gear = "[f, s] = driveline.data_sheets.worm_gear({8, 'deg'}, {20, 'deg'}, 0.7, 0.52)";
+    let part =
+        "driveline.gears.worm_gear(lead_angle = {8, 'deg'}, friction = f, static_friction = s)";
+    let mut run = using(
+        gear,
+        &format!(
+            "components
+               drive = constant_angular_velocity(w0 = {{150, 'rad/s'}});
+               gear = {part};
+               load = constant_torque(t0 = {{-60, 'N*m'}});
+             end
+             connections
+               connect(drive.R, gear.S); connect(gear.O, load.R); connect(drive.C, load.C, *);
+             end"
+        ),
+    );
+    run.to(0.1);
+    near(60.0 * run.value("gear.O.w") / (run.value("gear.t_S") * 150.0), 0.7, 1e-9);
+    // At rest, 60 N*m/40 have to be only 52 % of the torque of the worm.
+    let needed = 60.0 / 40.0 / 0.52;
+    for (share, starts) in [(0.999, false), (1.001, true)] {
+        let mut run = using(
+            gear,
+            &format!(
+                "components
+                   push = constant_torque(t0 = {{{}, 'N*m'}});
+                   rotor = inertia(inertia = {{0.001, 'kg*m^2'}});
+                   gear = {part};
+                   load = constant_torque(t0 = {{-60, 'N*m'}});
+                 end
+                 connections
+                   connect(push.R, rotor.I); connect(rotor.J, gear.S); connect(gear.O, load.R);
+                   connect(push.C, load.C, *);
+                 end",
+                share * needed
+            ),
+        );
+        run.to(0.1);
+        assert_eq!(run.value("gear.w") > 1.0, starts, "{share}: {}", run.value("gear.w"));
+    }
+}
+
+#[test]
+fn a_simulated_screw_has_the_efficiencies_of_its_data_sheet() {
+    // A ball screw of 20 mm with 5 mm lead: 90 % forward, and backward 2 - 1/0.9 = 88.9 % for
+    // small angles. The data sheet says 88 %.
+    let power = |speed: f64| {
+        let mut run = using(
+            "f = driveline.data_sheets.screw({5, 'mm/rev'}, {20, 'mm'}, {0, 'deg'}, 0.9, 0.88)",
+            &format!(
+                "components
+                   drive = constant_angular_velocity(w0 = {{{speed}, 'rad/s'}});
+                   screw = driveline.gears.ball_screw(lead = {{5, 'mm/rev'}}, diameter = {{20, 'mm'}}, friction = f, static_friction = f);
+                   load = constant_force(f0 = {{-5000, 'N'}});
+                 end
+                 connections
+                   connect(drive.R, screw.S); connect(screw.P, load.R); connect(drive.C, *); connect(load.C, *);
+                 end"
+            ),
+        );
+        run.to(0.1);
+        (run.value("screw.t") * speed, 5000.0 * run.value("screw.v"))
+    };
+    let (given, arrives) = power(50.0);
+    near(arrives / given, 0.9, 1e-9);
+    let (back, load) = power(-50.0);
+    near(back / load, 0.88, 0.02);
+}
+
+#[test]
+fn a_simulated_harmonic_drive_twists_as_its_data_sheet_says() {
+    // 1.3e4 N*m/rad up to 14 N*m, and 1.9e4 N*m/rad from there to 48 N*m.
+    let points = [(14.0, 14.0 / 1.3e4), (48.0, 14.0 / 1.3e4 + 34.0 / 1.9e4)];
+    for (torque, twist) in points {
+        let mut run = using(
+            &format!(
+                "[k, more] = driveline.data_sheets.harmonic_drive({{14, 'N*m'}}, {{{}, 'rad'}}, {{48, 'N*m'}}, {{{}, 'rad'}})",
+                points[0].1, points[1].1
+            ),
+            &format!(
+                "components
+                   motor = constant_angular_velocity(w0 = {{0, 'rad/s'}});
+                   drive = driveline.gears.harmonic_drive(stiffness = k, stiffening = more);
+                   load = constant_torque(t0 = {{{torque}, 'N*m'}});
+                   angle = foundation.mechanical.sensors.rotational_motion;
+                 end
+                 connections
+                   connect(motor.R, drive.S); connect(drive.O, load.R, angle.R);
+                   connect(motor.C, load.C, angle.C, *);
+                 end"
+            ),
+        );
+        run.to(1.0);
+        near(run.value("angle.A"), twist, 1e-6);
+    }
+}

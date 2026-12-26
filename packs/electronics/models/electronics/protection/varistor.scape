@@ -8,7 +8,8 @@ component varistor < foundation.electrical.branch
     % Equations: i = C dv/dt + i_o with v = v_o + R_s i_o and
     % i_o = I_1 (|v_o|/V_1)^alpha in the direction of v_o.
     % Energy: stores C v^2/2; the rest is heat, and W is what it took up so far.
-    % Limits: a surge with more energy than W_max destroys a real varistor; here there is only a warning.
+    % Limits: a real curve bends upward at large currents. From two points alone, the voltage at 14 times the current of the second point
+    % came out 34 % too low for a disk of 14 mm; choose R_s so that a third point, at the largest current, fits as well. A surge with more energy than W_max destroys a real varistor; here there is only a warning.
     % The default values are typical of a disk of 14 mm for 14 V supplies with 22 V at 1 mA.
     % electronics.data_sheets.varistor_exponent finds alpha from two points.
 

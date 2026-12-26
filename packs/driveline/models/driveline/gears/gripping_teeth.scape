@@ -1,0 +1,38 @@
+component (Hidden = true) gripping_teeth < driveline.friction_pair( ...
+    hold_ahead = max(with * load, -against * load), ...
+    hold_behind = max(against * load, -with * load), ...
+    slide_ahead = max(with * load, -against * load), ...
+    slide_behind = max(-with * load, against * load))
+    % Losses of teeth that also hold at rest
+    % The shaft R passes its torque on to B, behind which an ideal gear follows, and loses a share of it. C is the case.
+    %
+    % Equations: against a load, R needs load/efficiency, and load * efficiency is enough to hold a load back. The loss is the
+    % difference to load. While the teeth stand, they hold every torque of R between these two, so a load never
+    % locks itself unless a part of it is held from the other side.
+    % Energy: makes heat of torque times speed, and none while it holds.
+
+    parameters
+        efficiency = 0.98;  % Share of the power that the teeth pass on
+    end
+
+    nodes
+        B = foundation.mechanical.rotational.rotational;  % B:right
+    end
+
+    variables
+        load = {0, 'N*m'};  % Torque from R to B
+    end
+
+    branches
+        load : R.t -> B.t;
+    end
+
+    parameters(Access = protected)
+        with = 1 / efficiency - 1;  % Loss against the load
+        against = 1 - efficiency;   % Loss with the load
+    end
+
+    equations
+        R.w == B.w;
+    end
+end

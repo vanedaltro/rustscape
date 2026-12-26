@@ -10,7 +10,8 @@ component transient_suppressor < foundation.electrical.branch
     % R_z = (V_clamp - V_br)/I_pulse, and i_z = (v + V_f)/R_f for v < -V_f, or the
     % mirrored curve of v > V_br if both_directions is true.
     % Energy: stores C v^2/2; the rest is heat, and W is what it took up so far.
-    % Limits: more power than P_max destroys a real part; here there is only a warning. The limit holds for the
+    % Limits: a long pulse warms the junction, which raises its voltage. Take V_clamp and I_pulse for the length of the pulse
+    % that matters: with numbers for 1 ms, a pulse of 20 us gave 62 % more than the data sheet of a part of 600 W says. More power than P_max destroys a real part; here there is only a warning. The limit holds for the
     % duration of the pulse in the data sheet, usually 1 ms.
     % The default values are typical of a part of 600 W for 12 V supplies.
 

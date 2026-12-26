@@ -7,7 +7,7 @@ component thermistor < foundation.electrical.branch
     % Equations: v = R(T) i with R(T) = R_25 exp(B (1/T - 1/298.15 K)), and
     % C_th dT/dt = v i + G_th (T_H - T).
     % Energy: stores none for the circuit; v i becomes heat, which leaves at H.
-    % Limits: real sensors deviate by up to some 1 K at 0 and 100 degC, because B changes.
+    % Limits: real sensors deviate by up to some 1 K at 0 and 100 degC, because B changes, and by about 3 K at -40 degC.
     % The default values are typical of a bead with 10 kOhm. electronics.data_sheets.thermistor_constant
     % finds B from two points.
 
