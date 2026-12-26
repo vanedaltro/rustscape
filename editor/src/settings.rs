@@ -1,0 +1,196 @@
+//! How a run is done: its end, tolerances, method and steps.
+//!
+//! They belong to the window and not to the text. A field that is empty means
+//! what the command line does without the option.
+
+use gpui::{App, Context, Entity, Render, Subscription, Window, div, prelude::*, px};
+use gpui_component::button::Button;
+use gpui_component::checkbox::Checkbox;
+use gpui_component::input::{Input, InputState};
+use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
+use gpui_component::{ActiveTheme as _, Sizable as _, h_flex};
+
+use crate::engine::Plan;
+
+/// The methods, by their names on the command line and in words.
+const METHODS: [(&str, &str); 7] = [
+    ("bdf", "BDF, order 1 to 5"),
+    ("bdf4", "BDF, order 1 to 4"),
+    ("bdf3", "BDF, order 1 to 3"),
+    ("bdf2", "BDF, order 1 and 2"),
+    ("bdf1", "BDF, order 1"),
+    ("trapezoidal", "Trapezoidal rule"),
+    ("backward-euler", "Backward Euler"),
+];
+
+/// The settings with their fields.
+pub struct Settings {
+    stop: Entity<InputState>,
+    rtol: Entity<InputState>,
+    atol: Entity<InputState>,
+    max_step: Entity<InputState>,
+    fixed_step: Entity<InputState>,
+    interval: Entity<InputState>,
+    /// The number of the method in the list.
+    method: usize,
+    energy: bool,
+    _heard: Vec<Subscription>,
+}
+
+/// Reads a tolerance. An empty field has none.
+fn tolerance(text: &str, name: &str) -> Result<Option<f64>, String> {
+    if text.is_empty() {
+        return Ok(None);
+    }
+    let value = text.parse::<f64>().ok().filter(|own| *own > 0.0 && own.is_finite());
+    value.map(Some).ok_or_else(|| format!("The {name} must be a number such as 1e-6"))
+}
+
+impl Settings {
+    /// Settings with this end, and otherwise as on the command line.
+    pub fn new(stop: &str, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let mut field =
+            |hint: &'static str| cx.new(|cx| InputState::new(window, cx).placeholder(hint));
+        let (rtol, atol) = (field("1e-6"), field("1e-9"));
+        let (max_step, fixed_step) = (field("1/50 of the end"), field("chosen by error"));
+        let interval = field("each step");
+        let stop = cx.new(|cx| InputState::new(window, cx).default_value(stop.to_owned()));
+        let all = [&stop, &rtol, &atol, &max_step, &fixed_step, &interval];
+        let heard = all.map(|own| cx.observe(own, |_, _, cx| cx.notify())).into();
+        Self {
+            stop,
+            rtol,
+            atol,
+            max_step,
+            fixed_step,
+            interval,
+            method: 0,
+            energy: true,
+            _heard: heard,
+        }
+    }
+
+    /// The field for the end of the run.
+    pub fn stop(&self) -> &Entity<InputState> {
+        &self.stop
+    }
+
+    /// How a text is run, or what is wrong with the settings.
+    pub fn plan(&self, text: String, cx: &App) -> Result<Plan, String> {
+        let read = |own: &Entity<InputState>| own.read(cx).value().trim().to_owned();
+        let time = |own| Some(read(own)).filter(|own| !own.is_empty());
+        Ok(Plan {
+            text,
+            stop: read(&self.stop),
+            rtol: tolerance(&read(&self.rtol), "relative tolerance")?,
+            atol: tolerance(&read(&self.atol), "absolute tolerance")?,
+            method: (self.method > 0).then(|| METHODS[self.method].0.to_owned()),
+            max_step: time(&self.max_step),
+            fixed_step: time(&self.fixed_step),
+            interval: time(&self.interval),
+            energy: self.energy,
+            faults: Vec::new(),
+        })
+    }
+
+    /// Whether a run would differ from that of the command line.
+    pub fn is_usual(&self, cx: &App) -> bool {
+        let fields = [&self.rtol, &self.atol, &self.max_step, &self.fixed_step, &self.interval];
+        self.method == 0 && fields.iter().all(|own| own.read(cx).value().trim().is_empty())
+    }
+
+    /// Fills some fields, by their names on the command line.
+    #[cfg(test)]
+    pub fn write(&mut self, all: &[(&str, &str)], window: &mut Window, cx: &mut Context<Self>) {
+        for (name, value) in all {
+            let field = match *name {
+                "stop" => &self.stop,
+                "rtol" => &self.rtol,
+                "atol" => &self.atol,
+                "max-step" => &self.max_step,
+                "fixed-step" => &self.fixed_step,
+                "interval" => &self.interval,
+                "method" => {
+                    self.method = METHODS.iter().position(|own| own.0 == *value).unwrap();
+                    continue;
+                }
+                other => panic!("there is no field {other}"),
+            };
+            field.update(cx, |own, cx| own.set_value((*value).to_owned(), window, cx));
+        }
+    }
+
+    fn methods(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let (view, now) = (cx.weak_entity(), self.method);
+        Button::new("method").small().label(METHODS[now].1).dropdown_caret(true).dropdown_menu(
+            move |menu, _, _| {
+                METHODS.iter().enumerate().fold(menu, |menu, (number, own)| {
+                    let view = view.clone();
+                    let item = PopupMenuItem::new(own.1).checked(number == now);
+                    menu.item(item.on_click(move |_, _, cx| {
+                        let _ = view.update(cx, |own, cx| {
+                            own.method = number;
+                            cx.notify();
+                        });
+                    }))
+                })
+            },
+        )
+    }
+}
+
+impl Render for Settings {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let methods = self.methods(cx);
+        let theme = cx.theme();
+        let soft = theme.muted_foreground;
+        let field = |name: &'static str, own: &Entity<InputState>, wide: f32| {
+            h_flex()
+                .gap_2()
+                .child(div().text_color(soft).child(name))
+                .child(div().w(px(wide)).child(Input::new(own).small().aria_label(name)))
+        };
+        h_flex()
+            .flex_none()
+            .w_full()
+            .flex_wrap()
+            .px_3()
+            .py_1()
+            .gap_x_4()
+            .gap_y_1()
+            .text_sm()
+            .bg(theme.title_bar)
+            .border_b_1()
+            .border_color(theme.border)
+            .child(field("Relative tolerance", &self.rtol, 72.0))
+            .child(field("Absolute", &self.atol, 72.0))
+            .child(h_flex().gap_2().child(div().text_color(soft).child("Method")).child(methods))
+            .child(field("Longest step", &self.max_step, 116.0))
+            .child(field("Fixed step", &self.fixed_step, 116.0))
+            .child(field("Record every", &self.interval, 84.0))
+            .child(
+                Checkbox::new("energy")
+                    .small()
+                    .label("Accounts of energy")
+                    .checked(self.energy)
+                    .on_click(cx.listener(|own, wanted, _, cx| {
+                        own.energy = *wanted;
+                        cx.notify();
+                    })),
+            )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tolerances_are_numbers_above_zero() {
+        assert_eq!(tolerance("", "x"), Ok(None));
+        assert_eq!(tolerance("1e-8", "x"), Ok(Some(1e-8)));
+        for own in ["0", "-1", "1 V", "inf", "NaN"] {
+            assert!(tolerance(own, "x").unwrap_err().contains("The x"), "{own}");
+        }
+    }
+}

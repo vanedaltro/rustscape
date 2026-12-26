@@ -24,6 +24,7 @@ use crate::catalogue::Catalogue;
 use crate::diagram::{Chosen, DiagramView, short};
 use crate::document::{Document, News};
 use crate::engine::{Entry, Field, SheetBlock};
+use crate::faults::Faults;
 
 /// Somebody wants a component in the diagram.
 pub struct Wanted(pub String);
@@ -163,6 +164,8 @@ pub struct Parameters {
     document: Entity<Document>,
     diagram: Entity<DiagramView>,
     catalogue: Entity<Catalogue>,
+    /// The faults of the same part, below its parameters.
+    faults: Entity<Faults>,
     /// The part whose parameters are shown.
     block: Option<SheetBlock>,
     /// How many things are selected.
@@ -185,6 +188,7 @@ impl Parameters {
         document: Entity<Document>,
         diagram: Entity<DiagramView>,
         catalogue: Entity<Catalogue>,
+        faults: Entity<Faults>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -206,6 +210,7 @@ impl Parameters {
             document,
             diagram,
             catalogue,
+            faults,
             block: None,
             count: 0,
             known: true,
@@ -619,6 +624,7 @@ impl Parameters {
             .when(!self.known, |own| own.child(note("Its parameters are being loaded.".to_owned())))
             .when(nothing && self.known, |own| own.child(note("It has no parameters.".to_owned())))
             .children(rows)
+            .child(self.faults.clone())
             .children(entry.map(|own| {
                 v_flex()
                     .pt_2()

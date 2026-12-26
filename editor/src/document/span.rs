@@ -103,7 +103,7 @@ mod tests {
     fn places_of_the_compiler_become_words() {
         let text = "é bc\r\n  x_1 == ü";
         let at = |line, column| {
-            let (start, end) = word(text, &Place { file: String::new(), line, column })?;
+            let (start, end) = word(text, &Place { line, column, ..Place::default() })?;
             text.get(start..end)
         };
         assert_eq!((at(1, 3), at(2, 3), at(2, 7)), (Some("bc"), Some("x_1"), Some("=")));

@@ -14,7 +14,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::packages::{PACKAGES, Package, needed};
-use super::{Engine, Event, Message, Plan, Results, Trouble};
+use super::{Engine, Event, Message, Plan, Results, Trouble, reason};
 
 /// Seconds that the engine works before it says how far it is.
 const PART: f64 = 0.04;
@@ -28,6 +28,8 @@ const MEMORY: usize = 1 << 30;
 enum Task {
     Run(Plan),
     Column(usize),
+    Table,
+    Scene,
     Ask(u64, String),
 }
 
@@ -49,6 +51,16 @@ struct Answer {
     #[serde(default)]
     stop: f64,
     #[serde(default)]
+    moves: bool,
+    #[serde(default)]
+    messages: Vec<Message>,
+}
+
+/// The answer to a wish for a scene.
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Scene {
+    motion: Option<String>,
     messages: Vec<Message>,
 }
 
@@ -96,7 +108,9 @@ impl Desk {
         self.load(needed(&plan.text));
         let _ = self.events.unbounded_send(Event::Begun);
         let begin = Instant::now();
-        let started = self.read(&json!({"do": "start", "text": plan.text, "stop": plan.stop}))?;
+        let mut start = json!(plan);
+        start["do"] = json!("start");
+        let started = self.read(&start)?;
         if !started.ok {
             return Ok(Event::Failed { messages: started.messages });
         }
@@ -135,6 +149,7 @@ impl Desk {
                 results.messages.push(own);
             }
         }
+        results.moves = started.moves;
         results.failed = !part.ok;
         results.why = why.map(str::to_owned);
         results.took = begin.elapsed().as_secs_f64();
@@ -150,6 +165,16 @@ impl Desk {
                 index: *index,
                 values: self.core.column(*index).unwrap_or_default(),
             },
+            Task::Table => {
+                let table = self.ask(&json!({"do": "table"}));
+                // The answer is JSON if there is no table.
+                Event::Table(if table.starts_with(b"{") { Vec::new() } else { table })
+            }
+            Task::Scene => {
+                let answer = self.ask(&json!({"do": "scene"}));
+                let answer: Scene = serde_json::from_slice(&answer).unwrap_or_default();
+                Event::Scene(answer.motion.ok_or_else(|| reason(answer.messages)))
+            }
             Task::Ask(number, request) => {
                 // Somebody who writes wants to see also what the text does not use yet.
                 self.load(PACKAGES);
@@ -222,6 +247,14 @@ impl Engine for Thread {
         let _ = self.tasks.send(Task::Column(index));
     }
 
+    fn table(&mut self) {
+        let _ = self.tasks.send(Task::Table);
+    }
+
+    fn scene(&mut self) {
+        let _ = self.tasks.send(Task::Scene);
+    }
+
     fn ask(&mut self, number: u64, request: String) {
         let _ = self.tasks.send(Task::Ask(number, request));
     }
@@ -246,7 +279,7 @@ mod tests {
         stop: &str,
     ) -> (Box<dyn Engine>, Vec<Event>, BlockingStream<impl futures::Stream<Item = Event>>) {
         let (mut engine, events) = start();
-        engine.run(Plan { text: text.to_owned(), stop: stop.to_owned() });
+        engine.run(Plan { text: text.to_owned(), stop: stop.to_owned(), ..Plan::default() });
         let mut events = block_on_stream(events.fuse());
         let mut heard = Vec::new();
         for event in events.by_ref() {
@@ -305,7 +338,7 @@ mod tests {
             memory: 1 << 20,
         };
         // It has an end, so that the test ends without the limit too.
-        let plan = Plan { text: ENDLESS.to_owned(), stop: "2 s".to_owned() };
+        let plan = Plan { text: ENDLESS.to_owned(), stop: "2 s".to_owned(), ..Plan::default() };
         let Ok(Event::Results(results)) = desk.run(&plan) else { panic!() };
         assert_eq!(results.why.as_deref(), Some("memory"));
         assert!(results.time < 2.0 && results.rows * 24 > 1 << 20, "{results:?}");
@@ -314,7 +347,8 @@ mod tests {
     #[test]
     fn a_long_run_can_be_stopped() {
         let (mut engine, events) = start();
-        engine.run(Plan { text: ENDLESS.to_owned(), stop: "1e6 s".to_owned() });
+        let stop = "1e6 s".to_owned();
+        engine.run(Plan { text: ENDLESS.to_owned(), stop, ..Plan::default() });
         let mut events = block_on_stream(events);
         let run = events.by_ref().find(|own| matches!(own, Event::Progress { .. }));
         assert!(run.is_some());

@@ -44,6 +44,8 @@ pub enum Question {
         subject: Subject,
         action: serde_json::Value,
     },
+    /// Which faults the parts of the model can have. The answer is [`Faults`].
+    Faults { text: String },
     /// Describes some of the components that there are, from the one with a
     /// number on. The answer is a [`Page`].
     Catalogue { from: usize, count: usize },
@@ -64,7 +66,8 @@ impl Question {
             Self::Describe { .. } => 2,
             Self::Sheet { .. } => 3,
             Self::Messages(_) => 4,
-            Self::Catalogue { .. } => 5,
+            Self::Faults { .. } => 5,
+            Self::Catalogue { .. } => 6,
         }
     }
 }
@@ -137,6 +140,30 @@ pub struct Page {
     /// How many components there are.
     pub total: usize,
     pub components: Vec<Entry>,
+}
+
+/// The answer to [`Question::Faults`]. Without `ok`, the messages say why the
+/// model has none.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct Faults {
+    pub ok: bool,
+    #[serde(rename = "faults")]
+    pub all: Vec<Fault>,
+    pub messages: Vec<Message>,
+}
+
+/// A fault that a part of the model can have.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Fault {
+    /// The full name with that of the part, such as `drive.lamp.open`.
+    pub name: String,
+    /// What it is.
+    pub text: String,
+    /// Whether it can grow slowly.
+    pub grows: bool,
+    pub parameters: Vec<Field>,
 }
 
 /// A component as the palette and the sheet of parameters show it.
@@ -273,6 +300,9 @@ pub struct Message {
     pub text: String,
     pub help: Option<String>,
     pub places: Vec<Place>,
+    /// Whether it is from a run with faults.
+    #[serde(skip)]
+    pub faulty: bool,
     /// The bytes that it is about, in the text of the window. Messages of a run
     /// get them there from their places.
     pub span: Option<(usize, usize)>,
@@ -280,11 +310,14 @@ pub struct Message {
 
 /// A place in a text. Lines and columns are counted from one, and columns in
 /// characters.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 pub struct Place {
     pub file: String,
     pub line: u32,
     pub column: u32,
+    /// What is said about the place.
+    #[serde(default)]
+    pub text: String,
 }
 
 impl Place {

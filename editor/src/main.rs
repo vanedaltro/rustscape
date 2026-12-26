@@ -11,12 +11,17 @@ mod desk;
 mod diagram;
 mod document;
 mod engine;
+mod faults;
 mod icons;
+mod motion;
 mod paint;
 mod palette;
 mod parameters;
 mod results;
+mod runner;
+mod save;
 mod scape;
+mod settings;
 mod theme;
 #[cfg(target_family = "wasm")]
 mod web;

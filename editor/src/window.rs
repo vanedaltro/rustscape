@@ -1,26 +1,29 @@
 //! The window with its panels, and what connects them.
 
-use std::time::Duration;
-
-use futures::StreamExt as _;
 use gpui::{
-    Context, Entity, Render, SharedString, Subscription, Task, Window, actions, div, prelude::*, px,
+    AnyElement, Context, Entity, Render, SharedString, Subscription, Window, actions, div,
+    prelude::*, px,
 };
 use gpui_component::button::{Button, ButtonVariants as _};
-use gpui_component::input::{Editor, Input, InputState};
+use gpui_component::input::{Editor, Input};
+use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_component::{
-    ActiveTheme as _, Disableable as _, Sizable as _, Theme, ThemeMode, h_flex, h_resizable,
-    resizable_panel, v_flex, v_resizable,
+    ActiveTheme as _, Disableable as _, Selectable as _, Sizable as _, Theme, ThemeMode, h_flex,
+    h_resizable, resizable_panel, v_flex, v_resizable,
 };
 use gpui_kit_assets::IconName;
 
 use crate::catalogue::Catalogue;
-use crate::diagram::DiagramView;
+use crate::diagram::{Chosen, DiagramView};
 use crate::document::{Document, News};
-use crate::engine::{self, Engine, Event, Message, Plan, Results};
+use crate::engine::{Message, Plan};
+use crate::faults::{Faults, part};
 use crate::palette::{Palette, Picked};
 use crate::parameters::{Parameters, Wanted};
-use crate::results::{Asked, ResultsView, number};
+use crate::results::{Asked, ResultsView};
+use crate::runner::{Gave, Runner, Which};
+use crate::save::{Saved, save};
+use crate::settings::Settings;
 
 actions!(
     rustscape,
@@ -35,44 +38,36 @@ pub const FIRST: &str = include_str!("../../docs/examples/motor.scape");
 pub const STOP: &str = "0.5 s";
 pub const SHOWN: [&str; 2] = ["rotor.w", "winding.i"];
 
-/// How long a run may need to end by itself after it was stopped.
-const PATIENCE: Duration = Duration::from_secs(3);
-
-/// What the engine is doing.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum State {
-    Idle,
-    /// It is loaded and compiles the model.
-    Beginning,
-    Running,
-    Stopping,
+/// A run with what the document has to know of it.
+struct Side {
+    runner: Entity<Runner>,
+    /// What it said last.
+    messages: Vec<Message>,
 }
 
 /// All of the window.
 pub struct Shell {
     document: Entity<Document>,
-    stop: Entity<InputState>,
+    settings: Entity<Settings>,
+    /// Whether the line with all settings is there.
+    open: bool,
     diagram: Entity<DiagramView>,
     palette: Entity<Palette>,
+    faults: Entity<Faults>,
     parameters: Entity<Parameters>,
     results: Entity<ResultsView>,
-    /// Runs models. It starts with the first run and again after it had to be
-    /// ended. The document has another engine for its questions.
-    engine: Option<Box<dyn Engine>>,
-    listening: Task<()>,
-    state: State,
-    /// Whether the next run needs a new engine.
-    heavy: bool,
-    /// Counts the runs, so that an old wish to stop does not end a new one.
-    run: usize,
+    /// The engines that run models, by [`Which`]. The document has another one
+    /// for its questions.
+    sides: [Side; 2],
+    /// Whether the last run had faults.
+    compares: bool,
     /// Whether to run as soon as the text has the last change.
     waits: bool,
-    said: SharedString,
+    /// What is said instead of how the run goes.
+    said: Option<SharedString>,
     /// The text of the last run, which its messages belong to.
     ran: String,
-    /// How much of the run is done, from 0 to 1.
-    done: f32,
-    _heard: [Subscription; 4],
+    _heard: Vec<Subscription>,
 }
 
 impl Shell {
@@ -97,29 +92,21 @@ impl Shell {
     /// The window with its first model.
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let document = cx.new(|cx| Document::new(FIRST, window, cx));
-        let stop = cx.new(|cx| InputState::new(window, cx).default_value(STOP));
-        let results = cx.new(|_| ResultsView::new(&SHOWN));
+        let settings = cx.new(|cx| Settings::new(STOP, window, cx));
+        let results = cx.new(|cx| ResultsView::new(&SHOWN, window, cx));
         let catalogue = cx.new(|cx| Catalogue::new(document.read(cx).helper().clone(), cx));
         let diagram = cx.new(|cx| DiagramView::new(document.clone(), window, cx));
         let palette = cx.new(|cx| Palette::new(catalogue.clone(), window, cx));
-        let parameters =
-            cx.new(|cx| Parameters::new(document.clone(), diagram.clone(), catalogue, window, cx));
-        let heard = [
-            cx.subscribe(&document, |own, document, news, cx| match news {
-                News::Messages => {
-                    let messages = document.read(cx).messages();
-                    own.results.update(cx, |own, cx| own.set_messages(messages, cx));
-                    cx.notify();
-                }
-                News::Done { .. } if own.waits && !document.read(cx).is_changing() => own.start(cx),
-                News::Refused { .. } if own.waits => {
-                    own.waits = false;
-                    own.said = "Not run, since the last change was refused".into();
-                    cx.notify();
-                }
-                // The panels hear these themselves.
-                News::Diagram | News::Done { .. } | News::Refused { .. } => {}
-            }),
+        let faults = cx.new(|cx| Faults::new(document.clone(), diagram.clone(), cx));
+        let parameters = cx.new(|cx| {
+            let (document, diagram) = (document.clone(), diagram.clone());
+            Parameters::new(document, diagram, catalogue, faults.clone(), window, cx)
+        });
+        let sides = Which::BOTH
+            .map(|_| Side { runner: cx.new(|_| Runner::default()), messages: Vec::new() });
+        let mut heard = vec![
+            cx.subscribe(&document, |own, _, news, cx| own.follow(news, cx)),
+            cx.subscribe(&diagram, |own, _, _: &Chosen, cx| own.selected(cx)),
             cx.subscribe(&palette, |own, _, picked, cx| match picked {
                 Picked::Look(name) => {
                     own.parameters.update(cx, |own, cx| own.show(name.clone(), cx));
@@ -129,46 +116,161 @@ impl Shell {
             cx.subscribe(&parameters, |own, _, Wanted(name), cx| {
                 own.diagram.update(cx, |own, cx| own.add(name, cx));
             }),
-            cx.subscribe_in(&results, window, |own, _, asked, window, cx| match asked {
-                Asked::Column(number) => {
-                    if let Some(engine) = &mut own.engine {
-                        engine.column(*number);
-                    }
-                }
-                Asked::Place(at) => {
-                    own.document.update(cx, |own, cx| own.go(*at, window, cx));
-                }
+            cx.subscribe_in(&results, window, |own, _, asked, window, cx| {
+                own.asked(asked, window, cx);
             }),
+            cx.observe(&faults, |_, _, cx| cx.notify()),
+            cx.observe(&settings, |_, _, cx| cx.notify()),
         ];
+        for which in Which::BOTH {
+            let runner = &sides[which as usize].runner;
+            heard.push(cx.subscribe(runner, move |own, _, gave, cx| own.gave(which, gave, cx)));
+            heard.push(cx.observe(runner, |_, _, cx| cx.notify()));
+        }
         Self {
             diagram,
             document,
-            stop,
+            settings,
+            open: false,
             palette,
+            faults,
             parameters,
             results,
-            engine: None,
-            listening: Task::ready(()),
-            state: State::Idle,
-            heavy: false,
-            run: 0,
+            sides,
+            compares: false,
             waits: false,
-            said: "Ready".into(),
+            said: None,
             ran: String::new(),
-            done: 0.0,
             _heard: heard,
         }
     }
 
+    fn follow(&mut self, news: &News, cx: &mut Context<Self>) {
+        match news {
+            News::Messages => {
+                let messages = self.document.read(cx).messages();
+                self.results.update(cx, |own, cx| own.set_messages(messages, cx));
+                cx.notify();
+            }
+            News::Done { .. } if self.waits && !self.document.read(cx).is_changing() => {
+                self.start(cx);
+            }
+            News::Refused { .. } if self.waits => {
+                self.waits = false;
+                self.said = Some("Not run, since the last change was refused".into());
+                cx.notify();
+            }
+            // The panels hear these themselves.
+            News::Diagram | News::Done { .. } | News::Refused { .. } => {}
+        }
+    }
+
+    /// The results offer what belongs to the selection of the diagram.
+    fn selected(&mut self, cx: &mut Context<Self>) {
+        let document = self.document.read(cx);
+        // The parts of another component have other names in the results.
+        let is_own = document.shown().is_none();
+        let sheet = document.sheet().filter(|_| is_own);
+        let parts =
+            sheet.map_or_default(|own| own.blocks.iter().map(|own| own.name.clone()).collect());
+        let about = if is_own { self.diagram.read(cx).names() } else { Vec::new() };
+        self.results.update(cx, |own, cx| {
+            if is_own {
+                own.set_parts(parts, cx);
+            }
+            own.follow(about, cx);
+        });
+    }
+
+    fn asked(&mut self, asked: &Asked, window: &mut Window, cx: &mut Context<Self>) {
+        match asked {
+            Asked::Column(which, number) => {
+                self.sides[*which as usize].runner.update(cx, |own, _| own.column(*number));
+            }
+            Asked::Scene(which) => {
+                self.sides[*which as usize].runner.update(cx, |own, _| own.scene());
+            }
+            Asked::Table(which) => {
+                self.sides[*which as usize].runner.update(cx, |own, _| own.table());
+            }
+            Asked::Show { place, part } => {
+                if let Some(at) = place {
+                    self.document.update(cx, |own, cx| own.go(*at, window, cx));
+                }
+                if let Some(part) = part {
+                    self.show(part, cx);
+                }
+            }
+        }
+    }
+
+    /// Selects a part of the model in the diagram.
+    fn show(&mut self, part: &str, cx: &mut Context<Self>) {
+        self.document.update(cx, |own, cx| own.show(None, cx));
+        self.diagram.update(cx, |own, cx| own.find(part, cx));
+    }
+
+    fn gave(&mut self, which: Which, gave: &Gave, cx: &mut Context<Self>) {
+        match gave {
+            Gave::Failed(messages) => {
+                self.tell(which, messages.clone(), cx);
+                self.results.update(cx, ResultsView::show_messages);
+            }
+            Gave::Results(own) => {
+                self.tell(which, own.messages.clone(), cx);
+                let own = (**own).clone();
+                self.results.update(cx, |results, cx| results.set(which, own, cx));
+            }
+            Gave::Column(index, values) => {
+                let values = values.clone();
+                self.results.update(cx, |own, cx| own.arrived(which, *index, values, cx));
+            }
+            Gave::Scene(scene) => {
+                let scene = scene.clone();
+                self.results.update(cx, |own, cx| own.arrived_scene(which, scene, cx));
+            }
+            Gave::Table(table) => self.save(which, table.clone(), cx),
+            Gave::Released => self.results.update(cx, |own, cx| own.release(which, cx)),
+        }
+    }
+
+    /// Gives somebody the results as a file.
+    fn save(&mut self, which: Which, table: Vec<u8>, cx: &mut Context<Self>) {
+        if table.is_empty() {
+            self.said = Some("There are no results to save".into());
+            cx.notify();
+            return;
+        }
+        let end = if which == Which::Faulty { "-with-faults" } else { "" };
+        let name = format!("{}{end}.csv", self.document.read(cx).name());
+        let saved = save(&name, "text/csv", table, cx);
+        cx.spawn(async move |own, cx| {
+            let said = match saved.await {
+                Ok(Saved::Not) => return,
+                Ok(Saved::As(name)) => format!("Saved {name}"),
+                Err(why) => why,
+            };
+            let _ = own.update(cx, |own, cx| {
+                own.said = Some(said.into());
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn is_idle(&self, cx: &Context<Self>) -> bool {
+        self.sides.iter().all(|own| own.runner.read(cx).is_idle())
+    }
+
     fn begin(&mut self, _: &Run, _: &mut Window, cx: &mut Context<Self>) {
-        if self.state != State::Idle {
+        if !self.is_idle(cx) {
             return;
         }
         // A value whose field was not left yet belongs to the model too.
         self.parameters.update(cx, Parameters::commit_all);
         if self.document.read(cx).is_changing() {
             self.waits = true;
-            self.said = "Waiting for the last change".into();
+            self.said = Some("Waiting for the last change".into());
             cx.notify();
             return;
         }
@@ -177,122 +279,99 @@ impl Shell {
 
     fn start(&mut self, cx: &mut Context<Self>) {
         self.waits = false;
-        let plan = Plan {
-            text: self.document.read(cx).now().to_owned(),
-            stop: self.stop.read(cx).value().trim().to_owned(),
-        };
-        if std::mem::take(&mut self.heavy) {
-            self.engine = None;
-        }
-        if self.engine.is_none() {
-            let (engine, mut events) = engine::start();
-            self.engine = Some(engine);
-            self.listening = cx.spawn(async move |own, cx| {
-                while let Some(event) = events.next().await {
-                    if own.update(cx, |own, cx| own.hear(event, cx)).is_err() {
-                        return;
-                    }
-                }
-            });
-            self.said = "Loading the engine".into();
-        } else {
-            self.said = "Compiling".into();
-        }
-        self.ran.clone_from(&plan.text);
-        self.results.update(cx, ResultsView::release);
-        self.run += 1;
-        self.done = 0.0;
-        self.state = State::Beginning;
-        if let Some(engine) = &mut self.engine {
-            engine.run(plan);
-        }
         cx.notify();
+        let text = self.document.read(cx).now().to_owned();
+        let plan = match self.settings.read(cx).plan(text, cx) {
+            Ok(plan) => plan,
+            Err(why) => {
+                self.said = Some(why.into());
+                self.open = true;
+                return;
+            }
+        };
+        self.said = None;
+        let chosen = self.faults.read(cx).texts(cx);
+        self.compares = !chosen.is_empty();
+        self.ran.clone_from(&plan.text);
+        let [healthy, faulty] = &mut self.sides;
+        faulty.messages.clear();
+        if self.compares {
+            let plan = Plan { faults: chosen, ..plan.clone() };
+            faulty.runner.update(cx, |own, cx| own.start(plan, cx));
+        } else {
+            self.results.update(cx, ResultsView::forget_faulty);
+        }
+        // The same run once more would only take time. Somebody who chooses no
+        // fault wants to see that something runs.
+        if !self.compares || !healthy.runner.read(cx).has(&plan) {
+            healthy.messages.clear();
+            healthy.runner.update(cx, |own, cx| own.start(plan, cx));
+        }
     }
 
     fn halt(&mut self, cx: &mut Context<Self>) {
-        let Some(engine) = &mut self.engine else { return };
-        engine.stop();
-        self.state = State::Stopping;
-        self.said = "Stopping".into();
-        let run = self.run;
-        // A compiler that takes long does not hear the wish.
-        cx.spawn(async move |own, cx| {
-            cx.background_executor().timer(PATIENCE).await;
-            let _ = own.update(cx, |own, cx| {
-                if own.state == State::Stopping && own.run == run {
-                    own.end("Ended before there were results".into(), cx);
-                }
-            });
-        })
-        .detach();
-        cx.notify();
+        for own in &self.sides {
+            own.runner.update(cx, Runner::halt);
+        }
     }
 
-    /// Gives the engine up. The next run starts a new one.
-    fn end(&mut self, said: SharedString, cx: &mut Context<Self>) {
-        self.engine = None;
-        self.results.update(cx, ResultsView::release);
-        self.listening = Task::ready(());
-        self.state = State::Idle;
-        self.said = said;
-        cx.notify();
-    }
-
-    fn hear(&mut self, event: Event, cx: &mut Context<Self>) {
-        match event {
-            Event::Begun => {
-                if self.state == State::Beginning {
-                    self.said = "Compiling".into();
-                }
-            }
-            Event::Progress { time, stop } => {
-                if self.state != State::Stopping {
-                    self.state = State::Running;
-                    self.said = format!("{} of {} s", number(time), number(stop)).into();
-                }
-                #[expect(clippy::cast_possible_truncation, reason = "a part for the eye")]
-                let done = (time / stop) as f32;
-                self.done = done.clamp(0.0, 1.0);
-            }
-            Event::Failed { messages } => {
-                self.state = State::Idle;
-                // A mistake outside of the text, such as in the time, has no place.
-                self.said = if messages.iter().all(|own| own.places.is_empty()) {
-                    "The model did not run".into()
-                } else {
-                    "The model has a mistake".into()
-                };
-                self.tell(messages, cx);
-                self.results.update(cx, ResultsView::show_messages);
-            }
-            Event::Results(results) => {
-                self.state = State::Idle;
-                self.said = ending(&results).into();
-                self.heavy = results.is_heavy();
-                self.tell(results.messages.clone(), cx);
-                self.results.update(cx, |own, cx| own.set(results, cx));
-            }
-            Event::Column { index, values } => {
-                self.results.update(cx, |own, cx| own.arrived(index, values, cx));
-            }
-            // Nobody asks this engine.
-            Event::Answer { .. } => return,
-            Event::Broken(trouble) => {
-                let ended = trouble.ended;
-                self.state = State::Idle;
-                self.said = trouble.said().into();
-                if ended {
-                    self.end(self.said.clone(), cx);
-                }
+    /// Hands over what the runs said, each message once.
+    fn tell(&mut self, which: Which, messages: Vec<Message>, cx: &mut Context<Self>) {
+        self.sides[which as usize].messages = messages;
+        let [healthy, faulty] = &self.sides;
+        let mut all = healthy.messages.clone();
+        for own in &faulty.messages {
+            if !all.contains(own) {
+                all.push(Message { faulty: true, ..own.clone() });
             }
         }
-        cx.notify();
+        let ran = &self.ran;
+        self.document.update(cx, |own, cx| own.set_run(all, ran, cx));
     }
 
-    /// Hands over what the run said.
-    fn tell(&mut self, messages: Vec<Message>, cx: &mut Context<Self>) {
-        let ran = &self.ran;
-        self.document.update(cx, |own, cx| own.set_run(messages, ran, cx));
+    /// How the last run goes or went, in words.
+    fn said(&self, cx: &Context<Self>) -> SharedString {
+        if let Some(own) = &self.said {
+            return own.clone();
+        }
+        let [healthy, faulty] = self.sides.each_ref().map(|own| own.runner.read(cx));
+        if !self.compares {
+            return healthy.said().clone();
+        }
+        format!("With faults: {}. Healthy: {}", faulty.said(), healthy.said()).into()
+    }
+
+    /// The chosen faults, with a way to their parts and back to none.
+    fn chosen(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let all = self.faults.read(cx).chosen();
+        let label = match &all[..] {
+            [] => return None,
+            [one] => one.clone(),
+            all => format!("{} faults", all.len()),
+        };
+        let view = cx.weak_entity();
+        let button = Button::new("faults")
+            .small()
+            .icon(IconName::TriangleAlert)
+            .label(label)
+            .dropdown_caret(true)
+            .tooltip("The next run compares the model with these faults")
+            .dropdown_menu(move |menu, _, _| {
+                let item = |name: &String| {
+                    let (view, part) = (view.clone(), part(name).to_owned());
+                    PopupMenuItem::new(name.clone()).on_click(move |_, _, cx| {
+                        let _ = view.update(cx, |own, cx| own.show(&part, cx));
+                    })
+                };
+                let menu = all.iter().fold(menu, |menu, own| menu.item(item(own)));
+                let view = view.clone();
+                menu.separator().item(PopupMenuItem::new("Choose no faults").on_click(
+                    move |_, _, cx| {
+                        let _ = view.update(cx, |own, cx| own.faults.update(cx, Faults::clear));
+                    },
+                ))
+            });
+        Some(button.into_any_element())
     }
 
     /// How the text is, below it. A click leads to the messages.
@@ -324,7 +403,13 @@ impl Shell {
 
     fn bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let theme = cx.theme();
-        let idle = self.state == State::Idle;
+        let idle = self.is_idle(cx);
+        let stopping = self.sides.iter().all(|own| {
+            let own = own.runner.read(cx);
+            own.is_idle() || own.is_stopping()
+        });
+        let usual = self.settings.read(cx).is_usual(cx);
+        let stop = self.settings.read(cx).stop().clone();
         let dark = theme.is_dark();
         let other = if dark { ThemeMode::Light } else { ThemeMode::Dark };
         h_flex()
@@ -361,12 +446,26 @@ impl Shell {
                     .small()
                     .icon(IconName::Square)
                     .label("Stop")
-                    .disabled(idle || self.state == State::Stopping)
+                    .disabled(stopping)
                     .on_click(cx.listener(|own, _, _, cx| own.halt(cx))),
             )
             .child(div().ml_2().text_sm().text_color(theme.muted_foreground).child("Stop after"))
-            .child(div().w(px(90.0)).child(Input::new(&self.stop).small()))
-            .child(div().ml_2().flex_1().min_w_0().truncate().text_sm().child(self.said.clone()))
+            .child(div().w(px(90.0)).child(Input::new(&stop).small()))
+            .child(
+                Button::new("settings")
+                    .ghost()
+                    .small()
+                    .icon(IconName::SlidersHorizontal)
+                    .label(if usual { "Settings" } else { "Settings (changed)" })
+                    .selected(self.open)
+                    .tooltip("Tolerances, method and steps of the run")
+                    .on_click(cx.listener(|own, _, _, cx| {
+                        own.open = !own.open;
+                        cx.notify();
+                    })),
+            )
+            .children(self.chosen(cx))
+            .child(div().ml_2().flex_1().min_w_0().truncate().text_sm().child(self.said(cx)))
             .child(
                 Button::new("theme")
                     .ghost()
@@ -378,26 +477,14 @@ impl Shell {
     }
 }
 
-/// How a run ended, in words.
-fn ending(results: &Results) -> String {
-    let time = number(results.time);
-    match results.why.as_deref() {
-        _ if results.failed => format!("The solver gave up at {time} s"),
-        Some("memory") => format!("Ended at {time} s, since the memory was used up"),
-        Some(_) => format!("Stopped at {time} s"),
-        None => format!(
-            "Ended at {time} s with {} rows, after {} s",
-            results.rows,
-            number(results.took)
-        ),
-    }
-}
-
 impl Render for Shell {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (bar, state) = (self.bar(cx), self.state(cx));
         let theme = cx.theme();
-        let running = self.state != State::Idle;
+        let running = !self.is_idle(cx);
+        // Both have to end.
+        let busy = self.sides.iter().map(|own| own.runner.read(cx)).filter(|own| !own.is_idle());
+        let done = busy.map(Runner::done).fold(1.0, f32::min);
         let text = Editor::new(self.document.read(cx).text())
             .appearance(false)
             .bordered(false)
@@ -446,10 +533,11 @@ impl Render for Shell {
             .text_color(theme.foreground)
             .on_action(cx.listener(Self::begin))
             .child(bar)
+            .when(self.open, |own| own.child(self.settings.clone()))
             .child(
                 // It has its height at any time, so that nothing jumps.
                 div().flex_none().h(px(2.0)).w_full().when(running, |own| {
-                    own.child(div().h_full().w(gpui::relative(self.done)).bg(theme.ring))
+                    own.child(div().h_full().w(gpui::relative(done)).bg(theme.ring))
                 }),
             )
             .child(div().flex_1().min_h_0().child(panels))
@@ -457,17 +545,4 @@ impl Render for Shell {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn endings_say_why() {
-        let own = Results { rows: 3, time: 0.5, took: 0.012, ..Results::default() };
-        assert_eq!(ending(&own), "Ended at 0.5 s with 3 rows, after 0.012 s");
-        assert_eq!(
-            ending(&Results { why: Some("asked".into()), ..own.clone() }),
-            "Stopped at 0.5 s"
-        );
-        assert_eq!(ending(&Results { failed: true, ..own }), "The solver gave up at 0.5 s");
-    }
-}
+mod tests;

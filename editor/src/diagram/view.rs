@@ -274,6 +274,33 @@ impl DiagramView {
         (parts, others)
     }
 
+    /// The names of the selected blocks, and those of the ports that the selected
+    /// wires join. Recorded variables begin with them.
+    pub fn names(&self) -> Vec<String> {
+        let mut names = Vec::new();
+        for own in &self.selected {
+            match own {
+                Item::Block(own) => names.extend(self.block(*own).map(|own| own.name.clone())),
+                Item::Wire(own) => {
+                    let wire = self.diagram.wires().nth(*own).map(|(wire, _)| wire);
+                    let ends = wire.into_iter().flat_map(|own| &own.ends);
+                    names.extend(ends.filter_map(|own| self.diagram.end_name(*own)));
+                }
+            }
+        }
+        names
+    }
+
+    /// Selects a block by its name and shows it.
+    pub fn find(&mut self, name: &str, cx: &mut Context<Self>) {
+        let found = self.diagram.blocks().iter().position(|own| own.name == name);
+        if let Some(own) = found {
+            self.select(BTreeSet::from([Item::Block(own)]), cx);
+            self.reveal();
+            cx.notify();
+        }
+    }
+
     fn block(&self, number: usize) -> Option<&SheetBlock> {
         self.sheet.as_ref()?.blocks.get(number)
     }

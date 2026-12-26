@@ -1,11 +1,11 @@
 //! The engine in the worker of the page that runs models, `site/run/worker.js`.
 
 use futures::channel::mpsc::UnboundedSender;
-use js_sys::{Float64Array, JSON, Object, Reflect};
+use js_sys::{Float64Array, JSON, Object, Reflect, Uint8Array};
 use wasm_bindgen::{JsCast as _, JsValue, closure::Closure};
 use web_sys::{ErrorEvent, MessageEvent, WorkerOptions, WorkerType};
 
-use super::{Engine, Event, Plan, Trouble};
+use super::{Engine, Event, Plan, Trouble, reason};
 
 /// Where the worker is, seen from the page of the editor. It loads the engine
 /// and the packages from beside itself.
@@ -42,6 +42,21 @@ fn read(data: &JsValue) -> Option<Event> {
         Some("column") => {
             let values = field(data, "values").dyn_into::<Float64Array>().ok()?.to_vec();
             return Some(Event::Column { index: field(data, "index").as_f64()? as usize, values });
+        }
+        Some("table") => {
+            let bytes = field(data, "bytes").dyn_into::<Uint8Array>().ok()?.to_vec();
+            // The answer is JSON if there is no table.
+            let table = if bytes.starts_with(b"{") { Vec::new() } else { bytes };
+            return Some(Event::Table(table));
+        }
+        Some("scene") => {
+            let motion = field(data, "motion").as_string();
+            let messages = || {
+                let text = JSON::stringify(&field(data, "messages")).ok()?.as_string()?;
+                serde_json::from_str(&text).ok()
+            };
+            let scene = motion.ok_or_else(|| reason(messages().unwrap_or_default()));
+            return Some(Event::Scene(scene));
         }
         Some("answer") => {
             let text = field(data, "text").as_string()?;
@@ -92,11 +107,9 @@ impl Worker {
 
 impl Engine for Worker {
     fn run(&mut self, plan: Plan) {
-        let own = Object::new();
-        for (name, value) in [("text", plan.text), ("stop", plan.stop)] {
-            let _ = Reflect::set(&own, &name.into(), &value.into());
-        }
-        self.send(&[("do", "run".into()), ("plan", own.into()), ("memory", MEMORY.into())]);
+        let own = serde_json::to_string(&plan).unwrap_or_default();
+        let own = JSON::parse(&own).unwrap_or(JsValue::NULL);
+        self.send(&[("do", "run".into()), ("plan", own), ("memory", MEMORY.into())]);
     }
 
     fn stop(&mut self) {
@@ -106,6 +119,14 @@ impl Engine for Worker {
     fn column(&mut self, index: usize) {
         #[expect(clippy::cast_precision_loss, reason = "a small count")]
         self.send(&[("do", "column".into()), ("index", (index as f64).into())]);
+    }
+
+    fn table(&mut self) {
+        self.send(&[("do", "table".into())]);
+    }
+
+    fn scene(&mut self) {
+        self.send(&[("do", "scene".into())]);
     }
 
     fn ask(&mut self, number: u64, request: String) {
