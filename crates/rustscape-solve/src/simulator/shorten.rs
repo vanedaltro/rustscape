@@ -25,8 +25,8 @@ const MOST: u32 = 60;
 /// The search for the length of one step.
 pub(super) struct Hunt {
     start: f64,
-    /// A step as short as this changes too little to be worth another attempt,
-    /// and derivatives in it would consist of rounding.
+    /// No attempt is made shorter than this, because derivatives in it would
+    /// consist of rounding.
     least: f64,
     /// The latest end without an event before it.
     low: f64,
@@ -57,7 +57,10 @@ impl Hunt {
             self.ahead = (STRIDE * self.ahead).max(0.5 * close);
             return self.go(f64::midpoint(end, high).min(end + self.ahead));
         };
-        if end - time <= close || time - self.start <= self.least {
+        // An event can come at once, as at an edge that takes less than `least`.
+        // What follows it must not go on for the whole step either.
+        let time = time.max(self.start + self.least);
+        if end - time <= close {
             return None;
         }
         self.high = Some(end);
@@ -72,8 +75,8 @@ impl Hunt {
 }
 
 impl Simulator {
-    /// Prepares to look for the end of the next step. One that takes less than
-    /// `least` is not repeated.
+    /// Prepares to look for the end of the next step, which is not made shorter
+    /// than `least`.
     pub(super) fn hunt(&self, least: f64) -> Hunt {
         // Only a step of a fixed length can have to be repeated.
         let repeats = self.settings.fixed_step.is_some() && self.can_have_events();

@@ -63,6 +63,27 @@ fn a_step_ends_where_an_edge_does() {
     }
 }
 
+/// An edge can be shorter than the time to which events are known. It is then over
+/// as soon as the step begins.
+#[test]
+fn a_very_short_edge_does_not_go_on_either() {
+    for (width, event_tolerance) in [(5e-11, 1e-10), (5e-7, 1e-5), (2e-9, 1e-10), (1e-12, 1e-10)] {
+        let after = since(0.1);
+        let rising = after.clone() / seconds(width);
+        let high = below(&after, width, false).select(rising, 1.0);
+        let model = integral(below(&after, 0.0, true).select(0.0, high));
+        for method in METHODS {
+            for step in [0.2, 0.1, 0.03, 0.007] {
+                let fixed_step = Some(step);
+                let settings = Settings { method, fixed_step, event_tolerance, ..tight(1e-8) };
+                let mut run = simulator(&model, settings);
+                run.advance(1.0).unwrap();
+                close(run.value("x").unwrap(), 0.9, 3.0 * event_tolerance.max(width));
+            }
+        }
+    }
+}
+
 /// The same for a signal that reaches its input at a limited rate.
 #[test]
 fn a_step_ends_where_a_rate_limit_does() {
@@ -118,5 +139,23 @@ fn a_step_ends_where_a_state_causes_an_event() {
     for (method, order) in [(Method::BackwardEuler, 1.0), (Method::Trapezoidal, 2.0)] {
         let observed = (error(method, 0.02) / error(method, 0.0025)).log2() / 3.0;
         assert!(observed > order - 0.25, "{method:?}: {observed}");
+    }
+}
+
+/// Events that come one after another without end are still noticed, although
+/// every step now ends at its event.
+#[test]
+fn a_signal_with_too_many_events_is_an_error() {
+    let phase = Expr::time().combine(BinaryOp::Modulo, seconds(5e-10));
+    let model = integral(below(&phase, 2.5e-10, false).select(1.0, 0.0));
+    for method in METHODS {
+        for step in [0.03, 1e-4] {
+            let settings = Settings { method, fixed_step: Some(step), ..tight(1e-8) };
+            let mut run = simulator(&model, settings);
+            // Far too short a time to wait for an end of the events.
+            let errors = run.advance(1e-6).err().unwrap_or_default();
+            let message = common::text(&errors);
+            assert!(message.contains("change too fast"), "{method:?} {step}: {message}");
+        }
     }
 }

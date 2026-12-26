@@ -2083,7 +2083,9 @@ impl Simulator {
             return Ok(self.state.time);
         }
         if let Some((time, values)) = found {
-            let near = 10.0 * self.settings.event_tolerance.min(1e-3 * (end - start));
+            // A step of a fixed length may have been shortened to end here.
+            let length = self.settings.fixed_step.unwrap_or(end - start);
+            let near = 10.0 * self.settings.event_tolerance.min(1e-3 * length);
             let least = (16.0 * f64::EPSILON * time.abs()).max(2.0 * self.coarseness(time));
             let close = time - start <= near.max(least);
             self.state.crowded = if close { self.state.crowded + 1 } else { 0 };
