@@ -6,7 +6,7 @@ use common::{advance, all_near, assembled, march, near, precise, simulator, stat
 use rustscape_multibody::{
     Assembled, BodyId, Contact, Frame, Joint, MassProperties, Mechanism, Shape, Solid, State,
 };
-use rustscape_solve::Simulator;
+use rustscape_solve::{EventSource, Simulator};
 
 const G: f64 = 9.806_65;
 
@@ -316,6 +316,57 @@ fn bounces_with_little_braking_add_no_energy() {
     }
 }
 
+/// The accelerations, and the friction on the second body of the contact, do not
+/// depend on which body is named first.
+#[test]
+fn the_order_of_bodies_does_not_matter() {
+    let corners = vec![[0.1, 0.0, -0.1], [-0.1, 0.1, -0.1], [-0.1, -0.1, -0.1], [0.0, 0.0, 0.1]];
+    let shapes = [
+        Shape::Block { size: [0.2, 0.3, 0.1] },
+        Shape::Cylinder { radius: 0.1, height: 0.2 },
+        Shape::Cylinder { radius: 0.1, height: 0.2 },
+        Shape::Capsule { radius: 0.05, height: 0.1 },
+        Shape::Hull { corners },
+    ];
+    let contact = Contact { stiffness: 1e3, braking: 1.0, ..Contact::with_friction(0.4) };
+    for (one, two) in (0..5).flat_map(|one| (0..5).map(move |two| (one, two))) {
+        for turn in 0..4 {
+            let angle = 0.7 * f64::from(turn);
+            let results = [false, true].map(|swapped| {
+                let mut m = Mechanism::new("m");
+                let [a, b] = ["a", "b"].map(|name| m.body(name, MassProperties::sphere(1.0, 0.1)));
+                let (sin, cos) = (0.5 * angle).sin_cos();
+                let start = [0.02, 0.03, 0.05, cos, 0.6 * sin, 0.0, 0.8 * sin];
+                let speed = [0.1, 0.2, -0.3, 0.3, 0.1, -0.1];
+                m.joint("ja", BodyId::GROUND, a, Joint::free());
+                m.joint(
+                    "jb",
+                    BodyId::GROUND,
+                    b,
+                    Joint::free().starting_at(&start).moving_at(&speed),
+                );
+                let (a, b) = ((a, shapes[one].clone()), (b, shapes[two].clone()));
+                let (a, b) = if swapped { (b, a) } else { (a, b) };
+                m.contact("c", a, b, contact);
+                let own = assembled(&m);
+                let moved = own.forward_dynamics(&own.start(), &[0.0; 12]).unwrap();
+                let shown = (turn == 1).then(|| {
+                    let mut run = simulator(&own, precise(1e-5));
+                    advance(&mut run, 0.0);
+                    ["c.gap", "c.push", "c.rub_x", "c.rub_y", "c.rub_z"].map(|k| value(&run, k))
+                });
+                (moved, shown)
+            });
+            let [(first, shown), (second, other)] = results;
+            all_near(&first, &second, 1e-9);
+            if let (Some([gap, push, x, y, z]), Some(other)) = (shown, other) {
+                assert!(gap < 0.0 && push > 1.0 && x.hypot(y).hypot(z) > 0.1, "{shown:?}");
+                all_near(&[gap, push, -x, -y, -z], &other, 1e-6);
+            }
+        }
+    }
+}
+
 /// Two solids at the same place still push each other apart.
 #[test]
 fn solids_at_one_place_push_each_other() {
@@ -344,4 +395,35 @@ fn solids_at_one_place_push_each_other() {
         assert!((82.0..201.0).contains(&size), "{one} and {two}: {moved:?}");
         all_near(&moved[..3], &[-moved[6], -moved[7], -moved[8]], 1e-9);
     }
+}
+
+/// Without braking, the forces between solids can add energy; see
+/// `bounces_with_little_braking_add_no_energy`.
+#[test]
+fn contacts_without_braking_are_reported() {
+    let ball = || Shape::Sphere { radius: 0.1 };
+    let block = || Shape::Block { size: [0.2; 3] };
+    for (shape, braking, wanted) in
+        [(block(), 0.0, true), (block(), 0.09, true), (block(), 0.1, false), (ball(), 0.0, false)]
+    {
+        let contact = Contact { braking, ..Contact::smooth() };
+        let body = (shape, MassProperties::sphere(1.0, 0.1));
+        let start = [0.0, 0.0, 0.3, 1.0, 0.0, 0.0, 0.0];
+        let own = on_slope((ramp(0.0), Frame::identity()), body, start, contact);
+        let found = own.warnings().iter().any(|own| own.code.as_deref() == Some("little-braking"));
+        assert_eq!(found, wanted, "{:?}", own.warnings());
+    }
+}
+
+#[test]
+fn the_cause_of_an_event_is_readable() {
+    let size = [0.2; 3];
+    let body = (Shape::Block { size }, MassProperties::block(1.0, size));
+    let start = [0.0, 0.0, 0.11, 1.0, 0.0, 0.0, 0.0];
+    let own = on_slope((ramp(0.0), Frame::identity()), body, start, Contact::smooth());
+    let mut run = simulator(&own, precise(1e-5));
+    advance(&mut run, 0.1);
+    let sources = run.event_sources();
+    let found = |own: &EventSource| own.description.contains("c.gap");
+    assert!(!sources.is_empty() && sources.iter().all(found), "{sources:?}");
 }

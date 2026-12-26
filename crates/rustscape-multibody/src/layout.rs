@@ -59,8 +59,8 @@ fn ordered(mechanism: &Mechanism) -> Result<Vec<usize>, Vec<Diagnostic>> {
     let mut carrier: Vec<Option<usize>> = vec![None; mechanism.bodies.len()];
     for (index, joint) in mechanism.joints.iter().enumerate() {
         if let Some(first) = carrier[joint.child].replace(index) {
-            let body = &mechanism.bodies[joint.child].name;
-            let text = format!("the body `{body}` is the child of two joints");
+            let body = mechanism.called(joint.child);
+            let text = format!("{body} is the child of two joints");
             found.push(
                 Diagnostic::error("invalid-mechanism", text)
                     .at(&mechanism.joints[first].origin, "is one of them")
@@ -69,9 +69,9 @@ fn ordered(mechanism: &Mechanism) -> Result<Vec<usize>, Vec<Diagnostic>> {
             );
         }
     }
-    for (body, carrier) in mechanism.bodies.iter().zip(&carrier).skip(1) {
-        if carrier.is_none() {
-            let text = format!("no joint leads to the body `{}`", body.name);
+    for (index, body) in mechanism.bodies.iter().enumerate().skip(1) {
+        if carrier[index].is_none() {
+            let text = format!("no joint leads to {}", mechanism.called(index));
             let help = "a body that moves freely needs a free joint to the ground";
             found.push(invalid(&text, &body.origin).help(help));
         }

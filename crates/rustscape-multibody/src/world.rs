@@ -2,7 +2,7 @@
 //! ground.
 
 use crate::contact::{Meeting, Way, meetings, moving_with, near_hull, push};
-use crate::convex::Pair;
+use crate::convex::{Act, Pair};
 use crate::dynamics::{Naming, ball_axis, ball_spring};
 use crate::elastic::{Elastic, Shifted};
 use crate::joint::{Law, Motion};
@@ -153,8 +153,9 @@ pub(crate) fn touch<T: Scalar>(
     let frames =
         [0, 1].map(|k| carriers[k].pose.then(&seats[k].frame.then(&touch.solids[k].frame).lift()));
     let found = match &touch.way {
-        Some(Way::Pair(pair)) => {
-            return together(index, (touch, pair), (seats, &carriers), &frames, naming);
+        Some(Way::Pair(pair, turned)) => {
+            let bodies = (seats, carriers, frames);
+            return together(index, (touch, pair, *turned), bodies, naming);
         }
         Some(Way::Ball(hull, radius, first)) => {
             let own = usize::from(!first);
@@ -195,11 +196,15 @@ pub(crate) fn touch<T: Scalar>(
 /// The forces of a contact between two solids of any form.
 fn together<T: Scalar>(
     index: usize,
-    (touch, pair): (&Touch, &Pair),
-    (seats, carriers): ([Seat; 2], &[Moving<T>; 2]),
-    frames: &[Frame<T>; 2],
+    (touch, pair, turned): (&Touch, &Pair, bool),
+    (mut seats, mut carriers, mut frames): ([Seat; 2], [Moving<T>; 2], [Frame<T>; 2]),
     naming: &mut impl Naming<T>,
 ) -> Loads<T> {
+    if turned {
+        seats.reverse();
+        carriers.reverse();
+        frames.reverse();
+    }
     let mut name = |what: &str, axis: usize, value: T| {
         naming.contact(index, 0, &format!("{what}{}", ["x", "y", "z"][axis]), value)
     };
@@ -227,10 +232,14 @@ fn together<T: Scalar>(
     };
     let speed = Spatial { angular: three("#w", speed.angular), linear: three("#v", speed.linear) };
     let act = pair.act(&seen, &speed, &touch.contact, &mut |x| naming.keep(x));
-    naming.contact(index, 0, "gap", act.gap);
+    // Its name makes the cause of an event readable.
+    let gap = naming.contact(index, 0, "gap", act.gap);
+    let act = Act { gap, ..act }.when_touching(&mut |x| naming.keep(x));
     naming.contact(index, 0, "push", act.push);
     if touch.contact.static_friction > 0.0 {
-        let rub = frames[0].direction(&act.rub);
+        // The result is the friction on the second body of the contact.
+        let sense = T::from(if turned { -1.0 } else { 1.0 });
+        let rub = scale(&frames[0].direction(&act.rub), &sense);
         for (value, axis) in rub.into_iter().zip(["rub_x", "rub_y", "rub_z"]) {
             naming.contact(index, 0, axis, value);
         }

@@ -42,28 +42,31 @@ fn reach(shape: &Shape, way: &Vector) -> f64 {
     }
 }
 
+/// The gap along one direction, from its definition.
+fn gap_along([a, b]: [&Shape; 2], seen: &Frame, way: &Vector) -> f64 {
+    let inner = times(&transposed(&seen.rotation), way).map(|x| -x);
+    dot(way, &seen.position) - reach(a, way) - reach(b, &inner)
+}
+
 /// The gap from its definition: the largest over all directions, found by
 /// trying many and then ever smaller changes of the best ones.
-fn true_gap(a: &Shape, b: &Shape, seen: &Frame) -> f64 {
-    let along = |way: &Vector| {
-        let inner = times(&transposed(&seen.rotation), way).map(|x| -x);
-        dot(way, &seen.position) - reach(a, way) - reach(b, &inner)
-    };
-    let ways = (0..3000).map(|k| {
-        let z = 1.0 - (f64::from(k) + 0.5) / 1500.0;
+fn true_gap(shapes: [&Shape; 2], seen: &Frame) -> f64 {
+    let along = |way: &Vector| gap_along(shapes, seen, way);
+    let ways = (0..1000).map(|k| {
+        let z = 1.0 - (f64::from(k) + 0.5) / 500.0;
         let (sin, cos) = (f64::from(k) * 2.399_963).sin_cos();
         [cos * (1.0 - z * z).sqrt(), sin * (1.0 - z * z).sqrt(), z]
     });
     let mut ways: Vec<(f64, Vector)> = ways.map(|way| (along(&way), way)).collect();
     ways.sort_by(|a, b| b.0.total_cmp(&a.0));
     let mut most = f64::NEG_INFINITY;
-    for (mut gap, mut way) in ways.into_iter().take(12) {
+    for (mut gap, mut way) in ways.into_iter().take(6) {
         let mut step = 0.05;
-        while step > 1e-9 {
+        while step > 1e-7 {
             let frame = Frame::along(way);
             let mut found = false;
-            for k in 0..24 {
-                let (sin, cos) = (std::f64::consts::TAU * f64::from(k) / 24.0).sin_cos();
+            for k in 0..12 {
+                let (sin, cos) = (std::f64::consts::TAU * f64::from(k) / 12.0).sin_cos();
                 let side = times(&frame, &[step * cos, step * sin, 1.0]);
                 let side = unit(&side).unwrap();
                 let new = along(&side);
@@ -95,20 +98,36 @@ fn placed(pair: &Pair, turn: Frame, way: &Vector, wanted: f64) -> Frame {
     seen
 }
 
+/// Two random solids that overlap by some depth, or almost do.
+fn random_pair(dice: &mut Dice, kinds: (usize, usize), deep: f64) -> ([Shape; 2], Pair, Frame) {
+    let (a, b) = (dice.shape(kinds.0), dice.shape(kinds.1));
+    let pair = Pair::new(&a, &b).unwrap();
+    let turn = Frame::identity().turned(dice.vector(), dice.between(0.0, 3.0));
+    let seen = placed(&pair, turn, &unit(&dice.vector()).unwrap(), -deep);
+    ([a, b], pair, seen)
+}
+
 #[test]
 fn gaps_agree_with_their_definition() {
+    let count = std::env::var("COUNT").map_or(200, |own| own.parse().unwrap());
     let mut dice = Dice(88_172_645_463_325_252);
-    for (first, second) in PAIRS.into_iter().chain([(1, 0)]) {
-        for _ in 0..12 {
-            let (a, b) = (dice.shape(first), dice.shape(second));
-            let pair = Pair::new(&a, &b).unwrap();
-            let turn = Frame::identity().turned(dice.vector(), dice.between(0.0, 3.0));
-            let seen = placed(&pair, turn, &unit(&dice.vector()).unwrap(), 0.0);
-            let gap = pair.way(&seen, &mut |x| x).unwrap().gap;
-            let real = true_gap(&a, &b, &seen);
-            // The solids are 0.3 to 2 m large.
-            assert!((gap - real).abs() < 1e-3, "{gap} is not {real}: {a:?} {b:?} {seen:?}");
+    // Pairs of solids with flat sides have an exact test of their own.
+    for kinds in PAIRS.into_iter().filter(|own| !matches!(own, (0, 0 | 3) | (3, 3))) {
+        let (mut worst, mut late) = (0.0_f64, 0.0_f64);
+        for k in 0..count {
+            let deep = [0.0, 1e-3, 2e-2][k % 3];
+            let ([a, b], pair, seen) = random_pair(&mut dice, kinds, deep);
+            let Way { a: way, gap, .. } = pair.way(&seen, &mut |x| x).unwrap();
+            // What it reports is the gap along its direction, so that it is
+            // never above the largest one.
+            assert!((length(&way) - 1.0).abs() < 1e-12);
+            late = late.max((gap - gap_along([&a, &b], &seen, &way)).abs());
+            worst = worst.max(true_gap([&a, &b], &seen) - gap);
         }
+        println!("{kinds:?}: early by {worst:.1e} m, rounding {late:.1e} m");
+        // The solids are 0.2 to 2 m large.
+        assert!(worst < 1e-4, "{worst} m too early for {kinds:?}");
+        assert!(late < 1e-11, "{late} m of rounding for {kinds:?}");
     }
 }
 
@@ -123,26 +142,23 @@ fn gap_of_all(pair: &Pair, [a, b]: [&Shape; 2], seen: &Frame) -> f64 {
         let across = |own: &Vector| unit(&cross(&along, &seen.direction(own)));
         ways.extend(two.directions().iter().filter_map(across));
     }
-    let gap = |way: &Vector| {
-        let inner = times(&transposed(&seen.rotation), way).map(|x| -x);
-        dot(way, &seen.position) - reach(a, way) - reach(b, &inner)
-    };
+    let gap = |way: &Vector| gap_along([a, b], seen, way);
     let both = ways.iter().flat_map(|way| [gap(way), gap(&way.map(|x| -x))]);
     both.fold(f64::NEG_INFINITY, f64::max)
 }
 
+/// Not proven: among 40,000 pairs of two hulls with these numbers, two that were
+/// apart touched early, by up to 28 mm.
 #[test]
 fn few_directions_are_enough_for_hulls() {
+    let count = std::env::var("COUNT").map_or(3000, |own| own.parse().unwrap());
     let mut dice = Dice(521_288_629_521_288_629);
-    for (first, second) in [(0, 0), (0, 3), (3, 3)] {
-        for _ in 0..200 {
-            let (a, b) = (dice.shape(first), dice.shape(second));
-            let pair = Pair::new(&a, &b).unwrap();
-            let turn = Frame::identity().turned(dice.vector(), dice.between(0.0, 3.0));
-            let seen = placed(&pair, turn, &unit(&dice.vector()).unwrap(), 0.0);
+    for kinds in [(0, 0), (0, 3), (3, 3)] {
+        for k in 0..count {
+            let ([a, b], pair, seen) = random_pair(&mut dice, kinds, [0.0, 2e-2][k % 2]);
             let gap = pair.way(&seen, &mut |x| x).unwrap().gap;
             let real = gap_of_all(&pair, [&a, &b], &seen);
-            assert!((gap - real).abs() < 1e-12, "{gap} is not {real}");
+            assert!((gap - real).abs() < 1e-12, "{gap} is not {real}: {a:?} {b:?} {seen:?}");
         }
     }
 }

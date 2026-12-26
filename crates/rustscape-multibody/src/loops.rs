@@ -321,6 +321,11 @@ impl Loop {
         if let Link::Cable(path) = &self.link { path.unevenness(frames) } else { 0.0 }
     }
 
+    /// How high the supports of a cable with pulleys are above their plane.
+    pub fn heights<T: Scalar>(&self, frames: &[Frame<T>]) -> Vec<T> {
+        if let Link::Cable(path) = &self.link { path.heights(frames) } else { Vec::new() }
+    }
+
     /// The largest distance and the largest angle that are left.
     pub fn remaining(&self, frames: &[Frame], positions: &[f64]) -> (f64, f64) {
         let measures = self.conditions(frames, positions).into_iter().map(|c| c.measure);

@@ -2,10 +2,10 @@
 
 use std::array::from_fn;
 
-use super::sides::{Body, beside_line};
+use super::sides::{Body, beside_rim};
 use super::{
-    BEYOND, Hold, Line, PARALLEL, Pair, TINY, Way, directed, held, larger, nearest, pick, sign,
-    smaller,
+    BEYOND, Hold, Line, NEWTON, PARALLEL, Pair, TILT, TINY, Way, directed, held, larger, nearest,
+    pick, sign, smaller,
 };
 use crate::contact::near_ball;
 use crate::math::{
@@ -174,21 +174,19 @@ impl<T: Scalar> Search<'_, '_, T> {
         }
         for (which, lines) in [(0, &other), (1, &own)] {
             let Some(rim) = bodies[which].rim() else { continue };
-            // Where a sharp edge touches a rim is known at once; the axis of
-            // something round keeps its distance.
-            let steps = if matches!(bodies[1 - which], Body::Flat(_)) { 2 } else { 4 };
             // It costs little to try all edges of a block.
             let all = bodies[1 - which].block_edges();
             let lines = lines.iter().flatten().filter(|_| all.is_empty()).chain(&all);
             for (line, end) in lines.flat_map(|line| [(line, 1.0), (line, -1.0)]) {
-                let end = T::from(end);
                 let place = held(self.place_seen_by(which, &line.0), hold);
                 let along = held(self.turn_seen_by(which, &line.1), hold);
-                let line = (place, along);
-                let around = beside_line(rim, &end, &line, steps, hold);
-                let around = held(self.turn_from(which, &around), hold);
-                let along = held(self.turn_from(which, &line.1), hold);
-                self.across(&along, &around, hold);
+                let real = hold(T::from(1.0 - PARALLEL) - along[2].clone() * along[2].clone());
+                let way = beside_rim(rim, end, &(place, along), hold);
+                if which == 0 {
+                    self.along(&way, Some(real), hold);
+                } else {
+                    self.along_second(&way, Some(real), hold);
+                }
             }
         }
         if let (Some(one), Some(two)) = (bodies[0].rim(), bodies[1].rim()) {
@@ -200,7 +198,9 @@ impl<T: Scalar> Search<'_, '_, T> {
             if matches!(bodies[which], Body::Round { .. }) {
                 let tip = bodies[1 - which].tip(way, hold);
                 self.beside(which, &tip, hold);
-                for (corner, _) in &lines[1] {
+                for corner in
+                    lines[1].iter().map(|line| &line.0).chain(&bodies[1 - which].block_corners())
+                {
                     self.beside(which, corner, hold);
                 }
             }
@@ -209,13 +209,86 @@ impl<T: Scalar> Search<'_, '_, T> {
 
     /// A direction turned towards the way from the farthest place of the first
     /// solid to that of the second one, in which the gap grows at first.
-    pub(super) fn beyond(&self, hold: Hold<T>) -> Vector<T> {
+    pub(super) fn beyond(&self, by: f64, hold: Hold<T>) -> Vector<T> {
         let Some(Way { a, b, .. }) = &self.best else { return zero() };
         let [first, second] = &self.pair.bodies;
         let (from, back) = (first.tip(a, hold), b.clone().map(|x| -x));
         let to = held(self.seen.point(&second.tip(&back, hold)), hold);
         let (way, _) = directed(&sub(&to, &from), hold);
-        directed(&add(a, &scale(&way, &T::from(BEYOND))), hold).0
+        directed(&add(a, &scale(&way, &T::from(by))), hold).0
+    }
+
+    /// Climbs from the axis of each of two cylinders to where their rims touch.
+    /// Near an axis, the lowest place of the own rim turns quickly, so that the
+    /// first tilt is towards the lowest place of the other one.
+    pub(super) fn climb(&mut self, hold: Hold<T>) {
+        let bodies = &self.pair.bodies;
+        if bodies.iter().any(|own| own.rim().is_none()) {
+            return;
+        }
+        for which in [0, 1] {
+            let other = held(self.place_seen_by(which, &zero()), hold);
+            let up = hold(sign(&other[2]));
+            let axis = [T::from(0.0), T::from(0.0), up];
+            let outside = held(self.turn_from(which, &axis), hold);
+            let back = outside.map(|x| -x);
+            let back = if which == 0 { times(&self.back, &back) } else { back };
+            let tip = bodies[1 - which].tip(&held(back, hold), hold);
+            let [x, y, _] = held(self.place_seen_by(which, &tip), hold);
+            let (out, _) = directed(&[x, y, T::from(0.0)], hold);
+            let way = directed(&add(&axis, &scale(&out, &T::from(TILT))), hold).0;
+            let way = self.turn_from(which, &way);
+            let side = if which == 0 { 1.0 } else { -1.0 };
+            let mut way = held(way.map(|x| x * T::from(side)), hold);
+            for _ in 0..NEWTON {
+                way = self.settle(way, hold);
+            }
+        }
+        for _ in 0..2 {
+            let Some(best) = &self.best else { return };
+            self.settle(best.a.clone(), hold);
+        }
+    }
+
+    /// Improves a direction in which two rims touch. The gap along a direction
+    /// has the slope and the curvature of the two circles, so that this is
+    /// Newton's method for its largest value on the sphere of directions.
+    pub(super) fn settle(&mut self, a: Vector<T>, hold: Hold<T>) -> Vector<T> {
+        let (Some([first, _]), Some([second, _])) =
+            (self.pair.bodies[0].rim(), self.pair.bodies[1].rim())
+        else {
+            return a;
+        };
+        let b = held(times(&self.back, &a), hold);
+        let tip = self.pair.bodies[1].tip(&b.clone().map(|x| -x), hold);
+        let between = held(sub(&self.seen.point(&tip), &self.pair.bodies[0].tip(&a, hold)), hold);
+        let gap = hold(dot(&a, &between));
+        let up = constant([0.0, 0.0, 1.0]);
+        // Along the rims, and how much they are bent there.
+        let bent = |radius: f64, square: T, hold: Hold<T>| {
+            hold(T::from(radius) / (square + T::from(PARALLEL)).sqrt())
+        };
+        let (u, square) = directed(&cross(&up, &a), hold);
+        let one = bent(first, square, hold);
+        let (along, square) = directed(&cross(&self.seen.direction(&up), &a), hold);
+        let two = bent(second, square, hold);
+        let v = held(cross(&a, &u), hold);
+        let (cos, sin) = (hold(dot(&along, &u)), hold(dot(&along, &v)));
+        let (x, y) = (hold(dot(&between, &u)), hold(dot(&between, &v)));
+        let xx = hold(one + two.clone() * cos.clone() * cos.clone() + gap.clone());
+        let xy = hold(two.clone() * cos * sin.clone());
+        let yy = hold(two * sin.clone() * sin + gap);
+        let whole = hold(xx.clone() * yy.clone() - xy.clone() * xy.clone());
+        let part = hold(T::from(1.0) / larger(&whole, &T::from(PARALLEL)));
+        let du = hold((yy * x.clone() - xy.clone() * y.clone()) * part.clone());
+        let dv = hold((xx * y - xy * x) * part);
+        // Far from the best direction, a step can be too long.
+        let size = hold((du.clone() * du.clone() + dv.clone() * dv.clone() + T::from(TINY)).sqrt());
+        let limit = hold(smaller(&T::from(1.0), &(T::from(BEYOND) / size)));
+        let step = held(scale(&add(&scale(&u, &du), &scale(&v, &dv)), &limit), hold);
+        let (way, _) = directed(&add(&a, &step), hold);
+        self.along(&way, Some(whole), hold);
+        way
     }
 
     pub(super) fn across(&mut self, one: &Vector<T>, two: &Vector<T>, hold: Hold<T>) {

@@ -177,10 +177,19 @@ impl Path {
         self.length.is_nan() || !self.fixed.iter().enumerate().all(apart)
     }
 
+    /// How high the centres are along the normal of their plane.
+    pub fn heights<T: Scalar>(&self, frames: &[Frame<T>]) -> Vec<T> {
+        let Some(normal) = self.normal.map(constant::<T>) else { return Vec::new() };
+        self.poses(frames).into_iter().map(|pose| dot(&normal, &pose.position)).collect()
+    }
+
     /// How far the centres are from lying in one plane.
     pub fn unevenness(&self, frames: &[Frame]) -> f64 {
-        let Some(normal) = self.normal else { return 0.0 };
-        let heights = self.poses(frames).into_iter().map(|pose| dot(&normal, &pose.position));
+        let heights = self.heights(frames);
+        if heights.is_empty() {
+            return 0.0;
+        }
+        let heights = heights.into_iter();
         let (low, high) = heights
             .fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), x| (low.min(x), high.max(x)));
         high - low

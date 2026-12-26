@@ -111,6 +111,10 @@ fn closing_size(mechanism: &Mechanism, size: f64) -> f64 {
     offsets.chain(starts).fold(size, f64::max)
 }
 
+/// Below this braking in s/m, the forces between two solids can add more energy
+/// than they take.
+const LITTLE: f64 = 0.1;
+
 impl Mechanism {
     /// Orders the bodies, closes all loops and finds conditions that depend on
     /// each other.
@@ -126,7 +130,8 @@ impl Mechanism {
         }
         let mut own = self.clone();
         own.hang_beams();
-        let notes = own.prepare_contacts()?;
+        let mut notes = own.places_beside_beams();
+        notes.extend(own.prepare_contacts()?);
         own.put_together(notes)
     }
 
@@ -136,7 +141,8 @@ impl Mechanism {
         for touch in &mut self.touches {
             let shapes = [0, 1].map(|k| &touch.solids[k].shape);
             let [a, b] = shapes.map(Shape::name);
-            let Some((way, lost)) = Way::of(shapes[0], shapes[1]) else {
+            let later = touch.bodies[0] > touch.bodies[1];
+            let Some((way, lost)) = Way::in_order(shapes[0], shapes[1], later) else {
                 let text = format!("contact between a {a} and a {b} is not possible here");
                 let help = if a == "plane" && b == "plane" {
                     "one of the two needs a solid shape"
@@ -148,6 +154,19 @@ impl Mechanism {
                 errors.push(error.help(help));
                 continue;
             };
+            if matches!(way, Way::Pair(..)) && touch.contact.braking < LITTLE {
+                let text = format!(
+                    "the contact `{}` between two solids brakes so little that it can add energy",
+                    touch.name
+                );
+                let help = "a `braking` from 0.1 s/m prevents this for impacts at some m/s; \
+                    slower ones need more, up to the usual 100 s/m";
+                notes.push(
+                    Diagnostic::warning("little-braking", text)
+                        .at(&touch.origin, "given here")
+                        .help(help),
+                );
+            }
             touch.way = Some(way);
             if lost > 0.0 {
                 let text = format!(

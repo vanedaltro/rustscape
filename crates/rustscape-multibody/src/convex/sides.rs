@@ -3,7 +3,8 @@
 use std::array::from_fn;
 
 use super::{
-    END, FEW, Hold, LINE, Line, TINY, TOUCHING, directed, held, larger, pick, sign, size, smaller,
+    END, FEW, Hold, LINE, Line, NEWTON, TINY, TOUCHING, directed, held, larger, pick, sign, size,
+    smaller,
 };
 use crate::contact::Shape;
 use crate::math::{
@@ -208,6 +209,20 @@ impl Body {
             (constant(from), constant(along))
         };
         edges.map(line).collect()
+    }
+
+    /// The corners of a block, which cost little to try, or nothing.
+    pub(super) fn block_corners<T: Scalar>(&self) -> Vec<Vector<T>> {
+        match self {
+            Self::Flat(own) if own.block.is_some() => {
+                own.corners.iter().map(|corner| constant(*corner)).collect()
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    pub(super) fn is_hull(&self) -> bool {
+        matches!(self, Self::Flat(own) if own.block.is_none())
     }
 
     /// The radius and half the length of a solid with a rim.
@@ -559,30 +574,56 @@ pub(super) fn clipped<T: Scalar>(
     ([at(-1.0), at(1.0)], weight)
 }
 
-/// The direction in which the rim at an end of a cylinder runs where it is
-/// nearest to a line.
-pub(super) fn beside_line<T: Scalar>(
+/// The direction at right angles to a line in which it is nearest to the rim at
+/// an end of a cylinder, or deepest within it, away from the cylinder.
+///
+/// Seen along the line, the rim is an ellipse and the line is a point. With
+/// half axes `a > b`, the nearest place of the ellipse to the point `(x, y)` is
+/// at `(a cos f, b sin f)` with `cos f = a x / (c + t)` and `sin f = b y / t`,
+/// where `c = a^2 - b^2`. The number `t` for which the sum of their squares is
+/// one is the root of a function that is almost a straight line, so that a few
+/// steps of Newton's method are exact, however flat the ellipse is.
+pub(super) fn beside_rim<T: Scalar>(
     [radius, half]: [f64; 2],
-    end: &T,
+    end: f64,
     (place, along): &Line<T>,
-    steps: usize,
     hold: Hold<T>,
 ) -> Vector<T> {
-    let height = hold(end.clone() * T::from(half));
-    // Where the line goes through the plane of the end. If it touches the rim,
-    // that is the place.
-    let steep = along[2].clone() / (along[2].clone() * along[2].clone() + T::from(1e-12));
-    let part = hold((height.clone() - place[2].clone()) * steep);
-    let mut point = held(add(place, &scale(along, &part)), hold);
-    let mut out = zero();
-    for _ in 0..steps {
-        // From there to and fro between the nearest places of both.
-        let flat = [point[0].clone(), point[1].clone(), T::from(0.0)];
-        out = directed(&flat, hold).0;
-        let [x, y, _] = scale(&out, &T::from(radius));
-        let part = hold(dot(along, &sub(&[x, y, height.clone()], place)));
-        point = held(add(place, &scale(along, &part)), hold);
+    let axis: Vector<T> = constant([0.0, 0.0, 1.0]);
+    let (level, _) = directed(&cross(&axis, along), hold);
+    // Leans to the side of the end.
+    let (steep, _) = directed(&scale(&sub(&axis, &scale(along, &along[2])), &T::from(end)), hold);
+    let from = sub(place, &constant([0.0, 0.0, end * half]));
+    let (x, y) = (hold(dot(&from, &level)), hold(dot(&from, &steep)));
+    // Lengths in radii. A place in the plane of the rim, or a rim seen from its
+    // side, is moved by what does not matter.
+    let part = T::from(1.0 / radius);
+    let least = T::from(1e-9);
+    let (x, deep) = (hold(x * part.clone()), hold(y * part));
+    let y = hold(larger(&size(&deep), &least));
+    let flat = hold(larger(&size(&along[2]), &least));
+    let rest = hold(T::from(1.0) - flat.clone() * flat.clone());
+    // For a place on the inner side of the rim, the way out is on the other
+    // side than the nearest place.
+    let turn = sign(&deep);
+    let far = hold(size(&x));
+    let high = hold(flat * y.clone());
+    let squares = [&far, &high].map(|x| hold(x.clone() * x.clone()));
+    let most = hold(turn.clone().if_positive_quietly(T::from(1e9), rest.clone() * T::from(0.999)));
+    let first = turn.clone().if_positive_quietly(far - rest.clone(), high.clone());
+    let mut t = hold(smaller(&larger(&first, &high), &most));
+    for _ in 0..NEWTON {
+        let wide = hold(T::from(1.0) / (rest.clone() + turn.clone() * t.clone()));
+        let tall = hold(T::from(1.0) / t.clone());
+        let one = hold(squares[0].clone() * wide.clone() * wide.clone());
+        let two = hold(squares[1].clone() * tall.clone() * tall.clone());
+        let square = hold(one.clone() + two.clone());
+        let slope = hold(one * wide * turn.clone() + two * tall);
+        let step = square.clone() * (square.sqrt() - T::from(1.0));
+        let next = t.clone() + step / larger(&slope, &T::from(1e-12));
+        t = hold(smaller(&larger(&next, &high), &most));
     }
-    let [x, y, _] = out;
-    [-y, x, T::from(0.0)]
+    let across = hold(x / (rest + turn * t.clone()));
+    let up = hold(y / t);
+    directed(&add(&scale(&level, &across), &scale(&steep, &up)), hold).0
 }

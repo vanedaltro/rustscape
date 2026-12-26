@@ -342,6 +342,100 @@ impl Mechanism {
         self.beams.iter().position(|own| own.name == name).map(BeamId)
     }
 
+    /// The beam that a body is a plate of, with the number of the plate.
+    fn plate(&self, body: usize) -> Option<(&Chain, usize)> {
+        let own = |own: &&Chain| part(own.body, own.beam.count() + 1).contains(&body);
+        self.beams.iter().find(own).map(|own| (own, body - own.body))
+    }
+
+    /// What messages call a body. Users do not know the plates of a beam.
+    pub(crate) fn called(&self, body: usize) -> String {
+        match self.plate(body) {
+            Some((own, 0)) => format!("the start of the beam `{}`", own.name),
+            Some((own, k)) if k == own.beam.count() => {
+                format!("the end of the beam `{}`", own.name)
+            }
+            Some((own, k)) => {
+                let place = own.beam.section() * crate::float(k);
+                format!("the beam `{}` at {} m", own.name, crate::short(place))
+            }
+            None => format!("the body `{}`", self.bodies[body].name),
+        }
+    }
+
+    /// Warnings for places that are far outside of the beam to which they
+    /// belong. They move with its nearest plate like something rigid, which is
+    /// rarely what was meant.
+    pub(crate) fn places_beside_beams(&self) -> Vec<Diagnostic> {
+        let mut places: Vec<(usize, Vector, &str, &Origin)> = Vec::new();
+        let sections = |joint: usize| self.beams.iter().any(|own| own.joints().contains(&joint));
+        let joints = self.joints.iter().enumerate().filter(|(k, _)| !sections(*k));
+        let closing = self.closings.iter().filter_map(|own| match own {
+            Closing::Joint(own) => Some(&**own),
+            _ => None,
+        });
+        for own in joints.map(|(_, own)| own).chain(closing) {
+            let ends = [(own.parent, &own.joint.on_parent), (own.child, &own.joint.on_child)];
+            let ends = ends.map(|(body, at)| (body, at.position, own.name.as_str(), &own.origin));
+            places.extend(ends);
+        }
+        for own in &self.closings {
+            let (name, origin) = (own.name(), own.origin());
+            match own {
+                Closing::Rod { ends, .. } => {
+                    places.extend(ends.map(|(body, point)| (body, point, name, origin)));
+                }
+                Closing::Cable { cable, .. } => {
+                    let all = cable.supports.iter();
+                    places.extend(all.map(|own| (own.body, own.centre, name, origin)));
+                }
+                Closing::Joint(_) | Closing::Gear { .. } => {}
+            }
+        }
+        for own in &self.touches {
+            let solids = own.bodies.into_iter().zip(&own.solids);
+            let place = |(body, solid): (usize, &Solid)| {
+                (body, solid.frame.position, own.name.as_str(), &own.origin)
+            };
+            places.extend(solids.map(place));
+        }
+        for own in &self.ports {
+            let mut add = |(body, at)| places.push((body, at, own.name.as_str(), &own.origin));
+            match &own.kind {
+                PortKind::Push { body, point, .. } => add((*body, *point)),
+                PortKind::Line { ends } => ends.iter().copied().for_each(add),
+                PortKind::Joint { .. } | PortKind::Spin { .. } => {}
+            }
+        }
+        let probes = self.probes.iter();
+        places.extend(probes.map(|own| (own.body, own.point, own.name.as_str(), &own.origin)));
+        places.into_iter().filter_map(|own| self.beside_beam(own)).collect()
+    }
+
+    fn beside_beam(
+        &self,
+        (body, at, name, origin): (usize, Vector, &str, &Origin),
+    ) -> Option<Diagnostic> {
+        let (own, number) = self.plate(body)?;
+        let size = own.beam.section() * crate::float(own.beam.count());
+        let along = at[0] + own.beam.section() * crate::float(number);
+        let beyond = (along - size).max(-along).max(0.0);
+        // A tool can stand out a little.
+        if beyond <= 0.1 * size && at[1].hypot(at[2]) <= size {
+            return None;
+        }
+        let place = [along, at[1], at[2]].map(crate::short);
+        let text = format!(
+            "`{name}` is at [{}] m on the beam `{}`, which is only {} m long",
+            place.join(", "),
+            own.name,
+            crate::short(size)
+        );
+        let help = "it moves with the nearest place of the beam as if both were rigid; \
+            check the units, or add a body for what stands out";
+        Some(Diagnostic::warning("beside-beam", text).at(origin, "given here").help(help))
+    }
+
     /// Turns the sections of beams such that all lead away from the plate to
     /// which a joint leads.
     pub(crate) fn hang_beams(&mut self) {
