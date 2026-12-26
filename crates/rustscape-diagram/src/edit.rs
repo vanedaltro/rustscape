@@ -161,9 +161,15 @@ impl<'t> Lines<'t> {
 
     /// A new line with this text behind an item.
     pub fn insert_after(&self, end: usize, indent: &str, items: &[String]) -> Edit {
-        let text: String =
+        let mut text: String =
             items.iter().flat_map(|item| [self.newline, indent, item.as_str()]).collect();
-        Edit::insert(self.end_of_item(end), text)
+        let end = self.end_of_item(end);
+        let commented = items.last().is_some_and(|item| item.contains('%'));
+        if commented && !is_line_end(self.kind(self.solid(end))) {
+            // The comment would swallow what follows on this line.
+            text += self.newline;
+        }
+        Edit::insert(end, text)
     }
 
     /// Removes an item with its comment, and its line if nothing else is on it.

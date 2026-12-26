@@ -230,6 +230,18 @@ fn messages_have_places_in_bytes() {
     let answer =
         ask(&mut engine, &json!({"do": "sheet", "text": "component c\n components\n x = ;\n"}));
     assert_eq!(answer["ok"], false);
+    // So does a change of it, and what a refusal is about.
+    let action = json!({"act": "cut", "end": "source.p"});
+    let answer = ask(&mut engine, &json!({"do": "change", "text": text, "action": action}));
+    assert_eq!(slice(&text, &answer["messages"][0]["span"]), "{5, 'A'}", "{answer}");
+    let text = CIRCUIT.replace("load.p)", "[load.p])");
+    let action = json!({"act": "detach", "end": "load.p"});
+    let answer = ask(&mut engine, &json!({"do": "change", "text": text, "action": action}));
+    let place = slice(&text, &answer["messages"][0]["span"]);
+    assert!(place.starts_with("connect("), "{answer}");
+    // A folder can have a name with `+`, which is no part of the names in it.
+    let request = json!({"do": "sheet", "text": CIRCUIT, "path": "+shop/circuit.scape"});
+    assert_eq!(good(&mut engine, &request)["sheet"]["name"], "shop.circuit");
     // What concerns the whole model has no place.
     let text = CIRCUIT.replace(", *)", ")");
     let answer = good(&mut engine, &json!({"do": "messages", "text": text}));
@@ -258,6 +270,14 @@ fn texts_take_the_place_of_files_with_their_path() {
     let files = json!({"shop/lamp.scape": new});
     good(&mut engine, &json!({"do": "package", "name": "shop", "files": files}));
     assert_eq!(ports(&mut engine), 2);
+    // A diagram that was made while another text was shown is not used again.
+    let old = json!({"do": "sheet", "text": lamp, "path": "shop/lamp.scape", "component": "room"});
+    let stored = json!({"room.scape": room});
+    good(&mut engine, &json!({"do": "package", "name": "rooms", "files": stored}));
+    let shown = good(&mut engine, &old);
+    assert_eq!(block(&shown["sheet"], "l")["ports"].as_array().unwrap().len(), 1);
+    assert_eq!(ports(&mut engine), 2);
+    good(&mut engine, &json!({"do": "package", "name": "rooms", "files": {}}));
     // Parts of the library can be looked at.
     let request = json!({"do": "sheet", "text": room, "component": "shop.lamp"});
     assert_eq!(good(&mut engine, &request)["sheet"]["editable"], false);
@@ -275,6 +295,11 @@ fn requests_with_mistakes_are_refused() {
         json!({"do": "sheet", "text": "", "place": 1}),
         json!({"do": "change", "text": "", "action": {"act": "fly"}}),
         json!({"do": "describe", "at": 1}),
+        // Nobody would look for mistakes in these.
+        json!({"do": "messages", "text": "component", "path": "lamp.txt"}),
+        json!({"do": "messages", "text": "component", "path": ""}),
+        json!({"do": "sheet", "text": "", "path": "../lamp.scape"}),
+        json!({"do": "complete", "text": "", "path": "a//lamp.scape", "at": 0}),
     ] {
         let answer = ask(&mut engine, &request);
         assert_eq!(answer["messages"][0]["code"], "invalid-request", "{request}");

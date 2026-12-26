@@ -168,6 +168,49 @@ fn same(expected: &Picture, found: &Picture) -> bool {
     expected.blocks == found.blocks && ends(expected) == ends(found)
 }
 
+/// The values that the text gives to the parameters of each part.
+type Values = BTreeMap<String, BTreeMap<String, String>>;
+
+fn values(sheet: &Sheet) -> Values {
+    let parts = sheet.diagram.blocks.iter().zip(&sheet.blocks);
+    parts
+        .filter(|(block, _)| block.kind == BlockKind::Part)
+        .map(|(block, text)| {
+            let own = text.settings.iter().map(|own| (own.name.clone(), own.value.clone()));
+            (block.name.clone(), own.collect())
+        })
+        .collect()
+}
+
+/// Checks that an action changes the values it is meant to, and no others.
+fn check_values(old: &Values, action: &Action, names: &[String], mut new: Values) {
+    let mut expected = old.clone();
+    match action {
+        Action::Add { .. } => drop(expected.insert(names[0].clone(), BTreeMap::new())),
+        Action::Remove { blocks } => expected.retain(|name, _| !blocks.contains(name)),
+        Action::Rename { block, name } => {
+            let own = expected.remove(block).unwrap();
+            expected.insert(name.clone(), own);
+        }
+        Action::Set { block, parameter, value, .. } => {
+            let own = expected.get_mut(block).unwrap();
+            match value {
+                Some(value) => drop(own.insert(parameter.clone(), value.clone())),
+                None => drop(own.remove(parameter)),
+            }
+        }
+        Action::Copy { blocks, .. } => {
+            let mut made: Vec<_> = names.iter().map(|name| new.remove(name).unwrap()).collect();
+            let mut copied: Vec<_> = blocks.iter().map(|name| old[name].clone()).collect();
+            made.sort();
+            copied.sort();
+            assert_eq!(made, copied, "{action:?}");
+        }
+        _ => {}
+    }
+    assert_eq!(new, expected, "{action:?}");
+}
+
 /// Checks what is not worked out as a whole.
 fn check_parts(old: &Picture, action: &Action, names: &[String], new: &Picture, wire: &[String]) {
     match action {
@@ -370,6 +413,7 @@ fn step(
     }
     let parse = change.sheet.project().listing(sheet.name()).unwrap().parse;
     assert!(parse.is_valid() && parse.tree().source() == text, "{}", context());
+    check_values(&values(sheet), action, &change.names, values(&change.sheet));
     let found = picture(&change.sheet.diagram);
     let before = picture(&sheet.diagram);
     if let Some(expected) = expected(&before, action, &change.names) {

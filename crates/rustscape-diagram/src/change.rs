@@ -440,7 +440,9 @@ impl<'s> Planner<'s> {
             }
             let whole = |own: &Span| Span::new(own.start, self.lines.end_of_item(own.end));
             let wholes: Vec<Span> = own.iter().map(whole).collect();
-            if own.len() == items.len() && !self.lines.has_comments(span, &wholes) {
+            // With a comment behind its `end`, too, it stays.
+            let section = Span::new(span.start, self.lines.end_of_item(span.end));
+            if own.len() == items.len() && !self.lines.has_comments(section, &wholes) {
                 edits.push(self.lines.remove(span, position == 0));
             } else {
                 edits.extend(own.iter().map(|own| self.lines.remove(*own, false)));
@@ -593,11 +595,17 @@ impl<'s> Planner<'s> {
     /// Refuses if parts are used elsewhere than in connections.
     fn check_uses(&self, blocks: &BTreeSet<&str>, declared: &[Span]) -> Result<(), Refusals> {
         let Some(listing) = self.sheet.project.listing(self.sheet.name()) else { return Ok(()) };
-        let connections = self.sheet.connections.iter().map(|own| own.span);
-        let handled: Vec<Span> = connections.chain(declared.iter().copied()).collect();
-        for own in occurrences(listing.parse) {
-            let inside = handled.iter().any(|s| s.start <= own.span.start && own.span.end <= s.end);
-            if blocks.contains(own.text) && !own.other && !inside {
+        let is_in = |own: Span, outer: &Span| outer.start <= own.start && own.end <= outer.end;
+        let used = occurrences(listing.parse).into_iter();
+        for own in used.filter(|own| blocks.contains(own.text) && !own.other) {
+            let connections = &self.sheet.connections;
+            if let Some(connection) = connections.iter().find(|one| is_in(own.span, &one.span)) {
+                // One under a condition that is not met is in no wire, but it
+                // would name a part that is gone.
+                if let Some(why) = &connection.locked {
+                    return Err(vec![self.sheet.refusal(why, connection.span)]);
+                }
+            } else if !declared.iter().any(|one| is_in(own.span, one)) {
                 let why = format!("`{}` is also used outside of connections", own.text);
                 return Err(vec![self.sheet.refusal(&why, own.span)]);
             }

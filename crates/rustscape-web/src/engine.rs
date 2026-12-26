@@ -77,9 +77,18 @@ struct Spot {
 
 /// A text of an editor with its path below the root of all names. Without one,
 /// it is the name in the text, so that a change of the name takes longer.
-fn subject(text: String, path: Option<String>) -> Subject {
+///
+/// A path that no model file can have is refused: nothing would be found wrong
+/// with a text that nobody reads.
+fn subject(text: String, path: Option<String>) -> Outcome<Subject> {
     let path = path.unwrap_or_else(|| format!("{}.scape", name_in(&text)));
-    Subject { path, text }
+    let is_part = |part: &str| !matches!(part.trim_start_matches('+'), "" | "." | "..");
+    if Profile::of_file(&path).is_none() || path.contains('\\') || !path.split('/').all(is_part) {
+        let text = format!("`{path}` cannot be the path of a model file");
+        let help = "write it from the root of all names, as in `pumps/gear.scape`";
+        return Err(rustscape::Diagnostic::error("invalid-request", text).help(help).into());
+    }
+    Ok(Subject { path, text })
 }
 
 /// How to run a text. What is left out is as on the command line.
@@ -139,7 +148,9 @@ fn file_of(text: &str) -> (String, Vec<rustscape::Diagnostic>) {
 
 /// The name that a path gives to what is defined there.
 fn component_of(path: &str) -> String {
-    path.rsplit_once('.').map_or(path, |(stem, _)| stem).replace('/', ".")
+    let stem = path.rsplit_once('.').map_or(path, |(stem, _)| stem);
+    let parts: Vec<&str> = stem.split('/').map(|part| part.trim_start_matches('+')).collect();
+    parts.join(".")
 }
 
 /// A positive time, given as on the command line.
@@ -215,23 +226,23 @@ impl Engine {
                 Ok(Editor::catalogue(&self.packages, from, count.unwrap_or(usize::MAX)))
             }
             Request::Messages { text, path } => {
-                Ok(self.editor.messages(&self.packages, &subject(text, path)))
+                Ok(self.editor.messages(&self.packages, &subject(text, path)?))
             }
             Request::Complete(Spot { text, path, at }) => {
-                Ok(self.editor.complete(&self.packages, &subject(text, path), at))
+                Ok(self.editor.complete(&self.packages, &subject(text, path)?, at))
             }
             Request::Describe(Spot { text, path, at }) => {
-                Ok(self.editor.describe(&self.packages, &subject(text, path), at))
+                Ok(self.editor.describe(&self.packages, &subject(text, path)?, at))
             }
             Request::Sheet { text, path, component } => {
-                let own = subject(text, path);
+                let own = subject(text, path)?;
                 let component = component.unwrap_or_else(|| component_of(&own.path));
                 Ok(self.editor.sheet(&self.packages, &own, &component))
             }
             Request::Change { text, path, action } => {
-                let own = subject(text, path);
+                let own = subject(text, path)?;
                 let component = component_of(&own.path);
-                self.editor.change(&self.packages, &own, &component, &action)
+                Ok(self.editor.change(&self.packages, &own, &component, &action))
             }
         }
     }

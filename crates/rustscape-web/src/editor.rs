@@ -7,11 +7,11 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use rustscape::Diagnostic;
 use rustscape::diagram::{Action, Sheet};
 use rustscape::documentation::Entry;
 use rustscape::language::model::Project;
 use rustscape::multibody::Vocabulary;
-use rustscape::session::Outcome;
 use rustscape_lsp::{Texts, place};
 use serde_json::{Value, json};
 
@@ -56,8 +56,17 @@ impl Editor {
         *self = Self::new();
     }
 
+    /// Forgets the last diagram if it belongs to another text than this one,
+    /// which stands in its project in the place of a file.
+    fn turn_to(&mut self, own: &Subject) {
+        if self.path.as_ref() != Some(&own.path) {
+            self.sheet = None;
+        }
+    }
+
     /// The help for texts, with the one that is shown.
     fn texts(&mut self, packages: &Packages, own: &Subject) -> &mut Texts {
+        self.turn_to(own);
         let texts = self.texts.get_or_insert_with(|| {
             let mut texts = Texts::new();
             for (path, text) in packages.values().flatten() {
@@ -131,7 +140,8 @@ impl Editor {
         packages: &Packages,
         own: &Subject,
         component: &str,
-    ) -> Result<Sheet, Vec<rustscape::Diagnostic>> {
+    ) -> Result<Sheet, Vec<Diagnostic>> {
+        self.turn_to(own);
         let old = self.sheet.take().filter(|old| {
             let text = old.project().listings().find(|file| file.path == own.path);
             let text = text.map(|file| file.parse.tree().source());
@@ -151,27 +161,27 @@ impl Editor {
                 self.sheet = Some(sheet);
                 json!({"ok": true, "sheet": answer})
             }
-            Err(messages) => {
-                let place = |message: &_| place(&own.path, &own.text, message);
-                json!({"ok": false, "messages": reply::placed(&messages, place)})
-            }
+            Err(messages) => not_done(own, &messages),
         }
     }
 
-    /// Changes the diagram of the text.
+    /// Changes the diagram of the text. Messages have places as for `sheet`.
     pub fn change(
         &mut self,
         packages: &Packages,
         own: &Subject,
         component: &str,
         action: &Action,
-    ) -> Outcome<Value> {
-        let sheet = self.read(packages, own, component)?;
+    ) -> Value {
+        let sheet = match self.read(packages, own, component) {
+            Ok(sheet) => sheet,
+            Err(messages) => return not_done(own, &messages),
+        };
         let change = match sheet.change(action) {
             Ok(change) => change,
             Err(refusals) => {
                 self.sheet = Some(sheet);
-                return Err(refusals.into());
+                return not_done(own, &refusals);
             }
         };
         let answer = json!({
@@ -183,8 +193,14 @@ impl Editor {
         });
         // Most often, the next request is about the new text.
         self.sheet = Some(change.sheet);
-        Ok(answer)
+        answer
     }
+}
+
+/// An answer that says why there is no diagram or no change.
+fn not_done(own: &Subject, messages: &[Diagnostic]) -> Value {
+    let place = |message: &_| place(&own.path, &own.text, message);
+    json!({"ok": false, "messages": reply::placed(messages, place)})
 }
 
 /// The packages, with a text in the place of the file with its path.

@@ -378,6 +378,44 @@ fn what_has_no_text_of_its_own_is_refused_with_a_reason() {
     done(&sheet, &add("foundation.electrical.elements.resistor"));
 }
 
+/// A condition that is not met leaves nothing in the diagram, but its text
+/// still names the part.
+#[test]
+fn connections_under_a_condition_that_is_not_met_keep_a_part() {
+    let text = "component c\n parameters\n  n = 1;\n end\n components\n  \
+                r = foundation.electrical.elements.resistor;\n  \
+                q = foundation.electrical.elements.resistor;\n end\n if n > 2\n  \
+                connections\n   connect(r.p, q.p);\n  end\n end\nend\n";
+    let sheet = sheet(text);
+    assert_eq!(sheet.diagram.wires, []);
+    assert!(refused(&sheet, &remove(["r"])).1.contains("under a condition"));
+    let new = done(&sheet, &rename("r", "wire")).sheet;
+    assert!(new.text().contains("connect(wire.p, q.p);"));
+}
+
+#[test]
+fn comments_behind_the_end_of_a_section_stay() {
+    let text = "component c\n components\n  r = foundation.electrical.elements.resistor;\n  \
+                q = foundation.electrical.elements.resistor;\n end\n connections\n  \
+                connect(r.p, q.p);\n end % of all wires\nend\n";
+    let new = done(&sheet(text), &Action::Cut { end: "r.p".to_owned() }).sheet;
+    assert_eq!(new.text(), text.replace("  connect(r.p, q.p);\n", ""));
+}
+
+#[test]
+fn a_hint_does_not_swallow_the_rest_of_a_line() {
+    let text = "component c\n components r = foundation.electrical.elements.resistor; end\nend\n";
+    let action = Action::Add {
+        component: "foundation.electrical.elements.resistor".to_owned(),
+        name: Some("q".to_owned()),
+        place: Some((1, 2)),
+        turn: 0,
+        parameters: Vec::new(),
+    };
+    let new = done(&sheet(text), &action).sheet;
+    assert!(new.text().contains("resistor; % at(1, 2)\n end\nend\n"), "{}", new.text());
+}
+
 #[test]
 fn uses_in_equations_keep_a_part() {
     let text = "component c\n outputs\n  v = {0, 'V'}; % V:right\n end\n components\n  \
