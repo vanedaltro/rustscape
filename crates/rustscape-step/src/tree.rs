@@ -40,6 +40,8 @@ struct Tree<'a> {
     /// The part of each shape that is copied into others.
     copied: HashMap<u64, Option<usize>>,
     solids: HashMap<u64, Solid>,
+    /// Which solids each part has, because several shapes may list one.
+    listed: HashSet<(usize, u64)>,
     warnings: Vec<Diagnostic>,
 }
 
@@ -56,6 +58,7 @@ pub(crate) fn read(
         parts: Vec::new(),
         copied: HashMap::new(),
         solids: HashMap::new(),
+        listed: HashSet::new(),
         warnings: Vec::new(),
     };
     tree.products()?;
@@ -114,11 +117,13 @@ impl<'a> Tree<'a> {
                 _ => {}
             }
         }
+        let owned = definitions.iter().filter_map(|own| shapes.get(&own.number()));
+        let owned: HashSet<u64> = owned.flatten().copied().collect();
         let mut known: HashMap<u64, usize> = HashMap::new();
         for own in &definitions {
             let name = self.product(own)?;
             let start = shapes.get(&own.number()).cloned().unwrap_or_default();
-            let shapes = self.together(start);
+            let shapes = self.together(start, &owned);
             known.insert(own.number(), self.parts.len());
             self.parts.push(Part {
                 name,
@@ -215,8 +220,9 @@ impl<'a> Tree<'a> {
         Err(invalid(format!("the part `{}` contains itself", self.parts[own].name)))
     }
 
-    /// All shapes that belong to the same part as these.
-    fn together(&self, start: Vec<u64>) -> Vec<u64> {
+    /// All shapes that belong to the same part as these, without those that are
+    /// `owned` by other parts.
+    fn together(&self, start: Vec<u64>, owned: &HashSet<u64>) -> Vec<u64> {
         let mut seen: HashSet<u64> = HashSet::new();
         let mut found = Vec::new();
         let mut open = start;
@@ -224,7 +230,8 @@ impl<'a> Tree<'a> {
         while let Some(own) = open.pop() {
             if seen.insert(own) {
                 found.push(own);
-                open.extend(self.beside.get(&own).into_iter().flatten().rev());
+                let beside = self.beside.get(&own).into_iter().flatten().rev();
+                open.extend(beside.filter(|own| !owned.contains(own)));
             }
         }
         found
@@ -257,7 +264,9 @@ impl<'a> Tree<'a> {
             if SOLIDS.contains(&item.name()) {
                 let shapes = Shapes { units: need()? };
                 let own = self.solid(&item, &shapes, part)?;
-                self.parts[part].solids.push(own);
+                if self.listed.insert((part, item.number())) {
+                    self.parts[part].solids.push(own);
+                }
             } else if item.is("MAPPED_ITEM") {
                 let shapes = Shapes { units: need()? };
                 self.copy(part, &item, &shapes)?;

@@ -61,6 +61,8 @@ pub(crate) struct Sum {
     pub error: f64,
     /// The face to which most of the error belongs.
     pub worst: usize,
+    /// Whether the faces do not fit together, which counts more than that.
+    pub apart: bool,
     pub sides: Vec<Side>,
 }
 
@@ -377,6 +379,7 @@ fn together(body: &Body, sides: Vec<Side>) -> Sum {
         inertia: own.map(|row| row.map(|x| x * size.powi(5))),
         error: (faces + spread + open) / volume.abs(),
         worst: worst.unwrap_or(0),
+        apart: spread + open > faces,
         sides,
     }
 }

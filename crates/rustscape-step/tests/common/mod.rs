@@ -73,3 +73,10 @@ pub fn same(a: &Frame, b: &Frame, distance: f64) -> bool {
     !far(&a.position, &b.position, distance)
         && !a.rotation.iter().zip(&b.rotation).any(|(a, b)| far(a, b, 1e-6))
 }
+
+/// A file in m with only these records, whose solid is `#100`.
+pub fn alone(data: &str) -> String {
+    let (head, rest) = text("ball").split_once("#7=").unwrap();
+    let (_, tail) = rest.split_once("ENDSEC;").unwrap();
+    format!("{head}#99=SHAPE_REPRESENTATION('own',(#100),#6);\n{data}\nENDSEC;{tail}")
+}

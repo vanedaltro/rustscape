@@ -355,7 +355,7 @@ fn faces(solid: &Solid, own: &Measured, near: Vector) -> Result<Vec<Found>, Diag
         let surface = &face.surface;
         // The centre of a round face would depend on how the file divides it.
         let uv = if surface.is_plane() { surface.project(side.centre, None) } else { at.uv };
-        let normal = surface.normal(uv).unwrap_or([0.0, 0.0, 1.0]);
+        let normal = surface.facing(uv).unwrap_or([0.0, 0.0, 1.0]);
         let normal = if face.turned { scale(normal, -1.0) } else { normal };
         Found {
             origin: surface.point(uv),

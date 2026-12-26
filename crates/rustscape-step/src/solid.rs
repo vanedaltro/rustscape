@@ -154,12 +154,14 @@ impl Solid {
         }
         let Measured { body, sum, .. } = self.measured()?;
         if sum.error > ERROR {
-            let text = format!(
-                "its volume may be wrong by {:.2} percent, mostly because of the {}, whose edges \
-                 are not on its surface",
-                100.0 * sum.error,
-                body.face(sum.worst)
-            );
+            let face = body.face(sum.worst);
+            let why = if sum.apart {
+                format!("because its faces do not fit together; the least exact is the {face}")
+            } else {
+                format!("mostly because of the {face}, whose edges are not on its surface")
+            };
+            let text =
+                format!("its volume may be wrong by {:.2} percent, {why}", 100.0 * sum.error);
             let help = "export the part with a finer tolerance, or give its mass and inertia";
             return Err(self.named(Diagnostic::error("step-inexact", text).help(help)));
         }

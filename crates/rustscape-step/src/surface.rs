@@ -59,9 +59,16 @@ pub(crate) struct Surface {
     pub poles: [Option<f64>; 2],
     /// The distance at which two points count as one.
     near: f64,
-    /// How often all of a net was searched for a point far from it.
+    /// How often all of it was searched for a point, because a guess did not
+    /// lead there.
     searched: Count,
+    /// How often this found nothing better.
+    vain: Count,
 }
+
+/// How many searches of a whole surface may find nothing better than the guess
+/// before there are no more. The edges of such a face are beside it.
+const VAIN: u32 = 30;
 
 /// The ends of a revolved curve on the axis, seen from a point beside it.
 fn ends(
@@ -211,7 +218,8 @@ impl Surface {
                 net.ranges
             }
         };
-        Self { kind, swapped, ranges, poles, near, searched: Count::default() }
+        let (searched, vain) = (Count::default(), Count::default());
+        Self { kind, swapped, ranges, poles, near, searched, vain }
     }
 
     /// How many steps of work it takes to find the parameters of a point.
@@ -223,9 +231,16 @@ impl Surface {
         }
     }
 
-    /// The steps that searches over all of a net took so far.
+    /// The steps that searches over all of it took so far.
     pub fn searches(&self) -> usize {
-        self.searched.get() as usize * 6400
+        let each = match &self.kind {
+            Kind::Extrusion { curve, .. } | Kind::Revolution { curve, .. } => {
+                6 * curve.breaks(self.ranges[0].from, self.ranges[0].to).len()
+            }
+            // A grid of up to 81 by 81 places, and the way from 80 of them.
+            _ => 9000,
+        };
+        self.searched.get() as usize * each
     }
 
     /// The same with u and v exchanged.
@@ -259,6 +274,22 @@ impl Surface {
         (length(own) > 1e-9 * length(u).max(length(v)).powi(2)).then(|| unit(own))?
     }
 
+    /// The same, at a pole the mean of the directions around it. That of a ball
+    /// is exact, and at the tip of a cone it goes along the axis.
+    pub fn facing(&self, uv: [f64; 2]) -> Option<Vector> {
+        if let Some(own) = self.normal(uv) {
+            return Some(own);
+        }
+        let (around, across) = (self.range(0), self.range(1));
+        let inside = across.inside(uv[1] + 1e-3);
+        let v = if inside == uv[1] { across.inside(uv[1] - 1e-3) } else { inside };
+        let parts = (0..8).filter_map(|k| {
+            let u = around.from + (around.to - around.from) * f64::from(k) / 8.0;
+            self.normal([u, v])
+        });
+        unit(parts.fold([0.0; 3], add))
+    }
+
     /// The parameters of the point on the surface that is nearest to a point.
     pub fn project(&self, point: Vector, guess: Option<[f64; 2]>) -> [f64; 2] {
         let guess = guess.map(|own| self.natural(own));
@@ -288,13 +319,20 @@ impl Surface {
             }
             Kind::Extrusion { curve, along } => {
                 let flat = |v: Vector| sub(v, scale(*along, dot(v, *along)));
-                let guess = guess.map(|own| own[0]);
                 let map = |point, slope| (flat(point), flat(slope));
-                let u = curve.nearest_mapped(flat(point), guess, self.ranges[0], map);
+                let find = |guess| curve.nearest_mapped(flat(point), guess, self.ranges[0], map);
+                let gap = |u: f64| distance(flat(curve.eval(u).0), flat(point));
+                let u = self.guessed(guess.map(|own| own[0]), &find, &gap);
                 [u, dot(sub(point, curve.eval(u).0), *along)]
             }
             Kind::Revolution { axes, curve } => {
-                let v = radial(curve, axes, point, guess.map(|own| own[1]), self.ranges[1]);
+                let find = |guess| radial(curve, axes, point, guess, self.ranges[1]);
+                let flat = |point: Vector| {
+                    let [x, y, z] = axes.local(point);
+                    [libm::hypot(x, y), z, 0.0]
+                };
+                let gap = |v: f64| distance(flat(curve.eval(v).0), flat(point));
+                let v = self.guessed(guess.map(|own| own[1]), &find, &gap);
                 let [from, to] = [curve.eval(v).0, point].map(|own| {
                     let [x, y, _] = axes.local(own);
                     turn(x, y)
@@ -306,37 +344,96 @@ impl Surface {
         self.natural(found)
     }
 
+    /// The parameter of a swept curve from a guess, and from all of the curve if
+    /// that does not reach.
+    fn guessed(
+        &self,
+        guess: Option<f64>,
+        find: &dyn Fn(Option<f64>) -> f64,
+        gap: &dyn Fn(f64) -> f64,
+    ) -> f64 {
+        let Some(guess) = guess else { return find(None) };
+        let own = find(Some(guess));
+        if gap(own) <= 10.0 * self.near || self.vain.get() > VAIN {
+            return own;
+        }
+        self.searched.add();
+        let other = find(None);
+        if gap(other) < 0.5 * gap(own) {
+            return other;
+        }
+        self.vain.add();
+        own
+    }
+
     /// Searches a net from a guess, and all of it if that does not reach.
     fn search(&self, net: &Net, point: Vector, guess: Option<[f64; 2]>) -> [f64; 2] {
         let gap = |uv: [f64; 2]| distance(net.eval(uv).0, point);
         let own = guess.map(|own| refined(net, point, own));
         if let Some(own) = own
-            && (gap(own) <= 10.0 * self.near || self.searched.get() > 30)
+            && (gap(own) <= 10.0 * self.near || self.vain.get() > VAIN)
         {
             return own;
         }
         self.searched.add();
         let samples = [0, 1].map(|way| {
             let breaks = net.breaks(way);
-            let parts = if breaks.len() > 12 { 2 } else { 4 };
+            // Enough for a single polynomial that winds a lot.
+            let parts = u32::try_from(48_usize.div_ceil(breaks.len() - 1)).map_or(2, |k| k.max(2));
             let each = breaks.windows(2).flat_map(|pair| {
                 let step = (pair[1] - pair[0]) / f64::from(parts);
                 (0..parts).map(move |k| pair[0] + step * f64::from(k))
             });
             let all: Vec<f64> = each.chain(breaks.last().copied()).collect();
             let skip = all.len().div_ceil(80);
-            all.into_iter().step_by(skip).collect::<Vec<f64>>()
+            // From a pole, no step leads to another u.
+            let own = way ^ usize::from(self.swapped);
+            let poles = if own == 1 { self.poles } else { [None; 2] };
+            let all = all.into_iter().step_by(skip).filter(|t| !poles.contains(&Some(*t)));
+            all.collect::<Vec<f64>>()
         });
-        let mut found: Vec<(f64, [f64; 2])> = Vec::new();
-        for u in &samples[0] {
-            for v in &samples[1] {
-                found.push((gap([*u, *v]), [*u, *v]));
+        let far: Vec<Vec<f64>> =
+            samples[0].iter().map(|u| samples[1].iter().map(|v| gap([*u, *v])).collect()).collect();
+        // The nearest places are often beside each other, and lead to the same
+        // point. So first come those that are nearer than all around them, and
+        // then their neighbours, because there may be a crest between them.
+        let mut found: Vec<(f64, usize, usize)> = Vec::new();
+        for (i, row) in far.iter().enumerate() {
+            for (j, own) in row.iter().enumerate() {
+                let mut around = far.iter().take(i + 2).skip(i.saturating_sub(1));
+                let nearest = around.all(|row| {
+                    row.iter().take(j + 2).skip(j.saturating_sub(1)).all(|other| own <= other)
+                });
+                if nearest {
+                    found.push((*own, i, j));
+                }
             }
         }
         found.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let tries = found.iter().take(4).map(|(_, start)| refined(net, point, *start));
-        let best = tries.chain(own).min_by(|a, b| gap(*a).total_cmp(&gap(*b)));
-        best.unwrap_or_default()
+        found.truncate(16);
+        let (found, samples) = (&found, &samples);
+        let beside = |[di, dj]: [usize; 2]| {
+            found.iter().filter_map(move |(_, i, j)| {
+                let u = samples[0].get((i + di).checked_sub(1)?)?;
+                let v = samples[1].get((j + dj).checked_sub(1)?)?;
+                Some([*u, *v])
+            })
+        };
+        let mut best = own;
+        for start in [[1, 1], [0, 1], [2, 1], [1, 0], [1, 2]].into_iter().flat_map(beside) {
+            let other = refined(net, point, start);
+            if best.is_none_or(|best| gap(other) < gap(best)) {
+                best = Some(other);
+            }
+            if gap(other) <= self.near {
+                break;
+            }
+        }
+        let best = best.unwrap_or_default();
+        if own.is_some_and(|own| gap(best) >= 0.5 * gap(own)) {
+            self.vain.add();
+        }
+        best
     }
 
     /// Where the smooth pieces of a line along u or v meet, with both ends.
@@ -382,18 +479,26 @@ impl Surface {
         }
     }
 
-    /// Whether a point is at the lower or upper pole.
-    pub fn pole(&self, point: Vector) -> Option<usize> {
+    /// Whether a point is within a distance of the lower or upper pole.
+    pub fn pole(&self, point: Vector, near: f64) -> Option<usize> {
         let at = |v: f64| self.point([self.range(0).inside(0.0), v]);
-        (0..2).find(|k| self.poles[*k].is_some_and(|v| distance(at(v), point) <= self.near))
+        (0..2).find(|k| self.poles[*k].is_some_and(|v| distance(at(v), point) <= near))
     }
 
     /// The axis of a surface that has one, and its radius if it is a cylinder.
     pub fn axis(&self) -> Option<(Vector, Vector, Option<f64>)> {
         match &self.kind {
             Kind::Cylinder { axes, radius } => Some((axes.origin, axes.z, Some(*radius))),
-            Kind::Cone { axes, .. } | Kind::Torus { axes, .. } | Kind::Revolution { axes, .. } => {
-                Some((axes.origin, axes.z, None))
+            Kind::Cone { axes, .. } | Kind::Torus { axes, .. } => Some((axes.origin, axes.z, None)),
+            Kind::Revolution { axes, curve } => {
+                let radius = match curve {
+                    Curve::Line { origin, along } if dot(axes.z, *along).abs() > 1.0 - 1e-12 => {
+                        let [x, y, _] = axes.local(*origin);
+                        Some(libm::hypot(x, y))
+                    }
+                    _ => None,
+                };
+                Some((axes.origin, axes.z, radius))
             }
             Kind::Extrusion { curve: Curve::Ellipse { axes, radii: [a, b] }, along }
                 if a == b && dot(axes.z, *along).abs() > 1.0 - 1e-12 =>
@@ -402,6 +507,11 @@ impl Surface {
             }
             _ => None,
         }
+    }
+
+    /// Whether u is the angle around an axis.
+    pub fn is_round(&self) -> bool {
+        !matches!(self.kind, Kind::Plane(_) | Kind::Extrusion { .. } | Kind::Net(_))
     }
 
     pub fn is_plane(&self) -> bool {
@@ -460,6 +570,15 @@ fn refined(net: &Net, target: Vector, start: [f64; 2]) -> [f64; 2] {
         } else {
             [if aa > 0.0 { ra / aa } else { 0.0 }, if bb > 0.0 { rb / bb } else { 0.0 }]
         };
+        // At an end of the range, only the other parameter can still change.
+        for (k, rest) in [(0, (rb, bb)), (1, (ra, aa))] {
+            let stays = uv[k] == net.ranges[k].inside(uv[k] + 1e-3 * step[k]);
+            if stays && !net.ranges[k].closed && step[k] != 0.0 && rest.1 > 0.0 {
+                step[k] = 0.0;
+                step[1 - k] = rest.0 / rest.1;
+                break;
+            }
+        }
         let mut found = None;
         for _ in 0..12 {
             let to: [f64; 2] = std::array::from_fn(|k| net.ranges[k].inside(uv[k] + step[k]));
@@ -527,6 +646,7 @@ impl Kind {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::spline::{Knots, Spline, weighted};
 
     fn axes() -> Axes {
         Axes::new([0.1, 0.2, -0.3], Some([1.0, 2.0, 2.0]), Some([1.0, 0.0, 0.0]))
@@ -598,5 +718,113 @@ mod tests {
         let [low, high] = ball.poles.map(Option::unwrap);
         assert!((high - low - PI).abs() < 1e-7, "{low} {high}");
         assert!(!ball.range(1).closed);
+    }
+
+    /// A guess far away, as between two points of a coarse line, still leads to
+    /// the right place of a curve that winds.
+    #[test]
+    fn a_wrong_guess_does_not_matter() {
+        let heights = [0.0, 0.4, -0.3, 0.5, -0.4, 0.3, 0.0];
+        let points = heights.iter().enumerate();
+        let points: Vec<Vector> = points.map(|(k, y)| [0.1 * real(k), 1.0 + y, 0.0]).collect();
+        let row = |z: f64| points.iter().map(move |p| weighted([p[0], p[1], z], 1.0));
+        let curve = || {
+            let knots = Knots::even(3, 7, true).unwrap();
+            Curve::Spline(Box::new(Spline::new(knots, row(0.0).collect(), 1e-9).unwrap()))
+        };
+        let knots = [Knots::even(3, 7, true).unwrap(), Knots::even(1, 2, true).unwrap()];
+        let pairs = row(0.0).zip(row(1.0)).flat_map(|(a, b)| [a, b]);
+        let net = Net::new(knots, pairs.collect(), 1e-9).unwrap();
+        let axes = Axes::new([0.0; 3], Some([1.0, 0.0, 0.0]), None);
+        let extruded = Kind::Extrusion { curve: curve(), along: [0.0, 0.0, 1.0] };
+        let kinds = [
+            (extruded, 0),
+            (Kind::Revolution { axes, curve: curve() }, 1),
+            (Kind::Net(Box::new(net)), 0),
+        ];
+        for (kind, way) in kinds {
+            let surface = Surface::new(kind, &[[0.0, 1.0, 0.0]], 1e-9);
+            for k in 0..=20 {
+                let mut uv = [0.5; 2];
+                uv[way] = 0.2 * f64::from(k);
+                let point = surface.point(uv);
+                for guess in [0.0, 2.0, 4.0] {
+                    let mut from = uv;
+                    from[way] = guess;
+                    let found = surface.project(point, Some(from));
+                    let far = distance(surface.point(found), point);
+                    assert!(far < 1e-7, "{uv:?} from {guess}: {far}");
+                }
+            }
+        }
+    }
+
+    /// Nets whose points lie on their ends, and whose lower end is one point.
+    #[test]
+    fn a_net_is_searched_beside_its_poles() {
+        let count = 9_u32;
+        let mut points = Vec::new();
+        for k in 0..count {
+            let angle = 0.7 * f64::from(k);
+            for v in 0..4_u32 {
+                let far = f64::from(v) / 3.0;
+                let (sin, cos) = angle.sin_cos();
+                points.push(weighted([far * cos, far * sin, 0.3 * far * far], 1.0));
+            }
+        }
+        let knots = [Knots::even(3, 9, true).unwrap(), Knots::even(3, 4, true).unwrap()];
+        let net = Net::new(knots, points, 1e-9).unwrap();
+        let surface = Surface::new(Kind::Net(Box::new(net)), &[], 1e-9);
+        assert!(surface.poles.iter().any(Option::is_some));
+        let ends = [0, 1].map(|way| surface.range(way));
+        for k in 0..=24 {
+            for part in [0.02, 0.3, 0.7, 1.0] {
+                let across = if surface.poles[0].is_some() { part } else { 1.0 - part };
+                let uv = [f64::from(k) / 24.0, across];
+                let uv: [f64; 2] = std::array::from_fn(|way| {
+                    ends[way].from + (ends[way].to - ends[way].from) * uv[way]
+                });
+                let point = surface.point(uv);
+                for guess in [None, Some([ends[0].from, uv[1]]), Some([ends[0].to, ends[1].from])] {
+                    let far = distance(surface.point(surface.project(point, guess)), point);
+                    assert!(far < 1e-7, "{uv:?} from {guess:?}: {far}");
+                }
+            }
+        }
+    }
+
+    /// The point nearest to one beside a slanted net is on its border, but not
+    /// where u and v alone would lead.
+    #[test]
+    fn a_search_goes_along_the_border() {
+        let corners = [[0.0, 0.0], [1.0, 1.0], [1.0, 0.0], [2.0, 1.0]];
+        let points = corners.iter().map(|[x, y]| weighted([*x, *y, 0.0], 1.0)).collect();
+        let knots = [Knots::even(1, 2, true).unwrap(), Knots::even(1, 2, true).unwrap()];
+        let net = Net::new(knots, points, 1e-9).unwrap();
+        let [u, v] = refined(&net, [2.0, 0.2, 0.0], [0.5, 0.5]);
+        assert!((u - 1.0).abs() < 1e-9 && (v - 0.6).abs() < 1e-7, "{u} {v}");
+    }
+
+    /// Chebyshev polynomials go up and down as often as their degree allows.
+    #[test]
+    fn a_net_of_one_piece_is_searched_finely() {
+        for degree in [5_u32, 7, 13] {
+            let mut points = Vec::new();
+            let mut height = -1.0;
+            for k in 0..=degree {
+                let k = f64::from(k);
+                points.extend([0.0, 1.0].map(|z| weighted([0.1 * k, height, z], 1.0)));
+                height *= -(2.0 * (f64::from(degree) - k) - 1.0) / (2.0 * k + 1.0);
+            }
+            let degree = degree as usize;
+            let knots = [Knots::even(degree, degree + 1, true), Knots::even(1, 2, true)];
+            let net = Net::new(knots.map(Result::unwrap), points, 1e-9).unwrap();
+            let surface = Surface::new(Kind::Net(Box::new(net)), &[], 1e-9);
+            for k in 0..=100 {
+                let point = surface.point([0.01 * f64::from(k), 0.5]);
+                let far = distance(surface.point(surface.project(point, None)), point);
+                assert!(far < 1e-6, "{degree}, {k}: {far}");
+            }
+        }
     }
 }

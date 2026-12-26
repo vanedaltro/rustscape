@@ -38,7 +38,7 @@ A solid with a surface that is not known makes the whole file an error that name
 
 `mass_properties(density)` takes a density in kg/m^3 and `with_mass(mass)` a total mass in kg. Both compute integrals over the exact surfaces, not over triangles. Blocks, cylinders, cones, balls, rings, splines and solids with holes agree with closed forms to 1 part in 1e9.
 
-`volume()` returns the volume and how much of it may be wrong. The error is an estimate and has two parts: that of the integrals, which is tiny, and that of the file. In files, edges often lie a little beside the surfaces that they bound, by some micrometres; then nobody knows the exact solid. If the volume may be wrong by more than 0.1 percent, `mass_properties` fails and names the face that contributes most. Export the part with a finer tolerance then, or give the values by hand:
+`volume()` returns the volume and how much of it may be wrong. The error is an estimate and has two parts: that of the integrals, which is tiny, and that of the file. In files, edges often lie a little beside the surfaces that they bound, by some micrometres; then nobody knows the exact solid. If the volume may be wrong by more than 0.1 percent, `mass_properties` fails and names the face that is the least exact. Export the part with a finer tolerance then, or give the values by hand:
 
 ```rust
 use rustscape_multibody::{Frame, MassProperties};
@@ -64,7 +64,7 @@ A frame is found by geometry, never by the numbers or the order in the file, bec
 | `Feature::edge` | on a straight edge | in its middle, with z along the edge |
 | `Feature::corner` | at a corner | there, with the axes of the part |
 
-Places are in m, as the part sees them. `radius` chooses among round features to 1 part in 1000. The feature must be within 2 percent of the size of the solid, or within the distance of `within`.
+Round faces and edges are those that the file writes as circles, cylinders, cones, balls, rings, or curves that are revolved or extruded. If a program writes them as B-splines, they are not found as an axis or a circle. Places are in m, as the part sees them. `radius` chooses among round features to 1 part in 1000. The feature must be within 2 percent of the size of the solid, or within the distance of `within`.
 
 An axis has no direction of its own, so z is the one whose largest component is positive. Where only z is known, x is chosen from z alone and is the same after every export.
 
@@ -102,5 +102,6 @@ Four files need a remark:
 ## What it does not do
 
 - Parts are read only. Nothing is written and no shape is changed.
+- Very uneven solids, for example with a face whose border touches itself in one point, may have a mass but no triangles. The error names the face.
 - Faces that touch without sharing an edge in the file are not sewn together; such a solid is an error that names the open edge.
 - Joints are not guessed from an assembly, and a changed assembly is not compared with an old one.

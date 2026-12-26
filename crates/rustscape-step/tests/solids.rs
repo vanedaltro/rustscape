@@ -4,7 +4,7 @@ mod common;
 
 use std::f64::consts::PI;
 
-use common::{all_near, changed, coded, model, near, only, refused, solid};
+use common::{all_near, alone, changed, coded, model, near, only, refused, solid};
 use rustscape_multibody::{Frame, MassProperties};
 use rustscape_step::{Limits, Model, Solid};
 
@@ -251,4 +251,190 @@ fn other_shapes_are_named_and_left_out() {
     let text = changed("cylinder", "'cylinder',(#48)", "'cylinder',(#900)");
     let text = text.replace("#48=MANIFOLD_SOLID_BREP('cylinder',#47);", sheet);
     coded(Model::read("sheet", text.as_bytes()), "step-unsupported");
+}
+
+/// Corners, straight edges and flat faces for files that are made by a test.
+#[derive(Default)]
+struct Writer {
+    lines: Vec<String>,
+}
+
+impl Writer {
+    fn add(&mut self, record: &str) -> usize {
+        self.lines.push(format!("#{}={record};", 200 + self.lines.len()));
+        199 + self.lines.len()
+    }
+
+    fn point(&mut self, [x, y, z]: [f64; 3]) -> usize {
+        self.add(&format!("CARTESIAN_POINT('',({x:?},{y:?},{z:?}))"))
+    }
+
+    fn direction(&mut self, [x, y, z]: [f64; 3]) -> usize {
+        self.add(&format!("DIRECTION('',({x:?},{y:?},{z:?}))"))
+    }
+
+    fn corner(&mut self, at: [f64; 3]) -> usize {
+        let point = self.point(at);
+        self.add(&format!("VERTEX_POINT('',#{point})"))
+    }
+
+    fn axes(&mut self, at: [f64; 3], z: [f64; 3], x: [f64; 3]) -> usize {
+        let (at, z, x) = (self.point(at), self.direction(z), self.direction(x));
+        self.add(&format!("AXIS2_PLACEMENT_3D('',#{at},#{z},#{x})"))
+    }
+
+    fn edge(&mut self, a: usize, b: usize, curve: usize) -> usize {
+        self.add(&format!("EDGE_CURVE('',#{a},#{b},#{curve},.T.)"))
+    }
+
+    fn polyline(&mut self, points: &[[f64; 3]]) -> usize {
+        let points: Vec<String> =
+            points.iter().map(|own| format!("#{}", self.point(*own))).collect();
+        self.add(&format!("POLYLINE('',({}))", points.join(",")))
+    }
+
+    /// A face with its surface facing outwards and its edges around it.
+    fn face(&mut self, surface: usize, edges: &[(usize, bool)]) -> usize {
+        let mut uses = Vec::new();
+        for (edge, along) in edges {
+            let along = if *along { ".T." } else { ".F." };
+            uses.push(format!("#{}", self.add(&format!("ORIENTED_EDGE('',*,*,#{edge},{along})"))));
+        }
+        let own = self.add(&format!("EDGE_LOOP('',({}))", uses.join(",")));
+        let own = self.add(&format!("FACE_OUTER_BOUND('',#{own},.T.)"));
+        self.add(&format!("ADVANCED_FACE('',(#{own}),#{surface},.T.)"))
+    }
+
+    fn plane(&mut self, at: [f64; 3], z: [f64; 3], x: [f64; 3]) -> usize {
+        let axes = self.axes(at, z, x);
+        self.add(&format!("PLANE('',#{axes})"))
+    }
+
+    fn solid(mut self, faces: &[usize]) -> Solid {
+        let faces: Vec<String> = faces.iter().map(|own| format!("#{own}")).collect();
+        let shell = self.add(&format!("CLOSED_SHELL('',({}))", faces.join(",")));
+        let data = format!("#100=MANIFOLD_SOLID_BREP('',#{shell});\n{}", self.lines.join("\n"));
+        only(&Model::read("made", alone(&data).as_bytes()).unwrap())
+    }
+}
+
+const X: [f64; 3] = [1.0, 0.0, 0.0];
+const UP: [f64; 3] = [0.0, 0.0, 1.0];
+const DOWN: [f64; 3] = [0.0, 0.0, -1.0];
+
+/// The ends of this long bar lie between an arc and its chord, which are
+/// closer to each other than triangles usually are to the surfaces.
+#[test]
+fn faces_between_an_arc_and_its_chord_are_not_lost() {
+    let (radius, angle, height) = (0.001_f64, 0.3_f64, 1.0);
+    let (sin, cos) = angle.sin_cos();
+    let mut file = Writer::default();
+    let (mut corners, mut arcs, mut chords) = (Vec::new(), Vec::new(), Vec::new());
+    for z in [0.0, height] {
+        let ends = [[radius, 0.0, z], [radius * cos, radius * sin, z]];
+        let [a, b] = ends.map(|own| file.corner(own));
+        let axes = file.axes([0.0, 0.0, z], UP, X);
+        let circle = file.add(&format!("CIRCLE('',#{axes},{radius:?})"));
+        arcs.push(file.edge(a, b, circle));
+        let chord = file.polyline(&ends);
+        chords.push(file.edge(a, b, chord));
+        corners.push([a, b]);
+    }
+    let sides =
+        [[radius, 0.0], [radius * cos, radius * sin]].map(|[x, y]| [[x, y, 0.0], [x, y, height]]);
+    let sides = [0, 1].map(|k| {
+        let line = file.polyline(&sides[k]);
+        file.edge(corners[0][k], corners[1][k], line)
+    });
+    let axes = file.axes([0.0; 3], UP, X);
+    let round = file.add(&format!("CYLINDRICAL_SURFACE('',#{axes},{radius:?})"));
+    let inwards = [-(angle / 2.0).cos(), -(angle / 2.0).sin(), 0.0];
+    let flat = file.plane([radius, 0.0, 0.0], inwards, UP);
+    let (top, bottom) = (file.plane([0.0, 0.0, height], UP, X), file.plane([0.0; 3], DOWN, X));
+    let faces = [
+        file.face(round, &[(arcs[0], true), (sides[1], true), (arcs[1], false), (sides[0], false)]),
+        file.face(
+            flat,
+            &[(chords[0], false), (sides[0], true), (chords[1], true), (sides[1], false)],
+        ),
+        file.face(top, &[(arcs[1], true), (chords[1], false)]),
+        file.face(bottom, &[(arcs[0], false), (chords[0], true)]),
+    ];
+    let own = file.solid(&faces);
+    let volume = radius * radius * (angle - sin) / 2.0 * height;
+    near(own.volume().unwrap().0, volume, 1e-7 * volume);
+    assert!(own.mesh(None).unwrap().is_closed());
+}
+
+/// Near the tip, the edges go to the other side of the axis, by far less than
+/// the file is exact. A direction that is taken there turns the face round.
+#[test]
+fn small_errors_at_a_pole_do_not_turn_a_face_round() {
+    let volume = PI * 0.02 * 0.02 * 0.05 / 12.0;
+    for hook in [0.0, 1e-5, 1e-4, 1e-3] {
+        let own = quarter(hook);
+        near(own.volume().unwrap().0, volume, 1e-5 * volume);
+        let mesh = own.mesh(None).unwrap();
+        near(mesh.mass_properties(1.0).unwrap().mass, volume, 0.01 * volume);
+    }
+}
+
+/// A quarter of a cone. The curves of its sides begin at the tip in the
+/// opposite direction, as strongly as `hook` tells.
+fn quarter(hook: f64) -> Solid {
+    let (radius, height) = (0.02, 0.05);
+    let mut file = Writer::default();
+    let tip = file.corner([0.0, 0.0, height]);
+    let ends = [[radius, 0.0, 0.0], [0.0, radius, 0.0]];
+    let feet = ends.map(|own| file.corner(own));
+    let middle = file.corner([0.0; 3]);
+    let sides = [0, 1].map(|k| {
+        let at = |part: f64| [ends[k][0] * part, ends[k][1] * part, height * (1.0 - part)];
+        let points = [0.0, -hook, 0.2, 0.6, 1.0].map(|part| format!("#{}", file.point(at(part))));
+        let points = points.join(",");
+        let line = file.add(&format!("BEZIER_CURVE('',4,({points}),.UNSPECIFIED.,.F.,.F.)"));
+        file.edge(tip, feet[k], line)
+    });
+    let spokes = [0, 1].map(|k| {
+        let line = file.polyline(&[[0.0; 3], ends[k]]);
+        file.edge(middle, feet[k], line)
+    });
+    let line = file.polyline(&[[0.0; 3], [0.0, 0.0, height]]);
+    let spine = file.edge(middle, tip, line);
+    let axes = file.axes([0.0; 3], UP, X);
+    let circle = file.add(&format!("CIRCLE('',#{axes},{radius:?})"));
+    let arc = file.edge(feet[0], feet[1], circle);
+    let down = file.axes([0.0; 3], DOWN, X);
+    let angle = (radius / height).atan();
+    let cone = file.add(&format!("CONICAL_SURFACE('',#{down},{radius:?},{angle:?})"));
+    let bottom = file.plane([0.0; 3], DOWN, X);
+    let first = file.plane([0.0; 3], [0.0, -1.0, 0.0], X);
+    let second = file.plane([0.0; 3], [-1.0, 0.0, 0.0], UP);
+    let faces = [
+        file.face(cone, &[(arc, true), (sides[1], false), (sides[0], true)]),
+        file.face(bottom, &[(arc, false), (spokes[0], false), (spokes[1], true)]),
+        file.face(first, &[(spokes[0], true), (sides[0], false), (spine, false)]),
+        file.face(second, &[(spine, true), (sides[1], true), (spokes[1], false)]),
+    ];
+    file.solid(&faces)
+}
+
+/// Some programs list a solid in two shapes of one part, and link the shape of
+/// an assembly to those of its parts.
+#[test]
+fn a_solid_counts_once() {
+    let first = "#53=ADVANCED_BREP_SHAPE_REPRESENTATION('cylinder',(#48),#9);";
+    let more = format!(
+        "{first}\n#901=SHAPE_REPRESENTATION('',(#48),#9);\n\
+         #902=SHAPE_REPRESENTATION_RELATIONSHIP('','',#53,#901);\n\
+         #910=PRODUCT('whole','whole','',(#10));\n#911=PRODUCT_DEFINITION_FORMATION('','',#910);\n\
+         #912=PRODUCT_DEFINITION('design','',#911,#11);\n#913=PRODUCT_DEFINITION_SHAPE('','',#912);\n\
+         #914=SHAPE_REPRESENTATION('whole',(),#9);\n\
+         #915=SHAPE_DEFINITION_REPRESENTATION(#913,#914);\n\
+         #916=SHAPE_REPRESENTATION_RELATIONSHIP('','',#914,#53);"
+    );
+    let own = Model::read("twice", changed("cylinder", first, &more).as_bytes()).unwrap();
+    let counts: Vec<(&str, usize)> =
+        own.parts().iter().map(|part| (part.name(), part.solids().len())).collect();
+    assert_eq!(counts, [("cylinder", 1), ("whole", 0)]);
 }

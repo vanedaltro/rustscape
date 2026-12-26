@@ -9,6 +9,10 @@ use crate::curve::Curve;
 use crate::surface::{Kind, Surface};
 use crate::vector::{Range, Vector, Work, between, distance, lifted, real, unit};
 
+/// How far from a pole the direction from it is certain, in distances at which
+/// two points count as one.
+const CLEAR: f64 = 100.0;
+
 /// Part of a curve between two corners.
 #[derive(Debug, Clone)]
 pub(crate) struct Edge {
@@ -287,6 +291,20 @@ impl Body {
             work.spend(20 * own.len())?;
             at.push(own);
         }
+        // Small faces between an arc and its chord, or between two arcs, would
+        // vanish with a line for each edge.
+        for own in self.faces.iter().flat_map(|face| &face.loops) {
+            if own.iter().map(|(edge, _)| at[*edge].len() - 1).sum::<usize>() >= 6 {
+                continue;
+            }
+            for (edge, _) in own {
+                let Edge { curve, from, to, .. } = &self.edges[*edge];
+                if at[*edge].len() < 5 && !matches!(curve, Curve::Line { .. }) {
+                    let step = (to - from) / 4.0;
+                    at[*edge] = vec![*from, from + step, from + 2.0 * step, to - step, *to];
+                }
+            }
+        }
         let mut loops: Vec<Vec<Loop>> = vec![Vec::new(); self.faces.len()];
         let mut again: Vec<usize> = (0..self.faces.len()).collect();
         let mut users: Vec<Vec<usize>> = vec![Vec::new(); self.edges.len()];
@@ -388,10 +406,12 @@ impl Body {
             }
             work.spend(2 * surface.cost() * ways.len())?;
             let searches = surface.searches();
-            let pole = |node: usize| surface.pole(points[node]);
-            let Some(first) = ways.iter().position(|(node, _)| pole(*node).is_none()) else {
-                continue;
-            };
+            let pole = |node: usize| surface.pole(points[node], self.near);
+            // So near to a pole, the direction from it says little.
+            let vague = |node: usize| surface.pole(points[node], CLEAR * self.near).is_some();
+            let first = ways.iter().position(|(node, _)| !vague(*node));
+            let first = first.or_else(|| ways.iter().position(|(node, _)| pole(*node).is_none()));
+            let Some(first) = first else { continue };
             ways.rotate_left(first);
             let place = |point: Vector, near: Option<[f64; 2]>| -> [f64; 2] {
                 let uv = surface.project(point, near);
@@ -405,19 +425,26 @@ impl Body {
                 let (node, along) = ways[k];
                 let Some(end) = pole(node) else {
                     if k > 0 {
-                        last = place(points[node], Some(last));
+                        let [u, v] = place(points[node], Some(last));
+                        let jump = periods[0].is_some_and(|own| (u - last[0]).abs() > own / 4.0);
+                        last = [if jump && vague(node) { last[0] } else { u }, v];
                     }
                     steps.push(Step { uv: last, node, along: Some(along) });
                     continue;
                 };
+                if k > 0 && pole(ways[k - 1].0).is_some() {
+                    // Another point that counts as the pole.
+                    steps.push(Step { uv: last, node, along: Some(along) });
+                    continue;
+                }
                 let v = surface.poles[end].unwrap_or(last[1]);
                 // The direction in which the edges come to the pole and leave.
-                let beside = |(edge, from, to): (usize, f64, f64), part: f64| {
-                    self.edges[edge].curve.eval(from + (to - from) * part).0
-                };
                 let before = ways[k - 1].1;
-                let come = place(beside(before, 1.0 - 1e-3), Some(last))[0];
-                let mut go = place(beside(along, 1e-3), Some([come, last[1]]))[0];
+                let come = place(self.beside(surface, before.0, before.2), Some(last))[0];
+                let rest = ways[k + 1..].iter().take_while(|own| pole(own.0).is_some());
+                let leave = rest.last().map_or(along, |own| own.1);
+                let go = self.beside(surface, leave.0, leave.1);
+                let mut go = place(go, Some([come, last[1]]))[0];
                 if let Some(period) = periods[0] {
                     // With the face on the left, the way along the upper pole
                     // goes back and that along the lower one goes on.
@@ -447,6 +474,36 @@ impl Body {
             found.push(Loop { steps, turns });
         }
         Ok(found)
+    }
+
+    /// A place that shows in which direction an edge leaves the pole of a
+    /// surface, where it is at `at`.
+    ///
+    /// Very near to the pole, small errors of the file change the direction
+    /// completely, so the tangent of the edge counts only if a place farther
+    /// away agrees.
+    fn beside(&self, surface: &Surface, edge: usize, at: f64) -> Vector {
+        let own = &self.edges[edge];
+        let other = if (at - own.from).abs() < (at - own.to).abs() { own.to } else { own.from };
+        let (pole, slope) = own.curve.eval(at);
+        let clear = CLEAR * self.near;
+        let mut chord = pole;
+        for part in [1e-3, 3e-3, 0.01, 0.03, 0.1, 0.3, 0.5] {
+            let point = own.curve.eval(at + (other - at) * part).0;
+            if distance(point, pole) > distance(chord, pole) {
+                chord = point;
+            }
+            if distance(chord, pole) > clear {
+                break;
+            }
+        }
+        let way = crate::vector::sub(chord, pole);
+        let Some(tangent) = unit(crate::vector::scale(slope, other - at)) else { return chord };
+        let far = crate::vector::length(way);
+        if surface.is_round() && crate::vector::dot(tangent, way) > 0.95 * far {
+            return crate::vector::add(pole, crate::vector::scale(tangent, far));
+        }
+        chord
     }
 
     /// Finds where a straight way between two points in the plane of u and v

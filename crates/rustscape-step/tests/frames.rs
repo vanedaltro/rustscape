@@ -4,7 +4,7 @@ mod common;
 
 use std::fmt::Write as _;
 
-use common::{all_near, coded, model, near, only, solid, text};
+use common::{all_near, changed, coded, model, near, only, solid, text};
 use rustscape_multibody::Frame;
 use rustscape_step::{Feature, Model, Solid};
 
@@ -41,6 +41,35 @@ fn all_kinds_of_features_have_frames() {
     let corner = plate.frame("tip", &Feature::corner([0.06, 0.02, 0.006])).unwrap();
     assert_eq!(corner.rotation, Frame::<f64>::identity().rotation);
     all_near(corner.position, [0.06, 0.02, 0.006], 1e-12);
+}
+
+/// Where all meridians meet, the direction out of the solid is still known.
+#[test]
+fn a_ball_has_frames_at_its_poles() {
+    let ball = solid("ball");
+    for side in [1.0, -1.0] {
+        let pole = [0.1, -0.2, 0.3 + side * 0.05];
+        placed(&ball, &Feature::face(pole), pole, [0.0, 0.0, side]);
+    }
+    let side = [0.05, -0.2, 0.3];
+    placed(&ball, &Feature::face(side), side, [-1.0, 0.0, 0.0]);
+}
+
+/// Other programs write a cylinder as a line that turns around an axis.
+#[test]
+fn a_revolved_line_is_a_cylinder() {
+    let surface = "#950=CARTESIAN_POINT('',(0.,-20.,7.));\n#951=DIRECTION('',(0.,0.,1.));\n\
+                   #952=VECTOR('',#951,1.);\n#953=LINE('',#950,#952);\n\
+                   #954=CARTESIAN_POINT('',(0.,0.,0.));\n#955=AXIS1_PLACEMENT('',#954,#951);";
+    let text = changed(
+        "cylinder",
+        "CYLINDRICAL_SURFACE('',#17,20.);",
+        &format!("SURFACE_OF_REVOLUTION('',#953,#955);\n{surface}"),
+    );
+    let own = only(&Model::read("revolved", text.as_bytes()).unwrap());
+    let axis = Feature::axis([0.0, 0.0, 0.01]).radius(0.02);
+    let [new, old] = [&own, &solid("cylinder")].map(|own| own.frame("pin", &axis).unwrap());
+    assert!(common::same(&new, &old, 1e-9), "{new:?} {old:?}");
 }
 
 #[test]
