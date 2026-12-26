@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{Directory, RC};
+use common::{Directory, Done, RC};
 
 /// The header of a library for Linux with the mark of the runtime. The export
 /// does not load it.
@@ -57,8 +57,13 @@ fn mistakes_have_exit_codes() {
     let here = Directory::with(&[("rc.scape", RC)]);
     here.write("fmu.so", runtime());
     here.write("text.so", "not a library");
-    // No runtime is installed beside the program of the tests.
-    let absent = here.run(&["export", "rc.scape"]).with(2);
+    // Nothing is beside this copy, while a build of the whole project puts a
+    // runtime beside the original.
+    let program = here.0.join(format!("alone{}", std::env::consts::EXE_SUFFIX));
+    std::fs::copy(env!("CARGO_BIN_EXE_rustscape"), &program).unwrap();
+    let mut alone = std::process::Command::new(&program);
+    let alone = alone.current_dir(&here.0).args(["export", "rc.scape"]);
+    let absent = Done::from(alone.output().unwrap()).with(2);
     assert!(absent.errors.contains("is not installed"), "{}", absent.errors);
     let missing = here.run(&["export", "rc.scape", "--runtime", "absent.so"]).with(2);
     assert!(missing.errors.contains("absent.so"), "{}", missing.errors);

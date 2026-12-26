@@ -79,7 +79,7 @@ def search(own):
         links = page.locator("#site-found a").evaluate_all("own => own.map((one) => one.getAttribute('href'))")
         check(any(place in link for link in links[:5]), f"{word} is found in {links[0].split('/', 3)[3]}")
     page.fill("#site-find", "<img src=x onerror=alert(1)>")
-    page.wait_for_function("document.querySelector('#site-found p')?.textContent.startsWith('Nothing')")
+    page.wait_for_function("() => document.querySelector('#site-found p')?.textContent.startsWith('Nothing')")
     check(page.locator("#site-found img").count() == 0, "a search for HTML finds nothing and makes nothing")
     page.keyboard.press("Escape")
     check(page.locator("#site-found").is_hidden(), "Escape closes the results")
@@ -105,7 +105,7 @@ def run(own, place, selector, k):
     link.scroll_into_view_if_needed()
     page.wait_for_function("own => own.hash.startsWith('#m=')", arg=link.element_handle())
     page.goto(link.evaluate("own => own.href"))
-    page.wait_for_function("document.getElementById('state').textContent.includes('came with')")
+    page.wait_for_function("() => document.getElementById('state').textContent.includes('came with')")
     start = time.monotonic()
     state = own.run()
     took = time.monotonic() - start

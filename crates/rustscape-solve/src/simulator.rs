@@ -168,6 +168,12 @@ impl Cancel {
     }
 }
 
+/// The symbols by their names.
+fn names(model: &CompiledModel) -> HashMap<String, SymbolId> {
+    let symbols = (0..model.symbol_count()).map(|k| model.symbol_at(k));
+    symbols.map(|symbol| (model.name(symbol), symbol)).collect()
+}
+
 /// The symbols that are recorded: no derivatives, and nothing that was added.
 fn columns(model: &CompiledModel) -> Vec<usize> {
     let mut columns: Vec<usize> = (0..model.symbol_count())
@@ -384,9 +390,7 @@ impl Simulator {
     pub fn new(model: Arc<CompiledModel>, settings: Settings) -> Outcome<Self> {
         check(&settings)?;
         let count = model.symbol_count();
-        let names = (0..count)
-            .map(|k| (model.name(model.symbol_at(k)), model.symbol_at(k)))
-            .collect::<HashMap<_, _>>();
+        let names = names(&model);
         let columns = columns(&model);
         let titles = columns.iter().map(|k| model.name(model.symbol_at(*k))).collect();
         let parameters: Vec<f64> = model.adjustable().iter().map(|(_, value)| *value).collect();

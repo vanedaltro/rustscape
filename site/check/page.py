@@ -280,7 +280,7 @@ def visitor(own, browser):
     # The page is open already, so the long text replaces another one.
     other.page.evaluate("link => { setTimeout(() => { location.hash = link; }); }", "m=" + link)
     try:
-        other.page.wait_for_function("document.getElementById('state').textContent.includes('came with')", timeout=10_000)
+        other.page.wait_for_function("() => document.getElementById('state').textContent.includes('came with')", timeout=10_000)
         check(True, "a long model opens at once")
     except TimeoutError:
         check(False, "a long model opens at once")

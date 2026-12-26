@@ -189,6 +189,18 @@ const NAMES: [&str; 19] = [
     "asinh", "acosh", "atanh", "erf", "erfc", "pow", "atan2",
 ];
 
+/// A header that puts the functions of the library in place of others. It
+/// includes `math.h` first, because that cannot be read with such macros.
+fn replacements() -> String {
+    let mut text = String::from("#include <math.h>\n");
+    for name in NAMES {
+        let values = if matches!(name, "pow" | "atan2") { "double, double" } else { "double" };
+        writeln!(text, "double rustscape_{name}({values});\n#define {name} rustscape_{name}")
+            .unwrap();
+    }
+    text
+}
+
 /// Compiles code with a driver, without warnings, and returns what it computes.
 pub fn run(
     compiler: &str,
@@ -205,7 +217,9 @@ pub fn run(
     let mut command = Command::new(compiler);
     command.args(WARNINGS).arg("-O1").arg("-o").arg(&program).arg(&main).arg(&source);
     if let Some(library) = std::env::var_os(FUNCTIONS) {
-        command.args(NAMES.map(|name| format!("-D{name}=rustscape_{name}"))).arg(library);
+        let header = directory.join("functions.h");
+        std::fs::write(&header, replacements()).unwrap();
+        command.arg("-include").arg(header).arg(library);
     }
     command.arg("-lm");
     execute(&mut command)?;
