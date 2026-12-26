@@ -179,6 +179,16 @@ fn read(line: &str) -> Row {
     Row { flags, worst, violated, time, residual, correction, values: numbers.collect() }
 }
 
+/// Names a library with the functions of the engine, which then take the place
+/// of those of the system. `cargo xtask generated-code` sets it.
+const FUNCTIONS: &str = "RUSTSCAPE_C_FUNCTIONS";
+
+/// The functions of the library, which have `rustscape_` before their names.
+const NAMES: [&str; 19] = [
+    "exp", "log", "log10", "sin", "cos", "tan", "asin", "acos", "atan", "sinh", "cosh", "tanh",
+    "asinh", "acosh", "atanh", "erf", "erfc", "pow", "atan2",
+];
+
 /// Compiles code with a driver, without warnings, and returns what it computes.
 pub fn run(
     compiler: &str,
@@ -193,7 +203,11 @@ pub fn run(
     std::fs::write(&main, driver(plan, code, changes, steps)).unwrap();
     let program = directory.join(format!("{}_run", code.name));
     let mut command = Command::new(compiler);
-    command.args(WARNINGS).arg("-O1").arg("-o").arg(&program).arg(&main).arg(&source).arg("-lm");
+    command.args(WARNINGS).arg("-O1").arg("-o").arg(&program).arg(&main).arg(&source);
+    if let Some(library) = std::env::var_os(FUNCTIONS) {
+        command.args(NAMES.map(|name| format!("-D{name}=rustscape_{name}"))).arg(library);
+    }
+    command.arg("-lm");
     execute(&mut command)?;
     Ok(execute(&mut Command::new(&program))?.lines().map(read).collect())
 }

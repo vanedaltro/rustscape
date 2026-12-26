@@ -154,9 +154,16 @@ fn conformance() -> Result<(), String> {
     cargo(&["run", "--quiet", "--locked", "--package", "rustscape-conformance"])
 }
 
+/// With the functions of the engine, because those of the system can have
+/// other last digits, which grow in stiff models.
 fn generated_code() -> Result<(), String> {
+    cargo(&["build", "--quiet", "--locked", "--package", "rustscape-functions"])?;
+    let target = std::env::var_os("CARGO_TARGET_DIR").unwrap_or_else(|| "target".into());
+    let library = Path::new(&target).join("debug/librustscape_functions.a");
     let package = ["run", "--quiet", "--locked", "--package", "rustscape-conformance"];
-    cargo(&[&package[..], &["--bin", "generated-code"]].concat())
+    let mut command = Command::new(env!("CARGO"));
+    command.args(package).args(["--bin", "generated-code"]);
+    execute(command.env("RUSTSCAPE_C_FUNCTIONS", library), "")
 }
 
 fn library(task: &str) -> Result<(), String> {

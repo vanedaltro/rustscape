@@ -20,7 +20,7 @@
 
 ## 5. Data sheets
 
-- [ ] 5.1 Implement functions that find parameters from data sheets and verify that simulated parts meet the numbers
+- [x] 5.1 Implement functions that find parameters from data sheets and verify that simulated parts meet the numbers
 
 ## 6. Second round
 

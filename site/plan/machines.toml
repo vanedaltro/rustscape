@@ -120,7 +120,7 @@ model = "packs/fluid_power/examples/lifting.scape"
 options = ["--stop", "4 s", "--interval", "5 ms"]
 browser = { show = ["circuit.x", "circuit.cylinder.body.a.p", "circuit.cylinder.body.b.p"] }
 fact = [
-    { text = "Height that the load reaches", how = "span", of = "circuit.x", times = 1000, unit = "mm", digits = 0, within = [180, 230] },
+    { text = "How far the load rises", how = "span", of = "circuit.x", times = 1000, unit = "mm", digits = 0, within = [180, 230] },
     { text = "Pressure that holds the load", how = "last", of = "circuit.cylinder.body.a.p", times = 1e-5, unit = "bar", digits = 0, within = [48, 56] },
     { text = "Most power at the pump", how = "most", of = "circuit.work_in", times = 0.001, unit = "kW", digits = 1, within = [5, 6.5] },
 ]

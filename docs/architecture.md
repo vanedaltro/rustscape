@@ -48,6 +48,7 @@ Every language meets at the equation model. Components from different languages 
 | `rustscape-conformance` | Reference cases and compatibility report (not published) | facade |
 | `rustscape-reference` | Reference pages and examples of the library (not published) | facade |
 | `rustscape-web` | The engine for the browser, which runs models in the pages of `site` (not published) | facade |
+| `rustscape-functions` | The mathematical functions of the engine for C, to check generated code (not published) | ir |
 | `xtask` | Development checks and the build of the site (not published) | none |
 | `rustscape-capi`, `-python`, `-lua`, `-cli`, `-lsp` | Interfaces and tools | facade |
 

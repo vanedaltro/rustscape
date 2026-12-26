@@ -1,0 +1,18 @@
+[package]
+name = "rustscape-functions"
+description = "The mathematical functions of the engine for C, to check generated code"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+rustscape-ir.workspace = true
+
+[lints]
+workspace = true

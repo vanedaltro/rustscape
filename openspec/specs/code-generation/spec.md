@@ -16,7 +16,7 @@ Generated C SHALL depend only on the C standard math library and use no dynamic 
 Generated code SHALL match the engine's fixed-step results within documented floating-point tolerance.
 
 #### Scenario: Compare traces
-- **WHEN** one model runs in the engine and as generated code
+- **WHEN** one model runs in the engine and as generated code with the same mathematical functions
 - **THEN** outputs agree within 1e-9 relative
 
 ### Requirement: Tunable parameters

@@ -66,7 +66,7 @@ for (;;) {
 - **Several instances** are several variables of the type `rc_model`.
 - **Parameters** become numbers in the code, except those given with `--tunable`. `rc_set_parameter` changes these while the model runs.
 - **The code can be read.** Comments name the component and the source line of each equation. Small systems of equations have a line for each operation, large ones have loops over tables.
-- **The numbers** are `double`, and the results agree with `realtime::Stepper` within 1e-9. Compile without `-ffast-math`; for GCC, also use `-std=c99` or `-ffp-contract=off`.
+- **The numbers** are `double`, and the results agree with `realtime::Stepper` within 1e-9, as long as both use the same mathematical functions. The engine brings its own, and the code calls those of your system, such as `exp`, whose last digits can differ. In stiff models such a digit can grow: on macOS, 3 of 205 models differed by more than 1e-9 with backward Euler, the worst by 2e-6. Compile without `-ffast-math`; for GCC, also use `-std=c99` or `-ffp-contract=off`.
 
 `--number single` uses `float` everywhere, for processors that calculate only with 32-bit numbers in hardware, such as the ESP32. Results are then about 1e-6 off between events. Check these points:
 
