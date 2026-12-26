@@ -291,7 +291,7 @@ impl Work<'_> {
             options.file = Some(self.path_from(folder(output.as_deref()))?);
         }
         let text = known!(assembly.write(&options));
-        self.finish(&text, None, output)
+        self.finish(&text, None, output.as_deref())
     }
 
     fn accept(&self, path: &Path) -> Done {
@@ -331,7 +331,7 @@ impl Work<'_> {
         }
         let text =
             known!(assembly.accept(old, &wanted, self.arguments.text("--base")?).map_err(named));
-        self.finish(&text, Some((path, old)), output)
+        self.finish(&text, Some((path, old)), output.as_deref())
     }
 
     fn update(&self, path: &Path) -> Done {
@@ -347,7 +347,7 @@ impl Work<'_> {
         let text = known!(
             assembly.update(old, &options).map_err(|own| about(path, own.messages()).into())
         );
-        self.finish(&text, Some((path, old)), output)
+        self.finish(&text, Some((path, old)), output.as_deref())
     }
 
     /// Where the new text goes, if it is a file of its own.
@@ -390,7 +390,7 @@ impl Work<'_> {
         &self,
         new: &AssemblyText,
         old: Option<(&Path, &str)>,
-        output: Option<PathBuf>,
+        output: Option<&Path>,
     ) -> Done {
         let messages = match old {
             Some((path, _)) => about(path, &new.messages),
@@ -407,14 +407,14 @@ impl Work<'_> {
         if overwrite && old.is_none() && output.is_none() {
             return refuse("`--overwrite` needs `--output`, the file to write");
         }
-        let own = old.filter(|_| overwrite).map(|(path, _)| path.to_owned());
-        let path = output.clone().or(own);
+        let own = old.filter(|_| overwrite).map(|(path, _)| path);
+        let path = output.or(own);
         // The old text is the new one already.
         let written = path.filter(|_| output.is_some() || !same);
-        if let Some(path) = &written {
+        if let Some(path) = written {
             save(path, &new.text, overwrite)?;
         }
-        let shown = written.as_ref().map(|own| own.display().to_string());
+        let shown = written.map(|own| own.display().to_string());
         if self.json {
             let changes: Vec<Value> = new.changes.iter().map(change_json).collect();
             let fields = [

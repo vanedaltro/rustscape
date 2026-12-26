@@ -61,7 +61,7 @@ fn mistakes_have_codes() {
     let twice = [JointChoice::new(0), JointChoice::new(0)];
     assert!(own.accept(&text, &twice, Some("stand")).is_err());
     fails(own.accept(&text, &[JointChoice::new(3)], None), "invalid-argument", "there are 3");
-    fails(own.accept(&text, &[JointChoice::new(0)], Some("top")), "not-changeable", "top");
+    fails(own.accept(&text, &[JointChoice::new(0)], Some("top")), "unknown-name", "top");
 }
 
 #[test]

@@ -120,7 +120,7 @@ pub extern "C" fn rustscape_assembly_options_init(
     call(|| options.begin(&defaults, size, "options"))
 }
 
-fn options(own: &RecordIn<rustscape_assembly_options>) -> Outcome<AssemblyOptions> {
+fn options(own: RecordIn<rustscape_assembly_options>) -> Outcome<AssemblyOptions> {
     let Some(own) = own.optional("options")? else { return Ok(AssemblyOptions::default()) };
     let owned = |text: &Text, what| -> Outcome<Option<String>> {
         Ok(text.optional(what)?.map(str::to_owned))
@@ -210,7 +210,7 @@ pub extern "C" fn rustscape_assembly_list_parts(
 ) -> rustscape_status {
     call(|| {
         parts.clear("parts")?;
-        let found = assembly.get()?.parts(&self::options(&options)?)?;
+        let found = assembly.get()?.parts(&self::options(options)?)?;
         parts.put(found.into_iter().map(Piece::from).collect());
         Ok(())
     })
@@ -669,13 +669,13 @@ pub extern "C" fn rustscape_assembly_write(
 ) -> rustscape_status {
     call(|| {
         text.clear("text")?;
-        text.put(assembly.get()?.write(&self::options(&options)?)?.into());
+        text.put(assembly.get()?.write(&self::options(options)?)?.into());
         Ok(())
     })
 }
 
 /// The entries of a list that can be null, without empty ones.
-fn chosen(list: &Texts, count: usize, what: &str) -> Outcome<Vec<Option<String>>> {
+fn chosen(list: Texts, count: usize, what: &str) -> Outcome<Vec<Option<String>>> {
     if list.is_null() {
         return Ok(vec![None; count]);
     }
@@ -704,8 +704,8 @@ pub extern "C" fn rustscape_assembly_accept(
     call(|| {
         text.clear("text")?;
         let joints = joints.get(count, "joints")?;
-        let kinds = chosen(&kinds, count, "kinds")?;
-        let names = chosen(&names, count, "names")?;
+        let kinds = chosen(kinds, count, "kinds")?;
+        let names = chosen(names, count, "names")?;
         let choices: Vec<JointChoice> = joints
             .iter()
             .zip(kinds.into_iter().zip(names))
@@ -747,7 +747,7 @@ pub extern "C" fn rustscape_assembly_update(
     call(|| {
         text.clear("text")?;
         let own = assembly.get()?;
-        text.put(own.update(old.get("old")?, &self::options(&options)?)?.into());
+        text.put(own.update(old.get("old")?, &self::options(options)?)?.into());
         Ok(())
     })
 }
