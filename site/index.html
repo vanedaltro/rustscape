@@ -8,74 +8,16 @@
 <meta property="og:title" content="rustscape">
 <meta property="og:description" content="An open simulation engine for electrical, mechanical, thermal and fluid systems.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%231b3fae'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23e08a4f'/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;750&family=JetBrains+Mono&display=swap">
-<style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#10141f);--ink:light-dark(#141a2b,#e9ecf4);--soft:light-dark(#525b70,#a9b1c4);--line:light-dark(#d5d9e2,#30384c);--blue:#1b3fae;--deep:#142f84;--copper:#e08a4f;--link:light-dark(#1b3fae,#9db4ff);--mark:light-dark(#b4551b,#f0a16b)}
-*{box-sizing:border-box;min-width:0}
-html{scroll-behavior:smooth}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
-a{color:var(--link);text-underline-offset:3px}
-:focus-visible{outline:3px solid var(--copper);outline-offset:3px}
-.band{padding:clamp(40px,6vw,84px) max(5vw,16px)}
-.in{max-width:1240px;margin:auto}
-h1{font-size:clamp(34px,4.4vw,52px);line-height:1.05;font-weight:750;margin:0 0 18px;text-wrap:balance}
-h2{font-size:clamp(28px,3.2vw,40px);line-height:1.1;font-weight:750;margin:0 0 14px;text-wrap:balance}
-h3{font-size:19px;line-height:1.25;margin:0 0 6px}
-p{margin:0 0 14px;max-width:66ch}
-.hero{background:var(--blue);color:#fff;padding-top:0}
-.hero a{color:#fff}
-nav{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:center;padding:14px 0 clamp(20px,4vw,52px)}
-nav a{text-decoration:none;padding:10px 0;font-weight:500}nav a:hover{text-decoration:underline}
-nav .name{font-weight:750;font-size:22px;margin-right:auto}
-.two{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(28px,5vw,72px);align-items:center}
-.go{display:inline-block;background:#fff;color:var(--deep)!important;font-weight:600;padding:12px 20px;border-radius:4px;text-decoration:none;margin:8px 14px 8px 0}
-.go.alt{background:none;color:#fff!important;box-shadow:inset 0 0 0 2px #fff}
-.bench{background:var(--deep);border-radius:8px;padding:clamp(14px,2vw,24px)}
-.bench svg{display:block;width:100%}
-.motor{max-width:290px;margin:auto}
-.read{display:flex;gap:28px;flex-wrap:wrap;margin:10px 0 2px}
-.read b{display:block;font-size:28px;line-height:1.1;font-variant-numeric:tabular-nums}
-.read span{font-size:14px;color:#d3dcfa}
-fieldset{border:0;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-legend{float:left;font-size:15px;margin-right:4px}
-.ctl{display:flex;flex-wrap:wrap;gap:12px 28px;margin-top:14px}
-button{font:600 15px Archivo,system-ui,sans-serif;min-height:44px;padding:0 15px;border-radius:4px;border:2px solid #8ea5ee;background:none;color:#fff;cursor:pointer}
-button[aria-pressed=true]{background:#fff;color:var(--deep);border-color:#fff}
-.note{font-size:14px;color:#d3dcfa;margin:12px 0 0}
-.tabs{display:flex;gap:4px;overflow-x:auto}
-.tabs button{color:var(--ink);border:0;border-bottom:3px solid transparent;border-radius:0;flex:none}
-.tabs button[aria-selected=true]{background:none;color:var(--mark);border-color:var(--mark)}
-pre{margin:0;overflow-x:auto;background:#141a2b;color:#e9ecf4;border-radius:6px;padding:20px;font:14px/1.6 "JetBrains Mono",ui-monospace,Menlo,monospace}
-[role=tabpanel] pre+pre{margin-top:8px;color:#f0b68c}
-.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:30px 44px;margin-top:30px}
-.fields p{color:var(--soft);font-size:16px;margin:0}
-.copper{background:light-dark(#f6dfcf,#2c1c14)}
-.bars{display:grid;gap:14px;margin:0}
-.bars div{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) 5.4em;gap:12px;align-items:center}
-.bars dt{line-height:1.2}.bars dd{margin:0}
-.bars dd:last-child{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
-.bars i{display:block;height:26px;background:var(--fill,#c4682c);min-width:2px}
-table{border-collapse:collapse;width:100%;margin-top:24px;font-size:16px}
-th,td{text-align:left;vertical-align:top;padding:12px 18px 12px 0;border-bottom:1px solid var(--line)}
-th{font-weight:600}thead th{border-bottom:2px solid var(--ink)}
-td.win{font-weight:600}
-footer{background:var(--deep);color:#d3dcfa;font-size:15px}footer a{color:#fff}
-footer ul{list-style:none;display:flex;flex-wrap:wrap;gap:6px 26px;padding:0;margin:0 0 20px}
-footer li a{display:inline-block;padding:9px 0}
-@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:600px){nav .name{width:100%}thead{position:absolute;clip-path:inset(50%)}tr{display:block;padding:12px 0;border-bottom:1px solid var(--line)}tbody th,td{display:block;border:0;padding:3px 0}td::before{content:attr(data-l) ": ";font-weight:400;color:var(--soft)}.bars div{grid-template-columns:minmax(0,1fr) 5.4em}.bars dt{grid-column:1/-1}}
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
-</style>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="band hero"><div class="in">
-<nav aria-label="Main"><a class="name" href="#top" id="top">rustscape</a><a href="#code">Code</a><a href="#physics">Physics</a><a href="#compare">Compared with Simscape</a><a href="https://github.com/vanedaltro/rustscape">GitHub</a></nav>
+<nav aria-label="Main"><a class="name" href="#top" id="top">rustscape</a><a href="#code">Code</a><a href="#physics">Physics</a><a href="#compare">Compared with Simscape</a><a href="run/">Run a model</a><a href="https://github.com/vanedaltro/rustscape">GitHub</a></nav>
 <div class="two"><div>
 <h1>Connect the parts of a machine, then watch it run</h1>
 <p>rustscape is an open simulation engine for electrical, magnetic, mechanical, thermal and fluid systems. You describe parts and connections. It finds the equations, checks their units and solves them.</p>
 <p>Use it from Rust, C, C++, Python, Lua or the command line. MIT licence.</p>
-<a class="go" href="#start">Get started</a><a class="go alt" href="https://github.com/vanedaltro/rustscape/tree/main/docs/tutorial">Read the tutorial</a>
+<a class="go" href="run/">Run a model here</a><a class="go alt" href="#start">Get started</a><a class="go alt" href="https://github.com/vanedaltro/rustscape/tree/main/docs/tutorial">Read the tutorial</a>
 </div>
 <div class="bench">
 <svg class="motor" viewBox="-110 -110 220 220" role="img" aria-label="Cross-section of a DC motor whose rotor turns">
@@ -131,7 +73,7 @@ footer li a{display:inline-block;padding:9px 0}
 
 <section class="band copper" id="start"><div class="in two" style="align-items:start"><div>
 <h2>Run your first model</h2>
-<p>You need <a href="https://rustup.rs">Rust</a>. The motor above settles at 235.294 rad/s, as theory says.</p>
+<p>You can <a href="run/">try one in the browser</a>. To install the command line, you need <a href="https://rustup.rs">Rust</a>. The motor above settles at 235.294 rad/s, as theory says.</p>
 <p><strong>The project is early.</strong> What this page shows works and is tested, but interfaces may still change. Nothing is on crates.io, PyPI or LuaRocks yet, so you build it from source.</p>
 <p>Check results against measurements or a second method before a decision depends on them, above all where people could be hurt.</p>
 </div><pre>git clone https://github.com/vanedaltro/rustscape

@@ -68,6 +68,16 @@ Whatever a program can do belongs into `rustscape::session` first, with the same
 
 `just c-test` installs both below `target/c` and tests them from outside. It needs CMake, a C and a C++ compiler and, except on Windows, `make` and `pkg-config`. It takes about a minute after the library is built, and is not part of `just check`.
 
+## The site
+
+`just site` builds the pages in `site` into `target/site`, with the engine for the browser from `crates/rustscape-web`; `just site-serve` also shows them. Both need the target `wasm32-unknown-unknown`, which `rustup target add` installs. Built files are not committed. The build fails if the engine needs a function of the browser or becomes larger than the limit in `xtask/src/site.rs`.
+
+A browser has no threads, clock, files, programs or libraries. Code that all targets share asks for them only where it can go on without them, as `crates/rustscape-solve/src/clock.rs` does.
+
+The examples of the page are listed in `site/run/examples.txt`. `just site-compare` runs all of them with the engine for the browser, in Node.js, and with the command line, and names the variable that differs most where it is by more than the tolerance. Some examples with many events do, because the two compute functions such as `exp` with different last digits. `site/check/page.py` uses the page in a real browser; it needs Playwright.
+
+Pages load nothing from another host. Styles are in `site/style.css` for all pages.
+
 ## Dependencies
 
 Linked dependencies must use a licence on the allow-list in `deny.toml`. GPL programs may be run as separate tools, never linked.

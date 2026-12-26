@@ -12,6 +12,7 @@ mod header;
 mod packs;
 mod provenance;
 mod scenario;
+mod site;
 
 use std::path::Path;
 use std::process::{Command, ExitCode};
@@ -61,6 +62,8 @@ fn main() -> ExitCode {
         ["header", "update"] => finish("header", header::update()),
         ["api", "release"] => finish("api", api::release().and_then(|()| header::release())),
         ["scenario", files @ ..] => finish("scenario", scenario::compare(files)),
+        ["site"] => finish("site", site::build()),
+        ["site", "compare"] => finish("site", site::compare()),
         ["battery-data", directory] => finish("battery-data", battery::update(directory)),
         ["drive-cycle", directory] => finish("drive-cycle", cycle::update(directory)),
         ["fluids", "update"] => finish("fluids", fluids::update()),
@@ -87,6 +90,8 @@ fn main() -> ExitCode {
                 "  packs update    format the model packages and write their reference pages"
             );
             eprintln!("  scenario [FILE ...]  compare what several languages computed");
+            eprintln!("  site            build the pages into target/site");
+            eprintln!("  site compare    also compare their engine with the command line");
             ExitCode::from(2)
         }
     }

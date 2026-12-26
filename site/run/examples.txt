@@ -1,0 +1,43 @@
+# The examples of the page. Each line has a model file of this repository and,
+# where the file does not say it, how long to run and which variables to show.
+
+Circuits and motors
+docs/examples/motor.scape | 0.5 s | rotor.w, winding.i
+crates/rustscape-lang/library/examples/electrical/ripple_filter.scape
+crates/rustscape-lang/library/examples/electrical/three_phase_loads.scape
+packs/electrical/examples/synchronous_buck.scape
+packs/electrical/examples/motor_drive.scape
+packs/electronics/examples/clamped_surge.scape
+
+Shafts, gears and loads
+crates/rustscape-lang/library/examples/translational/mass_on_a_spring.scape
+packs/driveline/examples/closing_clutch.scape
+packs/driveline/examples/gear_shift.scape
+packs/driveline/examples/hoist_with_worm_gear.scape
+
+Mechanisms in space
+docs/examples/mechanisms/hoist.scape | 1 s | left.q, right.q
+docs/examples/mechanisms/arm.scape | 5 s | shoulder.q, elbow.q
+docs/examples/mechanisms/lift.scape | 1 s | raised, work
+docs/examples/mechanisms/track.scape | 2 s
+
+Heat
+crates/rustscape-lang/library/examples/thermal/heated_room.scape
+crates/rustscape-lang/library/examples/signal/thermostat.scape
+crates/rustscape-lang/library/examples/thermal_liquid/cooling_loop.scape
+crates/rustscape-lang/library/examples/two_phase_fluid/refrigeration_cycle.scape
+
+Hydraulics and pneumatics
+crates/rustscape-lang/library/examples/isothermal_liquid/hydraulic_press.scape
+crates/rustscape-lang/library/examples/gas/pneumatic_cylinder.scape
+packs/fluid_power/examples/switched_cylinder.scape
+
+Batteries, vehicles and energy
+packs/battery/examples/half_discharged.scape
+packs/vehicle/examples/braking.scape
+packs/energy/examples/small_wind_turbine.scape
+
+Control and robots
+crates/rustscape-lang/library/examples/signal/position_control.scape
+packs/electronics/examples/parking_robot.scape
+packs/electronics/examples/servo_arm.scape

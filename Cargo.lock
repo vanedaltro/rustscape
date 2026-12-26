@@ -1503,6 +1503,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustscape-web"
+version = "0.0.0"
+dependencies = [
+ "rustscape",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "rustversion"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"

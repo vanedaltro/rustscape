@@ -1,0 +1,97 @@
+// Runs the engine beside the page, so that the page can always be used.
+
+import { Engine, needed } from './engine.js';
+
+/** How long the engine works before it looks whether it should stop. */
+const PART = 40;
+
+let engine, known;
+const loaded = new Set();
+let stopped = false;
+
+const fetched = async (path) => {
+  const answer = await fetch(new URL(path, import.meta.url));
+  if (!answer.ok) throw new Error(`${path} could not be loaded (${answer.status})`);
+  return answer;
+};
+
+/** Loads the engine once, and the packages that a text uses. */
+async function prepare(text) {
+  if (!engine) {
+    const [found, file] = await Promise.all([fetched('examples.json'), fetched('engine.wasm')]);
+    known = (await found.json()).packages;
+    engine = await Engine.load(file);
+  }
+  for (const name of needed(text, known)) {
+    if (loaded.has(name)) continue;
+    const files = await (await fetched(`packages/${name}.json`)).json();
+    engine.ask({ do: 'package', name, files });
+    loaded.add(name);
+  }
+}
+
+/** Lets messages of the page arrive. */
+const breathe = () => new Promise((go) => { const { port1, port2 } = new MessageChannel(); port1.onmessage = () => { port1.close(); go(); }; port2.postMessage(0); });
+
+async function run({ plan, memory }) {
+  stopped = false;
+  await prepare(plan.text);
+  postMessage({ kind: 'begun' });
+  await breathe();
+  const begin = performance.now();
+  const started = engine.ask({ do: 'start', ...plan });
+  if (!started.ok) return { kind: 'failed', messages: started.messages };
+  let steps = 10, part, why = null;
+  const said = [];
+  do {
+    const before = performance.now();
+    part = engine.ask({ do: 'advance', steps });
+    const took = performance.now() - before;
+    steps = Math.max(1, Math.min(1e6, Math.round(steps * Math.min(4, PART / Math.max(took, 1)))));
+    if (part.said) said.push(...part.said);
+    if (part.ok) postMessage({ kind: 'progress', time: part.time, stop: started.stop });
+    await breathe();
+    if (stopped) why = 'asked';
+    else if (engine.memory > memory) why = 'memory';
+  } while (part.ok && !part.done && !why);
+  const took = (performance.now() - begin) / 1000;
+  const results = engine.ask({ do: 'results' });
+  const messages = [...started.messages];
+  const add = (list) => list.forEach((own) => { if (!messages.some((other) => other.full === own.full)) messages.push(own); });
+  if (!part.ok) add(part.messages);
+  add(results.messages ?? []);
+  return { kind: 'results', ...results, messages, name: started.name, moves: started.moves, failed: !part.ok, why: part.done ? null : why, said, took, memory: engine.memory };
+}
+
+const TASKS = {
+  run,
+  check: async ({ text }) => {
+    await prepare(text);
+    return { kind: 'checked', ...engine.ask({ do: 'check', text }) };
+  },
+  column: ({ index }) => ({ kind: 'column', index, values: engine.column(index) }),
+  diagram: () => ({ kind: 'diagram', ...engine.ask({ do: 'diagram' }) }),
+  motion: () => ({ kind: 'motion', ...engine.ask({ do: 'motion' }) }),
+  table: () => ({ kind: 'table', bytes: engine.table() }),
+};
+
+// One task after the other, except for the wish to stop.
+let queue = Promise.resolve();
+onmessage = ({ data }) => {
+  if (data.do === 'stop') {
+    stopped = true;
+    return;
+  }
+  queue = queue.then(async () => {
+    try {
+      postMessage({ ...(await TASKS[data.do](data)), id: data.id });
+    } catch (error) {
+      // After this, the page begins with a new worker.
+      const ended = error instanceof WebAssembly.RuntimeError || error instanceof RangeError;
+      const deep = error instanceof RangeError;
+      const text = ended && engine?.problem();
+      // Without memory the engine ends and has no words left.
+      postMessage({ kind: 'broken', ended, deep, full: ended && !deep && !text, text: text || error.message });
+    }
+  });
+};

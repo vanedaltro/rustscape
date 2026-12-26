@@ -1,0 +1,70 @@
+// The compiled engine as an object. The worker of the page uses it, and so does
+// the comparison with the command line, `site/check/compare.mjs`.
+
+export class Engine {
+  /** Takes the bytes of the engine, or an answer to `fetch`. */
+  static async load(source) {
+    const made = source instanceof Response
+      ? await WebAssembly.instantiateStreaming(source)
+      : await WebAssembly.instantiate(source);
+    return new Engine(made.instance.exports);
+  }
+
+  constructor(calls) {
+    this.calls = calls;
+    calls.prepare();
+  }
+
+  /** Bytes of memory in use. */
+  get memory() {
+    return this.calls.memory.buffer.byteLength;
+  }
+
+  bytes(place, length) {
+    return new Uint8Array(this.calls.memory.buffer, place, length);
+  }
+
+  /** Sends a request and returns the bytes of its answer. */
+  send(request) {
+    const text = new TextEncoder().encode(JSON.stringify(request));
+    const place = this.calls.request(text.length);
+    this.bytes(place, text.length).set(text);
+    const length = this.calls.answer();
+    return this.bytes(this.calls.text(), length);
+  }
+
+  ask(request) {
+    return JSON.parse(new TextDecoder().decode(this.send(request)));
+  }
+
+  /** The results as a file of comma-separated values. */
+  table() {
+    return this.send({ do: 'table' }).slice();
+  }
+
+  /** The values of a column; column 0 has the times. */
+  column(index) {
+    const count = this.calls.column(index);
+    return new Float64Array(this.calls.memory.buffer, this.calls.numbers(), count).slice();
+  }
+
+  /** What the engine said when it gave up. */
+  problem() {
+    return new TextDecoder().decode(this.bytes(this.calls.problem(), this.calls.problem_length()));
+  }
+}
+
+/** The names of the packages that a text uses, with those that they need. */
+export function needed(text, packages) {
+  const code = text.replace(/%.*$/gm, '');
+  const found = new Set();
+  const add = (name) => {
+    if (found.has(name)) return;
+    found.add(name);
+    packages[name].needs.forEach(add);
+  };
+  for (const [name, { parts }] of Object.entries(packages)) {
+    if (new RegExp(`(?<![\\w.])${name}\\.(\\*|(${parts.join('|')})\\b)`).test(code)) add(name);
+  }
+  return [...found];
+}

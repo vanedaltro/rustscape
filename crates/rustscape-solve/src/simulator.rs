@@ -12,7 +12,6 @@ mod turns;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Instant;
 
 use rustscape_compile::{
     CompiledModel, Mode, Point, Runtime, Selection, SymbolId, SymbolKind, System,
@@ -21,6 +20,7 @@ use rustscape_ir::{Diagnostic, ExprId, Priority, Stop};
 
 use crate::analog::{Analysis, Clocks, End};
 use crate::buffer::{Buffer, Mark};
+use crate::clock::Stopwatch;
 use crate::companion::{Companion, Place};
 use crate::constrained::{Constrained, Goal};
 use crate::count::Counts;
@@ -984,7 +984,7 @@ impl Simulator {
 
     /// With `near`, the search begins with the current values.
     fn start_from(&mut self, start: &Start, near: bool) -> Outcome<()> {
-        let clock = Instant::now();
+        let clock = Stopwatch::start();
         let model = Arc::clone(&self.model);
         if !model.model().hosts.is_empty() && self.host.is_none() {
             let names: Vec<&str> = model.model().hosts.iter().map(|h| h.name.as_str()).collect();
@@ -1420,7 +1420,7 @@ impl Simulator {
         }
         poll(self.state.time)?;
         self.check_progress(limit)?;
-        let clock = Instant::now();
+        let clock = Stopwatch::start();
         self.tidy_past();
         let saved = self.state.clone();
         let place = self.companion_place();

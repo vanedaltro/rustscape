@@ -3,6 +3,11 @@
 #![allow(unsafe_code, reason = "loading a library and reading its tables")]
 #![deny(unsafe_op_in_unsafe_fn, clippy::undocumented_unsafe_blocks)]
 
+#[cfg(any(unix, windows))]
+use libloading::Library;
+
+#[cfg(not(any(unix, windows)))]
+use super::absent::Library;
 use std::ffi::{c_char, c_void};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -40,7 +45,7 @@ type Read<T> = Result<T, String>;
 /// A loaded library.
 #[derive(Debug)]
 pub struct Loaded {
-    library: libloading::Library,
+    library: Library,
     pub version: Version,
     /// The file as the user has named it.
     pub path: PathBuf,
@@ -204,7 +209,7 @@ impl Loaded {
 pub fn load(path: &Path, shown: &Path) -> Result<Vec<Model>, Refusal> {
     // SAFETY: loading runs code of the library, whose behaviour nobody can
     // check. The user asked for this by naming the file.
-    let library = unsafe { libloading::Library::new(path) };
+    let library = unsafe { Library::new(path) };
     let library =
         library.map_err(|problem| format!("it cannot be loaded: {}", reason(&problem)))?;
     let _alone = PREPARING.lock().unwrap_or_else(PoisonError::into_inner);

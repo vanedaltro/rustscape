@@ -64,3 +64,17 @@ float_cmp = "allow"
 # The tests simulate whole models, which takes long without optimisation.
 [profile.test]
 opt-level = 1
+
+# The engine for the pages, which every visitor who runs a model has to load.
+[profile.web]
+inherits = "release"
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# Speed counts where the time of a run goes, and size everywhere else.
+[profile.web.package]
+rustscape-solve.opt-level = 3
+rustscape-results.opt-level = 3

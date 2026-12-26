@@ -14,6 +14,15 @@ const SIZE: usize = 8;
 /// Rows that are always kept in memory, however low the limit is.
 const FEWEST: usize = 16;
 
+/// Whether there are files at all. In a browser there are none, and asking for a
+/// directory would end the program.
+const HAS_FILES: bool = !cfg!(all(target_family = "wasm", target_os = "unknown"));
+
+/// Where the system keeps temporary files.
+pub(crate) fn temporary_directory() -> PathBuf {
+    if HAS_FILES { std::env::temp_dir() } else { PathBuf::new() }
+}
+
 /// A temporary file that is removed when it is no longer needed.
 #[derive(Debug)]
 struct Spill {
@@ -24,6 +33,9 @@ struct Spill {
 impl Spill {
     fn create(directory: &Path) -> io::Result<Self> {
         static COUNT: AtomicU64 = AtomicU64::new(0);
+        if !HAS_FILES {
+            return Err(io::ErrorKind::Unsupported.into());
+        }
         let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
         loop {
             let number = COUNT.fetch_add(1, Ordering::Relaxed);
