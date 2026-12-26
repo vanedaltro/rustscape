@@ -279,6 +279,8 @@ fn examples(directory: &Path) -> Outcome<Vec<(String, String)>> {
     for (page, prefix, language) in [
         ("docs/bindings/c.md", "docs", "c"),
         ("docs/bindings/cpp.md", "docs", "cpp"),
+        ("docs/cad.md", "docs_cad", "c"),
+        ("docs/cad.md", "docs_cad", "cpp"),
         ("README.md", "docs_readme", "c"),
         ("README.md", "docs_readme", "cpp"),
     ] {

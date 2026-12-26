@@ -54,7 +54,7 @@ fn mistakes_have_codes() {
     fails(own.features(Some("bolt")), "unknown-part", "bolt");
     fails(own.features(Some("weight")), "ambiguous-part", "`weight`");
     fails(own.features(None), "ambiguous-part", "");
-    fails(own.write(&AssemblyOptions::default()), "unknown-density", "density");
+    fails(own.write(&AssemblyOptions::default()), "unknown-density", "made of");
     let text = written();
     let named = AssemblyOptions { name: Some("x".into()), ..AssemblyOptions::default() };
     fails(own.update(&text, &named), "invalid-argument", "name");

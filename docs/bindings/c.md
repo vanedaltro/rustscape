@@ -569,6 +569,8 @@ pin 1 has 1 at 1.693 ms
 
 `rustscape_project_add_robot` adds a robot from a file, `rustscape_project_add_robot_with_meshes` also its meshes, and `rustscape_simulation_save_view` writes [a page that shows the motion](../multibody.md#a-page-with-the-motion). `rustscape_project_set_simulator_value` answers programs in Verilog-A, and `rustscape_project_set_dialect` says how to read netlists. `rustscape_project_add_unit` uses a simulation unit, in a process of its own if `isolate` is 1, and `rustscape_model_export_unit` writes one. [bindings.md](../bindings.md#simulation-units) has all options.
 
+`rustscape_assembly_open` reads the assembly in a STEP file, and the other functions that begin with `rustscape_assembly_` make a mechanism from it. [cad.md](../cad.md#in-each-language) has a program. Numbers that are not known, such as the mass without a density, are NaN, and lists of them null.
+
 ## What the library notices, and what it cannot
 
 | Mistake | Effect |

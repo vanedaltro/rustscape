@@ -450,9 +450,10 @@ Solids of [STEP files](../cad.md) have these, and `invalid-argument`, `unreadabl
 | `moved-feature` | The hole or pin of a joint is far from its old place and was taken for the only one with its radius; a note |
 | `no-joint` | A body has no joint yet, or two parts suggest none; the note says why |
 | `not-changeable` | A text cannot be changed as asked, because it is no mechanism from this file, it has parts of several files, two bodies are joined already, or a body is not in it |
+| `other-part` | A part that a text names by a number, such as `bolt#2`, has another shape than when the text was made, so the number may mean another part; a warning |
 | `own-mass` | A part has another shape, but its mass is given in the text; a warning |
 | `own-place` | A part changed, but the place of a joint on it is your own and was kept; a warning |
-| `unknown-density` | A new part needs a density, and neither the text nor the caller says one |
+| `unknown-density` | A part needs a density, and neither the text nor the caller says one |
 
 ## Digital Verilog
 

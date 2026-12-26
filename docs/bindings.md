@@ -172,6 +172,34 @@ A [SPICE netlist](spice.md) says itself what to compute, so it is not a project.
 
 The options are those of a [run](#running). The netlist decides about those that are not given, and always about the length.
 
+### Assemblies
+
+An assembly in a [STEP file](cad.md) becomes a mechanism in Scape, step by step. No operation writes a file.
+
+| On | Operation | Meaning |
+|---|---|---|
+| | `Assembly(path)`, `from_text(name, text)` | Reads a STEP file, or its content. In Rust and C++ `Assembly::open`; in Rust `read` takes the content as bytes |
+| Assembly | `warnings` | What was left out of the file or is not known |
+| | `parts(options)` | Each part with solids: name, bodies, number of solids, volume and its possible error, mass, centre, inertia, and the problem if it cannot be computed |
+| | `features(part)` | Its holes, pins and flat faces: kind, position, axis, radius, length, area |
+| | `bodies` | Each use of a part: name, path in the file, part, position, rotation |
+| | `joints`, `notes` | [Proposed joints](cad.md#proposed-joints): kind, others, confidence, clear, reason, bodies, position, axis; and what is not certain about them |
+| | `write(options)` | The mechanism, in which every part keeps its place |
+| | `accept(text, joints, base)` | Puts joints into a text. Each is its place in `joints`, which counts from 0, in Lua from 1, and perhaps a name and another kind |
+| | `accept_clear(text, base)` | Puts in all that are clear and not in the text yet |
+| | `update(text, options)` | Brings a text [up to date](cad.md#when-the-file-changes) with this file |
+
+The last four give the new `text`, `messages`, and from `update` the `changes`: the kind (`added`, `removed`, `reshaped`, `moved` or `renamed`), the bodies, and the change in words. Places in their messages name the text `mechanism.scape`, since it has no path. In C, lists such as `rustscape_assembly_list_parts` are objects of their own.
+
+| Option | For | Meaning |
+|---|---|---|
+| `density` | `parts`, `write`, `update` | In kg/m^3, of all parts for which `masses` has nothing; in `update` only of new parts |
+| `masses` | the same | Names of parts with [a density, a mass, or all by hand](cad.md#on-the-command-line) as text |
+| `name` | `write` | The name of the mechanism; without it, that of the file |
+| `file` | `write`, `update` | The path of the STEP file as the text names it, from the folder of the text |
+
+Inertia is about the centre as a matrix, with the products as they are in it. The text finds the STEP file from the folder in its own path, also if it is given with `add_text` or `from_text`.
+
 ### Simulation units
 
 `add_unit` and `export_unit` do what `--unit` and `rustscape export` do on the [command line](fmi.md).
