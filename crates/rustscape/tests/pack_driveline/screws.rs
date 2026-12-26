@@ -133,6 +133,54 @@ fn a_worm_speeds_up_a_heavy_wheel_in_both_directions() {
     }
 }
 
+/// A worm that is pushed in the direction in which the load helps. A light wheel
+/// follows its load and the friction holds it back. A heavy one follows too slowly:
+/// the worm runs ahead and has to pull it along against the friction. The first
+/// law of friction would then have the worm speed up in the wrong direction.
+#[test]
+fn a_worm_starts_in_the_direction_of_its_load_with_any_wheel() {
+    let a = 4.5_f64.to_radians();
+    let q = f64::atan(0.09 / 20_f64.to_radians().cos());
+    let (own, load) = (5e-3, 100.0 / 40.0);
+    for inertia in [0.1, 1.0, 7.0, 9.0, 40.0, 1000.0] {
+        let behind = inertia / 1600.0;
+        // The torque of the load at the worm is load + behind*rate; its share
+        // tan(a + q)/tan(a) counts if it brakes the worm, tan(a - q)/tan(a) if it helps.
+        let rate = |share: f64| (-3.0 - share * load) / (own + share * behind);
+        let [ahead, helped] = [a + q, a - q].map(|angle| rate(angle.tan() / a.tan()));
+        let consistent =
+            |rate: f64, helps: bool| rate < 0.0 && (load + behind * rate > 0.0) == helps;
+        let wanted = match (consistent(ahead, false), consistent(helped, true)) {
+            (true, false) => ahead,
+            (false, true) => helped,
+            both => panic!("{inertia}: {both:?}"),
+        };
+        for sign in [1.0, -1.0] {
+            let mut bench = Bench::new(
+                "driveline",
+                &format!(
+                    "components
+                        push = constant_torque(t0 = {{{}, 'N*m'}});
+                        rotor = inertia(inertia = {{{own}, 'kg*m^2'}});
+                        gear = driveline.gears.worm_gear;
+                        wheel = inertia(inertia = {{{inertia}, 'kg*m^2'}}, w.priority = priority.low);
+                        pull = constant_torque(t0 = {{{}, 'N*m'}});
+                      end
+                      connections
+                        connect(push.R, rotor.I); connect(rotor.J, gear.S);
+                        connect(gear.O, wheel.I, pull.R); connect(push.C, pull.C, *);
+                      end",
+                    -3.0 * sign,
+                    -100.0 * sign
+                ),
+            );
+            bench.to(1.0);
+            near(bench.value("rotor.w"), wanted * sign, 1e-7);
+            bench.audit(&["push", "pull"]);
+        }
+    }
+}
+
 /// A flywheel that drives a self-locking gear would jam it at once if everything
 /// were rigid. A coupling lets it stop in a finite time.
 #[test]

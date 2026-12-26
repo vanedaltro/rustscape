@@ -80,6 +80,8 @@ intermediates(ExternalAccess = observe)
     hold_behind = {0, 'N*m'};             % Largest torque at rest if R wants to fall behind
     slide_ahead = {0, 'N*m'};             % Torque while R is faster
     slide_behind = {0, 'N*m'};            % Torque while R is slower
+    turned_ahead = slide_ahead;           % Torque if R breaks loose to fall behind, but goes ahead
+    turned_behind = slide_behind;         % Torque if R breaks loose to go ahead, but falls behind
     turning = tanh(w / {0.01, 'rad/s'});  % Direction of the slip at the start
 end
 
@@ -122,6 +124,16 @@ modecharts(ExternalAccess = observe)
                     t == -slide_behind + drag * w;
                 end
             end
+            mode TURNED_AHEAD  % Broken loose to fall behind, but hardly ahead
+                equations
+                    t == turned_ahead + drag * w;
+                end
+            end
+            mode TURNED_BEHIND  % Broken loose to go ahead, but hardly behind
+                equations
+                    t == -turned_behind + drag * w;
+                end
+            end
         end
         transitions
             % Speeds below 1e-9 rad/s are only rounding errors. A slip that was larger
@@ -133,9 +145,15 @@ modecharts(ExternalAccess = observe)
             LOCKED -> LEAVING_AHEAD : t > hold_ahead;
             LOCKED -> LEAVING_BEHIND : t < -hold_behind;
             LEAVING_AHEAD -> AHEAD : w > {1e-9, 'rad/s'};
-            LEAVING_AHEAD -> BEHIND : w < {-1e-9, 'rad/s'};
+            LEAVING_AHEAD -> TURNED_BEHIND : w < {-1e-9, 'rad/s'};
             LEAVING_BEHIND -> BEHIND : w < {-1e-9, 'rad/s'};
-            LEAVING_BEHIND -> AHEAD : w > {1e-9, 'rad/s'};
+            LEAVING_BEHIND -> TURNED_AHEAD : w > {1e-9, 'rad/s'};
+            % Friction that depends on the load can allow two accelerations, and the one
+            % that was found first can have the wrong direction.
+            TURNED_AHEAD -> AHEAD : w > {1e-6, 'rad/s'};
+            TURNED_AHEAD -> BEHIND : w < {-1e-9, 'rad/s'};
+            TURNED_BEHIND -> BEHIND : w < {-1e-6, 'rad/s'};
+            TURNED_BEHIND -> AHEAD : w > {1e-9, 'rad/s'};
             AHEAD -> LOCKED : w < {0, 'rad/s'};
             BEHIND -> LOCKED : w > {0, 'rad/s'};
         end
@@ -233,6 +251,8 @@ intermediates(ExternalAccess = observe)
     hold_behind = {0, 'N*m'};             % Largest torque at rest if R wants to fall behind
     slide_ahead = {0, 'N*m'};             % Torque while R is faster
     slide_behind = {0, 'N*m'};            % Torque while R is slower
+    turned_ahead = slide_ahead;           % Torque if R breaks loose to fall behind, but goes ahead
+    turned_behind = slide_behind;         % Torque if R breaks loose to go ahead, but falls behind
     turning = tanh(w / {0.01, 'rad/s'});  % Direction of the slip at the start
 end
 
@@ -275,6 +295,16 @@ modecharts(ExternalAccess = observe)
                     t == -slide_behind + drag * w;
                 end
             end
+            mode TURNED_AHEAD  % Broken loose to fall behind, but hardly ahead
+                equations
+                    t == turned_ahead + drag * w;
+                end
+            end
+            mode TURNED_BEHIND  % Broken loose to go ahead, but hardly behind
+                equations
+                    t == -turned_behind + drag * w;
+                end
+            end
         end
         transitions
             % Speeds below 1e-9 rad/s are only rounding errors. A slip that was larger
@@ -286,9 +316,15 @@ modecharts(ExternalAccess = observe)
             LOCKED -> LEAVING_AHEAD : t > hold_ahead;
             LOCKED -> LEAVING_BEHIND : t < -hold_behind;
             LEAVING_AHEAD -> AHEAD : w > {1e-9, 'rad/s'};
-            LEAVING_AHEAD -> BEHIND : w < {-1e-9, 'rad/s'};
+            LEAVING_AHEAD -> TURNED_BEHIND : w < {-1e-9, 'rad/s'};
             LEAVING_BEHIND -> BEHIND : w < {-1e-9, 'rad/s'};
-            LEAVING_BEHIND -> AHEAD : w > {1e-9, 'rad/s'};
+            LEAVING_BEHIND -> TURNED_AHEAD : w > {1e-9, 'rad/s'};
+            % Friction that depends on the load can allow two accelerations, and the one
+            % that was found first can have the wrong direction.
+            TURNED_AHEAD -> AHEAD : w > {1e-6, 'rad/s'};
+            TURNED_AHEAD -> BEHIND : w < {-1e-9, 'rad/s'};
+            TURNED_BEHIND -> BEHIND : w < {-1e-6, 'rad/s'};
+            TURNED_BEHIND -> AHEAD : w > {1e-9, 'rad/s'};
             AHEAD -> LOCKED : w < {0, 'rad/s'};
             BEHIND -> LOCKED : w > {0, 'rad/s'};
         end
