@@ -105,6 +105,8 @@ pub struct Settings {
     pub absolute_tolerance: f64,
     /// Use steps of this length in seconds instead of choosing them by error.
     /// Steps are still cut short at events and at the end of an advance.
+    /// A step with an event in it is made again so that it ends there, which
+    /// counts as a rejected step. The errors of the method are not checked.
     pub fixed_step: Option<f64>,
     /// Longest step in seconds. Without a limit, a step covers at most 1/50 of
     /// the time from the start to the end of the current advance, so that short
