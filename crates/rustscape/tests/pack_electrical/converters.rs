@@ -418,3 +418,53 @@ fn wrong_values_are_refused() {
     assert!(error("shift = 1").contains("shift must be 0 or more and less than 1"));
     assert!(error("V_data = {0, 'V'}").contains("V_data must be greater than 0 V"));
 }
+
+/// A small capacitor to ground lies in parallel to one half of the link, so
+/// their given voltages of 0 V and 300 V contradict each other. Both share the
+/// miss, and the other half, which has no part in the conflict, keeps its own.
+/// Another conflict elsewhere, with a far smaller miss, changes nothing.
+#[test]
+fn single_devices_start_if_given_voltages_contradict_each_other() {
+    for (ground, wish) in
+        [("", 5.0), ("connect(s.n, *);", 5.0), ("", 5.1), ("connect(s.n, *);", 5.1)]
+    {
+        for (p, n) in [("b.n", "*"), ("*", "b.n")] {
+            let bench = Bench::new(&format!(
+                "components
+                   s = foundation.electrical.sources.three_phase_voltage(amp = {{326.6, 'V'}});
+                   x = line(len = {{1, 'km'}}, X = {{1, 'Ohm/km'}}, B = {{0, '1/(Ohm*km)'}});
+                   b = three_level(model = fidelity.detailed, f_sw = {{1, 'kHz'}});
+                   u = three_phase_sine(amp = 0.8);
+                   c = capacitor(c = {{1, 'mF'}}, vc = {{value = {{300, 'V'}}, priority = priority.high}});
+                   e = capacitor(c = {{1, 'mF'}}, vc = {{value = {{300, 'V'}}, priority = priority.high}});
+                   stray = capacitor(c = {{10, 'nF'}}, vc = {{value = {{0, 'V'}}, priority = priority.high}});
+                   h = constant_temperature(T0 = {{25, 'degC'}});
+                   f = capacitor(vc = {{value = {{5, 'V'}}, priority = priority.high}});
+                   g = capacitor(vc = {{value = {{{wish}, 'V'}}, priority = priority.high}});
+                   leak = resistor(R = {{1, 'MOhm'}});
+                 end
+                 connections
+                   connect(f.p, g.p, leak.p); connect(f.n, g.n, leak.n, *);
+                   connect(s.p, x.p); connect(x.n, b.a); {ground} connect(u.y, b.u);
+                   connect(b.p, c.p); connect(b.o, e.p, *); connect(c.n, e.p); connect(b.n, e.n);
+                   connect(stray.p, {p}); connect(stray.n, {n});
+                   connect(h.A, *); connect(h.B, b.H);
+                 end"
+            ));
+            let mut run = bench.start(quick());
+            run.to(1e-6);
+            let warnings = crate::bench::text(run.simulator.warnings());
+            assert!(warnings.contains("e.vc") && warnings.contains("stray.vc"), "{warnings}");
+            assert!(!warnings.contains("`c.vc`"), "{warnings}");
+            let sign = if p == "*" { 1.0 } else { -1.0 };
+            for (name, volts) in [
+                ("c.vc", 300.0),
+                ("e.vc", 150.0),
+                ("stray.vc", 150.0 * sign),
+                ("f.vc", f64::midpoint(5.0, wish)),
+            ] {
+                close(run.value(name), volts, 1e-4);
+            }
+        }
+    }
+}

@@ -289,7 +289,7 @@ impl Plan {
             builder.locate(origin);
             check(builder.operator_for(output, operator));
         }
-        for Clause { cases, origin, .. } in &self.events {
+        for Clause { cases, origin, led } in &self.events {
             builder.locate(origin);
             let updates: Vec<Vec<(&Expr, Expr)>> = cases
                 .iter()
@@ -298,7 +298,7 @@ impl Plan {
             let cases = cases.iter().zip(&updates);
             let cases: Vec<_> =
                 cases.map(|((trigger, _), list)| (trigger.clone(), list.as_slice())).collect();
-            check(builder.clause(&cases));
+            check(if *led { builder.clause_from_start(&cases) } else { builder.clause(&cases) });
         }
         for chart in &self.charts {
             builder.locate(&chart.origin);

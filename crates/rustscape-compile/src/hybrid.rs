@@ -150,6 +150,7 @@ fn expand_crossing(
             otherwise: position > 0,
             then: false,
             stop: None,
+            initial: false,
             updates: vec![(output, time)],
             messages: Vec::new(),
             origin: origin.clone(),
@@ -225,10 +226,11 @@ impl Base {
             let trigger =
                 event.trigger.try_map(&mut |condition| one(self, *condition, parameters))?;
             let updates = self.plan_updates(&event.updates, parameters)?;
-            let Event { otherwise, then, stop, origin, messages, .. } = event;
+            let Event { otherwise, then, stop, initial, origin, messages, .. } = event;
             let messages = messages.iter().map(|m| m.try_map(|id| one(self, *id, parameters)));
             let messages = messages.collect::<Result<_, _>>()?;
-            let plan = EventPlan { trigger, otherwise, then, stop, updates, messages, origin };
+            let plan =
+                EventPlan { trigger, otherwise, then, stop, initial, updates, messages, origin };
             self.runtime.events.push(plan);
         }
         for chart in self.model.charts.clone() {

@@ -138,6 +138,22 @@ fn parts(graph: &mut Graph, id: ExprId) -> (Kind, ExprId, ExprId, ExprId) {
     }
 }
 
+/// For everything that jumps in expressions and `conditions`, except what is
+/// `known`, an expression that changes with it.
+pub(super) fn changes(
+    graph: &mut Graph,
+    roots: &[ExprId],
+    conditions: &[ExprId],
+    known: &HashSet<ExprId>,
+) -> Vec<ExprId> {
+    let found = jumps(graph, roots, conditions);
+    let mut found: Vec<ExprId> = found.into_iter().filter(|id| !known.contains(id)).collect();
+    for id in &mut found {
+        *id = parts(graph, *id).3;
+    }
+    found
+}
+
 impl Crossings {
     pub fn new(model: &CompiledModel, signals: &Signals) -> Self {
         let hosts = &model.model().hosts;

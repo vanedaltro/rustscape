@@ -547,3 +547,30 @@ fn wrong_machines_are_refused() {
         assert!(errors.contains(message), "{errors}");
     }
 }
+
+/// The currents in the frame of the rotor are constant, up to rounding. This
+/// noise is no oscillation that keeps the steps short; the sines of the phases
+/// do. Attempts to let it die out took a fifth more steps, 774 instead of 639.
+#[test]
+fn noise_in_constant_currents_costs_no_steps() {
+    let bench = Bench::new(
+        "components
+           drive = constant_angular_velocity(w0 = {200, 'rad/s'});
+           machine = permanent_magnet_synchronous(w_rotor.value = {200, 'rad/s'});
+           meter = power_meter;
+           load = three_phase_star_load(R = {4.5, 'Ohm'});
+         end
+         connections
+           connect(drive.R, machine.R); connect(drive.C, machine.C, *); connect(machine.s, meter.p);
+           connect(meter.n, load.p); connect(load.n, *);
+         end",
+    );
+    let settings =
+        Settings { relative_tolerance: 1e-6, absolute_tolerance: 1e-9, ..Settings::default() };
+    let mut run = bench.start(settings);
+    run.to(0.1);
+    // 40 V behind 0.5 Ohm + 4.5 Ohm and 1.6 Ohm.
+    close(run.value("meter.A"), 40.0 / f64::hypot(5.0, 1.6) / 2.0_f64.sqrt(), 1e-4);
+    let steps = run.simulator.statistics().steps;
+    assert!(steps < 700, "{steps} steps");
+}

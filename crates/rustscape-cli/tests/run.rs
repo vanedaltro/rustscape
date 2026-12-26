@@ -149,6 +149,12 @@ fn rows_come_at_an_interval() {
     let times: Vec<&str> =
         done.output.lines().skip(1).map(|line| line.split(',').next().unwrap()).collect();
     assert_eq!(times, ["0.0", "0.00025", "0.0005", "0.00075", "0.001"]);
+    // Three times 0.1 is a little more than 0.3, but the row is wanted.
+    let base = ["run", "rc.scape", "--stop", "0.3", "--interval", "0.1", "--record", "v"];
+    let done = here.run(&base).with(0);
+    let times: Vec<&str> =
+        done.output.lines().skip(1).map(|line| line.split(',').next().unwrap()).collect();
+    assert_eq!(times, ["0.0", "0.1", "0.2", "0.3"]);
 }
 
 #[test]

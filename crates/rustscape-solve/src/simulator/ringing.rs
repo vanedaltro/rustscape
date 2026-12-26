@@ -33,6 +33,12 @@ const WATCHED: u32 = 60;
 /// attempt makes sense.
 const BEARABLE: f64 = 17.0;
 
+/// The smallest amplitude, relative to the tolerance, that can keep the steps
+/// short. A flow can be thousands of times more sensitive than the pressures it
+/// follows from. Below this there is only the rounding of constant states, and
+/// something else needs the short steps, such as a sine that no state follows.
+const SMALLEST: f64 = 1e-4;
+
 /// For how many steps an attempt keeps a length. Errors change with the phase of
 /// an oscillation, and these steps are at least half a period.
 const KEPT: u32 = 24;
@@ -51,10 +57,24 @@ enum Phase {
     /// Whether they grow. This is the mean length in the group before, or zero.
     Growth(f64),
     /// Whether a symbol swings.
-    Swing { symbol: usize, up: bool, turns: u32 },
+    Swing(Swing),
     /// Whether an oscillation dies out: the largest error of the steps with
     /// this length, and of those before them if they had been as long.
     Attempt { worst: f64, before: f64 },
+}
+
+/// How a symbol bends to and fro.
+#[derive(Debug, Clone, Copy)]
+struct Swing {
+    symbol: usize,
+    /// The present sign.
+    up: bool,
+    /// How often the sign has changed.
+    turns: u32,
+    /// When it did so first.
+    since: f64,
+    /// The largest bend from then on.
+    most: f64,
 }
 
 /// How the lengths of the last steps have developed.
@@ -170,12 +190,13 @@ impl Simulator {
                 if self.state.stretch.is_level(length, before)
                     && let Some((symbol, bend)) = self.most_bent(&self.bend_weights())
                 {
-                    let up = bend > 0.0;
-                    self.state.stretch.enter(Phase::Swing { symbol, up, turns: 0 });
+                    let (up, since) = (bend > 0.0, self.state.time);
+                    let swing = Swing { symbol, up, turns: 0, since, most: 0.0 };
+                    self.state.stretch.enter(Phase::Swing(swing));
                 }
                 None
             }
-            Phase::Swing { symbol, up, turns } => self.watch_swing(length, (symbol, up, turns)),
+            Phase::Swing(swing) => self.watch_swing(length, swing),
         };
         if let Some(factor) = factor {
             self.state.step = Some(length * factor);
@@ -185,11 +206,18 @@ impl Simulator {
 
     /// Counts how often a symbol turns. Returns the factor for the first step of
     /// an attempt if it is an oscillation.
-    fn watch_swing(&mut self, length: f64, (symbol, up, turns): (usize, bool, u32)) -> Option<f64> {
+    fn watch_swing(&mut self, length: f64, mut swing: Swing) -> Option<f64> {
         let weights = self.bend_weights();
-        let now = self.bend(symbol, &weights) > 0.0;
-        let turns = turns + u32::from(now != up);
-        self.state.stretch.phase = Phase::Swing { symbol, up: now, turns };
+        let bend = self.bend(swing.symbol, &weights);
+        if (bend > 0.0) != swing.up {
+            (swing.up, swing.turns) = (bend > 0.0, swing.turns + 1);
+            if swing.turns == 1 {
+                (swing.since, swing.most) = (self.state.time, 0.0);
+            }
+        }
+        swing.most = swing.most.max(bend.abs());
+        self.state.stretch.phase = Phase::Swing(swing);
+        let turns = swing.turns;
         let steps = self.state.stretch.steps;
         // Rounding changes its sign in every second step.
         if steps >= WATCHED || 2 * turns > steps.max(2 * TURNS) {
@@ -203,6 +231,14 @@ impl Simulator {
         // square of the step.
         let error = self.most_bent(&weights)?.1.abs() * length * length;
         if error > BEARABLE {
+            return None;
+        }
+        // There are two turns in a period, and the bend is half the second derivative.
+        let halves = f64::from(turns - 1);
+        let rate = std::f64::consts::PI * halves / (self.state.time - swing.since);
+        let amplitude = 2.0 * swing.most / rate.powi(2);
+        if amplitude < SMALLEST {
+            self.state.stretch.end(false);
             return None;
         }
         self.state.stretch.enter(Phase::Attempt { worst: 0.0, before: f64::INFINITY });

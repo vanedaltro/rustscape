@@ -1309,6 +1309,27 @@ impl<'a> ComponentBuilder<'a> {
         self.whole_clause(cases, &self.here(), Joint::Cases)
     }
 
+    /// Like [`ComponentBuilder::clause`], but the first case, which happens at the
+    /// start, belongs to the initial equations: it gives discrete variables the
+    /// values that they have from the start. What it makes true did not become
+    /// true, so that no event follows from it.
+    ///
+    /// # Errors
+    ///
+    /// Fails like [`ComponentBuilder::when`], and if the first case can happen
+    /// later.
+    #[track_caller]
+    pub fn clause_from_start(&mut self, cases: &[Case]) -> Built<()> {
+        let caller = self.here();
+        if !matches!(cases.first(), Some((Trigger::Start, _))) {
+            let text = "the first case of this clause must happen at the start";
+            return Err(Diagnostic::error("not-an-event", text).at(&caller, "defined here"));
+        }
+        self.whole_clause(cases, &caller, Joint::Cases)?;
+        self.component.events[self.latest].initial = true;
+        Ok(())
+    }
+
     /// Adds all cases of a clause or, if one of them is wrong, none.
     pub(crate) fn whole_clause(
         &mut self,
@@ -1380,7 +1401,8 @@ impl<'a> ComponentBuilder<'a> {
         let updates = self.updates(updates.iter().map(|(t, v)| (*t, v)), &origin)?;
         let (otherwise, then) = (joint == Joint::Cases, joint == Joint::Sequence);
         let messages = Vec::new();
-        let event = Event { trigger, otherwise, then, stop: None, updates, messages, origin };
+        let (stop, initial) = (None, false);
+        let event = Event { trigger, otherwise, then, stop, initial, updates, messages, origin };
         self.component.events.push(event);
         Ok(())
     }

@@ -46,9 +46,9 @@ An initial equation `n == value` also sets an event variable at the start. There
 | `edge(condition)` | at the moment at which the condition becomes true |
 | `initialevent` | once, after the values at the start are found and before time runs |
 
-A condition that is true for a whole second is one event. A condition that is true from the start is no edge; use `initialevent` for that.
+A condition that is true for a whole second is one event. A condition that is true from the start is no edge; use `initialevent` for that. This includes conditions that are true because of an initial equation: event variables get those values before the start.
 
-The moment is located within a small tolerance, whatever steps the solver takes. This also holds for conditions with `nozc`, which has no effect in an event.
+The moment is located within a small tolerance, whatever steps the solver takes. If a condition has parts, as in `time >= a && time < b`, the solver looks for the moment of each part, so a condition is also found if it holds only for a small part of a step. What must be left to the solver is a single comparison that becomes true and false again between two steps, such as a short peak of a smooth signal; a longest step helps there. It also helps if a part of the condition counts something so fast that it changes thousands of times in the run without an event, such as the periods of a carrier: the solver then no longer looks for each of these moments. All this also holds for conditions with `nozc`, which has no effect in an event.
 
 Events can be combined with conditions and with each other:
 

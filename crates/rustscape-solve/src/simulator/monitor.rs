@@ -265,11 +265,7 @@ impl Simulator {
         let end = event.map_or(self.state.time, |time| time - tolerance);
         let mut left = start;
         let mut warned = vec![0; self.monitor.ongoing.len()];
-        for probe in self.probes() {
-            let time = if probe < 1.0 { start + probe * (end - start) } else { end };
-            if time <= left {
-                continue;
-            }
+        for time in self.places_to_check(start, end, tolerance) {
             let holding = self.holding(time);
             let violated = |k: &usize| self.state.violated[self.monitor.ongoing[*k]];
             let mut found: Vec<((f64, f64), usize)> = (0..holding.len())

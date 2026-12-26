@@ -1,7 +1,7 @@
 //! Fuel cells and electrolysers.
 
-use crate::bench::{Bench, text};
-use crate::{bench, near};
+use crate::bench::{Bench, fails_to_start, text};
+use crate::{PACKS, bench, full, near};
 
 const FARADAY: f64 = 96_485.332_12;
 const GAS: f64 = 8.314_462_618;
@@ -278,4 +278,33 @@ fn hydrogen_warms_a_tank_that_lets_no_heat_out() {
     let warm = first * 300.0 + cp / (cp - gas) * added * 333.15;
     near(run.value("tank.T"), warm / (first + added), 1e-6);
     near(run.value("tank.p"), gas * warm / 0.05, 1e-6);
+}
+
+/// No initial values help against a given current that the cells cannot carry.
+/// The message names the rule and the current.
+#[test]
+fn a_current_beyond_the_limit_is_named_at_the_start() {
+    for (part, current, rule) in [
+        ("fuel_cell", 160.0, "the current out of the cells must stay below"),
+        ("electrolyser", 450.0, "must stay below"),
+    ] {
+        let sign = if part == "fuel_cell" { 1.0 } else { -1.0 };
+        let message = fails_to_start(
+            PACKS,
+            &full(&format!(
+                "components
+                   x = energy.hydrogen.{part};
+                   s = ES.dc_current(i0 = {{{}, 'A'}});
+                 end
+                 connections
+                   connect(x.p, s.p); connect(x.n, s.n, *);
+                 end",
+                sign * current
+            )),
+        );
+        assert!(message.contains("no consistent values") && message.contains(rule), "{message}");
+        assert!(message.contains(&format!("`x.i` is {} A", -sign * current)), "{message}");
+        assert!(message.contains("no initial values help"), "{message}");
+        assert!(!message.contains("close to the expected ones"), "{message}");
+    }
 }

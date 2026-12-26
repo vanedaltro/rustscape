@@ -57,3 +57,5 @@ rules are in [api-stability.md](../api-stability.md).
 - `+ pub rustscape_lang::syntax::ast::Section::Mechanism(rustscape_lang::syntax::ast::MechanismSection)`: a definition can describe a mechanism. Add a case for it, or `_`; only mechanisms have it.
 - `+ pub rustscape_ir::Component::scenes: alloc::vec::Vec<rustscape_ir::Scene>`: how a mechanism in the component can be drawn. Use `draw_with` of the builder, or give an empty list.
 - `+ pub rustscape_ir::Model::scenes: alloc::vec::Vec<rustscape_ir::Scene>`: how the mechanisms in the model can be drawn. `Library::flatten` fills it in; give an empty list otherwise.
+- `+ pub rustscape_compile::EventPlan::initial: bool`: event variables get the values of initial equations before the start, and not as an event. Let the compiler make these plans, or give `false`.
+- `+ pub rustscape_ir::Event::initial: bool`: event variables get the values of initial equations before the start, and not as an event. Use `clause_from_start` of the builder for them, or give `false`.

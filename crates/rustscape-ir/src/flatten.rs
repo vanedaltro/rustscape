@@ -733,6 +733,7 @@ impl<'a> Flattener<'a> {
                 otherwise: event.otherwise,
                 then: event.then,
                 stop: event.stop,
+                initial: event.initial,
                 updates: event.updates.iter().map(|(v, e)| (variable(*v), expr(*e))).collect(),
                 messages: event.messages.iter().map(message).collect(),
                 origin: event.origin.clone(),

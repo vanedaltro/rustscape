@@ -6,6 +6,7 @@ mod crossings;
 mod exchange;
 mod monitor;
 mod ringing;
+mod search;
 mod sensitivity;
 mod turns;
 
@@ -36,7 +37,7 @@ use crate::plan::{Context, Diverged, Factors, Plan, quiet_conditions, same_held}
 use crate::point::{ModelMessage, Points};
 use crate::profile::Culprit;
 use crate::shape::{Ramp, Shapes, Slew};
-use crate::signals::{Role, Signals};
+use crate::signals::Signals;
 use crate::start::{OperatingPoint, Rules, Saved, Start, Wish};
 use crate::tally::Tally;
 use crate::tape::Tape;
@@ -48,6 +49,7 @@ use crawl::Crawl;
 pub use exchange::{EventOutcome, Exchange, Layout, SavedExchange};
 use monitor::Monitor;
 use ringing::Stretch;
+use search::{Credit, Parts};
 pub(crate) use sensitivity::StartSolution;
 use sensitivity::Variation;
 use turns::{Angles, Turning};
@@ -165,6 +167,15 @@ impl Cancel {
     }
 }
 
+/// The symbols that are recorded: no derivatives, and nothing that was added.
+fn columns(model: &CompiledModel) -> Vec<usize> {
+    let mut columns: Vec<usize> = (0..model.symbol_count())
+        .filter(|k| model.symbol_info(model.symbol_at(*k)).order == 0)
+        .collect();
+    columns.retain(|k| !model.name(model.symbol_at(*k)).contains('#'));
+    columns
+}
+
 /// How the solver came to a lower order. An error estimate can be far too small
 /// by chance. If it leads from order 2 to 1, the next step is rejected and the
 /// order grows again, and that could go on for ever.
@@ -210,12 +221,15 @@ pub(crate) struct State {
     pub samples: f64,
     /// Events in immediate succession.
     pub crowded: usize,
+    /// When the first of them happened.
+    pub crowded_since: f64,
     /// Counts down from [`CALM`] after a step that was rejected because of a
     /// variable that is no state, and from twice as much after another one.
     /// Refined values are computed while it is above [`CALM`].
     pub strain: u32,
     pub lowering: Lowering,
     pub stretch: Stretch,
+    pub credit: Credit,
     pub turning: Turning,
     /// How many of the last events had no measurable time between them.
     pub stalled: usize,
@@ -284,6 +298,7 @@ pub struct Simulator {
     monitor: Monitor,
     pub(crate) clocks: Clocks,
     angles: Angles,
+    parts: Parts,
     pub(crate) analysis: Analysis,
     pub(crate) points: Points,
     /// Conditions that cause no events of their own but may cause jumps.
@@ -370,9 +385,7 @@ impl Simulator {
         let names = (0..count)
             .map(|k| (model.name(model.symbol_at(k)), model.symbol_at(k)))
             .collect::<HashMap<_, _>>();
-        let mut columns: Vec<usize> =
-            (0..count).filter(|k| model.symbol_info(model.symbol_at(*k)).order == 0).collect();
-        columns.retain(|k| !model.name(model.symbol_at(*k)).contains('#'));
+        let columns = columns(&model);
         let titles = columns.iter().map(|k| model.name(model.symbol_at(*k))).collect();
         let parameters: Vec<f64> = model.adjustable().iter().map(|(_, value)| *value).collect();
         let state = State {
@@ -395,9 +408,11 @@ impl Simulator {
             step: None,
             samples: 0.0,
             crowded: 0,
+            crowded_since: 0.0,
             strain: 0,
             lowering: Lowering::default(),
             stretch: Stretch::default(),
+            credit: Credit::default(),
             turning: Turning::default(),
             stalled: 0,
             violated: Vec::new(),
@@ -423,6 +438,7 @@ impl Simulator {
         let signals = Signals::new(&model);
         let mut simulator = Self {
             angles: Angles::new(&model, &signals.roots),
+            parts: Parts::new(&model, &signals),
             signals,
             monitor: Monitor::new(&model),
             clocks: Clocks::new(&model),
@@ -848,6 +864,11 @@ impl Simulator {
         self.evaluate_at(roots, self.state.time, &self.state.values)
     }
 
+    /// The values of expressions of the model at this moment.
+    pub(crate) fn evaluate_with(&self, roots: &[ExprId], values: &[f64]) -> Vec<f64> {
+        self.evaluate_at(roots, self.state.time, values)
+    }
+
     fn evaluate_at(&self, roots: &[ExprId], time: f64, values: &[f64]) -> Vec<f64> {
         let (symbols, parameters) = (self.model.symbol_count(), self.state.parameters.len());
         let tape = Tape::new(self.model.graph(), roots, symbols, parameters, &[]);
@@ -1058,6 +1079,7 @@ impl Simulator {
         self.state.disturbed = false;
         self.state.samples = 0.0;
         (self.state.crowded, self.state.stalled) = (0, 0);
+        self.state.credit = self.parts.credit();
         self.restart();
         self.trace = Trace::new(std::mem::take(&mut self.trace.names));
         self.recording = Arc::new(());
@@ -1259,9 +1281,12 @@ impl Simulator {
         let Some(interval) = self.sampling.interval() else { return Ok(()) };
         for count in 1_usize.. {
             let time = self.state.begin + self.state.samples * interval;
-            if time > self.state.time {
+            // Three times 0.1 is a little more than 0.3 because of rounding. Such
+            // a sample is due now: a run to 0.3 s would never have it.
+            if time > self.state.time + NOTHING * self.state.time.abs() {
                 break;
             }
+            let time = time.min(self.state.time);
             if count.is_multiple_of(SAMPLES_AT_ONCE) {
                 poll(self.state.time)?;
             }
@@ -2032,32 +2057,12 @@ impl Simulator {
     fn finish_step(&mut self, start: f64) -> Outcome<f64> {
         let end = self.state.time;
         let mut truth = self.state.truth.clone();
-        let mut left = start;
-        let (mut found, mut sides) = (None, Vec::new());
         let watching = !self.signals.quiet.is_empty() || !self.state.slews.is_empty();
-        if watching || !self.state.held.is_empty() {
-            for probe in self.probes() {
-                let time = if probe < 1.0 { start + probe * (end - start) } else { end };
-                let values = self.interpolate(time);
-                if self.interrupts(time, &values, &truth, probe >= 1.0) {
-                    found = Some(self.locate(left, (time, values), &truth, end - start));
-                    break;
-                }
-                // Triggers that became false can fire again later in the step.
-                let now = self.read_signals(time, &values);
-                for k in self.signals.structural..truth.len() {
-                    match self.signals.roles[k] {
-                        Role::Side(..) => {
-                            sides.push((k, self.signals.remembered(k, &now, &truth)));
-                        }
-                        Role::Watch => {}
-                        _ => truth[k] &= now[k],
-                    }
-                }
-                sides.drain(..).for_each(|(k, side)| truth[k] = side);
-                left = time;
-            }
-        }
+        let found = if watching || !self.state.held.is_empty() {
+            self.first_event(start, &mut truth)
+        } else {
+            None
+        };
         self.state.truth = truth;
         if self.check_step(start, found.as_ref().map(|(time, _)| *time))? {
             return Ok(self.state.time);
@@ -2067,10 +2072,13 @@ impl Simulator {
             let least = (16.0 * f64::EPSILON * time.abs()).max(2.0 * self.coarseness(time));
             let close = time - start <= near.max(least);
             self.state.crowded = if close { self.state.crowded + 1 } else { 0 };
+            if self.state.crowded <= 1 {
+                self.state.crowded_since = start;
+            }
             let stalled = time - start <= least;
             self.state.stalled = if stalled { self.state.stalled + 1 } else { 0 };
             if self.state.crowded > ROUNDS {
-                return Err(vec![self.undecided()]);
+                return Err(vec![self.too_rapid(time)]);
             }
             self.record_past(start, time)?;
             self.state.time = time;
@@ -2141,7 +2149,7 @@ impl Simulator {
     /// Narrows down the time of an event between two times, the second of which
     /// is after it. Returns a time just after it with the values there.
     fn locate(
-        &self,
+        &mut self,
         mut left: f64,
         (mut right, mut values): (f64, Vec<f64>),
         truth: &[bool],
@@ -2158,7 +2166,7 @@ impl Simulator {
         // the end of a step, and their functions can take long.
         if self.companion.is_some() && right - left > tolerance {
             let before = right - tolerance;
-            let there = self.interpolate(before);
+            let there = self.look(before);
             if self.interrupts(before, &there, truth, false) {
                 (right, values) = (before, there);
             } else {
@@ -2170,7 +2178,7 @@ impl Simulator {
             if middle <= left || middle >= right {
                 break;
             }
-            let there = self.interpolate(middle);
+            let there = self.look(middle);
             if self.interrupts(middle, &there, truth, false) {
                 (right, values) = (middle, there);
             } else {

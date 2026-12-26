@@ -41,6 +41,9 @@ pub struct EventPlan {
     pub then: bool,
     /// Whether the simulation stops after it.
     pub stop: Option<Stop>,
+    /// Whether it belongs to the initial equations and happens before the start
+    /// event.
+    pub initial: bool,
     /// Discrete symbols and their new values.
     pub updates: Vec<(SymbolId, ExprId)>,
     /// What the model writes, computed before the updates.

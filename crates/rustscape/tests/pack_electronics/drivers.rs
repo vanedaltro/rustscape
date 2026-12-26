@@ -1,6 +1,7 @@
 //! Bridges with loads of resistance and inductance.
 
-use crate::{bench, near, quick, supply};
+use crate::bench::Bench;
+use crate::{PACKS, bench, near, quick, supply, usual};
 
 /// A load of 4 Ohm and 1 mH at the bridge `d`, which gets the share `u`.
 fn loaded(u: f64, driver: &str, more: &str) -> String {
@@ -104,4 +105,56 @@ fn six_steps_follow_from_the_sensors() {
             }
         }
     }
+}
+
+/// The same law of a dead zone, once from nested limits and once from cases.
+/// The kinks of the first lie in the middle of a step, and what follows from
+/// them without delay must not be interpolated across them.
+#[test]
+fn a_dead_zone_of_nested_limits_drives_a_bridge() {
+    let sections = "components
+           s = foundation.electrical.sources.dc_voltage(v0 = {5, 'V'});
+           d = electronics.drivers.motor_bridge;
+           m = electronics.motors.gear_motor(V = {5, 'V'}, w_free = {353, 'deg/s'},
+             I_free = {0.12, 'A'}, t_stall = {0.4, 'N*m'}, I_stall = {1, 'A'}, ratio = 250,
+             J = {2e-8, 'kg*m^2'}, L_a = {0.5, 'mH'});
+           feeler = foundation.mechanical.sensors.rotational_motion;
+           push = constant_torque(t0 = {0.01, 'N*m'});
+           arm = inertia(inertia = {2e-5, 'kg*m^2'});
+           c = law;
+         end
+         connections
+           connect(s.p, d.p); connect(s.n, d.n, *); connect(d.a, m.p); connect(d.b, m.n);
+           connect(m.R, feeler.R, arm.I, push.R); connect(feeler.C, push.C, *);
+           connect(feeler.A, c.angle); connect(c.u, d.u);
+         end";
+    let settled = |law: &str| {
+        let text = format!(
+            "component law
+               inputs angle = {{0, 'rad'}}; end
+               outputs u = 0; end
+               variables e = {{0, 'rad'}}; end
+               equations
+                 e == {{22.5, 'deg'}} - angle;
+                 {law}
+               end
+             end"
+        );
+        let mut bench = Bench::beside(PACKS, sections, &[("law", &text)], usual());
+        bench.to(0.3).value("c.e")
+    };
+    let nested = settled(
+        "u == min(max((e - min(max(e, {-0.3, 'deg'}), {0.3, 'deg'}))/{4.7, 'deg'}, -1), 1);",
+    );
+    let cases = settled(
+        "if e > {0.3, 'deg'}
+           u == min((e - {0.3, 'deg'})/{4.7, 'deg'}, 1);
+         elseif e < {-0.3, 'deg'}
+           u == max((e + {0.3, 'deg'})/{4.7, 'deg'}, -1);
+         else
+           u == 0;
+         end",
+    );
+    assert!((nested - cases).abs() < 1e-6, "{nested} rad and {cases} rad");
+    assert!(nested.abs() < 0.1, "{nested} rad");
 }

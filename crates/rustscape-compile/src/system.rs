@@ -262,7 +262,22 @@ pub(crate) fn simplify_equations(
     let pairs = structure.matching();
     let missing = bases.len() - pairs.size();
     if pairs.size() < reduced.equations.len() || missing != reduced.redundant.len() {
-        return Err(explain(&reduced.redundant, false));
+        let mut errors = explain(&reduced.redundant, false);
+        // Nothing repeats others in this form, but a factor of zero took an
+        // unknown out of an equation, so that this only speaks about the rest.
+        if reduced.redundant.is_empty() && problem.structure().is_empty() {
+            let open = (0..bases.len()).filter(|column| pairs.columns[*column].is_none());
+            let transposed = structure.transpose();
+            let open: BTreeSet<usize> =
+                open.flat_map(|column| transposed.alternating(&pairs.rows, column).0).collect();
+            let open: Vec<SymbolId> = open.into_iter().map(|column| bases[column]).collect();
+            let surplus = (0..reduced.equations.len()).filter(|row| pairs.rows[*row].is_none());
+            let rows: BTreeSet<usize> =
+                surplus.flat_map(|row| structure.alternating(&pairs.columns, row).0).collect();
+            let rows: Vec<Scalar> = rows.into_iter().map(|row| reduced.equations[row]).collect();
+            errors = vec![problem.undetermined(&positions_of(equations, &rows), &open)];
+        }
+        return Err(errors);
     }
     if missing > 0 {
         let shared = share_open_flows(base, graph, symbols, &flows, &reduced, &bases, share_flows);

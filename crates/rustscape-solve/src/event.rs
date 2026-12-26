@@ -8,7 +8,7 @@
 use std::sync::Arc;
 
 use rustscape_compile::{Mode, Stage, SymbolId, System};
-use rustscape_ir::{Diagnostic, ExprId, ModeId, Origin, Stop, Trigger};
+use rustscape_ir::{Diagnostic, ExprId, ModeId, Op, Origin, Stop, Trigger, UnaryOp};
 
 use crate::analog::End;
 use crate::count::Counted;
@@ -153,7 +153,7 @@ impl Simulator {
             let mut position = *first;
             let happens = caused(&event.trigger, &mut position, (&rising, &now), moment);
             done &= event.otherwise;
-            if happens && !done {
+            if happens && !done && !event.initial {
                 done = true;
                 if event.then {
                     due.batches.push(Batch::default());
@@ -308,6 +308,9 @@ impl Simulator {
         saved: &Saved,
         rules: Rules,
     ) -> Outcome<()> {
+        if rules != Rules::Saved && self.set_initially()? {
+            self.find_start(targets, saved, rules)?;
+        }
         // What is true from the beginning did not become true.
         self.state.truth = self.read_signals(self.state.time, &self.state.values);
         for place in &self.signals.crossings {
@@ -339,6 +342,25 @@ impl Simulator {
             }
         }
         Err(vec![self.endless()])
+    }
+
+    /// Gives discrete variables the values of the initial equations. Returns
+    /// whether there are any.
+    fn set_initially(&mut self) -> Outcome<bool> {
+        let model = Arc::clone(&self.model);
+        let mut batch = Batch::default();
+        let mut due = Due::default();
+        for (k, event) in model.runtime().events.iter().enumerate().filter(|(_, e)| e.initial) {
+            batch.updates.extend(event.updates.iter().copied());
+            batch.stages.push(Stage::Event(k));
+            due.causes.push(Cause::Event(k));
+        }
+        due.batches.push(batch);
+        let any = !due.causes.is_empty();
+        if any {
+            self.commit(&due)?;
+        }
+        Ok(any)
     }
 
     /// Notes the modes in which the run starts.
@@ -858,6 +880,14 @@ impl Simulator {
         match cause {
             Cause::Event(k) => {
                 let event = &model.events[k];
+                if let Trigger::Crosses(crossing) = &event.trigger {
+                    let value = match model.graph.op(crossing.size) {
+                        Op::Unary(UnaryOp::Abs, value) => *value,
+                        _ => crossing.size,
+                    };
+                    let label = format!("the event where `{}` crosses zero", text(value));
+                    return (label, event.origin.clone());
+                }
                 let conditions: Vec<String> =
                     event.trigger.operands().into_iter().map(|id| text(*id)).collect();
                 let label = if conditions.is_empty() {
@@ -897,6 +927,28 @@ impl Simulator {
         // Each micro-step has a cause, so older ones belong to earlier moments.
         for (label, origin) in self.causes(limit) {
             message = message.at(&origin, label);
+        }
+        message
+    }
+
+    /// Many events in a row that are hardly apart. If time passes between them,
+    /// they need not come from conditions that depend on themselves.
+    pub(crate) fn too_rapid(&self, time: f64) -> Diagnostic {
+        let mut message = self.undecided();
+        let (count, since) = (self.state.crowded, self.state.crowded_since);
+        #[allow(clippy::cast_precision_loss)]
+        let mean = (time - since) / count as f64;
+        // Events that are closer than their times are known may be one and the same.
+        if self.state.stalled == 0 && mean > self.settings.event_tolerance {
+            message.message = format!(
+                "the conditions of this model change too fast at {time} s: {count} events came \
+                 one after another, on average {mean:.1e} s apart"
+            );
+            message = message.help(
+                "if this is a fast signal, set `event_tolerance` in the settings of the solver \
+                 to less than a hundredth of this distance, or find the number of its periods \
+                 without events; if a condition hovers at its limit, add hysteresis",
+            );
         }
         message
     }

@@ -163,4 +163,30 @@ impl Problem<'_> {
         };
         self.label(message, rows)
     }
+
+    /// Reports unknowns that are not all determined although equations contain
+    /// them, because they are multiplied by zero there. `rows` are the equations
+    /// that say too much about the others.
+    pub fn undetermined(&self, rows: &[usize], open: &[SymbolId]) -> Diagnostic {
+        let names: Vec<String> = open.iter().map(|id| self.name(*id)).collect();
+        let what = if names.is_empty() {
+            "these equations cannot be solved here".to_owned()
+        } else {
+            format!("the equations do not determine all of {} here", listed(&names))
+        };
+        let repeats = if rows.is_empty() {
+            String::new()
+        } else {
+            format!(", and equations of {} only repeat each other", self.owners(rows))
+        };
+        let mut message = Diagnostic::error("redundant-equation", format!("{what}{repeats}")).help(
+            "a factor of zero can take a variable out of an equation, as in a valve that is shut; \
+             add something that stores or leaks a little there",
+        );
+        for (id, name) in open.iter().zip(names).take(MANY) {
+            let variable = &self.model.variables[self.symbols.get(*id).variable.index()];
+            message = message.at(&variable.origin, name);
+        }
+        self.label(message, rows)
+    }
 }
