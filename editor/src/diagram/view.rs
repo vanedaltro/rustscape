@@ -27,7 +27,7 @@ use super::clip::{Clip, removal};
 use super::grid::{self, Cell, Grid};
 use super::hand::Hand;
 use super::picture::{Ghosts, Inks, Picture};
-use super::{Block, Diagram, End, Item, Spot, short};
+use super::{Area, Block, Diagram, End, Item, Spot, short};
 use crate::document::{Act, Document, News};
 use crate::engine::{BlockKind, Sheet, SheetBlock};
 use crate::theme;
@@ -165,6 +165,7 @@ impl DiagramView {
                     let blocks = self.diagram.blocks().iter().enumerate();
                     let new = blocks.filter(|(_, own)| is_new(own));
                     self.select(new.map(|(own, _)| Item::Block(own)).collect(), cx);
+                    self.reveal();
                 }
                 cx.notify();
             }
@@ -237,6 +238,21 @@ impl DiagramView {
             self.selected = new;
             cx.emit(Chosen);
             cx.notify();
+        }
+    }
+
+    /// Brings the selected blocks to the middle if none of them can be seen. A
+    /// new part can stand far away from where it was dropped.
+    fn reveal(&mut self) {
+        let (width, height) = self.size();
+        let seen = Area::between(self.camera.grid((0.0, 0.0)), self.camera.grid((width, height)));
+        let blocks = self.chosen_blocks().into_iter();
+        let middles: Vec<_> = blocks.map(|own| self.diagram.blocks()[own].middle()).collect();
+        let Some(first) = middles.first() else { return };
+        if !middles.iter().any(|own| seen.contains(*own)) {
+            let (now, zoom) = (self.middle(), self.camera.zoom);
+            self.fitted = false;
+            self.camera.pan_by(((now.0 - first.0) * zoom, (now.1 - first.1) * zoom));
         }
     }
 
@@ -557,6 +573,11 @@ impl DiagramView {
     }
 
     #[cfg(test)]
+    pub fn canvas(&self) -> Bounds<Pixels> {
+        self.bounds.get()
+    }
+
+    #[cfg(test)]
     pub fn is_waiting(&self) -> bool {
         !self.waiting.is_empty()
     }
@@ -826,7 +847,7 @@ impl DiagramView {
                 _ => self.over,
             },
             frame: match self.hand {
-                Hand::Frame { from, to, .. } if from != to => Some(super::Area::between(from, to)),
+                Hand::Frame { from, to, .. } if from != to => Some(Area::between(from, to)),
                 _ => None,
             },
         }

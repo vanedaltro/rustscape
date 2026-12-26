@@ -388,6 +388,16 @@ def build(visit):
     visit.reads(circuit.__eq__)
     visit.picture("b10-again")
 
+    # A run has the value whose field nobody has left yet.
+    mouse.click(*canvas.cell(1, 0))
+    page.wait_for_timeout(100)
+    mouse.click(1270, 181)
+    keys.type("2")
+    visit.run("results")
+    ran = page.evaluate("seen.said.filter((own) => own.do === 'run').at(-1).plan.text")
+    assert "{2, 'Ohm'}" in ran, ran
+    visit.picture("b11-value")
+
 
 def fields(visit):
     """Two parts of each field, with a value in the panel for each."""

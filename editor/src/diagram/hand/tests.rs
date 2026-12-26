@@ -277,6 +277,8 @@ fn a_part_is_placed_in_the_middle_of_a_large_model(cx: &mut TestAppContext) {
     let editor = desk.text();
     desk.cx.update(|window, cx| editor.update(cx, |own, cx| own.replace_all(text, window, cx)));
     desk.settle();
+    desk.click("r210", Modifiers::default());
+    desk.keys("+ + + + + +");
     let diagram = desk.panels().0;
     desk.cx.update(|_, cx| {
         let at = diagram.read(cx).drawn().1.middle((1, 1));
@@ -285,4 +287,7 @@ fn a_part_is_placed_in_the_middle_of_a_large_model(cx: &mut TestAppContext) {
     desk.answered();
     assert_eq!((desk.trouble(), desk.blocks().len()), (None, 401));
     assert_eq!(desk.chosen(), ["inductor"]);
+    // It is far away, and is shown all the same.
+    let bounds = desk.cx.update(|_, cx| diagram.read(cx).canvas());
+    assert!(bounds.contains(&desk.place("inductor")), "{:?}", desk.place("inductor"));
 }
