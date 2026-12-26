@@ -13,4 +13,4 @@
 
 ## 3. Delivery
 
-- [ ] 3.1 Build and publish the site with one command and verify that it asks no other host and works in light, dark and on a telephone
+- [x] 3.1 Build and publish the site with one command and verify that it asks no other host and works in light, dark and on a telephone
