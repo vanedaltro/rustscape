@@ -168,6 +168,22 @@ fn a_fault_is_compared_with_the_healthy_motor_and_leaves_the_text_alone(cx: &mut
 }
 
 #[gpui::test]
+fn a_fault_of_another_model_leaves_no_old_curves(cx: &mut TestAppContext) {
+    let mut desk = open(cx);
+    desk.select("winding");
+    desk.choose("winding.open", &[]);
+    desk.run();
+    assert!(desk.curves()[0].healthy.is_some());
+    let other = desk.now().replace("winding", "wire");
+    desk.load(&other);
+    let said = desk.run();
+    assert!(said.starts_with("With faults: The model has a mistake. Healthy: Ended"), "{said}");
+    let curves = desk.curves();
+    assert_eq!(curves.iter().map(|own| &*own.name).collect::<Vec<_>>(), ["rotor.w"]);
+    assert!(curves[0].healthy.is_none() && curves[0].main.last().unwrap().1 > 200.0);
+}
+
+#[gpui::test]
 fn a_drive_that_loses_a_phase_is_as_slow_as_its_study_says(cx: &mut TestAppContext) {
     let mut desk = open(cx);
     desk.load(include_str!("../../../packs/electronics/examples/drive_loses_a_phase.scape"));

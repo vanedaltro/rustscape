@@ -8,7 +8,8 @@ use gpui::{App, Task};
 pub enum Saved {
     /// It is in this file.
     As(String),
-    /// Nobody wanted it any more.
+    /// Nobody wanted it any more. Only the dialog of the desktop can say this.
+    #[cfg_attr(target_family = "wasm", expect(dead_code, reason = "browsers do not say it"))]
     Not,
 }
 
@@ -41,6 +42,7 @@ pub fn save(name: &str, _kind: &str, bytes: Vec<u8>, cx: &App) -> Task<Result<Sa
 /// Lets the browser download a file. The page sends nothing: the file is in the
 /// memory of the browser.
 #[cfg(target_family = "wasm")]
+#[expect(clippy::needless_pass_by_value, reason = "the desktop needs them for longer")]
 pub fn save(name: &str, kind: &str, bytes: Vec<u8>, _: &App) -> Task<Result<Saved, String>> {
     let done = download(name, kind, &bytes);
     Task::ready(

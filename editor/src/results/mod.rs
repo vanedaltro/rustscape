@@ -202,6 +202,15 @@ impl ResultsView {
         }
     }
 
+    /// Takes away what a run gave, since the other run is of another model now.
+    pub fn forget(&mut self, which: Which, cx: &mut Context<Self>) {
+        match which {
+            Which::Healthy => self.healthy = Kept::default(),
+            Which::Faulty => self.forget_faulty(cx),
+        }
+        cx.notify();
+    }
+
     /// The engine no longer has these results. Curves that are here stay.
     pub fn release(&mut self, which: Which, cx: &mut Context<Self>) {
         if let Some(own) = self.kept_mut(which) {

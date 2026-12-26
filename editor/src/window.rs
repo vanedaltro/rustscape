@@ -214,12 +214,26 @@ impl Shell {
         match gave {
             Gave::Failed(messages) => {
                 self.tell(which, messages.clone(), cx);
+                if self.compares {
+                    self.results.update(cx, |own, cx| own.forget(which, cx));
+                }
                 self.results.update(cx, ResultsView::show_messages);
             }
             Gave::Results(own) => {
                 self.tell(which, own.messages.clone(), cx);
                 let own = (**own).clone();
-                self.results.update(cx, |results, cx| results.set(which, own, cx));
+                let other = match which {
+                    Which::Healthy => Which::Faulty,
+                    Which::Faulty => Which::Healthy,
+                };
+                let is_old = self.compares && !self.sides[other as usize].runner.read(cx).is_idle();
+                self.results.update(cx, |results, cx| {
+                    // Curves of two models do not belong beside each other.
+                    if is_old {
+                        results.forget(other, cx);
+                    }
+                    results.set(which, own, cx);
+                });
             }
             Gave::Column(index, values) => {
                 let values = values.clone();
@@ -430,6 +444,7 @@ impl Shell {
                     .tooltip("Begin an empty model. Undo brings the old one back.")
                     .on_click(cx.listener(|own, _, window, cx| {
                         own.document.update(cx, |own, cx| own.renew(window, cx));
+                        own.faults.update(cx, Faults::clear);
                     })),
             )
             .child(

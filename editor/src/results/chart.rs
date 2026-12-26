@@ -122,6 +122,10 @@ impl Picture {
         for time in plot::ticks(from, to, f64::from(area.size.width) / 110.0) {
             let at = self.x(area, time);
             window.paint_quad(fill(upright(at, 1.0), self.inks.grid));
+            // The time below the mouse stands there.
+            if self.moment.is_some_and(|own| (self.x(area, own) - at).abs() < px(64.0)) {
+                continue;
+            }
             // Many digits are needed to tell the times of a short span apart.
             let text = format!("{} s", plot::precise(time, to - from));
             label(&text, point(at, low), Place::Middle, 11.0, self.inks.soft, window, cx);
@@ -129,7 +133,7 @@ impl Picture {
         if let Some((from, to)) = self.chosen {
             let (from, to) = (self.x(area, from.min(to)), self.x(area, from.max(to)));
             let own = Bounds::from_corners(point(from, area.top()), point(to, area.bottom()));
-            window.paint_quad(fill(own, self.inks.mark.opacity(0.15)));
+            window.paint_quad(fill(own, self.inks.soft.opacity(0.2)));
         }
         #[expect(clippy::cast_precision_loss, reason = "a small count")]
         let high = area.size.height / self.charts.len().max(1) as f32;

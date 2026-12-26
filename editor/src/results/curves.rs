@@ -40,6 +40,8 @@ impl ResultsView {
         if event.click_count == 2 {
             self.span = None;
             self.pressed = None;
+            // Another time is below the mouse now.
+            self.moment = self.time_at(event.position.x);
         } else {
             self.pressed = self.time_at(event.position.x).map(|own| (own, event.position.x));
             if self.page == Page::Motion {
@@ -75,6 +77,7 @@ impl ResultsView {
             && from != to
         {
             self.span = Some((from.min(to), from.max(to)));
+            self.moment = self.time_at(event.position.x);
         }
         cx.notify();
     }
@@ -216,6 +219,7 @@ impl ResultsView {
                             .tooltip("Show the whole run again (double click)")
                             .on_click(cx.listener(|own, _, _, cx| {
                                 own.span = None;
+                                own.moment = None;
                                 cx.notify();
                             })),
                     ),

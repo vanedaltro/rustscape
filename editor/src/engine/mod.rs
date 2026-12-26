@@ -22,13 +22,12 @@ use futures::channel::mpsc::UnboundedReceiver;
 use serde::{Deserialize, Serialize};
 
 pub use helper::Helper;
-#[cfg(test)]
-pub use question::Cell;
 pub use question::{
     About, BlockKind, Changed, Check, Drawing, Edit, Entry, Fault, Faults, Field, Message, Page,
-    Place, Proposals, Question, Sheet, SheetBlock, SheetPort, SheetWire, Subject,
-    read as read_answer,
+    Place, Proposals, Question, Sheet, SheetBlock, SheetPort, Subject, read as read_answer,
 };
+#[cfg(test)]
+pub use question::{Cell, SheetWire};
 
 /// What to run, in the form of a request of `rustscape-web`. What is not given
 /// is as on the command line.

@@ -90,6 +90,33 @@ pub struct Body {
     pub facets: Vec<Facets>,
 }
 
+/// The lowest and the highest corner of a box that has nothing in it.
+const NOTHING: (Vector, Vector) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
+
+/// Makes a box larger, so that a place is in it.
+fn widen(low: &mut Vector, high: &mut Vector, place: Vector) {
+    for (axis, at) in place.into_iter().enumerate() {
+        low[axis] = low[axis].min(at);
+        high[axis] = high[axis].max(at);
+    }
+}
+
+impl Body {
+    /// The corners of a box around the body, without endless surfaces.
+    fn corners(&self) -> Vec<Vector> {
+        let (mut low, mut high) = NOTHING;
+        for own in self.facets.iter().filter(|own| !own.endless).flat_map(|own| &own.points) {
+            widen(&mut low, &mut high, *own);
+        }
+        if low[0] > high[0] {
+            return Vec::new();
+        }
+        let end =
+            |corner: usize, axis: usize| if corner >> axis & 1 == 0 { low } else { high }[axis];
+        (0..8).map(|own| [0, 1, 2].map(|axis| end(own, axis))).collect()
+    }
+}
+
 /// The motion of all bodies.
 #[derive(Clone, Debug, Default)]
 pub struct Scene {
@@ -227,14 +254,12 @@ impl Scene {
     /// The middle and the size of everything that moves, over the whole time.
     pub fn room(&self) -> (Vector, f32) {
         const LOOKS: usize = 200;
-        let (mut low, mut high) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
+        let corners: Vec<Vec<Vector>> = self.bodies.iter().map(Body::corners).collect();
+        let (mut low, mut high) = NOTHING;
         for moment in (0..self.times.len()).step_by((self.times.len() / LOOKS).max(1)) {
-            for (body, pose) in self.bodies.iter().zip(self.poses_of(moment)) {
-                if body.radius > 0.0 {
-                    for (axis, at) in pose.place.into_iter().enumerate() {
-                        low[axis] = low[axis].min(at - body.radius);
-                        high[axis] = high[axis].max(at + body.radius);
-                    }
+            for (corners, pose) in corners.iter().zip(self.poses_of(moment)) {
+                for corner in corners {
+                    widen(&mut low, &mut high, plus(pose.turned(*corner), pose.place, 1.0));
                 }
             }
         }
@@ -281,7 +306,7 @@ mod tests {
         let facets = serde_json::json!([{"points": singles(&triangle), "normals": singles(&up),
             "triangles": packed(&corners), "color": [1.0, 0.0, 0.0, 1.0], "endless": false}]);
         let text = serde_json::json!({"times": packed(&times), "poses": singles(&poses), "bodies": [
-            {"name": "a", "radius": 1.0, "facets": facets}, {"name": "b", "radius": 1.0, "facets": []}]});
+            {"name": "a", "radius": 1.0, "facets": facets}, {"name": "b", "radius": 1.0, "facets": facets}]});
         Scene::read(&text.to_string()).unwrap()
     }
 
@@ -308,8 +333,9 @@ mod tests {
             assert_eq!(own.poses_at(time)[1].place[0], x);
         }
         let (middle, size) = own.room();
-        assert_eq!(middle, [1.0, 0.0, 0.0]);
-        assert!((size - 24.0_f32.sqrt()).abs() < 1e-6);
+        let near = |a: f32, b: f32| (a - b).abs() < 1e-6;
+        assert!(middle.iter().zip([1.0, 0.5, 0.0]).all(|(a, b)| near(*a, b)), "{middle:?}");
+        assert!(near(size, 5.0_f32.sqrt()), "{size}");
     }
 
     #[test]

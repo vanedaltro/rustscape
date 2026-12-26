@@ -17,14 +17,24 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-SITE = Path(__file__).resolve().parents[2] / "target/editor-site"
+ROOT = Path(__file__).resolve().parents[2]
+SITE = ROOT / "target/editor-site"
 SIZE = {"width": 1440, "height": 900}
 # Where things are in a window of this size.
 NEW, RUN, STOP, STOP_AFTER, THEME = (127, 22), (191, 22), (256, 22), (410, 22), (1416, 22)
 SMALLER, REMOVE, UNDO = (1137, 63), (1106, 63), (974, 63)
 TEXT, EMPTY, WIRE = (300, 300), (740, 440), (990, 326)
 COMPONENT, FIRST_COMPONENT = (680, 63), (760, 170)
-CURVES, MESSAGES, FIRST_VARIABLE, FIRST_MESSAGE = (28, 600), (90, 600), (17, 629), (300, 645)
+CURVES, MESSAGES, FIRST_VARIABLE, FIRST_MESSAGE = (28, 600), (90, 600), (17, 660), (300, 645)
+SETTINGS, ENERGY, MOTION, CSV = (502, 22), (152, 600), (205, 600), (1410, 602)
+# In the line of settings.
+FIXED_STEP = (890, 59)
+# The part "winding" of the first model with its first fault, and its beginning.
+WINDING, FIRST_FAULT, BEGINS = (920, 135), (1218, 313), (1364, 376)
+# The motor of the drive that loses a phase, and that fault.
+DRIVE, LOST_PHASE = (1044, 335), (1218, 500)
+# The curves, and the stage and the buttons for moving bodies.
+CURVE, STAGE, PLAY = (700, 780), {"x": 10, "y": 620, "width": 700, "height": 240}, (22, 885)
 DIAGRAM = {"x": 645, "y": 85, "width": 550, "height": 440}
 REPLACEMENT, REPLACE_ALL = (100, 90), (325, 90)
 # In the menu for line 25, when that is the last one that can be seen.
@@ -339,6 +349,8 @@ def build(visit):
     results = visit.run("results")
     names = [own["name"] for own in results["columns"]]
     number = names.index("inductor.i")
+    # With nothing selected, the list has all variables.
+    mouse.click(*canvas.spot(-2, 20))
     page.wait_for_timeout(300)
     mouse.click(FIRST_VARIABLE[0], FIRST_VARIABLE[1] + 26 * number)
     # The first column is the time.
@@ -652,6 +664,160 @@ def check(visit, first):
     visit.picture("13-small")
 
 
+def runs(visit):
+    """Settings, a span of time, energy, a file, and a fault beside the healthy run."""
+    page, mouse, keys = visit.page, visit.page.mouse, visit.page.keyboard
+    page.add_init_script(SPY)
+    page.goto(visit.address + "editor/")
+    page.wait_for_selector("#cover", state="hidden", timeout=60_000)
+    plans = lambda: page.evaluate("seen.said.filter((own) => own.do === 'run').map((own) => own.plan)")
+    mouse.click(*SETTINGS)
+    page.wait_for_timeout(200)
+    mouse.click(*FIXED_STEP)
+    keys.type("0.5 ms")
+    assert visit.run("results")["rows"] == 1001, "the start and 1000 steps"
+    visit.picture("r1-settings")
+    keys.press("ControlOrMeta+a")
+    keys.press("Backspace")
+    mouse.click(*SETTINGS)
+    visit.run("results")
+    assert not plans()[-1].get("fixed_step"), plans()[-1]
+
+    area = {"x": 340, "y": 640, "width": 1080, "height": 230}
+    mouse.move(*CURVE)
+    page.wait_for_timeout(300)
+    whole = visit.shot(clip=area)
+    mouse.wheel(0, -300)
+    visit.picture("r2-zoomed")
+    near = visit.shot(clip=area)
+    assert near != whole, "a part of the time is shown"
+    mouse.dblclick(*CURVE)
+    page.wait_for_timeout(300)
+    mouse.down()
+    mouse.move(CURVE[0] + 300, CURVE[1], steps=5)
+    visit.picture("r3-span")
+    mouse.up()
+    visit.picture("r4-span")
+    mouse.dblclick(*CURVE)
+    page.wait_for_timeout(300)
+    assert visit.shot(clip=area) == whole, "all of the time is back"
+    mouse.click(*ENERGY)
+    visit.picture("r5-energy")
+    with page.expect_download() as wait:
+        mouse.click(*CSV)
+    lines = Path(wait.value.path()).read_text().splitlines()
+    rows = visit.last("results")[0]["rows"]
+    assert wait.value.suggested_filename == "motor.csv", wait.value.suggested_filename
+    assert lines[0].startswith("time [s],") and len(lines) == rows + 1, (lines[0], len(lines))
+    mouse.click(*CURVES)
+
+    text = visit.text()
+    mouse.click(*WINDING)
+    visit.until("seen.said.some((own) => own.request?.includes('\"faults\"'))")
+    visit.settle()
+    # The panel says more about the part when the library is here, which moves the faults.
+    Palette(visit)
+    visit.picture("r6-part")
+    mouse.click(*FIRST_FAULT)
+    page.wait_for_timeout(200)
+    mouse.click(*BEGINS)
+    keys.type("0.2 s")
+    before = len(plans())
+    visit.run("results")
+    page.wait_for_timeout(500)
+    faults = [own.get("faults") for own in plans()[before:]]
+    assert faults == [["winding.open(from = 0.2 s)"]], ("only the faulty run is new", faults)
+    changes = visit.last("results")[0]["changes"]
+    assert [(own["fault"], own["began"]) for own in changes] == [("winding.open", True)], changes
+    assert abs(changes[0]["time"] - 0.2) < 1e-9, changes
+    assert visit.text() == text, "a fault does not change the text"
+    mouse.move(1000, CURVE[1])
+    visit.picture("r7-fault")
+    mouse.click(*THEME)
+    visit.picture("r8-fault-dark")
+    mouse.click(*ENERGY)
+    visit.picture("r9-energy-dark")
+
+
+def model(visit, path):
+    """Puts the text of a file into the editor."""
+    text = (ROOT / path).read_text()
+    visit.page.mouse.click(*TEXT)
+    visit.page.keyboard.press("ControlOrMeta+a")
+    visit.page.keyboard.insert_text(text)
+    visit.reads(text.__eq__)
+
+
+def stop_after(visit, time):
+    visit.page.mouse.dblclick(*STOP_AFTER)
+    visit.page.keyboard.press("ControlOrMeta+a")
+    visit.page.keyboard.type(time)
+
+
+def motion(visit):
+    """An arm that moves, seen from several sides, and a drive that loses a phase."""
+    page, mouse = visit.page, visit.page.mouse
+    enter(visit)
+    model(visit, "docs/examples/mechanisms/arm.scape")
+    stop_after(visit, "5 s")
+    visit.run("results")
+    page.wait_for_timeout(300)
+    mouse.click(*MOTION)
+    visit.until("seen.heard.some((own) => own.kind === 'scene')")
+    visit.picture("m1-arm")
+    seen = [visit.shot(clip=STAGE)]
+
+    def is_new(what):
+        page.wait_for_timeout(300)
+        seen.append(visit.shot(clip=STAGE))
+        assert seen[-1] not in seen[:-1], what
+
+    # A click on the curves shows the bodies at that time.
+    mouse.click(1000, CURVE[1])
+    is_new("the bodies are at another place")
+    visit.picture("m2-later")
+    drag(visit, (300, 700), (420, 730))
+    is_new("the view is turned")
+    mouse.move(360, 740)
+    mouse.wheel(0, -300)
+    is_new("the view is nearer")
+    mouse.click(*THEME)
+    is_new("the colours are others")
+    visit.picture("m3-near-dark")
+    mouse.click(*PLAY)
+    is_new("the bodies move")
+    is_new("the bodies move on")
+    visit.picture("m4-moves")
+    mouse.click(*PLAY)
+    page.wait_for_timeout(200)
+    rest = visit.shot(clip=STAGE)
+    page.wait_for_timeout(400)
+    assert visit.shot(clip=STAGE) == rest, "the bodies stand still"
+
+    model(visit, "packs/electronics/examples/drive_loses_a_phase.scape")
+    stop_after(visit, "2 s")
+    mouse.click(*DRIVE)
+    visit.until("seen.said.some((own) => own.request?.includes('\"faults\"'))")
+    visit.settle()
+    visit.picture("m5-drive")
+    mouse.click(*LOST_PHASE)
+    page.wait_for_timeout(200)
+    mouse.click(LOST_PHASE[0] + 146, LOST_PHASE[1] + 63)
+    page.keyboard.type("1 s")
+    page.wait_for_timeout(100)
+    count = visit.last("results")[1]
+    mouse.click(*RUN)
+    visit.until("(count) => seen.heard.filter((own) => own.kind === 'results').length === count + 2", count, 240)
+    both = page.evaluate("seen.heard.filter((own) => own.kind === 'results').slice(-2)")
+    speed = lambda own: next(one["last"] for one in own["columns"] if one["name"] == "speed")
+    faulty, healthy = sorted(both, key=lambda own: not own["changes"])
+    assert faulty["changes"][0]["fault"] == "motor.lost_phase" and not healthy["changes"], faulty["changes"]
+    assert speed(faulty) < 0.8 * speed(healthy), (speed(faulty), speed(healthy))
+    print(f"  the drive turns at {speed(healthy):.1f} rad/s, and at {speed(faulty):.1f} rad/s without a phase")
+    mouse.click(*CURVES)
+    visit.picture("m6-lost-phase")
+
+
 def without_graphics(visit):
     page = visit.page
     page.add_init_script(NOTHING)
@@ -687,13 +853,14 @@ def with_failures(visit):
 def main():
     folder = Path(sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp())
     folder.mkdir(parents=True, exist_ok=True)
-    first = (Path(__file__).resolve().parents[2] / "docs/examples/motor.scape").read_text()
+    first = (ROOT / "docs/examples/motor.scape").read_text()
     address, wrong = serve(), 0
     with sync_playwright() as playwright:
         for name in sys.argv[2:] or ["chromium", "webgpu", "firefox", "webkit"]:
             browser = launch(playwright, name)
             print(f"{name} {browser.version}")
-            for work in (build, fields, lambda own: help_with_text(own, first), lambda own: check(own, first), without_graphics, with_failures):
+            works = (runs, motion, build, fields, lambda own: help_with_text(own, first), lambda own: check(own, first), without_graphics, with_failures)
+            for work in works:
                 visit = Visit(browser, address, folder, name)
                 try:
                     work(visit)
