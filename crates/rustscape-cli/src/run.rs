@@ -13,6 +13,7 @@ use rustscape::session::{
 };
 
 use crate::arguments::{Arguments, Command, Flag};
+use crate::faults::{self, FAULT};
 use crate::quantity::{frequency, number, time};
 use crate::report::{complain, print};
 use crate::{Outcome, Verdict, check, digital, files, mixed, netlist, osdi, refuse, unit};
@@ -29,6 +30,7 @@ pub const COMMAND: Command = Command {
              `load.R=1 Ohm`; `x` or `x.value` sets the start of a variable, `x.priority` how\n\
              important it is: `high`, `low` or `none`",
         ),
+        FAULT,
         Flag::with("--stop", "TIME", "how long to simulate, as in `5 ms` (default: 10 s)"),
         Flag::list(
             "--record",
@@ -185,6 +187,7 @@ examples:
   rustscape run car.scape --unit engine=vendor/engine.fmu --isolate
   rustscape run amplifier.scape --osdi transistor.osdi
   rustscape run network.scape --phasor \"50 Hz\" --rotating generator.theta --stop 60
+  rustscape run lamp.scape --fault \"open(coil.p, from = 2 ms)\" --stop \"5 ms\"
   rustscape run filter.cir --analysis ac --record \"v(out)\"
 ",
     work,
@@ -209,7 +212,7 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
     if !Netlist::is_netlist(path) && arguments.has("--analysis") {
         return refuse("`--analysis` has a meaning only for a SPICE netlist");
     }
-    let others = ["--view", "--plot"];
+    let others = ["--view", "--plot", "--fault"];
     if let Some(name) = mixed::OWN.iter().chain(&others).find(|name| arguments.has(name))
         && Netlist::is_netlist(path)
     {
@@ -244,10 +247,17 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
     };
 
     let given: Vec<(&str, &str)> = overrides.iter().map(|(n, v)| (&**n, &**v)).collect();
-    let model = match project.model(Some(&name), &given) {
+    let chosen = faults::chosen(arguments)?;
+    let model = match project.model_with_faults(Some(&name), &given, &chosen) {
         Ok(model) => model,
         Err(error) => return Ok(fail(&error)),
     };
+    if let Some(waiting) = model.chosen_faults().iter().find(|own| own.call.is_some()) {
+        let name = &waiting.name;
+        return refuse(format!(
+            "nothing calls the fault `{name}` here; give it a time or condition"
+        ));
+    }
     if arguments.has("--view") {
         let scenes = &model.equations().scenes;
         if scenes.is_empty() {
@@ -290,6 +300,7 @@ pub fn finish(
     for message in run.take_messages() {
         complain(message.text.strip_suffix('\n').unwrap_or(&message.text));
     }
+    tell_faults(&run);
     let shown = |warning: &&Diagnostic| known.contains(warning) || early.contains(warning);
     tell(run.warnings().iter().filter(|warning| !shown(warning)));
     let units = if arguments.has("--si") { ExportUnits::Si } else { ExportUnits::Declared };
@@ -309,6 +320,20 @@ pub fn finish(
         }
     }
     Ok(verdict)
+}
+
+/// Says when faults began and ended.
+pub fn tell_faults(run: &Simulation) {
+    let changes = run.fault_changes();
+    for own in &changes {
+        let what = if own.began { "began" } else { "ended" };
+        complain(&format!("note: the fault `{}` {what} at {} s", own.fault, own.time));
+    }
+    for own in run.model().chosen_faults() {
+        if !changes.iter().any(|change| change.fault == own.name) {
+            complain(&format!("note: the fault `{}` did not begin", own.name));
+        }
+    }
 }
 
 /// Whether the page of `--view` takes the place of the table.
@@ -369,7 +394,7 @@ pub fn model(arguments: &Arguments) -> Outcome<Option<Model>> {
         None => project.only_component()?,
     };
     let given: Vec<(&str, &str)> = overrides.iter().map(|(n, v)| (&**n, &**v)).collect();
-    match project.model(Some(&name), &given) {
+    match project.model_with_faults(Some(&name), &given, &faults::chosen(arguments)?) {
         Ok(model) => {
             tell(&model.warnings());
             Ok(Some(model))

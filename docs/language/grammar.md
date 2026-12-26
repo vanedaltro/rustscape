@@ -48,7 +48,7 @@ One parser reads both kinds of files.
 | `.m` | compatible | The same; meant for files that define an enumeration as a class |
 | `.scape` | native | The same, and the additions below |
 
-An addition in a compatible file is the error `scape-only`, and its message suggests renaming the file to `.scape`. There are only five additions.
+An addition in a compatible file is the error `scape-only`, and its message suggests renaming the file to `.scape`. There are only six additions.
 
 **Edition.** The first line can state the edition of the language, so that later editions can change rules without breaking existing files. The only edition so far is 2026.
 
@@ -59,6 +59,8 @@ An addition in a compatible file is the error `scape-only`, and its message sugg
 **Local enumerations.** An enumeration that only one component uses can follow it in the same file, as local functions do.
 
 **Mechanisms.** `mechanism` in place of `component` starts a definition with rigid bodies and joints; [mechanisms.md](mechanisms.md) lists its words.
+
+**Faults.** The section `faults` and the names in front of equations describe [how a component fails](../faults.md).
 
 ```scape
 edition 2026
@@ -255,7 +257,7 @@ end
 
 ```text
 section     = members | branches | connections | equations | events | modecharts
-            | annotations | conditional-section | for-section | setup
+            | faults | annotations | conditional-section | for-section | setup
 members     = class [ attributes ] { member } "end"
 class       = "parameters" | "variables" | "inputs" | "outputs" | "nodes"
             | "intermediates" | "components"
@@ -342,7 +344,8 @@ end
 
 ```text
 equations   = "equations" [ attributes ] { statement } "end"
-statement   = expression "==" expression
+statement   = [ name ":" ] unnamed
+unnamed     = expression "==" expression
             | "assert" "(" arguments ")"
             | "if" expression { statement }
               { "elseif" expression { statement } } "else" { statement } "end"
@@ -350,7 +353,7 @@ statement   = expression "==" expression
 definition  = target "=" expression | "if" ... with definitions in each branch
 ```
 
-An equation has exactly one `==` outside of parentheses. To use the result of a comparison as a value, put the comparison in parentheses: `(a > b) == c`. A conditional must have `else`, because every case needs the same number of equations. `equations (Initial = true)` holds only at the start of a run.
+An equation has exactly one `==` outside of parentheses. To use the result of a comparison as a value, put the comparison in parentheses: `(a > b) == c`. A conditional must have `else`, because every case needs the same number of equations. `equations (Initial = true)` holds only at the start of a run. Only the statements directly in a section `equations` can have a name.
 
 ## Events
 
@@ -443,6 +446,15 @@ component latch
   end
 end
 ```
+
+## Faults
+
+```text
+faults      = "faults" { "fault" name { fault-part } "end" } "end"
+fault-part  = "parameters" { member } "end" | "changes" { assignment } "end" | equations
+```
+
+`severity` and `frozen` have a meaning in faults; elsewhere they are ordinary names. [faults.md](../faults.md) explains what each part does.
 
 ## Annotations
 

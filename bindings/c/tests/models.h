@@ -32,6 +32,42 @@ static const char PENDULUM[] =
     "  end\n"
     "end\n";
 
+/* A tank that begins to leak faster, or loses its level. */
+static const char LEAKY[] =
+    "component leaky\n"
+    "  inputs\n"
+    "    inflow = {0.01, 'm^3/s'};\n"
+    "  end\n"
+    "  outputs\n"
+    "    out = {0, 'cm'};\n"
+    "  end\n"
+    "  parameters\n"
+    "    drain = {100, 's/m^2'};\n"
+    "  end\n"
+    "  variables\n"
+    "    level = {value = {0, 'm'}, priority = priority.high};\n"
+    "  end\n"
+    "  equations\n"
+    "    out == level;\n"
+    "    law : {2, 'm^2'}*der(level) == inflow - level/drain;\n"
+    "  end\n"
+    "  faults\n"
+    "    fault leak % A crack beside the drain\n"
+    "      parameters\n"
+    "        factor = 0.5; % What is left of the resistance\n"
+    "      end\n"
+    "      changes\n"
+    "        drain = drain*factor;\n"
+    "      end\n"
+    "    end\n"
+    "    fault wrong\n"
+    "      equations\n"
+    "        law : der(level)*{1, 's/m'} == sqrt(-1 - level/{1, 'm'}*0);\n"
+    "      end\n"
+    "    end\n"
+    "  end\n"
+    "end\n";
+
 /* A robot with one body that has a mesh. */
 static const char ROBOT[] =
     "<robot name=\"brick\"><link name=\"base\"/><link name=\"arm\"><inertial>"

@@ -1,13 +1,14 @@
 //! Words with a meaning in some places, and suggestions for misspelt ones.
 
 /// Sections of a component or domain.
-pub(super) const SECTIONS: [&str; 13] = [
+pub(super) const SECTIONS: [&str; 14] = [
     "annotations",
     "branches",
     "components",
     "connections",
     "equations",
     "events",
+    "faults",
     "inputs",
     "intermediates",
     "modecharts",
@@ -22,7 +23,7 @@ pub(super) const MECHANISM_PARTS: [&str; 6] =
     ["bodies", "constraints", "contacts", "joints", "ports", "sensors"];
 
 /// All sections of a mechanism.
-pub(super) const MECHANISM_SECTIONS: [&str; 17] = [
+pub(super) const MECHANISM_SECTIONS: [&str; 18] = [
     "annotations",
     "bodies",
     "branches",
@@ -30,6 +31,7 @@ pub(super) const MECHANISM_SECTIONS: [&str; 17] = [
     "contacts",
     "equations",
     "events",
+    "faults",
     "inputs",
     "intermediates",
     "joints",
@@ -54,6 +56,9 @@ pub(super) const CHART_SECTIONS: [&str; 3] = ["initial", "modes", "transitions"]
 
 /// Sections of a mode.
 pub(super) const MODE_SECTIONS: [&str; 2] = ["entry", "equations"];
+
+/// Sections of a fault.
+pub(super) const FAULT_SECTIONS: [&str; 3] = ["changes", "equations", "parameters"];
 
 /// Definitions that start with a name, not a reserved word.
 pub(super) const DEFINITIONS: [&str; 5] =

@@ -14,6 +14,7 @@ mod draw;
 mod dump;
 mod evaluate;
 mod expr;
+mod fault;
 mod filter;
 mod flatten;
 mod foreign;
@@ -39,6 +40,10 @@ pub use differentiate::{DEFAULT_SIZE_LIMIT, Derivative};
 pub use draw::{Draw, Law};
 pub use evaluate::{Environment, Number, compare};
 pub use expr::{Expr, ExprKind, NetworkLookup};
+pub use fault::{
+    Change, FAULT_MODES, FaultEnd, FaultParameter, FaultStart, Gap, GapKind, NodeNames, PartFaults,
+    StatedFault, fault_mode_count, fault_transitions,
+};
 pub use filter::Polynomial;
 pub use foreign::{
     Assignment, Constant, ConstantKind, ForeignParameter, ForeignPort, Guest, Host, Interface,

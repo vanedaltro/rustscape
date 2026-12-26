@@ -242,7 +242,8 @@ impl Writer<'_> {
     }
 
     fn component(&mut self, page: &mut String, part: &Part) {
-        let Content::Component { ports, parameters, variables, parts, equations } = &part.content
+        let Content::Component { ports, parameters, variables, parts, faults, equations } =
+            &part.content
         else {
             return;
         };
@@ -262,6 +263,7 @@ impl Writer<'_> {
             (parameters, ["Parameter", "Default", "Unit", "Meaning"]),
             (variables, ["Variable", "Start", "Unit", "Meaning"]),
             (parts, ["Part", "", "Component", "Meaning"]),
+            (faults, ["Fault", "Default", "Unit", "Meaning"]),
         ] {
             if !rows.is_empty() {
                 page.push('\n');

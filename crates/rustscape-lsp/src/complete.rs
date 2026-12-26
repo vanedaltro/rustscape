@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use crate::hover::{UNITS, function_head, summary};
 use crate::mechanism;
-use crate::names::{Class, Declared, EQUATIONS, Names, Thing, sections};
+use crate::names::{Class, Declared, EQUATIONS, FAULTS, Names, Thing, sections};
 use crate::snapshot::Snapshot;
 use crate::verilog::{Sort, Verilog};
 
@@ -204,13 +204,14 @@ fn as_names(names: &[String]) -> Vec<Name> {
     names.iter().map(|text| Name { text: text.clone(), span: Span::default() }).collect()
 }
 
-const SECTIONS: [&str; 13] = [
+const SECTIONS: [&str; 14] = [
     "annotations",
     "branches",
     "components",
     "connections",
     "equations",
     "events",
+    "faults",
     "inputs",
     "intermediates",
     "modecharts",
@@ -487,6 +488,7 @@ impl Scape<'_, '_> {
                     Section::Equations(block) => block.span,
                     Section::Events(block) => block.span,
                     Section::ModeCharts(block) => block.span,
+                    Section::Faults(block) => block.span,
                     Section::Annotations(block) => block.span,
                     Section::Function(function) => function.span,
                     Section::If(conditional) => {
@@ -528,7 +530,9 @@ impl Scape<'_, '_> {
             _ => &[],
         };
         let parts = parts.iter().map(|(section, ..)| section);
-        for section in sections.iter().chain(parts) {
+        let is_native = self.file.parse().profile() == Profile::Native;
+        let sections = sections.iter().filter(|own| is_native || **own != "faults");
+        for section in sections.chain(parts) {
             let text = format!("{section}\n\t$0\nend");
             let text = if self.snippets { text.as_str() } else { section };
             self.list.add_as(section, kind::KEYWORD, "section", text, self.snippets);
@@ -570,6 +574,18 @@ impl Scape<'_, '_> {
             self.list.add(name, kind::METHOD, summary);
         }
         self.list.words(&["if", "else", "elseif", "end", "let", "in", "true", "false"]);
+        let mut faults = sections(self.file).iter().filter_map(|section| match section {
+            Section::Faults(block) => Some(block.span),
+            _ => None,
+        });
+        if faults.any(|span| span.start < self.offset && self.offset <= span.end) {
+            for (name, summary) in FAULTS {
+                self.list.add(name, kind::METHOD, summary);
+            }
+            if at_start {
+                self.list.words(&["fault", "parameters", "changes", "equations"]);
+            }
+        }
         if at_start {
             self.list.words(&["assert", "connect", "when", "elsewhen", "for", "mode", "modechart"]);
         }

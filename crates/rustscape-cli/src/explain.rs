@@ -3,6 +3,7 @@
 use rustscape::session::{Options, readable};
 
 use crate::arguments::{Arguments, Command, Flag};
+use crate::faults::FAULT;
 use crate::report::print;
 use crate::run::{compiled, fail};
 use crate::{Outcome, Verdict, check};
@@ -13,6 +14,7 @@ pub const COMMAND: Command = Command {
     usage: "PATH [COMPONENT] [OPTION ...]",
     flags: &[
         Flag::list("--set", "NAME=VALUE", "change a parameter or a start value, as for `run`"),
+        FAULT,
         check::LIBRARY,
         check::VERILOG,
         check::DISCIPLINE,

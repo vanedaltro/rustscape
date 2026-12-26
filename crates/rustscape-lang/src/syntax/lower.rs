@@ -3,9 +3,10 @@
 use super::ast::{
     Annotation, Argument, Assert, Assignment, Attribute, Base, BinaryOperator, Block, Branch,
     Clause, Comment, Component, Conditional, Connect, Definition, Domain, Edition, Enumeration,
-    EnumerationMember, Equation, Expr, ExprKind, File, ForSection, ForStatement, Function, Import,
-    InitialMode, Let, MechanismSection, Member, MemberClass, MemberSection, Mode, ModeChart, Name,
-    PartClass, Path, Section, Statement, Target, Transition, UnaryOperator, When, WhenClause,
+    EnumerationMember, Equation, Expr, ExprKind, Fault, File, ForSection, ForStatement, Function,
+    Import, InitialMode, Let, MechanismSection, Member, MemberClass, MemberSection, Mode,
+    ModeChart, Name, NamedStatement, PartClass, Path, Section, Statement, Target, Transition,
+    UnaryOperator, When, WhenClause,
 };
 use super::kind::SyntaxKind;
 use super::span::Span;
@@ -208,14 +209,18 @@ fn comment(token: SyntaxToken<'_>) -> Comment {
 
 /// The comment lines between the header of a definition and what follows them.
 fn description(node: SyntaxNode<'_>) -> Vec<Comment> {
+    // A comment next to the header does not describe the definition.
+    first_comments(node, 0)
+}
+
+/// The comments at the begin of a body, if at least one line has ended before.
+fn first_comments(node: SyntaxNode<'_>, mut line_ends: usize) -> Vec<Comment> {
     let Some(body) = node.child(SyntaxKind::Body) else { return Vec::new() };
     let mut comments = Vec::new();
-    let mut line_ends = 0;
     for token in body.tokens() {
         match token.kind() {
             SyntaxKind::Newline => line_ends += 1,
             SyntaxKind::Whitespace => continue,
-            // A comment next to the header does not describe the definition.
             SyntaxKind::LineComment if line_ends > 0 => {
                 comments.push(comment(token));
                 line_ends = 0;
@@ -287,6 +292,7 @@ fn section(node: SyntaxNode<'_>) -> Option<Section> {
         SyntaxKind::EquationSection => Section::Equations(block(node, statement)),
         SyntaxKind::EventSection => Section::Events(block(node, when)),
         SyntaxKind::ModeChartSection => Section::ModeCharts(block(node, mode_chart)),
+        SyntaxKind::FaultSection => Section::Faults(block(node, fault)),
         SyntaxKind::AnnotationSection => Section::Annotations(block(node, annotation)),
         SyntaxKind::IfSection => Section::If(conditional(node, section)),
         SyntaxKind::ForSection => Section::For(ForSection {
@@ -398,6 +404,22 @@ fn mode(node: SyntaxNode<'_>) -> Option<Mode> {
     })
 }
 
+fn fault(node: SyntaxNode<'_>) -> Option<Fault> {
+    if node.kind() != SyntaxKind::Fault {
+        return None;
+    }
+    let of = |kind| items(node).filter(move |child| child.kind() == kind);
+    Some(Fault {
+        name: name_in(node),
+        // Next to the name, there is room for a short one.
+        description: first_comments(node, 1),
+        parameters: of(SyntaxKind::MemberSection).flat_map(items).filter_map(member).collect(),
+        changes: of(SyntaxKind::ChangeSection).flat_map(items).filter_map(assignment).collect(),
+        equations: of(SyntaxKind::EquationSection).map(|n| block(n, statement)).collect(),
+        span: node.span(),
+    })
+}
+
 fn transition(node: SyntaxNode<'_>) -> Option<Transition> {
     if node.kind() != SyntaxKind::Transition {
         return None;
@@ -475,6 +497,11 @@ fn statement(node: SyntaxNode<'_>) -> Option<Statement> {
             let (left, right) = sides(node);
             Statement::Equation(Equation { left, right, span: node.span() })
         }
+        SyntaxKind::NamedStatement => Statement::Named(Box::new(NamedStatement {
+            name: name_in(node),
+            statement: node.child_nodes().last().and_then(statement)?,
+            span: node.span(),
+        })),
         SyntaxKind::Assert => {
             let arguments = node.child(SyntaxKind::Call).map_or_default(arguments_in);
             Statement::Assert(Assert { arguments, span: node.span() })

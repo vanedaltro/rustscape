@@ -6,6 +6,7 @@ use rustscape::codegen_c::{Code, Number, Options, generate_model};
 use rustscape::realtime::{Initial, Method, Settings};
 
 use crate::arguments::{Arguments, Command, Flag};
+use crate::faults::FAULT;
 use crate::quantity::{number, time};
 use crate::report::print;
 use crate::run::{compiled, fail};
@@ -50,6 +51,7 @@ pub const COMMAND: Command = Command {
              and at least 1e-4 for `--number single`)",
         ),
         Flag::list("--set", "NAME=VALUE", "change a parameter, as for `rustscape run`"),
+        FAULT,
         check::LIBRARY,
         check::VERILOG,
         check::DISCIPLINE,

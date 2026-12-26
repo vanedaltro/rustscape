@@ -63,7 +63,7 @@ pub extern "C" fn rustscape_sweep_options_init(
     call(|| options.begin(&defaults, size, "options"))
 }
 
-fn options(given: RecordIn<rustscape_sweep_options>) -> Outcome<SweepOptions> {
+pub fn sweep_options(given: RecordIn<rustscape_sweep_options>) -> Outcome<SweepOptions> {
     let mut options = SweepOptions::default();
     let Some(own) = given.optional("options")? else { return Ok(options) };
     options.threads = own.threads;
@@ -135,7 +135,7 @@ pub extern "C" fn rustscape_simulation_sweep(
 ) -> rustscape_status {
     call(|| {
         samples.clear("samples")?;
-        let (design, options) = (design.get()?, self::options(options)?);
+        let (design, options) = (design.get()?, sweep_options(options)?);
         let outputs = outputs.get(output_count, "outputs")?;
         let found = with_simulation(simulation, |run| run.sweep(&design, &outputs, &options))?;
         samples.put(
@@ -180,7 +180,7 @@ pub extern "C" fn rustscape_simulation_sweep_with(
     call(|| {
         samples.clear("samples")?;
         let compute = sample_function(compute, user, output_count)?;
-        let (design, options) = (design.get()?, self::options(options)?);
+        let (design, options) = (design.get()?, sweep_options(options)?);
         if design.len().checked_mul(output_count).is_none_or(|all| all > MOST_OUTPUTS) {
             let text = format!("{output_count} outputs for each sample are too many");
             return Err(invalid(text));

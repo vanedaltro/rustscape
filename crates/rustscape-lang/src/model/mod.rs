@@ -39,7 +39,8 @@
 //! `supply` about components from files in other languages,
 //! `changes` is about what a component changes in its base, `inside` about what
 //! a user changes in the parts of a model, and `propagation` about the units of
-//! signals in loops. `foreign` is
+//! signals in loops. `faults` turns those that are chosen into equations, and
+//! `choice` reads the text that chooses them. `foreign` is
 //! about components in other languages, and `inspect` is what tools show of a
 //! project. `workspace` does the same as `project` for editors, where files
 //! change while they are looked at.
@@ -51,6 +52,7 @@ mod attributes;
 mod branching;
 mod changes;
 mod charts;
+mod choice;
 mod connect;
 mod definitions;
 mod domains;
@@ -60,6 +62,7 @@ mod equations;
 mod events;
 mod expression;
 mod external;
+mod faults;
 mod foreign;
 mod foundation;
 mod functions;
@@ -92,6 +95,7 @@ use std::sync::LazyLock;
 
 use rustscape_units::Registry;
 
+pub use choice::ChosenFault;
 pub use external::ExternalFunction;
 pub use inspect::{Built, Described, Listing, Nature};
 pub use project::Project;

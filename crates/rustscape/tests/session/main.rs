@@ -7,6 +7,7 @@ mod compiled_models;
 mod digital;
 mod energy;
 mod explain;
+mod faults;
 mod functions;
 mod loading;
 mod packages;

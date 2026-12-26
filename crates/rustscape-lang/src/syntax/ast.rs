@@ -235,6 +235,8 @@ pub enum Section {
     Events(Block<When>),
     /// Mode charts.
     ModeCharts(Block<ModeChart>),
+    /// How the component can fail.
+    Faults(Block<Fault>),
     /// Hints for tools.
     Annotations(Block<Annotation>),
     /// Sections that exist only under a condition.
@@ -416,6 +418,24 @@ pub struct Mode {
     pub span: Span,
 }
 
+/// `fault NAME ... end`
+#[derive(Debug, Clone, PartialEq)]
+pub struct Fault {
+    /// Its name.
+    pub name: Name,
+    /// The comment lines right after the header.
+    pub description: Vec<Comment>,
+    /// Its parameters.
+    pub parameters: Vec<Member>,
+    /// New values of parameters of the component.
+    pub changes: Vec<Assignment>,
+    /// Its `equations` sections, with statements that replace those of the
+    /// component with the same names.
+    pub equations: Vec<Block<Statement>>,
+    /// Where it is.
+    pub span: Span,
+}
+
 /// `from -> to : condition` or `from -> through -> to : condition`
 #[derive(Debug, Clone, PartialEq)]
 pub struct Transition {
@@ -506,6 +526,8 @@ pub struct Assignment {
 pub enum Statement {
     /// `left == right`
     Equation(Equation),
+    /// `name : statement`
+    Named(Box<NamedStatement>),
     /// `assert(...)`
     Assert(Assert),
     /// `if ... else ... end` around statements.
@@ -527,6 +549,17 @@ pub struct Equation {
     pub left: Expr,
     /// The right side.
     pub right: Expr,
+    /// Where it is.
+    pub span: Span,
+}
+
+/// `name : statement`: a statement that a fault can replace.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NamedStatement {
+    /// Its name.
+    pub name: Name,
+    /// What it states.
+    pub statement: Statement,
     /// Where it is.
     pub span: Span,
 }

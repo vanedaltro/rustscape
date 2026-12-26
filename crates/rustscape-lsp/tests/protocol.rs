@@ -327,6 +327,100 @@ fn completes_names_units_and_arguments() {
     }
 }
 
+const FUSE: &str = "component fuse
+  parameters
+    R = {4, 'Ohm'};
+  end
+  variables
+    i = {0, 'A'};
+  end
+  equations
+    law : i*R == {12, 'V'};
+  end
+  faults
+    fault worn % It gets hot
+      parameters
+        factor = 2;
+      end
+      changes
+        R = R*(1 + factor*severity);
+      end
+    end
+    fault stuck
+      equations
+        law : i == frozen(i);
+      end
+    end
+  end
+end
+";
+
+/// A component whose fault replaces an equation of its base.
+const SLOW_FUSE: &str = "component slow_fuse < fuse
+  faults
+    fault open
+      equations
+        law : i == {0, 'A'};
+      end
+    end
+  end
+end
+";
+
+#[test]
+fn knows_the_names_in_faults() {
+    let files = [("fuse.scape", FUSE), ("slow_fuse.scape", SLOW_FUSE)];
+    let mut client = Client::new("faults", &files, Value::Null);
+    client.open("fuse.scape");
+    let diagnostics = client.wait("fuse.scape", |version, _| *version == 1);
+    assert_eq!(diagnostics, Vec::<Value>::new());
+
+    let mut hover = |word: &str, index: usize| {
+        let place = client.at("fuse.scape", word, index);
+        let found = client.request("textDocument/hover", place);
+        found["contents"]["value"].as_str().unwrap_or_default().to_owned()
+    };
+    assert!(hover("worn", 0).ends_with("It gets hot"));
+    assert!(hover("severity", 0).contains("while it grows"));
+    assert!(hover("frozen", 0).contains("just before the fault began"));
+
+    let mut lines = |word: &str, index: usize| -> Vec<(String, u64)> {
+        let mut place = client.at("fuse.scape", word, index);
+        place["context"] = json!({ "includeDeclaration": true });
+        let found = client.request("textDocument/references", place);
+        let found = found.as_array().unwrap().iter().map(|place| {
+            let uri = place["uri"].as_str().unwrap();
+            let name = uri.rsplit('/').next().unwrap().to_owned();
+            (name, place["range"]["start"]["line"].as_u64().unwrap() + 1)
+        });
+        found.collect()
+    };
+    let own = |line: u64| ("fuse.scape".to_owned(), line);
+    let mut laws = lines("law", 1);
+    laws.sort();
+    assert_eq!(laws, [own(9), own(22), ("slow_fuse.scape".to_owned(), 5)]);
+    assert_eq!(lines("factor", 0), [own(14), own(17)]);
+    assert_eq!(lines("R = R", 0), [own(3), own(9), own(17), own(17)]);
+
+    let stuck = &FUSE[FUSE.find("    fault stuck").unwrap()..FUSE.len() - "  end\nend\n".len()];
+    let marks = [
+        (stuck, "", &["fault", "changes", "severity"][..]),
+        ("factor*severity", "", &["severity", "frozen", "factor", "R"]),
+        ("  faults\n", "", &["faults", "equations"]),
+    ];
+    for (version, (old, new, wanted)) in (2..).zip(marks) {
+        let start = FUSE.find(old).unwrap();
+        let text = [&FUSE[..start], new, &FUSE[start + old.len()..]].concat();
+        client.change("fuse.scape", version, &text);
+        let place = client.position("fuse.scape", &text, start + new.len());
+        let list = client.request("textDocument/completion", place);
+        let labels = labels(&list);
+        for name in wanted {
+            assert!(labels.contains(name), "{name} is missing for `{old}`: {labels:?}");
+        }
+    }
+}
+
 #[test]
 fn finds_definitions_and_references() {
     let mut client = Client::new("references", &FILES, Value::Null);

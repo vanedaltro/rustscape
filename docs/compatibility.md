@@ -36,7 +36,7 @@ The Simscape language rows are implemented, except where a note says otherwise. 
 | Running integrals | `add-hybrid-events` | Optional fixed trailing window |
 | Zero-crossing suppression | `add-simulation-kernel` | Has no effect in event conditions |
 | Block annotations | `add-scape-language` | Preserved, no effect on simulation |
-| Fault annotations | `add-scape-language` | Component equations run; fault interface is backlog and produces a notice |
+| Fault annotations | `add-scape-language` | Component equations run, and the annotation produces a notice. Scape has [its own faults](faults.md), an addition that files with the ending `.ssc` refuse |
 | MATLAB declaration functions | none | Not planned; only an allow-list of functions is evaluated, see `docs/language/functions.md`. Complex results and singular matrices are errors. Adding or scaling temperatures in degrees converts to kelvin with a warning |
 | `setup` section | none | Obsolete; error suggests a replacement |
 | `.slx` models and protected files | none | Not planned |

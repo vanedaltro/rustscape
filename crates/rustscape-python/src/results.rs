@@ -83,7 +83,8 @@ impl Numbers {
 pub struct Results(pub session::Results);
 
 /// Finds the units for exports by name.
-fn export_units(py: Python<'_>, name: &str) -> PyResult<ExportUnits> {
+/// Units in files by their name.
+pub fn export_units(py: Python<'_>, name: &str) -> PyResult<ExportUnits> {
     match name {
         "declared" => Ok(ExportUnits::Declared),
         "si" => Ok(ExportUnits::Si),

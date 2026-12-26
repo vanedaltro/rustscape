@@ -12,7 +12,7 @@ use rustscape::language::value::{function, time_operator};
 use rustscape::units::Registry;
 
 use crate::mechanism;
-use crate::names::{Class, Declared, EQUATIONS, Target, names_of, sections};
+use crate::names::{Class, Declared, EQUATIONS, FAULTS, Target, names_of, sections};
 use crate::parts::is_unit;
 use crate::snapshot::{Snapshot, is_file};
 use crate::verilog::{Sort, Symbol};
@@ -88,7 +88,11 @@ fn builtin(name: &str) -> Option<String> {
     }
     let summary = time_operator(name).map(|found| found.summary);
     let summary = summary.or_else(|| {
-        EQUATIONS.iter().find(|(other, _)| *other == name).map(|(_, summary)| *summary)
+        EQUATIONS
+            .iter()
+            .chain(&FAULTS)
+            .find(|(other, _)| *other == name)
+            .map(|(_, summary)| *summary)
     })?;
     Some(format!("{}\n\n{summary}", fenced("scape", name)))
 }
@@ -170,6 +174,10 @@ fn in_scape<'s>(files: &'s Snapshot, path: &str, file: File<'s>, start: usize) -
             }
             return Some(shown);
         }
+    }
+    if let Some(fault) = fault_at(sections(file), start) {
+        let shown = fenced("scape", &format!("fault {}", fault.name.text));
+        return Some((shown + "\n\n" + &comments(&fault.description)).trim_end().to_owned());
     }
     if let Some(mode) = mode_at(sections(file), start) {
         return Some(fenced("scape", &format!("mode {mode}")));
@@ -323,6 +331,13 @@ fn mode_at(sections: &[Section], start: usize) -> Option<&str> {
             let mut all = clauses.chain(&conditional.otherwise);
             all.find_map(|items| mode_at(items, start))
         }
+        _ => None,
+    })
+}
+
+fn fault_at(sections: &[Section], start: usize) -> Option<&ast::Fault> {
+    sections.iter().find_map(|section| match section {
+        Section::Faults(block) => block.items.iter().find(|own| own.name.span.start == start),
         _ => None,
     })
 }

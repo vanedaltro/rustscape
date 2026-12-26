@@ -4,8 +4,10 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use crate::diagnostic::{Diagnostic, Origin};
+use crate::fault::{Change, Detours, Gap, GapKind, NodeNames, PartFaults};
 use crate::graph::{
-    BinaryOp, ComponentId, ExprId, Graph, NodeRef, Op, ParameterId, Shape, UnaryOp, VariableId,
+    BinaryOp, ChildId, ComponentId, DomainId, ExprId, Graph, NodeId, NodeRef, Op, ParameterId,
+    Shape, UnaryOp, VariableId,
 };
 use crate::message::Message;
 use crate::model::{
@@ -73,6 +75,10 @@ fn two_sources((kind, name): (&str, &str), owners: [&str; 2], origins: [&Origin;
 }
 
 fn join_path(path: &str, name: &str) -> String {
+    // The variable with the mode of a connection fault has the name of the fault.
+    if name.is_empty() {
+        return path.to_owned();
+    }
     if path.is_empty() { name.to_owned() } else { format!("{path}.{name}") }
 }
 
@@ -122,6 +128,44 @@ impl Library {
     /// input with two sources, and every parameter without a value. A model that
     /// would fill the memory is refused.
     pub fn flatten(&self, component: ComponentId) -> Result<Model, Vec<Diagnostic>> {
+        self.expand(component, &[], false).map(|(model, _)| model)
+    }
+
+    /// The domain of the node with a hierarchical name in a component.
+    #[must_use]
+    pub fn domain_of_node(&self, component: ComponentId, name: &str) -> Option<DomainId> {
+        let component = self.component(component);
+        if let Some(node) = component.nodes.iter().find(|node| node.name == name) {
+            return Some(node.domain);
+        }
+        component.children.iter().find_map(|child| {
+            let rest = name.strip_prefix(child.name.as_str())?.strip_prefix('.')?;
+            self.domain_of_node(child.component, rest)
+        })
+    }
+
+    /// Like [`Library::flatten`], with connections that faults change. Also
+    /// returns, for the name of each node, the connection point that has its
+    /// variables; connected nodes share one.
+    ///
+    /// # Errors
+    ///
+    /// Reports what [`Library::flatten`] does, and faults of connections that
+    /// do not exist.
+    pub fn flatten_with(
+        &self,
+        component: ComponentId,
+        gaps: &[Gap],
+    ) -> Result<(Model, NodeNames), Vec<Diagnostic>> {
+        self.expand(component, gaps, true)
+    }
+
+    fn expand(
+        &self,
+        component: ComponentId,
+        gaps: &[Gap],
+        with_nodes: bool,
+    ) -> Result<(Model, NodeNames), Vec<Diagnostic>> {
         let size = self.size(component);
         if size > LARGEST {
             let text = format!(
@@ -131,10 +175,12 @@ impl Library {
             return Err(vec![Diagnostic::error("too-large", text).at(origin, "contains too much")]);
         }
         let mut flat = Flattener::new(self, component);
+        flat.insert_gaps(gaps);
         flat.connect();
         flat.check_references();
         flat.check_storage();
-        flat.build()
+        let names = if with_nodes { flat.node_names() } else { NodeNames::new() };
+        flat.build().map(|model| (model, names))
     }
 }
 
@@ -162,6 +208,7 @@ struct Flattener<'a> {
     model: Model,
     /// The shared arrays of all networks.
     data: Vec<NetworkData<'a>>,
+    detours: Detours,
 }
 
 impl<'a> Flattener<'a> {
@@ -173,6 +220,7 @@ impl<'a> Flattener<'a> {
             points: Groups(Vec::new()),
             errors: Vec::new(),
             data: Vec::new(),
+            detours: Detours::default(),
             model: Model {
                 name: library.component(root).name.clone(),
                 graph: Graph::default(),
@@ -192,6 +240,7 @@ impl<'a> Flattener<'a> {
                 stated_flows: Vec::new(),
                 warnings: Vec::new(),
                 scenes: Vec::new(),
+                faults: Vec::new(),
             },
         };
         flat.instantiate(root, "", None);
@@ -238,6 +287,10 @@ impl<'a> Flattener<'a> {
             let place = if own.path.is_empty() { path.into() } else { join_path(path, &own.path) };
             Scene { path: place, scenery: Arc::clone(&own.scenery) }
         }));
+        if !component.faults.is_empty() {
+            let (path, faults) = (path.to_owned(), Arc::clone(&component.faults));
+            self.model.faults.push(PartFaults { path, faults });
+        }
         let children = Vec::new();
         self.instances.push(Instance {
             path: path.to_owned(),
@@ -266,7 +319,87 @@ impl<'a> Flattener<'a> {
         let domain = self.instances[owner].component.nodes[node.node.index()].domain;
         let members = self.library.domain(domain).members.len();
         let width = if node.member.is_some() { 1 } else { members.max(1) };
-        (self.slot(owner, node), width)
+        // An open connection leads to the other side of the gap.
+        let moved = self.detours.moved.get(&(owner, node.node.index()));
+        let slot = match moved.filter(|_| child.is_some()) {
+            Some(first) => first + node.member.unwrap_or(0) as usize,
+            None => self.slot(owner, node),
+        };
+        (slot, width)
+    }
+
+    /// The instance and position of a node with a hierarchical name.
+    fn node_at(&self, name: &str) -> Option<(usize, usize)> {
+        self.instances.iter().enumerate().find_map(|(index, own)| {
+            let rest = match own.path.as_str() {
+                "" => name,
+                path => name.strip_prefix(path)?.strip_prefix('.')?,
+            };
+            Some((index, own.component.nodes.iter().position(|node| node.name == rest)?))
+        })
+    }
+
+    /// Puts the components that stand for changed connections into the model.
+    fn insert_gaps(&mut self, gaps: &[Gap]) {
+        for gap in gaps {
+            let origin = self.library.component(gap.component).origin.clone();
+            let error = |message: String, label: &str| {
+                Diagnostic::error("fault-place", message).at(&origin, label)
+            };
+            let ends: Vec<&String> = match &gap.kind {
+                GapKind::Open(node) => vec![node],
+                GapKind::Touch(a, b) => vec![a, b],
+            };
+            let mut places = Vec::new();
+            for name in ends {
+                match self.node_at(name) {
+                    Some(place) => places.push(place),
+                    None => self.errors.push(error(
+                        format!("there is no node `{name}`"),
+                        "names a node that the model does not have",
+                    )),
+                }
+            }
+            if let (GapKind::Open(node), [(index, position)]) = (&gap.kind, places.as_slice()) {
+                let parent = self.instances[*index].parent;
+                let used = parent.is_some_and(|(parent, child)| {
+                    let component = self.instances[parent].component;
+                    crate::fault::uses(component, ChildId::new(child), NodeId::new(*position))
+                });
+                if !used {
+                    let help = "name the node of the part whose wire opens";
+                    let message = format!("no wire leads to the node `{node}`");
+                    self.errors.push(error(message, "has nothing to open").help(help));
+                    continue;
+                }
+            }
+            let instance = self.instantiate(gap.component, &gap.name, None);
+            let slots = self.instances[instance].slots.clone();
+            self.points.0.extend(self.points.0.len()..self.slots.len());
+            let width = self.slots.len() - slots[1];
+            for ((index, position), first) in places.iter().zip(&slots) {
+                let slot = self.instances[*index].slots[*position];
+                (0..width).for_each(|offset| self.points.join(first + offset, slot + offset));
+            }
+            match places.as_slice() {
+                [place] => {
+                    self.detours.moved.insert(*place, slots[1]);
+                }
+                _ => {
+                    self.detours.apart.insert(instance);
+                }
+            }
+        }
+    }
+
+    /// The connection point of each node.
+    fn node_names(&mut self) -> NodeNames {
+        (0..self.slots.len())
+            .map(|slot| {
+                let point = self.points.find(slot);
+                (self.slots[slot].name.clone(), self.slots[point].name.clone())
+            })
+            .collect()
     }
 
     /// Connection points that are a reference, with the instance and the place that say so.
@@ -300,6 +433,9 @@ impl<'a> Flattener<'a> {
         let mut networks = Groups(self.points.0.clone());
         let mut grounded: Vec<usize> = self.grounded_points().into_keys().collect();
         for (index, instance) in self.instances.iter().enumerate() {
+            if self.detours.apart.contains(&index) {
+                continue;
+            }
             for branch in &instance.component.branches {
                 match (branch.from, branch.to) {
                     (Some(from), Some(to)) => {
@@ -355,6 +491,9 @@ impl<'a> Flattener<'a> {
         let mut networks = Groups(self.points.0.clone());
         let mut stored: Vec<usize> = self.grounded_points().into_keys().collect();
         for (index, instance) in self.instances.iter().enumerate() {
+            if self.detours.apart.contains(&index) {
+                continue;
+            }
             for branch in &instance.component.branches {
                 // Only branches of the flow that is stored count.
                 let end = |end: Option<FlowEnd>| {
@@ -450,7 +589,22 @@ impl<'a> Flattener<'a> {
         self.set_targets(&maps);
         self.supply_inputs(&first);
         self.connection_equations(&first);
+        let changes = self.changes(&maps);
+        self.errors.extend(self.model.apply_changes(&changes).err());
         if self.errors.is_empty() { Ok(self.model) } else { Err(self.errors) }
+    }
+
+    /// The changes of parameters that chosen faults make, in terms of the model.
+    fn changes(&self, maps: &[Vec<ExprId>]) -> Vec<Change> {
+        let own = |(instance, map): (&Instance<'_>, &Vec<ExprId>)| {
+            let first = instance.first_parameter;
+            let changed = instance.component.changes.iter().map(|change| Change {
+                parameter: ParameterId::new(first + change.parameter.index()),
+                value: map[change.value.index()],
+            });
+            changed.collect::<Vec<_>>()
+        };
+        self.instances.iter().zip(maps).flat_map(own).collect()
     }
 
     /// Creates the across variables of each connection point. Returns, for
@@ -488,9 +642,10 @@ impl<'a> Flattener<'a> {
     /// first slot of the network of each.
     fn networks(&self) -> Vec<usize> {
         let mut networks = Groups(self.points.0.clone());
-        for instance in &self.instances {
+        for (index, instance) in self.instances.iter().enumerate() {
             let component = instance.component;
-            if component.blocks_domain_parameters || !component.children.is_empty() {
+            let apart = self.detours.apart.contains(&index);
+            if apart || component.blocks_domain_parameters || !component.children.is_empty() {
                 continue;
             }
             let slots: Vec<usize> = (0..component.nodes.len())

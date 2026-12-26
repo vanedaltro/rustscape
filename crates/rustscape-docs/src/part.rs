@@ -5,7 +5,7 @@ use rustscape_lang::model::{Built, Listing, Nature, Project};
 use rustscape_lang::syntax::Parse;
 use rustscape_lang::syntax::ast::{
     Argument, Attribute, Comment, Component, Definition, Domain, Enumeration, Expr, ExprKind,
-    Function, Member, MemberClass, Section, Target,
+    Fault, Function, Member, MemberClass, Section, Target,
 };
 use rustscape_units::Unit;
 
@@ -40,6 +40,8 @@ pub enum Content {
         parameters: Vec<Row>,
         variables: Vec<Row>,
         parts: Vec<Row>,
+        /// The faults that can be chosen, each followed by its parameters.
+        faults: Vec<Row>,
         equations: Vec<Excerpt>,
     },
     Domain {
@@ -262,6 +264,7 @@ fn behaves(section: &Section) -> bool {
         | Section::Equations(_)
         | Section::Events(_)
         | Section::ModeCharts(_)
+        | Section::Faults(_)
         | Section::Connections(_) => true,
         Section::Members(section) => section.class == MemberClass::Intermediates,
         _ => false,
@@ -281,6 +284,7 @@ fn excerpts(from: &str, parse: &Parse, component: &Component) -> Option<Excerpt>
             Section::Equations(block) => block.span,
             Section::Events(block) => block.span,
             Section::ModeCharts(block) => block.span,
+            Section::Faults(block) => block.span,
             Section::If(conditional) => conditional.span,
             Section::For(block) => block.span,
             Section::Annotations(_) | Section::Function(_) => return None,
@@ -290,6 +294,39 @@ fn excerpts(from: &str, parse: &Parse, component: &Component) -> Option<Excerpt>
     let texts: Vec<String> = component.sections.iter().filter_map(shown).collect();
     let from = from.to_owned();
     (!texts.is_empty()).then(|| Excerpt { from, text: texts.join("\n\n") })
+}
+
+/// The rows of a fault and its parameters.
+fn fault(own: &Fault, parse: &Parse, missing: &mut Vec<Diagnostic>) -> Vec<Row> {
+    let description: Vec<&str> = own.description.iter().map(|line| line.text.trim()).collect();
+    if description.is_empty() {
+        let text = format!("the fault `{}` has no description", own.name.text);
+        let origin = parse.origin(own.name.span);
+        let help = "a comment at the end of this line or below it would describe it";
+        missing.push(Diagnostic::warning("undocumented", text).at(&origin, help));
+    }
+    let mut rows = vec![Row {
+        name: own.name.text.clone(),
+        value: String::new(),
+        kind: String::new(),
+        choices: Vec::new(),
+        text: description.join(" "),
+    }];
+    for member in &own.parameters {
+        let (Target::Name(name), Some(value)) = (&member.target, &member.value) else { continue };
+        let name = format!("{}.{}", own.name.text, name.text);
+        if comment(member).is_empty() {
+            missing.push(undocumented("parameter", &name, member, parse));
+        }
+        rows.push(Row {
+            name,
+            value: parse.text(main_value(value).span).to_owned(),
+            kind: written_unit(value, parse),
+            choices: Vec::new(),
+            text: comment(member).to_owned(),
+        });
+    }
+    rows
 }
 
 /// The names of the values of an enumeration.
@@ -307,7 +344,7 @@ fn members(
 ) -> Content {
     let (mut ports, mut parameters) = (Vec::new(), Vec::new());
     let (mut variables, mut children) = (Vec::new(), Vec::new());
-    let mut equations = Vec::new();
+    let (mut equations, mut faults) = (Vec::new(), Vec::new());
     // Values that a component gives to members of its bases. The first one, of
     // the component that is described, counts.
     let mut overrides: Vec<(String, String)> = Vec::new();
@@ -326,6 +363,9 @@ fn members(
         let parse = listing.parse;
         equations.extend(excerpts(listing.name, parse, component));
         sections(&component.sections, &mut |section| {
+            if let Section::Faults(block) = section {
+                faults.extend(block.items.iter().flat_map(|own| fault(own, parse, missing)));
+            }
             let Section::Members(section) = section else { return };
             if is_internal(&section.attributes) {
                 return;
@@ -382,7 +422,7 @@ fn members(
             }
         });
     }
-    Content::Component { ports, parameters, variables, parts: children, equations }
+    Content::Component { ports, parameters, variables, parts: children, faults, equations }
 }
 
 #[cfg(test)]

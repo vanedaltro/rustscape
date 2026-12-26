@@ -207,6 +207,12 @@ pub enum SyntaxKind {
     InitialSection,
     /// `mode : condition`
     InitialMode,
+    /// A `faults` section.
+    FaultSection,
+    /// `fault NAME ... end`
+    Fault,
+    /// The `changes` section of a fault.
+    ChangeSection,
     /// An `annotations` section.
     AnnotationSection,
     /// `members : name = value`, or `name = value`.
@@ -227,6 +233,8 @@ pub enum SyntaxKind {
     ForStatement,
     /// `left == right`
     Equation,
+    /// `name : statement`, which a fault can replace.
+    NamedStatement,
     /// `assert(...)`
     Assert,
     /// `target = value`

@@ -70,7 +70,12 @@ impl<'p> Elaborator<'_, 'p> {
             let result = self.within(layer, scope, |this| this.branch(item));
             self.note(result);
         }
-        for (Placed { item, layer, scope }, initial) in self.equations.clone() {
+        let replaced = self.prepare_faults();
+        for (position, (placed, initial)) in self.equations.clone().into_iter().enumerate() {
+            if replaced.covers(position) {
+                continue;
+            }
+            let Placed { item, layer, scope } = placed;
             let mut found = Relations::default();
             let result = self.within(layer, scope, |this| this.statement(item, &mut found));
             self.note(result);
@@ -87,6 +92,7 @@ impl<'p> Elaborator<'_, 'p> {
             let result = self.within(layer, scope, |this| this.chart(item));
             self.note(result);
         }
+        self.add_faults(&replaced);
         self.start_values();
         for Placed { item, layer, scope } in self.connections.clone() {
             let result = self.within(layer, scope, |this| this.connect(item));

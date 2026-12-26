@@ -69,7 +69,7 @@
         },
         {
           "name": "keyword.other.section.scape",
-          "match": "^\\s*(parameters|variables|nodes|inputs|outputs|components|branches|connections|equations|intermediates|events|modecharts|modes|mode|transitions|entry|annotations|definitions|bodies|joints|constraints|contacts|ports|sensors)\\b(?!\\s*[=.])"
+          "match": "^\\s*(parameters|variables|nodes|inputs|outputs|components|branches|connections|equations|intermediates|events|modecharts|modes|mode|faults|fault|changes|transitions|entry|annotations|definitions|bodies|joints|constraints|contacts|ports|sensors)\\b(?!\\s*[=.])"
         },
         { "name": "keyword.other.scape", "match": "\\bmodechart\\b|^\\s*edition(?=\\s+\\d)" },
         {
@@ -79,7 +79,7 @@
         { "name": "constant.language.scape", "match": "(?<!\\.)\\b(true|false|inf|pi)\\b" },
         {
           "name": "support.function.scape",
-          "match": "(?<!\\.)\\b(der|time|assert|connect|delay|tablelookup|integ|value|edge|initialevent)\\b(?=\\s*\\()"
+          "match": "(?<!\\.)\\b(der|time|assert|connect|delay|tablelookup|integ|value|edge|initialevent|frozen)\\b(?=\\s*\\()"
         },
         { "name": "variable.other.scape", "match": "\\b[A-Za-z_]\\w*\\b" }
       ]

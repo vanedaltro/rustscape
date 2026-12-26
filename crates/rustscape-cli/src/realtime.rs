@@ -8,6 +8,7 @@ use rustscape::realtime::{
 };
 
 use crate::arguments::{Arguments, Command, Flag};
+use crate::faults::FAULT;
 use crate::quantity::time;
 use crate::report::print;
 use crate::run::{compiled, fail};
@@ -42,6 +43,7 @@ pub const COMMAND: Command = Command {
             "try no step with which the run has more steps than this (default: 200000)",
         ),
         Flag::list("--set", "NAME=VALUE", "change a parameter, as for `rustscape run`"),
+        FAULT,
         Flag::switch("--split", "split the equations into parts and show what that saves"),
         Flag::with(
             "--memory",

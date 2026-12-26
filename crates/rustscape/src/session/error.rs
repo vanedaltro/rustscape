@@ -3,6 +3,7 @@
 use std::fmt;
 use std::sync::Arc;
 
+use super::faults::blame;
 use crate::{Diagnostic, HostError, HostFailure, Level, Origin, Severity};
 
 /// Why something failed.
@@ -30,6 +31,12 @@ impl Error {
 
     pub(super) fn at_time(mut self, time: f64) -> Self {
         self.time.get_or_insert(time);
+        self
+    }
+
+    /// Notes what is known about the chosen faults.
+    pub(super) fn with_faults(mut self, faults: Vec<(String, String)>) -> Self {
+        self.messages = blame(self.messages, faults.into_iter());
         self
     }
 

@@ -726,6 +726,158 @@ static void studies(void) {
   OK(rustscape_simulation_release(run));
 }
 
+/* The level of the leaky tank from 0 with the time constant A*R. */
+static double filled(double start, double resistance, double time) {
+  const double rest = 0.01 * resistance;
+  return rest + (start - rest) * exp(-time / (2.0 * resistance));
+}
+
+static void faults_of_parts(void) {
+  const char *chosen = "leak(from = call)";
+  const char *name = NULL, *value = NULL, *text = NULL;
+  rustscape_project *project = NULL;
+  rustscape_model *model = NULL;
+  rustscape_compiled *compiled = NULL;
+  rustscape_simulation *run = NULL;
+  rustscape_faults *faults = NULL;
+  rustscape_fault fault = {.size = sizeof fault};
+  rustscape_fault_changes *changes = NULL;
+  rustscape_fault_change change = {.size = sizeof change};
+  rustscape_options options;
+  double level = 0.0;
+  size_t count = 0;
+  OK(rustscape_project_from_text("leaky.scape", LEAKY, &project));
+  REFUSED(rustscape_project_model_with_faults(project, NULL, NULL, NULL, 0, &text, 1, &model),
+          "faults");
+  text = "leek";
+  WRONG_MODEL(rustscape_project_model_with_faults(project, NULL, NULL, NULL, 0, &text, 1, &model),
+              "did you mean `leak`?");
+  CHECK(model == NULL);
+  OK(rustscape_project_model_with_faults(project, NULL, NULL, NULL, 0, &chosen, 1, &model));
+
+  OK(rustscape_model_faults(model, &faults));
+  OK(rustscape_faults_count(faults, &count));
+  CHECK(count == 2);
+  OK(rustscape_faults_get(faults, 0, &fault));
+  CHECK(strcmp(fault.name, "leak") == 0 && fault.grows == 0 && fault.parameter_count == 1);
+  CHECK(strcmp(fault.description, "A crack beside the drain") == 0);
+  OK(rustscape_faults_parameter(faults, 0, 0, &name, &value, &text));
+  CHECK(strcmp(name, "factor") == 0 && strcmp(value, "0.5") == 0);
+  CHECK(strcmp(text, "What is left of the resistance") == 0);
+  REFUSED(rustscape_faults_parameter(faults, 0, 1, &name, &value, &text), "no parameter");
+  REFUSED(rustscape_faults_get(faults, 2, &fault), "no fault with index 2");
+  OK(rustscape_faults_release(faults));
+
+  OK(rustscape_model_compile(model, NULL, &compiled));
+  OK(rustscape_options_init(&options, sizeof options));
+  options.stop = 300.0;
+  options.rtol = 1e-9;
+  options.atol = 1e-12;
+  OK(rustscape_compiled_simulate(compiled, &options, &run));
+  OK(rustscape_simulation_advance_to(run, 100.0, NULL));
+  OK(rustscape_simulation_start_fault(run, "leak"));
+  WRONG_MODEL(rustscape_simulation_start_fault(run, "wrong"), "wrong");
+  OK(rustscape_simulation_advance_to(run, 200.0, NULL));
+  OK(rustscape_simulation_end_fault(run, "leak"));
+  OK(rustscape_simulation_run(run, NULL));
+  OK(rustscape_simulation_value(run, "level", NULL, &level));
+  CLOSE(level, filled(filled(filled(0.0, 100.0, 100.0), 50.0, 100.0), 100.0, 100.0), 1e-7);
+  OK(rustscape_simulation_fault_changes(run, &changes));
+  OK(rustscape_fault_changes_count(changes, &count));
+  CHECK(count == 2);
+  OK(rustscape_fault_changes_get(changes, 1, &change));
+  CHECK(strcmp(change.fault, "leak") == 0 && change.began == 0);
+  CLOSE(change.time, 200.0, 1e-9);
+  REFUSED(rustscape_fault_changes_get(changes, 2, &change), "index 2");
+  OK(rustscape_fault_changes_release(changes));
+  OK(rustscape_simulation_release(run));
+  OK(rustscape_compiled_release(compiled));
+  OK(rustscape_model_release(model));
+  OK(rustscape_project_release(project));
+}
+
+static void studies_of_faults(void) {
+  const char *cases[] = {"leak(from = 100 s, factor = 0.25)", "wrong(from = 5 s)", "leak"};
+  const char *output = "max(level)", *text = NULL;
+  rustscape_project *project = NULL;
+  rustscape_fault_study study;
+  rustscape_options options;
+  rustscape_sweep_options sweep;
+  rustscape_fault_table *table = NULL;
+  rustscape_fault_case run = {.size = sizeof run};
+  rustscape_channels *channels = NULL;
+  rustscape_fault_changes *changes = NULL;
+  rustscape_error *error = NULL;
+  rustscape_results *results = NULL;
+  size_t count = 0, calls = 0;
+  OK(rustscape_project_from_text("leaky.scape", LEAKY, &project));
+  OK(rustscape_fault_study_init(&study, sizeof study));
+  OK(rustscape_options_init(&options, sizeof options));
+  options.stop = 200.0;
+  options.rtol = 1e-9;
+  options.atol = 1e-12;
+  OK(rustscape_sweep_options_init(&sweep, sizeof sweep));
+  sweep.keep = 1;
+  sweep.progress = count_samples;
+  sweep.user = &calls;
+  study.cases = cases;
+  study.case_count = 3;
+  OK(rustscape_project_fault_study(project, &study, NULL, &options, &sweep, &table));
+  CHECK(calls == 4);
+  OK(rustscape_fault_table_count(table, &count));
+  CHECK(count == 4);
+  OK(rustscape_fault_table_outputs(table, &channels));
+  OK(rustscape_channels_count(channels, &count));
+  CHECK(count == 1);
+  OK(rustscape_channels_release(channels));
+  OK(rustscape_fault_table_get(table, 0, &run));
+  CHECK(run.faults[0] == '\0' && isnan(run.began) && run.value_count == 1);
+  CLOSE(run.values[0], filled(0.0, 100.0, 200.0), 1e-7);
+  OK(rustscape_fault_table_get(table, 1, &run));
+  CHECK(strcmp(run.faults, cases[0]) == 0 && isnan(run.ended));
+  CLOSE(run.began, 100.0, 1e-9);
+  CLOSE(run.values[0], filled(filled(0.0, 100.0, 100.0), 25.0, 100.0), 1e-7);
+  OK(rustscape_fault_table_changes(table, 1, &changes));
+  OK(rustscape_fault_changes_count(changes, &count));
+  CHECK(count == 1);
+  OK(rustscape_fault_changes_release(changes));
+  OK(rustscape_fault_table_error(table, 1, &error));
+  OK(rustscape_fault_table_results(table, 1, &results));
+  CHECK(error == NULL && results != NULL);
+  OK(rustscape_results_release(results));
+  /* The failure of one run leaves the others. */
+  OK(rustscape_fault_table_get(table, 2, &run));
+  CHECK(run.outcome == RUSTSCAPE_SAMPLE_OUTCOME_FAILED && run.value_count == 0);
+  OK(rustscape_fault_table_error(table, 2, &error));
+  CHECK(error != NULL);
+  OK(rustscape_error_release(error));
+  OK(rustscape_fault_table_get(table, 3, &run));
+  CLOSE(run.values[0], filled(0.0, 50.0, 200.0), 1e-7);
+  OK(rustscape_fault_table_csv(table, RUSTSCAPE_UNITS_SI, &text));
+  CHECK(strncmp(text, "fault,began [s],", 16) == 0);
+  OK(rustscape_fault_table_json(table, RUSTSCAPE_UNITS_DECLARED, &text));
+  CHECK(text[0] == '{' && strstr(text, "\"cm\"") != NULL);
+  OK(rustscape_fault_table_text(table, RUSTSCAPE_UNITS_DECLARED, &text));
+  CHECK(strstr(text, "(none)") != NULL);
+  REFUSED(rustscape_fault_table_text(table, 7, &text), "rustscape_units");
+  REFUSED(rustscape_fault_table_get(table, 4, &run), "index 4");
+  OK(rustscape_fault_table_release(table));
+
+  /* The highest level is that at the end, and mistakes end the study. */
+  study.outputs = &output;
+  study.output_count = 1;
+  study.case_count = 1;
+  OK(rustscape_project_fault_study(project, &study, NULL, &options, NULL, &table));
+  OK(rustscape_fault_table_get(table, 0, &run));
+  CLOSE(run.values[0], filled(0.0, 100.0, 200.0), 1e-7);
+  OK(rustscape_fault_table_release(table));
+  cases[0] = "burst";
+  WRONG_MODEL(rustscape_project_fault_study(project, &study, NULL, &options, NULL, &table),
+              "`burst`");
+  CHECK(table == NULL);
+  OK(rustscape_project_release(project));
+}
+
 static void designs(void) {
   rustscape_simulation *run = tank(100.0);
   rustscape_design *design = NULL, *same = NULL;
@@ -1003,6 +1155,8 @@ int main(void) {
   points();
   linear_models();
   studies();
+  faults_of_parts();
+  studies_of_faults();
   designs();
   slopes();
   fits();

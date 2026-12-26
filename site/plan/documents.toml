@@ -14,9 +14,10 @@ pages = [
 
 [[chapter]]
 name = "Guides"
-about = "Robots, controller boards, networks, files of other programs, and five programming languages."
+about = "Robots, parts that fail, controller boards, networks, files of other programs, and five programming languages."
 pages = [
     "docs/multibody.md",
+    "docs/faults.md",
     "docs/packages.md",
     "docs/realtime.md",
     "docs/realtime-boards.md",

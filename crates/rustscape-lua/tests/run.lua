@@ -8,7 +8,7 @@
 package.path = "crates/rustscape-lua/tests/?.lua;" .. package.path
 
 local failed, count = 0, 0
-for _, group in ipairs { "loading", "running", "functions", "analyses", "verilog", "mixed", "memory", "guide" } do
+for _, group in ipairs { "loading", "running", "functions", "analyses", "verilog", "mixed", "faults", "memory", "guide" } do
     for _, test in ipairs(require(group)) do
         local name = group .. ": " .. test[1]
         if not arg[1] or name:find(arg[1], 1, true) then

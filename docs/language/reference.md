@@ -20,7 +20,7 @@ component thermometer
 end
 ```
 
-Events, mode charts and delays have a page of their own, [events.md](events.md), and so have rigid bodies and joints in space, [mechanisms.md](mechanisms.md). What Simscape files may contain, and what is different here, is in [compatibility.md](../compatibility.md).
+Events, mode charts and delays have a page of their own, [events.md](events.md), and so have rigid bodies and joints in space, [mechanisms.md](mechanisms.md), and [faults](../faults.md). What Simscape files may contain, and what is different here, is in [compatibility.md](../compatibility.md).
 
 ## Files and names
 
@@ -677,6 +677,42 @@ end
 
 For a parameter this is a new default, for a variable a new start or scale, and for an intermediate a new expression, which may use all members of both components. Users and parents can still set the member as before. Private members and access rights cannot be changed.
 
+### Faults
+
+A component can say how it fails. A name in front of an equation lets a fault replace it, and `changes` gives a parameter another value. Users choose faults when they build a model; without that, the section has no effect at all.
+
+```scape
+component worn_spring < foundation.mechanical.translational.branch
+  parameters
+    k = {1000, 'N/m'}; % Rate
+  end
+  variables
+    x = {0, 'm'};
+  end
+  equations
+    der(x) == v;
+    law : f == k*x;
+  end
+  faults
+    fault broken % It carries nothing
+      equations
+        law : f == {1e-6, 'N*s/m'}*v;
+      end
+    end
+    fault tired
+      parameters
+        left = 0.5; % Share of the rate at the end
+      end
+      changes
+        k = k*(1 - (1 - left)*severity);
+      end
+    end
+  end
+end
+```
+
+[faults.md](../faults.md) describes this section, how faults are chosen, and what can be done with them. Both the section and names of equations are native additions.
+
 ## Using models from Rust
 
 ```rust
@@ -693,7 +729,7 @@ let model = project.model("pumps.gear", &[("displacement", "12 cm^3/rev")]);
 
 ## Annotations
 
-`annotations` holds settings for tools that show a model: `Icon`, `Side`, `UILayout`, `UnitDropdown` and `LoggingUnit`. They are kept with the source and change nothing about a run. `a : ExternalAccess = observe` has the meaning described [above](#access). `Faults` gives a note, because faults cannot be triggered from outside yet; the equations run as they are written.
+`annotations` holds settings for tools that show a model: `Icon`, `Side`, `UILayout`, `UnitDropdown` and `LoggingUnit`. They are kept with the source and change nothing about a run. `a : ExternalAccess = observe` has the meaning described [above](#access). `Faults` gives a note, because this annotation has no effect; the equations run as they are written. The section [`faults`](#faults) is what describes faults here.
 
 ## Messages
 

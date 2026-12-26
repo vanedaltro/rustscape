@@ -151,7 +151,8 @@ pub use response::{FrequencyResponse, continuous_phase, logarithmic};
 pub use rustscape_solve::{Analysis, Complex, Free, Trim};
 pub use sensitivity::{Sensitivities, sensitivities};
 pub use sweep::{
-    Completion, MOST_THREADS, Progress, Sample, Stop, SweepOptions, sweep, sweep_owned, sweep_with,
+    Completion, MOST_THREADS, Progress, Sample, Stop, SweepOptions, in_parallel, sweep,
+    sweep_owned, sweep_with,
 };
 
 /// A result, or messages that explain why there is none.

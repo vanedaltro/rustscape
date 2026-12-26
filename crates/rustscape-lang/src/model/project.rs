@@ -6,6 +6,7 @@ use std::sync::{Arc, OnceLock};
 
 use rustscape_ir::{ComponentId, Diagnostic, Guest, Mechanics, Model, Order, Origin, Severity};
 
+use super::choice::{Choice, ChosenFault};
 use super::elaborate::DEPTH_LIMIT;
 use super::external::{External, ExternalFunction};
 use super::hosts::Signature;
@@ -196,7 +197,10 @@ impl Project {
                 let Ok((_, definition)) = session.definition(file) else { continue };
                 match definition {
                     Definition::Component(_) => {
-                        let _ = session.component(file, &Given::default());
+                        let made = session.component(file, &Given::default());
+                        if let Ok(compiled) = made {
+                            session.check_faults(file, &compiled);
+                        }
                     }
                     Definition::Domain(_) => {
                         let _ = session.domain(file);
@@ -243,6 +247,29 @@ impl Project {
         model(self.index(), name, overrides, usize::MAX)
     }
 
+    /// Like [`Project::model`], with faults that begin during a run.
+    ///
+    /// Each fault is a text such as `lamp.drift(factor = 3, from = 2 ms)`,
+    /// `open(coil.p)` or `touch(a.p, b.n, from = lamp.i > {2, 'A'})`; see
+    /// `docs/faults.md`. One text can have several, with ` + ` between them. The
+    /// model has a mode chart for each fault, with its name. Without faults,
+    /// the result is that of [`Project::model`].
+    ///
+    /// # Errors
+    ///
+    /// Also reports faults that the model does not have.
+    pub fn model_with_faults(
+        &self,
+        name: &str,
+        overrides: &[(&str, &str)],
+        faults: &[&str],
+    ) -> Result<(Model, Vec<ChosenFault>), Vec<Diagnostic>> {
+        let chosen = std::sync::Mutex::new(Vec::new());
+        let model = with_faults(self.index(), name, overrides, faults, usize::MAX, &chosen)?;
+        let chosen = chosen.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner);
+        Ok((model, chosen))
+    }
+
     /// The names of the declared outputs of a component, in alphabetical order.
     /// In its model, the variables with these names hold their values. A
     /// component that cannot be built has none.
@@ -269,10 +296,22 @@ pub(super) fn model(
     overrides: &[(&str, &str)],
     largest: usize,
 ) -> Result<Model, Vec<Diagnostic>> {
+    with_faults(index, name, overrides, &[], largest, &std::sync::Mutex::new(Vec::new()))
+}
+
+/// Builds a model with faults, which are added to `chosen`.
+fn with_faults(
+    index: &Index,
+    name: &str,
+    overrides: &[(&str, &str)],
+    faults: &[&str],
+    largest: usize,
+    chosen: &std::sync::Mutex<Vec<ChosenFault>>,
+) -> Result<Model, Vec<Diagnostic>> {
     with_stack(|| {
         let mut session = Session::new(index);
         session.largest = largest;
-        let built = build(&mut session, name, overrides);
+        let built = build(&mut session, name, overrides, faults, chosen);
         let mut unread = index.problems.clone();
         match built {
             Ok(mut model) if !session.reports.has_errors() => {
@@ -300,8 +339,18 @@ pub(super) fn model(
     })
 }
 
-fn build(session: &mut Session<'_>, name: &str, overrides: &[(&str, &str)]) -> Outcome<Model> {
+fn build(
+    session: &mut Session<'_>,
+    name: &str,
+    overrides: &[(&str, &str)],
+    faults: &[&str],
+    chosen: &std::sync::Mutex<Vec<ChosenFault>>,
+) -> Outcome<Model> {
     let file = find(session, name)?;
+    let choices = session.choices(file, faults)?;
+    let mut list = chosen.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    list.clone_from(&choices.all);
+    drop(list);
     if session.index.files[file].outer.is_some() {
         let overrides = overrides.iter().map(|(name, text)| ((*name).into(), (*text).into()));
         let overrides = overrides.collect();
@@ -311,10 +360,11 @@ fn build(session: &mut Session<'_>, name: &str, overrides: &[(&str, &str)]) -> O
         if session.reports.has_errors() {
             return Err(Reported);
         }
-        return flat(session, made.component);
+        session.no_faults(file, &choices.parts)?;
+        return session.flat_with(file, made.component, &choices);
     }
-    let compiled = compiled(session, name, overrides)?;
-    flat(session, compiled.id)
+    let compiled = compiled_with(session, name, overrides, choices.parts.clone())?;
+    session.flat_with(file, compiled.id, &choices)
 }
 
 /// Compiles a component in Scape without joining what is inside it.
@@ -322,6 +372,15 @@ pub(super) fn compiled(
     session: &mut Session<'_>,
     name: &str,
     overrides: &[(&str, &str)],
+) -> Outcome<Rc<Compiled>> {
+    compiled_with(session, name, overrides, Vec::new())
+}
+
+fn compiled_with(
+    session: &mut Session<'_>,
+    name: &str,
+    overrides: &[(&str, &str)],
+    faults: Vec<Choice>,
 ) -> Outcome<Rc<Compiled>> {
     let file = find(session, name)?;
     let (source, definition) = session.definition(file)?;
@@ -335,7 +394,7 @@ pub(super) fn compiled(
             label,
         )));
     }
-    let given = session.overrides(file, overrides);
+    let given = session.overrides(file, overrides).map(|given| Given { faults, ..given });
     // Mistakes in the files are worth knowing even if a value is wrong.
     let compiled = session.component(file, given.as_ref().unwrap_or(&Given::default()));
     given?;
@@ -347,7 +406,8 @@ pub(super) fn compiled(
     Ok(compiled)
 }
 
-pub(super) fn flat(session: &mut Session<'_>, component: ComponentId) -> Outcome<Model> {
+/// Refuses a model that is larger than the session allows.
+pub(super) fn check_size(session: &mut Session<'_>, component: ComponentId) -> Outcome {
     let size = session.library.size(component);
     if size > session.largest {
         let origin = &session.library.component(component).origin;
@@ -356,6 +416,11 @@ pub(super) fn flat(session: &mut Session<'_>, component: ComponentId) -> Outcome
         let error = Diagnostic::error("too-large", text).at(origin, format!("contains {size}"));
         return Err(session.report(error));
     }
+    Ok(())
+}
+
+pub(super) fn flat(session: &mut Session<'_>, component: ComponentId) -> Outcome<Model> {
+    check_size(session, component)?;
     let model = session.library.flatten(component);
     model.map_err(|errors| {
         for error in errors {

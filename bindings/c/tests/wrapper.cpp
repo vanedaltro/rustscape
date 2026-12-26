@@ -946,6 +946,50 @@ void views() {
   project.add_robot("wrapper.urdf", ".");
 }
 
+void faults() {
+  const Project project = Project::from_text("leaky.scape", LEAKY);
+  const Model model = project.model_with_faults("", {{"drain", "50 s/m^2"}}, {"leak(from = call)"});
+  const std::vector<Fault> stated = model.stated_faults();
+  CHECK(stated.size() == 2 && stated[0].name == "leak" && !stated[0].grows);
+  CHECK(stated[0].parameters.size() == 1 && stated[0].parameters[0].value == "0.5");
+  Options options;
+  options.stop = 200.0;
+  options.rtol = 1e-9;
+  options.atol = 1e-12;
+  Simulation run = model.compile().simulate(options);
+  run.start();
+  run.start_fault("leak");
+  run.run();
+  CHECK(run.fault_changes().size() == 1 && run.fault_changes()[0].began);
+  // Half of 50 s/m^2 is left, for a time constant of 50 s.
+  CHECK(std::fabs(run.value("level") - 0.25 * (1.0 - std::exp(-4.0))) < 1e-7);
+
+  FaultStudy study;
+  study.overrides = {{"drain", "50 s/m^2"}};
+  study.run = options;
+  study.sweep.keep = true;
+  FaultTable table = project.fault_study(study);
+  CHECK(table.cases.size() == 3 && table.outputs.size() == 1 && table.outputs[0].unit == "cm");
+  CHECK(!table.cases[0].began && table.cases[1].began == 0.0 && table.cases[1].results);
+  CHECK(std::fabs(table.cases[1].values.at(0) - run.value("level")) < 1e-7);
+  CHECK(table.cases[2].outcome == SampleOutcome::failed && table.cases[2].error);
+  const FaultTable moved = std::move(table);
+  CHECK(moved.to_json(Units::si).front() == '{' && moved.to_text() != moved.to_csv());
+  int thrown = 0;
+  study.sweep.progress = [](std::size_t, std::size_t) { throw std::runtime_error("enough"); };
+  try {
+    project.fault_study(study);
+  } catch (const std::runtime_error &error) {
+    thrown += std::string(error.what()) == "enough" ? 1 : 0;
+  }
+  try {
+    FaultTable().to_csv();
+  } catch (const Error &) {
+    ++thrown;
+  }
+  CHECK(thrown == 2);
+}
+
 }  // namespace
 
 int main() {
@@ -976,6 +1020,7 @@ int main() {
     units();
     threads();
     views();
+    faults();
   } catch (const std::exception &error) {
     ++failures;
     std::printf("an exception was not expected: %s\n", error.what());

@@ -152,8 +152,10 @@ impl Options {
         }
     }
 
-    pub(super) fn recording(&self) -> Recording {
+    /// What is recorded, with the charts of chosen faults in any case.
+    pub(super) fn recording(&self, faults: impl Iterator<Item = String>) -> Recording {
         let selection = Selection::new(&texts(&self.record)).without(&texts(&self.without));
+        let selection = selection.keeping(faults);
         let sampling = match self.interval {
             None => Sampling::Steps,
             Some(interval) if self.events => Sampling::EveryAndEvents(interval),

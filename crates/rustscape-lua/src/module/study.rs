@@ -138,18 +138,18 @@ impl Class for StopHandle {
 }
 
 /// How a sweep is computed, with what the function for progress raised.
-struct Study {
-    options: SweepOptions,
+pub struct Study {
+    pub options: SweepOptions,
     failed: Arc<Mutex<Option<HostError>>>,
 }
 
 impl Study {
-    fn new(lua: &Lua, arguments: &mut Arguments, known: &[&str]) -> Answer<Self> {
-        let given = arguments.options(known)?;
+    /// `stop` is the name of the option that stops it.
+    pub fn new(lua: &Lua, given: &Fields, stop: &str) -> Answer<Self> {
         let mut options = SweepOptions::default();
         given.read("threads", &mut options.threads, Given::count)?;
         given.read("keep", &mut options.keep, Given::boolean)?;
-        given.read("stop", &mut options.stop, |given| {
+        given.read(stop, &mut options.stop, |given| {
             given.object::<StopHandle>()?.read(|own| Ok(own.0.clone()))
         })?;
         let failed = Arc::new(Mutex::new(None));
@@ -161,7 +161,7 @@ impl Study {
     }
 
     /// Raises what the function for progress raised.
-    fn check(&self) -> Answer<()> {
+    pub fn check(&self) -> Answer<()> {
         let failed = self.failed.lock().unwrap_or_else(PoisonError::into_inner).take();
         failed.map_or(Ok(()), |error| Err(Failure::of_function("progress", &error)))
     }
@@ -170,7 +170,8 @@ impl Study {
 pub fn sweep(lua: &Lua, object: &Object<Running>, arguments: &mut Arguments) -> Answer<Table> {
     let design: Object<Design> = arguments.next("design").object()?;
     let outputs = arguments.next("outputs").texts()?;
-    let mut study = Study::new(lua, arguments, &["threads", "keep", "stop", "progress"])?;
+    let mut study =
+        Study::new(lua, &arguments.options(&["threads", "keep", "stop", "progress"])?, "stop")?;
     if study.options.progress.is_some() || has_functions(lua, &object.data)? {
         // Lua waits for this call, so no other thread may call its functions.
         study.options.threads = 1;
@@ -194,7 +195,7 @@ pub fn sweep_with(lua: &Lua, object: &Object<Running>, arguments: &mut Arguments
     let design: Object<Design> = arguments.next("design").object()?;
     let function = arguments.next("compute").function()?;
     let compute = Callback::new(lua, &function)?;
-    let mut study = Study::new(lua, arguments, &["threads", "stop", "progress"])?;
+    let mut study = Study::new(lua, &arguments.options(&["threads", "stop", "progress"])?, "stop")?;
     study.options.threads = 1;
     // The engine can carry only numbers of values.
     let source = stay(Value::UserData(object.data.clone()))?;

@@ -2,7 +2,7 @@
 // text itself stays in an ordinary field, so that keys, undo and screen readers
 // work as everywhere; what is coloured lies behind it.
 
-const WORDS = 'parameters|variables|nodes|inputs|outputs|components|branches|connections|equations|intermediates|events|modecharts|modes|mode|transitions|entry|annotations|definitions|bodies|joints|constraints|contacts|ports|sensors';
+const WORDS = 'parameters|variables|nodes|inputs|outputs|components|branches|connections|equations|intermediates|events|modecharts|modes|mode|faults|fault|changes|transitions|entry|annotations|definitions|bodies|joints|constraints|contacts|ports|sensors';
 const TOKEN = new RegExp([
   /(?<c>%.*|\.\.\..*)/.source,
   /(?<s>(?<![\w)\]}'.])'(?:[^']|'')*'?|"(?:[^"]|"")*"?)/.source,

@@ -411,6 +411,10 @@ records! {
     crate::callback::rustscape_input_function { .. unit }
     crate::digital::rustscape_digital_options { .. without_count }
     crate::digital::rustscape_digital_signal { .. last_element }
+    crate::faults::rustscape_fault { .. parameter_count }
+    crate::faults::rustscape_fault_case { .. reserved }
+    crate::faults::rustscape_fault_change { .. reserved }
+    crate::faults::rustscape_fault_study { .. output_count }
     crate::fit::rustscape_estimate { .. upper }
     crate::fit::rustscape_fit_options { .. confidence }
     crate::fit::rustscape_fit_outcome { .. evaluations }

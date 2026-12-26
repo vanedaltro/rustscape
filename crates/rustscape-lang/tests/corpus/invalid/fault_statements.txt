@@ -1,0 +1,33 @@
+[missing-else] error: `if` has no `else`
+  fault_statements.scape:3:5: `if`
+    |     if true
+    |     ^
+  help: every case needs a value or equation; add an `else` branch
+[misplaced] error: this statement cannot have a name
+  fault_statements.scape:4:7: `inner`
+    |       inner : x == 1;
+    |       ^
+  help: a name can stand only before a whole statement of a component or fault
+[missing-expression] error: expected an expression, found `:`
+  fault_statements.scape:6:5: `:`
+    |     : x == 2;
+    |     ^
+[unexpected] error: expected `fault`, found `x`
+  fault_statements.scape:9:5: `x`
+    |     x == 1;
+    |     ^
+  help: `faults` holds only `fault` blocks
+[unexpected] error: expected the name of the fault, found the end of the line
+  fault_statements.scape:10:10: here
+    |     fault
+    |          ^
+[misplaced] error: `variables` is not allowed in a fault
+  fault_statements.scape:16:7: `variables`
+    |       variables
+    |       ^
+  help: use `changes`, `equations` or `parameters`
+[unknown-section] error: `x` is not a section
+  fault_statements.scape:19:7: `x`
+    |       x == 1;
+    |       ^
+  help: use `changes`, `equations` or `parameters`

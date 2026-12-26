@@ -19,6 +19,7 @@ use super::attributes::{self, Access, Attributes, External, Place};
 use super::changes::Change;
 use super::connect::{SignalName, Wires};
 use super::events::Writers;
+use super::faults::{Active, Label};
 use super::functions::Item;
 use super::index::{SourceFile, Target};
 use super::mechanism::Mechanism;
@@ -155,6 +156,14 @@ pub(super) struct Elaborator<'s, 'p> {
     pub visited: Vec<usize>,
     /// The bodies, joints and so on, if it is a mechanism.
     pub mechanism: Option<Mechanism<'p>>,
+    /// The faults that the component states.
+    pub faults: Vec<Placed<'p, ast::Fault>>,
+    /// Statements with names, which faults can replace.
+    pub labels: Vec<Label<'p>>,
+    /// The faults that are chosen.
+    pub active: Vec<Active<'p>>,
+    /// The one whose text is being evaluated.
+    pub fault: Option<usize>,
     rounds: usize,
 }
 
@@ -296,6 +305,10 @@ impl<'s, 'p> Elaborator<'s, 'p> {
             blocks: None,
             visited: Vec::new(),
             mechanism: None,
+            faults: Vec::new(),
+            labels: Vec::new(),
+            active: Vec::new(),
+            fault: None,
             rounds: 0,
         }
     }
@@ -495,6 +508,7 @@ impl<'s, 'p> Elaborator<'s, 'p> {
             self.note(result);
         }
         self.declare_charts();
+        self.declare_faults();
         self.check_changes();
         self.check_given();
         self.find_loops();
@@ -503,6 +517,7 @@ impl<'s, 'p> Elaborator<'s, 'p> {
             self.note(result);
         }
         self.check_reached();
+        self.check_fault_parts();
         self.assemble_all();
         self.state_energies();
         self.relations();
@@ -587,8 +602,16 @@ impl<'s, 'p> Elaborator<'s, 'p> {
             }
             Section::Equations(block) => {
                 let initial = self.read_attributes(&block.attributes, Place::Equations).initial;
-                let placed = |item| (Placed { item, layer, scope: scope.clone() }, initial);
-                self.equations.extend(block.items.iter().map(placed));
+                for item in &block.items {
+                    let item = match item {
+                        Statement::Named(named) => {
+                            self.label(&named.name, initial);
+                            &named.statement
+                        }
+                        item => item,
+                    };
+                    self.equations.push((Placed { item, layer, scope: scope.clone() }, initial));
+                }
             }
             Section::Annotations(block) => {
                 // They may name members that are declared further on.
@@ -604,6 +627,11 @@ impl<'s, 'p> Elaborator<'s, 'p> {
                 self.read_attributes(&block.attributes, Place::ModeCharts);
                 let placed = |item| Placed { item, layer, scope: scope.clone() };
                 self.charts.extend(block.items.iter().map(placed));
+            }
+            Section::Faults(block) => {
+                self.read_attributes(&block.attributes, Place::Other);
+                let placed = |item| Placed { item, layer, scope: scope.clone() };
+                self.faults.extend(block.items.iter().map(placed));
             }
             Section::If(conditional) => {
                 let result = self.conditional_sections(conditional);

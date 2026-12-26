@@ -7,6 +7,7 @@ use std::rc::Rc;
 use rustscape_ir::{Diagnostic, DomainId, Expr, HostId, Interface, Library, Origin, Priority};
 use rustscape_units::Unit;
 
+use super::choice::Choice;
 use super::elaborate;
 use super::functions::{Item, Members};
 use super::hosts::Signature;
@@ -58,6 +59,8 @@ pub(super) struct Given {
     pub targets: BTreeMap<String, GivenTarget>,
     /// What the user says about members of parts.
     pub inside: Vec<Inside>,
+    /// Faults that are chosen in it.
+    pub faults: Vec<Choice>,
     /// Whether this is the whole model, whose parameters keep the given values.
     pub outermost: bool,
 }
@@ -79,6 +82,9 @@ impl Given {
         }
         for Inside { name, path, text: value } in &self.inside {
             let _ = write!(text, "{name:?}{path:?}{value:?};");
+        }
+        for choice in &self.faults {
+            let _ = write!(text, "{choice:?};");
         }
         text
     }
@@ -301,6 +307,9 @@ impl<'p> Session<'p> {
     /// Compiles a component, or finds an earlier result that fits.
     pub fn component(&mut self, file: usize, given: &Given) -> Outcome<Rc<Compiled>> {
         self.touched.insert(file);
+        if self.index.files[file].outer.is_some() {
+            self.no_faults(file, &given.faults)?;
+        }
         let key = (file, given.signature());
         if !given.outermost {
             for group in self.components.get(&key).into_iter().flatten() {
@@ -333,6 +342,15 @@ impl<'p> Session<'p> {
             groups[position].results.insert(values, result.clone());
         }
         result
+    }
+
+    /// Refuses faults of a part that comes from another language.
+    pub fn no_faults(&mut self, file: usize, faults: &[Choice]) -> Outcome {
+        let Some(choice) = faults.first() else { return Ok(()) };
+        let message = format!("`{}` states no faults", self.index.files[file].name);
+        let error = Diagnostic::error("unknown-fault", message);
+        let help = "it is in another language; `open` and `touch` work with its connections";
+        Err(self.report(error.at(&choice.origin(), "is chosen here").help(help)))
     }
 
     /// The sizes and units of the outputs of a component, as far as they

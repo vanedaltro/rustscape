@@ -32,7 +32,7 @@ const SCAPE: Look = Look {
     primes: true,
     words: "if elseif else end for let in when elsewhen true false inf pi",
     first: "component mechanism domain function enumeration import edition parameters variables \
-            nodes inputs outputs components branches connections equations intermediates events \
+            nodes inputs outputs components branches connections equations intermediates faults fault changes events \
             modecharts modes mode transitions entry annotations definitions bodies joints \
             constraints contacts ports sensors",
     calls: "der time assert connect delay tablelookup integ value edge initialevent",

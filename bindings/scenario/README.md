@@ -186,3 +186,20 @@ Open `boiler.scape` as a project. Build its only component with the override
     which uses a mechanism. Run with `stop` 1, recording `arm.**`. Write the columns `time`,
     `arm.shoulder.q`, `arm.elbow.effort` and `arm.bearing.fz`, and the value
     `arm.tip.x` of the run at its end in `mm`.
+29. **`faults`** Open the directory `faults`, whose component is `circuit`. For each
+    fault that its parts state, write the text `fault` with its name, 1 if it can grow
+    or else 0, and its description, separated by spaces, and for each of its
+    parameters the text `parameter` with its name and value. Build the model with
+    the two faults `lamp.worn(factor = 5, from = coil.i > {2, 'A'}, growth = 1 ms)` and
+    `open(coil.p, from = call)`. Run with `stop` 8e-3, `rtol` 1e-8 and `atol` 1e-10,
+    recording `coil.i`: advance to 5e-3, start the fault `open(coil.p)`, advance to
+    6e-3, end it, and run. Write the columns `time` and `coil.i`. For each begin or
+    end of a fault write the text `change` with its name and 1 or 0, and its time as
+    the value `change.time`.
+30. **`fault-study`** With the same options, compare on two threads the cases
+    `lamp.worn`, then `lamp.dark(from = 3 ms) + touch(lamp.p, lamp.n, from = 5 ms, until =
+    6 ms)` and `lamp.broken(from = 1 ms)`, showing `coil.i` and `max(lamp.v)`. For each run
+    write the text `case` with `done` or `failed`, a space and its faults, then its
+    values as the column `values`, and the code of its error, if it has one, as the
+    text `code`. Write each line of the table in CSV with the declared units as the
+    text `csv`.

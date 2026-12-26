@@ -286,6 +286,7 @@ impl<'p> Elaborator<'_, 'p> {
                 }
             }
         }
+        given.faults = self.faults_of_part(&name);
         let compiled = self.nested(span, |this| this.session.component(file, &given))?;
         self.check_wishes(&compiled, &wishes, &settings)?;
         for name in &compiled.consulted {

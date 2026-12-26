@@ -1386,6 +1386,7 @@ dependencies = [
  "rustscape-ir",
  "rustscape-solve",
  "rustscape-units",
+ "serde_json",
 ]
 
 [[package]]

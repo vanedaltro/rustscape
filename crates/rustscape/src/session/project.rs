@@ -4,12 +4,13 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use super::compiled::{Channel, CompiledModel};
+use super::faults::{CHOSEN, blame};
 use super::netlist::Netlist;
 use super::outside::{Outside, is_library, not_loaded};
 use super::parts::{Circuits, Netlists};
 use super::{CompileOptions, Error, Outcome};
 use crate::fmi::import::{Imported, UnitOptions};
-use crate::language::model::Project as Files;
+use crate::language::model::{ChosenFault, Project as Files};
 use crate::language::syntax::Profile;
 use crate::multibody::{Import, Mechanism, Mechanisms, Robot, Vocabulary};
 use crate::osdi::{Devices, Library};
@@ -35,7 +36,7 @@ use crate::{Diagnostic, Origin};
 /// `filters.active.lowpass`. Its pins are electrical nodes, and its parameters
 /// have no unit. It can include files next to it and in the directories of the
 /// project.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct Project {
     /// Files and directories whose components are meant to be used.
     paths: Vec<PathBuf>,
@@ -62,7 +63,7 @@ pub struct Project {
 }
 
 /// A function of the program.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct Function {
     name: String,
     /// The units of the arguments.
@@ -573,6 +574,21 @@ impl Project {
     /// Fails if there is no such component, it has mistakes, or a value does not
     /// fit, and for digital Verilog, which has no equations.
     pub fn model(&self, component: Option<&str>, overrides: &[(&str, &str)]) -> Outcome<Model> {
+        self.build(component, overrides, &[])
+    }
+
+    pub(super) fn build(
+        &self,
+        component: Option<&str>,
+        overrides: &[(&str, &str)],
+        faults: &[&str],
+    ) -> Outcome<Model> {
+        if self.is_program() && !faults.is_empty() {
+            let text = "a program in Verilog states no faults";
+            return Err(Diagnostic::error("invalid-request", text)
+                .help("use its modules in a component, whose parts and wires can have faults")
+                .into());
+        }
         if self.is_digital() {
             let text = "a program in digital Verilog has no equations";
             return Err(Diagnostic::error("invalid-request", text)
@@ -598,15 +614,19 @@ impl Project {
             } else {
                 program.model(&name, overrides, &verilog::Conditions::default())
             };
-            (Text::Verilog(Arc::clone(program)), made)
+            (Text::Verilog(Arc::clone(program)), made.map(|model| (model, Vec::new())))
         } else {
-            (Text::Scape(Arc::clone(self.shared())), self.files().model(&name, overrides))
+            {
+                let made = self.files().model_with_faults(&name, overrides, faults);
+                (Text::Scape(Arc::clone(self.shared())), made)
+            }
         };
         // Programs in Verilog-A begin at their operating point.
         let start = if self.is_program() { Start::Steady } else { Start::Targets };
-        let mut source = Source { text, given, start, units: Outside::default(), netlist: None };
+        let mut source = Source { text, given, start, ..Source::default() };
         match made {
-            Ok(mut model) => {
+            Ok((mut model, faults)) => {
+                source.faults = faults;
                 source.units = Outside::find(&mut model, &self.units, &self.devices);
                 for (unit, _) in source.units.members() {
                     let new = unit.notes().iter().filter(|note| !model.warnings.contains(note));
@@ -686,6 +706,8 @@ pub(super) struct Source {
     /// The simulation units and compiled models in the model.
     units: Outside,
     netlist: Option<Arc<crate::spice::Netlist>>,
+    /// The faults that were chosen.
+    faults: Vec<ChosenFault>,
 }
 
 #[derive(Debug)]
@@ -705,7 +727,14 @@ impl From<Arc<crate::spice::Netlist>> for Source {
 impl Default for Source {
     fn default() -> Self {
         let (start, units) = (Start::Targets, Outside::default());
-        Self { text: Text::None, given: Vec::new(), start, units, netlist: None }
+        Self {
+            text: Text::None,
+            given: Vec::new(),
+            start,
+            units,
+            netlist: None,
+            faults: Vec::new(),
+        }
     }
 }
 
@@ -716,6 +745,10 @@ impl Source {
 
     pub fn units(&self) -> &Outside {
         &self.units
+    }
+
+    pub fn faults(&self) -> &[ChosenFault] {
+        &self.faults
     }
 
     /// Adds the source line to a message, if it is known.
@@ -736,8 +769,17 @@ impl Source {
             let is_place = |name: &str| **file == *format!("override of `{name}`");
             let value = self.given.iter().find(|(name, _)| is_place(name));
             message.excerpt = value.map(|(_, value)| value.as_str().into());
+            let is_fault = |own: &&ChosenFault| **file == *format!("fault `{}`", own.name);
+            if let Some(fault) = self.faults.iter().find(is_fault) {
+                message.excerpt = Some(fault.text.as_str().into());
+            }
         }
         message
+    }
+
+    /// Notes the chosen faults in an error about a model that never ran.
+    fn blamed(&self, errors: Vec<Diagnostic>) -> Vec<Diagnostic> {
+        blame(errors, self.faults.iter().map(|own| (own.name.clone(), CHOSEN.to_owned())))
     }
 
     pub fn explain(&self, errors: impl Into<Error>) -> Error {
@@ -787,6 +829,8 @@ impl Model {
     #[must_use]
     pub fn parameters(&self) -> Vec<Channel> {
         let own = self.model.parameters.iter();
+        // Names with `#` are internal.
+        let own = own.filter(|own| !own.name.contains('#'));
         own.map(|own| Channel::new(&own.name, &own.unit)).collect()
     }
 
@@ -820,7 +864,8 @@ impl Model {
     /// Fails if an option names something that does not exist or cannot change.
     pub fn compile(&self, options: &CompileOptions) -> Outcome<CompiledModel> {
         let compiled = crate::compiler::compile(&self.model, &options.for_compiler());
-        let compiled = compiled.map_err(|errors| self.source.explain(errors))?;
+        let compiled =
+            compiled.map_err(|errors| self.source.explain(self.source.blamed(errors)))?;
         Ok(CompiledModel::new(compiled, Arc::clone(&self.source)))
     }
 }

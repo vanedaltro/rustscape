@@ -241,3 +241,38 @@ fn a_pin_has_one_direction_and_one_source() {
         assert!(error.to_string().contains("`p`"), "{error}");
     }
 }
+
+#[test]
+fn a_pin_can_call_a_fault() {
+    let slow = LAG.replace(
+        "    der(v) == (u - v)/{1, 'ms'};
+  end",
+        "    law : der(v) == (u - v)/{1, 'ms'};
+  end
+  faults
+    fault slow % It takes twice as long
+      equations
+        law : der(v) == (u - v)/{2, 'ms'};
+      end
+    end
+  end",
+    );
+    assert_ne!(slow, LAG);
+    let project = Project::from_text("lag.scape", &slow);
+    let model = project.model_with_faults(None, &[], &["slow(from = call)"]).unwrap();
+    let links = [
+        Link::new(End::pin("out"), End::levels("u", 0.0, 3.3)),
+        Link::new(End::pin("fail"), End::levels("slow.call", 0.0, 1.0)),
+        Link::new(End::hysteresis("v", 2.0, 1.0), End::pin("in")),
+    ];
+    let model = model.coupled(None, &links, &CompileOptions::default()).unwrap();
+    let mut options = Options::until(1.0);
+    (options.rtol, options.atol) = (1e-10, 1e-10);
+    let mut run = model.simulate(&options).unwrap();
+    let edges = [edge(1_000_000_000, 0, true), edge(1_500_000_000, 1, true)];
+    let found = run.exchange(&edges, 9_000_000_000).unwrap();
+    let [up] = found[..] else { panic!("{found:?}") };
+    // Half a time constant at first, then with twice the time.
+    let halfway = 3.3 * (1.0 - (-0.5_f64).exp());
+    close(seconds(up), 1.5e-3 + 2e-3 * ((3.3 - halfway) / 1.3).ln(), 5e-12);
+}

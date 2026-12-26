@@ -456,6 +456,58 @@ class Sample:
     error: BaseException | None
 
 
+@dataclass(frozen=True)
+class FaultParameter:
+    """A parameter of a fault, with the value that it has if none is chosen."""
+
+    name: str
+    value: str
+    description: str
+
+
+@dataclass(frozen=True)
+class Fault:
+    """A fault that a part of a model states.
+
+    `name` includes the part, such as `lamp.burnt`. If it `grows`, it can take the
+    time `growth` to become complete.
+    """
+
+    name: str
+    description: str
+    grows: bool
+    parameters: list[FaultParameter]
+
+
+@dataclass(frozen=True)
+class FaultChange:
+    """The begin of a fault, or its end if `began` is false."""
+
+    fault: str
+    time: float
+    began: bool
+
+
+@dataclass(frozen=True, eq=False)
+class FaultCase:
+    """One run of a study of faults.
+
+    `faults` is the text that was given, empty for the healthy run. `values` are
+    the outputs. `began` is when a fault first began, and `ended` when the last one
+    ended, if none was active at the end. `results` is the whole run if it was to be
+    kept. A run that failed has its `error`.
+    """
+
+    faults: str
+    status: Literal["done", "failed", "cancelled"]
+    values: dict[str, float] | None
+    began: float | None
+    ended: float | None
+    changes: list[FaultChange]
+    results: Results | None
+    error: BaseException | None
+
+
 @dataclass(frozen=True, eq=False)
 class Sensitivities:
     """Outputs at some times, and their derivatives.

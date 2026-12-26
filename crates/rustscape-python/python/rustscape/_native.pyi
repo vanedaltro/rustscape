@@ -17,6 +17,9 @@ from ._data import (
     Edge,
     End,
     EnergyReport,
+    Fault,
+    FaultCase,
+    FaultChange,
     Fit,
     FrequencyResponse,
     Measurement,
@@ -48,6 +51,7 @@ __all__ = [
     "Distribution",
     "Domain",
     "Expr",
+    "FaultTable",
     "Function",
     "Library",
     "Linear",
@@ -116,8 +120,34 @@ class Project:
     def components(self) -> list[str]: ...
     def check(self) -> list[Message]: ...
     def model(
-        self, component: str | None = None, overrides: Mapping[str, str] | None = None
+        self,
+        component: str | None = None,
+        overrides: Mapping[str, str] | None = None,
+        *,
+        faults: Sequence[str] = (),
     ) -> Model: ...
+    def fault_study(
+        self,
+        component: str | None = None,
+        overrides: Mapping[str, str] | None = None,
+        *,
+        cases: Sequence[str] = (),
+        outputs: Sequence[str] = (),
+        input_derivatives: Mapping[str, str] | None = None,
+        phasor: float | str | None = None,
+        rotating: Sequence[str] = (),
+        stop: float = 10.0,
+        rtol: float = 1e-6,
+        atol: float = 1e-9,
+        method: _Method = "bdf",
+        max_step: float | None = None,
+        record: Sequence[str] | None = None,
+        conserve_impulses: bool = False,
+        threads: int = 0,
+        keep: bool = False,
+        canceller: Stop | None = None,
+        progress: Callable[[int, int], object] | None = None,
+    ) -> FaultTable: ...
     @property
     def is_digital(self) -> bool: ...
     def digital(
@@ -143,6 +173,8 @@ class Project:
 class Model:
     @property
     def name(self) -> str: ...
+    @property
+    def stated_faults(self) -> list[Fault]: ...
     @property
     def warnings(self) -> list[Message]: ...
     @property
@@ -237,6 +269,10 @@ class Simulation:
     ) -> None: ...
     def set(self, name: str, value: float, unit: str | None = None) -> None: ...
     def set_ramp(self, name: str, value: float, rate: float, unit: str | None = None) -> None: ...
+    def start_fault(self, fault: str) -> None: ...
+    def end_fault(self, fault: str) -> None: ...
+    @property
+    def fault_changes(self) -> list[FaultChange]: ...
     def set_input_function(
         self,
         name: str,
@@ -552,6 +588,19 @@ class NetlistTable:
     def save(self, path: _Path) -> None: ...
     def __len__(self) -> int: ...
     def __getitem__(self, name: str, /) -> _Floats: ...
+
+# --- Faults
+
+@final
+class FaultTable:
+    @property
+    def outputs(self) -> list[Channel]: ...
+    @property
+    def cases(self) -> list[FaultCase]: ...
+    def to_csv(self, units: _Units = "declared") -> str: ...
+    def to_json(self, units: _Units = "declared") -> str: ...
+    def to_text(self, units: _Units = "declared") -> str: ...
+    def __len__(self) -> int: ...
 
 # --- Analyses
 

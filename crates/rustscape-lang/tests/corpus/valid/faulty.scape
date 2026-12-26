@@ -1,0 +1,36 @@
+component faulty < foundation.electrical.branch
+% A resistor with faults
+  parameters
+    R = {1, 'Ohm'};
+  end
+  equations
+    law : v == i*R;
+    let
+      G = 1/R;
+    in
+      i == v*G;
+    end
+    either : if R > {0, 'Ohm'}
+      v == i*R;
+    else
+      v == {0, 'V'};
+    end
+  end
+  faults
+    fault open % It breaks
+      parameters
+        leakage = {1, 'nS'}; % What is left
+      end
+      equations
+        law : i == leakage*v;
+        assert(v < {1, 'kV'});
+      end
+    end
+    fault drift
+    % It drifts
+      changes
+        R = R*(1 + severity);
+      end
+    end
+  end
+end

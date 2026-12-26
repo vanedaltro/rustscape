@@ -198,6 +198,31 @@ impl<'a> DomainBuilder<'a> {
         Ok(())
     }
 
+    /// Gives a through variable a typical size in its declared unit. It has no
+    /// influence on a model, only on what a [fault](Library::gap) of a
+    /// connection lets pass.
+    ///
+    /// # Errors
+    ///
+    /// Fails if there is no such through variable or the size is not positive
+    /// and finite.
+    #[track_caller]
+    pub fn typical_flow(&mut self, through: &str, nominal: f64) -> Built<()> {
+        let origin = self.here();
+        let name = self.scope.name.clone();
+        let index = position(self.through.iter().map(|v| &v.name), through, || {
+            format!("domain `{name}` has no through variable")
+        });
+        let index = index.map_err(|error| error.at(&origin, "used here"))?;
+        if !(nominal.is_finite() && nominal > 0.0) {
+            let message = "a nominal value must be positive and finite";
+            return Err(Diagnostic::error("invalid-nominal", message).at(&origin, "set here"));
+        }
+        let own = &mut self.through[index as usize];
+        own.nominal = Some(own.unit.to_si(nominal, Temperature::Difference));
+        Ok(())
+    }
+
     /// Says how the flow of a through variable carries energy, for energy
     /// accounts. This is needed only where its unit does not tell; see
     /// [`FlowEnergy`]. It does not affect a simulation.
@@ -719,6 +744,9 @@ impl<'a> ComponentBuilder<'a> {
         let existing = existing.map(|(name, at)| (name.as_str(), at)).into_iter();
         let strange = |c: char| c.is_whitespace() || c.is_control();
         if self.any_names && !name.is_empty() && !name.contains(strange) {
+            check_unused(name, origin, existing)?;
+        } else if let Some(own) = self.of_fault(name) {
+            check_name(own, origin, std::iter::empty())?;
             check_unused(name, origin, existing)?;
         } else {
             check_name(name, origin, existing)?;

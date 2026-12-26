@@ -1,11 +1,14 @@
 //! Domains, components and the flat model made from them.
 
+use std::sync::Arc;
+
 use rustscape_units::{Registry, Unit};
 use serde::{Deserialize, Serialize};
 
 use crate::analog::Analog;
 use crate::chart::ModeChart;
 use crate::diagnostic::{Diagnostic, Origin};
+use crate::fault::{Change, PartFaults, StatedFault};
 use crate::graph::{
     ChildId, ComponentId, DomainId, ExprId, Graph, HostId, NodeId, NodeRef, ParameterId, Shape,
     VariableId,
@@ -849,6 +852,13 @@ pub struct Component {
     /// How it can be drawn, with paths that begin here.
     #[serde(skip)]
     pub scenes: Vec<Scene>,
+    /// How it can fail, for tools.
+    #[serde(skip)]
+    pub faults: Arc<[StatedFault]>,
+    /// Values that chosen faults give to its parameters.
+    #[serde(skip)]
+    pub changes: Vec<Change>,
+    /// Where it was declared.
     pub origin: Origin,
 }
 
@@ -879,6 +889,8 @@ impl Component {
             blocks_domain_parameters: false,
             warnings: Vec::new(),
             scenes: Vec::new(),
+            faults: Arc::default(),
+            changes: Vec::new(),
             origin,
         }
     }
@@ -1085,6 +1097,9 @@ pub struct Model {
     /// How its parts can be drawn.
     #[serde(skip)]
     pub scenes: Vec<Scene>,
+    /// How its parts can fail, for tools.
+    #[serde(skip)]
+    pub faults: Vec<PartFaults>,
 }
 
 impl Component {
