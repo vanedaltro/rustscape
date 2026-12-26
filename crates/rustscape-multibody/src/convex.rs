@@ -324,7 +324,7 @@ impl Pair {
             let Spatial { angular, linear } = load.plus(&own);
             load = Spatial { angular: held(angular, hold), linear: held(linear, hold) };
         }
-        Act { push, rub, load, gap }
+        Act { gap, push, rub, load }
     }
 
     /// Places on the rims of cylinders that are farthest in the direction of the

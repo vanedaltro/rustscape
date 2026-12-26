@@ -255,7 +255,7 @@ impl Op {
             | Self::Element(a, _)
             | Self::Transpose(a) => visit(*a),
             Self::Binary(_, a, b) | Self::MatrixProduct(a, b) => {
-                [*a, *b].into_iter().for_each(visit)
+                [*a, *b].into_iter().for_each(visit);
             }
             Self::Select(c, a, b) => [*c, *a, *b].into_iter().for_each(visit),
             Self::Array(_, items)

@@ -253,28 +253,28 @@ impl<T: Scalar> Search<'_, '_, T> {
     /// Improves a direction in which two rims touch. The gap along a direction
     /// has the slope and the curvature of the two circles, so that this is
     /// Newton's method for its largest value on the sphere of directions.
-    pub(super) fn settle(&mut self, a: Vector<T>, hold: Hold<T>) -> Vector<T> {
+    pub(super) fn settle(&mut self, way: Vector<T>, hold: Hold<T>) -> Vector<T> {
         let (Some([first, _]), Some([second, _])) =
             (self.pair.bodies[0].rim(), self.pair.bodies[1].rim())
         else {
-            return a;
+            return way;
         };
-        let b = held(times(&self.back, &a), hold);
-        let tip = self.pair.bodies[1].tip(&b.clone().map(|x| -x), hold);
-        let between = held(sub(&self.seen.point(&tip), &self.pair.bodies[0].tip(&a, hold)), hold);
-        let gap = hold(dot(&a, &between));
+        let back = held(times(&self.back, &way), hold);
+        let tip = self.pair.bodies[1].tip(&back.clone().map(|x| -x), hold);
+        let between = held(sub(&self.seen.point(&tip), &self.pair.bodies[0].tip(&way, hold)), hold);
+        let gap = hold(dot(&way, &between));
         let up = constant([0.0, 0.0, 1.0]);
         // Along the rims, and how much they are bent there.
         let bent = |radius: f64, square: T, hold: Hold<T>| {
             hold(T::from(radius) / (square + T::from(PARALLEL)).sqrt())
         };
-        let (u, square) = directed(&cross(&up, &a), hold);
+        let (side, square) = directed(&cross(&up, &way), hold);
         let one = bent(first, square, hold);
-        let (along, square) = directed(&cross(&self.seen.direction(&up), &a), hold);
+        let (along, square) = directed(&cross(&self.seen.direction(&up), &way), hold);
         let two = bent(second, square, hold);
-        let v = held(cross(&a, &u), hold);
-        let (cos, sin) = (hold(dot(&along, &u)), hold(dot(&along, &v)));
-        let (x, y) = (hold(dot(&between, &u)), hold(dot(&between, &v)));
+        let rise = held(cross(&way, &side), hold);
+        let (cos, sin) = (hold(dot(&along, &side)), hold(dot(&along, &rise)));
+        let (x, y) = (hold(dot(&between, &side)), hold(dot(&between, &rise)));
         let xx = hold(one + two.clone() * cos.clone() * cos.clone() + gap.clone());
         let xy = hold(two.clone() * cos * sin.clone());
         let yy = hold(two * sin.clone() * sin + gap);
@@ -283,12 +283,12 @@ impl<T: Scalar> Search<'_, '_, T> {
         let du = hold((yy * x.clone() - xy.clone() * y.clone()) * part.clone());
         let dv = hold((xx * y - xy * x) * part);
         // Far from the best direction, a step can be too long.
-        let size = hold((du.clone() * du.clone() + dv.clone() * dv.clone() + T::from(TINY)).sqrt());
-        let limit = hold(smaller(&T::from(1.0), &(T::from(BEYOND) / size)));
-        let step = held(scale(&add(&scale(&u, &du), &scale(&v, &dv)), &limit), hold);
-        let (way, _) = directed(&add(&a, &step), hold);
-        self.along(&way, Some(whole), hold);
-        way
+        let long = hold((du.clone() * du.clone() + dv.clone() * dv.clone() + T::from(TINY)).sqrt());
+        let limit = hold(smaller(&T::from(1.0), &(T::from(BEYOND) / long)));
+        let step = held(scale(&add(&scale(&side, &du), &scale(&rise, &dv)), &limit), hold);
+        let (next, _) = directed(&add(&way, &step), hold);
+        self.along(&next, Some(whole), hold);
+        next
     }
 
     pub(super) fn across(&mut self, one: &Vector<T>, two: &Vector<T>, hold: Hold<T>) {

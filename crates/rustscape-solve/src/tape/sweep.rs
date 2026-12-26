@@ -131,8 +131,8 @@ impl Sweep {
         if order.len() * MOST < LONG {
             return None;
         }
-        let movers = movers(graph, &order)?;
-        let work: usize = movers.values().map(Vec::len).sum();
+        let lists = movers(graph, &order)?;
+        let work: usize = lists.values().map(Vec::len).sum();
         if work < LONG || work < 4 * order.len() {
             return None;
         }
@@ -140,10 +140,12 @@ impl Sweep {
         // Symbols of one equation move at different places.
         let mut meets: Vec<Vec<usize>> = vec![Vec::new(); symbols];
         for (row, root) in rows.iter().enumerate() {
-            let own = movers[root].iter().map(|symbol| *symbol as usize);
+            let own = lists[root].iter().map(|symbol| *symbol as usize);
             let own: Vec<usize> = own.filter(|symbol| counts(*symbol)).collect();
             pairs.extend(own.iter().map(|symbol| (row, *symbol)));
-            own.iter().for_each(|symbol| meets[*symbol].extend(&own));
+            for symbol in &own {
+                meets[*symbol].extend(&own);
+            }
         }
         let mut lanes: Vec<Option<usize>> = vec![None; symbols];
         for symbol in 0..symbols {
@@ -392,9 +394,9 @@ mod tests {
     fn long_equations(graph: &mut Graph) -> Vec<ExprId> {
         use BinaryOp::{Add, Atan2, Divide, Greater, Maximum, Minimum, Multiply, Subtract};
         let atoms: Vec<ExprId> = (0..COUNT).map(|k| variable(graph, k)).collect();
-        let axis = |last: u32| (0..=last).map(f64::from).collect::<Vec<_>>();
+        let points = |last: u32| (0..=last).map(f64::from).collect::<Vec<_>>();
         let values: Vec<f64> = (0..35).map(|k| f64::from(k * k % 11)).collect();
-        let axes = [(&axis(6)[..], "1"), (&axis(4)[..], "1")];
+        let axes = [(&points(6)[..], "1"), (&points(4)[..], "1")];
         let (method, outside) = (Interpolation::Linear, Extrapolation::Linear);
         let table = Library::new().gridded_table(&axes, (&values, "1"), method, outside);
         let table = graph.add_table(&table.unwrap());

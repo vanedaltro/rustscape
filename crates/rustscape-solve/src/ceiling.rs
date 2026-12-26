@@ -79,7 +79,6 @@ impl Ceiling {
                 self.low = Some(pace);
                 self.age = 0;
             }
-            None => {}
             Some(before) if pace < BETTER * before => {
                 self.low = None;
                 // A limit that has helped before may do so again soon.
@@ -91,7 +90,7 @@ impl Ceiling {
                 self.low = None;
                 self.patience = 0;
             }
-            Some(_) => {}
+            None | Some(_) => {}
         }
         self.restart();
     }

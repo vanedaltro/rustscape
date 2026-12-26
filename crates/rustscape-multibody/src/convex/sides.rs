@@ -619,8 +619,8 @@ pub(super) fn beside_rim<T: Scalar>(
         let two = hold(squares[1].clone() * tall.clone() * tall.clone());
         let square = hold(one.clone() + two.clone());
         let slope = hold(one * wide * turn.clone() + two * tall);
-        let step = square.clone() * (square.sqrt() - T::from(1.0));
-        let next = t.clone() + step / larger(&slope, &T::from(1e-12));
+        let error = square.clone() * (square.sqrt() - T::from(1.0));
+        let next = t.clone() + error / larger(&slope, &T::from(1e-12));
         t = hold(smaller(&larger(&next, &high), &most));
     }
     let across = hold(x / (rest + turn * t.clone()));

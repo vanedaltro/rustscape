@@ -503,7 +503,7 @@ fn everything_an_expression_needs_is_found_in_order() {
         }
         assert_eq!(graph.reachable(&roots), wanted.into_iter().collect::<Vec<_>>());
     }
-    assert!(graph.reachable(&[]).is_empty());
+    assert_eq!(graph.reachable(&[]), []);
 }
 
 /// Derivatives with a memory are the same entries of the graph.
