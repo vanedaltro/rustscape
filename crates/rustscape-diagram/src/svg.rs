@@ -3,8 +3,8 @@
 use std::collections::BTreeSet;
 use std::fmt::Write;
 
-use super::layout::{Frame, Layout, arrange, short};
-use super::{Block, BlockKind, Carrier, Diagram, Side};
+use crate::layout::{Frame, Layout, arrange, letters, short};
+use crate::picture::{Block, BlockKind, Carrier, Diagram, End, Side};
 
 /// Colours that can be told apart, also by people with colour blindness, and
 /// that are dark enough on white.
@@ -80,7 +80,7 @@ pub fn draw(diagram: &Diagram) -> String {
     let mut carriers = BTreeSet::new();
     collect(diagram, &mut carriers);
     let rows = i32::try_from(carriers.len()).unwrap_or(0);
-    let widest = carriers.iter().map(|carrier| super::layout::letters(carried(carrier))).max();
+    let widest = carriers.iter().map(|carrier| letters(carried(carrier))).max();
     let width = layout.width.max(widest.unwrap_or(0) + 50).max(80);
     let legend = if rows > 0 { rows * 16 + 12 } else { 0 };
     let height = layout.height + legend;
@@ -116,7 +116,7 @@ fn collect<'d>(diagram: &'d Diagram, found: &mut BTreeSet<&'d Carrier>) {
 
 fn body(text: &mut String, diagram: &Diagram, layout: &Layout) {
     for (position, wire) in diagram.wires.iter().enumerate() {
-        let name = |end: &super::End| {
+        let name = |end: &End| {
             let block = &diagram.blocks[end.block];
             match block.kind {
                 BlockKind::Part => format!("{}.{}", block.name, block.ports[end.port].name),

@@ -129,7 +129,7 @@ impl<'s> Reporter<'s> {
 /// The end of what begins at an offset: a number, a text in quotes, something
 /// in brackets, or a name with everything that belongs to it, such as
 /// `part.x(2)`. At least one character, unless the line ends.
-fn end_of(text: &str, offset: usize) -> usize {
+pub fn end_of(text: &str, offset: usize) -> usize {
     let rest = &text[offset..];
     let mut line = rest.find(['\n', '\r']).unwrap_or(rest.len()).min(LONGEST);
     while !rest.is_char_boundary(line) {

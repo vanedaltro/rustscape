@@ -28,12 +28,14 @@ rustscape = { version = "0.0.0", path = "crates/rustscape", default-features = f
 rustscape-analysis = { version = "0.0.0", path = "crates/rustscape-analysis" }
 rustscape-codegen-c = { version = "0.0.0", path = "crates/rustscape-codegen-c" }
 rustscape-compile = { version = "0.0.0", path = "crates/rustscape-compile" }
+rustscape-diagram = { version = "0.0.0", path = "crates/rustscape-diagram" }
 rustscape-digital = { version = "0.0.0", path = "crates/rustscape-digital" }
 rustscape-docs = { version = "0.0.0", path = "crates/rustscape-docs" }
 rustscape-fmi = { version = "0.0.0", path = "crates/rustscape-fmi" }
 rustscape-ir = { version = "0.0.0", path = "crates/rustscape-ir" }
 rustscape-jit = { version = "0.0.0", path = "crates/rustscape-jit" }
 rustscape-lang = { version = "0.0.0", path = "crates/rustscape-lang" }
+rustscape-lsp = { version = "0.0.0", path = "crates/rustscape-lsp" }
 rustscape-multibody = { version = "0.0.0", path = "crates/rustscape-multibody" }
 rustscape-osdi = { version = "0.0.0", path = "crates/rustscape-osdi" }
 rustscape-pkg = { version = "0.0.0", path = "crates/rustscape-pkg" }

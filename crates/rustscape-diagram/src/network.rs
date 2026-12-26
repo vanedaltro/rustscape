@@ -7,8 +7,8 @@ use rustscape_ir::{
 };
 use rustscape_lang::model::Project;
 
-use super::hints::{Hints, stem};
-use super::{Block, BlockKind, BlockPort, Carrier, Diagram, End, Side, Wire};
+use crate::hints::{Hints, stem};
+use crate::picture::{Block, BlockKind, BlockPort, Carrier, Diagram, End, Role, Side, Wire};
 
 /// A node of a part or of the component, or a member of a bundle.
 type Point = (Option<usize>, NodeRef);
@@ -127,7 +127,15 @@ pub fn count(library: &Library, id: ComponentId, levels: usize) -> usize {
     below(library, id, levels, &mut BTreeMap::new())
 }
 
-pub fn diagram(project: &Project, library: &Library, id: ComponentId, levels: usize) -> Diagram {
+/// The parts and connections of a component. With `all`, its own connection
+/// points are also there if nothing is connected to them.
+pub fn diagram(
+    project: &Project,
+    library: &Library,
+    id: ComponentId,
+    levels: usize,
+    all: bool,
+) -> Diagram {
     let component = library.component(id);
     let hints = Hints::new(project, &component.name);
     let (blocks, wires) = (Vec::new(), Vec::new());
@@ -138,6 +146,9 @@ pub fn diagram(project: &Project, library: &Library, id: ComponentId, levels: us
     }
     builder.nodes();
     builder.signals();
+    if all {
+        builder.own_ports();
+    }
     Diagram { name: component.name.clone(), blocks: builder.blocks, wires: builder.wires }
 }
 
@@ -156,12 +167,17 @@ impl Builder<'_> {
                 let output = hints.outputs.iter().any(|name| name == stem(&variable.name));
                 let input = variable.kind == VariableKind::Input;
                 if input || output {
-                    ports.push(signal_port(hints, &variable.name, input));
+                    ports.push(signal_port(
+                        hints,
+                        &variable.name,
+                        input,
+                        if input { Role::Input } else { Role::Output },
+                    ));
                 }
             }
             let composite = !own.children.is_empty() || hints.mechanism;
             let inside = (composite && levels > 1).then(|| {
-                Box::new(diagram(self.project, self.library, child.component, levels - 1))
+                Box::new(diagram(self.project, self.library, child.component, levels - 1, false))
             });
             self.blocks.push(Block {
                 name: child.name.clone(),
@@ -171,6 +187,7 @@ impl Builder<'_> {
                 composite,
                 inside,
                 place: self.hints.places.get(&child.name).copied(),
+                turn: self.hints.turn(&child.name),
             });
         }
     }
@@ -180,16 +197,23 @@ impl Builder<'_> {
         let (mut blocks, mut wires) = (std::mem::take(&mut self.blocks), Vec::new());
         let project = self.project;
         let name = self.component.name.clone();
-        super::mechanism::draw(project, &name, &mut blocks, &mut wires, |blocks, name| {
-            std::mem::swap(&mut self.blocks, blocks);
-            let position = self.component.nodes.iter().position(|node| node.name == name);
-            let end = position.and_then(|position| {
-                let node = NodeId::from_index(u32::try_from(position).ok()?);
-                Some(self.end((None, NodeRef { node, member: None }), false))
-            });
-            std::mem::swap(&mut self.blocks, blocks);
-            end
-        });
+        let hints = self.hints.clone();
+        crate::mechanism::draw(
+            (project, &hints),
+            &name,
+            &mut blocks,
+            &mut wires,
+            |blocks, name| {
+                std::mem::swap(&mut self.blocks, blocks);
+                let position = self.component.nodes.iter().position(|node| node.name == name);
+                let end = position.and_then(|position| {
+                    let node = NodeId::from_index(u32::try_from(position).ok()?);
+                    Some(self.end((None, NodeRef { node, member: None }), false))
+                });
+                std::mem::swap(&mut self.blocks, blocks);
+                end
+            },
+        );
         self.blocks = blocks;
         self.wires.extend(wires);
     }
@@ -203,18 +227,26 @@ impl Builder<'_> {
             label: hints.label(&node.name),
             side: hints.side(&node.name).unwrap_or(usual),
             carrier: Carrier::Domain(self.library.domain(node.domain).name.clone()),
+            role: Role::Node,
         }
     }
 
     /// A block for something of the component itself that others connect to.
-    fn own_block(&mut self, name: &str, side: Side, carrier: Carrier, kind: BlockKind) -> End {
+    fn own_block(
+        &mut self,
+        name: &str,
+        side: Side,
+        (carrier, role): (Carrier, Role),
+        kind: BlockKind,
+    ) -> End {
         let known = self.blocks.iter().position(|b| b.kind == BlockKind::Port && b.name == name);
         let block = known.filter(|_| kind == BlockKind::Port).unwrap_or(self.blocks.len());
         if block == self.blocks.len() {
             // What is at the left of the component is left of all parts, so its
             // wire begins at the right.
             let side = if side == Side::Left { Side::Right } else { Side::Left };
-            let port = BlockPort { name: name.to_owned(), label: String::new(), side, carrier };
+            let port =
+                BlockPort { name: name.to_owned(), label: String::new(), side, carrier, role };
             self.blocks.push(Block {
                 name: name.to_owned(),
                 component: String::new(),
@@ -222,7 +254,8 @@ impl Builder<'_> {
                 ports: vec![port],
                 composite: false,
                 inside: None,
-                place: None,
+                place: self.hints.places.get(name).copied().filter(|_| kind == BlockKind::Port),
+                turn: if kind == BlockKind::Port { self.hints.turn(name) } else { 0 },
             });
         }
         End { block, port: 0 }
@@ -258,7 +291,12 @@ impl Builder<'_> {
             let mut ends: Vec<End> = net.iter().map(|point| self.end(*point, true)).collect();
             if grounded && let Some(first) = ends.first() {
                 let carrier = self.blocks[first.block].ports[first.port].carrier.clone();
-                ends.push(self.own_block("*", Side::Right, carrier, BlockKind::Reference));
+                ends.push(self.own_block(
+                    "*",
+                    Side::Right,
+                    (carrier, Role::Node),
+                    BlockKind::Reference,
+                ));
             }
             self.wire(ends);
         }
@@ -323,7 +361,7 @@ impl Builder<'_> {
             let even = position.is_none_or(|position| position.is_multiple_of(2));
             let usual = if even { Side::Left } else { Side::Right };
             let side = self.hints.side(&node.name).unwrap_or(usual);
-            return self.own_block(&name, side, carrier, BlockKind::Port);
+            return self.own_block(&name, side, (carrier, Role::Node), BlockKind::Port);
         };
         let ports = &self.blocks[block].ports;
         if let Some(port) = ports.iter().position(|port| port.name == name) {
@@ -331,7 +369,24 @@ impl Builder<'_> {
         }
         let whole = ports.iter().find(|port| port.name == node.name);
         let side = whole.map_or(Side::Left, |port| port.side);
-        self.port(block, BlockPort { label: name.clone(), name, side, carrier })
+        self.port(block, BlockPort { label: name.clone(), name, side, carrier, role: Role::Node })
+    }
+
+    /// Adds blocks for all connection points of the component that have none.
+    fn own_ports(&mut self) {
+        let component = self.component;
+        for position in 0..component.nodes.len() {
+            if let Ok(position) = u32::try_from(position) {
+                let node = NodeId::from_index(position);
+                self.end((None, NodeRef { node, member: None }), false);
+            }
+        }
+        for variable in &component.variables {
+            let input = variable.kind == VariableKind::Input;
+            if input || self.hints.outputs.iter().any(|name| name == stem(&variable.name)) {
+                self.signal_end(None, &variable.name, input);
+            }
+        }
     }
 
     fn port(&mut self, block: usize, port: BlockPort) -> End {
@@ -345,11 +400,12 @@ impl Builder<'_> {
         let Some(block) = part else {
             let usual = if input { Side::Left } else { Side::Right };
             let side = self.hints.side(name).unwrap_or(usual);
-            return self.own_block(name, side, Carrier::Signal, BlockKind::Port);
+            let role = if input { Role::Input } else { Role::Output };
+            return self.own_block(name, side, (Carrier::Signal, role), BlockKind::Port);
         };
         let known = self.blocks[block].ports.iter().position(|port| port.name == name);
         known.map_or_else(
-            || self.port(block, signal_port(&Hints::default(), name, input)),
+            || self.port(block, signal_port(&Hints::default(), name, input, Role::Inner)),
             |port| End { block, port },
         )
     }
@@ -408,12 +464,13 @@ impl Builder<'_> {
     }
 }
 
-fn signal_port(hints: &Hints, name: &str, input: bool) -> BlockPort {
+fn signal_port(hints: &Hints, name: &str, input: bool, role: Role) -> BlockPort {
     let usual = if input { Side::Left } else { Side::Right };
     BlockPort {
         name: name.to_owned(),
         label: hints.label(name),
         side: hints.side(name).unwrap_or(usual),
         carrier: Carrier::Signal,
+        role,
     }
 }

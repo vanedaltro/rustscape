@@ -556,23 +556,19 @@ impl Project {
         for (path, (revision, messages)) in &self.wholes {
             let result = self.files.files.result(path);
             let is_current = result.is_some_and(|result| result.revision() == *revision);
-            let Some(name) = self.name_in(path).filter(|_| is_current) else { continue };
+            let Some(name) = name_in(&self.files.files, path).filter(|_| is_current) else {
+                continue;
+            };
             for message in messages.iter().filter(|message| self.is_about_project(message)) {
                 reporter.add_whole(path, &name, message);
             }
         }
         for file in self.files.files.files().filter(|file| !self.is_library(file.path())) {
-            if let Some(message) = self.unbalanced(file.path()) {
+            if let Some(message) = unbalanced(&self.files.files, file.path()) {
                 reporter.add(Some(file.path()), &message);
             }
         }
         reporter.found
-    }
-
-    /// Where a file names its definition.
-    fn name_in(&self, path: &str) -> Option<Origin> {
-        let file = self.files.files.file(path)?;
-        Some(file.parse().origin(file.ast().definition.as_ref()?.name().span))
     }
 
     /// Whether a message is an error, or a hint about a file of the project.
@@ -580,28 +576,31 @@ impl Project {
         let mut places = message.labels.iter().filter_map(|(origin, _)| path_in(origin));
         message.severity == Severity::Error || places.any(|path| !self.is_library(&path))
     }
+}
 
-    /// A part whose equations cannot fix its unknowns, whatever it is connected
-    /// to.
-    fn unbalanced(&self, path: &str) -> Option<Diagnostic> {
-        let balance = self.files.files.result(path)?.balance().filter(|balance| *balance != 0)?;
-        if self.files.files.is_extended(path) {
-            return None;
-        }
-        let file = self.files.files.file(path)?;
-        let name = file.ast().definition.as_ref()?.name();
-        let (code, what) = if balance < 0 {
-            ("too-few-equations", "too few")
-        } else {
-            ("too-many-equations", "too many")
-        };
-        let count = balance.unsigned_abs();
-        let message = format!(
-            "`{}` has {count} equation{} {what}",
-            name.text,
-            if count == 1 { "" } else { "s" }
-        );
-        let label = "counted with each node connected to a reference";
-        Some(Diagnostic::warning(code, message).at(&self.name_in(path)?, label))
+/// Where a file names its definition.
+fn name_in(files: &Workspace, path: &str) -> Option<Origin> {
+    let file = files.file(path)?;
+    Some(file.parse().origin(file.ast().definition.as_ref()?.name().span))
+}
+
+/// A part whose equations cannot fix its unknowns, whatever it is connected
+/// to.
+pub fn unbalanced(files: &Workspace, path: &str) -> Option<Diagnostic> {
+    let balance = files.result(path)?.balance().filter(|balance| *balance != 0)?;
+    if files.is_extended(path) {
+        return None;
     }
+    let file = files.file(path)?;
+    let name = file.ast().definition.as_ref()?.name();
+    let (code, what) = if balance < 0 {
+        ("too-few-equations", "too few")
+    } else {
+        ("too-many-equations", "too many")
+    };
+    let count = balance.unsigned_abs();
+    let message =
+        format!("`{}` has {count} equation{} {what}", name.text, if count == 1 { "" } else { "s" });
+    let label = "counted with each node connected to a reference";
+    Some(Diagnostic::warning(code, message).at(&name_in(files, path)?, label))
 }

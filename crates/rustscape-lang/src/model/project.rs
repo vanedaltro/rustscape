@@ -1,5 +1,6 @@
 //! Model files that belong together.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
@@ -38,6 +39,8 @@ pub struct Project {
     supplier: Option<Arc<dyn Supplier>>,
     mechanics: Option<Arc<dyn Mechanics>>,
     hosts: Vec<Signature>,
+    /// Other texts for files, by the names of the files in messages.
+    changed: BTreeMap<String, String>,
     index: OnceLock<Index>,
 }
 
@@ -64,6 +67,30 @@ impl Project {
         self.texts.push((path.into(), text.into()));
         self.index = OnceLock::new();
         self
+    }
+
+    /// The same project with another text in one of its files, for programs that
+    /// change files step by step. `path` is the name of the file in messages, as
+    /// [`Listing::path`](super::Listing::path) gives it. All other files are
+    /// shared and not read again.
+    ///
+    /// The result is `None` if no file in Scape has this name.
+    #[must_use]
+    pub fn with_text(&self, path: &str, text: &str) -> Option<Self> {
+        let index = self.index().with_text(path, text)?;
+        let mut changed = self.changed.clone();
+        changed.insert(path.to_owned(), text.to_owned());
+        Some(Self {
+            roots: self.roots.clone(),
+            texts: self.texts.clone(),
+            externals: self.externals.clone(),
+            guests: self.guests.clone(),
+            supplier: self.supplier.clone(),
+            mechanics: self.mechanics.clone(),
+            hosts: self.hosts.clone(),
+            changed,
+            index: OnceLock::from(index),
+        })
     }
 
     /// Adds components that are written in another language, such as the
@@ -145,6 +172,11 @@ impl Project {
                 Index::new(&self.roots, &self.texts, &self.externals, &self.guests, supplier);
             index.hosts.clone_from(&self.hosts);
             index.mechanics.clone_from(&self.mechanics);
+            for (path, text) in &self.changed {
+                if let Some(changed) = index.with_text(path, text) {
+                    index = changed;
+                }
+            }
             index
         })
     }

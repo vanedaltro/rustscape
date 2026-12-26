@@ -26,6 +26,7 @@ pub fn chain<'p>(project: &'p Project, name: &str) -> Vec<(Listing<'p>, &'p Comp
 }
 
 /// Whether an attribute has a value written as a name or text.
+#[must_use]
 pub fn has(attributes: &[Attribute], name: &str, values: &[&str]) -> bool {
     attributes.iter().any(|attribute| {
         attribute.name.text == name

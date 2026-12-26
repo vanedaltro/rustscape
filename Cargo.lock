@@ -1216,6 +1216,7 @@ dependencies = [
  "rustscape-analysis",
  "rustscape-codegen-c",
  "rustscape-compile",
+ "rustscape-diagram",
  "rustscape-digital",
  "rustscape-docs",
  "rustscape-fmi",
@@ -1291,6 +1292,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustscape-diagram"
+version = "0.0.0"
+dependencies = [
+ "rustscape-ir",
+ "rustscape-lang",
+ "rustscape-multibody",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "rustscape-digital"
 version = "0.0.0"
 dependencies = [
@@ -1303,9 +1315,9 @@ name = "rustscape-docs"
 version = "0.0.0"
 dependencies = [
  "rustscape-compile",
+ "rustscape-diagram",
  "rustscape-ir",
  "rustscape-lang",
- "rustscape-multibody",
  "rustscape-solve",
  "rustscape-units",
 ]
@@ -1534,6 +1546,7 @@ name = "rustscape-web"
 version = "0.0.0"
 dependencies = [
  "rustscape",
+ "rustscape-lsp",
  "serde",
  "serde_json",
 ]

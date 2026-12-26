@@ -170,7 +170,7 @@ pub(super) fn place(path: &str) -> (Vec<String>, Profile) {
 }
 
 /// All files of a project.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub(super) struct Index {
     pub files: Vec<Arc<SourceFile>>,
     /// The front ends for other languages.
@@ -255,6 +255,19 @@ impl Index {
         index.own = index.files.len();
         index.builtin();
         index
+    }
+
+    /// The same files with another text in one that the user wrote.
+    pub fn with_text(&self, path: &str, text: &str) -> Option<Self> {
+        let is_it = |file: &Arc<SourceFile>| {
+            file.path == path && !file.builtin && file.outer.is_none() && file.supplied.is_none()
+        };
+        let position = self.files.iter().position(is_it)?;
+        let old = &self.files[position];
+        let file = SourceFile::new(path, old.name.clone(), text, old.parse.profile());
+        let mut index = Self { circles: OnceLock::new(), ..self.clone() };
+        index.files[position] = Arc::new(file);
+        Some(index)
     }
 
     fn builtin(&mut self) {

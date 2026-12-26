@@ -7,9 +7,10 @@ use rustscape_ir::{ComponentId, Diagnostic, Library};
 use rustscape_units::Unit;
 
 use super::attributes::Access;
-use super::index::{SourceFile, Target};
+use super::index::{Index, SourceFile, Target};
 use super::project::{Project, compiled, sorted, with_stack};
-use super::scope::Binding;
+use super::report::Reports;
+use super::scope::{Binding, Compiled};
 use super::session::Session;
 use super::term::Term;
 use crate::syntax::Parse;
@@ -89,6 +90,31 @@ fn nature(term: &Term, choice: Option<&str>) -> Nature {
     }
 }
 
+/// What the members of a component are.
+fn described(index: &Index, made: &Compiled) -> BTreeMap<String, Described> {
+    let mut members = BTreeMap::new();
+    for (name, member) in &made.members {
+        let (nature, size) = match &member.binding {
+            Binding::Value(term) => (nature(term, member.choice.as_deref()), term.dims().to_vec()),
+            Binding::Node(node) => (Nature::Node(node.domain.name.clone()), vec![1, 1]),
+            Binding::Nodes(nodes) => {
+                let domain = nodes.items.first().map(|node| node.domain.name.clone());
+                (Nature::Node(domain.unwrap_or_default()), nodes.dims.clone())
+            }
+            Binding::Parts(parts) => {
+                let name = |file: usize| index.files[file].name.clone();
+                let mut names: Vec<String> =
+                    parts.items.iter().map(|part| name(part.compiled.file)).collect();
+                names.dedup();
+                (Nature::Parts(names), parts.dims.clone())
+            }
+        };
+        let public = member.access == Access::Public;
+        members.insert(name.clone(), Described { class: member.class, public, nature, size });
+    }
+    members
+}
+
 impl Project {
     /// All definitions in the order of their names, without components from
     /// other languages.
@@ -148,30 +174,32 @@ impl Project {
                 return Err(sorted(session.reports.into_list()));
             }
             let Ok(made) = made else { return Ok(None) };
-            let mut members = BTreeMap::new();
-            for (name, member) in &made.members {
-                let (nature, size) = match &member.binding {
-                    Binding::Value(term) => {
-                        (nature(term, member.choice.as_deref()), term.dims().to_vec())
-                    }
-                    Binding::Node(node) => (Nature::Node(node.domain.name.clone()), vec![1, 1]),
-                    Binding::Nodes(nodes) => {
-                        let domain = nodes.items.first().map(|node| node.domain.name.clone());
-                        (Nature::Node(domain.unwrap_or_default()), nodes.dims.clone())
-                    }
-                    Binding::Parts(parts) => {
-                        let name = |file: usize| index.files[file].name.clone();
-                        let mut names: Vec<String> =
-                            parts.items.iter().map(|part| name(part.compiled.file)).collect();
-                        names.dedup();
-                        (Nature::Parts(names), parts.dims.clone())
-                    }
-                };
-                let public = member.access == Access::Public;
-                members
-                    .insert(name.clone(), Described { class: member.class, public, nature, size });
-            }
+            let members = described(index, &made);
             Ok(Some(Built { library: session.library, component: made.id, members }))
+        })
+    }
+
+    /// The members of several components with their default values, in the order
+    /// of the names. This is faster than [`Project::build`] for each of them,
+    /// since they often share domains, bases and parts.
+    ///
+    /// Where `build` has no result, there is `None`.
+    #[must_use]
+    pub fn members(&self, names: &[&str]) -> Vec<Option<BTreeMap<String, Described>>> {
+        let index = self.index();
+        with_stack(|| {
+            let mut session = Session::new(index);
+            let one = |name: &&str| {
+                if session.exhausted {
+                    session = Session::new(index);
+                }
+                session.checking = true;
+                let made = compiled(&mut session, name, &[]);
+                let reports = std::mem::replace(&mut session.reports, Reports::new());
+                let failed = reports.has_errors();
+                made.ok().filter(|_| !failed).map(|made| described(index, &made))
+            };
+            names.iter().map(one).collect()
         })
     }
 }
@@ -216,6 +244,11 @@ mod tests {
         assert_eq!(member("p").nature, Nature::Node("foundation.electrical.electrical".into()));
         let resistor = "foundation.electrical.elements.resistor".to_owned();
         assert_eq!(member("r").nature, Nature::Parts(vec![resistor]));
+
+        let names = ["a.pair", "open", "a.none", "a.base"];
+        let [pair, open, none, base] = project.members(&names).try_into().unwrap();
+        assert_eq!((pair.as_ref(), open, none), (Some(&built.members), None, None));
+        assert_eq!(base.unwrap()["R"], pair.unwrap()["R"]);
 
         assert!(project.build("open", &[]).unwrap().is_none());
         assert!(project.build("a.none", &[]).is_err());

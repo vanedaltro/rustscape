@@ -5,11 +5,11 @@ use std::fmt::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use rustscape_diagram::Diagram;
 use rustscape_ir::{Diagnostic, Mechanics, Origin, Severity};
 use rustscape_lang::model::{Listing, Project};
 use rustscape_lang::syntax::ast::{Comment, Definition, MemberClass};
 
-use crate::diagram::Diagram;
 use crate::example::Example;
 use crate::links::{Found, Places, anchor, headings, in_line, links};
 use crate::part::{Content, Excerpt, Part, Row, area, is_public};
@@ -438,7 +438,7 @@ impl Package {
     ) -> Result<Option<Part<'p>>, Vec<Diagnostic>> {
         let component = matches!(listing.file.definition, Some(Definition::Component(_)));
         let built = if component { project.build(listing.name, &[])? } else { None };
-        let part = Part::new(project, listing, built.as_ref());
+        let part = Part::new(project, listing, built.as_ref().map(|own| &own.members));
         if let Some(part) = &part {
             pages.messages.extend(part.missing.iter().cloned());
         }

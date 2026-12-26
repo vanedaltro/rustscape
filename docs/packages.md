@@ -132,6 +132,17 @@ components
 end
 ```
 
+Such a hint at the end of a comment says something about the picture only and is no part of the description. There are two, each at most once and in any order:
+
+| Hint | Meaning |
+|---|---|
+| `at(COLUMN, ROW)` | Its place, counted from zero from the left and from the top; both are below 1,000 |
+| `turn(DEGREES)` | Turned clockwise by 90, 180 or 270 degrees |
+
+They work behind parts, behind the nodes, inputs and outputs of the component itself, and behind the bodies and joints of a mechanism, as in `% Main pump turn(180) at(2, 1)`. The pictures of `rustscape diagram` have ports only at the left and right, so `turn(180)` exchanges the sides there, and 90 and 270 degrees show only in editors that turn blocks. Without `turn`, a block has its sides exchanged if it is easier to reach that way.
+
+`rustscape::diagram` also changes models through their diagram: `Sheet` knows where each block, connection and value stands in the text, and turns an action such as adding, connecting or turning into small edits of that text. Everything else in the text stays as it is.
+
 ## In Rust
 
 `rustscape::session` has the same: `install_packages`, `installed_packages`, `Project::open_package`, `package_pages` and `Project::diagram`. The network is used only if `Install::network` is true, which it is not by default.

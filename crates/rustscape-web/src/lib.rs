@@ -22,6 +22,7 @@
 //! engine then reads models only from texts, compiles them on the only thread,
 //! keeps all results in memory, and leaves the time to the page.
 
+mod editor;
 mod engine;
 mod memory;
 mod reply;

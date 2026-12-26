@@ -1,7 +1,11 @@
 //! What a page says about one definition.
 
+use std::collections::BTreeMap;
+
+use rustscape_diagram::chain::{chain, has, sections};
+use rustscape_diagram::without_hints;
 use rustscape_ir::Diagnostic;
-use rustscape_lang::model::{Built, Listing, Nature, Project};
+use rustscape_lang::model::{Described, Listing, Nature, Project};
 use rustscape_lang::syntax::Parse;
 use rustscape_lang::syntax::ast::{
     Argument, Attribute, Comment, Component, Definition, Domain, Enumeration, Expr, ExprKind,
@@ -9,7 +13,8 @@ use rustscape_lang::syntax::ast::{
 };
 use rustscape_units::Unit;
 
-use crate::chain::{chain, has, sections};
+/// The members of a component by name.
+pub type Members = BTreeMap<String, Described>;
 
 /// A line of a table: a port, parameter, variable or part.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -137,13 +142,19 @@ fn comment(member: &Member) -> &str {
 
 /// The text of a port comment without a hint for the picture.
 fn without_side(text: &str) -> &str {
+    let text = without_hints(text);
     let side = |own: &str| matches!(own.trim(), "left" | "right" | "top" | "bottom");
     text.rsplit_once(':').filter(|(_, own)| side(own)).map_or(text, |(label, _)| label.trim())
 }
 
 impl<'p> Part<'p> {
-    /// Describes a definition; `built` is the component with its usual values.
-    pub fn new(project: &'p Project, listing: Listing<'p>, built: Option<&Built>) -> Option<Self> {
+    /// Describes a definition; `built` has the members of the component
+    /// with its usual values.
+    pub fn new(
+        project: &'p Project,
+        listing: Listing<'p>,
+        built: Option<&Members>,
+    ) -> Option<Self> {
         let definition = listing.file.definition.as_ref()?;
         let mut missing = Vec::new();
         let (description, content) = match definition {
@@ -339,7 +350,7 @@ fn values(project: &Project, enumeration: &str) -> Vec<String> {
 fn members(
     project: &Project,
     chain: &[(Listing<'_>, &Component)],
-    built: Option<&Built>,
+    built: Option<&Members>,
     missing: &mut Vec<Diagnostic>,
 ) -> Content {
     let (mut ports, mut parameters) = (Vec::new(), Vec::new());
@@ -373,7 +384,7 @@ fn members(
             let any = has(&section.attributes, "Unit", &["any"]);
             for member in &section.members {
                 let Target::Name(name) = &member.target else { continue };
-                let known = built.and_then(|built| built.members.get(&name.text));
+                let known = built.and_then(|built| built.get(&name.text));
                 if known.is_some_and(|known| !known.public) {
                     continue;
                 }
@@ -441,6 +452,7 @@ mod tests {
     #[test]
     fn hints_for_the_picture_are_left_out() {
         assert_eq!(without_side("+:left"), "+");
+        assert_eq!(without_side("+:left turn(90) at(0, 1)"), "+");
         assert_eq!(without_side("Ratio 1:2"), "Ratio 1:2");
     }
 }
