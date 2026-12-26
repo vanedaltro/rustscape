@@ -137,8 +137,11 @@ const SENSORS: &[Sensor] = &[
     },
 ];
 
-/// Sensors of the media that also carry heat: name and outputs.
-const MEDIA: &[(&str, &[&str], &[(&str, &str)])] = &[
+/// A name, the media that have such a sensor, and its outputs with their units.
+type Shared = (&'static str, &'static [&'static str], &'static [(&'static str, &'static str)]);
+
+/// Sensors of the media that also carry heat.
+const MEDIA: &[Shared] = &[
     ("pressure", &["thermal_liquid", "gas", "moist_air", "two_phase_fluid"], &[("S", "Pa")]),
     ("temperature", &["thermal_liquid", "gas", "moist_air"], &[("S", "K")]),
     (

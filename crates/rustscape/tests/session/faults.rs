@@ -105,7 +105,8 @@ fn a_model_without_a_chosen_fault_is_the_same() {
     let (before, after) = (without.model(Some("loop"), &[]).unwrap(), model(&[]));
     let bytes = |model: &Model| serde_json::to_vec(model.equations()).unwrap();
     assert!(bytes(&before) == bytes(&after));
-    assert!(before.stated_faults().is_empty() && after.stated_faults().len() == 3);
+    // The coil of the library has faults of its own.
+    assert_eq!((before.stated_faults().len(), after.stated_faults().len()), (2, 5));
     let before = before.compile(&CompileOptions::default()).unwrap();
     assert_eq!(csv(&before), csv(&compiled(&[])));
 }
@@ -114,7 +115,8 @@ fn a_model_without_a_chosen_fault_is_the_same() {
 fn faults_are_listed_with_what_they_do() {
     let faults = model(&[]).stated_faults();
     let names: Vec<_> = faults.iter().map(|own| own.name.as_str()).collect();
-    assert_eq!(names, ["lamp.burnt", "lamp.drift", "lamp.stuck"]);
+    assert_eq!(names, ["coil.open", "coil.shorted", "lamp.burnt", "lamp.drift", "lamp.stuck"]);
+    let faults = &faults[2..];
     assert_eq!(faults[0].description, "The filament breaks");
     let parameter = ("leakage".into(), "{1, 'uS'}".into(), "What still conducts".into());
     assert_eq!(faults[0].parameters, [parameter]);
@@ -251,12 +253,12 @@ fn a_study_without_cases_tries_every_stated_fault() {
     wanted.sweep.keep = true;
     let table = project().fault_study(&wanted).unwrap();
     let names: Vec<_> = table.cases.iter().map(|own| own.faults.as_str()).collect();
-    assert_eq!(names, ["", "lamp.burnt", "lamp.drift", "lamp.stuck"]);
+    assert_eq!(names, ["", "coil.open", "coil.shorted", "lamp.burnt", "lamp.drift", "lamp.stuck"]);
     // The declared output, in its own unit where that is wanted.
     assert_eq!((table.outputs[0].name.as_str(), &*table.outputs[0].unit), ("current", "mA"));
     let line = table.to_csv(ExportUnits::Declared);
     assert!(line.lines().nth(1).unwrap().starts_with(",,,done,3000"), "{line}");
-    assert!(table.cases[2].results.as_ref().unwrap().column("lamp.v").is_ok());
+    assert!(table.cases[4].results.as_ref().unwrap().column("lamp.v").is_ok());
 }
 
 #[test]
