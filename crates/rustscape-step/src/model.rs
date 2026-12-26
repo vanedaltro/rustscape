@@ -14,7 +14,8 @@ pub struct Limits {
     /// The size of a file in bytes; 100 MiB if nothing else is given.
     pub bytes: u64,
     /// Computing steps for each result of a solid. It is no time, so all
-    /// computers decide the same; the usual 1 billion take less than a minute.
+    /// computers decide the same. The usual 200 million took half a minute for
+    /// the worst damaged file that was found.
     pub work: u64,
     /// Metres of one unit of length, used instead of what the file says, such
     /// as 0.001 for a file in mm without its unit.

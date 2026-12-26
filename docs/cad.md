@@ -75,7 +75,7 @@ A cylinder keeps its frame if a program writes it as two halves, in other units 
 Files may come from anywhere, so reading ends with an answer or an error:
 
 - `Limits::bytes` is the largest size of a file, usually 100 MiB. A file of this size with 50 000 solids takes about 2 s and 700 MB of memory to read on a laptop.
-- `Limits::work` bounds the computation for each result of a solid. It counts steps and no time, so all computers decide the same. The usual 200 million take up to about ten seconds. All public parts below need far less.
+- `Limits::work` bounds the computation for each result of a solid. It counts steps and no time, so all computers decide the same. On a laptop, the worst damaged file that was found needed half a minute for the usual 200 million. All public parts below need far less.
 - Lists inside each other, parts in assemblies and the triangles of one face have fixed limits.
 
 [Messages](language/diagnostics.md#parts-from-cad-files) lists all codes.

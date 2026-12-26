@@ -310,9 +310,10 @@ impl Mesher<'_> {
                 if *from == to || cdt.exists_constraint(*from, to) {
                     continue;
                 }
-                // Each edge that is in the way may be turned many times.
+                // The edges in the way are turned, at worst all of them again for
+                // each pair of them.
                 let crossed = LineIntersectionIterator::new_from_handles(&cdt, *from, to).count();
-                self.work.spend(20 * crossed + crossed * crossed)?;
+                self.work.spend(20 * crossed + crossed.saturating_pow(3) / 64)?;
                 if cdt.try_add_constraint(*from, to).len() != 1 {
                     return Err(self.tangled(face));
                 }
