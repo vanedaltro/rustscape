@@ -509,6 +509,113 @@ class FaultCase:
 
 
 @dataclass(frozen=True, eq=False)
+class AssemblyPart:
+    """A part of a STEP file that has solids.
+
+    Texts and options use its `name`, such as `bolt#2`. `bodies` are the uses of it
+    in the assembly. `volume_error` says how much of the volume may be wrong.
+    `inertia` is about the `centre`, as a matrix. What is not known is None: the mass
+    without a density, and all numbers if there is a `problem`.
+    """
+
+    name: str
+    bodies: list[str]
+    solids: int
+    volume: float | None
+    volume_error: float | None
+    mass: float | None
+    centre: tuple[float, float, float] | None
+    inertia: _Floats | None
+    problem: Message | None
+
+
+@dataclass(frozen=True)
+class AssemblyFeature:
+    """A hole, a pin or a flat face, as its part sees it.
+
+    `position` is its middle, and `axis` the direction of its axis or out of the
+    face. A flat face has an `area`, and the others a `radius` and a `length`.
+    """
+
+    kind: Literal["hole", "pin", "flat"]
+    position: tuple[float, float, float]
+    axis: tuple[float, float, float]
+    radius: float | None
+    length: float | None
+    area: float | None
+
+
+@dataclass(frozen=True, eq=False)
+class AssemblyBody:
+    """One use of a part, which is a body of the mechanism.
+
+    `path` has the names in the file, with `/` between them. The columns of
+    `rotation` are the axes of the part in the whole file.
+    """
+
+    name: str
+    path: str
+    part: str
+    position: tuple[float, float, float]
+    rotation: _Floats
+
+
+@dataclass(frozen=True)
+class AssemblyJoint:
+    """A joint that the shapes of two bodies suggest.
+
+    `others` are kinds that the shapes permit too. If it is `clear`, nothing speaks
+    against accepting it without a look. `position` is on its axis.
+    """
+
+    kind: Literal["revolute", "prismatic", "cylindrical", "fixed"]
+    others: list[str]
+    confidence: Literal["high", "medium", "low"]
+    clear: bool
+    reason: str
+    bodies: tuple[str, str]
+    position: tuple[float, float, float]
+    axis: tuple[float, float, float]
+
+
+@dataclass(frozen=True)
+class JointChoice:
+    """A joint that the program wants.
+
+    `joint` is its place in `Assembly.joints`, counted from zero. It can become
+    another `kind` than the proposed one, and get a `name`.
+    """
+
+    joint: int
+    name: str | None = None
+    kind: Literal["revolute", "prismatic", "cylindrical", "fixed"] | None = None
+
+
+@dataclass(frozen=True)
+class AssemblyChange:
+    """A difference between a STEP file and the text that was made from it."""
+
+    kind: Literal["added", "removed", "reshaped", "moved", "renamed"]
+    bodies: list[str]
+    text: str
+
+
+@dataclass(frozen=True)
+class AssemblyText:
+    """A mechanism in Scape, as `str` gives it too, with what there is to say.
+
+    `changes` is what an update found to be different in the file.
+    """
+
+    text: str
+    changes: list[AssemblyChange]
+    messages: list[Message]
+
+    def __str__(self) -> str:
+        return self.text
+
+
+@dataclass(frozen=True, eq=False)
 class Sensitivities:
     """Outputs at some times, and their derivatives.
 

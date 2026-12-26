@@ -244,6 +244,23 @@ impl Assembly {
         Ok(Written { text: new, messages })
     }
 
+    /// Which of some proposals a text can still take: those whose two bodies it
+    /// has at their places, not joined yet.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the text cannot be read.
+    pub fn open(&self, text: &str, proposals: &[Proposal]) -> Result<Vec<usize>, Vec<Diagnostic>> {
+        let text = Text::new(text)?;
+        let known = uses(self, &text);
+        let is_open = |own: &Proposal| {
+            let ends = own.sides.each_ref().map(|side| known.get(&side.body));
+            let [Some(a), Some(b)] = ends else { return false };
+            joined(&text, a, b).is_none()
+        };
+        Ok((0..proposals.len()).filter(|k| is_open(&proposals[*k])).collect())
+    }
+
     /// The chosen joints with their bodies and names, if all of that fits.
     fn opened<'a>(
         &self,
@@ -261,11 +278,7 @@ impl Assembly {
                 continue;
             };
             let (a, b) = (a.as_str(), b.as_str());
-            let joined = text.items.iter().find(|item| {
-                matches!(item.class, PartClass::Joints | PartClass::Constraints)
-                    && item.ends().is_some_and(|ends| ends == [a, b] || ends == [b, a])
-            });
-            if let Some(item) = joined {
+            if let Some(item) = joined(text, a, b) {
                 let message = format!("`{a}` and `{b}` are joined already by `{}`", item.name);
                 errors.push(text.at(refused(message), item.named));
                 continue;
@@ -302,6 +315,14 @@ impl Assembly {
         let text = format!("the text does not have {names} at the place in the file");
         refused(text).help("bring the text up to date with the file first")
     }
+}
+
+/// What joins two bodies already.
+fn joined<'t>(text: &'t Text, a: &str, b: &str) -> Option<&'t Item> {
+    text.items.iter().find(|item| {
+        matches!(item.class, PartClass::Joints | PartClass::Constraints)
+            && item.ends().is_some_and(|ends| ends == [a, b] || ends == [b, a])
+    })
 }
 
 /// Puts a joint in place of the one that kept a body at its place. What the

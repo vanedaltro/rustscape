@@ -73,6 +73,32 @@ pub enum Change {
     },
 }
 
+impl Change {
+    /// The word for its kind, such as `moved`.
+    #[must_use]
+    pub fn word(&self) -> &'static str {
+        match self {
+            Self::Added { .. } => "added",
+            Self::Removed { .. } => "removed",
+            Self::Reshaped { .. } => "reshaped",
+            Self::Moved { .. } => "moved",
+            Self::Renamed { .. } => "renamed",
+        }
+    }
+
+    /// The bodies that it is about.
+    #[must_use]
+    pub fn bodies(&self) -> &[String] {
+        match self {
+            Self::Added { body }
+            | Self::Removed { body, .. }
+            | Self::Moved { body, .. }
+            | Self::Renamed { body, .. } => std::slice::from_ref(body),
+            Self::Reshaped { bodies, .. } => bodies,
+        }
+    }
+}
+
 impl fmt::Display for Change {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let listed = |all: &[String]| {

@@ -56,6 +56,13 @@ pub trait Solids {
     ///
     /// Fails if the file cannot be read or has no such part.
     fn solid(&self, path: &Path, part: Option<&str>) -> Result<Drawn, Diagnostic>;
+
+    /// What a comment behind a body says about its part that is no longer true.
+    /// Tools leave marks there when they write a text from a drawing. The path
+    /// has been checked, and the part was read before.
+    fn doubt(&self, _path: &Path, _part: Option<&str>, _comment: &str) -> Option<Diagnostic> {
+        None
+    }
 }
 
 /// Reads no drawings.
@@ -375,18 +382,23 @@ impl<'a> Settings<'a> {
     }
 }
 
+/// The folder of the text in which something stands, from which paths begin.
+fn folder_of(origin: &Origin) -> &Path {
+    let text = match origin {
+        Origin::Source { file, .. } => Path::new(&**file),
+        Origin::Generated { .. } => Path::new(""),
+    };
+    let folder = text.parent().filter(|own| !own.as_os_str().is_empty());
+    folder.unwrap_or(Path::new("."))
+}
+
 impl Settings<'_> {
     /// The mesh of an item of that kind.
     fn mesh(self, solids: &dyn Solids) -> Result<Drawn, Diagnostic> {
         let Some((Given::File(name), origin)) = self.0.settings.get("file") else {
             return Err(invalid("a mesh needs a file", &self.0.origin));
         };
-        let text = match origin {
-            Origin::Source { file, .. } => Path::new(&**file),
-            Origin::Generated { .. } => Path::new(""),
-        };
-        let folder = text.parent().filter(|own| !own.as_os_str().is_empty());
-        let folder = folder.unwrap_or(Path::new("."));
+        let folder = folder_of(origin);
         let scale = self.number("scale");
         let own = if let Some((file, part)) = drawing(name) {
             if scale.is_some() {
@@ -400,6 +412,15 @@ impl Settings<'_> {
                 .map(|mesh| Drawn { mass: mesh.mass_properties(1.0), mesh })
         };
         own.map_err(|error| error.at(origin, "given here"))
+    }
+
+    /// What the comment behind a part of a drawing says that is not true.
+    fn doubt(self, solids: &dyn Solids) -> Option<Diagnostic> {
+        let (Given::File(name), origin) = self.0.settings.get("file")? else { return None };
+        let (file, part) = drawing(name)?;
+        let folder = folder_of(origin);
+        let path = within(folder, folder, file).ok()?;
+        Some(solids.doubt(&path, part, &self.0.comment)?.at(origin, "given here"))
     }
 
     /// The shape that it is, if it is one, read from a file if need be.
@@ -590,6 +611,9 @@ impl Reader<'_> {
         } else {
             Ok((own.mass(), own.solid()))
         };
+        if solid.is_ok() && item.kind == "mesh" && !item.comment.is_empty() {
+            self.own.warnings.extend(own.doubt(self.files));
+        }
         let (mass, solid) = solid.unwrap_or_else(|error| {
             self.found.push(error);
             // Others still find the body.

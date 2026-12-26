@@ -16,6 +16,7 @@
 #![allow(clippy::unused_self, reason = "Python calls methods with an object")]
 
 mod analysis;
+mod assembly;
 mod build;
 mod compiled;
 mod data;
@@ -39,6 +40,8 @@ mod simulation;
 mod _native {
     #[pymodule_export]
     use crate::analysis::{Design, Distribution, Linear, Stop, fit, logarithmic};
+    #[pymodule_export]
+    use crate::assembly::Assembly;
     #[pymodule_export]
     use crate::build::{
         Child, Component, Definition, Domain, Expr, Function, Library, Node, Table, array,

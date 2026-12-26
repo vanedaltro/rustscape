@@ -10,6 +10,11 @@ import pandas as pd
 from numpy.typing import ArrayLike, NDArray
 
 from ._data import (
+    AssemblyBody,
+    AssemblyFeature,
+    AssemblyJoint,
+    AssemblyPart,
+    AssemblyText,
     Channel,
     Converter,
     Descriptor,
@@ -22,6 +27,7 @@ from ._data import (
     FaultChange,
     Fit,
     FrequencyResponse,
+    JointChoice,
     Measurement,
     Message,
     ModeChange,
@@ -39,6 +45,7 @@ from ._data import (
 )
 
 __all__ = [
+    "Assembly",
     "Canceller",
     "Child",
     "CompiledModel",
@@ -588,6 +595,46 @@ class NetlistTable:
     def save(self, path: _Path) -> None: ...
     def __len__(self) -> int: ...
     def __getitem__(self, name: str, /) -> _Floats: ...
+
+# --- Assemblies of CAD files
+
+@final
+class Assembly:
+    def __new__(cls, path: _Path) -> Assembly: ...
+    @staticmethod
+    def from_text(name: str, text: str | bytes) -> Assembly: ...
+    @property
+    def warnings(self) -> list[Message]: ...
+    @property
+    def bodies(self) -> list[AssemblyBody]: ...
+    @property
+    def joints(self) -> list[AssemblyJoint]: ...
+    @property
+    def notes(self) -> list[Message]: ...
+    def parts(
+        self, *, density: float | None = None, masses: Mapping[str, str] | None = None
+    ) -> list[AssemblyPart]: ...
+    def features(self, part: str | None = None) -> list[AssemblyFeature]: ...
+    def write(
+        self,
+        *,
+        density: float | None = None,
+        masses: Mapping[str, str] | None = None,
+        name: str | None = None,
+        file: str | None = None,
+    ) -> AssemblyText: ...
+    def accept(
+        self, text: str, joints: Sequence[int | JointChoice], *, base: str | None = None
+    ) -> AssemblyText: ...
+    def accept_clear(self, text: str, *, base: str | None = None) -> AssemblyText: ...
+    def update(
+        self,
+        text: str,
+        *,
+        density: float | None = None,
+        masses: Mapping[str, str] | None = None,
+        file: str | None = None,
+    ) -> AssemblyText: ...
 
 # --- Faults
 

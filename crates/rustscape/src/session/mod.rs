@@ -152,6 +152,7 @@
 //! a [`MixedModel`]. See `docs/language/mixed-signal.md`.
 
 mod analysis;
+mod assembly;
 mod compiled;
 mod digital;
 mod digital_run;
@@ -178,6 +179,10 @@ pub use analysis::{
     NoiseTotal, OperatingPoint, Quantity, RunEnd, Sample, SampleOutcome, Sensitivities, StateSpace,
     SweepOptions, analysis_kind, fit, logarithmic,
 };
+pub use assembly::{
+    Assembly, AssemblyBody, AssemblyChange, AssemblyJoint, AssemblyOptions, AssemblyPart,
+    AssemblyText, JointChoice,
+};
 pub use compiled::{Channel, CompiledModel, Signature};
 pub use digital::DigitalModel;
 pub use digital_run::{DigitalOptions, DigitalSignal, DigitalSimulation, DigitalSnapshot, Trace};
@@ -193,7 +198,7 @@ pub use options::{CompileOptions, Options, input_derivative, method};
 pub use packages::{find_package, install_packages, installed_packages, is_package, package_pages};
 pub use parts::circuits;
 pub use project::{Model, Project};
-pub use quantity::{hertz, seconds};
+pub use quantity::{density, hertz, seconds};
 pub use results::{Format, Results};
 pub use simulation::{Simulation, Snapshot};
 pub use view::ViewOptions;

@@ -119,6 +119,50 @@ impl Feature {
     }
 }
 
+/// What a [`Site`] is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
+pub enum SiteKind {
+    /// A round hole.
+    Hole,
+    /// A round pin or the round outside of a part.
+    Pin,
+    /// A flat face.
+    Flat,
+}
+
+impl SiteKind {
+    /// The word for it.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Hole => "hole",
+            Self::Pin => "pin",
+            Self::Flat => "flat",
+        }
+    }
+}
+
+/// A place of a part where a joint could be: a hole, a pin or a flat face.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub struct Site {
+    /// What it is.
+    pub kind: SiteKind,
+    /// Its frame as the part sees it, as [`Part::frame`](crate::Part::frame)
+    /// gives it: in the middle, with z along the axis of a hole or pin and out
+    /// of a flat face.
+    pub frame: Frame,
+    /// The radius of a hole or pin in m.
+    pub radius: Option<f64>,
+    /// The length of a hole or pin along its axis in m.
+    pub length: Option<f64>,
+    /// The area of a flat face in m^2.
+    pub area: Option<f64>,
+    /// What finds it again on the part.
+    pub feature: Feature,
+}
+
 struct Found {
     origin: Vector,
     /// None for corners.
@@ -245,6 +289,8 @@ pub(crate) struct Rod {
 pub(crate) struct Flat {
     /// Out of the solid.
     pub normal: Vector,
+    /// The centre of its area, which can be in a hole of it.
+    pub centre: Vector,
     /// A place on the face, far from its edges.
     pub point: Vector,
     pub area: f64,
@@ -264,7 +310,7 @@ pub(crate) fn pieces(solid: &Solid) -> Result<(Vec<Rod>, Vec<Flat>), Diagnostic>
     let area = |[a, b, c]: &[Vector; 3]| crate::vector::cross(sub(*b, *a), sub(*c, *a));
     let (mut rods, mut flats) = (Vec::<Rod>::new(), Vec::new());
     let mut areas: Vec<f64> = Vec::new();
-    for (face, triangles) in own.body.faces.iter().zip(faces) {
+    for ((face, side), triangles) in own.body.faces.iter().zip(&own.sum.sides).zip(faces) {
         let total = triangles.iter().map(|own| length(area(own))).sum::<f64>() / 2.0;
         if face.surface.is_plane() || is_flat(&triangles, small) {
             let largest = triangles
@@ -275,7 +321,7 @@ pub(crate) fn pieces(solid: &Solid) -> Result<(Vec<Rod>, Vec<Flat>), Diagnostic>
             let Some(normal) = unit(area(&largest)) else { continue };
             let [a, b, c] = largest;
             let point = scale(add(add(a, b), c), 1.0 / 3.0);
-            flats.push(Flat { normal, point, area: total, triangles });
+            flats.push(Flat { normal, centre: side.centre, point, area: side.area, triangles });
             continue;
         }
         let Some((origin, along, Some(radius))) = face.surface.axis() else { continue };

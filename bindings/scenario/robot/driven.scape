@@ -1,0 +1,11 @@
+mechanism driven < arm
+    % The arm from the STEP file with a motor at its shoulder
+    % `arm` is the text that the scenario makes from the STEP file.
+
+    nodes
+        shaft = foundation.mechanical.rotational.rotational;  % shaft
+    end
+    ports
+        shaft = joint(shoulder);
+    end
+end

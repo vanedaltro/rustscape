@@ -4,6 +4,7 @@
 //! with a table of its options, from which `arguments` makes the help.
 
 mod arguments;
+mod cad;
 mod check;
 mod diagram;
 mod digital;
@@ -61,7 +62,7 @@ impl From<rustscape::session::Error> for Refusal {
 /// Stack for the work, the same on every system.
 const STACK: usize = 64 << 20;
 
-const COMMANDS: [&Command; 13] = [
+const COMMANDS: [&Command; 14] = [
     &check::COMMAND,
     &run::COMMAND,
     &faults::COMMAND,
@@ -70,6 +71,7 @@ const COMMANDS: [&Command; 13] = [
     &generate::COMMAND,
     &export::COMMAND,
     &unit::COMMAND,
+    &cad::COMMAND,
     &osdi::COMMAND,
     &fmt::COMMAND,
     &package::COMMAND,

@@ -13,6 +13,7 @@
 #ifndef RUSTSCAPE_HPP
 #define RUSTSCAPE_HPP
 
+#include <array>
 #include <complex>
 #include <cstddef>
 #include <cstdint>
@@ -3445,6 +3446,381 @@ class Netlist {
   }
 
   detail::Handle<rustscape_netlist, rustscape_netlist_release> handle_;
+};
+
+/// What a text needs that a STEP file does not say.
+struct AssemblyOptions {
+  /// The name of a new mechanism; without one, it is made from that of the file.
+  std::string name;
+  /// The path of the STEP file from the folder of the text, with `/`. Without one,
+  /// a new text names the file as if both were in one folder, and an old one keeps
+  /// its path.
+  std::string file;
+  /// The density in kg/m^3 of all parts for which `masses` has nothing.
+  std::optional<double> density;
+  /// Parts, such as `bolt#2`, and their masses: a density such as `2700 kg/m^3`, a
+  /// mass such as `0.8 kg`, or mass, centre and principal moments about the centre
+  /// by hand, such as `0.8 kg; [20 0 0] mm; [2 3 4] kg*cm^2`.
+  std::vector<std::pair<std::string, std::string>> masses;
+};
+
+/// A part of a STEP file that has solids.
+struct AssemblyPart {
+  /// How texts and options name it, such as `bolt#2`.
+  std::string name;
+  /// The bodies that are this part.
+  std::vector<std::string> bodies;
+  std::size_t solids = 0;
+  /// In m^3, and how much of it may be wrong. Nothing here is there if the part
+  /// cannot be computed.
+  std::optional<double> volume;
+  std::optional<double> volume_error;
+  /// In kg, if the options say its density or mass.
+  std::optional<double> mass;
+  /// The centre of mass in m.
+  std::optional<std::array<double, 3>> centre;
+  /// About the centre in kg*m^2, with the products of inertia as they are in the
+  /// matrix. Known if the mass is.
+  std::optional<Matrix> inertia;
+  /// Why it cannot be computed.
+  std::optional<std::string> problem;
+};
+
+/// A hole, a pin or a flat face, as its part sees it.
+struct AssemblyFeature {
+  /// `hole`, `pin` or `flat`.
+  std::string kind;
+  /// Its middle in m.
+  std::array<double, 3> position{};
+  /// The direction of its axis, or out of a flat face.
+  std::array<double, 3> axis{};
+  /// Of a hole or pin, in m.
+  std::optional<double> radius;
+  std::optional<double> length;
+  /// Of a flat face, in m^2.
+  std::optional<double> area;
+};
+
+/// One use of a part, which is a body of the mechanism.
+struct AssemblyBody {
+  std::string name;
+  /// The names in the file of the assemblies around it and its own, with `/`
+  /// between them.
+  std::string path;
+  /// Its part, as texts and options name it.
+  std::string part;
+  /// Where it is in the whole file, in m.
+  std::array<double, 3> position{};
+  /// How it is turned. The columns are the axes of the part.
+  Matrix rotation;
+};
+
+/// A joint that the shapes of two bodies suggest.
+struct AssemblyJoint {
+  /// The word for it in texts, such as `revolute`.
+  std::string kind;
+  /// What else the shapes permit.
+  std::vector<std::string> others;
+  /// `high`, `medium` or `low`.
+  std::string confidence;
+  /// Whether nothing speaks against accepting it without a look.
+  bool clear = false;
+  std::string reason;
+  /// The two bodies in the order of the file.
+  std::array<std::string, 2> bodies;
+  /// A place on its axis in the whole file in m, and its direction.
+  std::array<double, 3> position{};
+  std::array<double, 3> axis{};
+};
+
+/// A joint that the program wants.
+struct JointChoice {
+  JointChoice(std::size_t own_joint, std::string own_name = {}, std::string own_kind = {})
+      : joint(own_joint), name(std::move(own_name)), kind(std::move(own_kind)) {}
+
+  /// Its place in `Assembly::joints`, counted from 0.
+  std::size_t joint;
+  /// Its name in the text; one is made without it.
+  std::string name;
+  /// Another kind than the proposed one: `revolute`, `prismatic`, `cylindrical` or
+  /// `fixed`.
+  std::string kind;
+};
+
+/// One difference between a file and the text that was made from it.
+struct AssemblyChange {
+  /// `added`, `removed`, `reshaped`, `moved` or `renamed`.
+  std::string kind;
+  /// The bodies that it is about.
+  std::vector<std::string> bodies;
+  /// The change in words.
+  std::string text;
+};
+
+/// A mechanism as text, with what there is to say about it.
+struct AssemblyText {
+  /// The mechanism in Scape.
+  std::string text;
+  /// What an update found to be different in the file.
+  std::vector<AssemblyChange> changes;
+  /// Warnings and notes, such as which bodies have no joint yet.
+  std::vector<Message> messages;
+};
+
+/// The parts of a STEP file in their places, which become a mechanism. No function
+/// writes a file. `docs/cad.md` explains all of it.
+class Assembly {
+ public:
+  /// Reads a STEP file, which ends in `.step` or `.stp`.
+  static Assembly open(const std::string &path) {
+    Assembly assembly;
+    detail::check(rustscape_assembly_open(detail::text(path), assembly.handle_.out()));
+    return assembly;
+  }
+  /// Reads the content of a STEP file. Texts name it by `name`.
+  static Assembly from_text(const std::string &name, const std::string &text) {
+    Assembly assembly;
+    detail::check(rustscape_assembly_from_text(detail::text(name), detail::text(text),
+                                               assembly.handle_.out()));
+    return assembly;
+  }
+
+  /// What was left out of the file or is not known.
+  std::vector<Message> warnings() const {
+    return detail::ask(rustscape_assembly_warnings, native());
+  }
+
+  /// The parts with the masses that the options give them. A part that cannot be
+  /// computed has a problem, and the others are there.
+  std::vector<AssemblyPart> parts(const AssemblyOptions &options = AssemblyOptions()) const {
+    detail::Handle<rustscape_assembly_parts, rustscape_assembly_parts_release> handle;
+    detail::check(rustscape_assembly_list_parts(native(), Choices(options).get(), handle.out()));
+    std::size_t count = 0;
+    detail::check(rustscape_assembly_parts_count(handle.get(), &count));
+    std::vector<AssemblyPart> list;
+    for (std::size_t index = 0; index < count; ++index) {
+      auto own = detail::sized<rustscape_assembly_part>();
+      detail::check(rustscape_assembly_parts_get(handle.get(), index, &own));
+      AssemblyPart part;
+      part.name = own.name;
+      part.bodies = names(own.body_count, [&](std::size_t body, const char **name) {
+        return rustscape_assembly_parts_body(handle.get(), index, body, name);
+      });
+      part.solids = own.solid_count;
+      part.volume = known(own.volume);
+      part.volume_error = known(own.volume_error);
+      part.mass = known(own.mass);
+      if (own.centre != nullptr) {
+        part.centre = three(own.centre);
+      }
+      if (own.inertia != nullptr) {
+        part.inertia = nine(own.inertia);
+      }
+      part.problem = detail::optional_text(own.problem);
+      list.push_back(std::move(part));
+    }
+    return list;
+  }
+
+  /// The holes, pins and flat faces of a part, which can be empty if it is the only
+  /// one. Holes come first, then pins, then flat faces, the largest first.
+  std::vector<AssemblyFeature> features(const std::string &part = {}) const {
+    detail::Handle<rustscape_assembly_features, rustscape_assembly_features_release> handle;
+    detail::check(rustscape_assembly_list_features(native(), detail::text_or_null(part),
+                                                   handle.out()));
+    std::size_t count = 0;
+    detail::check(rustscape_assembly_features_count(handle.get(), &count));
+    std::vector<AssemblyFeature> list;
+    for (std::size_t index = 0; index < count; ++index) {
+      auto own = detail::sized<rustscape_assembly_feature>();
+      detail::check(rustscape_assembly_features_get(handle.get(), index, &own));
+      AssemblyFeature feature;
+      feature.kind = own.kind;
+      feature.position = three(own.position);
+      feature.axis = three(own.axis);
+      feature.radius = known(own.radius);
+      feature.length = known(own.length);
+      feature.area = known(own.area);
+      list.push_back(std::move(feature));
+    }
+    return list;
+  }
+
+  /// All uses of parts, in the order of the file.
+  std::vector<AssemblyBody> bodies() const {
+    detail::Handle<rustscape_assembly_bodies, rustscape_assembly_bodies_release> handle;
+    detail::check(rustscape_assembly_list_bodies(native(), handle.out()));
+    std::size_t count = 0;
+    detail::check(rustscape_assembly_bodies_count(handle.get(), &count));
+    std::vector<AssemblyBody> list;
+    for (std::size_t index = 0; index < count; ++index) {
+      auto own = detail::sized<rustscape_assembly_body>();
+      detail::check(rustscape_assembly_bodies_get(handle.get(), index, &own));
+      AssemblyBody body;
+      body.name = own.name;
+      body.path = own.path;
+      body.part = own.part;
+      body.position = three(own.position);
+      body.rotation = nine(own.rotation);
+      list.push_back(std::move(body));
+    }
+    return list;
+  }
+
+  /// The joints that the shapes suggest, those with the highest confidence first.
+  std::vector<AssemblyJoint> joints() const {
+    detail::Handle<rustscape_assembly_joints, rustscape_assembly_joints_release> handle;
+    detail::check(rustscape_assembly_list_joints(native(), handle.out(), nullptr));
+    std::size_t count = 0;
+    detail::check(rustscape_assembly_joints_count(handle.get(), &count));
+    std::vector<AssemblyJoint> list;
+    for (std::size_t index = 0; index < count; ++index) {
+      auto own = detail::sized<rustscape_assembly_joint>();
+      detail::check(rustscape_assembly_joints_get(handle.get(), index, &own));
+      AssemblyJoint joint;
+      joint.kind = own.kind;
+      joint.others = names(own.other_count, [&](std::size_t other, const char **kind) {
+        return rustscape_assembly_joints_other(handle.get(), index, other, kind);
+      });
+      joint.confidence = own.confidence;
+      joint.clear = own.clear != 0;
+      joint.reason = own.reason;
+      joint.bodies = {own.first, own.second};
+      joint.position = three(own.position);
+      joint.axis = three(own.axis);
+      list.push_back(std::move(joint));
+    }
+    return list;
+  }
+  /// What about the joints is not certain or not possible.
+  std::vector<Message> notes() const {
+    detail::Handle<rustscape_assembly_joints, rustscape_assembly_joints_release> handle;
+    detail::MessagesHandle notes;
+    detail::check(rustscape_assembly_list_joints(native(), handle.out(), notes.out()));
+    return detail::read(notes);
+  }
+
+  /// A mechanism in which every use of a part is a body that keeps its place in the
+  /// file. The options must have a density.
+  AssemblyText write(const AssemblyOptions &options) const {
+    TextHandle handle;
+    detail::check(rustscape_assembly_write(native(), Choices(options).get(), handle.out()));
+    return read(handle);
+  }
+  /// Puts joints of `joints` into a text. `base` is the body from which the others
+  /// are reached; it can be empty if the text already says which of two bodies hangs
+  /// on the other.
+  AssemblyText accept(const std::string &text, const std::vector<JointChoice> &joints,
+                      const std::string &base = {}) const {
+    std::vector<std::size_t> places;
+    for (const JointChoice &own : joints) {
+      places.push_back(own.joint);
+    }
+    const detail::Texts kinds(joints, [](const JointChoice &own) -> const std::string & {
+      return own.kind;
+    });
+    const detail::Texts names(joints, [](const JointChoice &own) -> const std::string & {
+      return own.name;
+    });
+    TextHandle handle;
+    detail::check(rustscape_assembly_accept(native(), detail::text(text), places.data(),
+                                            kinds.data(), names.data(), places.size(),
+                                            detail::text_or_null(base), handle.out()));
+    return read(handle);
+  }
+  /// Puts all joints into a text that are clear and that it does not have yet.
+  AssemblyText accept_clear(const std::string &text, const std::string &base = {}) const {
+    TextHandle handle;
+    detail::check(rustscape_assembly_accept_clear(native(), detail::text(text),
+                                                  detail::text_or_null(base), handle.out()));
+    return read(handle);
+  }
+  /// Brings a text up to date with this file, a newer state of the one that it was
+  /// made from. Joints, names and comments of the user stay. The options are about
+  /// new parts.
+  AssemblyText update(const std::string &text,
+                      const AssemblyOptions &options = AssemblyOptions()) const {
+    TextHandle handle;
+    detail::check(rustscape_assembly_update(native(), detail::text(text), Choices(options).get(),
+                                            handle.out()));
+    return read(handle);
+  }
+
+  const rustscape_assembly *native() const noexcept { return handle_.get(); }
+
+ private:
+  using TextHandle = detail::Handle<rustscape_assembly_text, rustscape_assembly_text_release>;
+
+  /// Options for the library. The original must stay alive.
+  class Choices {
+   public:
+    explicit Choices(const AssemblyOptions &options) : masses_(options.masses) {
+      detail::check(rustscape_assembly_options_init(&own_, sizeof own_));
+      own_.name = detail::text_or_null(options.name);
+      own_.file = detail::text_or_null(options.file);
+      own_.density = detail::chosen(options.density);
+      own_.parts = masses_.names();
+      own_.masses = masses_.values();
+      own_.mass_count = masses_.size();
+    }
+    Choices(const Choices &) = delete;
+    Choices &operator=(const Choices &) = delete;
+
+    const rustscape_assembly_options *get() const noexcept { return &own_; }
+
+   private:
+    detail::Pairs masses_;
+    rustscape_assembly_options own_{};
+  };
+
+  Assembly() = default;
+
+  template <typename Ask>
+  static std::vector<std::string> names(std::size_t count, Ask ask) {
+    std::vector<std::string> list;
+    for (std::size_t index = 0; index < count; ++index) {
+      const char *name = nullptr;
+      detail::check(ask(index, &name));
+      list.emplace_back(name);
+    }
+    return list;
+  }
+  static std::array<double, 3> three(const double *own) { return {own[0], own[1], own[2]}; }
+  static Matrix nine(const double *own) {
+    Matrix matrix;
+    matrix.rows = 3;
+    matrix.columns = 3;
+    matrix.values.assign(own, own + 9);
+    return matrix;
+  }
+  static std::optional<double> known(double own) {
+    // Only numbers that are not NaN equal themselves.
+    return own == own ? std::optional<double>(own) : std::nullopt;
+  }
+
+  static AssemblyText read(const TextHandle &handle) {
+    AssemblyText text;
+    const char *own = nullptr;
+    detail::check(rustscape_assembly_text_get(handle.get(), &own));
+    text.text = own;
+    text.messages = detail::ask(rustscape_assembly_text_messages, handle.get());
+    std::size_t count = 0;
+    detail::check(rustscape_assembly_text_change_count(handle.get(), &count));
+    for (std::size_t index = 0; index < count; ++index) {
+      auto change = detail::sized<rustscape_assembly_change>();
+      detail::check(rustscape_assembly_text_change(handle.get(), index, &change));
+      AssemblyChange found;
+      found.kind = change.kind;
+      found.text = change.text;
+      found.bodies = names(change.body_count, [&](std::size_t body, const char **name) {
+        return rustscape_assembly_text_change_body(handle.get(), index, body, name);
+      });
+      text.changes.push_back(std::move(found));
+    }
+    return text;
+  }
+
+  detail::Handle<rustscape_assembly, rustscape_assembly_release> handle_;
 };
 
 /// Files, directories and texts with models. All paths are UTF-8.

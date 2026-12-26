@@ -7,9 +7,9 @@ use std::path::Path;
 use rustscape_ir::Diagnostic;
 use rustscape_multibody::{Frame, MassProperties};
 
-use crate::Assembly;
 use crate::assembly::{Names, is_name};
 use crate::text::{Mark, Text, exact, quoted, refused, seat_settings, shape, six};
+use crate::{Assembly, Part};
 
 /// How the mass of a part is known.
 #[derive(Debug, Clone, PartialEq)]
@@ -22,6 +22,26 @@ pub enum Mass {
     /// not used for this part then, so it has no shape either. This is for
     /// parts that cannot be computed.
     Given(MassProperties),
+}
+
+impl Mass {
+    /// Mass, centre and inertia of a part with this mass.
+    ///
+    /// # Errors
+    ///
+    /// Fails if a number is not above zero, or if the part cannot be computed
+    /// and nothing is given by hand.
+    pub fn of(&self, part: &Part) -> Result<MassProperties, Diagnostic> {
+        check_mass(self, part.name())?;
+        match self {
+            Self::Density(own) => part.mass_properties(*own),
+            Self::Total(own) => {
+                let one = part.mass_properties(1.0)?;
+                part.mass_properties(own / one.mass)
+            }
+            Self::Given(own) => Ok(*own),
+        }
+    }
 }
 
 /// How an assembly is written.
@@ -45,6 +65,13 @@ impl Writing {
     #[must_use]
     pub fn new(name: &str, file: &str, density: f64) -> Self {
         Self { name: name.into(), file: file.into(), density, masses: BTreeMap::new() }
+    }
+
+    /// The same for a file, with a name that is made from that of the file.
+    #[must_use]
+    pub fn of_file(file: &str, density: f64) -> Self {
+        let stem = Path::new(file).file_stem().and_then(|own| own.to_str()).unwrap_or_default();
+        Self::new(&Names::new([]).make(stem, "mechanism"), file, density)
     }
 
     /// The same with the mass of a part.

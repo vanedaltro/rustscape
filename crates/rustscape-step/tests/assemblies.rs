@@ -5,6 +5,7 @@
 mod built;
 mod common;
 #[path = "common/drawing.rs"]
+#[allow(dead_code)]
 mod drawing;
 
 use std::f64::consts::PI;
