@@ -5,7 +5,7 @@ use std::array::from_fn;
 use super::sides::{Body, beside_rim};
 use super::{
     BEYOND, Hold, Line, NEWTON, PARALLEL, Pair, TILT, TINY, Way, directed, held, larger, nearest,
-    pick, sign, smaller,
+    pick, sign, size, smaller,
 };
 use crate::contact::near_ball;
 use crate::math::{
@@ -103,6 +103,7 @@ impl<T: Scalar> Search<'_, '_, T> {
                             self.at_end(which, side * half, hold);
                         }
                     }
+                    self.at_edges(which, *half, hold);
                 }
             }
         }
@@ -149,6 +150,42 @@ impl<T: Scalar> Search<'_, '_, T> {
             self.along(&away, real, hold);
         } else {
             self.along_second(&away, real, hold);
+        }
+    }
+
+    /// From the axis of a capsule straight to the nearest place on an edge of a
+    /// hull. With those from its ends, this is the best direction as long as
+    /// the axis is outside of the hull. All edges are looked at, since those near
+    /// another good direction can be the wrong ones.
+    fn at_edges(&mut self, which: usize, half: f64, hold: Hold<T>) {
+        let Body::Flat(own) = &self.pair.bodies[1 - which] else { return };
+        if own.block.is_some() {
+            return;
+        }
+        let seen = |corner: &Vector| self.place_seen_by(which, &constant(*corner));
+        let corners: Vec<Vector<T>> =
+            own.corners.iter().map(|corner| held(seen(corner), hold)).collect();
+        let (mut square, mut way) = (T::from(f64::MAX), zero());
+        for [from, to] in &own.edges {
+            let (from, along) = (&corners[*from], sub(&corners[*to], &corners[*from]));
+            let [x, y, _] = held(along.clone(), hold);
+            let bent = hold(x.clone() * x.clone() + y.clone() * y.clone() + T::from(TINY));
+            let part = hold(-(from[0].clone() * x + from[1].clone() * y) / bent);
+            let part = hold(smaller(&larger(&part, &T::from(0.0)), &T::from(1.0)));
+            let [x, y, z] = held(add(from, &scale(&along, &part)), hold);
+            let distance = hold(x.clone() * x.clone() + y.clone() * y.clone());
+            // Beyond the axis, an end is nearer.
+            let beside = T::from(half) - size(&z);
+            let better = hold(smaller(&(square.clone() - distance.clone()), &beside));
+            way = held(pick(&better, &[x, y, T::from(0.0)], &way), hold);
+            square = hold(better.if_positive_quietly(distance, square));
+        }
+        let (out, square) = directed(&way, hold);
+        let real = Some(hold(square - T::from(PARALLEL)));
+        if which == 0 {
+            self.along(&out, real, hold);
+        } else {
+            self.along_second(&out, real, hold);
         }
     }
 

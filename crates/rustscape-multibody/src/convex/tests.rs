@@ -131,6 +131,44 @@ fn gaps_agree_with_their_definition() {
     }
 }
 
+/// Boxes given by their corners, as from meshes, are often turned by a multiple of
+/// 45 degrees. Several of their edges are then equally close to the best direction
+/// at first, and that of the nearest one was missed in one of 200 pairs, by up to
+/// 28 mm. Few pairs of a rim and an edge still are; see the guide.
+#[test]
+fn regular_hulls_touch_round_solids_at_the_right_edge() {
+    let size = [0.3, 0.5, 0.8];
+    let corner =
+        |k: usize| from_fn(|axis| if k >> axis & 1 == 1 { 0.5 } else { -0.5 } * size[axis]);
+    let hull = Shape::Hull { corners: (0..8).map(corner).collect() };
+    let mut dice = Dice(998_244_353_998_244_353);
+    for round in [true, false] {
+        let mut found = 0;
+        for (x, z) in (0..8).flat_map(|x| (0..8).map(move |z| (x, z))) {
+            for _ in 0..2 {
+                let (radius, height) = (dice.between(0.2, 0.5), dice.between(0.6, 2.0));
+                let first = if round {
+                    Shape::Capsule { radius, height }
+                } else {
+                    Shape::Cylinder { radius, height }
+                };
+                let pair = Pair::new(&first, &hull).unwrap();
+                let eighth = std::f64::consts::FRAC_PI_4;
+                let turn = Frame::identity()
+                    .turned([0.0, 0.0, 1.0], eighth * f64::from(z))
+                    .turned([1.0, 0.0, 0.0], eighth * f64::from(x));
+                let way = [1.0, dice.between(-1.0, 1.0), dice.between(-0.5, 0.5)];
+                let seen = placed(&pair, turn, &unit(&way).unwrap(), 0.0);
+                let gap = pair.way(&seen, &mut |x| x).unwrap().gap;
+                let real = true_gap([&first, &hull], &seen);
+                assert!(real - gap < 1e-4, "{gap} is not {real}: {first:?} {seen:?}");
+                found += usize::from(gap.abs() < 1e-6);
+            }
+        }
+        assert!(found > 120, "{found} of 128 pairs touch");
+    }
+}
+
 /// The largest gap over all normals of sides and all directions at right
 /// angles to an edge of each solid, of which one is always the best.
 fn gap_of_all(pair: &Pair, [a, b]: [&Shape; 2], seen: &Frame) -> f64 {
@@ -148,7 +186,8 @@ fn gap_of_all(pair: &Pair, [a, b]: [&Shape; 2], seen: &Frame) -> f64 {
 }
 
 /// Not proven: among 40,000 pairs of two hulls with these numbers, two that were
-/// apart touched early, by up to 28 mm.
+/// apart touched early, by up to 28 mm. Of 20,000 pairs with a block, 8 did
+/// with thin hulls and 2 with regular prisms.
 #[test]
 fn few_directions_are_enough_for_hulls() {
     let count = std::env::var("COUNT").map_or(3000, |own| own.parse().unwrap());
