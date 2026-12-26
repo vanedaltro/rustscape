@@ -39,7 +39,6 @@ def for_windows(picture, size):
 def main():
     with sync_playwright() as play:
         page = play.chromium.launch().new_page()
-        (HERE / "icon.png").write_bytes(draw(page, 256))
         parts = b"".join(kind + struct.pack(">I", 8 + len(own)) + own
                          for kind, size in MAC.items() for own in [draw(page, size, ROOM)])
         (HERE / "icon.icns").write_bytes(b"icns" + struct.pack(">I", 8 + len(parts)) + parts)

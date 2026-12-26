@@ -99,7 +99,7 @@ The editor is a part of the site, at the path `editor/`. It needs `wasm-bindgen`
 
 `src/desk.rs` is a window without a screen for tests, with a mouse and keys. `cargo test` in `editor` uses it with the real engine, and places and changes every component of the library, which takes about a minute.
 
-`just check-editor` runs the lints for both targets and the tests, and builds the page. It is a part of `just check`, which leaves out what this computer has no tools or libraries for, and says so; with `RUSTSCAPE_REQUIRE_EDITOR=1`, as on GitHub, that is a failure. The first time takes several minutes and about 6 GB.
+`just check-editor` runs the lints for both targets and the tests, and builds the page. It is a part of `just check`, which leaves out what this computer has no tools or libraries for, and says so; with `RUSTSCAPE_REQUIRE_EDITOR=1`, as on GitHub, that is a failure. The first time takes several minutes and about 4 GB.
 
 `just editor-program` packs the program for this system with its icon and licences into `target/editor-program`, and lets it open a model, run it, save a copy and end: `rustscape-editor --trial MODEL COPY [TIME]` does this in the real window, and ends with 0 if all of it worked. The workflow `editor.yml` does the same on Linux, macOS and Windows; it starts by hand and for tags that begin with `editor-v`, and publishes nothing. `editor/assets/icon/make.py` makes the icons from `icon.svg`.
 

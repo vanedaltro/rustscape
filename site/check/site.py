@@ -154,6 +154,9 @@ def runs(own, everything):
 def mechanisms(own):
     page = own.page
     for place in addresses():
+        # It would begin to load, and complain when it is left. It has its own check.
+        if place == "editor/":
+            continue
         page.goto(own.address + place)
         if not page.locator("iframe").count():
             continue

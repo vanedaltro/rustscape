@@ -217,10 +217,8 @@ fn plist(version: &str) -> String {
         ("CFBundleVersion", version),
         ("LSApplicationCategoryType", "public.app-category.education"),
     ];
-    let own: String = own
-        .iter()
-        .map(|(key, value)| format!("<key>{key}</key><string>{value}</string>\n"))
-        .collect();
+    let own = own.map(|(key, value)| format!("<key>{key}</key><string>{value}</string>\n"));
+    let own = own.concat();
     format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
          <!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \
