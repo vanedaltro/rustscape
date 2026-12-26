@@ -16,7 +16,7 @@ Each step is an OpenSpec change in `openspec/changes/`, holding its requirements
 | **0.8 Fluids** | Liquid, gas, two-phase and moist air | `add-fluid-library` | XL |
 | **0.9 Tooling** | Editor support, packages, documentation, debugging | `add-developer-tooling` | L |
 | **1.0 Stable** | Frozen APIs, C ABI and language edition | No new scope | M |
-| **After 1.0** | Application packs and 3-D mechanics. The [mechanics](docs/multibody.md), [phasors](docs/phasors.md) and the first packs in `packs/` are built early | `add-domain-packs` (XL), `add-multibody` (XL), `extend-multibody` (XL), `add-part-packs` (XL), `add-part-faults` (L), `add-website` (M) | |
+| **After 1.0** | Application packs and 3-D mechanics. The [mechanics](docs/multibody.md), [phasors](docs/phasors.md) and the first packs in `packs/` are built early | `add-domain-packs` (XL), `add-multibody` (XL), `extend-multibody` (XL), `add-part-packs` (XL), `add-part-faults` (L), `add-website` (M), `add-model-editor` (XL), `add-cad-import` (L) | |
 
 ## Dependencies
 
@@ -46,6 +46,9 @@ graph TD
   mb --> mb2[extend-multibody]
   parts --> faults[add-part-faults]
   tool --> web[add-website]
+  web --> edit[add-model-editor]
+  mb2 --> cad[add-cad-import]
+  edit --> cad
 ```
 
 Bindings come before Verilog-A by decision, so every host language is served early.
@@ -78,7 +81,7 @@ A release ships when all its scenarios have passing tests, `openspec validate --
 
 ## Backlog without a change yet
 
-Harmonic balance and periodic steady state, adjoint sensitivities, FPGA output, generated Rust, VPI, splitting networks across processors, functions for harmonic distortion, a graphical editor, a view of the motion while a model is edited, a package registry, WebAssembly, Julia and JavaScript bindings.
+Harmonic balance and periodic steady state, adjoint sensitivities, FPGA output, generated Rust, VPI, splitting networks across processors, functions for harmonic distortion, a package registry, WebAssembly, Julia and JavaScript bindings.
 
 ## Starting work
 

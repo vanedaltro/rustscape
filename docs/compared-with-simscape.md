@@ -10,7 +10,7 @@ In short: Simscape has far more ready parts, a graphical environment and many ye
 
 | Subject | Simscape | rustscape | State |
 |---|---|---|---|
-| Building models | Block diagrams, beside control and signal blocks of Simulink | Text, with diagrams made from it | Backlog |
+| Building models | Block diagrams, beside control and signal blocks of Simulink | Text, with diagrams made from it | An editor for both: planned |
 | Faults | Faults of parts that start at a time or on a condition | Any wire can open and any two nodes can touch, at a time, on a condition or by a call. Parts can [state faults](faults.md) of their own, and a study compares them | Faults of the library: planned |
 | Real products | Collections of parts with the data of manufacturers, for electrical and fluids | A few typical examples | Not planned: such data may often not be copied |
 | Parameters from data sheets | Several ways, also from curves and SPICE models | Functions for motors, solar cells, fuel cells, pumps, propellers and more, and fits to measurements | More parts later |
@@ -41,7 +41,7 @@ In short: Simscape has far more ready parts, a graphical environment and many ye
 
 | Subject | Simscape Multibody | rustscape | State |
 |---|---|---|---|
-| Shapes | STEP and STL files, extrusions, assemblies from CAD programs | Simple shapes, hulls, and meshes from STL, OBJ and glTF | STEP: not planned, export a mesh |
+| Shapes | STEP and STL files, extrusions, assemblies from CAD programs | Simple shapes, hulls, and meshes from STL, OBJ and glTF | STEP files and assemblies: planned |
 | Constraints | Gears of many kinds, belts, cables, screws, points on curves | Gears between joints, rods, screws, racks, belts, cables, points on curves | Bevel and worm gears: planned |
 | Contact | Between any convex shapes | Between simple shapes and hulls. With almost no braking, bounces between two solids do not keep their energy exactly | Better bounces: later |
 | Bodies that bend | Beams, plates, and bodies from finite elements | Beams, also with large bends | Plates and reduced bodies: planned |
