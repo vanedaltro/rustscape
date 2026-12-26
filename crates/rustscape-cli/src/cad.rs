@@ -5,7 +5,6 @@ use std::fs::OpenOptions;
 use std::io::{ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 
-use rustscape::Diagnostic;
 use rustscape::language::syntax::decode;
 use rustscape::multibody::Frame;
 use rustscape::session::{
@@ -13,6 +12,7 @@ use rustscape::session::{
     JointChoice, density,
 };
 use rustscape::step::Site;
+use rustscape::{Diagnostic, Origin};
 use serde_json::{Value, json};
 
 use crate::arguments::{Arguments, Command, Flag};
@@ -315,10 +315,11 @@ impl Work<'_> {
         let old = read(path)?;
         let old = known!(text_of(path, &old));
         let assembly = known!(Assembly::open(self.file));
+        let named = |error: Error| Error::from(about(path, error.messages()));
         if clear {
             let joints = assembly.joints();
             let pair = |own: &JointChoice| joints.get(own.joint).map(|own| &own.bodies);
-            for own in known!(assembly.clear_joints(old)) {
+            for own in known!(assembly.clear_joints(old).map_err(named)) {
                 if !wanted.iter().any(|other| pair(other) == pair(&own)) {
                     wanted.push(own);
                 }
@@ -328,7 +329,8 @@ impl Work<'_> {
             let count = assembly.joints().len();
             return refuse(format!("there is no joint {}; the list has {count}", own.joint + 1));
         }
-        let text = known!(assembly.accept(old, &wanted, self.arguments.text("--base")?));
+        let text =
+            known!(assembly.accept(old, &wanted, self.arguments.text("--base")?).map_err(named));
         self.finish(&text, Some((path, old)), output)
     }
 
@@ -342,7 +344,9 @@ impl Work<'_> {
             let folder = folder(Some(output.as_deref().unwrap_or(path)));
             options.file = Some(self.path_from(folder)?);
         }
-        let text = known!(assembly.update(old, &options));
+        let text = known!(
+            assembly.update(old, &options).map_err(|own| about(path, own.messages()).into())
+        );
         self.finish(&text, Some((path, old)), output)
     }
 
@@ -388,11 +392,15 @@ impl Work<'_> {
         old: Option<(&Path, &str)>,
         output: Option<PathBuf>,
     ) -> Done {
+        let messages = match old {
+            Some((path, _)) => about(path, &new.messages),
+            None => new.messages.clone(),
+        };
         if !self.json {
             for change in &new.changes {
                 complain(&change.text);
             }
-            tell(&new.messages);
+            tell(&messages);
         }
         let same = old.is_some_and(|(_, old)| old == new.text);
         let overwrite = self.arguments.has("--overwrite");
@@ -415,7 +423,7 @@ impl Work<'_> {
                 ("changes", changes.into()),
                 ("written", shown.into()),
             ];
-            show_json(&fields, &new.messages)?;
+            show_json(&fields, &messages)?;
         } else if let Some(shown) = shown {
             print(&format!("{shown}\n"))?;
         } else if overwrite {
@@ -425,6 +433,21 @@ impl Work<'_> {
         }
         Ok(Ok(Verdict::Good))
     }
+}
+
+/// The messages about a text, with its path at their places. The engine sees only
+/// the text and calls it `mechanism.scape`.
+fn about(path: &Path, messages: &[Diagnostic]) -> Vec<Diagnostic> {
+    let mut messages = messages.to_vec();
+    let labels = messages.iter_mut().flat_map(|own| &mut own.labels);
+    for (origin, _) in labels {
+        if let Origin::Source { file, .. } = origin
+            && **file == *"mechanism.scape"
+        {
+            *file = path.display().to_string().into();
+        }
+    }
+    messages
 }
 
 /// The folder of a file, or the current one.

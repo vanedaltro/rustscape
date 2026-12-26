@@ -3,6 +3,7 @@
 #![allow(clippy::unwrap_used)]
 
 mod analyses;
+mod assembly;
 mod compiled_models;
 mod digital;
 mod energy;

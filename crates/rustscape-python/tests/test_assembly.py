@@ -66,7 +66,7 @@ def test_bodies_features_and_joints() -> None:
     clear = own.accept_clear(made.text, base="stand")
     assert "revolute(stand, arm" in clear.text
     assert own.accept(made.text, range(3), base="stand") == clear
-    assert "swivel = revolute" in own.accept(made.text, [JointChoice(0, "swivel")]).text
+    assert "swivel = revolute" in own.accept(made.text, [JointChoice(0, "swivel")], base="stand").text
 
 
 def test_a_changed_file() -> None:
