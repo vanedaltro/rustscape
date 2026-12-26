@@ -1,6 +1,7 @@
 //! Shapes that touch each other, and the forces between them.
 
 use std::array::from_fn;
+use std::cmp::Ordering;
 
 use crate::Mesh;
 use crate::convex::{Hold, Pair, TOUCHING, nearest};
@@ -98,6 +99,24 @@ impl Shape {
         };
         let good = sizes.iter().all(|size| *size > 0.0 && size.is_finite());
         (!good).then(|| format!("the sizes of a {} must be positive", self.name()))
+    }
+
+    /// An order of shapes that depends on nothing but themselves.
+    fn compare(&self, other: &Self) -> Ordering {
+        let numbers = |own: &Self| match own {
+            Self::Plane => Vec::new(),
+            Self::Sphere { radius } => vec![*radius],
+            Self::Capsule { radius, height } | Self::Cylinder { radius, height } => {
+                vec![*radius, *height]
+            }
+            Self::Block { size } => size.to_vec(),
+            Self::Hull { corners } => corners.as_flattened().to_vec(),
+            Self::Mesh(mesh) => mesh.corners().as_flattened().to_vec(),
+        };
+        let (own, others) = (numbers(self), numbers(other));
+        let first = own.iter().zip(&others).map(|(a, b)| a.total_cmp(b)).find(|x| x.is_ne());
+        let sizes = own.len().cmp(&others.len());
+        self.name().cmp(other.name()).then(sizes).then(first.unwrap_or(Ordering::Equal))
     }
 
     /// The corners of a shape with flat faces.
@@ -230,8 +249,9 @@ pub(crate) enum Way {
     Points(Box<[Shape; 2]>, usize),
     /// A ball touches a hull. The second number says whether the hull is first.
     Ball(Box<Polytope>, f64, bool),
-    /// Both are solids with sides, edges or round surfaces.
-    Pair(Box<Pair>),
+    /// Both are solids with sides, edges or round surfaces. Whether the second
+    /// one of the contact comes first in the pair.
+    Pair(Box<Pair>, bool),
 }
 
 impl Way {
@@ -261,9 +281,22 @@ impl Way {
                 }
                 let own = Pair::new(a, b)?;
                 let lost = own.lost[0].max(own.lost[1]);
-                Some((Self::Pair(Box::new(own)), lost))
+                Some((Self::Pair(Box::new(own), false), lost))
             }
         }
+    }
+
+    /// The same, with the solids in an order that does not depend on which one
+    /// was named first, so that the forces do not either. `later` decides
+    /// between equal shapes.
+    pub fn in_order(a: &Shape, b: &Shape, later: bool) -> Option<(Self, f64)> {
+        let order = a.compare(b);
+        if (order.is_gt() || order.is_eq() && later)
+            && let Some((Self::Pair(own, _), lost)) = Self::of(b, a)
+        {
+            return Some((Self::Pair(own, true), lost));
+        }
+        Self::of(a, b)
     }
 
     /// How many points have results of their own.

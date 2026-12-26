@@ -2,6 +2,7 @@
 
 mod native;
 mod slope;
+mod sweep;
 
 use std::collections::{HashMap, HashSet};
 
@@ -12,6 +13,7 @@ use rustscape_ir::{
 };
 
 pub(crate) use slope::Direction;
+pub(crate) use sweep::Slopes;
 
 /// An operation on numbered registers.
 #[derive(Debug, Clone, PartialEq)]
@@ -205,10 +207,25 @@ impl Tape {
             self.run_native(&**native, inputs, results);
             return;
         }
+        self.fill(inputs, work);
+        results.clear();
+        results.extend(self.outputs.iter().map(|register| work[*register as usize]));
+    }
+
+    /// Number of registers that are known before the first instruction.
+    fn given(&self) -> usize {
+        1 + self.symbols + self.parameters + self.fixed + self.constants.len()
+    }
+
+    fn registers(&self) -> usize {
+        self.given() + self.instructions.len()
+    }
+
+    /// Computes all registers.
+    fn fill(&self, inputs: &Inputs, work: &mut Vec<f64>) {
         work.clear();
         // Everything at once, because growing takes time.
-        let given = 1 + self.symbols + self.parameters + self.fixed + self.constants.len();
-        work.reserve(given + self.instructions.len());
+        work.reserve(self.registers());
         work.push(inputs.time);
         work.extend_from_slice(inputs.symbols);
         work.extend_from_slice(inputs.parameters);
@@ -248,8 +265,6 @@ impl Tape {
             };
             work.push(value);
         }
-        results.clear();
-        results.extend(self.outputs.iter().map(|register| work[*register as usize]));
     }
 }
 

@@ -37,20 +37,39 @@ impl Graph {
         hosts: &[HostFunction],
         size_limit: usize,
     ) -> Result<Derivative, Diagnostic> {
+        self.differentiate_again(root, variable, hosts, size_limit, &mut HashMap::new())
+    }
+
+    /// Like [`Graph::differentiate`], with a memory of the derivatives of other
+    /// expressions with respect to the same variable, or `None` where they are zero.
+    /// Parts that `known` holds are not visited again, so many expressions that share
+    /// parts take no longer than one with all of them.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the derivative adds more than `size_limit` entries.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the expression contains array operations.
+    pub fn differentiate_again(
+        &mut self,
+        root: ExprId,
+        variable: ExprId,
+        hosts: &[HostFunction],
+        size_limit: usize,
+        known: &mut HashMap<ExprId, Option<ExprId>>,
+    ) -> Result<Derivative, Diagnostic> {
         let start = self.len();
         let mut notes: Vec<Diagnostic> = Vec::new();
-        // Holds only derivatives that are not zero.
-        let mut done: HashMap<ExprId, ExprId> = HashMap::new();
-        for id in self.reachable(&[root]) {
+        for id in self.reachable_without(&[root], |id| known.contains_key(&id)) {
             let op = self.op(id).clone();
             let derivative = if id == variable {
                 Some(self.constant(1.0))
             } else {
-                self.rule(id, &op, &done, hosts, &mut notes)
+                self.rule(id, &op, known, hosts, &mut notes)
             };
-            if let Some(derivative) = derivative {
-                done.insert(id, derivative);
-            }
+            known.insert(id, derivative);
             if self.len() - start > size_limit {
                 return Err(Diagnostic::error(
                     "too-complex",
@@ -59,18 +78,18 @@ impl Graph {
                 .help("split the equation by giving intermediate results their own variables"));
             }
         }
-        Ok(Derivative { expression: done.get(&root).copied(), notes })
+        Ok(Derivative { expression: known.get(&root).copied().flatten(), notes })
     }
 
     fn rule(
         &mut self,
         id: ExprId,
         op: &Op,
-        done: &HashMap<ExprId, ExprId>,
+        done: &HashMap<ExprId, Option<ExprId>>,
         hosts: &[HostFunction],
         notes: &mut Vec<Diagnostic>,
     ) -> Option<ExprId> {
-        let of = |a: &ExprId| done.get(a).copied();
+        let of = |a: &ExprId| done.get(a).copied().flatten();
         match op {
             Op::Unary(op, a) => {
                 let inner = of(a)?;

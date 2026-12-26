@@ -11,6 +11,8 @@ use rustscape::osdi::Devices;
 use rustscape::session::Project;
 use rustscape::{Diagnostic, Guest};
 
+use crate::project::Settings;
+
 /// Where the texts are that describe units in Scape. They are no files, so an
 /// editor cannot change them.
 const UNITS: &str = "units/";
@@ -60,17 +62,20 @@ impl Parts {
     /// code in a unit runs. Compiled models were loaded before, because
     /// somebody named them when the server started.
     #[must_use]
-    pub fn new(
-        robots: &[PathBuf],
-        units: &[Unit],
-        compiled: &Devices,
-        files: &mut Workspace,
-    ) -> Self {
+    pub fn new(settings: &Settings, compiled: &Devices, files: &mut Workspace) -> Self {
+        let Settings { robots, units, meshes, .. } = settings;
         let mut parts = Self::default();
         let mut mechanisms = Mechanisms::new();
+        let import = Import { meshes: meshes.clone(), ..Import::default() };
         for path in robots {
-            match Robot::open(path, &Import::default()) {
-                Ok(robot) => mechanisms = mechanisms.with(robot.mechanism),
+            match Robot::open(path, &import) {
+                Ok(robot) => {
+                    // Without a folder, it is no surprise that meshes are left out.
+                    if meshes.is_some() {
+                        parts.add(path, robot.mechanism.warnings().iter().cloned());
+                    }
+                    mechanisms = mechanisms.with(robot.mechanism);
+                }
                 Err(problems) => parts.add(path, problems),
             }
         }

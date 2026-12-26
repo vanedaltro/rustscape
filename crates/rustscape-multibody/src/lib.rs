@@ -55,6 +55,12 @@ pub use part::Mechanisms;
 pub use recording::Recording;
 pub use urdf::{Drive, Import, Robot};
 
+/// A length as text, without the digits that rounding leaves.
+pub(crate) fn short(x: f64) -> String {
+    let rounded = (x * 1e6).round() / 1e6;
+    if rounded.is_finite() { rounded.to_string() } else { x.to_string() }
+}
+
 /// A small count as a number.
 pub(crate) fn float(count: usize) -> f64 {
     u32::try_from(count).map_or(f64::from(u32::MAX), f64::from)

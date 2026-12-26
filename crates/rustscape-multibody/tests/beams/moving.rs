@@ -3,7 +3,7 @@
 use rustscape_multibody::{Assembled, Beam, BodyId, Joint, MassProperties, Mechanism, State};
 use rustscape_solve::Settings;
 
-use crate::common::{advance, assembled, near, precise, simulator, state};
+use crate::common::{advance, assembled, near, precise, simulator, state, value};
 use crate::{held, thin};
 
 fn total(own: &Assembled, state: &State) -> f64 {
@@ -245,4 +245,29 @@ fn a_stiff_rod_starts_straight() {
     for (own, wanted) in found.positions.iter().zip(&wanted.positions) {
         near(*own, *wanted, 1e-10);
     }
+}
+
+/// A steel rod that is suddenly under its own weight bends by the sum of
+/// `4 s g / (b w^2) (1 - e^(-z w t) (cos(v t) + z w / v sin(v t)))` over its
+/// vibrations, with changing sign: `cos b cosh b = -1`,
+/// `s = (sinh b - sin b) / (cosh b + cos b)`, `w = b^2 (E I / (rho A))^0.5 / L^2`,
+/// the usual damping `z = (h b / (pi L))^2` and `v = w (1 - z^2)^0.5`. The
+/// values are from evaluating this.
+///
+/// The waves along the rod are far too small to matter. Formulas of the orders
+/// four and five are unstable for them, which took 4717 steps.
+#[test]
+fn waves_that_do_not_matter_do_not_shorten_the_steps() {
+    use rustscape_multibody::{Material, Profile};
+    let (mut m, own) = held(Beam::new(1.0, Profile::round(0.005), Material::steel()));
+    let (end, place) = m.on_beam(own, [1.0, 0.0, 0.0]);
+    m.observe("tip", end, place);
+    let mut run = simulator(&assembled(&m), precise(1e-5));
+    let expected = [-0.001_313_59, -0.004_762_92, -0.008_959_21, -0.012_402_96];
+    for (time, expected) in [0.125, 0.25, 0.375, 0.5].into_iter().zip(expected) {
+        advance(&mut run, time);
+        near(value(&run, "tip.z"), expected, 5e-4 * 0.007_33);
+    }
+    let steps = run.statistics().steps;
+    assert!(steps < 3500, "{steps} steps");
 }

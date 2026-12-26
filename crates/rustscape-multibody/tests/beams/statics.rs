@@ -4,7 +4,7 @@ use std::f64::consts::{PI, TAU};
 
 use rustscape_multibody::{Beam, BodyId, Frame, Joint, MassProperties, Material, Profile};
 
-use crate::common::{advance, assembled, near, precise, pushed, state, value};
+use crate::common::{advance, assembled, near, precise, pushed, state, text, value};
 use crate::{balanced, held, thin};
 
 const G: f64 = 9.80665;
@@ -311,4 +311,35 @@ fn beams_that_cannot_be_are_refused() {
         let message = found(change);
         assert!(message.contains(expected), "{expected}: {message}");
     }
+}
+
+/// Wrong units are the usual reason.
+#[test]
+fn places_far_beside_a_beam_are_reported() {
+    let warnings = |place: [f64; 3]| {
+        let (mut m, own) = held(Beam::new(1.0, Profile::round(0.01), Material::steel()));
+        let (plate, at) = m.on_beam(own, place);
+        m.observe("tip", plate, at);
+        m.push_port("pull", (plate, at), [0.0, 0.0, 1.0]);
+        text(assembled(&m).warnings())
+    };
+    for place in [[0.33, 0.0, 0.0], [1.0, 0.0, 0.02], [1.05, 0.1, 0.0], [-0.05, 0.0, 0.0]] {
+        assert_eq!(warnings(place), "");
+    }
+    let far = warnings([5.0, 0.0, 0.0]);
+    let wanted = "`tip` is at [5, 0, 0] m on the beam `arm`, which is only 1 m long";
+    assert!(far.contains(wanted) && far.contains("`pull` is at"), "{far}");
+    assert!(warnings([-0.2, 0.0, 0.0]).contains("[-0.2, 0, 0]"));
+    assert!(warnings([0.5, 3.0, 0.0]).contains("[0.5, 3, 0]"));
+}
+
+/// The user has never written the names of the plates.
+#[test]
+fn messages_name_the_beam_and_not_its_plates() {
+    let (mut m, own) = held(Beam::new(1.0, Profile::round(0.01), Material::steel()));
+    let (end, place) = m.on_beam(own, [1.0, 0.0, 0.0]);
+    m.joint("other", BodyId::GROUND, end, Joint::fixed().on_child(Frame::at(place)));
+    let found = text(&m.assemble().unwrap_err());
+    assert!(found.contains("the end of the beam `arm` is the child of two joints"), "{found}");
+    assert!(!found.contains("plate"), "{found}");
 }

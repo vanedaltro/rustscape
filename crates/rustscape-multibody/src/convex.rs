@@ -35,8 +35,17 @@ pub(crate) const TOUCHING: usize = 32;
 /// How far to look beside the best direction for a better one.
 const BEYOND: f64 = 0.25;
 
+/// The same for a second attempt.
+const NEARBY: f64 = 0.06;
+
 /// The most directions of edges that are all tried.
 const FEW: usize = 6;
+
+/// Steps of Newton's method for the direction of a rim.
+const NEWTON: usize = 4;
+
+/// How far to tilt from the axis of a cylinder at first.
+const TILT: f64 = 0.02;
 
 /// Corners of the outline of a round end.
 const END: usize = 8;
@@ -195,6 +204,24 @@ struct Way<T> {
 /// A point and a direction.
 type Line<T> = (Vector<T>, Vector<T>);
 
+impl<T: Scalar> Act<T> {
+    /// Without forces while the solids are apart. This is the one moment at
+    /// which the solver has to stop.
+    pub fn when_touching(self, hold: Hold<T>) -> Self {
+        let touch = -self.gap.clone();
+        let mut only = |x: T| hold(touch.clone().if_positive(x, T::from(0.0)));
+        Self {
+            push: only(self.push),
+            rub: self.rub.map(&mut only),
+            load: Spatial {
+                angular: self.load.angular.map(&mut only),
+                linear: self.load.linear.map(&mut only),
+            },
+            gap: self.gap,
+        }
+    }
+}
+
 impl Pair {
     /// Two shapes, if both are solids with an inside and none is a ball.
     pub fn new(a: &Shape, b: &Shape) -> Option<Self> {
@@ -225,12 +252,24 @@ impl Pair {
             search.refine(None, hold);
             return search.best;
         }
-        search.refine(None, hold);
         // The best direction near one of them is not always the best of all, so
-        // that others are tried from another place.
-        let other = search.beyond(hold);
-        search.refine(Some(other), hold);
+        // that others are tried from other places. Two hulls have the most.
         search.refine(None, hold);
+        let hulls = self.bodies.iter().filter(|own| own.is_hull()).count();
+        let flat = self.bodies.iter().all(|own| matches!(own, Body::Flat(_)));
+        let other = search.beyond(BEYOND, hold);
+        search.refine(Some(other), hold);
+        if flat {
+            let middle = directed(&search.apart.clone(), hold).0;
+            search.refine(Some(middle), hold);
+        }
+        search.refine(None, hold);
+        if hulls == 2 {
+            let other = search.beyond(NEARBY, hold);
+            search.refine(Some(other), hold);
+            search.refine(None, hold);
+        }
+        search.climb(hold);
         search.best
     }
 
@@ -285,18 +324,7 @@ impl Pair {
             let Spatial { angular, linear } = load.plus(&own);
             load = Spatial { angular: held(angular, hold), linear: held(linear, hold) };
         }
-        // The one moment at which the solver has to stop.
-        let touch = hold(-gap.clone());
-        let mut only = |x: T| hold(touch.clone().if_positive(x, T::from(0.0)));
-        Act {
-            push: only(push),
-            rub: rub.map(&mut only),
-            load: Spatial {
-                angular: load.angular.map(&mut only),
-                linear: load.linear.map(&mut only),
-            },
-            gap,
-        }
+        Act { gap, push, rub, load }
     }
 
     /// Places on the rims of cylinders that are farthest in the direction of the

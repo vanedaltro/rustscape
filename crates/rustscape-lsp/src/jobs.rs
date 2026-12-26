@@ -144,6 +144,8 @@ pub struct Worker {
     jobs: Sender<Job>,
     /// Whether it has a job now.
     pub is_busy: bool,
+    /// How often the project had been read when it got this job.
+    pub loads: u64,
 }
 
 impl Worker {
@@ -169,11 +171,12 @@ impl Worker {
                 }
             }
         })?;
-        Ok(Self { jobs, is_busy: false })
+        Ok(Self { jobs, is_busy: false, loads: 0 })
     }
 
     /// Gives it a job.
-    pub fn start(&mut self, job: Job) {
+    pub fn start(&mut self, job: Job, loads: u64) {
+        self.loads = loads;
         self.is_busy = self.jobs.send(job).is_ok();
     }
 }

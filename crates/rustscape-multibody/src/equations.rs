@@ -12,8 +12,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use rustscape_ir::{
-    Component, ComponentBuilder, Diagnostic, DomainBuilder, DomainId, Expr, ExprKind, Library,
-    NodeRef, Origin, Priority, Shape,
+    Action, BinaryOp, Component, ComponentBuilder, Diagnostic, DomainBuilder, DomainId, Expr,
+    ExprKind, Library, NodeRef, Origin, Priority, Shape, UnaryOp,
 };
 use rustscape_units::Unit;
 
@@ -314,6 +314,10 @@ impl Writer<'_, '_> {
     }
 }
 
+/// How far pulleys may leave their common plane without a warning, as a part of
+/// the size of the mechanism.
+const UNEVEN: f64 = 1e-3;
+
 const SPEED: [Kind; 2] = [Kind { unit: "rad/s", nominal: 1.0 }, Kind { unit: "m/s", nominal: 1.0 }];
 const LENGTH: Kind = Kind { unit: "m", nominal: 1.0 };
 const RATIO: Kind = Kind { unit: "1", nominal: 1.0 };
@@ -535,6 +539,7 @@ impl Assembled {
             }
         }
         self.close(&mut w, &frames, &positions, &mut push, &mut efforts)?;
+        self.watch_cables(&mut w, &frames)?;
         self.drives(&mut w, &mut efforts)?;
         self.probes(&mut w, &moving)?;
         let gravity = &mechanism.gravity;
@@ -727,6 +732,47 @@ impl Assembled {
                 }
                 w.equation(&condition.gap, &Symbol::from(0.0), &own.origin)?;
             }
+        }
+        Ok(())
+    }
+
+    /// Warns when the pulleys of a cable leave their common plane, since its
+    /// length is measured along this plane.
+    fn watch_cables(&self, w: &mut Writer, positions: &[Frame<Symbol>]) -> Built<()> {
+        for own in &self.loops {
+            // Whether they can leave it at all: joints that are turned and moved
+            // in some way tell, even if the loops do not allow that.
+            let start = self.start().positions;
+            let leaves = [0.1, 0.23].into_iter().any(|step| {
+                let moved = start.iter().enumerate();
+                let moved = moved.map(|(k, x)| x + step * (1.0 + (crate::float(k)).sin()));
+                let moved: Vec<f64> = moved.collect();
+                own.unevenness(&frames(&self.layout, &moved)) > 1e-6 * self.size
+            });
+            let heights = if leaves { own.heights(positions) } else { Vec::new() };
+            let Some((first, others)) = heights.split_first() else { continue };
+            let largest = Expr::from(UNEVEN * self.size);
+            let mut all: Option<Expr> = None;
+            for height in others {
+                let apart = height.clone() - first.clone();
+                if matches!(apart, Symbol::Number(_)) {
+                    continue;
+                }
+                let near = apart.expr().apply(UnaryOp::Abs).combine(BinaryOp::LessEqual, &largest);
+                all = Some(match all {
+                    Some(all) => all.combine(BinaryOp::And, near),
+                    None => near,
+                });
+            }
+            let Some(all) = all else { continue };
+            let text = format!(
+                "the pulleys and ends of `{}` leave their common plane by more than {:.1e} m; \
+                 its length and its tension are wrong from here on",
+                own.name,
+                UNEVEN * self.size
+            );
+            let all = Expr::new(all.kind().clone(), own.origin.clone());
+            w.c.assert(all, &text, Action::Warn)?;
         }
         Ok(())
     }

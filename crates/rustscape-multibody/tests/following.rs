@@ -504,3 +504,25 @@ fn mistakes_are_found() {
     );
     assert!(text(&m.assemble().unwrap_err()).contains("not in one plane"));
 }
+
+/// Its length is measured along the plane of the pulleys, so that it means
+/// nothing once a pulley or an end has left this plane.
+#[test]
+fn a_cable_that_leaves_its_plane_is_reported() {
+    for (speed, wanted) in [(0.0, 0), (0.1, 1)] {
+        let mut m = Mechanism::new("m");
+        let load = m.body("load", MassProperties::sphere(1.0, 0.05));
+        let free = Joint::free()
+            .starting_at(&[0.1, 0.0, -1.0, 1.0, 0.0, 0.0, 0.0])
+            .moving_at(&[0.0, speed, 0.0, 0.0, 0.0, 0.0]);
+        m.joint("j", GROUND, load, free);
+        let rope = Cable::from(GROUND, [-0.1, 0.0, -0.5]).over(GROUND, O, -0.1).to(load, O);
+        m.cable("rope", rope.in_plane(Y));
+        let own = assembled(&m);
+        let mut run = simulator(&own, precise(1e-6));
+        advance(&mut run, 0.5);
+        let found = text(run.warnings());
+        assert_eq!(run.warnings().len(), wanted, "{found}");
+        assert_eq!(found.contains("`rope` leave their common plane"), wanted == 1, "{found}");
+    }
+}

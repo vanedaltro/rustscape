@@ -43,7 +43,7 @@ In short: Simscape has far more ready parts, a graphical environment and many ye
 |---|---|---|---|
 | Shapes | STEP and STL files, extrusions, assemblies from CAD programs | Simple shapes, hulls, and meshes from STL, OBJ and glTF | STEP: not planned, export a mesh |
 | Constraints | Gears of many kinds, belts, cables, screws, points on curves | Gears between joints, rods, screws, racks, belts, cables, points on curves | Bevel and worm gears: planned |
-| Contact | Between any convex shapes | Between simple shapes and hulls. Slow between two solids, and not exact in energy with almost no braking | Faster contact: later |
+| Contact | Between any convex shapes | Between simple shapes and hulls. With almost no braking, bounces between two solids do not keep their energy exactly | Better bounces: later |
 | Bodies that bend | Beams, plates, and bodies from finite elements | Beams, also with large bends | Plates and reduced bodies: planned |
 | Tyres | Forces from measured coefficients | Contact with friction; a tyre for one direction in the driveline package | Planned |
 | Pictures | A window that shows the motion while you work | After a run: one HTML page to turn, play and compare with plots, or a film as glTF | While you work: backlog |

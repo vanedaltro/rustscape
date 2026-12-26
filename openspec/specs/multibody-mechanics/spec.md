@@ -26,6 +26,14 @@ The system SHALL model contact with friction between supported shapes.
 - **WHEN** friction exceeds the slope's requirement
 - **THEN** the block creeps less than 1 mm in 10 s
 
+#### Scenario: Order of the bodies
+- **WHEN** the two bodies of a contact are named in the other order
+- **THEN** the forces on both stay the same
+
+#### Scenario: Bounces that can add energy
+- **WHEN** two solids touch with so little braking that a bounce can add energy
+- **THEN** a warning names the contact and the parameter
+
 ### Requirement: Assembly
 The system SHALL find a valid assembled position from approximate joint targets, or report which joints cannot be satisfied.
 

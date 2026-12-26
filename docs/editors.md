@@ -40,6 +40,7 @@ Without settings, every folder that is open is the root of the names in it, as w
 | `verilog` | Files in Verilog-A whose modules components use | `--verilog` |
 | `disciplines` | A domain for each discipline without its own | `--discipline` |
 | `robots` | Robots in URDF that components use by the name of the robot | `--robot` |
+| `meshes` | The folder with the files of their meshes, which are left out without it. No file outside it is read | `--meshes` |
 | `units` | Simulation units that components use, as `FILE` or `NAME=FILE` | `--unit` |
 | `osdiLibraries` | Libraries of compiled compact models, only in your own settings; see below | `--osdi` |
 
@@ -50,6 +51,7 @@ Paths begin at the first folder:
   "rustscape.roots": ["models"],
   "rustscape.verilog": ["verilog/leak.va"],
   "rustscape.robots": ["robots/arm.urdf"],
+  "rustscape.meshes": "robots",
   "rustscape.units": ["engine=units/engine.fmu"]
 }
 ```
@@ -88,7 +90,7 @@ If the main definition of a file gets a new name, its file does too, because the
 - Files in purely digital Verilog (`.v`) are not looked at. `rustscape check` finds their mistakes.
 - Models with simulation units or compiled models are not solved for their start, because that would run native code. Mistakes that show only there are found by `rustscape check --model`.
 - Names of robots, compiled models and their ports have no description and no definition to go to.
-- A change of a robot is noticed if its file ends in `.urdf` and is in an open folder, and one of a unit if it is in an open folder. For other places, and for libraries of compiled models, use the command `Rustscape: Restart the language server`.
+- A change of a robot is noticed if its file ends in `.urdf` and is in an open folder, and one of a unit if it is in an open folder. For other places, for the files of meshes, and for libraries of compiled models, use the command `Rustscape: Restart the language server`.
 - The search for mistakes that need the whole equation system, such as equations that contradict each other, leaves out models with more than 5,000 unknowns, and models so large that building them takes seconds. `rustscape check --model` has much wider limits.
 - Files outside of the project show mistakes only while they are open.
 - A new name in Verilog-A does not reach text that `` `ifdef `` and similar directives leave out.

@@ -190,19 +190,23 @@ impl Server<'_> {
         if !files.is_busy
             && let Some(job) = self.project.next()
         {
-            files.start(job);
+            files.start(job, self.project.loads);
         }
         if !wholes.is_busy
             && let Some(job) = self.project.next_whole()
         {
-            wholes.start(job);
+            wholes.start(job, self.project.loads);
         }
     }
 
     fn done(&mut self, done: Done) -> io::Result<()> {
         let is_whole = matches!(done, Done::Whole(..))
             || matches!(&done, Done::Failed(name) if name.starts_with(crate::jobs::WHOLE));
-        self.workers[usize::from(is_whole)].is_busy = false;
+        let worker = &mut self.workers[usize::from(is_whole)];
+        worker.is_busy = false;
+        if worker.loads != self.project.loads {
+            return Ok(());
+        }
         let path = match &done {
             Done::File(path, _) => Some(path.clone()),
             _ => None,
