@@ -11,7 +11,7 @@ Each step is an OpenSpec change in `openspec/changes/`, holding its requirements
 | **0.3 Everywhere** | C, C++, Python and Lua, plus design analyses | `add-language-bindings` (L), `add-analysis-suite` (M) | L |
 | **0.4 Circuits** | Verilog-A models and noise, mixed with Scape | `add-verilog-a` | XL |
 | **0.5 Real time** | Fixed-cost stepping, JIT and C generation | `add-realtime-codegen` | L |
-| **0.6 Exchange** | FMI, SPICE and OSDI | `add-interoperability` | L |
+| **0.6 Exchange** | FMI, SPICE and OSDI, also libraries for ngspice from Verilog-A | `add-interoperability` (L), `add-osdi-compiler` (L) | XL |
 | **0.7 Mixed signal** | Digital engine and Verilog-AMS | `add-verilog-ams` | XL |
 | **0.8 Fluids** | Liquid, gas, two-phase and moist air | `add-fluid-library` | XL |
 | **0.9 Tooling** | Editor support, packages, documentation, debugging | `add-developer-tooling` | L |
@@ -36,6 +36,7 @@ graph TD
   ev --> ams
   va --> io[add-interoperability]
   rt --> io
+  io --> osdi[add-osdi-compiler]
   lib --> fluid[add-fluid-library]
   ana --> fluid
   va --> tool[add-developer-tooling]
