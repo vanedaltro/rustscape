@@ -5,12 +5,16 @@
 // it for messages.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod catalogue;
+#[cfg(test)]
+mod desk;
 mod diagram;
 mod document;
 mod engine;
 mod icons;
 mod paint;
 mod palette;
+mod parameters;
 mod results;
 mod scape;
 mod theme;
@@ -58,6 +62,7 @@ fn bind_keys(cx: &mut App) {
         KeyBinding::new("alt-escape", ShowCompletions, text),
         KeyBinding::new(hover, ShowHover, text),
     ]);
+    diagram::bind_keys(cx);
     #[cfg(target_family = "wasm")]
     web::bind_keys(cx);
 }

@@ -23,11 +23,11 @@ use serde::{Deserialize, Serialize};
 
 pub use helper::Helper;
 pub use question::{
-    About, BlockKind, Changed, Check, Drawing, Edit, Message, Place, Proposals, Question, Sheet,
-    SheetBlock, Subject, read as read_answer,
+    About, BlockKind, Changed, Check, Drawing, Edit, Entry, Field, Message, Page, Place, Proposals,
+    Question, Sheet, SheetBlock, SheetPort, Subject, read as read_answer,
 };
 #[cfg(test)]
-pub use question::{Cell, SheetPort, SheetWire};
+pub use question::{Cell, SheetWire};
 
 /// What to run.
 #[derive(Clone, Debug, PartialEq, Serialize)]

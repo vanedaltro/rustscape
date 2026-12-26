@@ -2,106 +2,13 @@
 
 use std::time::Instant;
 
-use gpui::{Focusable as _, Modifiers, TestAppContext, VisualTestContext, point, px};
-use gpui_component::Root;
-use gpui_component::input::Undo;
+use gpui::{Modifiers, TestAppContext, point, px};
 use serde_json::json;
 
 use super::*;
-use crate::diagram::{Face, grid, symbol};
-use crate::window::{FIRST, Shell};
-
-struct Desk<'c> {
-    document: Entity<Document>,
-    cx: &'c mut VisualTestContext,
-}
-
-fn open(cx: &mut TestAppContext) -> Desk<'_> {
-    // The engine is in a thread that the test does not control.
-    cx.executor().allow_parking();
-    cx.update(|cx| {
-        gpui_component::init(cx);
-        crate::bind_keys(cx);
-    });
-    let mut document = None;
-    let (_, cx) = cx.add_window_view(|window, cx| {
-        let shell = cx.new(|cx| Shell::new(window, cx));
-        document = Some(shell.read(cx).document().clone());
-        Root::new(shell, window, cx)
-    });
-    let mut desk = Desk { document: document.unwrap(), cx };
-    desk.until(|own, _| own.is_checked() && own.is_current());
-    let text = desk.text();
-    desk.cx.update(|window, cx| text.update(cx, |text, cx| text.focus(window, cx)));
-    desk
-}
-
-impl Desk<'_> {
-    fn text(&mut self) -> Entity<EditorState> {
-        self.read(|own, _| own.text().clone())
-    }
-
-    fn read<R>(&mut self, act: impl FnOnce(&Document, &gpui::App) -> R) -> R {
-        let document = self.document.clone();
-        self.cx.update(|_, cx| act(document.read(cx), cx))
-    }
-
-    /// Lets time pass until something is so.
-    fn until(&mut self, wanted: impl Fn(&Document, &gpui::App) -> bool) {
-        let begin = Instant::now();
-        loop {
-            self.cx.executor().advance_clock(PAUSE);
-            self.cx.run_until_parked();
-            if self.read(&wanted) {
-                return;
-            }
-            assert!(begin.elapsed().as_secs() < 120, "this did not happen: {}", self.said());
-            std::thread::sleep(Duration::from_millis(5));
-        }
-    }
-
-    fn settle(&mut self) {
-        self.until(|own, _| own.is_checked() && (own.is_current() || own.undrawn().is_some()));
-    }
-
-    fn said(&mut self) -> String {
-        self.read(|own, _| format!("{:?}\n{}", own.messages(), own.now()))
-    }
-
-    /// Puts the cursor behind a piece of the text.
-    fn after(&mut self, piece: &str) {
-        let at = self.read(|own, _| own.now().find(piece).unwrap() + piece.len());
-        let document = self.document.clone();
-        self.cx.update(|window, cx| document.update(cx, |own, cx| own.go(at, window, cx)));
-    }
-
-    fn change(&mut self, action: Value) {
-        let document = self.document.clone();
-        self.cx.update(|window, cx| document.update(cx, |own, cx| own.change(action, window, cx)));
-    }
-
-    fn undo(&mut self) {
-        let text = self.text();
-        self.cx.update(|window, cx| {
-            text.read(cx).focus_handle(cx).dispatch_action(&Undo, window, cx);
-        });
-        self.cx.run_until_parked();
-    }
-
-    fn blocks(&mut self) -> Vec<String> {
-        self.read(|own, _| own.sheet().unwrap().blocks.iter().map(|own| own.name.clone()).collect())
-    }
-
-    /// The pieces of the text that are underlined.
-    fn marked(&mut self) -> Vec<String> {
-        let text = self.text();
-        self.cx.update(|_, cx| {
-            let text = text.read(cx);
-            let marks = text.diagnostics().unwrap().iter();
-            marks.map(|own| text.text().slice(own.range.clone()).to_string()).collect()
-        })
-    }
-}
+use crate::desk::{Desk, open};
+use crate::diagram::{Face, grid};
+use crate::window::FIRST;
 
 #[gpui::test]
 fn typing_changes_the_diagram_and_mistakes_keep_the_last_one(cx: &mut TestAppContext) {
@@ -161,7 +68,7 @@ fn one_history_has_changes_of_text_and_diagram(cx: &mut TestAppContext) {
         let place = json!([["fan", [round, 5]], ["rotor", [round, 6]]]);
         desk.change(json!({"act": "move", "places": place}));
         desk.until(|own, _| own.now().contains(&format!("at({round}, 6)")));
-        assert!(desk.read(|own, _| own.can_change()), "the change brings its diagram");
+        assert!(desk.read(|own, _| own.is_changeable()), "the change brings its diagram");
         let cell = desk.read(|own, _| {
             own.sheet().unwrap().blocks.iter().find(|own| own.name == "fan").unwrap().cell
         });
@@ -184,7 +91,7 @@ fn changes_wait_for_each_other_and_are_refused_with_a_reason(cx: &mut TestAppCon
     let (heard, document) = (refused.clone(), desk.document.clone());
     let _heard = desk.cx.update(|_, cx| {
         cx.subscribe(&document, move |_, news, _| {
-            if let News::Refused(why) = news {
+            if let News::Refused { why, .. } = news {
                 heard.borrow_mut().push(why.clone());
             }
         })
@@ -232,9 +139,9 @@ fn components_of_parts_are_shown_for_reading(cx: &mut TestAppContext) {
     show(&mut desk, Some(name.clone()));
     assert!(desk.read(|own, _| own.sheet().is_none()));
     desk.settle();
-    assert!(desk.read(|own, _| own.sheet().unwrap().name == name && !own.can_change()));
+    assert!(desk.read(|own, _| own.sheet().unwrap().name == name && !own.is_changeable()));
     show(&mut desk, None);
-    assert!(desk.read(|own, _| own.is_current() && own.can_change()));
+    assert!(desk.read(|own, _| own.is_current() && own.is_changeable()));
 }
 
 #[gpui::test]
@@ -294,21 +201,17 @@ fn names_have_documentation_below_the_mouse(cx: &mut TestAppContext) {
 #[gpui::test]
 fn lines_of_symbols_lead_to_the_ports(cx: &mut TestAppContext) {
     let mut desk = open(cx);
-    let own = desk.read(|own, _| grid::diagram(own.sheet().unwrap()));
+    let (own, _) = desk.read(|own, _| grid::diagram(own.sheet().unwrap()));
     let mut seen = 0;
     for block in own.blocks() {
-        let Face::Symbol(face, quarters) = &block.face else { panic!("{} has none", block.name) };
-        let area = block.area();
-        let middle = (f32::midpoint(area.left, area.right), f32::midpoint(area.top, area.bottom));
-        let strokes = symbol::strokes(*face).into_iter();
-        let ends: Vec<_> = strokes
-            .map(|own| symbol::turned(own, *quarters))
-            .flat_map(|own| [own[0], own[own.len() - 1]])
-            .collect();
+        let Face::Drawing(strokes) = &block.face else { panic!("{} has none", block.name) };
+        let middle = block.middle();
         for port in &block.ports {
             let spot = block.spot(port);
-            let spot = (spot.0 - middle.0, spot.1 - middle.1);
-            assert!(ends.contains(&spot), "{}.{} at {spot:?}", block.name, port.name);
+            let is_there = |own: &(f32, f32)| {
+                (own.0 + middle.0 - spot.0).hypot(own.1 + middle.1 - spot.1) < 1e-3
+            };
+            assert!(strokes.iter().flatten().any(is_there), "{}.{}", block.name, port.name);
             seen += 1;
         }
     }

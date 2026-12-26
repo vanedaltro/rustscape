@@ -3,7 +3,8 @@
 
 gpui_kit_assets::icon_assets!(pub Icons, [
     // Those of this program.
-    Maximize, Minus, Moon, Play, Plus, Search, Square, Sun,
+    ClipboardPaste, Copy, FilePlus, Maximize, Minus, Moon, Pencil, Play, Plus, Redo, RotateCw, Search,
+    Square, Sun, Trash, Undo,
     // Those of the parts that it uses, such as the search in the text.
     ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CaseSensitive, Check, ChevronDown, ChevronLeft,
     ChevronRight, ChevronUp, CircleX, Close, Ellipsis, LoaderCircle, Replace, WholeWord,

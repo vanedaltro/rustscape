@@ -44,6 +44,9 @@ pub enum Question {
         subject: Subject,
         action: serde_json::Value,
     },
+    /// Describes some of the components that there are, from the one with a
+    /// number on. The answer is a [`Page`].
+    Catalogue { from: usize, count: usize },
 }
 
 impl Question {
@@ -61,6 +64,7 @@ impl Question {
             Self::Describe { .. } => 2,
             Self::Sheet { .. } => 3,
             Self::Messages(_) => 4,
+            Self::Catalogue { .. } => 5,
         }
     }
 }
@@ -121,8 +125,49 @@ pub struct Drawing {
 pub struct Changed {
     /// In the order of the text, and all in places of the old text.
     pub edits: Vec<Edit>,
+    /// The names of new parts, or the new one of a renamed part.
+    pub names: Vec<String>,
     pub sheet: Option<Sheet>,
     pub messages: Vec<Message>,
+}
+
+/// The answer to [`Question::Catalogue`].
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+pub struct Page {
+    /// How many components there are.
+    pub total: usize,
+    pub components: Vec<Entry>,
+}
+
+/// A component as the palette and the sheet of parameters show it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct Entry {
+    /// Its full name.
+    pub name: String,
+    pub title: String,
+    pub description: String,
+    /// Its folder: the full name without the last part.
+    pub area: String,
+    pub ports: Vec<Field>,
+    pub parameters: Vec<Field>,
+}
+
+/// A port or a parameter of an [`Entry`].
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Field {
+    pub name: String,
+    /// What it is for.
+    pub text: String,
+    /// The default value as it is written, without its unit.
+    pub value: String,
+    /// The unit, `true or false`, the full name of an enumeration or of a
+    /// domain, or `any`. An array has its size before the unit.
+    pub kind: String,
+    /// The values to choose from.
+    pub choices: Vec<String>,
+    /// Of a port: `node`, `input` or `output`.
+    pub role: String,
 }
 
 /// A piece of a text with what comes in its place.
@@ -166,6 +211,27 @@ pub struct SheetBlock {
     pub component: String,
     pub ports: Vec<SheetPort>,
     pub cell: Cell,
+    /// Its declaration, if the text has one.
+    #[serde(default)]
+    pub span: Option<(usize, usize)>,
+    /// Degrees that the text asks for, or 0 if it says nothing.
+    #[serde(default)]
+    pub turn: u16,
+    /// The values that the text gives to parameters.
+    #[serde(default)]
+    pub settings: Vec<Setting>,
+    /// Why it cannot be renamed, removed, copied or set, if this is so.
+    #[serde(default)]
+    pub locked: Option<String>,
+}
+
+/// A value that a part has in the text.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+pub struct Setting {
+    pub name: String,
+    /// As it is written, with its unit.
+    pub value: String,
+    pub value_span: (usize, usize),
 }
 
 /// Where a block stands.
@@ -187,6 +253,9 @@ pub struct SheetPort {
     pub side: String,
     /// The full name of its domain, or nothing for a signal.
     pub domain: Option<String>,
+    /// `node`, `input`, `output`, or `inner` for a value inside of the part.
+    #[serde(default)]
+    pub role: String,
 }
 
 /// Everything that is joined: pairs of a block and its port, by their numbers.

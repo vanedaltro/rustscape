@@ -162,6 +162,36 @@ fn tidy(way: &[Spot]) -> Vec<Spot> {
     corners
 }
 
+/// Where at least three lines of a wire meet. Two wires that cross each other
+/// look the same without a mark at these places.
+pub fn joints(ways: &[Vec<Spot>]) -> Vec<Spot> {
+    let lines: Vec<[Spot; 2]> =
+        ways.iter().flat_map(|way| way.windows(2).map(|own| [own[0], own[1]])).collect();
+    let mut found: Vec<Spot> = Vec::new();
+    for spot in ways.iter().flatten() {
+        if found.contains(spot) {
+            continue;
+        }
+        // To the left, up, to the right and down.
+        let mut sides = [false; 4];
+        for [a, b] in &lines {
+            if a.1 == spot.1 && b.1 == spot.1 {
+                let (from, to) = (a.0.min(b.0), a.0.max(b.0));
+                sides[0] |= from < spot.0 && spot.0 <= to;
+                sides[2] |= from <= spot.0 && spot.0 < to;
+            } else if a.0 == spot.0 && b.0 == spot.0 {
+                let (from, to) = (a.1.min(b.1), a.1.max(b.1));
+                sides[1] |= from < spot.1 && spot.1 <= to;
+                sides[3] |= from <= spot.1 && spot.1 < to;
+            }
+        }
+        if sides.iter().filter(|own| **own).count() > 2 {
+            found.push(*spot);
+        }
+    }
+    found
+}
+
 /// The distance of a place from a line between two others.
 pub fn distance(at: Spot, a: Spot, b: Spot) -> f32 {
     let (x, y) = (b.0 - a.0, b.1 - a.1);
@@ -211,6 +241,14 @@ mod tests {
         assert_eq!(pairs(&ends), [(0, 2), (2, 3), (3, 1)]);
         assert_eq!(pairs(&ends[..1]), []);
         assert_eq!(pairs(&[]), []);
+    }
+
+    #[test]
+    fn lines_of_a_wire_meet_where_three_come_together() {
+        let ways =
+            [vec![(0.0, 0.0), (10.0, 0.0), (10.0, 5.0)], vec![(0.0, 0.0), (6.0, 0.0), (6.0, 8.0)]];
+        assert_eq!(joints(&ways), [(6.0, 0.0)]);
+        assert_eq!(joints(&ways[..1]), []);
     }
 
     #[test]

@@ -3,14 +3,22 @@
 //! to draw a diagram and to find what is below the mouse. [`grid`] makes them
 //! from the sheets of the engine.
 
+mod actions;
 pub mod camera;
+mod clip;
 pub mod grid;
+mod hand;
+mod picture;
 mod route;
 pub mod symbol;
 mod view;
 
-pub use symbol::Symbol;
-pub use view::DiagramView;
+use std::rc::Rc;
+
+pub use actions::bind_keys;
+pub use picture::stroke;
+pub use symbol::{Stroke, Symbol};
+pub use view::{Chosen, DiagramView, Dragged};
 
 /// A place or a distance, in steps of the grid.
 pub type Spot = (f32, f32);
@@ -37,10 +45,11 @@ impl Side {
 }
 
 /// What is drawn in a block.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Face {
-    /// A drawing, turned clockwise by so many quarters.
-    Symbol(Symbol, u8),
+    /// The lines of a symbol and those from the ports to it, seen from the
+    /// middle of the block.
+    Drawing(Rc<[Stroke]>),
     /// Words, for what has no symbol.
     Words(String),
 }
@@ -56,6 +65,21 @@ pub struct Port {
     pub offset: i32,
     /// The full name of its domain, or nothing for a signal.
     pub domain: Option<String>,
+    pub role: Role,
+}
+
+/// What a port does for a signal.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Role {
+    /// It has a domain and no signal.
+    #[default]
+    Node,
+    /// It gives a value to the others of its wire.
+    Gives,
+    /// It takes the value of another one.
+    Takes,
+    /// A value inside of a part, which cannot be connected.
+    Inner,
 }
 
 /// A part of a model, one of its own ports, or a reference.
@@ -106,6 +130,8 @@ pub struct Diagram {
     wires: Vec<Wire>,
     /// The ways of each wire. Finding them takes too long for each picture.
     ways: Vec<Vec<Way>>,
+    /// Where lines of a wire meet. Other lines only cross each other.
+    joints: Vec<Vec<Spot>>,
 }
 
 /// An area with its left, upper, right and lower edge.
@@ -120,6 +146,16 @@ pub struct Area {
 impl Area {
     fn contains(&self, (x, y): Spot) -> bool {
         self.left <= x && x <= self.right && self.top <= y && y <= self.bottom
+    }
+
+    /// The area between two corners.
+    pub fn between(a: Spot, b: Spot) -> Self {
+        Self { left: a.0.min(b.0), top: a.1.min(b.1), right: a.0.max(b.0), bottom: a.1.max(b.1) }
+    }
+
+    /// Whether all of another area is in this one.
+    fn covers(&self, other: &Self) -> bool {
+        self.contains((other.left, other.top)) && self.contains((other.right, other.bottom))
     }
 
     fn joined(self, other: Self) -> Self {
@@ -147,6 +183,11 @@ impl Block {
     pub fn area(&self) -> Area {
         let (left, top) = (steps(self.place.0), steps(self.place.1));
         Area { left, top, right: left + steps(self.size.0), bottom: top + steps(self.size.1) }
+    }
+
+    pub fn middle(&self) -> Spot {
+        let area = self.area();
+        (f32::midpoint(area.left, area.right), f32::midpoint(area.top, area.bottom))
     }
 
     /// Whether the name is below the block. It is at the left if a wire can
@@ -178,8 +219,9 @@ impl Block {
 impl Diagram {
     /// Finds the ways of the wires between blocks that have their places.
     pub fn new(blocks: Vec<Block>, wires: Vec<Wire>) -> Self {
-        let mut own = Self { blocks, wires, ways: Vec::new() };
+        let mut own = Self { blocks, wires, ways: Vec::new(), joints: Vec::new() };
         own.ways = own.routed();
+        own.joints = own.ways.iter().map(|ways| route::joints(ways)).collect();
         own
     }
 
@@ -192,6 +234,80 @@ impl Diagram {
         self.wires.iter().zip(self.ways.iter().map(Vec::as_slice))
     }
 
+    /// Where lines of each wire meet.
+    pub fn joints(&self) -> impl Iterator<Item = &[Spot]> {
+        self.joints.iter().map(Vec::as_slice)
+    }
+
+    fn port(&self, end: End) -> Option<&Port> {
+        self.blocks.get(end.block)?.ports.get(end.port)
+    }
+
+    /// The nearest port that is not further away than `near`.
+    pub fn port_at(&self, at: Spot, near: f32) -> Option<End> {
+        let ports = self.blocks.iter().enumerate().flat_map(|(block, own)| {
+            own.ports
+                .iter()
+                .enumerate()
+                .map(move |(port, one)| (own.spot(one), End { block, port }))
+        });
+        ports
+            .map(|(spot, end)| ((spot.0 - at.0).hypot(spot.1 - at.1), end))
+            .filter(|(far, _)| *far <= near)
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, end)| end)
+    }
+
+    fn wire_of(&self, end: End) -> Option<&Wire> {
+        self.wires.iter().find(|own| own.ends.contains(&end))
+    }
+
+    /// Whether two ports can be joined, as far as this can be seen without the
+    /// engine. The engine decides.
+    pub fn fits(&self, one: End, other: End) -> bool {
+        let (Some(a), Some(b)) = (self.port(one), self.port(other)) else { return false };
+        let joined = self.wire_of(one).is_some_and(|own| own.ends.contains(&other));
+        if one == other || joined || a.domain != b.domain {
+            return false;
+        }
+        let is_free = |end| self.wire_of(end).is_none();
+        match (a.role, b.role) {
+            (Role::Node, Role::Node) => true,
+            (Role::Gives, Role::Takes) => is_free(other),
+            (Role::Takes, Role::Gives) => is_free(one),
+            _ => false,
+        }
+    }
+
+    /// The end that stands for a wire in a change. That of a signal is the one
+    /// that gives the value. A reference has no name of its own.
+    pub fn main_end(&self, wire: usize) -> Option<String> {
+        let own = self.wires.get(wire)?;
+        let has_name = |end: &&End| self.blocks.get(end.block).is_some_and(|own| own.name != "*");
+        self.end_name(*own.ends.iter().find(has_name)?)
+    }
+
+    /// Everything that is wholly in an area.
+    pub fn within(&self, area: &Area) -> impl Iterator<Item = Item> {
+        let blocks = self.blocks.iter().enumerate();
+        let blocks = blocks.filter(|(_, own)| area.covers(&own.area()));
+        let is_in = |ways: &Vec<Way>| {
+            !ways.is_empty() && ways.iter().flatten().all(|spot| area.contains(*spot))
+        };
+        let wires = self.ways.iter().enumerate().filter(move |(_, ways)| is_in(ways));
+        blocks.map(|(own, _)| Item::Block(own)).chain(wires.map(|(own, _)| Item::Wire(own)))
+    }
+
+    /// The way of a new wire from a port to a place.
+    pub fn way(&self, from: End, to: Spot, goal: Option<End>) -> Option<Way> {
+        let from = self.end(from)?;
+        // Towards a free place it comes from the side where the port is.
+        let side = if to.0 < from.0.0 { Side::Right } else { Side::Left };
+        let to = goal.and_then(|own| self.end(own)).unwrap_or((to, side));
+        let areas: Vec<Area> = self.blocks.iter().map(Block::room).collect();
+        Some(route::between(from, to, &areas, &[]))
+    }
+
     fn end(&self, end: End) -> Option<(Spot, Side)> {
         let block = self.blocks.get(end.block)?;
         let port = block.ports.get(end.port)?;
@@ -199,7 +315,7 @@ impl Diagram {
     }
 
     /// The name of a port with that of its block.
-    fn end_name(&self, end: End) -> Option<String> {
+    pub fn end_name(&self, end: End) -> Option<String> {
         let block = self.blocks.get(end.block)?;
         let port = block.ports.get(end.port)?;
         Some(if block.named { format!("{}.{}", block.name, port.name) } else { block.name.clone() })
@@ -245,7 +361,8 @@ impl Diagram {
 
     /// What is at a place. Blocks are before wires, which may be `near` away.
     pub fn hit(&self, at: Spot, near: f32) -> Option<Item> {
-        let block = self.blocks.iter().rposition(|own| own.area().contains(at));
+        // A name below a block belongs to it.
+        let block = self.blocks.iter().rposition(|own| own.room().contains(at));
         if let Some(block) = block {
             return Some(Item::Block(block));
         }
@@ -320,6 +437,7 @@ mod tests {
                 side,
                 offset: 2,
                 domain: Some("x.electrical".to_owned()),
+                role: Role::Node,
             }],
         };
         let blocks = vec![
@@ -353,6 +471,40 @@ mod tests {
         assert_eq!(own.hit((4.0, 2.0), 0.5), Some(Item::Block(0)));
         assert_eq!(own.hit((9.0, 2.4), 0.5), Some(Item::Wire(0)));
         assert_eq!(own.hit((-500.0, -500.0), 0.5), None);
+    }
+
+    #[test]
+    fn ports_are_joined_if_they_fit() {
+        let own = three();
+        let end = |block| End { block, port: 0 };
+        assert_eq!(own.port_at((8.3, 2.2), 0.5), Some(end(0)));
+        assert_eq!(own.port_at((9.0, 2.2), 0.5), None);
+        assert!(!own.fits(end(0), end(1)), "they are joined already");
+        assert_eq!(own.main_end(0).unwrap(), "a.p");
+        let mut blocks = own.blocks.clone();
+        blocks.push(blocks[0].clone());
+        blocks[0].ports[0].domain = None;
+        blocks[0].ports[0].role = Role::Gives;
+        blocks[1].ports[0].domain = None;
+        blocks[1].ports[0].role = Role::Takes;
+        let new = Diagram::new(blocks.clone(), Vec::new());
+        assert!(new.fits(end(0), end(1)) && new.fits(end(1), end(0)) && new.fits(end(2), end(3)));
+        assert!(!new.fits(end(0), end(2)) && !new.fits(end(1), end(1)));
+        let ends = vec![end(0), end(1)];
+        let new = Diagram::new(blocks, vec![Wire { domain: None, ends }]);
+        assert!(!new.fits(end(0), end(1)));
+    }
+
+    #[test]
+    fn a_frame_takes_what_is_wholly_in_it() {
+        let own = three();
+        let within = |area: Area| own.within(&area).collect::<Vec<_>>();
+        let all = Area::between((30.0, 20.0), (-5.0, -5.0));
+        assert_eq!(
+            within(all),
+            [0, 1, 2].map(Item::Block).into_iter().chain([Item::Wire(0)]).collect::<Vec<_>>()
+        );
+        assert_eq!(within(Area::between((-1.0, -1.0), (22.0, 5.0))), [Item::Block(0)]);
     }
 
     #[test]

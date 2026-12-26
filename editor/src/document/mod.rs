@@ -13,9 +13,11 @@
 //!
 //! # Changes through the diagram
 //!
-//! [`Document::change`] asks the engine what an action means for the text, and
-//! writes that into the text editor as one step of its history. To take it back,
-//! give the action `Undo` to the text editor, as a key in it does.
+//! [`Document::change`] asks the engine what some actions mean for the text, and
+//! writes that into the text editor as one step of its history. Who asked gets a
+//! number and hears [`News::Done`] or [`News::Refused`] with it. Actions name
+//! blocks and no places in the text, so they can wait until the diagram has
+//! caught up with somebody who types.
 
 mod help;
 mod span;
@@ -25,10 +27,11 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    AppContext as _, Context, Entity, EventEmitter, SharedString, Subscription, Task, Window,
+    AnyWindowHandle, App, AppContext as _, Context, Entity, EventEmitter, Focusable as _,
+    SharedString, Subscription, Task, Window,
 };
 use gpui_component::highlighter::{Diagnostic, DiagnosticSeverity};
-use gpui_component::input::{EditorState, InputEvent, RopeExt as _, TabSize};
+use gpui_component::input::{EditorState, InputEvent, Redo, RopeExt as _, TabSize, Undo};
 use lsp_types::{Range as Lines, TextEdit};
 use serde_json::Value;
 
@@ -43,6 +46,9 @@ const PAUSE: Duration = Duration::from_millis(300);
 /// The path of a text that does not say what it defines.
 const UNNAMED: &str = "model.scape";
 
+/// The text of a new model.
+const EMPTY: &str = "component model\nend\n";
+
 /// What has changed. The document has the news.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum News {
@@ -50,8 +56,55 @@ pub enum News {
     Messages,
     /// The diagram, or whether it belongs to the present text.
     Diagram,
-    /// A change through the diagram was not made, for this reason.
-    Refused(SharedString),
+    /// The change with this number is in the text and in the diagram. These are
+    /// the names of new parts, or the new one of a renamed part.
+    Done { number: u64, names: Vec<String> },
+    /// The change with this number was not made, for this reason.
+    Refused { number: u64, why: SharedString },
+}
+
+/// Makes an action from the names of new parts.
+type Later = Box<dyn FnOnce(&[String]) -> Value>;
+
+/// An action of the crate `rustscape-diagram` in JSON.
+pub enum Act {
+    Now(Value),
+    /// One that needs the names that the actions before it gave to new parts.
+    Later(Later),
+}
+
+impl Act {
+    pub fn with(make: impl FnOnce(&[String]) -> Value + 'static) -> Self {
+        Self::Later(Box::new(make))
+    }
+
+    /// The action, now that these names are known.
+    pub fn action(self, names: &[String]) -> Value {
+        match self {
+            Self::Now(own) => own,
+            Self::Later(make) => make(names),
+        }
+    }
+}
+
+impl From<Value> for Act {
+    fn from(own: Value) -> Self {
+        Self::Now(own)
+    }
+}
+
+/// Some actions that are done together or not at all.
+struct Change {
+    number: u64,
+    actions: Vec<Act>,
+}
+
+/// What some actions lead to.
+struct Outcome {
+    /// The edits of each action, in places of the text that the one before left.
+    edits: Vec<Vec<Edit>>,
+    names: Vec<String>,
+    sheet: Option<Sheet>,
 }
 
 /// A diagram with the version of the text that it belongs to.
@@ -80,10 +133,13 @@ pub struct Document {
     own: Option<Drawn>,
     /// The diagram of `component`.
     other: Option<Drawn>,
-    /// Why the present text has no diagram, if this is so.
-    undrawn: Option<SharedString>,
+    /// Why a version of the text has no diagram, if this is so.
+    undrawn: Option<(u64, SharedString)>,
     /// Changes through the diagram that wait for the one before.
-    changes: VecDeque<Value>,
+    changes: VecDeque<Change>,
+    /// The number of the last change.
+    last: u64,
+    window: AnyWindowHandle,
     /// Why there is no help, if this is so.
     trouble: Option<SharedString>,
     pausing: Task<()>,
@@ -131,6 +187,8 @@ impl Document {
             other: None,
             undrawn: None,
             changes: VecDeque::new(),
+            last: 0,
+            window: window.window_handle(),
             trouble: None,
             pausing: Task::ready(()),
             checking: Task::ready(()),
@@ -150,6 +208,11 @@ impl Document {
     /// The text of the present version.
     pub fn now(&self) -> &str {
         &self.now
+    }
+
+    /// Who asks the engine for everything beside the runs.
+    pub fn helper(&self) -> &Entity<Helper> {
+        &self.helper
     }
 
     fn subject(&self) -> Subject {
@@ -227,10 +290,13 @@ impl Document {
                 }
                 match own.read::<Drawing>(answer, cx) {
                     Ok(Drawing { sheet: Some(sheet), .. }) => own.set_sheet(sheet),
-                    Ok(Drawing { messages, .. }) => own.undrawn = Some(reason(&messages)),
-                    Err(trouble) => own.undrawn = Some(trouble),
+                    Ok(Drawing { messages, .. }) => {
+                        own.undrawn = Some((version, reason(&messages)));
+                    }
+                    Err(trouble) => own.undrawn = Some((version, trouble)),
                 }
                 cx.emit(News::Diagram);
+                own.go_on(cx);
             });
         });
     }
@@ -272,7 +338,7 @@ impl Document {
 
     /// Why the present text has no diagram, if this is so.
     pub fn undrawn(&self) -> Option<&SharedString> {
-        self.undrawn.as_ref()
+        self.undrawn.as_ref().map(|(_, why)| why)
     }
 
     /// The full name of the component whose diagram is shown, or nothing for
@@ -312,74 +378,167 @@ impl Document {
         cx.emit(News::Diagram);
     }
 
-    /// Whether the diagram can be changed.
-    pub fn can_change(&self) -> bool {
-        self.component.is_none()
-            && self.is_current()
-            && self.sheet().is_some_and(|own| own.editable)
+    /// Whether the diagram can be changed, at the latest in a moment.
+    pub fn is_changeable(&self) -> bool {
+        self.unchangeable().is_none()
     }
 
-    /// Does something to the diagram and thereby to the text. `action` is an
-    /// action of the crate `rustscape-diagram` in JSON. Actions are done one
-    /// after the other, each on what the one before has left.
-    #[cfg_attr(not(test), expect(dead_code, reason = "the diagram can only be read yet"))]
-    pub fn change(&mut self, action: Value, window: &mut Window, cx: &mut Context<Self>) {
-        self.changes.push_back(action);
-        if self.changing.is_none() {
-            self.change_next(window, cx);
+    /// Does something to the diagram and thereby to the text, as one step for
+    /// undo. Each action is done on what the one before has left. If one is not
+    /// possible, none is done. Changes wait for each other. The result is the
+    /// number of this one.
+    pub fn change(&mut self, actions: Vec<Act>, cx: &mut Context<Self>) -> u64 {
+        self.last += 1;
+        self.changes.push_back(Change { number: self.last, actions });
+        self.go_on(cx);
+        self.last
+    }
+
+    /// Why the diagram cannot be changed, also not a moment later.
+    fn unchangeable(&self) -> Option<SharedString> {
+        if self.component.is_some() {
+            return Some("This component is shown only to look at".into());
         }
+        if let Some((version, why)) = &self.undrawn
+            && *version == self.version
+        {
+            let text = "The text has a mistake. When it is right, the diagram can be changed again";
+            return Some(format!("{text}. {why}").into());
+        }
+        let known = self.sheet().filter(|_| self.is_current());
+        let locked = known.is_some_and(|own| !own.editable);
+        locked.then(|| "This diagram cannot be changed".into())
     }
 
-    fn change_next(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.changing = None;
-        let Some(action) = self.changes.pop_front() else { return };
-        if !self.can_change() {
-            self.refuse("The diagram can be changed when it follows the text again".into(), cx);
+    /// Does the next change if the diagram belongs to the text. If not, it is on
+    /// its way, and this is called again when it is there.
+    fn go_on(&mut self, cx: &mut Context<Self>) {
+        if self.changing.is_some() || self.changes.is_empty() {
             return;
         }
-        let version = self.version;
-        let question = Question::Change { subject: self.subject(), action };
-        let wanted = self.helper.update(cx, |own, cx| own.ask(question, cx));
-        self.changing = Some(cx.spawn_in(window, async move |own, cx| {
-            let answer = wanted.await.ok();
-            let _ = own.update_in(cx, |own, window, cx| {
-                if own.version != version {
-                    own.refuse("The text was changed at the same time".into(), cx);
+        if let Some(why) = self.unchangeable() {
+            self.refuse(&why, cx);
+            return;
+        }
+        if !self.is_current() {
+            return;
+        }
+        let Some(Change { number, actions }) = self.changes.pop_front() else { return };
+        let (version, window) = (self.version, self.window);
+        let mut subject = self.subject();
+        self.changing = Some(cx.spawn(async move |own, cx| {
+            let mut done = Outcome { edits: Vec::new(), names: Vec::new(), sheet: None };
+            let mut refused = None;
+            for action in actions {
+                let action = action.action(&done.names);
+                let question = Question::Change { subject: subject.clone(), action };
+                let helper = own
+                    .update(cx, |own, cx| own.helper.update(cx, |own, cx| own.ask(question, cx)));
+                let Ok(wanted) = helper else { return };
+                let answer = wanted.await.ok();
+                let Ok(answer) = own.update(cx, |own, cx| own.read::<Changed>(answer, cx)) else {
                     return;
-                }
-                match own.read::<Changed>(answer, cx) {
-                    Ok(Changed { sheet: Some(sheet), edits, .. }) => {
-                        own.write(&edits, window, cx);
-                        // The diagram of another component can be shown by now.
-                        own.own = Some(Drawn { version: own.version, sheet: Rc::new(sheet) });
-                        cx.emit(News::Diagram);
-                        own.change_next(window, cx);
+                };
+                match answer {
+                    Ok(Changed { sheet: Some(sheet), edits, names, .. }) => {
+                        subject.text = edited(&subject.text, &edits);
+                        done.edits.push(edits);
+                        done.names.extend(names);
+                        done.sheet = Some(sheet);
                     }
-                    Ok(Changed { messages, .. }) => own.refuse(reason(&messages), cx),
-                    Err(trouble) => own.refuse(trouble, cx),
+                    Ok(Changed { messages, .. }) => refused = Some(reason(&messages)),
+                    Err(trouble) => refused = Some(trouble),
                 }
+                if refused.is_some() {
+                    break;
+                }
+            }
+            let _ = cx.update_window(window, |_, window, cx| {
+                own.update(cx, |own, cx| {
+                    own.changing = None;
+                    if own.version != version {
+                        refused = Some("The text was changed at the same time".into());
+                    }
+                    if let Some(why) = refused {
+                        own.changes.push_front(Change { number, actions: Vec::new() });
+                        own.refuse(&why, cx);
+                    } else {
+                        own.finish(number, done, window, cx);
+                    }
+                })
             });
         }));
     }
 
+    fn finish(&mut self, number: u64, done: Outcome, window: &mut Window, cx: &mut Context<Self>) {
+        self.write(&done.edits, window, cx);
+        if let Some(sheet) = done.sheet {
+            // The diagram of another component can be shown by now.
+            self.own = Some(Drawn { version: self.version, sheet: Rc::new(sheet) });
+            cx.emit(News::Diagram);
+        }
+        cx.emit(News::Done { number, names: done.names });
+        self.go_on(cx);
+    }
+
     /// Gives up the changes that wait, since they build on each other.
-    fn refuse(&mut self, why: SharedString, cx: &mut Context<Self>) {
-        self.changes.clear();
-        self.changing = None;
-        cx.emit(News::Refused(why));
+    fn refuse(&mut self, why: &SharedString, cx: &mut Context<Self>) {
+        for own in self.changes.drain(..) {
+            cx.emit(News::Refused { number: own.number, why: why.clone() });
+        }
+    }
+
+    /// Takes the last step back, whether it was made in the text or in the diagram.
+    pub fn undo(own: &Entity<Self>, window: &mut Window, cx: &mut App) {
+        let text = own.read(cx).text.focus_handle(cx);
+        text.dispatch_action(&Undo, window, cx);
+    }
+
+    /// Makes the last step again that was taken back.
+    pub fn redo(own: &Entity<Self>, window: &mut Window, cx: &mut App) {
+        let text = own.read(cx).text.focus_handle(cx);
+        text.dispatch_action(&Redo, window, cx);
+    }
+
+    /// Begins a new model. This is one step for undo, so nothing is lost.
+    pub fn renew(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.text.update(cx, |text, cx| {
+            text.begin_undo_group();
+            text.replace_all(EMPTY, window, cx);
+            text.end_undo_group();
+        });
+        self.changed(cx);
+        self.pausing = Task::ready(());
+        self.look(cx);
     }
 
     /// Writes edits into the text as one step for undo.
-    fn write(&mut self, edits: &[Edit], window: &mut Window, cx: &mut Context<Self>) {
+    fn write(&mut self, all: &[Vec<Edit>], window: &mut Window, cx: &mut Context<Self>) {
+        if all.iter().all(Vec::is_empty) {
+            return;
+        }
         self.text.update(cx, |text, cx| {
-            let place = |at| text.text().offset_to_position(at);
-            let lines = |own: &Edit| Lines::new(place(own.start), place(own.end));
-            // From the last to the first, so that the places of the others stay.
-            let edits: Vec<TextEdit> =
-                edits.iter().rev().map(|own| TextEdit::new(lines(own), own.text.clone())).collect();
             text.begin_undo_group();
-            text.apply_lsp_edits(&edits, window, cx);
+            for edits in all {
+                let place = |at| text.text().offset_to_position(at);
+                let lines = |own: &Edit| Lines::new(place(own.start), place(own.end));
+                let edit = |own: &Edit| TextEdit::new(lines(own), own.text.clone());
+                // From the last to the first, so that the places of the others stay.
+                let edits: Vec<TextEdit> = edits.iter().rev().map(edit).collect();
+                text.apply_lsp_edits(&edits, window, cx);
+            }
             text.end_undo_group();
+            // The beginning of the last line that was changed is what somebody
+            // wants to see. Setting the cursor takes the focus along.
+            let at = text.text().offset_to_position(text.cursor()).line;
+            let line = text.text().slice_line(at as usize).to_string();
+            let blank = line.len() - line.trim_start().len();
+            let focused = window.focused(cx);
+            let column = u32::try_from(blank).unwrap_or(0);
+            text.set_cursor_position(lsp_types::Position::new(at, column), window, cx);
+            if let Some(own) = focused {
+                window.focus(&own, cx);
+            }
         });
         self.changed(cx);
     }
@@ -468,9 +627,27 @@ fn path_of(text: &str) -> Option<String> {
     scape::defined(text).map(|name| format!("{name}.scape"))
 }
 
-/// The first message, which says why something was not done.
+/// Why something was not done. The first message says it, or it says that the
+/// text would get a mistake and the second one names that.
 fn reason(messages: &[Message]) -> SharedString {
-    messages.first().map_or_else(|| "No reason is known".into(), |own| own.text.clone().into())
+    let Some(first) = messages.first() else { return "No reason is known".into() };
+    let mut parts = vec![first.text.as_str()];
+    match messages.get(1) {
+        Some(second) => {
+            parts.extend([Some(&*second.text), second.help.as_deref()].into_iter().flatten());
+        }
+        None => parts.extend(first.help.as_deref()),
+    }
+    parts.join(". ").into()
+}
+
+/// A text after edits, which have the order of their places.
+fn edited(text: &str, edits: &[Edit]) -> String {
+    let mut new = text.to_owned();
+    for own in edits.iter().rev() {
+        new.replace_range(own.start..own.end, &own.text);
+    }
+    new
 }
 
 #[cfg(test)]

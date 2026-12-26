@@ -14,10 +14,12 @@ use gpui_component::{
 };
 use gpui_kit_assets::IconName;
 
+use crate::catalogue::Catalogue;
 use crate::diagram::DiagramView;
 use crate::document::{Document, News};
 use crate::engine::{self, Engine, Event, Message, Plan, Results};
-use crate::palette::Palette;
+use crate::palette::{Palette, Picked};
+use crate::parameters::{Parameters, Wanted};
 use crate::results::{Asked, ResultsView, number};
 
 actions!(
@@ -52,6 +54,7 @@ pub struct Shell {
     stop: Entity<InputState>,
     diagram: Entity<DiagramView>,
     palette: Entity<Palette>,
+    parameters: Entity<Parameters>,
     results: Entity<ResultsView>,
     /// Runs models. It starts with the first run and again after it had to be
     /// ended. The document has another engine for its questions.
@@ -67,7 +70,7 @@ pub struct Shell {
     ran: String,
     /// How much of the run is done, from 0 to 1.
     done: f32,
-    _heard: [Subscription; 2],
+    _heard: [Subscription; 4],
 }
 
 impl Shell {
@@ -77,11 +80,22 @@ impl Shell {
         &self.document
     }
 
+    /// The panels that change the model.
+    #[cfg(test)]
+    pub fn panels(&self) -> (&Entity<DiagramView>, &Entity<Palette>, &Entity<Parameters>) {
+        (&self.diagram, &self.palette, &self.parameters)
+    }
+
     /// The window with its first model.
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let document = cx.new(|cx| Document::new(FIRST, window, cx));
         let stop = cx.new(|cx| InputState::new(window, cx).default_value(STOP));
         let results = cx.new(|_| ResultsView::new(&SHOWN));
+        let catalogue = cx.new(|cx| Catalogue::new(document.read(cx).helper().clone(), cx));
+        let diagram = cx.new(|cx| DiagramView::new(document.clone(), window, cx));
+        let palette = cx.new(|cx| Palette::new(catalogue.clone(), window, cx));
+        let parameters =
+            cx.new(|cx| Parameters::new(document.clone(), diagram.clone(), catalogue, window, cx));
         let heard = [
             cx.subscribe(&document, |own, document, news, cx| match news {
                 News::Messages => {
@@ -89,11 +103,17 @@ impl Shell {
                     own.results.update(cx, |own, cx| own.set_messages(messages, cx));
                     cx.notify();
                 }
-                News::Diagram => {}
-                News::Refused(why) => {
-                    own.said = why.clone();
-                    cx.notify();
+                // The panels hear these themselves.
+                News::Diagram | News::Done { .. } | News::Refused { .. } => {}
+            }),
+            cx.subscribe(&palette, |own, _, picked, cx| match picked {
+                Picked::Look(name) => {
+                    own.parameters.update(cx, |own, cx| own.show(name.clone(), cx));
                 }
+                Picked::Add(name) => own.diagram.update(cx, |own, cx| own.add(name, cx)),
+            }),
+            cx.subscribe(&parameters, |own, _, Wanted(name), cx| {
+                own.diagram.update(cx, |own, cx| own.add(name, cx));
             }),
             cx.subscribe_in(&results, window, |own, _, asked, window, cx| match asked {
                 Asked::Column(number) => {
@@ -107,10 +127,11 @@ impl Shell {
             }),
         ];
         Self {
-            diagram: cx.new(|cx| DiagramView::new(document.clone(), cx)),
+            diagram,
             document,
             stop,
-            palette: cx.new(|cx| Palette::new(window, cx)),
+            palette,
+            parameters,
             results,
             engine: None,
             listening: Task::ready(()),
@@ -285,6 +306,17 @@ impl Shell {
             .border_color(theme.border)
             .child(div().mr_3().font_weight(gpui::FontWeight::SEMIBOLD).child("rustscape"))
             .child(
+                Button::new("new")
+                    .ghost()
+                    .small()
+                    .icon(IconName::FilePlus)
+                    .label("New")
+                    .tooltip("Begin an empty model. Undo brings the old one back.")
+                    .on_click(cx.listener(|own, _, window, cx| {
+                        own.document.update(cx, |own, cx| own.renew(window, cx));
+                    })),
+            )
+            .child(
                 Button::new("run")
                     .primary()
                     .small()
@@ -348,7 +380,7 @@ impl Render for Shell {
         // The text is at the left, since a menu of proposals opens at the right of
         // the cursor and needs room there. Parts go from the palette to the diagram.
         let upper = h_resizable("upper")
-            .child(resizable_panel().size(px(520.0)).size_range(px(220.0)..px(4000.0)).child(text))
+            .child(resizable_panel().size(px(420.0)).size_range(px(220.0)..px(4000.0)).child(text))
             .child(
                 resizable_panel()
                     .size(px(220.0))
@@ -358,9 +390,16 @@ impl Render for Shell {
             )
             .child(
                 resizable_panel()
-                    .size(px(640.0))
+                    .size(px(560.0))
                     .size_range(px(220.0)..px(4000.0))
                     .child(self.diagram.clone()),
+            )
+            .child(
+                resizable_panel()
+                    .size(px(240.0))
+                    .size_range(px(170.0)..px(520.0))
+                    .fixed()
+                    .child(self.parameters.clone()),
             );
         let panels = v_resizable("panels")
             .child(resizable_panel().size(px(520.0)).size_range(px(160.0)..px(4000.0)).child(upper))
