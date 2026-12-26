@@ -196,9 +196,75 @@ fn a_condition_over_the_whole_model_starts_a_fault() {
     close(found[0].0, start, 1e-8);
     close(found[1].0, end, 1e-8);
     assert_eq!((found[0].1, found[1].1), (1.0, 2.0));
-    // It rises again towards 3 A and starts the fault anew.
-    close(found[2].0, end + (1.3_f64).ln() / 400.0, 1e-8);
-    assert_eq!(found[2].1, 1.0);
+    // It rises above 2 A again, but a fault begins once.
+    assert_eq!(found.len(), 2, "{found:?}");
+}
+
+#[test]
+fn a_condition_ends_a_fault_for_good() {
+    // From 3 A, the current falls to 2 A after ln(3)/800 s. Without the fault it
+    // rises again at once, so the condition for the end does not last.
+    let end = 1e-3 + 3.0_f64.ln() / 800.0;
+    for start in ["1 ms", "time >= {1, 'ms'}"] {
+        let fault = format!("lamp.drift(from = {start}, until = coil.i < {{2, 'A'}})");
+        let run = run(&faulty(&[&fault]), 5e-3);
+        let found = changes(&run, "lamp.drift");
+        assert_eq!(found.len(), 2, "{found:?}");
+        close(found[1].0, end, 1e-8);
+        at(&run, "coil.i", 3.0 - (-(5e-3 - end) * 400.0).exp(), 1e-6);
+    }
+    // The same for a wire: with 104 Ohm the current tends to 12/104 A.
+    let fault = "open(lamp.p, from = 1 ms, until = coil.i < {2, 'A'}, leakage = 0.01 S)";
+    let found = changes(&run(&faulty(&[fault]), 5e-3), "open(lamp.p)");
+    let rest: f64 = 12.0 / 104.0;
+    assert_eq!(found.len(), 2, "{found:?}");
+    close(found[1].0, 1e-3 + ((3.0 - rest) / (2.0 - rest)).ln() / 10_400.0, 1e-8);
+}
+
+#[test]
+fn a_short_fault_is_not_missed() {
+    // At rest, the steps are much longer than the fault.
+    for (fault, name) in [
+        ("lamp.drift(", "lamp.drift"),
+        ("touch(lamp.p, lamp.n, ", "touch(lamp.p,lamp.n)"),
+        ("open(lamp.p, leakage = 1 mS, ", "open(lamp.p)"),
+    ] {
+        let run = run(&faulty(&[&format!("{fault}from = 0.5 s, until = 0.500001 s)")]), 1.0);
+        moments(&run, name, &[(0.5, 1.0), (0.500_001, 2.0)]);
+    }
+    // One that ends at the moment at which it begins is known too.
+    let run = run(&faulty(&["lamp.drift(from = 1 ms, until = coil.i > {1, 'A'})"]), 2e-3);
+    moments(&run, "lamp.drift", &[(1e-3, 1.0), (1e-3, 2.0)]);
+    at(&run, "coil.i", 3.0, 1e-6);
+}
+
+#[test]
+fn a_called_fault_that_ends_itself_waits_for_another_call() {
+    let end = 3.0_f64.ln() / 800.0;
+    let faults = [
+        ("lamp.drift(from = call, until = coil.i < {2, 'A'})", "lamp.drift", end),
+        (
+            "open(lamp.p, from = call, until = coil.i < {2, 'A'}, leakage = 0.25 S)",
+            "open(lamp.p)",
+            end,
+        ),
+    ];
+    for (fault, name, end) in faults {
+        let mut run = started(&faulty(&[fault]));
+        let call = format!("{name}.call");
+        run.set_input(&call, 1.0).unwrap();
+        run.advance(10e-3).unwrap();
+        // It ended by itself and has not begun again.
+        let found = changes(&run, name);
+        assert_eq!(found.iter().map(|own| own.1).collect::<Vec<_>>(), [1.0, 3.0], "{found:?}");
+        close(found[1].0, end, 1e-8);
+        run.set_input(&call, 0.0).unwrap();
+        run.advance(20e-3).unwrap();
+        run.set_input(&call, 1.0).unwrap();
+        run.advance(30e-3).unwrap();
+        let found: Vec<_> = changes(&run, name).iter().map(|own| own.1).collect();
+        assert_eq!(found, [1.0, 3.0, 2.0, 1.0, 3.0]);
+    }
 }
 
 #[test]
@@ -301,7 +367,7 @@ fn a_wire_opens_in_series_with_a_coil() {
     let model = faulty(&["open(lamp.p, from = 1 ms, leakage = 0.01 S)"]);
     let run = run(&model, 1.1e-3);
     // 104 Ohm in total, so i = 12/104 + (3 - 12/104) exp(-104/10e-3 t).
-    let rest = 12.0 / 104.0;
+    let rest: f64 = 12.0 / 104.0;
     at(&run, "coil.i", rest + (3.0 - rest) * (-1.04_f64).exp(), 1e-6);
     moments(&run, "open(lamp.p)", &[(1e-3, 1.0)]);
 }
@@ -404,6 +470,67 @@ fn a_spring_breaks() {
     let run = run(&faulty_of(&files, "loop", &[&fault]), 1.0);
     at(&run, "b.v", -1.0, 1e-6);
     at(&run, "b.x", -(1.0 - quarter), 1e-6);
+}
+
+#[test]
+fn a_ratio_of_a_wire_must_be_positive() {
+    for fault in ["touch(lamp.p, lamp.n, resistance = 0 Ohm)", "open(lamp.p, leakage = -1 S)"] {
+        let model = faulty(&[fault]);
+        let compiled = rustscape_compile::compile(&model, &rustscape_compile::Options::default());
+        let all = text(&compiled.unwrap_err());
+        assert!(all.contains("must be positive") && !all.contains(".rs:"), "{all}");
+    }
+}
+
+#[test]
+fn a_gas_flows_out_where_nodes_touch() {
+    // Much more than the usual flow passes, and the energy that it carries.
+    let text = "component loop
+      components
+        a = foundation.gas.elements.constant_volume_chamber(p = {value = {2, 'bar'}, \
+                priority = priority.high}, T = {value = {350, 'K'}, priority = priority.high});
+        b = foundation.gas.elements.reservoir;
+        c = foundation.gas.elements.reservoir;
+        h = foundation.thermal.elements.perfect_insulator;
+        r = foundation.gas.elements.flow_resistance;
+      end
+      connections
+        connect(b.A, r.A);
+        connect(r.B, c.A);
+        connect(a.H, h.H);
+      end
+    end";
+    let model = faulty_of(&[("loop.scape", text)], "loop", &["touch(a.A, b.A, from = 1 ms)"]);
+    let run = run(&model, 1.0);
+    at(&run, "a.p", 101_325.0, 1.0);
+    at(&run, "a.T", 293.15, 0.1);
+}
+
+#[test]
+fn what_a_gap_lets_pass_follows_from_the_usual_sizes_of_its_domain() {
+    let text = "component loop
+      components
+        a = foundation.gas.elements.reservoir;
+        b = foundation.gas.elements.reservoir;
+        r = foundation.gas.elements.flow_resistance;
+      end
+      connections
+        connect(a.A, r.A);
+        connect(r.B, b.A);
+      end
+    end";
+    let model = faulty_of(&[("loop.scape", text)], "loop", &["open(b.A)"]);
+    // The domain gas has 1e-3 kg/s at 1e5 Pa, and 300 W at 300 K.
+    for (name, expected) in [
+        ("leakage_mdot", 1e-9 * 1e-3 / 1e5),
+        ("resistance_mdot", 1e-3 * 1e5 / 1e-3),
+        ("leakage_Phi", 1e-9),
+        ("resistance_Phi", 1e-6),
+    ] {
+        let id = model.parameter(&format!("open(b.A).{name}")).unwrap();
+        let value = model.parameters[id.index()].value.unwrap();
+        close(model.graph.as_constant(value).unwrap(), expected, 1e-12 * expected);
+    }
 }
 
 const HEAD: &str = "  faults\n    fault f\n";

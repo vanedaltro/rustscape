@@ -1,8 +1,9 @@
 //! Faults: what goes wrong in a part or a connection of a model.
 //!
 //! A fault that is chosen becomes a mode chart with the modes `healthy`,
-//! `faulty` and, if the fault can end, `ended`. One that is not chosen is only
-//! a note for tools and has no influence on the model.
+//! `faulty` and, if the fault can end, `ended`. One that is called and also ends
+//! by itself has a fourth, `spent`, until its call is withdrawn. A fault that is
+//! not chosen is only a note for tools and has no influence on the model.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -25,8 +26,44 @@ const LEAKAGE: f64 = 1e-9;
 /// one.
 const CONTACT: f64 = 1e-3;
 
+/// The same for what a flow carries along, such as the energy of a gas. Where
+/// nodes touch, a flow can be a thousand times as large as usual, and with it
+/// what it carries. That has to leave the temperature nearly equal.
+const CARRIED: f64 = 1e-6;
+
 /// The names of the modes of a fault, in their order.
-pub const FAULT_MODES: [&str; 3] = ["healthy", "faulty", "ended"];
+pub const FAULT_MODES: [&str; 4] = ["healthy", "faulty", "ended", "spent"];
+
+/// The changes between the [`FAULT_MODES`] of a fault, by their positions. It
+/// begins when `begins` holds, and ends when `until` does or its call is
+/// `withdrawn`. Only a call can begin a fault again: a time stays reached, and a
+/// condition often holds again as soon as the fault is gone. If `until` ends a
+/// fault, its call must be withdrawn before another one counts.
+#[must_use]
+pub fn fault_transitions<C: Clone>(
+    begins: &C,
+    withdrawn: Option<&C>,
+    until: Option<&C>,
+) -> Vec<(usize, usize, C)> {
+    let mut steps = vec![(0, 1, begins.clone())];
+    if let Some(withdrawn) = withdrawn {
+        steps.push((1, 2, withdrawn.clone()));
+        steps.push((2, 1, begins.clone()));
+        if let Some(until) = until {
+            steps.push((1, 3, until.clone()));
+            steps.push((3, 2, withdrawn.clone()));
+        }
+    } else if let Some(until) = until {
+        steps.push((1, 2, until.clone()));
+    }
+    steps
+}
+
+/// How many of the [`FAULT_MODES`] a fault with these changes has.
+#[must_use]
+pub fn fault_mode_count<C>(steps: &[(usize, usize, C)]) -> usize {
+    steps.iter().map(|(from, to, _)| from.max(to) + 1).max().unwrap_or(1)
+}
 
 /// A fault that a component states, whether or not it is chosen.
 #[derive(Debug, Clone, PartialEq)]
@@ -118,11 +155,11 @@ pub struct Change {
     pub value: ExprId,
 }
 
-/// The conditions under which a connection fault begins and ends.
-fn conditions(
+/// How the mode of a connection fault changes.
+fn transitions(
     builder: &mut ComponentBuilder<'_>,
     (start, end): (FaultStart, FaultEnd),
-) -> Built<(Expr, Option<Expr>)> {
+) -> Built<Vec<(usize, usize, Expr)>> {
     let reached = |builder: &mut ComponentBuilder<'_>, name: &str, time: f64| {
         let limit = builder.parameter(name, time, "s")?;
         Ok::<_, Diagnostic>(Expr::time().combine(BinaryOp::GreaterEqual, limit))
@@ -131,23 +168,23 @@ fn conditions(
         let place = builder.parameter(name, 0.0, "1")?;
         Ok::<_, Diagnostic>(place.combine(BinaryOp::Greater, 0.0))
     };
-    let mut ends = None;
+    let mut withdrawn = None;
     let begins = match start {
         FaultStart::Run => Expr::from(0.0).combine(BinaryOp::Less, 1.0),
         FaultStart::Time(time) => reached(builder, "from", time)?,
         FaultStart::Condition => stands_for(builder, "from#")?,
         FaultStart::Call => {
             let call = builder.input("call", "1", 0.0)?;
-            ends = Some(call.combine(BinaryOp::LessEqual, 0.5));
+            withdrawn = Some(call.combine(BinaryOp::LessEqual, 0.5));
             call.combine(BinaryOp::Greater, 0.5)
         }
     };
-    let ends = match end {
-        FaultEnd::Never => ends,
+    let until = match end {
+        FaultEnd::Never => None,
         FaultEnd::Time(time) => Some(reached(builder, "until", time)?),
         FaultEnd::Condition => Some(stands_for(builder, "until#")?),
     };
-    Ok((begins, ends))
+    Ok(fault_transitions(&begins, withdrawn.as_ref(), until.as_ref()))
 }
 
 /// A flow through a connection and the difference that belongs to it.
@@ -157,6 +194,8 @@ struct Pair {
     /// The name of the flow without an index, and typical sizes of the flow and
     /// the difference with their units.
     name: String,
+    /// Whether it comes with the first flow of its domain.
+    carried: bool,
     sizes: (f64, f64),
     units: (Unit, Unit),
 }
@@ -218,15 +257,18 @@ impl Library {
                 return Err(unsuitable(self.domain(domain), origin));
             };
             let (flow, difference) = pair.sizes;
+            let contact = if pair.carried { CARRIED } else { CONTACT };
             let mut positive = |name: &str, default: f64, unit: &str| {
                 let value = builder.parameter(&named(name), default, unit)?;
                 let zero = Expr::quantity(0.0, unit);
                 let message = format!("`{}` must be positive", named(name));
                 let condition = value.combine(BinaryOp::Greater, zero);
+                // Messages show the fault, not this file.
+                let condition = Expr::new(condition.kind().clone(), origin.clone());
                 builder.assert(&condition, &message, crate::model::Action::Error)?;
                 Ok::<_, Diagnostic>(value)
             };
-            let resistance = positive("resistance", CONTACT * difference / flow, &per_flow)?;
+            let resistance = positive("resistance", contact * difference / flow, &per_flow)?;
             let leakage = if open {
                 positive("leakage", LEAKAGE * flow / difference, &per_difference)?
             } else {
@@ -234,12 +276,12 @@ impl Library {
             };
             ratios.insert(pair.name.clone(), (leakage, resistance));
         }
-        let (begins, ends) = conditions(&mut builder, timing)?;
+        let steps = transitions(&mut builder, timing)?;
         let mut chart = ChartBuilder::new();
         chart.locate(origin);
-        let healthy = chart.mode(FAULT_MODES[0]);
-        let faulty = chart.mode(FAULT_MODES[1]);
-        let ended = ends.as_ref().map(|_| chart.mode(FAULT_MODES[2]));
+        let names = &FAULT_MODES[..fault_mode_count(&steps)];
+        let modes: Vec<_> = names.iter().map(|name| chart.mode(name)).collect();
+        let (healthy, faulty) = (modes[0], modes[1]);
         for (pair, (difference, zero)) in pairs.iter().zip(&equal) {
             let (leakage, resistance) = &ratios[&pair.name];
             let contact = resistance.combine(BinaryOp::Multiply, pair.flow.clone());
@@ -252,24 +294,16 @@ impl Library {
                 chart.equation(healthy, pair.flow.clone(), nothing.clone());
                 chart.equation(faulty, pair.difference.clone(), contact.clone());
             }
-            if let Some(ended) = ended {
+            for ended in &modes[2..] {
                 if open {
-                    chart.equation(ended, pair.difference.clone(), contact);
+                    chart.equation(*ended, pair.difference.clone(), contact.clone());
                 } else {
-                    chart.equation(ended, pair.flow.clone(), nothing);
+                    chart.equation(*ended, pair.flow.clone(), nothing.clone());
                 }
             }
         }
-        match (&ends, ended) {
-            (Some(ends), Some(ended)) => {
-                // If both hold, the end wins.
-                let not = ends.apply(crate::graph::UnaryOp::Not);
-                let begins = begins.combine(BinaryOp::And, not);
-                chart.transition(healthy, faulty, begins.clone());
-                chart.transition(faulty, ended, ends.clone());
-                chart.transition(ended, faulty, begins);
-            }
-            _ => chart.transition(healthy, faulty, begins),
+        for (from, to, condition) in steps {
+            chart.transition(modes[from], modes[to], condition);
         }
         let active = builder.hidden_discrete("", Unit::one(), origin);
         builder.chart_for(&active, &chart)?;
@@ -332,6 +366,9 @@ impl Library {
         let across = |end, index: usize| {
             node(ExprKind::Across(end, u32::try_from(index).unwrap_or(u32::MAX)))
         };
+        let base = |flow: &DomainVariable| {
+            flow.name.split_once('(').map_or(&*flow.name, |(base, _)| base).to_owned()
+        };
         for flow in flows {
             let product = |index: &usize| {
                 domain.across[*index].unit.dimension().multiply(&flow.unit.dimension()) == watt
@@ -344,11 +381,11 @@ impl Library {
             builder.flow(&variable, Some(from), Some(to))?;
             let difference =
                 node(ExprKind::Binary(BinaryOp::Subtract, across(a, index), across(b, index)));
-            let base = flow.name.split_once('(').map_or(&*flow.name, |(base, _)| base);
             pairs.push(Pair {
                 flow: variable,
                 difference,
-                name: base.to_owned(),
+                name: base(flow),
+                carried: base(flow) != base(&flows[0]),
                 sizes: (flow.nominal.unwrap_or(1.0), other.nominal.unwrap_or(1.0)),
                 units: (flow.unit.clone(), other.unit.clone()),
             });

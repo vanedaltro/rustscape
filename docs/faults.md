@@ -125,9 +125,9 @@ Values are written as on the [command line](command-line.md#values-for-parameter
 
 **When.** A fault without `from` is there from the start: the model starts from the initial values of the faulty equations. With `from`, it is an event like any other. The solver ends a step at this moment, finds values that fit the new equations and goes on. States keep their values, such as the current of a coil and the speed of a mass.
 
-**Conditions** can use every variable, input and parameter of the whole model, with the names that the results have. The fault begins at the moment at which the condition becomes true, which the run reports, and not at the next step. It stays from then on, even if the condition becomes false again; `until` ends it. A fault begins once. The moment is found within 1e-10 s, never too early.
+**Conditions** can use every variable, input and parameter of the whole model, with the names that the results have. The fault begins at the moment at which the condition becomes true, which the run reports, and not at the next step. It stays from then on, even if the condition becomes false again; `until` ends it. A fault begins once, also if its condition becomes true again after the end; only [calls](#choosing-faults) can repeat it. If `until` holds already when the fault begins, it ends at the same moment. The moment is found within 1e-10 s, never too early.
 
-**Calls.** With `from = call`, the model has one more input, such as `lamp.burnt.call`. The program calls `start_fault` and `end_fault`, as often as it likes; an input of a [mixed model](language/mixed-signal.md) or of an [FMI unit](fmi.md) works too. Only faults that were chosen can be called, because a fault that was not chosen is not in the model.
+**Calls.** With `from = call`, the model has one more input, such as `lamp.burnt.call`. The program calls `start_fault` and `end_fault`, as often as it likes; an input of a [mixed model](language/mixed-signal.md) or of an [FMI unit](fmi.md) works too. If `until` ends the fault first, its mode is `spent` until the program calls `end_fault`; then it can be called again. Only faults that were chosen can be called, because a fault that was not chosen is not in the model.
 
 **Several faults** of one model are independent. If two of them change the same parameter, the one that was chosen first is applied first, and the next sees the changed value. If two replace the same equation, the first chosen of those that are active is in force.
 
@@ -161,11 +161,13 @@ A real break is not perfect, and neither is a real contact. So something remains
 | Domain | Open, `leakage` | Touching, `resistance` |
 |---|---|---|
 | Electrical | 1 nS | 1 mOhm |
-| Others | a billionth of the ratio of the usual flow to the usual difference of the domain | a thousandth of the ratio of the usual difference to the usual flow |
+| Others | a billionth of the ratio of the usual flow to the usual difference of the domain | a thousandth of the ratio of the usual difference to the usual flow; a millionth for what a flow carries along, such as the energy of a gas |
 
 Both can be chosen, as in `open(coil.p, leakage = 1 uS)`. In a domain with several pairs of variables, each has its own, such as `leakage_Phi`. A wire that closes again after `until` is a contact with `resistance`.
 
 **Coils.** The current of a coil cannot stop at once. If the wire next to it opens, the current goes on through the leakage, and the voltage is what this takes: a few amperes through 1 nS are billions of volts for a moment. Real contacts draw an arc instead. The energy of the coil ends in the leakage in both cases, and what happens elsewhere afterwards is the same. Whoever wants to see the voltage chooses a `leakage` that fits the contact, or models the arc.
+
+With 10 mH and 1 nS, the current ends within some 1e-11 s. Late in a long run, times do not have enough digits for steps as short as this, and the run stops with `step-too-small` and the name of the fault. A larger `leakage`, such as 1 uS, avoids this.
 
 ```console
 $ rustscape run . circuit --stop "8 ms" --record coil.i --record "coil.v" --interval "2 ms" --fault "open(coil.p, from = 5 ms, leakage = 0.01 S)"

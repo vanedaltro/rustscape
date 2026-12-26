@@ -136,6 +136,8 @@ pub(super) struct Plan {
     pub network_data: Vec<(NodeRef, String, NumberArray, Origin)>,
     /// Arrays of a domain.
     pub shared: Vec<SharedArray>,
+    /// Typical sizes of the flows of a domain in SI units.
+    pub flow_sizes: HashMap<String, f64>,
     pub equations: Vec<Scalar>,
     pub initial_equations: Vec<Scalar>,
     pub connections: Vec<(Port, Port, Origin)>,

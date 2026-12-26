@@ -42,7 +42,7 @@ pub use evaluate::{Environment, Number, compare};
 pub use expr::{Expr, ExprKind, NetworkLookup};
 pub use fault::{
     Change, FAULT_MODES, FaultEnd, FaultParameter, FaultStart, Gap, GapKind, NodeNames, PartFaults,
-    StatedFault,
+    StatedFault, fault_mode_count, fault_transitions,
 };
 pub use filter::Polynomial;
 pub use foreign::{

@@ -11,7 +11,7 @@ use std::rc::Rc;
 
 use rustscape_ir::{
     BinaryOp, Diagnostic, Expr, ExprKind, FAULT_MODES, FaultEnd, FaultParameter, FaultStart,
-    Origin, Priority, StatedFault, UnaryOp,
+    Origin, Priority, StatedFault, UnaryOp, fault_mode_count, fault_transitions,
 };
 use rustscape_units::Unit;
 
@@ -854,7 +854,7 @@ impl<'p> Elaborator<'_, 'p> {
         let choice = self.active[position].choice.clone();
         let state = self.active[position].state.clone();
         let at = choice.origin();
-        let (begins, ends) = self.fault_conditions(&choice);
+        let steps = self.fault_steps(&choice);
         let holds = is_faulty(&state);
         self.add_checks(&not(holds.clone()), healthy.checks);
         self.add_checks(&holds, faulty.checks);
@@ -866,33 +866,24 @@ impl<'p> Elaborator<'_, 'p> {
         let entry = std::mem::take(&mut self.active[position].entry);
         mode(FAULT_MODES[0], healthy.equations.clone(), Updates::new());
         mode(FAULT_MODES[1], faulty.equations, entry);
-        let mut step = |from, to, condition| {
+        for name in &FAULT_MODES[2..fault_mode_count(&steps)] {
+            mode(name, healthy.equations.clone(), Updates::new());
+        }
+        for (from, to, condition) in steps {
             let origin = at.clone();
             chart.transitions.push(plan::Step { from, through: None, to, condition, origin });
-        };
-        if let Some(ends) = ends {
-            // If both hold, the end wins.
-            let begins = joined(BinaryOp::And, begins, not(ends.clone()));
-            step(0, 1, begins.clone());
-            step(1, 2, ends);
-            step(2, 1, begins);
-            let (name, origin) = (FAULT_MODES[2].to_owned(), at.clone());
-            let (equations, entry) = (healthy.equations, Updates::new());
-            chart.modes.push(plan::Mode { name, equations, entry, origin });
-        } else {
-            step(0, 1, begins);
         }
         self.plan.charts.push(chart);
         Ok(())
     }
 
-    /// When a fault begins and ends.
-    fn fault_conditions(&mut self, choice: &Choice) -> (Expr, Option<Expr>) {
+    /// When a fault begins and ends, as changes of its mode.
+    fn fault_steps(&mut self, choice: &Choice) -> Vec<(usize, usize, Expr)> {
         let at = choice.origin();
         let name = &choice.path[0];
         let time = Expr::new(ExprKind::Time, at.clone());
         let half = number(0.5, &at);
-        let mut ends = None;
+        let mut withdrawn = None;
         let begins = match choice.timing.0 {
             FaultStart::Run => super::term::truth(true, &at),
             FaultStart::Time(from) => {
@@ -909,22 +900,18 @@ impl<'p> Elaborator<'_, 'p> {
                     bounds: None,
                     origin: at.clone(),
                 });
-                ends = Some(joined(BinaryOp::LessEqual, call.clone(), half.clone()));
+                withdrawn = Some(joined(BinaryOp::LessEqual, call.clone(), half.clone()));
                 joined(BinaryOp::Greater, call, half)
             }
         };
-        let own = match choice.timing.1 {
+        let until = match choice.timing.1 {
             FaultEnd::Never => None,
             FaultEnd::Time(until) => {
                 Some(joined(BinaryOp::GreaterEqual, time, self.instant(choice, "until", until)))
             }
             FaultEnd::Condition => Some(self.stand_in(format!("{name}.until#"), &at)),
         };
-        let ends = match (ends, own) {
-            (Some(a), Some(b)) => Some(joined(BinaryOp::Or, a, b)),
-            (a, b) => a.or(b),
-        };
-        (begins, ends)
+        fault_transitions(&begins, withdrawn.as_ref(), until.as_ref())
     }
 
     /// Stands for a condition over the whole model, which is not known here.

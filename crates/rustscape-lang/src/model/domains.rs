@@ -168,9 +168,14 @@ impl<'p> Elaborator<'_, 'p> {
             return Err(self.fail("not-fixed", span, message, "depends on something else"));
         }
         if through {
-            // Only its size and unit matter; the nodes give it a value.
+            // Only its size and unit matter; the nodes give it a value. Faults of
+            // connections use the typical size, if it is one.
             let run = self.run(&term, span)?;
             let (items, unit) = Run::clone(&run).into_numbers(&self.origin(span));
+            let size = wanted.nominal.filter(|(_, own)| own.is_commensurate(&unit));
+            if let Some((size, _)) = size.filter(|(size, _)| size.is_finite() && *size > 0.0) {
+                self.plan.flow_sizes.insert(name.to_owned(), size);
+            }
             return Ok(Term::running(Run { items, unit: Some(unit) }, Varies::Always));
         }
         let run = self.run(&term, span)?;
@@ -262,6 +267,10 @@ impl<'p> Elaborator<'_, 'p> {
             let unit = run.unit.as_ref().map_or_else(|| "1".to_owned(), ToString::to_string);
             for name in element_names(entry.name, run.items.dims()) {
                 builder.through(&name, &unit, Shape::SCALAR)?;
+                if let Some(size) = self.plan.flow_sizes.get(entry.name) {
+                    let scale = run.unit.as_ref().map_or(1.0, rustscape_units::Unit::scale);
+                    builder.typical_flow(&name, size / scale)?;
+                }
                 if let Some(energy) = entry.attributes.carries {
                     builder.carries(&name, energy)?;
                 }
