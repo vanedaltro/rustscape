@@ -1,0 +1,376 @@
+# The gallery and the mechanisms. The build runs each machine with its `options`
+# and takes pictures and numbers from the results. `within` says for which values
+# the text is true; the build fails if a result leaves this range.
+
+[[machine]]
+name = "flexible-arm"
+field = "Mechanics"
+title = "A thin arm that trembles"
+front = true
+about = [
+    "The hinge turns the arm by half a turn within a second, speeding up and slowing down smoothly, and then stands still. The load at the end does not stop with it.",
+    "The aluminium strip is 4 mm thick and bends in the plane of the motion, first against the turn and then with it. It goes on trembling, because nothing in the model takes the energy away.",
+]
+model = "docs/examples/mechanisms/flexible_arm.scape"
+options = ["--stop", "2 s", "--interval", "10 ms"]
+browser = { show = ["hinge.q", "tip.y"] }
+gallery = true
+motion = ["hinge.q", "tip.y"]
+fact = [
+    { text = "Sway of the load after the hinge stops", how = "least", of = "tip.y", times = -2000, unit = "mm", digits = 0, within = [80, 180] },
+    { text = "Fastest speed of the hinge", how = "largest", of = "hinge.w", unit = "rad/s", digits = 2, within = [6.2, 6.35] },
+    { text = "Largest torque at the hinge", how = "largest", of = "hinge.effort", unit = "N·m", digits = 1, within = [3, 9] },
+]
+[machine.picture]
+kind = "motion"
+from = [0, 0, 1]
+moments = 13
+until = 1
+way = ["tip.x", "tip.y", "tip.z"]
+alt = "Outlines of an arm that swings by half a turn and bends on the way"
+
+[[machine]]
+name = "network"
+field = "Electrical networks"
+title = "A network with 14 buses"
+front = true
+about = [
+    "Five generators and eleven loads share a grid of 17 lines and three transformers. This is a well-known test network, and the voltages agree with those that its archive publishes.",
+    "The further a bus lies from the generator at bus 1, the more its voltage lags behind. That lag is what drives power through the lines. The voltages stay close to the nominal ones, because the machines at buses 2, 3, 6 and 8 hold theirs.",
+]
+model = "packs/electrical/examples/ieee_14_bus.scape"
+options = ["--stop", "0.5 s", "--interval", "10 ms", "--record", "V", "--record", "angle"]
+browser = { show = ["V(9)", "V(14)", "V(3)"] }
+fact = [
+    { text = "Lowest voltage of a bus, relative to the nominal one", how = "last", of = "V(3)", unit = "", digits = 3, within = [1.005, 1.015] },
+    { text = "Voltage of bus 14, where the archive has 1.036", how = "last", of = "V(14)", unit = "", digits = 3, within = [1.034, 1.038] },
+    { text = "Angle of bus 14, where the archive has −16.0°", how = "last", of = "angle(14)", unit = "°", digits = 1, within = [-16.2, -15.8] },
+]
+[machine.picture]
+kind = "network"
+value = "V"
+angle = "angle"
+alt = "Map of the network with the voltage of each bus; the angle grows with the distance from bus 1"
+place = [[8, 66], [24, 91], [80, 91], [64, 70], [34, 66], [34, 40], [80, 54], [93, 54], [66, 42], [59, 25], [46, 30], [9, 33], [24, 10], [68, 9]]
+line = [[1, 2], [1, 5], [2, 3], [2, 4], [2, 5], [3, 4], [4, 5], [4, 7], [4, 9], [5, 6], [6, 11], [6, 12], [6, 13], [7, 8], [7, 9], [9, 10], [9, 14], [10, 11], [12, 13], [13, 14]]
+
+[[machine]]
+name = "step-down-converter"
+field = "Power electronics"
+title = "A step-down converter, pulse by pulse"
+about = [
+    "Two transistors switch the coil between 800 V and ground, 20 000 times each second. The coil turns these pulses into an almost steady current, and what is left is the ripple in the lower curve.",
+    "Between the two there is a short time in which neither conducts. It makes the mean voltage a little smaller than the share of the pulses says.",
+]
+model = "packs/electrical/examples/synchronous_buck.scape"
+options = ["--stop", "5 ms", "--record", "l.i", "--record", "r.v", "--record", "upper.n.v"]
+browser = { show = ["l.i", "upper.n.v"] }
+fact = [
+    { text = "Mean current", how = "mean", of = "l.i", unit = "A", digits = 1, within = [48.5, 49.5] },
+    { text = "Ripple of the current", how = "span", of = "l.i", unit = "A", digits = 1, within = [3, 4.5] },
+    { text = "Mean voltage at the load", how = "mean", of = "r.v", unit = "V", digits = 1, within = [195, 198] },
+]
+[machine.picture]
+kind = "curves"
+time = { unit = "ms", times = 1000, from = 4.8 }
+alt = "Voltage pulses of 800 V, and below them a current that rises and falls a little around 49 A"
+panel = [
+    { unit = "V", curve = [{ of = "upper.n.v", name = "Voltage before the coil", colour = 1 }] },
+    { unit = "A", curve = [{ of = "l.i", name = "Current in the coil", colour = 2 }] },
+]
+
+[[machine]]
+name = "refrigerator"
+field = "Heat and fluids"
+title = "A refrigerator with R134a"
+front = true
+about = [
+    "The refrigerant goes around: the compressor raises its pressure, the condenser turns it into liquid, the valve lets it expand, and in the evaporator it boils and takes heat from the room.",
+    "Left of the curve the refrigerant is liquid, right of it vapour, and below it both. The upper side of the cycle gives heat away, and the lower one takes it up. The valve keeps the vapour a little warmer than boiling, so that no liquid reaches the compressor.",
+]
+model = "crates/rustscape-lang/library/examples/two_phase_fluid/refrigeration_cycle.scape"
+options = ["--stop", "600 s", "--interval", "5 s"]
+browser = { show = ["evaporator.tube.Q", "compressor.work", "condenser.tube.Q"] }
+fact = [
+    { text = "Heat taken from the room, for each joule of work", how = "last", of = "evaporator.tube.Q", by = "compressor.work", unit = "J", digits = 1, within = [4.5, 5] },
+    { text = "Cooling", how = "last", of = "evaporator.tube.Q", unit = "W", digits = 0, within = [990, 1050] },
+    { text = "Work of the compressor", how = "last", of = "compressor.work", unit = "W", digits = 0, within = [210, 222] },
+    { text = "Vapour above its boiling point at the valve", how = "last", of = "valve.superheat", unit = "K", digits = 1, within = [4, 5] },
+]
+[machine.picture]
+kind = "cycle"
+tables = "crates/rustscape-lang/library/foundation/two_phase_fluid/media/r134a.scape"
+alt = "The cycle of the refrigerant over enthalpy and pressure, around the border between liquid and vapour"
+corner = [
+    { pressure = "compressor.A.p", energy = "compressor.Phi", flow = "compressor.mdot", name = "Compressor", side = "right" },
+    { pressure = "compressor.B.p", energy = "condenser.tube.Phi(1)", flow = "condenser.tube.mdot(1)", name = "Condenser gives heat away", side = "up" },
+    { pressure = "condenser.B.p", energy = "condenser.tube.Phi(3)", flow = "condenser.tube.mdot(3)", name = "Valve", side = "left" },
+    { pressure = "valve.B.p", energy = "valve.Phi", flow = "valve.mdot", name = "Evaporator takes heat up", side = "down" },
+]
+
+[[machine]]
+name = "lifting-circuit"
+field = "Hydraulics"
+title = "Oil that lifts a tonne"
+about = [
+    "A pump pushes oil below a piston with a load of one tonne. The valve opens for a second and closes again, and the load stays where it is, because a counterbalance valve holds the oil.",
+    "Lowering takes pressure too. The pump has to open that valve first, which is why the pressure above the piston rises when the load goes down.",
+]
+model = "packs/fluid_power/examples/lifting.scape"
+options = ["--stop", "4 s", "--interval", "5 ms"]
+browser = { show = ["circuit.x", "circuit.cylinder.body.a.p", "circuit.cylinder.body.b.p"] }
+fact = [
+    { text = "Height that the load reaches", how = "span", of = "circuit.x", times = 1000, unit = "mm", digits = 0, within = [180, 230] },
+    { text = "Pressure that holds the load", how = "last", of = "circuit.cylinder.body.a.p", times = 1e-5, unit = "bar", digits = 0, within = [48, 56] },
+    { text = "Most power at the pump", how = "most", of = "circuit.work_in", times = 0.001, unit = "kW", digits = 1, within = [5, 6.5] },
+]
+[machine.picture]
+kind = "curves"
+time = { unit = "s", times = 1 }
+alt = "The load rises, rests and sinks a part of the way; the pressure below the piston carries it while it rests"
+panel = [
+    { unit = "mm", times = 1000, curve = [{ of = "circuit.x", name = "Height of the load", colour = 1 }] },
+    { unit = "bar", times = 1e-5, curve = [{ of = "circuit.cylinder.body.a.p", name = "Pressure below the piston", colour = 2 }, { of = "circuit.cylinder.body.b.p", name = "Pressure above it", colour = 3 }] },
+]
+
+[[machine]]
+name = "weak-cell"
+field = "Batteries"
+title = "One weak cell in a battery"
+about = [
+    "Four cells in series give the same current, but the second one has only 80 % of the capacity of the others. When it is empty, the battery has to stop, although the other three still have a fifth of their charge.",
+    "At its end, the voltage of the weak cell falls quickly. This is why a battery watches each cell and not only their sum.",
+]
+model = "packs/battery/examples/weak_cell.scape"
+options = ["--stop", "2880 s", "--interval", "20 s"]
+browser = { show = ["string.cell(1).level", "string.cell(2).level"] }
+fact = [
+    { text = "Charge left in the strong cells", how = "last", of = "string.cell(1).level", times = 100, unit = "%", digits = 0, within = [19.5, 20.5] },
+    { text = "Voltage of a strong cell at the end", how = "last", of = "string.cell(1).v", unit = "V", digits = 2, within = [3.2, 3.4] },
+    { text = "Voltage of the weak cell at the end", how = "last", of = "string.cell(2).v", unit = "V", digits = 2, within = [2.4, 2.8] },
+]
+[machine.picture]
+kind = "curves"
+time = { unit = "min", times = 0.016666666666666666 }
+alt = "The charge of the weak cell reaches zero while the others keep a fifth, and its voltage falls quickly at the end"
+panel = [
+    { unit = "%", times = 100, curve = [{ of = "string.cell(1).level", name = "Charge of a strong cell", colour = 1 }, { of = "string.cell(2).level", name = "Charge of the weak cell", colour = 2 }] },
+    { unit = "V", curve = [{ of = "string.cell(1).v", name = "Voltage of a strong cell", colour = 1 }, { of = "string.cell(2).v", name = "Voltage of the weak cell", colour = 2 }] },
+]
+
+[[machine]]
+name = "house"
+field = "Energy at home"
+title = "A house over a day in June"
+front = true
+about = [
+    "Twelve solar modules, a battery and an inverter supply a house on a clear day. The battery takes the sun of the morning first. Once it is full, the rest goes to the grid, and in the evening the house lives from the battery.",
+    "The waves of the grid have 50 Hz, so a day has more than four million of them. This run computes their amplitudes instead, which is why it takes seconds and not hours.",
+]
+model = "packs/energy/examples/house_day.scape"
+options = ["--set", "home.hour=0", "--phasor", "50 Hz", "--stop", "24 hr", "--interval", "5 min"]
+[machine.browser]
+stop = "0.2 s"
+every = "1 ms"
+show = ["home.P_solar", "home.P_load", "home.P_grid"]
+note = "In the browser it runs with all waves for a moment at 11 h. That page cannot compute amplitudes, so it cannot show the whole day."
+[machine.picture]
+kind = "curves"
+time = { unit = "h", times = 0.0002777777777777778 }
+alt = "Solar power over the day, the smaller use of the house, the power to the grid after the battery is full, and the charge of the battery"
+panel = [
+    { unit = "kW", times = 0.001, curve = [{ of = "home.P_solar", name = "From the sun", colour = 2, area = true }, { of = "home.P_grid", name = "To the grid", colour = 3 }, { of = "home.P_load", name = "Used in the house", colour = 1 }] },
+    { unit = "%", times = 100, curve = [{ of = "home.level", name = "Charge of the battery", colour = 4 }] },
+]
+[[machine.fact]]
+text = "From the sun"
+how = "last"
+of = "home.solar_energy"
+unit = "kWh"
+digits = 1
+within = [21.5, 23]
+[[machine.fact]]
+text = "Used in the house"
+how = "last"
+of = "home.load_energy"
+unit = "kWh"
+digits = 1
+within = [10.5, 11.5]
+[[machine.fact]]
+text = "Given to the grid"
+how = "last"
+of = "home.grid_energy"
+unit = "kWh"
+digits = 1
+within = [8, 9.5]
+
+[[machine]]
+name = "parking-robot"
+field = "Robots"
+title = "A robot that stops at the wall"
+about = [
+    "A small robot hears the wall ahead with ultrasound, drives towards it, slows down and stops in front of it. The distance that its program knows comes in steps, because the sensor listens only from time to time.",
+    "The model has the whole robot: the battery with its fuse and relay, two gear motors with their drivers, the program that controls them, and a servo that lifts an arm after a second.",
+]
+model = "packs/electronics/examples/parking_robot.scape"
+options = ["--stop", "5 s", "--interval", "10 ms"]
+browser = { show = ["robot.x", "robot.distance", "robot.servo.angle"] }
+fact = [
+    { text = "Distance to the wall at the end", how = "last", of = "robot.signals.d", times = 100, unit = "cm", digits = 1, within = [29.5, 30.5] },
+    { text = "Fastest speed", how = "largest", of = "robot.body.v", unit = "m/s", digits = 2, within = [0.4, 0.46] },
+    { text = "Most current through the fuse", how = "largest", of = "robot.fuse.i", unit = "A", digits = 2, within = [0.7, 1] },
+]
+[machine.picture]
+kind = "curves"
+time = { unit = "s", times = 1 }
+alt = "The distance to the wall falls and stays at 30 cm; the speed rises quickly and sinks slowly before the end"
+panel = [
+    { unit = "m", curve = [{ of = "robot.signals.d", name = "Distance to the wall", colour = 1 }] },
+    { unit = "m/s", curve = [{ of = "robot.body.v", name = "Speed", colour = 2 }] },
+]
+
+[[machine]]
+name = "electric-car"
+field = "Vehicles"
+title = "Two minutes in the city"
+about = [
+    "A driver follows the first two minutes of the urban cycle of the US Environmental Protection Agency. The car reaches the wanted speed so closely that one curve hides the other.",
+    "Below zero, the motor brakes and charges the battery. A part of the energy for speeding up comes back this way.",
+]
+model = "packs/vehicle/examples/urban_cycle.scape"
+options = ["--stop", "120 s", "--interval", "0.5 s", "--rtol", "1e-4", "--atol", "1e-7"]
+browser = { stop = "50 s", show = ["car.v", "car.wanted", "car.P"] }
+fact = [
+    { text = "Way", how = "last", of = "car.distance", times = 0.001, unit = "km", digits = 2, within = [1.0, 1.15] },
+    { text = "Used from the battery", how = "last", of = "car.used", times = 1000, unit = "Wh", digits = 0, within = [95, 125] },
+    { text = "Most power into the battery", how = "least", of = "car.P", times = -0.001, unit = "kW", digits = 1, within = [20, 32] },
+]
+[machine.picture]
+kind = "curves"
+time = { unit = "s", times = 1 }
+alt = "The speed of the car follows the cycle; the power of the battery is negative whenever the car brakes"
+panel = [
+    { unit = "km/h", times = 3.6, curve = [{ of = "car.wanted", name = "Wanted speed", colour = 3 }, { of = "car.v", name = "Speed", colour = 1 }] },
+    { unit = "kW", times = 0.001, curve = [{ of = "car.P", name = "Power of the battery", colour = 2, area = true }] },
+]
+
+# The mechanisms: with `motion`, their pages show what `rustscape run --view` writes,
+# with these variables beside it.
+
+[[machine]]
+name = "arm"
+field = "Joints"
+title = "An arm that falls and swings"
+about = [
+    "Two links hang on two hinges, and nothing drives them. The arm falls from its first position and swings, but the lower link does not simply follow: it bends back and forth against the upper one.",
+    "Only the elbow has a little friction. It takes the energy away bit by bit, so each swing is a little smaller than the last.",
+]
+model = "docs/examples/mechanisms/arm.scape"
+options = ["--stop", "5 s", "--interval", "10 ms"]
+browser = { show = ["shoulder.q", "elbow.q"] }
+motion = ["shoulder.q", "elbow.q"]
+fact = [
+    { text = "Fastest turn of the elbow", how = "largest", of = "elbow.w", unit = "rad/s", digits = 1, within = [2, 2.2] },
+]
+[machine.picture]
+kind = "motion"
+from = [0, -1, 0]
+moments = 8
+until = 0.7
+way = ["tip.x", "tip.y", "tip.z"]
+alt = "Outlines of an arm with two links that falls and swings"
+
+[[machine]]
+name = "driven-arm"
+field = "Joints and circuits"
+title = "An arm with a motor and a battery"
+about = [
+    "A battery feeds a motor from the electrical library, and the motor turns the shoulder of the same arm. The equations of the circuit and of the mechanism are solved together.",
+    "The arm goes over the top and then round and round, faster each time. The current is largest at the start, when only the winding limits it, and falls as the motor becomes fast and makes a voltage of its own.",
+]
+model = "docs/examples/mechanisms"
+component = "driven_arm"
+text = "docs/examples/mechanisms/driven_arm.scape"
+options = ["--stop", "4 s", "--interval", "10 ms"]
+browser = { not = "This model has two files, and the page that runs models takes one text. The arm alone can be run there." }
+motion = ["winding.i", "robot.shoulder.w"]
+fact = [
+    { text = "Current at the start, which is 24 V / 0.5 Ω", how = "most", of = "winding.i", unit = "A", digits = 1, within = [47.9, 48.1] },
+    { text = "Fastest speed of the shoulder; without a load it could reach 30 rad/s", how = "largest", of = "robot.shoulder.w", unit = "rad/s", digits = 1, within = [25, 32] },
+]
+[machine.picture]
+kind = "motion"
+from = [0, -1, 0]
+moments = 10
+until = 0.6
+way = ["robot.tip.x", "robot.tip.y", "robot.tip.z"]
+alt = "Outlines of an arm that a motor turns upwards"
+
+[[machine]]
+name = "moved-arm"
+field = "Given motion"
+title = "What a motion costs"
+about = [
+    "Here the motion is given: both joints follow smooth waves, and rustscape finds the torques that this takes. This tells you which motors a robot needs before you buy them.",
+    "The shoulder needs much more torque than the elbow, because it carries both links.",
+]
+model = "docs/examples/mechanisms/moved_arm.scape"
+options = ["--stop", "4.2 s", "--interval", "10 ms"]
+browser = { show = ["shoulder.effort", "elbow.effort"] }
+motion = ["shoulder.effort", "elbow.effort"]
+fact = [
+    { text = "Most torque at the shoulder", how = "largest", of = "shoulder.effort", unit = "N·m", digits = 1, within = [10, 40] },
+    { text = "Most torque at the elbow", how = "largest", of = "elbow.effort", unit = "N·m", digits = 1, within = [2, 10] },
+]
+[machine.picture]
+kind = "motion"
+from = [0, -1, 0]
+moments = 9
+until = 2.0
+way = ["tip.x", "tip.y", "tip.z"]
+alt = "Outlines of an arm that folds and unfolds while it swings"
+
+[[machine]]
+name = "track"
+field = "Curves"
+title = "A cart on a curved track"
+about = [
+    "A cart rolls along a smooth curve through five points in space. Without friction, its speed depends only on its height: it is fastest in the valley and slower on the hill behind it.",
+    "The curves show the height and the force that the track needs to hold the cart.",
+]
+model = "docs/examples/mechanisms/track.scape"
+options = ["--stop", "1.25 s", "--interval", "5 ms"]
+browser = { show = ["place.z", "place.vx"] }
+motion = ["place.z", "held.*"]
+fact = [
+    { text = "Lowest point of the way", how = "least", of = "place.z", unit = "m", digits = 2, within = [0.2, 0.45] },
+]
+[machine.picture]
+kind = "motion"
+from = [-1, -3, 1]
+moments = 12
+until = 1.25
+way = ["place.x", "place.y", "place.z"]
+alt = "A cart at several moments on a track that goes down and up again"
+
+[[machine]]
+name = "hoist"
+field = "Cables"
+title = "Two weights on a cable"
+about = [
+    "A cable runs over a wheel from one weight to the other. The heavier one sinks and pulls the lighter one up, both with the same acceleration.",
+    "For weights of 3 kg and 2 kg, that is a fifth of the acceleration of free fall, because one kilogram of difference moves five.",
+]
+model = "docs/examples/mechanisms/hoist.scape"
+options = ["--stop", "1 s", "--interval", "10 ms"]
+browser = { show = ["left.q", "right.q"] }
+motion = ["left.q", "right.q"]
+fact = [
+    { text = "Way in one second, where theory says 0.981 m", how = "last", of = "right.q", unit = "m", digits = 3, within = [0.98, 0.982] },
+]
+[machine.picture]
+kind = "motion"
+from = [0, -1, 0]
+moments = 7
+until = 1
+alt = "One weight sinks while the other rises by the same way"

@@ -68,6 +68,23 @@ Whatever a program can do belongs into `rustscape::session` first, with the same
 
 `just c-test` installs both below `target/c` and tests them from outside. It needs CMake, a C and a C++ compiler and, except on Windows, `make` and `pkg-config`. It takes about a minute after the library is built, and is not part of `just check`.
 
+## The site
+
+`just site` builds everything into `target/site`: the pages in `site`, the engine for the browser from `crates/rustscape-web`, the documentation from `docs` and `packs`, and the gallery and the mechanisms from the results of the command line. It takes less than a minute after the first build; `just site-serve` also shows them. Both need the target `wasm32-unknown-unknown`, which `rustup target add` installs. Built files are not committed. The build fails if the engine needs a function of the browser or becomes larger than the limit in `xtask/src/site/mod.rs`, or if a link, a heading or a file that a page names does not exist.
+
+- `site/plan/documents.toml` has the order of the documentation. Name each new page of `docs` there; packages follow by themselves.
+- `site/plan/machines.toml` has the machines of the gallery and the mechanisms: the command, the picture, the text, and the numbers with the range in which the text remains true. The build fails if a result leaves its range.
+- `site/plan/frame.html` is what these pages share. Their styles are in `site/pages.css`, and those of all pages in `site/style.css`.
+- A Scape example of the documentation gets a link that runs it if it is a whole model. A block of Mermaid with `graph LR` or `flowchart LR` becomes a drawing if it is simple, and otherwise stays text.
+- `licences.txt` has the terms of all crates in the engine and of the fonts. The build collects it, and fails if a crate comes without a file with its licence.
+- `site/share.png` is what other sites show for a link. `site/check/share.py` makes it from the front page; run it when that changes.
+
+A browser has no threads, clock, files, programs or libraries. Code that all targets share asks for them only where it can go on without them, as `crates/rustscape-solve/src/clock.rs` does.
+
+The examples of the page are listed in `site/run/examples.txt`. `just site-compare` runs all of them with the engine for the browser, in Node.js, and with the command line, and names the variable that differs most where it is by more than the tolerance. None should: the engine computes functions such as `exp` with `libm` on every system, because those of the systems differ in their last digits. `node site/check/parts.mjs` tests parts of the page without a browser. `site/check/page.py` uses the page in a real browser; it needs Playwright. `site/check/site.py` opens all other pages in the same way, and fails if one asks another host for anything or does not fit a telephone.
+
+Pages load nothing from another host.
+
 ## Dependencies
 
 Linked dependencies must use a licence on the allow-list in `deny.toml`. GPL programs may be run as separate tools, never linked.

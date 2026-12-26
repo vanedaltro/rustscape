@@ -5,77 +5,29 @@
 <title>rustscape: open physical simulation</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="Describe a machine as connected parts and simulate it from Rust, C, C++, Python, Lua or the command line. Open source, MIT licence.">
+<!-- Nothing may be asked of another host. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'">
 <meta property="og:title" content="rustscape">
 <meta property="og:description" content="An open simulation engine for electrical, mechanical, thermal and fluid systems.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://vanedaltro.github.io/rustscape/">
+<meta property="og:image" content="https://vanedaltro.github.io/rustscape/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The first page of rustscape: connect the parts of a machine, then watch it run, beside a motor and its curves">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%231b3fae'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23e08a4f'/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;750&family=JetBrains+Mono&display=swap">
-<style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#10141f);--ink:light-dark(#141a2b,#e9ecf4);--soft:light-dark(#525b70,#a9b1c4);--line:light-dark(#d5d9e2,#30384c);--blue:#1b3fae;--deep:#142f84;--copper:#e08a4f;--link:light-dark(#1b3fae,#9db4ff);--mark:light-dark(#b4551b,#f0a16b)}
-*{box-sizing:border-box;min-width:0}
-html{scroll-behavior:smooth}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
-a{color:var(--link);text-underline-offset:3px}
-:focus-visible{outline:3px solid var(--copper);outline-offset:3px}
-.band{padding:clamp(40px,6vw,84px) max(5vw,16px)}
-.in{max-width:1240px;margin:auto}
-h1{font-size:clamp(34px,4.4vw,52px);line-height:1.05;font-weight:750;margin:0 0 18px;text-wrap:balance}
-h2{font-size:clamp(28px,3.2vw,40px);line-height:1.1;font-weight:750;margin:0 0 14px;text-wrap:balance}
-h3{font-size:19px;line-height:1.25;margin:0 0 6px}
-p{margin:0 0 14px;max-width:66ch}
-.hero{background:var(--blue);color:#fff;padding-top:0}
-.hero a{color:#fff}
-nav{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:center;padding:14px 0 clamp(20px,4vw,52px)}
-nav a{text-decoration:none;padding:10px 0;font-weight:500}nav a:hover{text-decoration:underline}
-nav .name{font-weight:750;font-size:22px;margin-right:auto}
-.two{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(28px,5vw,72px);align-items:center}
-.go{display:inline-block;background:#fff;color:var(--deep)!important;font-weight:600;padding:12px 20px;border-radius:4px;text-decoration:none;margin:8px 14px 8px 0}
-.go.alt{background:none;color:#fff!important;box-shadow:inset 0 0 0 2px #fff}
-.bench{background:var(--deep);border-radius:8px;padding:clamp(14px,2vw,24px)}
-.bench svg{display:block;width:100%}
-.motor{max-width:290px;margin:auto}
-.read{display:flex;gap:28px;flex-wrap:wrap;margin:10px 0 2px}
-.read b{display:block;font-size:28px;line-height:1.1;font-variant-numeric:tabular-nums}
-.read span{font-size:14px;color:#d3dcfa}
-fieldset{border:0;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-legend{float:left;font-size:15px;margin-right:4px}
-.ctl{display:flex;flex-wrap:wrap;gap:12px 28px;margin-top:14px}
-button{font:600 15px Archivo,system-ui,sans-serif;min-height:44px;padding:0 15px;border-radius:4px;border:2px solid #8ea5ee;background:none;color:#fff;cursor:pointer}
-button[aria-pressed=true]{background:#fff;color:var(--deep);border-color:#fff}
-.note{font-size:14px;color:#d3dcfa;margin:12px 0 0}
-.tabs{display:flex;gap:4px;overflow-x:auto}
-.tabs button{color:var(--ink);border:0;border-bottom:3px solid transparent;border-radius:0;flex:none}
-.tabs button[aria-selected=true]{background:none;color:var(--mark);border-color:var(--mark)}
-pre{margin:0;overflow-x:auto;background:#141a2b;color:#e9ecf4;border-radius:6px;padding:20px;font:14px/1.6 "JetBrains Mono",ui-monospace,Menlo,monospace}
-[role=tabpanel] pre+pre{margin-top:8px;color:#f0b68c}
-.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:30px 44px;margin-top:30px}
-.fields p{color:var(--soft);font-size:16px;margin:0}
-.copper{background:light-dark(#f6dfcf,#2c1c14)}
-.bars{display:grid;gap:14px;margin:0}
-.bars div{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) 5.4em;gap:12px;align-items:center}
-.bars dt{line-height:1.2}.bars dd{margin:0}
-.bars dd:last-child{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
-.bars i{display:block;height:26px;background:var(--fill,#c4682c);min-width:2px}
-table{border-collapse:collapse;width:100%;margin-top:24px;font-size:16px}
-th,td{text-align:left;vertical-align:top;padding:12px 18px 12px 0;border-bottom:1px solid var(--line)}
-th{font-weight:600}thead th{border-bottom:2px solid var(--ink)}
-td.win{font-weight:600}
-footer{background:var(--deep);color:#d3dcfa;font-size:15px}footer a{color:#fff}
-footer ul{list-style:none;display:flex;flex-wrap:wrap;gap:6px 26px;padding:0;margin:0 0 20px}
-footer li a{display:inline-block;padding:9px 0}
-@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:600px){nav .name{width:100%}thead{position:absolute;clip-path:inset(50%)}tr{display:block;padding:12px 0;border-bottom:1px solid var(--line)}tbody th,td{display:block;border:0;padding:3px 0}td::before{content:attr(data-l) ": ";font-weight:400;color:var(--soft)}.bars div{grid-template-columns:minmax(0,1fr) 5.4em}.bars dt{grid-column:1/-1}}
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
-</style>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="pages.css">
 </head>
 <body>
 <header class="band hero"><div class="in">
-<nav aria-label="Main"><a class="name" href="#top" id="top">rustscape</a><a href="#code">Code</a><a href="#physics">Physics</a><a href="#compare">Compared with Simscape</a><a href="https://github.com/vanedaltro/rustscape">GitHub</a></nav>
+<nav aria-label="Main"><a class="name" href="#top" id="top">rustscape</a><a href="docs/">Documentation</a><a href="gallery/">Gallery</a><a href="mechanisms/">Mechanisms</a><a href="run/">Run a model</a><a href="https://github.com/vanedaltro/rustscape">GitHub</a></nav>
 <div class="two"><div>
 <h1>Connect the parts of a machine, then watch it run</h1>
 <p>rustscape is an open simulation engine for electrical, magnetic, mechanical, thermal and fluid systems. You describe parts and connections. It finds the equations, checks their units and solves them.</p>
 <p>Use it from Rust, C, C++, Python, Lua or the command line. MIT licence.</p>
-<a class="go" href="#start">Get started</a><a class="go alt" href="https://github.com/vanedaltro/rustscape/tree/main/docs/tutorial">Read the tutorial</a>
+<a class="go" href="run/">Run a model here</a><a class="go alt" href="#start">Get started</a><a class="go alt" href="docs/tutorial/">Read the tutorial</a>
 </div>
 <div class="bench">
 <svg class="motor" viewBox="-110 -110 220 220" role="img" aria-label="Cross-section of a DC motor whose rotor turns">
@@ -90,9 +42,19 @@ footer li a{display:inline-block;padding:9px 0}
 </div></div></div></header>
 
 <main>
+<section class="band" id="machines"><div class="in">
+<h2>Machines, computed for this page</h2>
+<p>These pictures are results, not drawings: rustscape ran the models when the site was built. <a href="gallery/">The gallery</a> has more of them, and <a href="mechanisms/">mechanisms</a> can be turned and played.</p>
+<div class="cards"><!-- gallery --></div></div></section>
+
 <section class="band" id="code"><div class="in two" style="align-items:start"><div>
 <h2>One model file, the same answer in every language</h2>
 <p>A model says what is connected to what. No equation is solved by hand, and <code>{12, 'V'}</code> is a voltage, not only a number. Joining a shaft to a wire is an error, shown with its line.</p>
+<svg class="parts" viewBox="0 0 400 222" role="img" aria-label="A battery, a winding, a coil and a motor form an electric circuit. The shaft of the motor turns a rotor and a fan.">
+<path class="wire" d="M52 70V34H112M196 34H222M292 34H330V80M52 114V142H308V124"/><path class="shaft" d="M350 124V192H292M208 192H180"/>
+<rect x="10" y="70" width="84" height="44" rx="4"/><rect x="112" y="14" width="84" height="40" rx="4"/><rect x="222" y="14" width="70" height="40" rx="4"/><rect x="284" y="80" width="92" height="44" rx="4"/><rect x="208" y="172" width="84" height="40" rx="4"/><rect x="96" y="172" width="84" height="40" rx="4"/>
+<text x="52" y="97">Battery</text><text x="154" y="39">Winding</text><text x="257" y="39">Coil</text><text x="330" y="107">Motor</text><text x="250" y="197">Rotor</text><text x="138" y="197">Fan</text>
+<text class="w" x="180" y="133">voltage and current</text><text class="m" x="10" y="164" text-anchor="start">speed and torque</text></svg>
 <p>A shared test model gives the same results, bit for bit, in all the languages.</p>
 <p>The language is close to Simscape's. Verilog-A, digital Verilog, SPICE netlists and FMI units can join the same project.</p>
 </div><div><div class="tabs" role="tablist" aria-label="Language"></div><div id="panel" role="tabpanel" tabindex="0"></div></div></div></section>
@@ -110,13 +72,26 @@ footer li a{display:inline-block;padding:9px 0}
 
 <section class="band" id="physics"><div class="in">
 <h2>Physics that share one set of equations</h2>
-<div class="fields" id="fields"></div></div></section>
+<div class="fields">
+<article><h3>Circuits and machines</h3><p>Three phases, converters from averaged to switched with heat, motors, lines and a load flow of a 14-bus network. <a href="docs/packs/electrical/">Electrical package</a></p></article>
+<article><h3>Things that move</h3><p>Shafts, clutches, worm gears, screws, chains, tyres, pumps and propellers. Friction sticks and slips, and stops hit at the right moment. <a href="docs/packs/driveline/guides/start.html">Driveline package</a></p></article>
+<article><h3>Robots and mechanisms</h3><p>Joints, closed loops, screws, belts, cables, contact and bending beams, robots from URDF files, and a page that plays the motion. <a href="docs/multibody.html">Mechanisms and robots</a></p></article>
+<article><h3>Heat and fluids</h3><p>Liquids, gases, moist air, and fluids that boil and condense, up to a refrigeration cycle. <a href="docs/library/">Library</a></p></article>
+<article><h3>Batteries and vehicles</h3><p>Cells with ageing and heat, packs, and an electric car on a drive cycle. <a href="docs/packs/vehicle/guides/start.html">Vehicle package</a></p></article>
+<article><h3>Electronics and small robots</h3><p>Stepper, brushless and servo motors with their drivers, relays, fuses and sensors, up to a robot that parks. <a href="docs/packs/electronics/guides/start.html">Electronics package</a></p></article>
+<article><h3>Hydraulics and pneumatics</h3><p>Directional, pressure and flow valves, pumps, accumulators and cylinders, for oil and for air. <a href="docs/packs/fluid_power/guides/start.html">Fluid power package</a></p></article>
+<article><h3>Sun, wind and hydrogen</h3><p>Solar modules in partial shade, fuel cells, electrolysers, wind rotors, and a house over a day. <a href="docs/packs/energy/guides/start.html">Energy package</a></p></article>
+<article><h3>Analog and digital circuits</h3><p>Verilog-A models of transistors, digital Verilog with waveforms, and SPICE netlists beside your own parts. <a href="docs/language/mixed-signal.html">Mixed signals</a></p></article>
+<article><h3>Control and studies</h3><p>Linear models, frequency responses, sweeps on all cores, sensitivities and fits to measurements. <a href="docs/bindings.html">Analyses</a></p></article>
+<article><h3>Your own physics</h3><p>Write parts and whole new domains as equations. Units are checked everywhere. <a href="docs/language/reference.html">Language reference</a></p></article>
+<article><h3>Exchange with other tools</h3><p>FMI 3.0 units out, 2.0 and 3.0 in, and compiled compact models with OSDI. <a href="docs/fmi.html">FMI units</a></p></article>
+</div></div></section>
 
 <section class="band hero" style="padding-top:clamp(40px,6vw,84px)"><div class="in two"><div>
 <h2>From the model to the board</h2>
 <p>rustscape finds the longest fixed step that is accurate enough and writes C99 for it, without dynamic memory or system calls.</p>
 <p>Measured on an ESP32 at 240 MHz with single precision: these models need only a small part of each step. Two heavier test models, with steps of 4.9 and 100 microseconds, are too much for this board.</p>
-<p><a href="https://github.com/vanedaltro/rustscape/blob/main/docs/realtime-boards.md">All measurements</a></p>
+<p><a href="docs/realtime-boards.html">All measurements</a></p>
 </div><div><dl class="bars" style="--fill:#e08a4f">
 <div><dt>Hoist, step of 1 ms</dt><dd><i style="width:.3%"></i></dd><dd>0.3%</dd></div>
 <div><dt>Position control, step of 1 ms</dt><dd><i style="width:1.8%"></i></dd><dd>1.8%</dd></div>
@@ -125,13 +100,25 @@ footer li a{display:inline-block;padding:9px 0}
 
 <section class="band" id="compare"><div class="in">
 <h2>Compared with Simscape</h2>
-<p>Simscape is mature and much larger. rustscape is young, open, and made to be built into other programs. <a href="https://github.com/vanedaltro/rustscape/blob/main/docs/compared-with-simscape.md">The full comparison</a> also says what is planned.</p>
-<table><thead><tr><th>Subject</th><th>rustscape</th><th>Simscape</th></tr></thead><tbody id="rows"></tbody></table>
+<p>Simscape is mature and much larger. rustscape is young, open, and made to be built into other programs. <a href="docs/compared-with-simscape.html">The full comparison</a> also says what is planned.</p>
+<table><thead><tr><th scope="col">Subject</th><th scope="col">rustscape</th><th scope="col">Simscape</th></tr></thead><tbody>
+<tr><th scope="row">Licence</th><td data-l="rustscape" class="win">MIT, with the source</td><td data-l="Simscape">Commercial product</td></tr>
+<tr><th scope="row">Use inside your own program</th><td data-l="rustscape" class="win">Library for Rust, C, C++, Python and Lua</td><td data-l="Simscape">Generated C code</td></tr>
+<tr><th scope="row">How you draw a model</th><td data-l="rustscape">Text, with diagrams made from it</td><td data-l="Simscape" class="win">Block diagrams in the Simulink environment</td></tr>
+<tr><th scope="row">Custom parts</th><td data-l="rustscape">The Scape language</td><td data-l="Simscape">The Simscape language</td></tr>
+<tr><th scope="row">Circuit languages</th><td data-l="rustscape" class="win">Verilog-A, digital Verilog and SPICE netlists run as they are</td><td data-l="Simscape">SPICE netlists can be converted</td></tr>
+<tr><th scope="row">Ready parts</th><td data-l="rustscape">Basic parts of each domain and seven packages</td><td data-l="Simscape" class="win">Large add-on products, also with data of real components</td></tr>
+<tr><th scope="row">Mechanics in space</th><td data-l="rustscape">Joints, loops, meshes, contact, beams, URDF, and a page that plays a run</td><td data-l="Simscape" class="win">Also CAD assemblies, plates and finite elements, tyres, and animation while you work</td></tr>
+<tr><th scope="row">Energy</th><td data-l="rustscape" class="win">An account for each part, with the heat, fluids and magnetic fields at its ports</td><td data-l="Simscape">Power losses are logged</td></tr>
+<tr><th scope="row">Faults of parts</th><td data-l="rustscape">Only as switches and parameters that you add; planned</td><td data-l="Simscape" class="win">Built in, at a time or on a condition</td></tr>
+<tr><th scope="row">Hardware</th><td data-l="rustscape">C99 for boards, with fixed steps</td><td data-l="Simscape" class="win">C code, and FPGAs through HDL Coder</td></tr>
+<tr><th scope="row">Maturity</th><td data-l="rustscape">Early, no release yet</td><td data-l="Simscape" class="win">Many years in industry, with support</td></tr>
+</tbody></table>
 </div></section>
 
 <section class="band copper" id="start"><div class="in two" style="align-items:start"><div>
 <h2>Run your first model</h2>
-<p>You need <a href="https://rustup.rs">Rust</a>. The motor above settles at 235.294 rad/s, as theory says.</p>
+<p>You can <a href="run/">try one in the browser</a>. The <a href="docs/tutorial/">tutorial</a> builds three models from there. To install the command line, you need <a href="https://rustup.rs">Rust</a>. The motor above settles at 235.294 rad/s, as theory says.</p>
 <p><strong>The project is early.</strong> What this page shows works and is tested, but interfaces may still change. Nothing is on crates.io, PyPI or LuaRocks yet, so you build it from source.</p>
 <p>Check results against measurements or a second method before a decision depends on them, above all where people could be hurt.</p>
 </div><pre>git clone https://github.com/vanedaltro/rustscape
@@ -141,12 +128,12 @@ rustscape run docs/examples/motor.scape \
   --stop "0.5 s" --interval "0.1 s" --record rotor.w</pre></div></section>
 </main>
 
-<footer class="band"><div class="in"><ul id="links"></ul>
+<footer class="band"><div class="in"><ul><li><a href="docs/tutorial/">Tutorial</a></li><li><a href="docs/command-line.html">Command line</a></li><li><a href="docs/library/">Library</a></li><li><a href="docs/architecture.html">Architecture</a></li><li><a href="docs/compatibility.html">Compatibility</a></li><li><a href="https://github.com/vanedaltro/rustscape/blob/main/ROADMAP.md">Roadmap</a></li><li><a href="https://github.com/vanedaltro/rustscape/blob/main/CONTRIBUTING.md">Contributing</a></li><li><a href="licences.txt">Licences</a></li></ul>
 <p>rustscape is independent of, and not endorsed by, MathWorks or Accellera. Simscape, Simulink and MATLAB are MathWorks trademarks.</p></div></footer>
 
 <script>
 {
-const $=id=>document.getElementById(id), REPO='https://github.com/vanedaltro/rustscape/blob/main/';
+const $=id=>document.getElementById(id);
 const DATA={"6light":{"w":[4.694e-44,6.711,17.24,27.37,36.57,44.84,52.28,58.95,64.94,70.32,75.16,79.49,83.39,86.89,90.03,92.85,95.38,97.65,99.69,101.5,103.2,104.7,106.0,107.2,108.2,109.2,110.1,110.8,111.5,112.2,112.7,113.2,113.7,114.1,114.4,114.8,115.1,115.3,115.6,115.8,116.0,116.1,116.3,116.4,116.6,116.7,116.8,116.9,116.9,117.0,117.1,117.1,117.2,117.2,117.3,117.3,117.3,117.4,117.4,117.4,117.5,117.5,117.5,117.5,117.5,117.5,117.5,117.6,117.6,117.6,117.6,117.6,117.6,117.6,117.6,117.6,117.6,117.6,117.6,117.6,117.6,117.6,117.6,117.6,117.6,117.6,117.6,117.6,117.6,117.6,117.6,117.6,117.6,117.6,117.6,117.6,117.6,117.6,117.6,117.6,117.6],"i":[-2.368e-41,10.05,10.56,9.734,8.798,7.929,7.144,6.439,5.806,5.237,4.726,4.268,3.856,3.486,3.154,2.856,2.589,2.349,2.133,1.939,1.765,1.609,1.469,1.343,1.23,1.128,1.037,0.9552,0.8817,0.8157,0.7564,0.7032,0.6555,0.6126,0.574,0.5395,0.5084,0.4805,0.4555,0.433,0.4128,0.3947,0.3784,0.3638,0.3507,0.3389,0.3283,0.3188,0.3103,0.3026,0.2958,0.2896,0.284,0.2791,0.2746,0.2706,0.267,0.2638,0.2608,0.2582,0.2559,0.2538,0.2519,0.2502,0.2487,0.2473,0.2461,0.245,0.244,0.2431,0.2423,0.2416,0.241,0.2404,0.2399,0.2394,0.239,0.2386,0.2383,0.238,0.2377,0.2374,0.2372,0.237,0.2368,0.2367,0.2365,0.2364,0.2363,0.2362,0.2361,0.236,0.236,0.2359,0.2358,0.2358,0.2357,0.2357,0.2356,0.2356,0.2356]},"6heavy":{"w":[4.652e-43,6.665,16.99,26.75,35.46,43.14,49.91,55.87,61.13,65.75,69.83,73.42,76.59,79.38,81.83,83.99,85.9,87.58,89.06,90.36,91.51,92.52,93.41,94.19,94.89,95.49,96.03,96.5,96.92,97.29,97.61,97.89,98.14,98.37,98.56,98.73,98.88,99.02,99.13,99.24,99.33,99.41,99.48,99.54,99.59,99.64,99.69,99.72,99.76,99.78,99.81,99.83,99.85,99.87,99.89,99.9,99.91,99.92,99.93,99.94,99.95,99.95,99.96,99.96,99.97,99.97,99.98,99.98,99.98,99.98,99.98,99.99,99.99,99.99,99.99,99.99,99.99,99.99,99.99,100.0,100.0,100.0,100.0,100.0,100.0,100.0,100.0,100.0,100.0,100.0,100.0,100.0,100.0,100.0,100.0,100.0,100.0,100.0,100.0,100.0,100.0],"i":[-2.332e-41,10.06,10.58,9.777,8.885,8.07,7.348,6.711,6.151,5.656,5.221,4.838,4.5,4.202,3.94,3.709,3.505,3.326,3.168,3.029,2.907,2.799,2.704,2.62,2.546,2.481,2.424,2.373,2.329,2.29,2.255,2.225,2.198,2.174,2.154,2.135,2.119,2.105,2.093,2.082,2.072,2.063,2.056,2.049,2.043,2.038,2.034,2.03,2.026,2.023,2.02,2.018,2.016,2.014,2.012,2.011,2.009,2.008,2.007,2.006,2.006,2.005,2.004,2.004,2.003,2.003,2.003,2.002,2.002,2.002,2.002,2.001,2.001,2.001,2.001,2.001,2.001,2.001,2.001,2.001,2.0,2.0,2.0,2.0,2.0,2.0,2.0,2.0,2.0,2.0,2.0,2.0,2.0,2.0,2.0,2.0,2.0,2.0,2.0,2.0,2.0]},"12light":{"w":[9.249e-44,13.42,34.48,54.74,73.14,89.69,104.6,117.9,129.9,140.6,150.3,159.0,166.8,173.8,180.1,185.7,190.8,195.3,199.4,203.1,206.3,209.3,212.0,214.3,216.5,218.4,220.1,221.7,223.1,224.3,225.4,226.4,227.3,228.2,228.9,229.5,230.1,230.7,231.1,231.6,231.9,232.3,232.6,232.9,233.1,233.3,233.5,233.7,233.9,234.0,234.1,234.3,234.4,234.5,234.6,234.6,234.7,234.8,234.8,234.9,234.9,234.9,235.0,235.0,235.0,235.1,235.1,235.1,235.1,235.1,235.2,235.2,235.2,235.2,235.2,235.2,235.2,235.2,235.2,235.2,235.2,235.3,235.3,235.3,235.3,235.3,235.3,235.3,235.3,235.3,235.3,235.3,235.3,235.3,235.3,235.3,235.3,235.3,235.3,235.3,235.3],"i":[-4.664e-41,20.11,21.12,19.47,17.6,15.86,14.29,12.88,11.61,10.47,9.453,8.536,7.712,6.973,6.309,5.713,5.178,4.697,4.266,3.878,3.53,3.218,2.937,2.686,2.459,2.256,2.074,1.91,1.763,1.631,1.513,1.406,1.311,1.225,1.148,1.079,1.017,0.961,0.911,0.866,0.8256,0.7894,0.7568,0.7276,0.7014,0.6778,0.6567,0.6377,0.6206,0.6053,0.5915,0.5792,0.5681,0.5581,0.5492,0.5412,0.534,0.5275,0.5217,0.5165,0.5118,0.5076,0.5038,0.5004,0.4974,0.4946,0.4922,0.49,0.488,0.4862,0.4846,0.4832,0.4819,0.4807,0.4797,0.4788,0.4779,0.4772,0.4765,0.4759,0.4754,0.4749,0.4744,0.474,0.4737,0.4734,0.4731,0.4728,0.4726,0.4724,0.4722,0.4721,0.4719,0.4718,0.4716,0.4715,0.4714,0.4714,0.4713,0.4712,0.4711]},"12heavy":{"w":[9.305e-43,13.33,33.98,53.51,70.91,86.28,99.82,111.7,122.3,131.5,139.7,146.8,153.2,158.8,163.7,168.0,171.8,175.2,178.1,180.7,183.0,185.0,186.8,188.4,189.8,191.0,192.1,193.0,193.8,194.6,195.2,195.8,196.3,196.7,197.1,197.5,197.8,198.0,198.3,198.5,198.7,198.8,199.0,199.1,199.2,199.3,199.4,199.4,199.5,199.6,199.6,199.7,199.7,199.7,199.8,199.8,199.8,199.8,199.9,199.9,199.9,199.9,199.9,199.9,199.9,199.9,200.0,200.0,200.0,200.0,200.0,200.0,200.0,200.0,200.0,200.0,200.0,200.0,200.0,200.0,200.0,200.0,200.0,200.0,200.0,200.0,200.0,200.0,200.0,200.0,200.0,200.0,200.0,200.0,200.0,200.0,200.0,200.0,200.0,200.0,200.0],"i":[-4.664e-41,20.11,21.15,19.55,17.77,16.14,14.7,13.42,12.3,11.31,10.44,9.675,8.999,8.404,7.88,7.418,7.011,6.652,6.337,6.058,5.813,5.597,5.407,5.24,5.092,4.962,4.848,4.747,4.658,4.579,4.51,4.45,4.396,4.349,4.307,4.271,4.239,4.21,4.185,4.163,4.144,4.127,4.112,4.098,4.087,4.076,4.067,4.059,4.052,4.046,4.04,4.036,4.031,4.028,4.024,4.021,4.019,4.017,4.015,4.013,4.011,4.01,4.009,4.008,4.007,4.006,4.005,4.005,4.004,4.004,4.003,4.003,4.002,4.002,4.002,4.002,4.001,4.001,4.001,4.001,4.001,4.001,4.001,4.001,4.001,4.0,4.0,4.0,4.0,4.0,4.0,4.0,4.0,4.0,4.0,4.0,4.0,4.0,4.0,4.0,4.0]},"24light":{"w":[1.85e-43,26.84,68.96,109.5,146.3,179.4,209.1,235.8,259.8,281.3,300.6,318.0,333.6,347.5,360.1,371.4,381.5,390.6,398.8,406.1,412.7,418.6,423.9,428.7,433.0,436.8,440.2,443.3,446.1,448.6,450.9,452.9,454.7,456.3,457.8,459.1,460.3,461.3,462.3,463.1,463.9,464.6,465.2,465.7,466.2,466.7,467.1,467.4,467.7,468.0,468.3,468.5,468.7,468.9,469.1,469.3,469.4,469.5,469.6,469.7,469.8,469.9,470.0,470.0,470.1,470.1,470.2,470.2,470.3,470.3,470.3,470.3,470.4,470.4,470.4,470.4,470.4,470.5,470.5,470.5,470.5,470.5,470.5,470.5,470.5,470.5,470.5,470.5,470.6,470.6,470.6,470.6,470.6,470.6,470.6,470.6,470.6,470.6,470.6,470.6,470.6],"i":[-9.327e-41,40.22,42.24,38.93,35.19,31.72,28.58,25.76,23.22,20.95,18.91,17.07,15.42,13.95,12.62,11.43,10.36,9.394,8.531,7.756,7.061,6.436,5.875,5.371,4.919,4.513,4.148,3.821,3.527,3.263,3.026,2.813,2.622,2.45,2.296,2.158,2.034,1.922,1.822,1.732,1.651,1.579,1.514,1.455,1.403,1.356,1.313,1.275,1.241,1.211,1.183,1.158,1.136,1.116,1.098,1.082,1.068,1.055,1.043,1.033,1.024,1.015,1.008,1.001,0.9947,0.9893,0.9844,0.98,0.976,0.9724,0.9692,0.9664,0.9638,0.9615,0.9594,0.9576,0.9559,0.9544,0.953,0.9518,0.9507,0.9498,0.9489,0.9481,0.9474,0.9468,0.9462,0.9457,0.9452,0.9448,0.9444,0.9441,0.9438,0.9435,0.9433,0.9431,0.9429,0.9427,0.9426,0.9424,0.9423]},"24heavy":{"w":[1.861e-42,26.66,67.95,107.0,141.8,172.6,199.6,223.5,244.5,263.0,279.3,293.7,306.4,317.5,327.3,336.0,343.6,350.3,356.2,361.4,366.0,370.1,373.6,376.8,379.5,382.0,384.1,386.0,387.7,389.1,390.4,391.6,392.6,393.5,394.2,394.9,395.5,396.1,396.5,396.9,397.3,397.6,397.9,398.2,398.4,398.6,398.7,398.9,399.0,399.1,399.2,399.3,399.4,399.5,399.5,399.6,399.6,399.7,399.7,399.8,399.8,399.8,399.8,399.9,399.9,399.9,399.9,399.9,399.9,399.9,399.9,399.9,400.0,400.0,400.0,400.0,400.0,400.0,400.0,400.0,400.0,400.0,400.0,400.0,400.0,400.0,400.0,400.0,400.0,400.0,400.0,400.0,400.0,400.0,400.0,400.0,400.0,400.0,400.0,400.0,400.0],"i":[-9.327e-41,40.22,42.3,39.11,35.54,32.28,29.39,26.85,24.6,22.63,20.88,19.35,18.0,16.81,15.76,14.84,14.02,13.3,12.67,12.12,11.63,11.19,10.81,10.48,10.18,9.924,9.695,9.493,9.315,9.159,9.021,8.899,8.792,8.698,8.615,8.542,8.477,8.42,8.37,8.326,8.287,8.253,8.223,8.196,8.173,8.152,8.134,8.118,8.104,8.092,8.081,8.071,8.063,8.055,8.049,8.043,8.038,8.033,8.029,8.026,8.023,8.02,8.018,8.016,8.014,8.012,8.011,8.009,8.008,8.007,8.006,8.006,8.005,8.004,8.004,8.003,8.003,8.003,8.002,8.002,8.002,8.002,8.001,8.001,8.001,8.001,8.001,8.001,8.001,8.001,8.001,8.0,8.0,8.0,8.0,8.0,8.0,8.0,8.0,8.0,8.0]}};
 const esc=t=>t.replace(/&/g,'&amp;').replace(/</g,'&lt;');
 
@@ -223,36 +210,6 @@ const show=n=>{[...tabs.children].forEach((b,i)=>{b.setAttribute('aria-selected'
   $('panel').innerHTML=`<pre>${esc(CODE[n][1])}</pre>`+(CODE[n][2]?`<pre aria-label="Output">${esc(CODE[n][2])}</pre>`:'')};
 [...tabs.children].forEach((b,i)=>{b.onclick=()=>show(i);b.onkeydown=e=>{const d={ArrowRight:1,ArrowLeft:-1}[e.key];if(d){const n=(i+d+CODE.length)%CODE.length;show(n);tabs.children[n].focus()}}});
 show(0);
-
-const FIELDS=[
-['Circuits and machines','Three phases, converters from averaged to switched with heat, motors, lines and a load flow of a 14-bus network.','packs/electrical/reference/README.md','Electrical package'],
-['Things that move','Shafts, clutches, worm gears, screws, chains, tyres, pumps and propellers. Friction sticks and slips, and stops hit at the right moment.','packs/driveline/docs/start.md','Driveline package'],
-['Robots and mechanisms','Joints, closed loops, screws, belts, cables, contact and bending beams, robots from URDF files, and a page that plays the motion.','docs/multibody.md','Mechanisms and robots'],
-['Heat and fluids','Liquids, gases, moist air, and fluids that boil and condense, up to a refrigeration cycle.','docs/library/README.md','Library'],
-['Batteries and vehicles','Cells with ageing and heat, packs, and an electric car on a drive cycle.','packs/vehicle/docs/start.md','Vehicle package'],
-['Electronics and small robots','Stepper, brushless and servo motors with their drivers, relays, fuses and sensors, up to a robot that parks.','packs/electronics/docs/start.md','Electronics package'],
-['Hydraulics and pneumatics','Directional, pressure and flow valves, pumps, accumulators and cylinders, for oil and for air.','packs/fluid_power/docs/start.md','Fluid power package'],
-['Sun, wind and hydrogen','Solar modules in partial shade, fuel cells, electrolysers, wind rotors, and a house over a day.','packs/energy/docs/start.md','Energy package'],
-['Analog and digital circuits','Verilog-A models of transistors, digital Verilog with waveforms, and SPICE netlists beside your own parts.','docs/language/mixed-signal.md','Mixed signals'],
-['Control and studies','Linear models, frequency responses, sweeps on all cores, sensitivities and fits to measurements.','docs/bindings.md','Analyses'],
-['Your own physics','Write parts and whole new domains as equations. Units are checked everywhere.','docs/language/reference.md','Language reference'],
-['Exchange with other tools','FMI 3.0 units out, 2.0 and 3.0 in, and compiled compact models with OSDI.','docs/fmi.md','FMI units']];
-$('fields').innerHTML=FIELDS.map(([h,t,l,n])=>`<article><h3>${h}</h3><p>${t} <a href="${REPO+l}">${n}</a></p></article>`).join('');
-
-// 1 marks where rustscape has more to offer, 2 where Simscape has
-const ROWS=[
-['Licence','MIT, with the source',1,'Commercial product'],
-['Use inside your own program','Library for Rust, C, C++, Python and Lua',1,'Generated C code'],
-['How you draw a model','Text, with diagrams made from it',2,'Block diagrams in the Simulink environment'],
-['Custom parts','Scape, and Verilog-A',1,'Simscape language'],
-['Ready parts','Basic parts of each domain and seven packages',2,'Large add-on products, also with data of real components'],
-['Mechanics in space','Joints, loops, meshes, contact, beams, URDF, and a page that plays a run',2,'Also CAD assemblies, plates and finite elements, tyres, and animation while you work'],
-['Faults of parts','Not yet',2,'Built in'],
-['Hardware','C99 for boards, with fixed steps',2,'C code, and FPGAs through HDL Coder'],
-['Maturity','Early, no release yet',2,'Many years in industry, with support']];
-$('rows').innerHTML=ROWS.map(([s,a,w,b])=>`<tr><th scope="row">${s}</th><td data-l="rustscape" class="${w===1?'win':''}">${a}</td><td data-l="Simscape" class="${w===2?'win':''}">${b}</td></tr>`).join('');
-
-$('links').innerHTML=[['Tutorial','docs/tutorial/README.md'],['Command line','docs/command-line.md'],['Library','docs/library/README.md'],['Architecture','docs/architecture.md'],['Compatibility','docs/compatibility.md'],['Roadmap','ROADMAP.md'],['Contributing','CONTRIBUTING.md'],['Licence','LICENSE']].map(([n,l])=>`<li><a href="${REPO+l}">${n}</a></li>`).join('');
 
 // The motor
 $('rotor').innerHTML=`<circle r="60" fill="#5d6a8c"/>`+[...Array(8)].map((_,k)=>`<g transform="rotate(${k*45})"><path d="M-9-57h18v24q-9 7-18 0z" fill="#0f2466"/><circle cx="-4" cy="-49" r="4" fill="${k?'#e08a4f':'#fff'}"/><circle cx="4" cy="-49" r="4" fill="${k?'#c4682c':'#fff'}"/><circle cy="-40" r="4" fill="${k?'#e08a4f':'#fff'}"/></g>`).join('')+`<circle r="24" fill="#76839f"/>`;

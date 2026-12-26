@@ -30,14 +30,14 @@ fn outer(op: UnaryOp, a: f64, value: f64) -> f64 {
         UnaryOp::Exp => value,
         UnaryOp::Ln => a.recip(),
         UnaryOp::Log10 => std::f64::consts::LOG10_E / a,
-        UnaryOp::Sin => a.cos(),
-        UnaryOp::Cos => -a.sin(),
+        UnaryOp::Sin => a.unary(UnaryOp::Cos),
+        UnaryOp::Cos => -a.unary(UnaryOp::Sin),
         UnaryOp::Tan => 1.0 + value * value,
         UnaryOp::Tanh => 1.0 - value * value,
-        UnaryOp::Erf => std::f64::consts::FRAC_2_SQRT_PI * (-a * a).exp(),
-        UnaryOp::Erfc => -std::f64::consts::FRAC_2_SQRT_PI * (-a * a).exp(),
-        UnaryOp::Sinh => a.cosh(),
-        UnaryOp::Cosh => a.sinh(),
+        UnaryOp::Erf => std::f64::consts::FRAC_2_SQRT_PI * (-a * a).unary(UnaryOp::Exp),
+        UnaryOp::Erfc => -std::f64::consts::FRAC_2_SQRT_PI * (-a * a).unary(UnaryOp::Exp),
+        UnaryOp::Sinh => a.unary(UnaryOp::Cosh),
+        UnaryOp::Cosh => a.unary(UnaryOp::Sinh),
         UnaryOp::Atan => (1.0 + a * a).recip(),
         UnaryOp::Atanh => (1.0 - a * a).recip(),
         UnaryOp::Asin => (1.0 - a * a).sqrt().recip(),
@@ -78,9 +78,9 @@ impl Number for Dual {
                 let from_base = if da == 0.0 || (b == 0.0 && db == 0.0) {
                     0.0
                 } else {
-                    da * b * a.powf(b - 1.0)
+                    da * b * a.binary(BinaryOp::Power, b - 1.0)
                 };
-                from_base + if db == 0.0 { 0.0 } else { db * value * a.ln() }
+                from_base + if db == 0.0 { 0.0 } else { db * value * a.unary(UnaryOp::Ln) }
             }
             BinaryOp::Atan2 => (times(da, b) - times(db, a)) / (a * a + b * b),
             BinaryOp::Minimum => {

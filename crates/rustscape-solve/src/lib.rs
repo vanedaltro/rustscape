@@ -7,6 +7,7 @@
 mod analog;
 mod buffer;
 mod certain;
+mod clock;
 mod companion;
 mod complex;
 mod constrained;

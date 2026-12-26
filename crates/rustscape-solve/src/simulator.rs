@@ -13,15 +13,15 @@ mod turns;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Instant;
 
 use rustscape_compile::{
     CompiledModel, Mode, Point, Runtime, Selection, SymbolId, SymbolKind, System,
 };
-use rustscape_ir::{Diagnostic, ExprId, Priority, Stop};
+use rustscape_ir::{BinaryOp, Diagnostic, ExprId, Number as _, Priority, Stop};
 
 use crate::analog::{Analysis, Clocks, End};
 use crate::buffer::{Buffer, Mark};
+use crate::clock::Stopwatch;
 use crate::companion::{Companion, Place};
 use crate::constrained::{Constrained, Goal};
 use crate::count::Counts;
@@ -1005,7 +1005,7 @@ impl Simulator {
 
     /// With `near`, the search begins with the current values.
     fn start_from(&mut self, start: &Start, near: bool) -> Outcome<()> {
-        let clock = Instant::now();
+        let clock = Stopwatch::start();
         let model = Arc::clone(&self.model);
         if !model.model().hosts.is_empty() && self.host.is_none() {
             let names: Vec<&str> = model.model().hosts.iter().map(|h| h.name.as_str()).collect();
@@ -1445,7 +1445,7 @@ impl Simulator {
         }
         poll(self.state.time)?;
         self.check_progress(limit)?;
-        let clock = Instant::now();
+        let clock = Stopwatch::start();
         self.tidy_past();
         let saved = self.state.clone();
         let place = self.companion_place();
@@ -1786,7 +1786,7 @@ impl Simulator {
             self.state.at_order = 0;
         }
         let power = -1.0 / as_float(order + 1);
-        (0.9 * (2.0 * errors.made + 1e-4).powf(power)).clamp(0.25, 0.9)
+        (0.9 * (2.0 * errors.made + 1e-4).binary(BinaryOp::Power, power)).clamp(0.25, 0.9)
     }
 
     /// Solves the equations at a new time and estimates the error. `short` is a
@@ -2037,7 +2037,7 @@ impl Simulator {
         } else {
             (term / as_float(new + 1), new + 1)
         };
-        let factor = (2.0 * error + 1e-4).powf(-1.0 / as_float(power));
+        let factor = (2.0 * error + 1e-4).binary(BinaryOp::Power, -1.0 / as_float(power));
         // Growing at once would often only repeat the rejected step.
         let held = self.state.hold > 0;
         self.state.hold = self.state.hold.saturating_sub(1);

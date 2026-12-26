@@ -69,11 +69,11 @@ impl Scalar for Jet {
         Some(self.0)
     }
     fn sin(self) -> Self {
-        let (sin, cos) = self.0.sin_cos();
+        let (sin, cos) = (Scalar::sin(self.0), Scalar::cos(self.0));
         self.through(sin, cos, -sin)
     }
     fn cos(self) -> Self {
-        let (sin, cos) = self.0.sin_cos();
+        let (sin, cos) = (Scalar::sin(self.0), Scalar::cos(self.0));
         self.through(cos, -sin, -cos)
     }
     fn sqrt(self) -> Self {
@@ -88,7 +88,7 @@ impl Scalar for Jet {
         let slope = top / size;
         let bend =
             (c.0 * s.2 - s.0 * c.2) / size - top * 2.0 * (s.0 * s.1 + c.0 * c.1) / (size * size);
-        Self(s.0.atan2(c.0), slope, bend)
+        Self(Scalar::atan2(s.0, c.0), slope, bend)
     }
     fn max(self, other: Self) -> Self {
         if self.0 >= other.0 { self } else { other }

@@ -17,6 +17,8 @@
 //! - The functions that a unit calls touch nothing but a list of messages, and
 //!   do not panic.
 
+#[cfg(not(any(unix, windows)))]
+mod absent;
 mod library;
 mod log;
 mod three;

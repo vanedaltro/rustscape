@@ -47,7 +47,8 @@ Every language meets at the equation model. Components from different languages 
 | `rustscape` | Public facade; `session` is the interface with few types that the command line and all bindings use | all engine crates |
 | `rustscape-conformance` | Reference cases and compatibility report (not published) | facade |
 | `rustscape-reference` | Reference pages and examples of the library (not published) | facade |
-| `xtask` | Development checks (not published) | none |
+| `rustscape-web` | The engine for the browser, which runs models in the pages of `site` (not published) | facade |
+| `xtask` | Development checks and the build of the site (not published) | none |
 | `rustscape-capi`, `-python`, `-lua`, `-cli`, `-lsp` | Interfaces and tools | facade |
 
 Front ends never depend on the solver, and the solver never depends on a language. The front end for Verilog uses the digital engine to calculate constant functions, so both follow the same rules. The engine knows neither the solver nor a language; what couples it to a solver stands above both, in `session` of the facade. There, the solver leads and goes back if a digital event within a step changes something for it.

@@ -21,6 +21,8 @@
 //!
 //! Each block with `unsafe` says on which of these it relies.
 
+#[cfg(not(any(unix, windows)))]
+mod absent;
 pub mod callback;
 pub mod instance;
 pub mod library;

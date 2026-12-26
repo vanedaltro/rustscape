@@ -21,6 +21,7 @@ fst-writer = "0.3.2"
 parquet = { version = "60", default-features = false, features = ["arrow"] }
 flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
 libloading = "0.9"
+libm = "0.2.16"
 proptest = { version = "1", default-features = false, features = ["std"] }
 roxmltree = { version = "0.21.3", default-features = false, features = ["positions", "std"] }
 rustscape = { version = "0.0.0", path = "crates/rustscape", default-features = false }
@@ -64,3 +65,17 @@ float_cmp = "allow"
 # The tests simulate whole models, which takes long without optimisation.
 [profile.test]
 opt-level = 1
+
+# The engine for the pages, which every visitor who runs a model has to load.
+[profile.web]
+inherits = "release"
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# Speed counts where the time of a run goes, and size everywhere else.
+[profile.web.package]
+rustscape-solve.opt-level = 3
+rustscape-results.opt-level = 3

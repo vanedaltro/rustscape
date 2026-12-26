@@ -21,7 +21,7 @@ pub fn erf(x: f64) -> f64 {
             break;
         }
     }
-    FRAC_2_SQRT_PI * (-x * x).exp() * sum
+    FRAC_2_SQRT_PI * libm::exp(-x * x) * sum
 }
 
 /// One minus the error function, accurate also where it is tiny.
@@ -41,7 +41,7 @@ fn upper(x: f64) -> f64 {
     for k in (1..200_u32).rev() {
         tail = x + f64::from(k) / 2.0 / tail;
     }
-    (-x * x).exp() / (PI.sqrt() * tail)
+    libm::exp(-x * x) / (PI.sqrt() * tail)
 }
 
 /// The remainder of a division with the sign of the first number.

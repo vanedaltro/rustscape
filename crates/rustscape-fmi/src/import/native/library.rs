@@ -7,7 +7,11 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
+#[cfg(any(unix, windows))]
 use libloading::Library;
+
+#[cfg(not(any(unix, windows)))]
+use super::absent::Library;
 
 /// The library of a unit in this process.
 #[derive(Debug)]

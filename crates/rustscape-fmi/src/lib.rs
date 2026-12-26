@@ -28,6 +28,7 @@
 //! module `import`. Its submodule `native`, which loads their libraries and
 //! calls them, is the only one in this crate with `unsafe` code.
 
+#[cfg_attr(target_arch = "wasm32", path = "archive_absent.rs")]
 mod archive;
 mod description;
 mod export;

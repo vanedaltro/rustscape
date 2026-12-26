@@ -10,7 +10,7 @@ use rustscape_solve::{
 use rustscape_units::{Registry, Temperature, Unit};
 
 use crate::names::{Selection, error, unknown};
-use crate::store::Store;
+use crate::store::{Store, temporary_directory};
 use crate::summary::Summary;
 
 type Outcome<T> = Result<T, Vec<Diagnostic>>;
@@ -42,7 +42,7 @@ impl Recording {
             sampling: Sampling::Steps,
             keep_every: 1,
             memory_limit: 256 << 20,
-            directory: std::env::temp_dir(),
+            directory: temporary_directory(),
             units: Registry::standard(),
         }
     }

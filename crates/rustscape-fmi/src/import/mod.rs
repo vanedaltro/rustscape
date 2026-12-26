@@ -23,6 +23,7 @@ mod plan;
 mod quantity;
 mod runner;
 mod text;
+#[cfg_attr(target_arch = "wasm32", path = "unpack_absent.rs")]
 mod unpack;
 mod wire;
 

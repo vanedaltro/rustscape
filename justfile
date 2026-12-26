@@ -191,6 +191,21 @@ lua-lint:
     cargo clippy --package rustscape-lua --all-targets --features lua54 --locked -- -D warnings
     cargo clippy --package rustscape-lua --all-targets --features luajit --locked -- -D warnings
 
+# Build the pages, the documentation and the gallery, with the engine for the browser, into target/site
+[group('build')]
+site:
+    cargo xtask site
+
+# Build the pages and compare their engine with the command line; needs Node.js
+[group('check')]
+site-compare:
+    cargo xtask site compare
+
+# Build the pages and show them at http://localhost:8000
+[group('run')]
+site-serve: site
+    {{ python_command }} -m http.server --bind 127.0.0.1 --directory target/site 8000
+
 # Build the documentation and open it
 [group('check')]
 doc:

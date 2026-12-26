@@ -1,0 +1,167 @@
+//! The licences of what the site serves. Visitors receive a compiled engine
+//! that contains the work of others, whose notices have to come with it.
+
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use serde::Deserialize;
+
+use super::{TARGET, inside, name_of, read};
+
+const FONTS: &str = "site/fonts";
+
+#[derive(Deserialize)]
+struct Metadata {
+    packages: Vec<Crate>,
+}
+
+#[derive(Deserialize)]
+struct Crate {
+    name: String,
+    version: String,
+    manifest_path: PathBuf,
+}
+
+/// What cargo answers.
+fn ask(arguments: &[&str]) -> Result<String, String> {
+    let output = Command::new(env!("CARGO"))
+        .args(arguments)
+        .output()
+        .map_err(|problem| format!("cannot run cargo: {problem}"))?;
+    if !output.status.success() {
+        let said = String::from_utf8_lossy(&output.stderr);
+        return Err(format!("cargo {}: {}", arguments.join(" "), said.trim()));
+    }
+    String::from_utf8(output.stdout).map_err(|problem| format!("cargo: {problem}"))
+}
+
+/// The names and versions in the output of `cargo tree`, without the crates of
+/// this repository, which have a path.
+fn foreign(tree: &str) -> Vec<(&str, &str)> {
+    let mut found: Vec<(&str, &str)> = tree
+        .lines()
+        .filter(|line| !line.contains(" (/") && !line.contains(":\\"))
+        .filter_map(|line| {
+            let mut words = line.split_whitespace();
+            Some((words.next()?, words.next()?.strip_prefix('v')?))
+        })
+        .collect();
+    found.sort_unstable();
+    found.dedup();
+    found
+}
+
+/// The files that have the terms of a crate. Where one can choose, those of the
+/// Apache licence are left out: the others are shorter and ask for less.
+fn chosen(names: &[String]) -> Vec<&String> {
+    let starts = ["LICENSE", "LICENCE", "COPYING", "COPYRIGHT", "NOTICE", "UNLICENSE"];
+    let own = |name: &&String| starts.iter().any(|own| name.to_uppercase().starts_with(own));
+    let all: Vec<&String> = names.iter().filter(own).collect();
+    let apache = |name: &&String| name.to_uppercase().contains("APACHE");
+    let others: Vec<&String> = all.iter().copied().filter(|name| !apache(name)).collect();
+    if others.iter().any(|name| !name.to_uppercase().starts_with("NOTICE")) { others } else { all }
+}
+
+/// All licences as one text.
+pub fn text() -> Result<String, String> {
+    let options = ["--locked", "--package", "rustscape-web", "--target", TARGET];
+    let tree = [&["tree"], &options[..], &["-e", "normal,no-proc-macro", "--prefix", "none"]];
+    let tree = ask(&tree.concat())?;
+    let known =
+        ask(&["metadata", "--locked", "--format-version", "1", "--filter-platform", TARGET])?;
+    let known: Metadata =
+        serde_json::from_str(&known).map_err(|problem| format!("cargo metadata: {problem}"))?;
+    // Many crates share the same text.
+    let mut texts: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (name, version) in foreign(&tree) {
+        let own = known.packages.iter().find(|own| own.name == name && own.version == version);
+        let place = own.and_then(|own| own.manifest_path.parent());
+        let place = place.ok_or_else(|| format!("cargo does not know where {name} is"))?;
+        let names: Vec<String> = inside(place)?.iter().map(|path| name_of(path)).collect();
+        let files = chosen(&names);
+        if files.is_empty() {
+            return Err(format!(
+                "{name} {version} is in the engine but has no file with a licence"
+            ));
+        }
+        for file in files {
+            let terms = read(&place.join(file))?.replace("\r\n", "\n").trim().to_owned();
+            texts.entry(terms).or_default().push(format!("{name} {version}"));
+        }
+    }
+    let mut parts: Vec<(String, String)> =
+        texts.into_iter().map(|(terms, names)| (names.join(", "), terms)).collect();
+    parts.sort();
+    let own = read(Path::new("LICENSE"))?.trim().to_owned();
+    let mut all = String::from(
+        "Licences of what this site serves\n\nThe pages, the engine and the models are part of \
+         rustscape, whose licence comes first. The engine also contains the crates and the page \
+         uses the fonts that follow.\n",
+    );
+    let mut add = |name: &str, terms: &str| {
+        let _ = write!(all, "\n{}\n{name}\n\n{terms}\n", "=".repeat(72));
+    };
+    add("rustscape", &own);
+    // It comes with the compiler and is no crate that cargo names.
+    let standard = own.lines().map(|line| {
+        if line.starts_with("Copyright") {
+            "Copyright (c) The Rust Project Contributors"
+        } else {
+            line
+        }
+    });
+    add("The standard library of Rust", &standard.collect::<Vec<_>>().join("\n"));
+    for (names, terms) in &parts {
+        add(names, terms);
+    }
+    for path in inside(Path::new(FONTS))? {
+        if path.extension().is_some_and(|own| own == "txt") {
+            add(&format!("fonts/{}", name_of(&path)), read(&path)?.trim());
+        }
+    }
+    Ok(all)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn crates_of_others_are_found_once() {
+        let tree = "web v0.0.0 (/a/web)\nlibm v0.2.16\nserde v1.0.2\nlibm v0.2.16 (*)\n\
+                    toml v1.2.3+spec-1.1.0\nown v0.0.0 (C:\\own)\n";
+        let own = [("libm", "0.2.16"), ("serde", "1.0.2"), ("toml", "1.2.3+spec-1.1.0")];
+        assert_eq!(foreign(tree), own);
+    }
+
+    #[test]
+    fn one_of_several_licences_is_chosen() {
+        let own = |names: &[&str]| {
+            let names: Vec<String> = names.iter().map(|&own| own.to_owned()).collect();
+            chosen(&names).into_iter().cloned().collect::<Vec<_>>()
+        };
+        assert_eq!(own(&["LICENSE-APACHE", "LICENSE-MIT", "src"]), ["LICENSE-MIT"]);
+        assert_eq!(own(&["LICENSE-APACHE", "NOTICE"]), ["LICENSE-APACHE", "NOTICE"]);
+        assert_eq!(own(&["Licence.txt", "README.md"]), ["Licence.txt"]);
+        assert_eq!(own(&["README.md"]), [""; 0]);
+    }
+
+    #[test]
+    fn notices_of_the_engine_and_the_fonts_are_there() {
+        crate::at_root();
+        let text = text().unwrap();
+        for part in [
+            "The rustscape contributors",
+            "The Rust Project Contributors",
+            "\nlibm ",
+            "fonts/archivo-licence.txt",
+            "SIL OPEN FONT LICENSE",
+        ] {
+            assert!(text.contains(part), "{part}");
+        }
+        // Two of the crates ask for this sentence with a compiled program.
+        assert!(text.contains("Redistributions in binary form"));
+    }
+}
