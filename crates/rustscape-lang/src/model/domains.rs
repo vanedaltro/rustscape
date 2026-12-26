@@ -1,9 +1,11 @@
 //! Domains.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
-use rustscape_ir::{Domain, DomainBuilder, Expr, ExprKind, NodeId, NodeRef, NumberArray, Shape};
+use rustscape_ir::{
+    Domain, DomainBuilder, Expr, ExprKind, NodeId, NodeRef, NumberArray, Origin, Shape,
+};
 
 use super::attributes::Place;
 use super::elaborate::{Declaration, Elaborator, State};
@@ -28,18 +30,21 @@ impl<'p> Elaborator<'_, 'p> {
         for section in &domain.sections {
             self.domain_section(section);
         }
+        let mut consulted = BTreeMap::new();
         for id in 0..self.entries.len() {
             let result = self.entry(id);
             self.note(result);
+            self.note_consulted(&mut consulted, self.entries[id].declarations[0].span);
         }
         for (placed, initial) in std::mem::take(&mut self.equations) {
             let mut found = Relations::default();
             let result =
                 self.within(0, placed.scope, |this| this.statement(placed.item, &mut found));
             self.note(result);
+            let span = super::definitions::statement_span(placed.item);
+            self.note_consulted(&mut consulted, span);
             if initial {
                 self.failed = true;
-                let span = super::definitions::statement_span(placed.item);
                 self.fail("misplaced", span, "a domain has no initial equations", "used here");
             }
             self.plan.equations.extend(found.equations);
@@ -48,10 +53,24 @@ impl<'p> Elaborator<'_, 'p> {
         if self.failed {
             return Err(Reported);
         }
+        // Whoever reads a value without expressions gets that of the defaults.
+        for entry in &self.entries {
+            let State::Ready(Binding::Value(Term { needs, run: None, .. })) = &entry.state else {
+                continue;
+            };
+            let place = self.origin(entry.declarations[0].span);
+            for need in needs.iter() {
+                let name = self.entries[*need].name.to_owned();
+                consulted.entry(name).or_insert_with(|| place.clone());
+            }
+        }
         let name = self.file().name.clone();
         let bundle = self.bundle();
         let built = self.build_domain(&name, domain.name.span, &bundle);
-        let built = built.map_err(|error| self.report(error))?;
+        let mut built = built.map_err(|error| self.report(error))?;
+        for (built, planned) in built.parameters.iter_mut().zip(&self.plan.parameters) {
+            built.structural = consulted.contains_key(self.entries[planned.member].name);
+        }
         let id = self.session.library.add_domain(built);
         let mut members = HashMap::new();
         for entry in &self.entries {
@@ -65,7 +84,23 @@ impl<'p> Elaborator<'_, 'p> {
             };
             members.insert(entry.name.to_owned(), member);
         }
-        Ok(Rc::new(CompiledDomain { id, name, members, bundle }))
+        let mut sized = BTreeMap::new();
+        for array in &self.plan.sized {
+            if let ExprKind::DomainData(_, index) = array.kind()
+                && let Some((name, ..)) = self.plan.shared.get(*index as usize)
+            {
+                sized.entry(name.clone()).or_insert_with(|| array.origin().clone());
+            }
+        }
+        Ok(Rc::new(CompiledDomain { id, name, members, bundle, consulted, sized }))
+    }
+
+    /// Notes the parameters whose default something at `span` has just fixed.
+    fn note_consulted(&self, consulted: &mut BTreeMap<String, Origin>, span: Span) {
+        for id in &self.settled {
+            let name = self.entries[*id].name.to_owned();
+            consulted.entry(name).or_insert_with(|| self.origin(span));
+        }
     }
 
     fn domain_section(&mut self, section: &'p Section) {

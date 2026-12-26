@@ -715,7 +715,10 @@ impl<'p> Elaborator<'_, 'p> {
             values.push(match &operand.term.known {
                 Some(known) => known.clone(),
                 // Sizes do not need the value.
-                None if name == "size" => reduction::positions(operand.term.dims()),
+                None if name == "size" => {
+                    self.rely_on_size(operand);
+                    reduction::positions(operand.term.dims())
+                }
                 None => {
                     let message =
                         format!("several results of `{name}` need values known before the run");

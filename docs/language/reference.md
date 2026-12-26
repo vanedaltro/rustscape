@@ -258,7 +258,9 @@ end
 
 A domain parameter has one value in each network. A node supplies another value than the default with `rim = shaft(grease = {0.3, 'N*m*s'})`. The value passes through all components, except those with `Propagation = blocks`.
 
-A domain parameter that is an array of numbers holds data of the network, such as a table of a fluid. Components use it whole in `tablelookup`, or one element at a time. A table takes all its coordinates and values from one network, or none of them. A node may supply arrays of another size. Their values are fixed when the model is built, and they are not adjustable afterwards. The equations of a domain cannot use its arrays, but its intermediates can.
+A domain is built once, for all networks. Its equations and intermediates follow the value of each network, but what they compute from a parameter for a size, an index, the range of a loop or a typical size of a variable is fixed with the default. Text and logical parameters are always fixed. A network that gives such a parameter another value gets the error `fixed-parameter`, which names the parameter, the place that sets it and the place that used the default.
+
+A domain parameter that is an array of numbers holds data of the network, such as a table of a fluid. Components use it whole in `tablelookup`, or one element at a time. A table takes all its coordinates and values from one network, or none of them. A node may supply arrays of another size, unless something uses the size itself, as in `numel(table)`. Their values are fixed when the model is built, and they are not adjustable afterwards. The equations of a domain cannot use its arrays, but its intermediates can.
 
 ## Equations
 

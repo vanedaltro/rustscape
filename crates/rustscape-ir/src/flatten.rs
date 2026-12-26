@@ -683,7 +683,7 @@ impl<'a> Flattener<'a> {
                     name: format!("{name}.{}", parameter.name),
                     unit: parameter.unit.clone(),
                     value,
-                    structural: false,
+                    structural: parameter.structural,
                     origin: (*origin).clone(),
                 });
             }

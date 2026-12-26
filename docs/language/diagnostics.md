@@ -66,7 +66,7 @@ These come from putting the definitions together.
 | `fault-domain` | A node cannot open, or two nodes cannot touch, because their domain has no pair of variables for it |
 | `fault-place` | A connection to open or touch is not named by a node, or the nodes do not fit together |
 | `file-name` | A definition and its file have different names |
-| `fixed-parameter` | A fault changes a parameter that decides the structure of the model |
+| `fixed-parameter` | A fault changes a parameter that decides the structure of the model, or a network one whose default decided how its domain was built |
 | `foreign-mode` | A chart uses a mode of another chart |
 | `foreign-name` | A name belongs to another component |
 | `incomplete-energy` | A component says what it stores or what it loses, but not both |

@@ -92,6 +92,10 @@ pub struct DomainParameter {
     pub unit: Unit,
     /// Value in SI units if no component sets it.
     pub default: f64,
+    /// Whether the domain was built for this value, so that it cannot be
+    /// adjusted in a finished model.
+    #[serde(default)]
+    pub structural: bool,
 }
 
 /// An array of numbers, such as the breakpoints or values of a table.
