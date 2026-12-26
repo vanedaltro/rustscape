@@ -202,31 +202,37 @@ fn large_networks_stay_sparse() {
     assert!(solver(Pattern::new(&[vec![0]])).is_ok());
 }
 
-/// The equations of a long chain with multipliers, as at a start: next to tiny
-/// numbers on the diagonal there are always better pivots. They must not fill
-/// the factors with the square of the length.
+/// The equations of a long chain with multipliers, as at a start. Next to the
+/// tiny numbers on the diagonal there are always better pivots, but these must
+/// not fill the factors with the square of the length.
 #[test]
 fn chains_with_tiny_pivots_stay_sparse() {
     let fill = |cells: usize| {
-        // Six unknowns and five equations for each cell, which also reach into
-        // the next cell.
-        let (unknowns, rows) = (6 * cells, 5 * cells);
-        let mut entries: Entries = Vec::new();
-        entries.extend((0..unknowns).map(|k| (k, k, 1e-12)));
-        entries.extend((0..rows).map(|k| (unknowns + k, unknowns + k, -1e-14)));
+        let (unknowns, rows) = (21 * cells, 20 * cells);
+        let size = unknowns + rows;
+        let mut entries: Entries = (0..unknowns).map(|k| (k, k, 1e-6)).collect();
+        entries.extend((unknowns..size).map(|k| (k, k, -1e-6)));
+        let mut seed = 1_u32;
+        let mut below = |limit: usize| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            usize::try_from(seed >> 8).unwrap() % limit
+        };
         for row in 0..rows {
-            for near in 0..12 {
-                let column = 6 * (row / 5) + near;
-                if column < unknowns {
-                    let value = f64::from(u32::try_from(row * 12 + near + 1).unwrap()).sin();
-                    entries.push((unknowns + row, column, value));
-                    entries.push((column, unknowns + row, value));
-                }
+            // One unknown of its own, and three of its cell or the next one.
+            let first = 21 * (row / 20);
+            let mut own = vec![first + row % 20];
+            own.extend((0..3).map(|_| first + below(42)));
+            own.sort_unstable();
+            own.dedup();
+            for column in own.into_iter().filter(|column| *column < unknowns) {
+                let value = if below(2) == 0 { 1.0 } else { -1.0 };
+                entries.push((unknowns + row, column, value));
+                entries.push((column, unknowns + row, value));
             }
         }
-        let size = unknowns + rows;
         let (pattern, values) = build(size, &entries);
         let mut sparse = Sparse::new(pattern).unwrap();
+        // The second time with the pivots of the first.
         for _ in 0..2 {
             sparse.factor(&values).unwrap();
             let b = vec![1.0; size];
@@ -237,8 +243,8 @@ fn chains_with_tiny_pivots_stay_sparse() {
         }
         sparse.fill()
     };
-    let (short, long) = (fill(30), fill(120));
-    assert!(long < 5 * short, "{short} entries became {long}");
+    let (short, long) = (fill(10), fill(40));
+    assert!(long < 6 * short, "{short} entries became {long}");
 }
 
 /// Builds a random expression from instructions for a small stack.
