@@ -3,10 +3,10 @@
 use std::path::Path;
 
 use rustscape_ir::Diagnostic;
-use rustscape_multibody::{Frame, MassProperties};
+use rustscape_multibody::{Frame, MassProperties, Mesh};
 
 use crate::records::Records;
-use crate::{Solid, tree};
+use crate::{Feature, Solid, tree};
 
 /// How much a file may take. A file that needs more ends in an error.
 #[derive(Debug, Clone, PartialEq)]
@@ -73,6 +73,19 @@ pub struct Placed {
     pub frame: Frame,
 }
 
+/// The content of a file, and at most one byte more than is allowed.
+pub(crate) fn content(path: &Path, most: u64) -> Result<Vec<u8>, Diagnostic> {
+    use std::io::Read as _;
+    let fail = |error: std::io::Error| {
+        let text = format!("cannot open `{}`: {error}", path.display());
+        Diagnostic::error("unreadable-file", text)
+    };
+    let mut bytes = Vec::new();
+    let file = std::fs::File::open(path).map_err(fail)?;
+    file.take(most.saturating_add(1)).read_to_end(&mut bytes).map_err(fail)?;
+    Ok(bytes)
+}
+
 impl Model {
     /// Reads a file with the usual [`Limits`].
     ///
@@ -90,14 +103,8 @@ impl Model {
     ///
     /// Fails as [`open`](Self::open) does.
     pub fn open_with(path: impl AsRef<Path>, limits: &Limits) -> Result<Self, Diagnostic> {
-        use std::io::Read as _;
+        let bytes = content(path.as_ref(), limits.bytes)?;
         let name = path.as_ref().display().to_string();
-        let fail = |error: std::io::Error| {
-            Diagnostic::error("unreadable-file", format!("cannot open `{name}`: {error}"))
-        };
-        let file = std::fs::File::open(path.as_ref()).map_err(fail)?;
-        let mut bytes = Vec::new();
-        file.take(limits.bytes.saturating_add(1)).read_to_end(&mut bytes).map_err(fail)?;
         Self::read_with(&name, &bytes, limits)
     }
 
@@ -191,6 +198,76 @@ impl Part {
     pub fn mass_properties(&self, density: f64) -> Result<MassProperties, Diagnostic> {
         self.solids.iter().try_fold(MassProperties::NONE, |sum, own| {
             Ok(sum.joined(&own.mass_properties(density)?))
+        })
+    }
+
+    /// Triangles of all its own solids, as [`Solid::mesh`] makes them.
+    ///
+    /// # Errors
+    ///
+    /// Fails as [`Solid::mesh`] does, or if the part has no solid.
+    pub fn mesh(&self, deviation: Option<f64>) -> Result<Mesh, Diagnostic> {
+        if let [own] = &*self.solids {
+            return own.mesh(deviation);
+        }
+        let (mut corners, mut triangles) = (Vec::new(), Vec::new());
+        for own in &self.solids {
+            let mesh = own.mesh(deviation)?;
+            let first = corners.len();
+            corners.extend_from_slice(mesh.corners());
+            triangles.extend(mesh.triangles().iter().map(|own| own.map(|k| first + k)));
+        }
+        Mesh::new(&self.name, corners, triangles)
+    }
+
+    /// A frame on the feature of one of its solids that is nearest to the
+    /// given place. `name` is for messages.
+    ///
+    /// # Errors
+    ///
+    /// Fails as [`Solid::frame`] does, or if two solids have different frames
+    /// that are equally near.
+    pub fn frame(&self, name: &str, feature: &Feature) -> Result<Frame, Diagnostic> {
+        let mut best: Option<(Frame, f64)> = None;
+        let mut failed = None;
+        for own in &self.solids {
+            match crate::features::find(own, name, feature) {
+                Ok(new) => {
+                    let Some(old) = &best else {
+                        best = Some(new);
+                        continue;
+                    };
+                    let near = 1e-6 * own.size();
+                    let apart = new.0.position.iter().zip(old.0.position);
+                    let apart = apart.map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+                    let turned =
+                        new.0.rotation.iter().flatten().zip(old.0.rotation.iter().flatten());
+                    let turned = turned.map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+                    if (new.1 - old.1).abs() <= near && (apart > near || turned > 1e-6) {
+                        let text = format!(
+                            "two solids of the part `{}` have such a feature equally near to the \
+                             frame `{name}` at {}",
+                            self.name,
+                            crate::place(feature.near)
+                        );
+                        let help = "give a place that is on only one of them, or a radius";
+                        return Err(Diagnostic::error("ambiguous-feature", text).help(help));
+                    }
+                    if new.1 < old.1 {
+                        best = Some(new);
+                    }
+                }
+                Err(own) if own.code.as_deref() == Some("no-feature") => {
+                    failed.get_or_insert(own);
+                }
+                Err(own) => return Err(own),
+            }
+        }
+        best.map(|own| own.0).ok_or_else(|| {
+            failed.unwrap_or_else(|| {
+                let text = format!("the part `{}` has no solid for the frame `{name}`", self.name);
+                Diagnostic::error("no-feature", text)
+            })
         })
     }
 }

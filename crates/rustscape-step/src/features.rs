@@ -135,7 +135,12 @@ fn canonical(along: Vector) -> Vector {
     if first < 0.0 { scale(along, -1.0) } else { along }
 }
 
-pub(crate) fn find(solid: &Solid, name: &str, feature: &Feature) -> Result<Frame, Diagnostic> {
+/// The frame on the feature that is nearest to a place, and how far it is.
+pub(crate) fn find(
+    solid: &Solid,
+    name: &str,
+    feature: &Feature,
+) -> Result<(Frame, f64), Diagnostic> {
     let own = solid.measured()?;
     let numbers = feature.near.iter().chain(&feature.radius).chain(&feature.within);
     if numbers.clone().any(|x| !x.is_finite()) {
@@ -217,7 +222,118 @@ pub(crate) fn find(solid: &Solid, name: &str, feature: &Feature) -> Result<Frame
         Some(z) => Axes::new(first.origin, Some(z), Some(across(z))),
         None => Axes::new(first.origin, None, None),
     };
-    Ok(crate::shapes::frame(&axes))
+    Ok((crate::shapes::frame(&axes), first.far))
+}
+
+/// A pin or a hole: round faces around one axis that follow each other.
+#[derive(Debug, Clone)]
+pub(crate) struct Rod {
+    /// A point of the axis in the middle of the faces.
+    pub middle: Vector,
+    pub along: Vector,
+    pub radius: f64,
+    /// Half its length.
+    pub half: f64,
+    /// Whether the solid is outside of it.
+    pub hole: bool,
+    /// How much of a whole cylinder the faces are.
+    pub share: f64,
+}
+
+/// A flat face as its triangles.
+#[derive(Debug, Clone)]
+pub(crate) struct Flat {
+    /// Out of the solid.
+    pub normal: Vector,
+    /// A place on the face, far from its edges.
+    pub point: Vector,
+    pub area: f64,
+    pub triangles: Vec<[Vector; 3]>,
+}
+
+/// The cylinders and flat faces of a solid.
+pub(crate) fn pieces(solid: &Solid) -> Result<(Vec<Rod>, Vec<Flat>), Diagnostic> {
+    let own = solid.measured()?;
+    let all = solid.triangles()?;
+    let mut faces: Vec<Vec<[Vector; 3]>> = vec![Vec::new(); own.body.faces.len()];
+    for (triangle, face) in all.all.iter().zip(&all.faces) {
+        faces[*face].push(triangle.map(|k| all.points[k]));
+    }
+    let small = 1e-6 * own.body.size;
+    // Twice the area of a triangle, along its normal.
+    let area = |[a, b, c]: &[Vector; 3]| crate::vector::cross(sub(*b, *a), sub(*c, *a));
+    let (mut rods, mut flats) = (Vec::<Rod>::new(), Vec::new());
+    let mut areas: Vec<f64> = Vec::new();
+    for (face, triangles) in own.body.faces.iter().zip(faces) {
+        let total = triangles.iter().map(|own| length(area(own))).sum::<f64>() / 2.0;
+        if face.surface.is_plane() {
+            let largest = triangles
+                .iter()
+                .max_by(|a, b| length(area(a)).total_cmp(&length(area(b))))
+                .copied();
+            let Some(largest) = largest else { continue };
+            let Some(normal) = unit(area(&largest)) else { continue };
+            let [a, b, c] = largest;
+            let point = scale(add(add(a, b), c), 1.0 / 3.0);
+            flats.push(Flat { normal, point, area: total, triangles });
+            continue;
+        }
+        let Some((origin, along, Some(radius))) = face.surface.axis() else { continue };
+        let along = canonical(along);
+        let origin = add(origin, scale(along, dot(sub(own.body.middle, origin), along)));
+        let (mut from, mut to, mut outward) = (f64::INFINITY, f64::NEG_INFINITY, 0.0);
+        for triangle in &triangles {
+            for point in triangle {
+                let at = dot(sub(*point, origin), along);
+                (from, to) = (from.min(at), to.max(at));
+            }
+            let [a, b, c] = *triangle;
+            let from_axis = sub(scale(add(add(a, b), c), 1.0 / 3.0), origin);
+            outward +=
+                dot(from_axis, area(triangle)) - dot(from_axis, along) * dot(along, area(triangle));
+        }
+        if to - from <= small || radius <= small {
+            continue;
+        }
+        let new = Rod {
+            middle: add(origin, scale(along, f64::midpoint(from, to))),
+            along,
+            radius,
+            half: (to - from) / 2.0,
+            hole: outward < 0.0,
+            share: 0.0,
+        };
+        // Pieces of one cylinder are one.
+        let mut joined = (new, total);
+        while let Some(k) = rods.iter().position(|own| one_cylinder(own, &joined.0, small)) {
+            let (other, more) = (rods.remove(k), areas.remove(k));
+            joined = (together(&joined.0, &other), joined.1 + more);
+        }
+        rods.push(joined.0);
+        areas.push(joined.1);
+    }
+    for (rod, area) in rods.iter_mut().zip(areas) {
+        rod.share = area / (std::f64::consts::TAU * rod.radius * 2.0 * rod.half);
+    }
+    Ok((rods, flats))
+}
+
+/// Whether two pieces lie around one axis and touch or overlap along it.
+fn one_cylinder(a: &Rod, b: &Rod, small: f64) -> bool {
+    let way = sub(b.middle, a.middle);
+    let shift = dot(way, a.along);
+    a.hole == b.hole
+        && (a.radius - b.radius).abs() <= small
+        && dot(a.along, b.along) > 1.0 - 1e-12
+        && length(sub(way, scale(a.along, shift))) <= small
+        && shift.abs() <= a.half + b.half + small
+}
+
+fn together(a: &Rod, b: &Rod) -> Rod {
+    let shift = dot(sub(b.middle, a.middle), a.along);
+    let (from, to) = ((-a.half).min(shift - b.half), a.half.max(shift + b.half));
+    let middle = add(a.middle, scale(a.along, f64::midpoint(from, to)));
+    Rod { middle, half: (to - from) / 2.0, ..a.clone() }
 }
 
 /// How far a place is from each face, and the nearest point there. Triangles

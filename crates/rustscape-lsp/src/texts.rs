@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use rustscape::language::model::Shape;
 use rustscape::language::syntax::Span;
-use rustscape::multibody::Vocabulary;
+use rustscape::step::Vocabulary;
 use rustscape::{Diagnostic, Severity};
 use serde_json::Value;
 
@@ -39,7 +39,7 @@ impl Texts {
     #[must_use]
     pub fn new() -> Self {
         let mut files = Snapshot::default();
-        files.files.set_mechanics(Arc::new(Vocabulary));
+        files.files.set_mechanics(Arc::new(Vocabulary::default()));
         Self { files }
     }
 

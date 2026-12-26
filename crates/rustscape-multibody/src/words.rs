@@ -88,9 +88,11 @@ fn shape(name: &str) -> Vec<Setting> {
 
 /// The file of a mesh.
 fn file() -> Vec<Setting> {
-    let file = "A file with triangles: STL, OBJ or glTF. Its path begins where this text is, and \
-                does not leave that folder.";
-    let scale = "The length that a unit in the file has, such as `{1, 'mm'}`; 1 m if left out.";
+    let file = "A file with triangles, STL, OBJ or glTF, or a part of a STEP file, as in \
+                `'gearbox.step#lever'`. Its path begins where this text is, and does not leave \
+                that folder.";
+    let scale = "The length that a unit in the file has, such as `{1, 'mm'}`; 1 m if left out. \
+                 A STEP file says it itself.";
     vec![must("file", Wants::File, file), may("scale", one(LENGTH), scale)]
 }
 
@@ -200,6 +202,13 @@ fn bodies() -> Vec<Word> {
                     "The entries xy, yz and zx of the matrix of inertia; zero if left out.",
                 ),
             ],
+        ),
+        word(
+            ItemClass::Body,
+            "copy",
+            "A body with the mass and the shape of another one, for parts that are used several \
+             times.",
+            vec![must("body", Wants::Body, "The body that it is like, which is no copy itself.")],
         ),
         word(
             ItemClass::Body,

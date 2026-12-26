@@ -1,6 +1,6 @@
 //! Mechanisms that other languages describe.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 
 use rustscape_ir::{
@@ -34,6 +34,49 @@ impl Mechanics for Vocabulary {
     fn assemble(&self, description: &Description) -> Result<Box<dyn Assembly>, Vec<Diagnostic>> {
         Ok(Box::new(Mechanism::described(description)?.assemble()?))
     }
+}
+
+/// A solid that a [`Solids`] read from a file.
+#[derive(Debug, Clone)]
+pub struct Drawn {
+    /// Its surface as triangles in m, for pictures and contact.
+    pub mesh: Mesh,
+    /// Its mass, centre and inertia for a density of 1 kg/m^3, or why they are
+    /// not known. The error counts only if they are needed.
+    pub mass: Result<MassProperties, Diagnostic>,
+}
+
+/// Reads solids from drawings, which say more than triangles do. A text names
+/// one as `mesh('gearbox.step#lever')`: a file, and a part of it.
+pub trait Solids {
+    /// Reads the part with a name, or the only part of the file. The path has
+    /// been checked: it is in the folder of the text.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the file cannot be read or has no such part.
+    fn solid(&self, path: &Path, part: Option<&str>) -> Result<Drawn, Diagnostic>;
+}
+
+/// Reads no drawings.
+struct NoSolids;
+
+impl Solids for NoSolids {
+    fn solid(&self, path: &Path, _: Option<&str>) -> Result<Drawn, Diagnostic> {
+        let text = format!("this program cannot read STEP files such as `{}`", path.display());
+        Err(Diagnostic::error("unsupported", text))
+    }
+}
+
+/// The file and the part that a text such as `gearbox.step#lever` names, if the
+/// file is a STEP file.
+fn drawing(name: &str) -> Option<(&str, Option<&str>)> {
+    let step = |file: &str| {
+        let end = Path::new(file).extension().and_then(|own| own.to_str()).unwrap_or_default();
+        ["step", "stp"].iter().any(|own| end.eq_ignore_ascii_case(own))
+    };
+    let cuts = name.match_indices('#').map(|(at, _)| (&name[..at], Some(&name[at + 1..])));
+    cuts.chain([(name, None)]).find(|(file, _)| step(file))
 }
 
 impl Assembly for Assembled {
@@ -334,7 +377,7 @@ impl<'a> Settings<'a> {
 
 impl Settings<'_> {
     /// The mesh of an item of that kind.
-    fn mesh(self) -> Result<Mesh, Diagnostic> {
+    fn mesh(self, solids: &dyn Solids) -> Result<Drawn, Diagnostic> {
         let Some((Given::File(name), origin)) = self.0.settings.get("file") else {
             return Err(invalid("a mesh needs a file", &self.0.origin));
         };
@@ -344,43 +387,66 @@ impl Settings<'_> {
         };
         let folder = text.parent().filter(|own| !own.as_os_str().is_empty());
         let folder = folder.unwrap_or(Path::new("."));
-        let scale = self.number("scale").unwrap_or(1.0);
-        within(folder, folder, name)
-            .and_then(|path| Mesh::open_within(&path, folder, [scale; 3]))
-            .map_err(|error| error.at(origin, "given here"))
+        let scale = self.number("scale");
+        let own = if let Some((file, part)) = drawing(name) {
+            if scale.is_some() {
+                let text = "a STEP file says its unit of length, so `scale` has no meaning here";
+                return Err(invalid(text, origin));
+            }
+            within(folder, folder, file).and_then(|path| solids.solid(&path, part))
+        } else {
+            within(folder, folder, name)
+                .and_then(|path| Mesh::open_within(&path, folder, [scale.unwrap_or(1.0); 3]))
+                .map(|mesh| Drawn { mass: mesh.mass_properties(1.0), mesh })
+        };
+        own.map_err(|error| error.at(origin, "given here"))
     }
 
     /// The shape that it is, if it is one, read from a file if need be.
-    fn loaded(self) -> Result<Option<Solid>, Diagnostic> {
+    fn loaded(self, solids: &dyn Solids) -> Result<Option<Solid>, Diagnostic> {
         if self.0.kind != "mesh" {
             return Ok(self.solid());
         }
-        Ok(Some(Shape::Mesh(self.mesh()?).at(self.frame("at", "turn"))))
+        Ok(Some(Shape::Mesh(self.mesh(solids)?.mesh).at(self.frame("at", "turn"))))
     }
 
     /// The mass of a solid with a closed surface.
-    fn mass_of(self, mesh: &Mesh) -> Result<MassProperties, Diagnostic> {
+    fn mass_of(self, drawn: Drawn) -> Result<MassProperties, Diagnostic> {
         let origin = &self.0.origin;
-        let own = match (self.number("density"), self.number("mass")) {
-            (Some(density), None) => mesh.mass_properties(density),
-            (None, Some(mass)) => mesh.mass_properties(1.0).map(|own| {
-                let by = mass / own.mass;
-                let inertia = own.inertia.map(|row| row.map(|x| by * x));
-                MassProperties { mass, inertia, ..own }
-            }),
+        let above = |x: f64, what: &str, unit: &str| {
+            if x > 0.0 && x.is_finite() {
+                return Ok(x);
+            }
+            let text = format!("the {what} {x} {unit} is not above zero");
+            Err(Diagnostic::error("invalid-argument", text))
+        };
+        let by = match (self.number("density"), self.number("mass")) {
+            (Some(density), None) => above(density, "density", "kg/m^3"),
+            (None, Some(mass)) => match &drawn.mass {
+                Ok(own) => Ok(mass / own.mass),
+                Err(_) => Ok(1.0),
+            },
             _ => Err(Diagnostic::error("invalid-argument", "a mesh needs `density` or `mass`")
                 .help("give one of them, and not both")),
         };
+        let own = by.and_then(|by| {
+            let own = drawn.mass?;
+            let inertia = own.inertia.map(|row| row.map(|x| by * x));
+            Ok(MassProperties { mass: by * own.mass, inertia, ..own })
+        });
         own.map(|own| own.placed(&self.frame("at", "turn")))
             .map_err(|error| error.at(origin, "needed here"))
     }
 }
 
 /// Builds a mechanism from its description.
-struct Reader {
+struct Reader<'a> {
     own: Mechanism,
+    files: &'a dyn Solids,
     /// Shapes of the bodies.
     solids: BTreeMap<usize, Solid>,
+    /// Bodies that are copies of others.
+    copies: BTreeSet<usize>,
     found: Vec<Diagnostic>,
 }
 
@@ -392,10 +458,28 @@ impl Mechanism {
     /// Fails if the numbers of an item do not fit together. Other mistakes are
     /// found by [`assemble`](Self::assemble).
     pub fn described(description: &Description) -> Result<Self, Vec<Diagnostic>> {
+        Self::described_with(description, &NoSolids)
+    }
+
+    /// The same with something that reads parts of STEP files.
+    ///
+    /// # Errors
+    ///
+    /// Fails as [`described`](Self::described) does.
+    pub fn described_with(
+        description: &Description,
+        files: &dyn Solids,
+    ) -> Result<Self, Vec<Diagnostic>> {
         let mut own = Self::new(&description.name);
         own.origin = description.origin.clone();
         own.bodies[0].origin = description.origin.clone();
-        let mut reader = Reader { own, solids: BTreeMap::new(), found: Vec::new() };
+        let mut reader = Reader {
+            own,
+            files,
+            solids: BTreeMap::new(),
+            copies: BTreeSet::new(),
+            found: Vec::new(),
+        };
         // Names can be used before the items that have them.
         let order = [
             ItemClass::Body,
@@ -406,7 +490,10 @@ impl Mechanism {
             ItemClass::Sensor,
         ];
         for class in order {
-            for item in description.items.iter().filter(|item| item.class == class) {
+            // Copies come after what they copy, wherever they are in the text.
+            let copies = |item: &&Item| class == ItemClass::Body && item.kind == "copy";
+            let items = || description.items.iter().filter(|item| item.class == class);
+            for item in items().filter(|own| !copies(own)).chain(items().filter(copies)) {
                 reader.own.place = Some(item.origin.clone());
                 reader.item(item);
             }
@@ -416,7 +503,7 @@ impl Mechanism {
     }
 }
 
-impl Reader {
+impl Reader<'_> {
     fn item(&mut self, item: &Item) {
         match item.class {
             ItemClass::Body => self.body(item),
@@ -491,10 +578,18 @@ impl Reader {
             self.beam(item);
             return;
         }
-        let solid = own.loaded().and_then(|solid| match &solid {
-            Some(Solid { shape: Shape::Mesh(mesh), .. }) => Ok((own.mass_of(mesh)?, solid)),
-            _ => Ok((own.mass(), solid)),
-        });
+        if item.kind == "copy" {
+            self.copy(item);
+            return;
+        }
+        let solid = if item.kind == "mesh" {
+            own.mesh(self.files).and_then(|drawn| {
+                let solid = Shape::Mesh(drawn.mesh.clone()).at(own.frame("at", "turn"));
+                Ok((own.mass_of(drawn)?, Some(solid)))
+            })
+        } else {
+            Ok((own.mass(), own.solid()))
+        };
         let (mass, solid) = solid.unwrap_or_else(|error| {
             self.found.push(error);
             // Others still find the body.
@@ -505,6 +600,34 @@ impl Reader {
         let Some(color) = self.color(item) else { return };
         self.own.show(body, solid.clone(), color);
         self.solids.insert(body.0, solid);
+    }
+
+    /// A body with the mass and the shape of another one.
+    fn copy(&mut self, item: &Item) {
+        let name = Settings(item).names("body").first().map_or("", String::as_str);
+        let is_beam = self.own.find_beam(name).is_some();
+        // Copies are not there yet, unless they were listed before this one.
+        let source = self.own.find_body(name).filter(|own| *own != BodyId::GROUND && !is_beam);
+        let source = source.filter(|own| !self.copies.contains(&own.0));
+        let Some(source) = source else {
+            let text = format!("`{name}` cannot be copied");
+            let help = "name a body with a mass of its own: no beam, not the ground and no copy";
+            let origin = item.settings.get("body").map_or(&item.origin, |(_, origin)| origin);
+            self.found.push(invalid(&text, origin).help(help));
+            // Others still find the body.
+            self.own.body(&item.name, MassProperties::NONE);
+            return;
+        };
+        let mass = self.own.bodies[source.0].mass;
+        let looks = self.own.bodies[source.0].looks.clone();
+        let body = self.own.body(&item.name, mass);
+        self.copies.insert(body.0);
+        for (solid, color) in looks {
+            self.own.show(body, solid, color);
+        }
+        if let Some(solid) = self.solids.get(&source.0).cloned() {
+            self.solids.insert(body.0, solid);
+        }
     }
 
     fn color(&mut self, item: &Item) -> Option<[f64; 4]> {
@@ -728,7 +851,7 @@ impl Reader {
         for which in ["first", "second"] {
             let body = self.body_of(item, which);
             let given = match own.get(&format!("{which}_shape")) {
-                Some(Given::Shape(shape)) => match Settings(shape).loaded() {
+                Some(Given::Shape(shape)) => match Settings(shape).loaded(self.files) {
                     Ok(solid) => solid,
                     Err(error) => {
                         self.found.push(error);

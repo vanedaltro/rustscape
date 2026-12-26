@@ -43,7 +43,7 @@ pub use beam::{Beam, Material, Profile};
 pub use cable::Cable;
 pub use contact::{Contact, Shape};
 pub use curve::Curve;
-pub use described::Vocabulary;
+pub use described::{Drawn, Solids, Vocabulary};
 pub use equations::Domains;
 pub use inverse::{Reach, Target};
 pub use joint::{Joint, Law, Limits};

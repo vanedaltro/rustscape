@@ -10,6 +10,7 @@ repository.workspace = true
 [dependencies]
 libm.workspace = true
 rustscape-ir.workspace = true
+rustscape-lang.workspace = true
 rustscape-multibody.workspace = true
 spade.workspace = true
 

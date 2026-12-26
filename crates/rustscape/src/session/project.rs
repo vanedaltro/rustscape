@@ -12,10 +12,11 @@ use super::{CompileOptions, Error, Outcome};
 use crate::fmi::import::{Imported, UnitOptions};
 use crate::language::model::{ChosenFault, Project as Files};
 use crate::language::syntax::Profile;
-use crate::multibody::{Import, Mechanism, Mechanisms, Robot, Vocabulary};
+use crate::multibody::{Import, Mechanism, Mechanisms, Robot};
 use crate::osdi::{Devices, Library};
 use crate::solver::Start;
 use crate::spice::{self, Dialect};
+use crate::step::Vocabulary;
 use crate::verilog;
 use crate::{Diagnostic, Origin};
 
@@ -54,6 +55,8 @@ pub struct Project {
     dialect: Dialect,
     /// Mechanisms that the components use.
     mechanisms: Vec<Mechanism>,
+    /// What texts of mechanisms may say, with the STEP files that they name.
+    words: Arc<Vocabulary>,
     /// Functions of the program that equations can call.
     functions: Vec<Function>,
     /// Libraries of compiled models that were found but not named.
@@ -500,7 +503,7 @@ impl Project {
     fn read(&self, libraries: &[PathBuf], modules: &[PathBuf], mechanisms: &[Mechanism]) -> Files {
         let files = Files::new()
             .supplier(Arc::new(Netlists(self.netlist_options())))
-            .mechanics(Arc::new(Vocabulary));
+            .mechanics(self.words.clone());
         let files = self.paths.iter().chain(libraries).fold(files, Files::root);
         let files = self.texts.iter().fold(files, |files, (path, text)| files.source(path, text));
         let files = self.units.iter().fold(files, |files, unit| {

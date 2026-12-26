@@ -117,6 +117,7 @@ pub use rustscape_realtime as realtime;
 pub use rustscape_results as results;
 pub use rustscape_solve as solver;
 pub use rustscape_spice as spice;
+pub use rustscape_step as step;
 pub use rustscape_units as units;
 pub use rustscape_vams as verilog;
 

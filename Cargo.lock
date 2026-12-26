@@ -1241,6 +1241,7 @@ dependencies = [
  "rustscape-results",
  "rustscape-solve",
  "rustscape-spice",
+ "rustscape-step",
  "rustscape-units",
  "rustscape-vams",
  "serde_json",
@@ -1535,6 +1536,7 @@ version = "0.0.0"
 dependencies = [
  "libm",
  "rustscape-ir",
+ "rustscape-lang",
  "rustscape-multibody",
  "spade",
 ]

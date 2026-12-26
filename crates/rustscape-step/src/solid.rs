@@ -269,6 +269,6 @@ impl Solid {
     /// Fails if no such feature is near, with those that are nearest, or if
     /// several are equally near.
     pub fn frame(&self, name: &str, feature: &Feature) -> Result<Frame, Diagnostic> {
-        features::find(self, name, feature)
+        Ok(features::find(self, name, feature)?.0)
     }
 }
