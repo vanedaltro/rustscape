@@ -168,3 +168,60 @@ fn such_a_parameter_is_not_adjustable() {
     let errors = adjustable("intermediates\nm = sum(1:k);\nend").err().unwrap_or_default();
     assert!(text(&errors).contains("a.a.k"), "{}", text(&errors));
 }
+
+/// A bundle has no network of its own whose value could count.
+#[test]
+fn a_bundle_cannot_set_parameters_of_its_parts() {
+    let fluid = "domain fluid
+          parameters
+            k = 1; list = [1, 2, 3];
+          end
+          variables
+            p = 0;
+          end
+          variables (Balancing = true)
+            q = 0;
+          end
+        end";
+    let probe = "component probe
+          nodes
+            a = pack;
+          end
+          variables
+            found = 0; q = 0;
+          end
+          branches
+            q : a.x.q -> *;
+          end
+          equations
+            a.x.p == 2;
+            found == a.x.k + a.x.list(2);
+          end
+        end";
+    let pair = "component pair
+          components
+            a = probe;
+          end
+        end";
+    let model = |given: &str| {
+        let pack = format!("domain pack\nnodes\nx = fluid({given});\nend\nend");
+        let files = [
+            ("fluid.scape", fluid),
+            ("pack.scape", &pack),
+            ("probe.scape", probe),
+            ("pair.scape", pair),
+        ];
+        project(&files).model("pair", &[])
+    };
+    for given in ["", "k = 1", "list = [1, 2, 3]"] {
+        assert_eq!(found(model(given)), 3.0, "{given}");
+    }
+    for (name, given) in [("k", "k = 3"), ("list", "list = [4, 5, 6]"), ("list", "list = [1, 2]")] {
+        let errors = model(given).err().unwrap_or_else(|| panic!("`{given}` was ignored"));
+        let message = text(&errors);
+        assert!(brief(&errors[0]).starts_with("fixed-parameter"), "{message}");
+        for part in [&*format!("`{name}`"), "`fluid`", "pack.scape:3:"] {
+            assert!(message.contains(part), "{part} is missing in {message}");
+        }
+    }
+}

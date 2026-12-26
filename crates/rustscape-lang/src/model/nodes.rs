@@ -87,6 +87,13 @@ impl<'p> Elaborator<'_, 'p> {
         let value = self.expr(&argument.value)?;
         if super::tables::is_shared(&parameter) {
             let value = self.shared_value(&value, argument.value.span, &parameter)?;
+            if self.in_domain {
+                let library = &self.session.library;
+                let mut data = library.domain(domain.id).data.iter();
+                let same = data.any(|own| own.name == name.text && own.default == value);
+                let label = "is not the default";
+                return if same { Ok(()) } else { Err(self.part_of_bundle(domain, name, label)) };
+            }
             if let Some(place) = domain.sized.get(&name.text)
                 && value.dims != parameter.dims()
             {
@@ -108,7 +115,7 @@ impl<'p> Elaborator<'_, 'p> {
             return self.same_as_default(domain, name, &value, argument.value.span);
         }
         let (items, dims) = self.initial_values(&value, argument.value.span, &parameter)?;
-        if domain.consulted.contains_key(&name.text) {
+        if self.in_domain || domain.consulted.contains_key(&name.text) {
             self.same_as_default(domain, name, &value, argument.value.span)?;
         }
         for (name, item) in element_names(&name.text, &dims).into_iter().zip(items) {
@@ -140,6 +147,10 @@ impl<'p> Elaborator<'_, 'p> {
         if same {
             return Ok(());
         }
+        if self.in_domain {
+            let label = format!("is {}, not the default", known.describe());
+            return Err(self.part_of_bundle(domain, name, &label));
+        }
         let message = format!(
             "a network cannot change the parameter `{}` of domain `{}`",
             name.text, domain.name
@@ -153,6 +164,25 @@ impl<'p> Elaborator<'_, 'p> {
             "change the default in the domain, or use the parameter there only where it can \
              stay open, as in equations, and not for sizes, indices, ranges, text or truth values",
         )))
+    }
+
+    /// Refuses a value that a bundle of domains gives to one of them. Only the
+    /// nodes of components belong to a network.
+    fn part_of_bundle(
+        &mut self,
+        domain: &CompiledDomain,
+        name: &ast::Name,
+        label: &str,
+    ) -> Reported {
+        let message = format!(
+            "a bundle cannot change the parameter `{}` of its part `{}`",
+            name.text, domain.name
+        );
+        let error = self.error("fixed-parameter", name.span, message, label);
+        self.report(error.help(
+            "change the default in the domain of the part, or set the parameter at a node of a \
+             component that has this domain",
+        ))
     }
 
     /// The numbers for an array of a domain. They may have another size.
