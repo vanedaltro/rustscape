@@ -135,7 +135,7 @@ These concern a complete model. The places are the equations and components that
 | `invalid-setting` | A setting of the compiler or solver makes no sense, such as a tolerance of zero |
 | `not-adjustable` | A parameter cannot be changed without building the model again |
 | `open-flows` | Parallel paths without resistance leave open how a flow divides. A note if it was divided evenly, otherwise an error |
-| `redundant-equation` | An equation only repeats others, so something else is not determined |
+| `redundant-equation` | An equation only repeats others, so something else is not determined. If a factor of zero is the cause, as with two shut valves in a row, the message names what nothing determines |
 | `too-large` | The model has more parts, or its variables more values, than can be compiled |
 | `too-few-equations` | Nothing determines some of the variables; often a connection or a reference is missing |
 | `too-many-equations` | Parts of the model have more equations than unknowns; often two ideal sources are in conflict |
@@ -181,7 +181,7 @@ These occur while a model is simulated, and name the time.
 | `invalid-step` | The bound that a model puts on the next step is negative or not a number |
 | `invalid-timer` | The time or period of a timer is not a number, or the period is too short |
 | `missing-host-function` | The model needs a function that the program did not supply |
-| `never-settles` | Conditions, delays or event variables that depend on each other keep changing at one moment |
+| `never-settles` | Conditions, delays or event variables that depend on each other keep changing at one moment, or many events follow each other at a distance near `event_tolerance`. The message then gives this distance |
 | `no-operating-point` | No operating point with the wanted values was found |
 | `no-sensitivity` | The influence of a parameter cannot be computed here |
 | `no-solution` | The equations have no solution that the solver can find at this time. At the start, the message says so if an equation has no value because of something that is certain, as for `no-start` |

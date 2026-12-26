@@ -69,6 +69,10 @@ pub(crate) struct Constrained {
     /// The same with second derivatives, whose typical size follows from the
     /// slopes, while [`Constrained::stiffen`] is on.
     pub all_rates: Vec<usize>,
+    /// Whether the closest solution may lie at a kink, as in a start. The states
+    /// within a run are close to theirs, and there steps that jump to and fro say
+    /// that the constraints are about to depend on each other.
+    pub kinks: bool,
     stiff: bool,
     /// Weight of the multipliers in Newton steps.
     slack: f64,
@@ -82,6 +86,39 @@ enum Pace<'a> {
     Newton(&'a [Goal]),
     /// Short steps that follow the slope of the error, for a pseudo time step.
     Flow(f64),
+}
+
+/// Shortens steps that jump to and fro over a kink. Where the equations hold
+/// already, a step only comes closer to the goals. If the closest solution lies
+/// where a device changes from one line to another, the steps from both sides
+/// lead across it, and only shorter ones reach it.
+struct Calm {
+    part: f64,
+    last: Vec<f64>,
+}
+
+impl Default for Calm {
+    fn default() -> Self {
+        Self { part: 1.0, last: Vec::new() }
+    }
+}
+
+impl Calm {
+    /// How much of a step to take.
+    fn part(&mut self, step: &[f64], hold: bool) -> f64 {
+        if !hold {
+            *self = Self::default();
+            return 1.0;
+        }
+        let dot = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(a, b)| a * b).sum::<f64>();
+        // Steps that get shorter by themselves are left alone.
+        let back = dot(step, &self.last) < 0.0;
+        if back && dot(step, step) > dot(&self.last, &self.last) / 16.0 {
+            self.part /= 2.0;
+        }
+        self.last = step.to_vec();
+        self.part
+    }
 }
 
 impl Constrained {
@@ -138,6 +175,7 @@ impl Constrained {
             limits: None,
             rates: Vec::new(),
             all_rates: Vec::new(),
+            kinks: false,
             stiff: false,
             slack: SLACK,
             sharp: false,
@@ -323,6 +361,7 @@ impl Constrained {
         let mut multipliers = vec![0.0; self.rows];
         let mut errors = self.errors(context, values, shift).ok_or(Stuck(Vec::new()))?;
         let (mut iterations, mut limited) = (0, 0);
+        let mut calm = Calm::default();
         while iterations < ITERATIONS && limited < LIMITED {
             for &column in &self.rates {
                 self.sizes[column] = typical[column].max(values[self.columns[column]].abs());
@@ -342,6 +381,7 @@ impl Constrained {
             let mut part = self.limits.as_ref().map_or(1.0, |limits| {
                 limits.part(context, values, &self.moved(values, &step, 1.0, bounds))
             });
+            part = part.min(calm.part(&step, self.kinks && before <= limit));
             // Shortened iterations are counted apart.
             if part < 1.0 {
                 limited += 1;
@@ -363,9 +403,10 @@ impl Constrained {
                     return Err(Stuck(largest(scaled)));
                 }
             };
-            let done = part == 1.0
-                && size(&after) <= limit
-                && step.iter().all(|step| step.abs() <= limit.max(TOLERANCE));
+            // At a kink the steps stay long, but the moves vanish.
+            let share = if part == 1.0 || part == calm.part { part } else { f64::INFINITY };
+            let done = size(&after) <= limit
+                && step.iter().all(|step| (share * step).abs() <= limit.max(TOLERANCE));
             *values = moved;
             errors = after;
             if done {

@@ -33,14 +33,16 @@ pub fn text(messages: &[Diagnostic]) -> String {
 /// Compiles a component `bench` with the given sections. Packages that a package
 /// needs follow its name after a space.
 pub fn try_compile(pack: &str, sections: &str) -> Result<CompiledModel, String> {
-    compile_with(pack, sections, &[])
+    compile_with(pack, sections, &[], &[])
 }
 
-/// Like [`try_compile`], with values for members of parts.
+/// Like [`try_compile`], with values for members of parts, and with the names and
+/// texts of other components.
 fn compile_with(
     pack: &str,
     sections: &str,
     values: &[(&str, &str)],
+    others: &[(&str, &str)],
 ) -> Result<CompiledModel, String> {
     let packs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs");
     let file = format!(
@@ -52,6 +54,9 @@ fn compile_with(
         .split_whitespace()
         .fold(Project::new(), |project, name| project.root(packs.join(name).join("models")))
         .source("bench.scape", file);
+    let project = others
+        .iter()
+        .fold(project, |project, (name, text)| project.source(format!("{name}.scape"), *text));
     let model = project.model("bench", values).map_err(|errors| text(&errors))?;
     compile(&model, &Options::default()).map_err(|errors| text(&errors))
 }
@@ -76,7 +81,13 @@ impl Bench {
     /// Sets members of parts, such as `shaft.piece(1).w`.
     #[track_caller]
     pub fn set(pack: &str, sections: &str, values: &[(&str, &str)]) -> Self {
-        Self::start(compile_with(pack, sections, values), tight(), &[])
+        Self::start(compile_with(pack, sections, values, &[]), tight(), &[])
+    }
+
+    /// Uses other components, given by name and text.
+    #[track_caller]
+    pub fn beside(pack: &str, sections: &str, others: &[(&str, &str)], how: Settings) -> Self {
+        Self::start(compile_with(pack, sections, &[], others), how, &[])
     }
 
     #[track_caller]
@@ -184,4 +195,15 @@ pub fn refuses(pack: &str, part: &str, nodes: &str, message: &str) {
 
 pub fn tight() -> Settings {
     Settings { relative_tolerance: 1e-9, absolute_tolerance: 1e-11, ..Settings::default() }
+}
+
+/// The message of a circuit that compiles but does not start.
+#[track_caller]
+pub fn fails_to_start(pack: &str, sections: &str) -> String {
+    let model = try_compile(pack, sections).unwrap_or_else(|errors| panic!("{errors}"));
+    match Simulator::new(Arc::new(model), Settings::default()).and_then(|mut run| run.advance(1e-3))
+    {
+        Ok(_) => panic!("it started"),
+        Err(errors) => text(&errors),
+    }
 }

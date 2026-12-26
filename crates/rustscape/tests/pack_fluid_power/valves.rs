@@ -1,7 +1,8 @@
 //! Hydraulic valves: the flow through each way, and the pressures at which they work.
 
+use crate::bench::fails_to_start;
 use crate::oil::{density, opening, work};
-use crate::{ATM, BAR, Flows, bench, held, near, root};
+use crate::{ATM, BAR, Flows, PACK, bench, full, held, near, root};
 
 const AREA: f64 = 30e-6;
 
@@ -299,4 +300,30 @@ fn a_throttle_with_a_check_valve_throttles_one_way() {
     let mut run = held("liquid", "valves.throttle_check_valve", "A=0 B=50 s:0.5");
     run.to(0.01);
     near(run.value("x.check.mdot"), opening(AREA, ATM + 50.0 * BAR, ATM), 1e-9);
+}
+
+/// Nothing stores liquid between two valves that are shut, so its pressure is
+/// open. The message says where.
+#[test]
+fn liquid_that_is_shut_in_without_a_volume_is_named() {
+    let message = fails_to_start(
+        PACK,
+        &full(
+            "components
+               oil = F.liquids.oil;
+               a = I.reservoir(p0 = {2, 'MPa'});
+               b = I.reservoir(p0 = {1, 'MPa'});
+               first = F.valves.throttle;
+               second = F.valves.throttle;
+               shut = SS.constant(c = 0);
+             end
+             connections
+               connect(shut.y, first.s, second.s); connect(oil.A, a.A, first.A);
+               connect(first.B, second.A); connect(second.B, b.A);
+             end",
+        ),
+    );
+    assert!(message.contains("do not determine all of"), "{message}");
+    assert!(message.contains("equations of `first`, `second` only repeat"), "{message}");
+    assert!(message.contains("first.dp") && message.contains("restriction.scape"), "{message}");
 }

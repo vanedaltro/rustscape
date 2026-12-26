@@ -517,6 +517,11 @@ pub struct Event {
     /// Whether the simulation stops after the event.
     #[serde(default)]
     pub stop: Option<Stop>,
+    /// Whether it gives values that belong to the initial equations. It happens
+    /// before the start event, and a condition that it makes true was true from
+    /// the start and did not become true.
+    #[serde(default)]
+    pub initial: bool,
     /// Discrete variables and their new values.
     pub updates: Vec<(VariableId, ExprId)>,
     /// What the model writes at the event.

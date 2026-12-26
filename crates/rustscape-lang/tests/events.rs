@@ -639,3 +639,108 @@ fn time_to_build_many_start_values_grows_about_linearly() {
     println!("{few:.4} s and {many:.4} s");
     assert!(many < 20.0 * few.max(1e-3), "{few} s and {many} s");
 }
+
+/// The values that belong to initial equations happen before the start, so a
+/// condition that they make true was true from the start.
+#[test]
+fn an_initial_equation_makes_no_edge() {
+    let model = model(
+        "variables
+           y = 0;
+         end
+         variables (Event = true)
+           n = 0;
+           rises = 0;
+           starts = 0;
+         end
+         equations (Initial = true)
+           n == -6;
+         end
+         equations
+           y == (if n < 0, 1 else 0 end) + (if time > {1, 's'} && time < {2, 's'}, -1 else 0 end);
+         end
+         events
+           when edge(y > 0.5)
+             rises = rises + 1;
+           elsewhen initialevent
+             starts = starts + n;
+           end
+         end",
+    );
+    assert_eq!(values(&model, 0.0, &["n", "y", "rises", "starts"]), [-6.0, 1.0, 0.0, -6.0]);
+    // The edge at 2 s is a real one.
+    assert_eq!(values(&model, 3.0, &["rises", "starts"]), [1.0, -6.0]);
+}
+
+/// Everything here is constant or slow, so steps get much longer than the
+/// windows, and all conditions are false at the ends of a step.
+#[test]
+fn windows_shorter_than_a_step_are_found() {
+    let model = model(
+        "variables
+           x = 0;
+           z = 0;
+           y = 0;
+         end
+         variables (Event = true)
+           n = 0;
+           m = 0;
+           k = 0;
+         end
+         events
+           when edge(time >= {3.3, 's'} && time < {3.301, 's'})
+             n = n + 1;
+           end
+           when edge(z > 0.5 && z < 0.50001)
+             m = m + 1;
+           end
+           when edge(y > 0.5)
+             k = k + 1;
+           end
+         end
+         equations
+           y == (if time >= {5.3, 's'} && time < {5.301, 's'}, 1 else 0 end);
+           der(x) == (if time >= {3.3, 's'} && time < {3.301, 's'}, {1000, '1/s'} else {0, '1/s'} end);
+           der(z) == (1 - z)*{1, '1/s'};
+         end",
+    );
+    let found = values(&model, 10.0, &["n", "m", "k", "x"]);
+    assert_eq!(found[..3], [1.0, 1.0, 1.0]);
+    close(found[3], 1.0, 1e-6);
+}
+
+#[test]
+fn an_assertion_that_fails_for_a_moment_is_found() {
+    let model = model(
+        "variables
+           z = 0;
+         end
+         equations
+           der(z) == (1 - z)*{1, '1/s'};
+           assert(z < 0.5 || z > 0.50001, 'the forbidden band');
+         end",
+    );
+    let message = failure(&model, 10.0);
+    // z = 1 - exp(-t) gets there after ln 2.
+    assert!(message.contains("the forbidden band") && message.contains("0.693"), "{message}");
+}
+
+/// Time passes between these events, so the message speaks of a fast signal and
+/// not only of conditions that depend on themselves.
+#[test]
+fn events_that_are_hardly_apart_are_told_from_those_that_never_end() {
+    let model = model(
+        "variables (Event = true)
+           next = {1, 'ms'};
+         end
+         events
+           when edge(time > next)
+             next = time + {0.8, 'ns'};
+           end
+         end",
+    );
+    let message = failure(&model, 1.0);
+    assert!(message.contains("too fast"), "{message}");
+    assert!(message.contains("e-10 s apart"), "{message}");
+    assert!(message.contains("event_tolerance"), "{message}");
+}

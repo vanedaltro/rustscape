@@ -1,6 +1,6 @@
 //! Parameters outside their range.
 
-use crate::bench::refuses;
+use crate::bench::{fails_to_start, refuses};
 
 /// A part with the nodes to connect, and pairs of a parameter and a part of the message.
 type Case = (&'static str, &'static str, &'static [(&'static str, &'static str)]);
@@ -258,5 +258,29 @@ fn machine_parts_refuse_what_makes_no_sense() {
         for (value, message) in *cases {
             refuses("driveline", &format!("driveline.{part}({value})"), nodes, message);
         }
+    }
+}
+
+/// A value that is not finite passes many comparisons. The message names it.
+#[test]
+fn infinite_parameters_are_named() {
+    for (value, name) in [
+        ("wheel_teeth = inf", "`gear.wheel_teeth` is not finite"),
+        ("bearing_drag = {inf, 'N*m*s/rad'}", "`gear.bearing_drag` is not finite"),
+    ] {
+        let sections = format!(
+            "components
+               drive = constant_torque(t0 = {{3, 'N*m'}});
+               rotor = inertia(inertia = {{0.01, 'kg*m^2'}});
+               gear = driveline.gears.worm_gear({value});
+               pull = constant_torque(t0 = {{-10, 'N*m'}});
+             end
+             connections
+               connect(drive.R, rotor.I); connect(rotor.J, gear.S); connect(gear.O, pull.R);
+               connect(drive.C, pull.C, *);
+             end"
+        );
+        let message = fails_to_start("driveline", &sections);
+        assert!(message.contains("no consistent values") && message.contains(name), "{message}");
     }
 }

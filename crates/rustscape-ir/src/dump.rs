@@ -386,6 +386,7 @@ impl Printer<'_> {
     /// The first line of an event.
     fn event(&self, event: &Event) -> String {
         let trigger = match &event.trigger {
+            Trigger::Start if event.initial => "initially".to_owned(),
             Trigger::Start => "at start".to_owned(),
             trigger => format!("when {}", self.trigger(trigger)),
         };

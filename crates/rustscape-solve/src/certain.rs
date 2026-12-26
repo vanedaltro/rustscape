@@ -8,8 +8,10 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 
-use rustscape_compile::SymbolKind;
-use rustscape_ir::{BinaryOp, Diagnostic, Equation, ExprId, Graph, Op, UnaryOp};
+use rustscape_compile::{Check, Mode, Stage, Subject, SymbolKind};
+use rustscape_ir::{
+    Action, BinaryOp, Diagnostic, Equation, ExprId, Graph, Op, Origin, Parameter, UnaryOp,
+};
 
 use crate::constrained::symbols_in;
 use crate::plan::Context;
@@ -129,11 +131,11 @@ impl Certain {
         (0..roots.len()).filter(|row| runs.iter().all(|run| !run[*row].is_finite())).collect()
     }
 
-    /// The first operation in a row that has no value although all it needs is
+    /// The first operation in an expression that has no value although all it needs is
     /// known, and whether it is a division by zero. For a division, only what
     /// it divides by has to be known.
-    fn culprit(&self, row: usize, context: &Context) -> Option<(ExprId, bool)> {
-        let nodes = self.graph.reachable(&[self.rows[row].1]);
+    fn culprit(&self, root: ExprId, context: &Context) -> Option<(ExprId, bool)> {
+        let nodes = self.graph.reachable(&[root]);
         let scalar = |id: &ExprId| !matches!(self.graph.op(*id), Op::Array(..));
         let nodes: Vec<ExprId> = nodes.into_iter().filter(scalar).collect();
         let values = context.run(&self.tape(&nodes, context.parameters.len()), &self.values);
@@ -179,6 +181,16 @@ impl Certain {
     }
 }
 
+/// Why there can be no start.
+struct Reason {
+    origin: Origin,
+    text: String,
+    /// The certain values that it follows from.
+    symbols: Vec<usize>,
+    /// Parameters without a finite value that it follows from.
+    endless: Vec<(Origin, String)>,
+}
+
 impl Simulator {
     /// Adds to a message that no start was found why there cannot be one, if a
     /// value that is certain leaves an equation without a value.
@@ -187,16 +199,55 @@ impl Simulator {
     }
 
     pub(crate) fn certain_reason(&self, message: &Diagnostic) -> Option<Diagnostic> {
-        let model = self.model();
         let mode = self.state.mode.as_ref()?;
+        let context = Context { fixed: &[], ..self.context() };
+        let (certain, arguments) = self.certain(mode, &context);
+        let reason = self
+            .certain_violation(&certain)
+            .or_else(|| self.without_value(&certain, mode, &context))
+            .or_else(|| self.without_argument(&certain, arguments, mode, &context))?;
+        let mut result = message.clone();
+        result.labels.clear();
+        result = result.at(&reason.origin, reason.text);
+        for (origin, text) in reason.endless {
+            result = result.at(&origin, text);
+        }
+        for origin in self.origins(&certain, &reason.symbols, mode) {
+            let model = self.model().model();
+            let text = model.equation_text(origin).filter(|text| !text.contains('#'));
+            let text = text.map_or_else(String::new, |text| format!(": {text}"));
+            let words = model.in_words(&origin.owner);
+            result = result.at(&origin.origin, format!("this follows from {words}{text}"));
+        }
+        result.labels.extend(message.labels.iter().cloned());
+        Some(result.help("no initial values help; change what leads to this value"))
+    }
+
+    /// What is certain in a mode, and what its equations pass to functions of
+    /// the host, with the position of the equation. These are not called: they
+    /// may do more than calculate.
+    fn certain(&self, mode: &Mode, context: &Context) -> (Certain, Vec<(usize, ExprId)>) {
+        let model = self.model();
         let (graph, roots) = model.equations(mode);
-        // A function of the host may do more than calculate.
         let calls = |root: ExprId| {
             let nodes = graph.reachable(&[root]);
-            nodes.iter().any(|id| matches!(graph.op(*id), Op::Call(..) | Op::CallDifference(..)))
+            nodes
+                .into_iter()
+                .filter(|id| matches!(graph.op(*id), Op::Call(..) | Op::CallDifference(..)))
         };
-        let rows: Vec<(usize, ExprId)> =
-            roots.into_iter().enumerate().filter(|(_, root)| !calls(*root)).collect();
+        let (mut rows, mut arguments) = (Vec::new(), Vec::new());
+        for (row, root) in roots.into_iter().enumerate() {
+            let passed: Vec<ExprId> =
+                calls(root).flat_map(|call| graph.op(call).operands()).collect();
+            if calls(root).next().is_none() {
+                rows.push((row, root));
+            }
+            let scalar = |id: &ExprId| !matches!(graph.op(*id), Op::Array(..));
+            let plain = passed.into_iter().filter(|id| scalar(id) && calls(*id).next().is_none());
+            arguments.extend(plain.map(|id| (row, id)));
+        }
+        let mut seen = BTreeSet::new();
+        arguments.retain(|(_, id)| seen.insert(*id));
         let count = model.symbol_count();
         let kind = |k| model.symbol_info(model.symbol_at(k)).kind;
         let mut certain = Certain {
@@ -206,50 +257,139 @@ impl Simulator {
             known: (0..count).map(|k| kind(k) != SymbolKind::Unknown).collect(),
             from: BTreeMap::new(),
         };
-        let context = Context { fixed: &[], ..self.context() };
-        certain.follow(&context);
-        let sources = model.sources(mode);
-        let equation = |row: usize| -> Option<&Equation> {
-            model.model().equations.get(sources[certain.rows[row].0]?)
-        };
-        let (at, (culprit, divides)) = certain
-            .undefined(&context)
+        certain.follow(context);
+        (certain, arguments)
+    }
+
+    /// An assertion that what is certain violates.
+    fn certain_violation(&self, certain: &Certain) -> Option<Reason> {
+        let model = self.model();
+        let at_start = |check: &&Check| matches!(check.stage, Stage::Always | Stage::Start);
+        for check in model.runtime().checks.iter().filter(at_start) {
+            let Subject::Assertion(index) = check.subject else { continue };
+            let assertion = &model.model().assertions[index];
+            let symbols = symbols_in(model.graph(), check.condition);
+            let sure = !symbols.is_empty() && symbols.iter().all(|symbol| certain.known[*symbol]);
+            if !sure || assertion.action != Action::Error {
+                continue;
+            }
+            if self.evaluate_with(&[check.condition], &certain.values)[0] == 0.0 {
+                let words = model.model().in_words(&assertion.owner);
+                let text = match (assertion.message.as_str(), &self.named(certain, &symbols)[..]) {
+                    ("", "") => format!("{words} forbids this"),
+                    ("", named) => format!("{words} forbids that {named}"),
+                    (rule, "") => format!("{words} asserts: {rule}"),
+                    (rule, named) => format!("{words} asserts: {rule}; {named}"),
+                };
+                let origin = assertion.origin.clone();
+                return Some(Reason { origin, text, symbols, endless: Vec::new() });
+            }
+        }
+        None
+    }
+
+    /// An equation without a value.
+    fn without_value(&self, certain: &Certain, mode: &Mode, context: &Context) -> Option<Reason> {
+        let (own, (culprit, divides)) = certain
+            .undefined(context)
             .into_iter()
-            .filter(|row| equation(*row).is_some())
-            .find_map(|row| Some((row, certain.culprit(row, &context)?)))?;
+            .filter_map(|row| Some((row, self.equation(certain.rows[row].0, mode)?)))
+            .find_map(|(row, own)| Some((own, certain.culprit(certain.rows[row].1, context)?)))?;
         let symbols = symbols_in(&certain.graph, culprit);
-        let own = equation(at)?;
         let what = if divides { "divides by zero" } else { "has no value" };
-        let named: Vec<String> = symbols
+        let words = self.model().model().in_words(&own.owner);
+        let text = self.because(format!("an equation of {words} {what}"), certain, &symbols);
+        let origin = own.origin.clone();
+        Some(Reason { origin, text, symbols, endless: self.endless_parameters(own) })
+    }
+
+    /// An equation that passes something without a value to a function, such as
+    /// the motion of a joint.
+    fn without_argument(
+        &self,
+        certain: &Certain,
+        arguments: Vec<(usize, ExprId)>,
+        mode: &Mode,
+        context: &Context,
+    ) -> Option<Reason> {
+        for (row, argument) in arguments {
+            let Some((culprit, divides)) = certain.culprit(argument, context) else { continue };
+            let Some(own) = self.equation(row, mode) else { continue };
+            let symbols = symbols_in(&certain.graph, culprit);
+            let what = if divides { "it divides by zero" } else { "it has no finite value" };
+            let words = self.model().model().in_words(&own.owner);
+            let text = format!("{words} needs a value that is not finite: {what}");
+            let text = self.because(text, certain, &symbols);
+            let origin = own.origin.clone();
+            return Some(Reason { origin, text, symbols, endless: self.endless_parameters(own) });
+        }
+        None
+    }
+
+    fn equation(&self, row: usize, mode: &Mode) -> Option<&Equation> {
+        self.model().model().equations.get(self.model().sources(mode)[row]?)
+    }
+
+    fn because(&self, text: String, certain: &Certain, symbols: &[usize]) -> String {
+        let named = self.named(certain, symbols);
+        if named.is_empty() { text } else { format!("{text}: {named}") }
+    }
+
+    /// Some known values with their names.
+    fn named(&self, certain: &Certain, symbols: &[usize]) -> String {
+        let model = self.model();
+        let named = symbols
             .iter()
             .map(|symbol| (model.name(model.symbol_at(*symbol)), certain.values[*symbol]))
             .filter(|(name, _)| !name.contains('#'))
             .take(NAMED)
-            .map(|(name, value)| format!("`{name}` is {}", self.shown(&name, value)))
-            .collect();
-        let because =
-            if named.is_empty() { String::new() } else { format!(": {}", named.join(", ")) };
-        let words = |equation: &Equation| model.model().in_words(&equation.owner);
-        let mut result = message.clone();
-        result.labels.clear();
-        result = result.at(&own.origin, format!("an equation of {} {what}{because}", words(own)));
-        // What a parameter sets says more than what is always so.
-        let all: Vec<&Equation> =
-            certain.origins(&symbols).into_iter().filter_map(equation).collect();
-        let graph = &model.model().graph;
-        let set = |equation: &&&Equation| {
+            .map(|(name, value)| format!("`{name}` is {}", self.shown(&name, value)));
+        named.collect::<Vec<_>>().join(", ")
+    }
+
+    /// The equations that some values come from. What a parameter sets says
+    /// more than what is always so.
+    fn origins(&self, certain: &Certain, symbols: &[usize], mode: &Mode) -> Vec<&Equation> {
+        let rows = certain.origins(symbols).into_iter();
+        let mut all: Vec<&Equation> =
+            rows.filter_map(|row| self.equation(certain.rows[row].0, mode)).collect();
+        let graph = &self.model().model().graph;
+        let set = |equation: &&Equation| {
             let nodes = graph.reachable(&[equation.residual]);
             nodes.iter().any(|id| matches!(graph.op(*id), Op::Parameter(_)))
         };
-        let by_parameters: Vec<&Equation> = all.iter().filter(set).copied().collect();
-        for origin in if by_parameters.is_empty() { all } else { by_parameters }.iter().take(NAMED)
-        {
-            let text = model.model().equation_text(origin).filter(|text| !text.contains('#'));
-            let text = text.map_or_else(String::new, |text| format!(": {text}"));
-            result =
-                result.at(&origin.origin, format!("this follows from {}{text}", words(origin)));
+        if all.iter().any(set) {
+            all.retain(set);
         }
-        result.labels.extend(message.labels.iter().cloned());
-        Some(result.help("no initial values help; change what leads to this value"))
+        all.truncate(NAMED);
+        all
+    }
+
+    /// Parameters that were set to infinity or to no number and that an
+    /// equation depends on, also by way of other parameters.
+    fn endless_parameters(&self, equation: &Equation) -> Vec<(Origin, String)> {
+        let model = self.model().model();
+        let mut seen = BTreeSet::new();
+        let mut pending = vec![(equation.residual, None)];
+        let mut found = Vec::new();
+        while let Some((root, parameter)) = pending.pop() {
+            for id in model.graph.reachable(&[root]) {
+                match model.graph.op(id) {
+                    Op::Constant(value) if !f64::from_bits(*value).is_finite() => {
+                        found.extend(parameter.map(|own: &Parameter| {
+                            (own.origin.clone(), format!("`{}` is not finite", own.name))
+                        }));
+                    }
+                    Op::Parameter(id) if seen.insert(id.index()) => {
+                        let own = &model.parameters[id.index()];
+                        pending.extend(own.value.map(|value| (value, Some(own))));
+                    }
+                    _ => {}
+                }
+            }
+        }
+        found.dedup();
+        found.truncate(NAMED);
+        found
     }
 }

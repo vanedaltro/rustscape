@@ -38,6 +38,12 @@ const STRONG: f64 = 1.0;
 const WEAK: f64 = 1e-4;
 const HINT: f64 = 1e-9;
 
+/// Wishes that are missed by less than this part of the largest miss are not in
+/// conflict with others. They were given up only because the hints of variables
+/// that hardly matter to anything, such as the voltage of an open switch, add up
+/// to more than a tiny miss.
+const DISPUTED: f64 = 1e-3;
+
 /// Below this, the factors that help to find a start become zero.
 const LEAST_AID: f64 = 1e-10;
 
@@ -84,16 +90,38 @@ pub(crate) struct Problem {
 }
 
 impl Problem {
-    /// The equations, with the strong wishes among them if they count.
-    fn with_strong_wishes(&self, count: bool) -> (Graph, Vec<ExprId>) {
+    /// For each unknown, whether there is a strong wish, if these count.
+    fn strong(&self, count: bool) -> Vec<bool> {
+        let strong = |wish: &Option<(f64, _)>| matches!(wish, Some((_, Priority::High)));
+        self.wishes.iter().map(|wish| count && strong(wish)).collect()
+    }
+
+    /// The equations, with some wishes among them.
+    fn with_wishes(&self, insisted: &[bool]) -> (Graph, Vec<ExprId>) {
         let (mut graph, mut rows) = (self.graph.clone(), self.rows.clone());
-        for (wish, (symbol, _)) in self.wishes.iter().zip(&self.columns) {
-            if let (true, Some((value, Priority::High))) = (count, wish) {
+        for ((wish, (symbol, _)), insist) in self.wishes.iter().zip(&self.columns).zip(insisted) {
+            if let (true, Some((value, _))) = (insist, wish) {
                 let (symbol, value) = (variable(&mut graph, *symbol), graph.constant(*value));
                 rows.push(graph.binary(BinaryOp::Subtract, symbol, value));
             }
         }
         (graph, rows)
+    }
+
+    /// The strong wishes that have no part in a conflict between them, judged by
+    /// how little an approximate solution misses them. `None` if this does not
+    /// tell them from the others.
+    fn undisputed(&self, values: &[f64]) -> Option<Vec<bool>> {
+        let own = self.wishes.iter().zip(&self.columns);
+        let misses = own.map(|(wish, (symbol, size))| match wish {
+            Some((value, Priority::High)) => Some((values[*symbol] - value).abs() / size),
+            _ => None,
+        });
+        let misses: Vec<Option<f64>> = misses.collect();
+        let most = misses.iter().flatten().fold(0.0_f64, |most, miss| most.max(*miss));
+        let met: Vec<bool> =
+            misses.iter().map(|miss| miss.is_some_and(|miss| miss <= DISPUTED * most)).collect();
+        met.contains(&true).then_some(met)
     }
 
     /// What to aim for: the wishes, and `values` where there is none.
@@ -281,7 +309,8 @@ impl Simulator {
             .then(|| Outcomes::take(&mut problem, &self.model().model().hosts, count));
         let values = problem.first_values(self.values());
         // First insist on the strong wishes, then only ask for them.
-        let (mut graph, rows) = problem.with_strong_wishes(!steady);
+        let strong = problem.strong(!steady);
+        let (mut graph, rows) = problem.with_wishes(&strong);
         let mut strict = self.start_equations(plan, &problem, (&mut graph, &rows), values.len())?;
         let own = (&mut problem.graph.clone(), &problem.rows[..]);
         let mut loose = self.start_equations(plan, &problem, own, values.len())?;
@@ -350,21 +379,24 @@ impl Simulator {
             insisted = closer.is_some();
             found = closer.unwrap_or(found);
         }
-        let last = {
-            let equations = if insisted { &mut strict } else { &mut loose };
-            let shift = &shift[..if insisted { rows.len() } else { problem.rows.len() }];
-            let weight = if insisted { HINT } else { STRONG };
-            without_hints(equations, &context, &problem, (weight, shift), &mut found)
-        };
+        let mut insistent = problem.strong(insisted && !steady);
+        let equations = if insisted { &mut strict } else { &mut loose };
+        if !insisted
+            && !steady
+            && let Some(better) = self.insist_on_undisputed(plan, &problem, &found)?
+        {
+            (*equations, found, insistent) = better;
+        }
+        let given = (if insisted { HINT } else { STRONG }, &shift[..equations.rows()]);
+        let last = without_hints(equations, &context, &problem, given, &mut found);
         if !steady {
             self.report_unmet(&problem, &found);
         }
-        let strong = |wish: &Option<(f64, Priority)>| matches!(wish, Some((_, Priority::High)));
         self.start_slopes(StartSolution {
-            equations: if insisted { &mut strict } else { &mut loose },
+            equations,
             own_rows: problem.rows.len(),
             columns: &problem.columns,
-            insisted: problem.wishes.iter().map(|w| insisted && !steady && strong(w)).collect(),
+            insisted: insistent,
             wished: &problem.sources,
             goals: last,
             bounds: &problem.bounds,
@@ -377,6 +409,27 @@ impl Simulator {
         found.truncate(count);
         self.values_mut().copy_from_slice(&found);
         Ok(())
+    }
+
+    /// Solves the equations with those strong wishes among them that are not in
+    /// conflict with others, beginning from values that nearly meet these.
+    /// Returns the equations, the solution and the wishes, if there is one.
+    #[allow(clippy::type_complexity)]
+    fn insist_on_undisputed(
+        &self,
+        plan: usize,
+        problem: &Problem,
+        values: &[f64],
+    ) -> Result<Option<(Constrained, Vec<f64>, Vec<bool>)>, Vec<Diagnostic>> {
+        let Some(met) = problem.undisputed(values) else { return Ok(None) };
+        let (mut graph, rows) = problem.with_wishes(&met);
+        let mut equations =
+            self.start_equations(plan, problem, (&mut graph, &rows), values.len())?;
+        let (mut trial, shift) = (values.to_vec(), vec![0.0; rows.len()]);
+        let goals = problem.goals(values, STRONG);
+        let context = self.context();
+        let solved = equations.solve(&context, &mut trial, &goals, &problem.bounds, &shift);
+        Ok(solved.is_ok().then_some((equations, trial, met)))
     }
 
     /// Prepares equations of a start for solving.
@@ -393,6 +446,7 @@ impl Simulator {
         let hosts = &model.model().hosts;
         let equations = Constrained::new(graph, rows, columns, hosts, counts, conditions);
         let mut equations = equations.map_err(|error| vec![error])?;
+        equations.kinks = true;
         let limits = &problem.limits;
         equations.limits = Limits::new(&problem.graph, model.runtime(), limits, counts, conditions);
         // A system has more of them than its model: the second derivatives.

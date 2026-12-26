@@ -348,6 +348,7 @@ impl Wiring<'_> {
             otherwise: false,
             then: false,
             stop: None,
+            initial: false,
             updates: vec![(id, next)],
             messages: Vec::new(),
             origin,
