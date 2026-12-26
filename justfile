@@ -191,7 +191,7 @@ lua-lint:
     cargo clippy --package rustscape-lua --all-targets --features lua54 --locked -- -D warnings
     cargo clippy --package rustscape-lua --all-targets --features luajit --locked -- -D warnings
 
-# Build the pages of the project, with the engine for the browser, into target/site
+# Build the pages, the documentation and the gallery, with the engine for the browser, into target/site
 [group('build')]
 site:
     cargo xtask site

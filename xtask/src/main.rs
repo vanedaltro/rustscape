@@ -90,11 +90,19 @@ fn main() -> ExitCode {
                 "  packs update    format the model packages and write their reference pages"
             );
             eprintln!("  scenario [FILE ...]  compare what several languages computed");
-            eprintln!("  site            build the pages into target/site");
+            eprintln!(
+                "  site            build the pages, the documentation and the gallery into target/site"
+            );
             eprintln!("  site compare    also compare their engine with the command line");
             ExitCode::from(2)
         }
     }
+}
+
+/// Goes to the root of the repository, where paths in this program begin.
+#[cfg(test)]
+fn at_root() {
+    std::env::set_current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("..")).unwrap();
 }
 
 /// Runs every gate even after a failure, so one run shows all problems.

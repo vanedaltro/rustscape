@@ -1,4 +1,15 @@
-//! The pages of the project, with the engine for the browser.
+//! The pages of the project: the first page, the page that runs models with the
+//! engine for the browser, the documentation, the gallery and the mechanisms.
+
+mod check;
+mod colour;
+mod document;
+mod drawing;
+mod engine;
+mod flow;
+mod machines;
+mod pages;
+mod scene;
 
 use std::fmt::Write as _;
 use std::fs;
@@ -9,7 +20,8 @@ use std::process::Command;
 const PLACE: &str = "target/site";
 const SOURCE: &str = "site";
 /// Directories of the source that are not for visitors.
-const PRIVATE: [&str; 1] = ["check"];
+const PRIVATE: [&str; 2] = ["check", "plan"];
+const FRAME: &str = "site/plan/frame.html";
 const EXAMPLES: &str = "site/run/examples.txt";
 const PACKS: &str = "packs";
 const TARGET: &str = "wasm32-unknown-unknown";
@@ -24,17 +36,41 @@ pub fn build() -> Result<(), String> {
         fs::remove_dir_all(place).map_err(|problem| at(place, &problem))?;
     }
     copy(Path::new(SOURCE), place)?;
-    let run = place.join("run");
     let packages = packages()?;
-    let folder = run.join("packages");
-    fs::create_dir_all(&folder).map_err(|problem| at(&folder, &problem))?;
-    for package in &packages {
-        write(&folder.join(format!("{}.json", package.name)), package.files()?.as_bytes())?;
+    // Mistakes in a link are found before anything takes long.
+    let names: Vec<String> = packages.iter().map(|own| own.name.clone()).collect();
+    let documents = pages::Documents::read(&names)?;
+    documents.check()?;
+    run_page(&place.join("run"), &packages)?;
+    let needs: Vec<_> =
+        packages.iter().map(|own| (own.name.clone(), !own.needs.is_empty())).collect();
+    let command = engine::Command::build(&needs)?;
+    let frame = Frame { text: read(Path::new(FRAME))? };
+    let mut index = documents.write(place, &command, &frame)?;
+    for name in &names {
+        pages::copy_pictures(place, name)?;
     }
-    write(
-        &run.join("examples.json"),
-        examples(&read(Path::new(EXAMPLES))?, &packages)?.as_bytes(),
-    )?;
+    let (some, machines) = machines::build(place, &command, &frame)?;
+    index = format!("[{index},\n{machines}]\n");
+    write(&place.join("docs/index.json"), index.as_bytes())?;
+    let first = place.join("index.html");
+    let text = read(&first)?;
+    let (before, after) =
+        text.split_once("<!-- gallery -->").ok_or("the first page has no place for machines")?;
+    write(&first, format!("{before}{some}{after}").as_bytes())?;
+    let count = check::links(place)?;
+    eprintln!("{count} links lead somewhere; the site is in {PLACE}");
+    Ok(())
+}
+
+/// Writes the engine and what the page that runs models needs.
+fn run_page(run: &Path, packages: &[Package]) -> Result<(), String> {
+    for package in packages {
+        let path = run.join("packages").join(format!("{}.json", package.name));
+        write(&path, package.files()?.as_bytes())?;
+    }
+    let examples = examples(&read(Path::new(EXAMPLES))?, packages)?;
+    write(&run.join("examples.json"), examples.as_bytes())?;
     let engine = engine()?;
     write(&run.join("engine.wasm"), &engine)?;
     // The page says what the engine is, not what it was.
@@ -42,8 +78,60 @@ pub fn build() -> Result<(), String> {
     let memory = most_memory(&engine).ok_or("the memory of the engine has no limit")?;
     let text = state(&read(&page)?, "size", engine.len().div_ceil(1_000_000))?;
     write(&page, state(&text, "megabytes", memory)?.as_bytes())?;
-    eprintln!("the engine has {} bytes; the site is in {PLACE}", engine.len());
+    eprintln!("the engine has {} bytes", engine.len());
     Ok(())
+}
+
+/// What all pages share, except for the first one and the one that runs models.
+pub struct Frame {
+    text: String,
+}
+
+impl Frame {
+    /// A page with its head, its main part and a line about its source. `part`
+    /// is the part of the site that it belongs to.
+    pub fn fill(
+        &self,
+        address: &str,
+        title: &str,
+        about: &str,
+        [head, main, source]: [&str; 3],
+        part: &str,
+    ) -> String {
+        let mut page = String::new();
+        let mut rest = &*self.text;
+        while let Some((before, after)) = rest.split_once("{{") {
+            let (name, after) = after.split_once("}}").unwrap_or((after, ""));
+            page.push_str(before);
+            match name {
+                "title" => page.push_str(&escaped(title)),
+                "about" => page.push_str(&escaped(about)),
+                "root" => page.push_str(&pages::way(address, "")),
+                "head" => page.push_str(head),
+                "main" => page.push_str(main),
+                "source" => page.push_str(source),
+                own if own == part => page.push_str(" aria-current=\"true\""),
+                _ => {}
+            }
+            rest = after;
+        }
+        page + rest
+    }
+}
+
+/// A text in HTML, also within values.
+fn escaped(text: &str) -> String {
+    let mut own = String::with_capacity(text.len());
+    for letter in text.chars() {
+        match letter {
+            '&' => own.push_str("&amp;"),
+            '<' => own.push_str("&lt;"),
+            '>' => own.push_str("&gt;"),
+            '"' => own.push_str("&quot;"),
+            _ => own.push(letter),
+        }
+    }
+    own
 }
 
 /// Compares runs of the engine for the browser with the command line; needs
@@ -63,7 +151,11 @@ fn read(path: &Path) -> Result<String, String> {
     fs::read_to_string(path).map_err(|problem| at(path, &problem))
 }
 
+/// Writes a file, and makes its directory if there is none.
 fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    if let Some(place) = path.parent() {
+        fs::create_dir_all(place).map_err(|problem| at(place, &problem))?;
+    }
     fs::write(path, bytes).map_err(|problem| at(path, &problem))
 }
 
@@ -305,6 +397,15 @@ mod tests {
         // One memory with 1 to 8192 pages of 64 KiB, which are 512 MiB.
         assert_eq!(most_memory(&module(&[5, 5, 1, 1, 1, 0x80, 0x40])), Some(512));
         assert_eq!(most_memory(&module(&[5, 3, 1, 0, 1])), None);
+    }
+
+    #[test]
+    fn frames_are_filled() {
+        let frame =
+            Frame { text: "<a href=\"{{root}}x\"{{docs}}>{{title}}</a>{{main}}".to_owned() };
+        let page = frame.fill("docs/a/b.html", "A & {{b}}", "", ["", "<p>", ""], "docs");
+        assert_eq!(page, "<a href=\"../../x\" aria-current=\"true\">A &amp; {{b}}</a><p>");
+        assert_eq!(frame.fill("", "", "", [""; 3], "other"), "<a href=\"./x\"></a>");
     }
 
     #[test]

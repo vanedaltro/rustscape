@@ -1,0 +1,192 @@
+"""Opens all pages of the site in a browser and uses them as a visitor does.
+
+Needs `cargo xtask site` and Playwright with Chromium:
+python site/check/site.py [--all] [FOLDER], where FOLDER gets pictures. With
+`--all`, every example of the documentation runs, not only some.
+"""
+
+import re
+import sys
+import time
+from pathlib import Path
+
+from playwright.sync_api import TimeoutError, sync_playwright
+
+from page import SITE, Page, check, serve
+
+# What the narrowest telephones show.
+NARROW = {"width": 360, "height": 740}
+# Pages of each kind, for the pictures and the closer look.
+KINDS = ["", "docs/", "docs/tutorial/", "docs/architecture.html", "docs/language/reference.html",
+         "docs/library/electrical.html", "docs/packs/battery/", "gallery/", "gallery/refrigerator/",
+         "gallery/network/", "mechanisms/", "mechanisms/arm/", "run/"]
+# A run here should take no longer than visitors wait.
+LONGEST = 30
+
+
+def addresses():
+    """All pages, without those that others show in a frame."""
+    for file in sorted(SITE.rglob("*.html")):
+        if file.name != "motion.html":
+            yield file.relative_to(SITE).as_posix().removesuffix("index.html")
+
+
+def every_page(own):
+    page, wide, silent = own.page, [], []
+    pages = list(addresses())
+    for place in pages:
+        before = len(own.problems)
+        page.goto(own.address + place)
+        page.wait_for_load_state("networkidle")
+        # Pictures and links below the window load when they come near.
+        page.evaluate("scrollTo(0, document.body.scrollHeight)")
+        if page.evaluate("document.documentElement.scrollWidth") > NARROW["width"]:
+            wide.append(place)
+        # A page has a language, a title, one main heading and one main part, and
+        # each picture has a text.
+        good = page.evaluate("""() => document.documentElement.lang === 'en' && document.title &&
+            document.querySelectorAll('h1').length === 1 && document.querySelectorAll('main').length === 1 &&
+            ![...document.images].some((own) => !own.alt || (own.complete && !own.naturalWidth)) &&
+            ![...document.querySelectorAll('a, button')].some((own) => !own.textContent.trim() && !own.ariaLabel)""")
+        if not good:
+            silent.append(place)
+        if own.problems[before:]:
+            check(False, f"{place}: {own.problems[before:]}")
+    check(len(pages) > 100, f"{len(pages)} pages were opened")
+    check(not wide, f"all fit {NARROW['width']} pixels {wide}")
+    check(not silent, f"all have a title, a heading and texts for pictures {silent}")
+
+
+def search(own):
+    page = own.page
+    page.goto(own.address + "docs/language/verilog-a.html")
+    check(not any("index.json" in url for url in own.asked), "the index is loaded only for a search")
+    page.keyboard.press("/")
+    page.keyboard.type("foundation.thermal conduction")
+    page.wait_for_selector("#site-found a")
+    first = page.locator("#site-found a").first
+    check("docs/library/thermal.html#" in first.get_attribute("href"), f"a search finds a part: {first.inner_text()[:60]!r}")
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("Enter")
+    page.wait_for_url("**/thermal.html#*")
+    check(page.evaluate("document.querySelector(location.hash.replace(/[.]/g, '\\\\.')) !== null"),
+          f"and the keyboard opens it: {page.url.rsplit('/', 1)[1]}")
+    for word, place in (("resistor", "docs/library/electrical.html"), ("netlist", "docs/spice.html"), ("--interval", "docs/tutorial/")):
+        page.fill("#site-find", word)
+        page.wait_for_function("word => document.querySelector('#site-found mark')?.textContent.toLowerCase().includes(word)", arg=word)
+        links = page.locator("#site-found a").evaluate_all("own => own.map((one) => one.getAttribute('href'))")
+        check(any(place in link for link in links[:5]), f"{word} is found in {links[0].split('/', 3)[3]}")
+    page.fill("#site-find", "<img src=x onerror=alert(1)>")
+    page.wait_for_function("document.querySelector('#site-found p')?.textContent.startsWith('Nothing')")
+    check(page.locator("#site-found img").count() == 0, "a search for HTML finds nothing and makes nothing")
+    page.keyboard.press("Escape")
+    check(page.locator("#site-found").is_hidden(), "Escape closes the results")
+
+
+def keyboard(own):
+    page = own.page
+    page.goto(own.address + "docs/library/thermal.html")
+    page.keyboard.press("Tab")
+    check(page.evaluate("document.activeElement.className") == "skip", "the first Tab offers to skip the navigation")
+    page.keyboard.press("Enter")
+    check(page.evaluate("document.activeElement.id") == "content", "which goes to the text")
+    seen = page.evaluate("""() => [...document.querySelectorAll('.wide, pre')].filter((own) =>
+        own.scrollWidth > own.clientWidth + 1).every((own) => own.tabIndex === 0)""")
+    check(seen, "what scrolls by itself can be reached with Tab")
+
+
+def run(own, place, selector, k):
+    """Follows a link to the page that runs models, and runs what came with it."""
+    page = own.page
+    page.goto(own.address + place)
+    link = page.locator(selector).nth(k)
+    link.scroll_into_view_if_needed()
+    page.wait_for_function("own => own.hash.startsWith('#m=')", arg=link.element_handle())
+    page.goto(link.evaluate("own => own.href"))
+    page.wait_for_function("document.getElementById('state').textContent.includes('came with')")
+    start = time.monotonic()
+    state = own.run()
+    took = time.monotonic() - start
+    charts = page.locator(".chart")
+    try:
+        # They follow after the last word of the engine.
+        charts.first.wait_for(timeout=5000)
+    except TimeoutError:
+        state += " No chart."
+    good = state.startswith("Done") and took < LONGEST and charts.count() > 0
+    return good, f"{place} {k}: {state} ({took:.1f} s)"
+
+
+def runs(own, everything):
+    for place in addresses():
+        parts = place.count("/")
+        if place.startswith(("gallery/", "mechanisms/")) and parts == 2:
+            own.page.goto(own.address + place)
+            if own.page.locator("a.go[data-model]").count():
+                check(*run(own, place, "a.go[data-model]", 0))
+    models = []
+    for place in addresses():
+        count = len(re.findall(r'class="try"', (SITE / place / "index.html" if place.endswith("/") or not place
+                                                else SITE / place).read_text("utf-8")))
+        models += [(place, k) for k in range(count)]
+    some = models if everything else models[::max(1, len(models) // 12)]
+    wrong = [text for good, text in (run(own, place, "a.try", k) for place, k in some) if not good]
+    check(not wrong, f"{len(some)} of {len(models)} examples of the documentation run")
+    for text in wrong:
+        print(f"       {text}")
+
+
+def mechanisms(own):
+    page = own.page
+    for place in addresses():
+        page.goto(own.address + place)
+        if not page.locator("iframe").count():
+            continue
+        frame = page.frame_locator("iframe")
+        frame.locator("#play").wait_for()
+        frame.locator("#play").click()
+        page.wait_for_timeout(300)
+        check(not frame.locator("#problem").is_visible(), f"{place} moves")
+
+
+def pictures(browser, address, folder):
+    for name, width, scheme in (("wide", 1280, "light"), ("wide-dark", 1280, "dark"),
+                                ("phone", 390, "light"), ("phone-dark", 390, "dark")):
+        own = Page(browser, address, viewport={"width": width, "height": 850}, color_scheme=scheme,
+                   reduced_motion="reduce")
+        for place in KINDS:
+            own.page.goto(address + place)
+            own.page.wait_for_load_state("networkidle")
+            fits = own.page.evaluate("document.documentElement.scrollWidth") <= width
+            if not fits:
+                check(False, f"{place} fits {width} pixels")
+            if folder:
+                file = re.sub(r"\W+", "-", place.removesuffix(".html")).strip("-") or "front"
+                own.page.screenshot(path=Path(folder) / f"{file}-{name}.png", full_page=True)
+        check(not own.problems, f"no problems {name} {own.problems}")
+
+
+def main():
+    options = sys.argv[1:]
+    folders = [own for own in options if own != "--all"]
+    address = serve()
+    with sync_playwright() as play:
+        browser = play.chromium.launch()
+        own = Page(browser, address, viewport=NARROW, reduced_motion="reduce")
+        every_page(own)
+        large = Page(browser, address)
+        search(large)
+        keyboard(large)
+        mechanisms(large)
+        runs(large, "--all" in options)
+        pictures(browser, address, folders[0] if folders else None)
+        for one in (own, large):
+            check(not one.problems, f"no problems {one.problems}")
+            others = {url for url in one.asked if not url.startswith((address, "blob:", "data:", "about:"))}
+            check(not others, f"{len(one.asked)} requests, none to another host {others}")
+        browser.close()
+    sys.exit(1 if check.failed else 0)
+
+
+if __name__ == "__main__":
+    main()

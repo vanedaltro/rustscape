@@ -9,8 +9,15 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+# Reads the documentation for the site.
+pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"] }
+serde = { workspace = true }
+# Reads the motion of mechanisms for their pictures.
+serde_json = { workspace = true }
 # Reads the source of the C interface to write its header.
 syn = { version = "3", default-features = false, features = ["full", "parsing"] }
+# Reads the plans of the site.
+toml = { workspace = true }
 
 [lints]
 workspace = true

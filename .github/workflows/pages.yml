@@ -3,12 +3,19 @@ name: Pages
 on:
   push:
     branches: [main]
-    # The pages contain the engine, the packages and examples of the documentation.
+    # The pages contain the engine, the documentation, the packages, and results
+    # that the command line computes from examples.
     paths:
       - site/**
       - crates/**
       - packs/**
-      - docs/examples/**
+      - docs/**
+      - bindings/**
+      - README.md
+      - CONTRIBUTING.md
+      - ROADMAP.md
+      - LICENSE
+      - conformance/README.md
       - xtask/**
       - Cargo.toml
       - Cargo.lock
@@ -25,6 +32,7 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     permissions:
       pages: write
       id-token: write
@@ -36,6 +44,20 @@ jobs:
       - run: >-
           rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown
           && rustup default stable
+      - id: rust
+        run: echo "version=$(rustc --version | tr ' ()' '---')" >> "$GITHUB_OUTPUT"
+      # Only the dependencies are worth keeping: the crates of the project are
+      # built again after each checkout, because their files are new.
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/index
+            target
+            !target/site
+            !target/site-work
+          key: pages-${{ runner.os }}-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock') }}
+      # The same command as `just site`.
       - run: cargo xtask site
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
