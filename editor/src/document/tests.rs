@@ -156,6 +156,27 @@ fn a_new_model_is_shown_whatever_was_shown_before(cx: &mut TestAppContext) {
     assert_eq!(desk.blocks().len(), 0);
 }
 
+/// The words below the text and their colour agree.
+#[gpui::test]
+fn what_a_run_said_is_no_mistake_of_the_text(cx: &mut TestAppContext) {
+    let mut desk = open(cx);
+    let document = desk.document.clone();
+    let said =
+        Message { severity: "error".into(), text: "no solution".into(), ..Message::default() };
+    desk.cx.update(|_, cx| {
+        document.update(cx, |own, cx| {
+            let ran = own.now().to_owned();
+            own.set_run(vec![said], &ran, cx);
+        });
+    });
+    assert_eq!(desk.read(|own, _| (own.messages().len(), own.has_errors())), (1, false));
+    assert_eq!(desk.read(|own, _| own.state()), "No mistakes");
+    desk.after("K = ");
+    desk.cx.simulate_input("nothing + ");
+    desk.settle();
+    assert!(desk.read(|own, _| own.has_errors()));
+}
+
 /// Places in lines with letters of several bytes, and lines with two marks at
 /// their end.
 #[gpui::test]

@@ -40,13 +40,15 @@ pub struct Chosen;
 pub struct Dragged {
     pub component: String,
     pub title: String,
+    /// Where the mouse took its line, from the corner of that.
+    pub at: Point<Pixels>,
 }
 
 impl Render for Dragged {
     /// What is at the mouse.
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
-        div()
+        let own = div()
             .px_2()
             .py_1()
             .rounded_sm()
@@ -57,7 +59,9 @@ impl Render for Dragged {
             // It stands outside of the window's elements and has none of their styles.
             .font_family(theme.font_family.clone())
             .text_sm()
-            .child(self.title.clone())
+            .child(self.title.clone());
+        // It would stand where the line began, and not at the mouse.
+        div().pl(self.at.x + px(12.0)).pt(self.at.y + px(12.0)).child(own)
     }
 }
 
@@ -203,6 +207,11 @@ impl DiagramView {
         } else {
             self.shown = shown;
             self.fitted = true;
+        }
+        let name = |own: &Option<Rc<Sheet>>| own.as_ref().map(|own| own.name.clone());
+        if name(&self.sheet) != name(&sheet) || new.blocks().is_empty() {
+            // It was about another model.
+            self.trouble = None;
         }
         if new.blocks().is_empty() {
             self.camera = Camera::default();
@@ -401,7 +410,7 @@ impl DiagramView {
         let Some(sheet) = self.sheet.clone().filter(|_| !self.clip.is_empty()) else { return };
         self.pasted += 1;
         let (cells, taken) = (self.clip.cells(), self.taken(&[]));
-        let Some(by) = grid::free(&cells, (0, self.pasted), &taken) else { return };
+        let Some(by) = grid::room(&cells, (0, self.pasted), &taken) else { return };
         let Some(cells) = grid::shifted(&cells, by) else { return };
         let actions = self.clip.paste(&sheet, self.document.read(cx).now(), &cells);
         let at = cells.first().map_or_else(|| self.middle(), |own| self.grid.middle(*own));
@@ -414,7 +423,7 @@ impl DiagramView {
     fn landing(&self, component: &str, at: Spot) -> Option<(Block, Cell)> {
         let own = SheetBlock { component: component.to_owned(), ..SheetBlock::default() };
         let cell = self.grid.nearest(at);
-        let by = grid::free(&[cell], (0, 0), &self.taken(&[]))?;
+        let by = grid::room(&[cell], (0, 0), &self.taken(&[]))?;
         let cell = *grid::shifted(&[cell], by)?.first()?;
         Some((grid::block(&own), cell))
     }

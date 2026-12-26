@@ -2,7 +2,7 @@
 //! row each block stands; here the columns and rows get the room that their
 //! blocks need.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use super::symbol::{self, Pin, Stroke};
 use super::{Block, Diagram, End, Face, Port, Role, Side, Spot, Symbol, Wire, steps};
@@ -214,16 +214,35 @@ pub fn shifted(cells: &[Cell], by: (i32, i32)) -> Option<Vec<Cell>> {
 }
 
 /// The shift of some cells that is the nearest to a wanted one and leads to
-/// cells that are free.
-pub fn free(cells: &[Cell], wanted: (i32, i32), taken: &[Cell]) -> Option<(i32, i32)> {
-    const FAR: i32 = 12;
+/// cells that are free. It is not much further away than `far` cells.
+fn free_within(
+    cells: &[Cell],
+    wanted: (i32, i32),
+    taken: &HashSet<Cell>,
+    far: i32,
+) -> Option<(i32, i32)> {
     let is_free =
         |by| shifted(cells, by).is_some_and(|new| new.iter().all(|own| !taken.contains(own)));
-    let around = (-FAR..=FAR).flat_map(|y| (-FAR..=FAR).map(move |x| (x, y)));
+    let around = (-far..=far).flat_map(|y| (-far..=far).map(move |x| (x, y)));
     let mut around: Vec<_> = around.collect();
     // Of those as far away, first the one below and then the one at the right.
     around.sort_by_key(|(x, y)| (x * x + y * y, -y, -x));
     around.into_iter().map(|(x, y)| (wanted.0 + x, wanted.1 + y)).find(|by| is_free(*by))
+}
+
+/// How far away something that is moved goes, if its place is taken.
+const FAR: i32 = 12;
+
+/// The nearest free place for cells that are moved, if there is one nearby.
+pub fn free(cells: &[Cell], wanted: (i32, i32), taken: &[Cell]) -> Option<(i32, i32)> {
+    free_within(cells, wanted, &taken.iter().copied().collect(), FAR)
+}
+
+/// The nearest free place for something new, which has to go somewhere. In a
+/// large model it can be far away.
+pub fn room(cells: &[Cell], wanted: (i32, i32), taken: &[Cell]) -> Option<(i32, i32)> {
+    let taken = taken.iter().copied().collect();
+    [1, 4, 16].into_iter().find_map(|more| free_within(cells, wanted, &taken, FAR * more))
 }
 
 /// The diagram of a sheet, with its columns and rows.
@@ -299,6 +318,12 @@ mod tests {
         assert_eq!(free(&[(0, 0), (1, 0)], (-5, 0), &[(0, 0)]), Some((-0, 1)));
         assert_eq!(free(&[(0, 0)], (-50, 0), &[]), None);
         assert_eq!(shifted(&[(0, 5), (999, 0)], (1, 0)), None);
+        // A new part has room also in the corner of a large model.
+        let all: Vec<_> = (0..900).map(|own| (own % 30, own / 30)).collect();
+        assert_eq!(
+            (free(&[(0, 1)], (0, 0), &all), room(&[(0, 1)], (0, 0), &all)),
+            (None, Some((0, 29)))
+        );
     }
 
     #[test]

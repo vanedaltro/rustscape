@@ -263,3 +263,26 @@ fn cut_parts_come_back_with_their_names(cx: &mut TestAppContext) {
     desk.keys("mod-v");
     assert_eq!((desk.blocks(), wires(&mut desk)), (names, 7), "{}", desk.now());
 }
+
+/// Every cell around is taken, and the part goes to the nearest free one.
+#[gpui::test]
+fn a_part_is_placed_in_the_middle_of_a_large_model(cx: &mut TestAppContext) {
+    use std::fmt::Write as _;
+    let mut desk = open(cx);
+    let mut text = "component big\n    components\n".to_owned();
+    for own in 0..400 {
+        writeln!(text, "        r{own} = {RESISTOR}; % at({}, {})", own % 20, own / 20).unwrap();
+    }
+    text.push_str("    end\nend\n");
+    let editor = desk.text();
+    desk.cx.update(|window, cx| editor.update(cx, |own, cx| own.replace_all(text, window, cx)));
+    desk.settle();
+    let diagram = desk.panels().0;
+    desk.cx.update(|_, cx| {
+        let at = diagram.read(cx).drawn().1.middle((1, 1));
+        diagram.update(cx, |own, cx| own.put(INDUCTOR, at, cx));
+    });
+    desk.answered();
+    assert_eq!((desk.trouble(), desk.blocks().len()), (None, 401));
+    assert_eq!(desk.chosen(), ["inductor"]);
+}

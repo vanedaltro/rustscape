@@ -298,8 +298,11 @@ impl Shell {
     /// How the text is, below it. A click leads to the messages.
     fn state(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let (theme, document) = (cx.theme(), self.document.read(cx));
-        let bad = document.messages().iter().any(Message::is_error);
-        let ink = if bad && document.is_checked() { theme.danger } else { theme.muted_foreground };
+        let ink = if document.has_errors() && document.is_checked() {
+            theme.danger
+        } else {
+            theme.muted_foreground
+        };
         div()
             .id("state")
             .flex_none()

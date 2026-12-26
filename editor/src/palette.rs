@@ -233,7 +233,11 @@ impl Palette {
             Row::Part { own, about } => {
                 let (name, title) = (own.name.clone(), own.title.clone());
                 let is_picked = self.picked.as_ref() == Some(&name);
-                let dragged = Dragged { component: name.clone(), title: title.clone() };
+                let dragged = Dragged {
+                    component: name.clone(),
+                    title: title.clone(),
+                    at: point(px(0.0), px(0.0)),
+                };
                 line.debug_selector(|| name.clone())
                     .cursor_grab()
                     .when(is_picked, |own| own.bg(theme.list_active))
@@ -249,7 +253,7 @@ impl Palette {
                                 div().truncate().text_xs().text_color(soft).child(about.clone()),
                             ),
                     )
-                    .on_drag(dragged, |own, _, _, cx| cx.new(|_| own.clone()))
+                    .on_drag(dragged, |own, at, _, cx| cx.new(|_| Dragged { at, ..own.clone() }))
                     .on_click(cx.listener(move |own, event: &ClickEvent, _, cx| {
                         own.picked = Some(name.clone());
                         cx.emit(if event.click_count() == 2 {

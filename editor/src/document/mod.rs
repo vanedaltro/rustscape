@@ -589,6 +589,11 @@ impl Document {
         }
     }
 
+    /// Whether [`Self::state`] names errors. What a run said is not in it.
+    pub fn has_errors(&self) -> bool {
+        self.messages.iter().any(Message::is_error)
+    }
+
     /// Whether [`Self::state`] and the messages are about the present text.
     pub fn is_checked(&self) -> bool {
         self.checked == Some(self.version)
