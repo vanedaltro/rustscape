@@ -111,7 +111,7 @@ rustscape cad joints arm.step arm.scape --accept 1=shoulder --accept 2:fixed --a
    a pin of `arm` with a radius of 4.95 mm is 10 mm deep in a hole of `stand` with a radius of 5 mm; faces on both sides keep it from sliding
 ```
 
-`--accept NUMBER[:KIND][=NAME]` puts one of them into the text, and `--accept-clear` all that are clear. A joint is **clear** if its confidence is high, no other joint is proposed for its two bodies, and it is no pin that turns in several parts.
+`--accept NUMBER[:KIND][=NAME]` puts one of them into the text, and `--accept-clear` all that are clear. If the text names another STEP file than the one that you give, a warning says so (`other-file`). A joint is **clear** if its confidence is high, no other joint is proposed for its two bodies, and it is no pin that turns in several parts.
 
 After a change of the file, `update` says what is different and shows the new text. It writes it only with `--overwrite`, or into another file with `--output`:
 
