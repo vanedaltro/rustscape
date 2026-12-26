@@ -53,9 +53,8 @@ jobs:
           path: |
             ~/.cargo/registry/cache
             ~/.cargo/registry/index
-            target
-            !target/site
-            !target/site-work
+            target/debug
+            target/wasm32-unknown-unknown
           key: pages-${{ runner.os }}-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock') }}
       # The same command as `just site`.
       - run: cargo xtask site
