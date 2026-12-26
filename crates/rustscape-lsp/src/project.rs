@@ -37,6 +37,8 @@ pub struct Settings {
     pub disciplines: Vec<(String, String)>,
     /// Descriptions of robots.
     pub robots: Vec<PathBuf>,
+    /// The folder with the files of their meshes, which are left out without it.
+    pub meshes: Option<PathBuf>,
     /// Simulation units.
     pub units: Vec<Unit>,
 }
@@ -66,6 +68,7 @@ impl Settings {
         let paths = |name: &str| -> Vec<PathBuf> {
             texts(name).map(|path| tidy(&base.join(path))).filter(has_end).collect()
         };
+        let meshes = value.get("meshes").and_then(Value::as_str).filter(|path| !path.is_empty());
         let unit = |text: &str| {
             let unit = Unit::read(text, &base);
             Unit { path: tidy(&unit.path), ..unit }
@@ -79,6 +82,7 @@ impl Settings {
             verilog: paths("verilog"),
             disciplines: pairs.map(|(name, domain)| (name, domain.to_owned())).collect(),
             robots: paths("robots"),
+            meshes: meshes.map(|path| tidy(&base.join(path))),
             units: texts("units").map(unit).filter(|unit| has_end(&unit.path)).collect(),
         }
     }
@@ -101,6 +105,9 @@ fn tidy(path: &Path) -> PathBuf {
 #[derive(Debug, Default)]
 pub struct Project {
     settings: Settings,
+    /// How often all files were read. The numbers of results begin anew with it,
+    /// so the result of a job counts only if this is still the same.
+    pub loads: u64,
     /// The files with all changes.
     pub files: Snapshot,
     /// The texts in the editor, which count more than the stored ones.
@@ -182,7 +189,7 @@ impl Project {
         let all: Vec<PathBuf> = all.filter(|path| !Netlist::is_netlist(path)).cloned().collect();
         let mut files = Workspace::open(&all);
         files.set_mechanics(Arc::new(Vocabulary));
-        self.parts = Parts::new(&settings.robots, &settings.units, &self.compiled, &mut files);
+        self.parts = Parts::new(&settings, &self.compiled, &mut files);
         self.files = Snapshot {
             files,
             directories: settings.libraries.clone(),
@@ -190,6 +197,7 @@ impl Project {
             ..Snapshot::default()
         };
         self.changes += 1;
+        self.loads += 1;
         (self.stale, self.programs, self.wholes) = Default::default();
         (self.unreadable, self.failed) = Default::default();
         let mut programs = Vec::new();

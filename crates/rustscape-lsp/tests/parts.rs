@@ -190,6 +190,39 @@ fn robots_are_parts_of_a_project() {
     client.wait("models/swing.scape", |_, list| list.is_empty());
 }
 
+/// A pyramid with a corner at the origin.
+const CORNER: &str = "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nf 1 3 2\nf 1 2 4\nf 1 4 3\nf 2 3 4\n";
+
+/// Only with the setting are the files of meshes looked at, so a missing one
+/// shows then.
+#[test]
+fn the_folder_of_meshes_is_a_setting() {
+    let shape = "<link name=\"rod\"><collision><geometry>
+        <mesh filename=\"package://parts/corner.obj\"/></geometry></collision>";
+    let arm = ARM.replace("<link name=\"rod\">", shape);
+    let files =
+        [("models/swing.scape", SWING), ("arm.urdf", &arm), ("shapes/parts/corner.obj", CORNER)];
+    let options =
+        |meshes: &str| json!({ "roots": ["models"], "robots": ["arm.urdf"], "meshes": meshes });
+    let mut client = Client::new("meshes", &files, options("models"));
+    client.open("models/swing.scape");
+    let found = client.wait("arm.urdf", |_, list| !list.is_empty());
+    assert_eq!((found.len(), &found[0]["severity"]), (1, &json!(2)), "{found:?}");
+    assert!(found[0]["message"].as_str().unwrap().contains("corner.obj"), "{found:?}");
+    for meshes in ["shapes", ""] {
+        let settings = |own: &str| json!({ "settings": { "rustscape": options(own) } });
+        client.notify("workspace/didChangeConfiguration", settings(meshes));
+        client.wait("arm.urdf", |_, list| list.is_empty());
+        client.notify("workspace/didChangeConfiguration", settings("models"));
+        client.wait("arm.urdf", |_, list| !list.is_empty());
+    }
+    // A folder that does not exist is a mistake.
+    let settings = json!({ "settings": { "rustscape": options("nowhere") } });
+    client.notify("workspace/didChangeConfiguration", settings);
+    let found = client.wait("arm.urdf", |_, list| list.iter().any(|own| own["severity"] == 1));
+    assert!(found[0]["message"].as_str().unwrap().contains("nowhere"), "{found:?}");
+}
+
 /// A unit with one input and one output. It has no library, which an editor
 /// does not need.
 const UNIT: &str = "<fmiModelDescription fmiVersion=\"2.0\" modelName=\"lag\" guid=\"lag\">

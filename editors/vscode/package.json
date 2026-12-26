@@ -131,6 +131,11 @@
           "default": [],
           "markdownDescription": "Robots in URDF that components use by the name of the robot, like `--robot` of `rustscape`. Paths begin at the first folder."
         },
+        "rustscape.meshes": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "The folder with the files that robots name in elements `mesh`, like `--meshes` of `rustscape`. Paths with `package://` begin there, and no file outside it is read. Without it, meshes are left out. The path begins at the first folder."
+        },
         "rustscape.units": {
           "type": "array",
           "items": {
