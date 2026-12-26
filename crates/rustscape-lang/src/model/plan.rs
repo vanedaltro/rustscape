@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, HashMap};
 use rustscape_ir::{
     Assembly, ChartBuilder, ChildId, Component, ComponentBuilder, ComponentId, Diagnostic,
     DomainId, EnergyKind, Expr, ExprKind, Library, ModeId, NodeId, NodeRef, NumberArray, Operator,
-    Origin, ParameterId, Port, Priority, Trigger, VariableId,
+    Origin, ParameterId, Port, Priority, StatedFault, Trigger, VariableId,
 };
 use rustscape_units::Unit;
 
@@ -150,6 +150,10 @@ pub(super) struct Plan {
     pub checks: Vec<(Check, bool)>,
     /// What the component says about the energy it stores and loses.
     pub energies: Vec<(Expr, EnergyKind)>,
+    /// Parameters with the values that faults give them.
+    pub changes: Vec<(Expr, Expr)>,
+    /// What tools show of the faults of the component.
+    pub faults: Vec<StatedFault>,
     pub blocks: bool,
     /// The nodes of a mechanism with their domains.
     pub ports: BTreeMap<String, (NodeRef, DomainId)>,
@@ -203,6 +207,7 @@ impl Plan {
         if mechanism.is_some() {
             builder.permit_any_names();
         }
+        builder.state_faults(self.faults.clone());
         let mut errors = Vec::new();
         let mut check = |result: Result<(), Diagnostic>| errors.extend(result.err());
         let mut variables = Vec::new();
@@ -278,6 +283,9 @@ impl Plan {
         for (input, value, origin) in &self.supplies {
             let input = Expr::new(input.kind().clone(), origin.clone());
             check(builder.supply(&input, value));
+        }
+        for (parameter, value) in &self.changes {
+            check(builder.change_parameter(parameter, value));
         }
         self.relate_events(builder, errors);
     }

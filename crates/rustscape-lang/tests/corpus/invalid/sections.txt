@@ -15,17 +15,17 @@
   sections.ssc:4:3: `initial`
     |   initial
     |   ^
-  help: use `annotations`, `branches`, `components`, `connections`, `equations`, `events`, `inputs`, `intermediates`, `modecharts`, `nodes`, `outputs`, `parameters` or `variables`
+  help: use `annotations`, `branches`, `components`, `connections`, `equations`, `events`, `faults`, `inputs`, `intermediates`, `modecharts`, `nodes`, `outputs`, `parameters` or `variables`
 [unknown-section] error: `something` is not a section
   sections.ssc:7:3: `something`
     |   something
     |   ^
-  help: use `annotations`, `branches`, `components`, `connections`, `equations`, `events`, `inputs`, `intermediates`, `modecharts`, `nodes`, `outputs`, `parameters` or `variables`
+  help: use `annotations`, `branches`, `components`, `connections`, `equations`, `events`, `faults`, `inputs`, `intermediates`, `modecharts`, `nodes`, `outputs`, `parameters` or `variables`
 [unknown-section] error: `setup` is not a section
   sections.ssc:10:3: `setup`
     |   setup;
     |   ^
-  help: use `annotations`, `branches`, `components`, `connections`, `equations`, `events`, `inputs`, `intermediates`, `modecharts`, `nodes`, `outputs`, `parameters` or `variables`
+  help: use `annotations`, `branches`, `components`, `connections`, `equations`, `events`, `faults`, `inputs`, `intermediates`, `modecharts`, `nodes`, `outputs`, `parameters` or `variables`
 [unexpected] error: expected an attribute of the form `Name = value`
   sections.ssc:11:15: `Hidden`
     |   parameters (Hidden)

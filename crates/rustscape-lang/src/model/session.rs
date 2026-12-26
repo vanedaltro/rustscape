@@ -7,6 +7,7 @@ use std::rc::Rc;
 use rustscape_ir::{Diagnostic, DomainId, Expr, HostId, Interface, Library, Origin, Priority};
 use rustscape_units::Unit;
 
+use super::choice::Choice;
 use super::elaborate;
 use super::functions::{Item, Members};
 use super::hosts::Signature;
@@ -58,6 +59,8 @@ pub(super) struct Given {
     pub targets: BTreeMap<String, GivenTarget>,
     /// What the user says about members of parts.
     pub inside: Vec<Inside>,
+    /// Faults that are chosen in it.
+    pub faults: Vec<Choice>,
     /// Whether this is the whole model, whose parameters keep the given values.
     pub outermost: bool,
 }
@@ -79,6 +82,9 @@ impl Given {
         }
         for Inside { name, path, text: value } in &self.inside {
             let _ = write!(text, "{name:?}{path:?}{value:?};");
+        }
+        for choice in &self.faults {
+            let _ = write!(text, "{choice:?};");
         }
         text
     }

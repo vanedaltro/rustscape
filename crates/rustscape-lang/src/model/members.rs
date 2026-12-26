@@ -266,7 +266,8 @@ impl<'p> Elaborator<'_, 'p> {
 
     fn intermediate(&mut self, id: usize, declaration: &Declaration<'p>) -> Outcome<Term> {
         let declared = self.declared_value(declaration)?;
-        Ok(self.changed_value(id, declared)?.0)
+        let healthy = self.changed_value(id, declared)?.0;
+        self.faulty_intermediate(id, healthy)
     }
 
     /// Hands on what the component says about its energy.

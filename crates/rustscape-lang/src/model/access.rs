@@ -287,6 +287,11 @@ impl<'p> Elaborator<'_, 'p> {
         span: Span,
     ) -> Outcome<Thing> {
         if let Kind::Name(name) = &callee.kind
+            && let Some(held) = self.frozen(name, arguments, span)
+        {
+            return held.map(Thing::Value);
+        }
+        if let Kind::Name(name) = &callee.kind
             && let Some(position) = self.external(name)
         {
             return self.call_external(position, arguments, span).map(Thing::Value);

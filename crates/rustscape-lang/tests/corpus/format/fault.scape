@@ -1,0 +1,24 @@
+component fault<foundation.electrical.branch
+parameters
+R={1,'Ohm'};
+end
+equations
+law:v==i*R;
+end
+faults
+fault open
+% It breaks
+parameters
+leakage={1,'nS'}; % Rest
+end
+equations
+law:i==leakage*v;
+end
+end
+fault drift
+changes
+R=R*(1+severity);
+end
+end
+end
+end

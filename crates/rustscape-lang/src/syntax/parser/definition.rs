@@ -142,7 +142,7 @@ impl Parser<'_> {
     }
 
     /// Reports syntax that only native files may use.
-    fn scape_only(&mut self, what: &str) {
+    pub(super) fn scape_only(&mut self, what: &str) {
         if self.profile == Profile::Compatible {
             let message = format!("{what} is not part of the Simscape language");
             self.error(ErrorCode::ScapeOnly, message, "rename the file to `.scape` to use it");

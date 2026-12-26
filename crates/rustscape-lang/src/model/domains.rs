@@ -88,6 +88,7 @@ impl<'p> Elaborator<'_, 'p> {
             Section::Connections(block) => block.span,
             Section::Events(block) => block.span,
             Section::ModeCharts(block) => block.span,
+            Section::Faults(block) => block.span,
             Section::Annotations(block) => block.span,
             Section::If(conditional) => conditional.span,
             Section::For(block) => block.span,

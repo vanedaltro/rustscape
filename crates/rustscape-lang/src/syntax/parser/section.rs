@@ -37,6 +37,7 @@ impl<'s> Parser<'s> {
             Container::Domain => "a domain",
             Container::ModeChart => "a mode chart",
             Container::Mode => "a mode",
+            Container::Fault => "a fault",
             Container::Function | Container::Class => "a function",
         };
         let message = format!("`{word}` cannot group sections in {place}");
@@ -56,6 +57,7 @@ impl<'s> Parser<'s> {
             Container::Loop => &words::LOOP_SECTIONS,
             Container::ModeChart => &words::CHART_SECTIONS,
             Container::Mode => &words::MODE_SECTIONS,
+            Container::Fault => &words::FAULT_SECTIONS,
             Container::Function | Container::Class => &[],
         };
         if allowed.contains(&word) {
@@ -65,7 +67,7 @@ impl<'s> Parser<'s> {
         let known = words::SECTIONS.contains(&word)
             || words::CHART_SECTIONS.contains(&word)
             || words::MECHANISM_PARTS.contains(&word)
-            || word == "entry";
+            || matches!(word, "entry" | "changes");
         if known && self.block_header_follows() {
             self.misplaced_section(word, allowed);
             self.section_body(word);
@@ -102,6 +104,7 @@ impl<'s> Parser<'s> {
             Container::Loop => "in a `for` section",
             Container::ModeChart => "directly in a mode chart",
             Container::Mode => "in a mode",
+            Container::Fault => "in a fault",
             Container::Function | Container::Class => "in a function",
         };
         let message = format!("`{word}` is not allowed {place}");
@@ -116,12 +119,17 @@ impl<'s> Parser<'s> {
 
     /// Parses the section that a word names. The word itself may be misspelt.
     fn section_body(&mut self, section: &str) {
+        if section == "faults" {
+            self.scape_only("`faults`");
+        }
         let statements = Contents::Statements;
         let (kind, item, contents): (SyntaxKind, super::Item<'s>, Contents) = match section {
             "inputs" | "outputs" => (SyntaxKind::MemberSection, Self::signal, statements),
             "branches" => (SyntaxKind::BranchSection, Self::branch, statements),
             "connections" => (SyntaxKind::ConnectionSection, Self::connection, statements),
-            "equations" => (SyntaxKind::EquationSection, Self::equation, statements),
+            "equations" => (SyntaxKind::EquationSection, self.equation_item(), statements),
+            "faults" => (SyntaxKind::FaultSection, Self::fault, Contents::Modes),
+            "changes" => (SyntaxKind::ChangeSection, Self::assignment, statements),
             "events" => (SyntaxKind::EventSection, Self::when, statements),
             "annotations" => (SyntaxKind::AnnotationSection, Self::annotation, statements),
             "modecharts" => (SyntaxKind::ModeChartSection, Self::mode_chart, statements),
@@ -313,6 +321,38 @@ impl<'s> Parser<'s> {
         self.body(Self::section, Closer::End, Contents::Mode);
         self.container = container;
         self.end_block(start, "mode");
+        self.close();
+    }
+
+    /// What stands in `equations`: only there a fault can replace something.
+    fn equation_item(&self) -> super::Item<'s> {
+        match self.container {
+            Container::File | Container::Component | Container::Mechanism | Container::Fault => {
+                Self::named_equation
+            }
+            _ => Self::equation,
+        }
+    }
+
+    /// Parses `fault NAME ... end`.
+    fn fault(&mut self) {
+        if self.misplaced_control() {
+            return;
+        }
+        if !self.at_word("fault") {
+            let message = format!("expected `fault`, found {}", self.describe());
+            self.error(ErrorCode::Unexpected, message, "`faults` holds only `fault` blocks");
+            self.skip_statement();
+            return;
+        }
+        self.open(SyntaxKind::Fault);
+        let start = self.here();
+        self.bump();
+        self.name("the name of the fault");
+        let container = std::mem::replace(&mut self.container, Container::Fault);
+        self.body(Self::section, Closer::End, Contents::Fault);
+        self.container = container;
+        self.end_block(start, "fault");
         self.close();
     }
 

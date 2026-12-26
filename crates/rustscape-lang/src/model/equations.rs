@@ -33,6 +33,7 @@ impl<'p> Elaborator<'_, 'p> {
         let span = statement_span(statement);
         match statement {
             Statement::Equation(equation) => self.equation(equation, &mut out.equations),
+            Statement::Named(named) => self.statement(&named.statement, out),
             Statement::Let(block) => {
                 let found = self.with_definitions(&block.definitions, |this| {
                     this.nested(span, |this| this.statements(&block.items))

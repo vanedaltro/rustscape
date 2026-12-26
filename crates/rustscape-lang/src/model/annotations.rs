@@ -44,10 +44,12 @@ impl<'p> Elaborator<'_, 'p> {
         match setting.name.text.as_str() {
             ACCESS => self.external_access(setting, members),
             FAULTS => {
-                let message = "the interface for faults is not available yet";
+                let help = "the equations run as they are written; `docs/faults.md` says how a \
+                            component states a fault";
+                let message = "faults from an annotation are not available";
                 let mut note = self
                     .error("fault-annotation", setting.span, message, "cannot be triggered")
-                    .help("the equations of the component run as they are written");
+                    .help(help);
                 note.severity = Severity::Note;
                 self.report(note);
                 Ok(())

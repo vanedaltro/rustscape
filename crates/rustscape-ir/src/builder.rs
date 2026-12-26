@@ -720,6 +720,9 @@ impl<'a> ComponentBuilder<'a> {
         let strange = |c: char| c.is_whitespace() || c.is_control();
         if self.any_names && !name.is_empty() && !name.contains(strange) {
             check_unused(name, origin, existing)?;
+        } else if let Some(own) = self.of_fault(name) {
+            check_name(own, origin, std::iter::empty())?;
+            check_unused(name, origin, existing)?;
         } else {
             check_name(name, origin, existing)?;
         }

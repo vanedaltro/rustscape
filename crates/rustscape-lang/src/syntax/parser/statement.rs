@@ -7,9 +7,29 @@ use super::expression::strength;
 use super::{Closer, Contents, Parser};
 
 impl<'s> Parser<'s> {
+    /// Parses a statement of an `equations` section that may have a name in
+    /// front, as in `law : v == i*R`.
+    pub(super) fn named_equation(&mut self) {
+        if !self.at(SyntaxKind::Ident) || self.nth(1) != SyntaxKind::Colon {
+            return self.equation();
+        }
+        self.scape_only("a name of an equation");
+        self.open(SyntaxKind::NamedStatement);
+        self.name("the name of the equation");
+        self.bump();
+        self.equation();
+        self.close();
+    }
+
     /// Parses a statement of an `equations` section.
     pub(super) fn equation(&mut self) {
         match self.peek() {
+            SyntaxKind::Ident if self.nth(1) == SyntaxKind::Colon && !self.in_procedure => {
+                let message = "this statement cannot have a name";
+                let help = "a name can stand only before a whole statement of a component or fault";
+                self.error(ErrorCode::Misplaced, message, help);
+                self.skip_statement();
+            }
             SyntaxKind::IfKeyword if !self.block_is_operand() => {
                 self.conditional(SyntaxKind::IfStatement, Self::equation, Closer::Clause);
             }

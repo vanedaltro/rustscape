@@ -1,0 +1,22 @@
+component fault_statements
+  equations
+    if true
+      inner : x == 1;
+    end
+    : x == 2;
+  end
+  faults
+    x == 1;
+    fault
+      equations
+        law : x == 1;
+      end
+    end
+    fault a
+      variables
+        y = 1;
+      end
+      x == 1;
+    end
+  end
+end

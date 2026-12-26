@@ -15,6 +15,7 @@ rustscape-units.workspace = true
 proptest.workspace = true
 rustscape-compile.workspace = true
 rustscape-solve.workspace = true
+serde_json.workspace = true
 
 [lints]
 workspace = true

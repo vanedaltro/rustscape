@@ -179,6 +179,7 @@ fn defined(statement: &Statement) -> Vec<&ast::Name> {
 pub(super) fn statement_span(statement: &Statement) -> Span {
     match statement {
         Statement::Equation(equation) => equation.span,
+        Statement::Named(named) => named.span,
         Statement::Assert(assert) => assert.span,
         Statement::If(conditional) => conditional.span,
         Statement::Let(block) => block.span,

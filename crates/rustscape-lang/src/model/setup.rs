@@ -87,7 +87,7 @@ impl Uses {
                 }
                 Statement::For(block) => self.statements(&block.statements, class),
                 Statement::Let(block) => self.statements(&block.items, class),
-                Statement::Equation(_) => self.values = true,
+                Statement::Equation(_) | Statement::Named(_) => self.values = true,
             }
         }
     }

@@ -64,6 +64,8 @@ enum Container {
     Loop,
     ModeChart,
     Mode,
+    /// One of the `faults` of a component.
+    Fault,
     /// The body of a function.
     Function,
     /// An enumeration written as a MATLAB class.
@@ -98,6 +100,8 @@ enum Contents {
     Modes,
     /// The block holds the sections of one mode.
     Mode,
+    /// The block holds the sections of one fault.
+    Fault,
 }
 
 type Item<'s> = fn(&mut Parser<'s>);
@@ -434,20 +438,25 @@ impl<'s> Parser<'s> {
         let in_chart = matches!(self.container, Container::ModeChart | Container::Mode);
         let chart = in_chart && words::CHART_SECTIONS.contains(&word);
         let entry = in_chart && word == "entry";
+        let change = self.container == Container::Fault && word == "changes";
         let section = match contents {
             Contents::Statements => {
                 let part = self.container == Container::Mechanism
                     && words::MECHANISM_PARTS.contains(&word);
-                chart || entry || part || words::SECTIONS.contains(&word)
+                chart || entry || part || change || words::SECTIONS.contains(&word)
             }
             Contents::Modes => chart || words::SECTIONS.contains(&word),
             Contents::Mode => chart,
-            Contents::Sections | Contents::Names => false,
+            Contents::Sections | Contents::Names | Contents::Fault => false,
         };
         let mode = matches!(contents, Contents::Statements | Contents::Mode)
             && word == "mode"
             && self.nth(1) == SyntaxKind::Ident;
-        mode || (section && self.block_header_follows())
+        let fault = matches!(contents, Contents::Statements | Contents::Fault)
+            && self.container == Container::Fault
+            && word == "fault"
+            && self.nth(1) == SyntaxKind::Ident;
+        mode || fault || (section && self.block_header_follows())
     }
 
     /// Whether the text after a word looks like the header of a block, not
