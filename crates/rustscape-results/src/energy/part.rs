@@ -518,7 +518,9 @@ impl Part {
     }
 
     /// How much less or more would be stored if the states changed by the integrals of
-    /// their rates, seen from both ends.
+    /// their rates, seen from both ends. Such states never occurred, so the store may
+    /// not be defined there, like a root of something negative. Then the other end tells
+    /// it alone, and if none does, anything is possible.
     fn missed(&self, step: &Step, missed: &Missed) -> f64 {
         let Some(store) = &self.stored else { return 0.0 };
         let moved = missed.samples(step.samples);
@@ -526,7 +528,13 @@ impl Part {
             let own = store.evaluate(&step.samples[k], &step.stored[k]);
             (store.evaluate(&moved[k], &missed.stored[k]) - own).abs()
         };
-        change(0) + change(step.samples.len() - 1)
+        let (start, end) = (change(0), change(step.samples.len() - 1));
+        match (start.is_finite(), end.is_finite()) {
+            (true, true) => start + end,
+            (true, false) => 2.0 * start,
+            (false, true) => 2.0 * end,
+            (false, false) => f64::INFINITY,
+        }
     }
 
     /// How far the energy of a step can be wrong if its length was not chosen for its

@@ -572,6 +572,34 @@ fn errors_of_the_solver_are_no_reason_to_doubt_a_component() {
     }
 }
 
+/// Steps ten times as long as the time constant miss so much of the integral that the
+/// charge would end below zero, where this store is not defined. It never gets there.
+#[test]
+fn a_store_need_not_be_defined_where_the_state_never_was() {
+    let mut kit = Kit::new();
+    let load = kit.resistor(1.0);
+    let store = kit.dipole(kit.electrical, |c, drop, i| {
+        let own = c.variable("own", "V")?;
+        c.initial(&own, q(1.0, "V"), Priority::High)?;
+        c.equation(&own, drop)?;
+        c.equation(i, q(0.01, "F") * own.der())?;
+        let root = (&own / q(1.0, "V")).apply(UnaryOp::Sqrt);
+        let square = &root * &root;
+        c.stores(q(0.005, "J") * &square * &square)?;
+        c.loses(q(0.0, "W"))
+    });
+    let circuit = series(&mut kit, 0.0, &[("load", load), ("store", store)]);
+    let fixed_step = Some(0.1);
+    let settings = Settings { method: Method::BackwardEuler, fixed_step, ..Settings::default() };
+    let mut run = kit.simulator_with(circuit, settings);
+    let meter = EnergyMeter::new(run.model());
+    meter.attach(&mut run).unwrap();
+    run.advance(1.0).unwrap();
+    assert_eq!(text(&meter.doubts(&run)), "");
+    let own = meter.report(&run).unwrap().account("store").unwrap().clone();
+    assert!((own.stored + 0.005).abs() < 1e-9 && own.mismatch.unwrap() > 1e-3, "{own:?}");
+}
+
 #[test]
 fn an_open_division_of_a_flow_is_detected() {
     // Two resistors that meet at an inner capacitor: how the reversed current
