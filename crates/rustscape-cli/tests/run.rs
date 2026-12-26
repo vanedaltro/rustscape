@@ -132,6 +132,7 @@ fn methods_and_tolerances_have_an_effect() {
         &["--method", "bdf2"],
         &["--method", "trapezoidal"],
         &["--method", "backward-euler"],
+        &["--method", "bdf2", "--fixed-step", "10 us"],
     ] {
         let done = here.run(&[&base[..], more].concat()).with(0);
         let error = (done.last("v [V]") - (-1.0_f64).exp()).abs();
@@ -139,6 +140,8 @@ fn methods_and_tolerances_have_an_effect() {
         rows.push(done.output.lines().count());
     }
     assert!(rows[1] > rows[0] && rows[2] > 1000 && rows[3] > rows[0], "{rows:?}");
+    // The title, the start and a hundred steps.
+    assert_eq!(rows[6], 102);
 }
 
 #[test]

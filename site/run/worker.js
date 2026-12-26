@@ -78,6 +78,7 @@ const TASKS = {
   column: ({ index }) => ({ kind: 'column', index, values: engine.column(index) }),
   diagram: () => ({ kind: 'diagram', ...engine.ask({ do: 'diagram' }) }),
   motion: () => ({ kind: 'motion', ...engine.ask({ do: 'motion' }) }),
+  scene: () => ({ kind: 'scene', ...engine.ask({ do: 'scene' }) }),
   table: () => ({ kind: 'table', bytes: engine.table() }),
 };
 

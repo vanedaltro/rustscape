@@ -8,7 +8,7 @@ use rustscape::language::syntax::{Profile, parse};
 use rustscape::results::ExportUnits;
 use rustscape::session::{
     CompileOptions, CompiledModel, Error, Format, Model, Options, Outcome, Project, Simulation,
-    ViewOptions, interruptible, seconds,
+    ViewOptions, interruptible, method, seconds,
 };
 use rustscape::solver::Progress;
 use serde::Deserialize;
@@ -30,6 +30,8 @@ enum Request {
     Package { name: String, files: BTreeMap<String, String> },
     /// Looks for mistakes in a text.
     Check { text: String },
+    /// The faults that the parts of a model can have.
+    Faults { text: String },
     /// Compiles a text and begins a run, which `advance` continues.
     Start(Box<Plan>),
     /// Continues the run for so many steps of the solver, or to its end.
@@ -40,6 +42,8 @@ enum Request {
     Diagram,
     /// The page that shows the mechanisms of the run in motion.
     Motion,
+    /// The motion of the mechanisms as data, for a program that draws it itself.
+    Scene,
     /// The results as a table; the answer is the file and not JSON.
     Table,
     /// Describes the components of the library and the packages in alphabetical
@@ -100,6 +104,12 @@ struct Plan {
     stop: Option<String>,
     rtol: Option<f64>,
     atol: Option<f64>,
+    /// The method, by its name on the command line.
+    method: Option<String>,
+    /// The longest step.
+    max_step: Option<String>,
+    /// The length of all steps, whose errors are then not checked.
+    fixed_step: Option<String>,
     /// Record at multiples of this time instead of after each step.
     interval: Option<String>,
     /// Whether to keep accounts of energy, which takes time in each step.
@@ -108,6 +118,9 @@ struct Plan {
     /// Names of parameters with their values, as after `--set`.
     #[serde(default)]
     parameters: Vec<(String, String)>,
+    /// Faults that parts have, as after `--fault`.
+    #[serde(default)]
+    faults: Vec<String>,
 }
 
 /// Something that was begun.
@@ -198,12 +211,16 @@ impl Engine {
                 Ok(json!({"ok": true}))
             }
             Request::Check { text } => {
-                let (_, model, compiled) = self.compile(&text, &[])?;
+                let (_, model, compiled) = self.compile(&text, &[], &[])?;
                 Ok(json!({
                     "ok": true,
                     "name": model.name(),
                     "messages": reply::messages(&warnings(&model, &compiled)?)
                 }))
+            }
+            Request::Faults { text } => {
+                let (_, model) = self.model(&text, &[], &[])?;
+                Ok(json!({"ok": true, "faults": reply::faults(&model.stated_faults())}))
             }
             Request::Start(plan) => self.start(*plan),
             Request::Advance { steps } => self.advance(steps),
@@ -220,6 +237,10 @@ impl Engine {
             Request::Motion => {
                 let page = self.run()?.simulation.view(&ViewOptions::default())?;
                 Ok(json!({"ok": true, "page": page}))
+            }
+            Request::Scene => {
+                let motion = self.run()?.simulation.motion()?;
+                Ok(json!({"ok": true, "motion": motion}))
             }
             Request::Table => Ok(Value::Null),
             Request::Catalogue { from, count } => {
@@ -253,11 +274,12 @@ impl Engine {
         })
     }
 
-    fn compile(
+    fn model(
         &self,
         text: &str,
         parameters: &[(String, String)],
-    ) -> Outcome<(Project, Model, CompiledModel)> {
+        faults: &[String],
+    ) -> Outcome<(Project, Model)> {
         let (name, mistakes) = file_of(text);
         if !mistakes.is_empty() {
             return Err(Error::from(mistakes));
@@ -266,7 +288,24 @@ impl Engine {
         for (path, text) in self.packages.values().flatten() {
             project.add_text(path, text);
         }
-        let model = project.model(Some(&name), &borrowed(parameters))?;
+        let faults: Vec<&str> = faults.iter().map(String::as_str).collect();
+        let model = project.model_with_faults(Some(&name), &borrowed(parameters), &faults)?;
+        // Else it would seem that the fault does nothing.
+        if let Some(waiting) = model.chosen_faults().iter().find(|own| own.call.is_some()) {
+            let text = format!("nothing calls the fault `{}` here", waiting.name);
+            let error = rustscape::Diagnostic::error("invalid-value", text);
+            return Err(error.help("give it a time or a condition").into());
+        }
+        Ok((project, model))
+    }
+
+    fn compile(
+        &self,
+        text: &str,
+        parameters: &[(String, String)],
+        faults: &[String],
+    ) -> Outcome<(Project, Model, CompiledModel)> {
+        let (project, model) = self.model(text, parameters, faults)?;
         let compiled = model.compile(&CompileOptions::default())?;
         Ok((project, model, compiled))
     }
@@ -279,11 +318,15 @@ impl Engine {
             stop: plan.stop.as_deref().map_or(Ok(usual.stop), time)?,
             rtol: plan.rtol.unwrap_or(usual.rtol),
             atol: plan.atol.unwrap_or(usual.atol),
+            method: plan.method.as_deref().map_or(Ok(usual.method), method)?,
+            max_step: plan.max_step.as_deref().map(time).transpose()?,
+            fixed_step: plan.fixed_step.as_deref().map(time).transpose()?,
             interval: plan.interval.as_deref().map(time).transpose()?,
             energy: plan.energy,
             ..usual
         };
-        let (project, model, compiled) = self.compile(&plan.text, &plan.parameters)?;
+        let (project, model, compiled) =
+            self.compile(&plan.text, &plan.parameters, &plan.faults)?;
         let answer = json!({
             "ok": true,
             "name": model.name(),
@@ -329,6 +372,8 @@ impl Engine {
             "columns": reply::columns(&results.columns(), last),
             // Models without ports have no accounts.
             "energy": run.energy().ok().map(|report| reply::energy(&report)),
+            // When faults began and ended.
+            "changes": reply::changes(&run.fault_changes()),
             "messages": reply::messages(&run.warnings()),
             "summary": run.summary().to_string()
         }))

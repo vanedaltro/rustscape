@@ -9,7 +9,7 @@ use rustscape::diagram::{
 use rustscape::documentation::{Entry, Field, PortKind};
 use rustscape::language::syntax::Span;
 use rustscape::results::EnergyReport;
-use rustscape::session::{Channel, Error, readable, severity};
+use rustscape::session::{Channel, Error, Fault, FaultChange, readable, severity};
 use rustscape::{Diagnostic, Origin};
 use serde_json::{Value, json};
 
@@ -69,6 +69,26 @@ pub fn energy(report: &EnergyReport) -> Value {
         "accounts": accounts.map(account).collect::<Vec<_>>(),
         "left_out": report.left_out.iter().map(ToString::to_string).collect::<Vec<_>>()
     })
+}
+
+/// The faults of a model with their own parameters.
+pub fn faults(list: &[Fault]) -> Value {
+    let parameter = |(name, value, text): &(String, String, String)| json!({"name": name, "value": value, "text": text});
+    let fault = |own: &Fault| {
+        json!({
+            "name": own.name,
+            "text": own.description,
+            "grows": own.grows,
+            "parameters": own.parameters.iter().map(parameter).collect::<Vec<_>>()
+        })
+    };
+    list.iter().map(fault).collect()
+}
+
+/// When faults began and ended during a run.
+pub fn changes(list: &[FaultChange]) -> Value {
+    let one = |own: &FaultChange| json!({"fault": own.fault, "time": own.time, "began": own.began});
+    list.iter().map(one).collect()
 }
 
 /// Messages with their places in the text that an editor shows, in bytes.

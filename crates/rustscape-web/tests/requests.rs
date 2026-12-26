@@ -82,6 +82,28 @@ fn pauses_between_steps_change_nothing() {
 }
 
 #[test]
+fn methods_and_steps_can_be_chosen() {
+    let mut engine = Engine::new();
+    let last = |engine: &mut Engine, more: Value| {
+        let mut plan = json!({"text": DISCHARGE, "stop": "1.0 s"});
+        plan.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        run(engine, &plan, 1000);
+        let results = ask(engine, &json!({"do": "results"}));
+        let times = engine.column(0).unwrap();
+        let longest = times.windows(2).map(|own| own[1] - own[0]).fold(0.0, f64::max);
+        (results["columns"][place(&results, "v") - 1]["last"].as_f64().unwrap(), longest)
+    };
+    // Ten steps of the backward Euler rule, each of which divides by 1 + 0.1/2.
+    let plan = json!({"method": "backward-euler", "fixed_step": "100 ms"});
+    let (volts, longest) = last(&mut engine, plan);
+    assert!((volts - 10.0 / 1.05_f64.powi(10)).abs() < 1e-9, "{volts}");
+    assert!((longest - 0.1).abs() < 1e-9, "{longest}");
+    let (volts, longest) = last(&mut engine, json!({"max_step": "2 ms"}));
+    assert!((volts - 10.0 * (-0.5_f64).exp()).abs() < 1e-4, "{volts}");
+    assert!(longest < 2.1e-3, "{longest}");
+}
+
+#[test]
 fn a_run_that_was_not_finished_has_results() {
     let mut engine = Engine::new();
     ask(&mut engine, &json!({"do": "start", "text": DISCHARGE, "stop": "4.0 s"}));
@@ -160,6 +182,45 @@ end";
 }
 
 #[test]
+fn parts_can_have_faults() {
+    let text = "import foundation.electrical.elements.*;
+component heater
+  components
+    battery = foundation.electrical.sources.dc_voltage(v0 = {12, 'V'});
+    wire = resistor(R = {6, 'Ohm'});
+    ground = reference;
+  end
+  connections
+    connect(battery.p, wire.p);
+    connect(battery.n, wire.n, ground.V);
+  end
+end";
+    let mut engine = Engine::new();
+    let answer = ask(&mut engine, &json!({"do": "faults", "text": text}));
+    let faults = answer["faults"].as_array().unwrap();
+    let open = faults.iter().find(|own| own["name"] == "wire.open").unwrap();
+    assert!(!open["text"].as_str().unwrap().is_empty(), "{open}");
+
+    let faults = json!(["wire.open(from = 1 s, until = 2 s)"]);
+    run(&mut engine, &json!({"text": text, "stop": "3.0 s", "faults": faults}), 1000);
+    let results = ask(&mut engine, &json!({"do": "results"}));
+    let changes = results["changes"].as_array().unwrap();
+    assert_eq!(changes.len(), 2, "{results}");
+    for (change, (time, began)) in changes.iter().zip([(1.0, true), (2.0, false)]) {
+        assert!((change["time"].as_f64().unwrap() - time).abs() < 1e-6, "{change}");
+        assert_eq!((&change["fault"], &change["began"]), (&json!("wire.open"), &json!(began)));
+    }
+    let (times, amps) = (engine.column(0).unwrap(), engine.column(place(&results, "wire.i")));
+    let during = times.iter().zip(amps.unwrap()).filter(|(time, _)| (1.1..1.9).contains(*time));
+    assert!(during.into_iter().all(|(_, amps)| amps.abs() < 1e-3));
+
+    for wrong in ["wire.lost", "wire.open(from = call)", "wire.open(from = 1 V)"] {
+        let plan = json!({"do": "start", "text": text, "faults": [wrong]});
+        assert_eq!(ask(&mut engine, &plan)["ok"], false, "{wrong}");
+    }
+}
+
+#[test]
 fn mechanisms_come_with_a_page() {
     let text = "mechanism pendulum
   bodies
@@ -174,6 +235,14 @@ end";
     assert_eq!(started["moves"], true);
     let motion = ask(&mut engine, &json!({"do": "motion"}));
     assert!(motion["page"].as_str().unwrap().starts_with("<!DOCTYPE html>"));
+
+    // The same as data, for a program that draws the bodies itself.
+    let scene = ask(&mut engine, &json!({"do": "scene"}));
+    let motion: Value = serde_json::from_str(scene["motion"].as_str().unwrap()).unwrap();
+    let size = |name: &str| motion[name].as_str().unwrap().trim_end_matches('=').len() * 3 / 4;
+    let bodies = motion["bodies"].as_array().unwrap();
+    assert!(bodies.iter().any(|own| own["name"] == "bob"), "{scene}");
+    assert_eq!(size("poses") / 28 / bodies.len(), size("times") / 8);
 }
 
 #[test]
@@ -248,6 +317,9 @@ fn nothing_that_is_asked_ends_the_engine() {
         ("rtol", json!(0.0)),
         ("atol", json!(-1.0)),
         ("interval", json!("0")),
+        ("method", json!("euler")),
+        ("max_step", json!("0 s")),
+        ("fixed_step", json!("5 V")),
     ];
     for (name, value) in settings {
         let mut plan = json!({"do": "start", "text": DISCHARGE});

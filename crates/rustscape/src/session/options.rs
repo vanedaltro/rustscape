@@ -78,6 +78,10 @@ pub struct Options {
     /// Longest step of the solver, or a fiftieth of `stop` if there is none. It
     /// does not depend on how a run is divided.
     pub max_step: Option<f64>,
+    /// Take steps of this length instead of choosing them by the tolerances, as a
+    /// computer with a fixed rate does. Steps still end early at events, and
+    /// nothing checks the errors of the method.
+    pub fixed_step: Option<f64>,
     /// Patterns of variables to record, as in `motor.*`. See [`Selection`].
     pub record: Vec<String>,
     /// Patterns of variables not to record.
@@ -107,6 +111,7 @@ impl Default for Options {
             atol: settings.absolute_tolerance,
             method: settings.method,
             max_step: None,
+            fixed_step: None,
             record: vec!["**".to_owned()],
             without: Vec::new(),
             interval: None,
@@ -147,6 +152,7 @@ impl Options {
             relative_tolerance: self.rtol,
             absolute_tolerance: self.atol,
             max_step: self.max_step.or(Some(self.stop / 50.0).filter(|step| *step > 0.0)),
+            fixed_step: self.fixed_step,
             conserve_impulses: self.conserve_impulses,
             ..Settings::default()
         }

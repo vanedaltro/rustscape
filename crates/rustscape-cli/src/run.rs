@@ -88,6 +88,7 @@ pub const COMMAND: Command = Command {
              `backward-euler`",
         ),
         Flag::with("--max-step", "TIME", "longest step of the solver"),
+        Flag::with("--fixed-step", "TIME", "steps of this length, without a check of their errors"),
         Flag::switch(
             "--conserve-impulses",
             "keep momentum and charge when a change of mode makes states jump",
@@ -468,6 +469,7 @@ pub fn options(arguments: &Arguments) -> Outcome<Options> {
     };
     let mut options = Options {
         max_step: time(arguments, "--max-step")?,
+        fixed_step: time(arguments, "--fixed-step")?,
         without: list("--without")?,
         interval: time(arguments, "--interval")?,
         events: arguments.has("--events"),
