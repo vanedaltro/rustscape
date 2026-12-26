@@ -387,6 +387,7 @@ Programs with [a digital and an analog part](mixed-signal.md), and models that r
 
 | Code | Meaning |
 |---|---|
+| `beside-beam` | A place on a beam is far beyond its ends or far from its axis, often because of a wrong unit; a warning |
 | `cannot-assemble` | No position of the joints closes all loops; the message names the worst loop and its gap |
 | `domain-mismatch` | A port is connected to another kind of node |
 | `duplicate-name` | Two parts of a mechanism, or two mechanisms, have the same name |
@@ -397,6 +398,7 @@ Programs with [a digital and an analog part](mixed-signal.md), and models that r
 | `invalid-recording` | A recording cannot be written, for example because it is empty |
 | `invalid-shape` | A shape has a size that is not positive, or corners that enclose nothing |
 | `invalid-urdf` | A robot description cannot be read, or lacks something that is needed |
+| `little-braking` | Two solids touch with so little braking that bounces can add energy; a warning |
 | `open-mesh` | The surface of a mesh is not closed or its triangles face different ways, so it has no volume; the message names an edge |
 | `over-driven` | Loops or other drives do not let a joint follow its given motion; the message names a drive to leave out |
 | `redundant-constraint` | A loop holds something that is held already, so forces in it are not unique; a note |
