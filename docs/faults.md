@@ -103,7 +103,7 @@ time [s],lamp.worn,lamp.i [A]
 note: the fault `lamp.worn` began at 0.0030000000118733713 s
 ```
 
-The column with the name of the fault says in which mode it is: `healthy`, `faulty` or, after its end, `ended`.
+The column with the name of the fault says in which mode it is: `healthy`, `faulty` or, after its end, `ended`. [Calls](#choosing-faults) can add a fourth mode, `spent`.
 
 ## Choosing faults
 
@@ -125,7 +125,7 @@ Values are written as on the [command line](command-line.md#values-for-parameter
 
 **When.** A fault without `from` is there from the start: the model starts from the initial values of the faulty equations. With `from`, it is an event like any other. The solver ends a step at this moment, finds values that fit the new equations and goes on. States keep their values, such as the current of a coil and the speed of a mass.
 
-**Conditions** can use every variable, input and parameter of the whole model, with the names that the results have. The fault begins at the moment at which the condition becomes true, which the run reports, and not at the next step. It stays from then on, even if the condition becomes false again; `until` ends it. A fault begins once, also if its condition becomes true again after the end; only [calls](#choosing-faults) can repeat it. If `until` holds already when the fault begins, it ends at the same moment. The moment is found within 1e-10 s, never too early.
+**Conditions** can use every variable, input and parameter of the whole model, with the names that the results have. The fault begins at the moment at which the condition becomes true, which the run reports, and not at the next step. It stays from then on, even if the condition becomes false again; `until` ends it. A fault begins once, also if its condition becomes true again after the end; only a call can repeat it. If `until` holds already when the fault begins, it ends at the same moment. The moment is found within 1e-10 s, never too early.
 
 **Calls.** With `from = call`, the model has one more input, such as `lamp.burnt.call`. The program calls `start_fault` and `end_fault`, as often as it likes; an input of a [mixed model](language/mixed-signal.md) or of an [FMI unit](fmi.md) works too. If `until` ends the fault first, its mode is `spent` until the program calls `end_fault`; then it can be called again. Only faults that were chosen can be called, because a fault that was not chosen is not in the model.
 
