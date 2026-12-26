@@ -2,7 +2,8 @@
 
 use std::f64::consts::PI;
 
-use crate::{amplitudes, bench, near, quick, root};
+use crate::bench::{text, try_compile};
+use crate::{PACKS, amplitudes, bench, full, near, quick, root};
 
 /// The loss of a converter for the power that it gives.
 fn loss(watts: f64, nominal: f64, [k_0, k_1, k_2]: [f64; 3]) -> f64 {
@@ -192,6 +193,75 @@ fn tracking_leaves_a_limit_when_the_best_voltage_moves_away() {
         assert!(run.value("x.v_ref") > 31.7, "{}", run.value("x.v_ref"));
         run.to(40.0).is("x.v_ref", 25.0, 0.45);
     }
+}
+
+#[test]
+fn a_sweep_finds_the_highest_maximum_under_partial_shade() {
+    // From 28 V the search alone stays at the lower maximum at the right, as the test above shows.
+    let shares = "[1, 0.3, 1]";
+    let left = most(1000.0, shares, 12.0, 25.0);
+    let sections = tracking("SS.constant(c = {1000, 'W/m^2'})", shares)
+        .replace("v_begin = {25, 'V'}", "v_begin = {28, 'V'}, T_sweep = {5, 's'}, points = 20");
+    let mut run = quick(&sections);
+    // The sweep needs 20 steps of 0.1 s and begins again after 5 s and 10 s.
+    for time in [4.5, 9.5, 14.5] {
+        run.to(time);
+        let volts = run.value("panel.v");
+        assert!((volts - left.0).abs() < 0.45, "{volts} V at {time} s, not {left:?}");
+    }
+}
+
+#[test]
+fn a_sweep_visits_equal_steps_of_the_whole_range() {
+    let sections = tracking("SS.constant(c = {1000, 'W/m^2'})", "[1, 1, 1]")
+        .replace("v_begin = {25, 'V'}", "v_begin = {25, 'V'}, T_sweep = {100, 's'}, points = 5");
+    let mut run = quick(&sections);
+    // The module gives more at 25 V than at 35 V, which is near its open voltage.
+    let power = |volts: f64| most(1000.0, "[1, 1, 1]", volts, volts + 1e-6).1;
+    assert!(power(25.0) > power(35.0) && power(25.0) > power(15.0));
+    for (step, volts) in [5.0, 15.0, 25.0, 35.0, 45.0, 25.0].into_iter().enumerate() {
+        run.to(0.05 + 0.1 * f64::from(u8::try_from(step).unwrap()));
+        run.is("x.search.v_ref", volts, 1e-9);
+    }
+}
+
+#[test]
+fn a_converter_holds_power_back() {
+    // The module could give 260 W. A limit of 100 W from 10 s to 15 s moves its voltage up.
+    let sections = tracking("SS.constant(c = {1000, 'W/m^2'})", "[1, 1, 1]")
+        .replace("v_max = {45, 'V'}", "v_max = {45, 'V'}, limited = true")
+        .replace(
+            "shadow = ",
+            "most = SS.time_table(t_table = {[0, 10, 10.01, 15, 15.01, 30], 's'}, y_table = {[400, 400, 100, 100, 400, 400], 'W'});
+             shadow = ",
+        )
+        .replace("connect(sun.y", "connect(most.y, x.P_max); connect(sun.y");
+    let (volts, watts) = most(1000.0, "[1, 1, 1]", 20.0, 40.0);
+    let best = behind(watts, 300.0, STAGE);
+    let mut run = quick(&sections);
+    run.to(9.95);
+    near(run.value("x.P_out"), best, 2e-3);
+    let held = run.value("x.search.v_ref");
+    run.to(14.95).is("x.P_out", 100.0, 1e-3).is("x.search.v_ref", held, 0.5);
+    assert!(run.value("panel.v") > volts + 3.0, "{}", run.value("panel.v"));
+    run.to(17.0);
+    near(run.value("x.P_out"), best, 2e-3);
+}
+
+#[test]
+fn a_converter_at_an_empty_capacitor_names_its_output() {
+    let sections = full(&tracking("SS.constant(c = {1000, 'W/m^2'})", "[1, 1, 1]").replace(
+        "battery = ES.dc_voltage(v0 = {52, 'V'})",
+        "battery = EE.capacitor(c = {1, 'F'}, vc = {value = {0, 'V'}, priority = priority.high})",
+    ));
+    let model = std::sync::Arc::new(try_compile(PACKS, &sections).unwrap());
+    let errors = match rustscape::solver::Simulator::new(model, crate::usual()) {
+        Ok(mut run) => run.advance(1.0).unwrap_err(),
+        Err(errors) => errors,
+    };
+    let errors = text(&errors);
+    assert!(errors.contains("the output o has no voltage"), "{errors}");
+    assert!(!errors.contains("panel"), "{errors}");
 }
 
 /// A grid without impedance, whose voltage is a share of 400 V.

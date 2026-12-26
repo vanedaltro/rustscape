@@ -62,13 +62,14 @@ component voltage_stage
         assert(P_n > {0, 'W'}, 'P_n must be greater than 0 W');
         assert(k_0 >= 0 && k_1 >= 0 && k_2 >= 0, 'k_0, k_1 and k_2 must be 0 or more');
         assert(v_ref > {0, 'V'}, 'v_ref must be greater than 0 V');
-        assert(v_o > {0, 'V'}, 'the voltage of o above n must be greater than 0 V');
+        assert(v_o > {0, 'V'}, 'the output o has no voltage, and the converter cannot start by itself: connect a charged battery or capacitor there');
         assert(P_out <= 1.2 * P_n, 'the converter gives more than 1.2 times P_n', Action = simscape.enum.assert.action.warn);
         v == p.v - n.v;
         v_o == o.v - n.v;
         i == i_p;
         i_p == i_o + i_n;
-        v_o * i_o == P_out;
+        % With no voltage at all the run must still find a start, so that the check above can say what is wrong.
+        max(v_o, {1, 'mV'}) * i_o == P_out;
         heat == energy.converters.loss(P_out, P_n, k_0, k_1, k_2);
         v * i_p == P_out + heat;
     end

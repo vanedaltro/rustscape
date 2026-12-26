@@ -2,6 +2,7 @@
 
 use std::f64::consts::PI;
 
+use crate::bench::text;
 use crate::{bench, near, root};
 
 /// The curve of Slootweg et al. for a tip speed ratio and a pitch in degrees.
@@ -96,4 +97,27 @@ fn the_pitch_holds_the_speed_in_strong_wind() {
     let pitch = root(5.0, 40.0, |b| 0.42 / most * curve(l, b) - 7.0 * 28.0 * 28.0 / air);
     near(run.value("control.pitch").to_degrees(), pitch, 1e-3);
     run.audit(&["x"]);
+}
+
+#[test]
+fn a_rotor_without_wind_shows_no_coefficient() {
+    // Wind, speed, and whether the curve is out of its range
+    for (wind, speed, guessed) in [(0.0, 20.0, false), (10.0, 70.0, false), (10.0, 200.0, true)] {
+        let mut run = bench(&format!(
+            "components
+               x = energy.wind.turbine;
+               s = MS.constant_angular_velocity(w0 = {{{speed}, 'rad/s'}});
+               wind = SS.constant(c = {{{wind}, 'm/s'}});
+             end
+             connections
+               connect(x.R, s.R); connect(x.C, s.C, *); connect(wind.y, x.wind);
+             end"
+        ));
+        run.to(1.0);
+        if wind == 0.0 {
+            run.is("x.C_p", 0.0, 0.0).is("x.power", 0.0, 1e-3);
+        }
+        let warnings = text(run.run.warnings());
+        assert_eq!(warnings.contains("curve is only a guess"), guessed, "{speed}: {warnings}");
+    }
 }
