@@ -1,6 +1,12 @@
 //! Sources and sensors in loops.
+#![allow(clippy::unwrap_used)]
 
-use crate::bench::{Bench, balanced, close};
+use std::sync::Arc;
+
+use rustscape::compiler::{Options, compile};
+use rustscape::solver::{Method, Settings, Simulator};
+
+use crate::bench::{Bench, balanced, close, settings};
 
 #[test]
 fn a_current_source_drives_current_out_of_n() {
@@ -181,5 +187,44 @@ fn controlled_sources_follow_the_other_side() {
         close(v, wanted, 1.0);
         close(i1, control, 1.0);
         balanced(&bench.audit().source("s").source("b"), 1.0);
+    }
+}
+
+/// The filter of the library with steps of a fixed length, some of them longer
+/// than a pulse and its period. The differences are those of the methods.
+#[test]
+fn a_filter_of_pulses_is_right_with_steps_of_any_length() {
+    let bench = Bench::new(
+        "components
+           supply = pulse_voltage(v_high = {12, 'V'}, t_width = {24, 'us'}, t_period = {100, 'us'});
+           coil = inductor(l = {1, 'mH'}, r = {0, 'Ohm'});
+           store = capacitor(c = {100, 'uF'}, r = {0, 'Ohm'});
+           load = resistor(R = {5, 'Ohm'});
+         end
+         connections
+           connect(supply.p, coil.p);
+           connect(coil.n, store.p, load.p);
+           connect(supply.n, store.n, load.n, *);
+         end",
+    );
+    let model = Arc::new(compile(&bench.model, &Options::default()).unwrap());
+    let run = |settings: Settings| {
+        let mut run = Simulator::new(Arc::clone(&model), settings).unwrap();
+        let mut voltages = Vec::new();
+        for k in 1..=40 {
+            run.advance(1e-3 * f64::from(k)).unwrap();
+            voltages.push(run.value("store.v").unwrap());
+        }
+        voltages
+    };
+    let exact = run(settings());
+    for method in [Method::BackwardEuler, Method::Trapezoidal, Method::Bdf { max_order: 5 }] {
+        for (step, allowed) in [(200e-6, 0.35), (50e-6, 0.25), (5e-6, 0.035)] {
+            let found = run(Settings { method, fixed_step: Some(step), ..Settings::default() });
+            let errors = exact.iter().zip(&found).map(|(a, b)| (a - b).abs());
+            let worst = errors.fold(0.0, f64::max);
+            assert!(worst < allowed, "{method:?} {step}: {worst}");
+            assert!((found[39] - exact[39]).abs() < 0.02, "{method:?} {step}: {}", found[39]);
+        }
     }
 }

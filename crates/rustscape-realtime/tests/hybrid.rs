@@ -868,3 +868,39 @@ fn rates_of_inputs_are_supplied_with_them() {
     close(run.value("v").unwrap(), 1.3, 1e-14);
     close(run.value("i").unwrap(), 6.0, 1e-13);
 }
+
+/// An edge that is much shorter than a step. Conditions belong to the end of the
+/// step, so its straight line does not go on beyond it, and the edge counts from
+/// the beginning of the step in which it happens.
+#[test]
+fn an_edge_shorter_than_a_step_is_at_most_one_step_off() {
+    let model = model(
+        "
+component edge
+  variables
+    u = 0; x = {value = 0, priority = priority.high};
+  end
+  equations
+    if time <= {0.1, 's'}
+      u == 0;
+    elseif time < {0.101, 's'}
+      u == (time - {0.1, 's'})/{1, 'ms'};
+    else
+      u == 1;
+    end
+    {1, 's'}*der(x) == u;
+  end
+end
+",
+    );
+    for method in [Method::BackwardEuler, Method::Trapezoidal] {
+        for (step, steps) in [(0.2, 5), (0.03, 33)] {
+            let mut run = stepper(&model, &Settings { method, ..Settings::new(step) });
+            for _ in 0..steps {
+                assert!(run.step().is_good());
+            }
+            let exact = run.time() - 0.1005;
+            assert!((run.value("x").unwrap() - exact).abs() <= step, "{method:?} {step}");
+        }
+    }
+}
