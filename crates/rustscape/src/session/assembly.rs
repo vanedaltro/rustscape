@@ -293,7 +293,11 @@ impl Assembly {
         let model = self.own.model();
         let mut masses = BTreeMap::new();
         for (part, mass) in options.masses()? {
-            masses.insert(model.find(Some(&part))?, mass);
+            if masses.insert(model.find(Some(&part))?, mass).is_some() {
+                let text = format!("the part `{part}` has two masses");
+                let help = "it is also given with another name";
+                return Err(Diagnostic::error("invalid-argument", text).help(help).into());
+            }
         }
         let all = options.density.map(Mass::Density);
         let names = model.references();
@@ -473,7 +477,20 @@ impl Assembly {
             chosen.push(own);
         }
         let own = self.own.accept(text, &chosen, base)?;
-        Ok(AssemblyText { text: own.text, changes: Vec::new(), messages: own.messages })
+        let mut messages = own.messages;
+        let named = step::Assembly::file_of(text)?;
+        let name = named.as_deref().map(|own| own.rsplit('/').next().unwrap_or(own));
+        if !chosen.is_empty()
+            && let Some(name) = name.filter(|own| *own != self.file)
+        {
+            let text = format!(
+                "the parts of the text are from `{name}`, but the joints from `{}`",
+                self.file
+            );
+            let help = "bring the text up to date with this file first, or check the joints";
+            messages.push(Diagnostic::warning("other-file", text).help(help));
+        }
+        Ok(AssemblyText { text: own.text, changes: Vec::new(), messages })
     }
 
     /// Puts all [`clear_joints`](Self::clear_joints) into a text, as
@@ -500,9 +517,6 @@ impl Assembly {
             return Err(Diagnostic::error("invalid-argument", text).into());
         }
         let masses = options.masses()?;
-        for part in masses.keys() {
-            self.own.model().find(Some(part))?;
-        }
         let updating = Updating { file: options.file.clone(), density: options.density, masses };
         let own = self.own.update(text, &updating)?;
         let change = |own: &step::Change| AssemblyChange {

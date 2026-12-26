@@ -173,8 +173,13 @@ pub(super) fn place(path: &str) -> (Vec<String>, Profile) {
 /// project it counts from there. Elsewhere all of a relative path counts, but only
 /// the file of an absolute one.
 fn below<'a>(roots: &[PathBuf], path: &'a str) -> &'a str {
+    // `./robots` and `robots` are one directory.
     let own = Path::new(path);
-    let inner = roots.iter().filter_map(|root| own.strip_prefix(root).ok());
+    let own = own.strip_prefix(".").unwrap_or(own);
+    let inner = roots.iter().filter_map(|root| {
+        let root = root.strip_prefix(".").unwrap_or(root);
+        own.strip_prefix(root).ok()
+    });
     let inner = inner.filter(|inner| !inner.as_os_str().is_empty());
     let name = own.file_name().filter(|_| own.is_absolute()).map(Path::new);
     inner.chain(name).find_map(Path::to_str).unwrap_or(path)

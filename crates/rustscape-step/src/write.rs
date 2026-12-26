@@ -143,14 +143,10 @@ impl Assembly {
         }
         errors.extend(check_file(file).err());
         errors.extend(check_mass(&Mass::Density(*density), "all parts").err());
-        let mut own: BTreeMap<usize, &Mass> = BTreeMap::new();
-        for (part, mass) in masses {
-            match self.model().find(Some(part)) {
-                Ok(place) => drop(own.insert(place, mass)),
-                Err(error) => errors.push(error),
-            }
-            errors.extend(check_mass(mass, part).err());
-        }
+        let own = self.masses(masses).unwrap_or_else(|more| {
+            errors.extend(more);
+            BTreeMap::new()
+        });
         if !errors.is_empty() {
             return Err(errors);
         }
@@ -210,6 +206,29 @@ impl Assembly {
         let mut messages = self.model().warnings().to_vec();
         messages.extend(without_joint(&Text::new(&text)?));
         Ok(Written { text, messages })
+    }
+
+    /// The masses of parts by their places in the model. A part can have several
+    /// names, such as `bolt` and `#2`, but only one mass.
+    pub(crate) fn masses<'m>(
+        &self,
+        masses: &'m BTreeMap<String, Mass>,
+    ) -> Result<BTreeMap<usize, &'m Mass>, Vec<Diagnostic>> {
+        let (mut found, mut errors) = (BTreeMap::new(), Vec::new());
+        for (part, mass) in masses {
+            match self.model().find(Some(part)) {
+                Ok(place) => {
+                    if found.insert(place, mass).is_some() {
+                        let text = format!("the part `{part}` has two masses");
+                        let help = "it is also given with another name";
+                        errors.push(Diagnostic::error("invalid-argument", text).help(help));
+                    }
+                }
+                Err(error) => errors.push(error),
+            }
+            errors.extend(check_mass(mass, part).err());
+        }
+        if errors.is_empty() { Ok(found) } else { Err(errors) }
     }
 
     /// The declaration of a part and what tells whether it is still the same.

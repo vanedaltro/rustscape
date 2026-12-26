@@ -62,6 +62,42 @@ fn mistakes_have_codes() {
     assert!(own.accept(&text, &twice, Some("stand")).is_err());
     fails(own.accept(&text, &[JointChoice::new(3)], None), "invalid-argument", "there are 3");
     fails(own.accept(&text, &[JointChoice::new(0)], Some("top")), "unknown-name", "top");
+    let masses = [("arm", "1 kg"), ("#2", "2 kg")].map(|own| (own.0.into(), own.1.into())).into();
+    let twice = AssemblyOptions { density: Some(1.0), masses, ..AssemblyOptions::default() };
+    fails(own.parts(&twice), "invalid-argument", "two masses");
+    fails(own.write(&twice), "invalid-argument", "two masses");
+    fails(own.update(&text, &twice), "invalid-argument", "two masses");
+}
+
+#[test]
+fn joints_of_another_file_are_noticed() {
+    let text = written();
+    let codes = |name: &str| {
+        let own = Assembly::open(robot(name)).unwrap();
+        let found = own.accept(&text, &[JointChoice::new(0)], Some("stand")).unwrap();
+        found.messages.into_iter().filter_map(|own| own.code).collect::<Vec<_>>()
+    };
+    assert_eq!(codes("arm.step"), ["no-joint"]);
+    assert_eq!(codes("arm_new.step"), ["no-joint", "other-file"]);
+}
+
+#[test]
+fn a_directory_has_one_name_with_and_without_a_dot() {
+    // Tests run in the folder of the crate.
+    for (root, name) in [("./tests", "tests"), ("tests", "./tests"), ("./tests", "./tests")] {
+        let mut project = Project::open(root).unwrap();
+        project.add_text(format!("{name}/new_plate.scape"), "component new_plate\nend\n");
+        let found = project.components();
+        assert!(found.iter().any(|own| own == "new_plate"), "{root}, {name}: {found:?}");
+    }
+}
+
+#[test]
+fn texts_with_one_name_are_not_mixed_up() {
+    // Outside the project only the file of a whole path is its name.
+    let mut project = Project::from_text("/one/plate.scape", "component plate\nend\n");
+    project.add_text("/two/plate.scape", "component plate\nend\n");
+    assert!(project.model(Some("plate"), &[]).is_err());
 }
 
 #[test]

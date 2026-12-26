@@ -11,6 +11,7 @@ use rustscape_multibody::Frame;
 use crate::assembly::{Names, is_name};
 use crate::propose::{JointKind, Proposal};
 use crate::text::{Item, Mark, Text, frame, refused, seat_settings, six};
+use crate::update::drawing;
 use crate::write::{sum, without_joint};
 use crate::{Assembly, Written};
 
@@ -242,6 +243,21 @@ impl Assembly {
         let new = text.changed(edits)?;
         let messages = without_joint(&Text::new(&new)?).into_iter().collect();
         Ok(Written { text: new, messages })
+    }
+
+    /// The path of the STEP file from which a text has its parts, as it names it,
+    /// or nothing if it names none.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the text cannot be read.
+    pub fn file_of(text: &str) -> Result<Option<String>, Vec<Diagnostic>> {
+        let text = Text::new(text)?;
+        Ok(text.items.iter().find_map(|item| {
+            let Some((Mark::Body { .. }, _)) = &item.mark else { return None };
+            let file = item.setting("file", 0).filter(|_| item.kind == "mesh")?;
+            Some(drawing(file.text.as_deref()?)?.0.to_owned())
+        }))
     }
 
     /// Which of some proposals a text can still take: those whose two bodies it

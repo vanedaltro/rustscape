@@ -1,6 +1,7 @@
 //! Reads a changed assembly again and brings the text of its mechanism up to
 //! date.
 
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
@@ -136,7 +137,8 @@ pub struct Updated {
     /// What is different in the file.
     pub changes: Vec<Change>,
     /// What needs a look: joints whose features are gone, masses that the text
-    /// gives although the shape is another one, and parts without a joint.
+    /// gives although the shape is another one, masses that were given for parts
+    /// that are not new, and parts without a joint.
     pub messages: Vec<Diagnostic>,
 }
 
@@ -151,7 +153,7 @@ struct Old {
 }
 
 /// The file and the part of a setting such as `'arm.step#lever'`.
-fn drawing(text: &str) -> Option<(&str, &str)> {
+pub(crate) fn drawing(text: &str) -> Option<(&str, &str)> {
     let lower = text.to_ascii_lowercase();
     [".step#", ".stp#"]
         .iter()
@@ -174,6 +176,11 @@ fn apart(a: &[f64; 6], b: &[f64; 6]) -> f64 {
 struct Update<'a> {
     assembly: &'a Assembly,
     updating: &'a Updating,
+    /// The masses of `updating` by the places of the parts.
+    masses: BTreeMap<usize, &'a Mass>,
+    /// Which of them a new part has taken, and whether one took the density.
+    taken: RefCell<BTreeSet<usize>>,
+    dense: Cell<bool>,
     text: Text,
     old: Vec<Old>,
     /// The new use of each old body.
@@ -215,7 +222,9 @@ impl Assembly {
         let text = own.text.changed(edits)?;
         let taken = own.now.iter().flatten().copied().collect::<BTreeSet<usize>>();
         let text = own.add(&text, &taken, &homeless, decided.declared)?;
+        let unused = own.unused();
         let mut messages = own.messages;
+        messages.extend(unused);
         messages.extend(self.model().warnings().iter().cloned());
         messages.extend(without_joint(&Text::new(&text)?));
         Ok(Updated { text, changes: own.changes, messages })
@@ -246,6 +255,7 @@ impl<'a> Update<'a> {
         text: &str,
         updating: &'a Updating,
     ) -> Result<Self, Vec<Diagnostic>> {
+        let masses = assembly.masses(&updating.masses)?;
         let mut text = Text::new(text)?;
         let mut messages = std::mem::take(&mut text.damaged);
         let mut old = Vec::new();
@@ -314,6 +324,9 @@ impl<'a> Update<'a> {
         Ok(Self {
             assembly,
             updating,
+            masses,
+            taken: RefCell::default(),
+            dense: Cell::default(),
             text,
             old,
             now,
@@ -655,13 +668,16 @@ impl<'a> Update<'a> {
     /// The declaration of a new part.
     fn declaration(&self, part: usize) -> Result<(String, Option<Vec<f64>>), Diagnostic> {
         let model = self.assembly.model();
-        let mut mass = None;
-        for (name, own) in &self.updating.masses {
-            if model.find(Some(name))? == part {
-                mass = Some(own.clone());
+        let mass = match self.masses.get(&part) {
+            Some(own) => {
+                self.taken.borrow_mut().insert(part);
+                Some((*own).clone())
             }
-        }
-        let mass = mass.or(self.updating.density.map(Mass::Density));
+            None => self.updating.density.map(|own| {
+                self.dense.set(true);
+                Mass::Density(own)
+            }),
+        };
         let Some([_, file]) = &self.files else {
             let text = "the text does not name the file any more";
             return Err(refused(text).help("give its path"));
@@ -677,6 +693,33 @@ impl<'a> Update<'a> {
             }
         };
         self.assembly.declared(part, file, mass.as_ref(), density, &self.references)
+    }
+
+    /// What was given for new parts and that no new part needed. The text says
+    /// the masses of the others, and nobody must believe that they changed.
+    fn unused(&self) -> Vec<Diagnostic> {
+        let taken = self.taken.borrow();
+        let unused = |own: &&String| {
+            let part = self.assembly.model().find(Some(own));
+            part.is_ok_and(|part| !taken.contains(&part))
+        };
+        let names: Vec<String> =
+            self.updating.masses.keys().filter(unused).map(|own| format!("`{own}`")).collect();
+        let mut messages = Vec::new();
+        if !names.is_empty() {
+            let text = format!(
+                "the mass that was given for {} is not used, because it is no new part",
+                names.join(", ")
+            );
+            let help = "change it in the text, which says the masses of the parts that it has";
+            messages.push(Diagnostic::warning("unused-mass", text).help(help));
+        }
+        if self.updating.density.is_some() && !self.dense.get() {
+            let text = "the density that was given is not used, because no new part needs it";
+            let help = "change it in the text, which says that of the parts that it has";
+            messages.push(Diagnostic::note("unused-mass", text).help(help));
+        }
+        messages
     }
 
     /// Another path of the file in the first comment.

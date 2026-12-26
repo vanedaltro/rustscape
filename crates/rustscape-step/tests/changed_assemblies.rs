@@ -102,6 +102,37 @@ fn a_copy_of_a_body_of_the_user_stays_one() {
 }
 
 #[test]
+fn masses_for_parts_that_are_not_new_are_not_lost_without_a_message() {
+    let text = written(&bolts(10.0, &["a", "b"]));
+    let same = assembly(&bolts(10.0, &["a", "b"]));
+    let masses = BTreeMap::from([("bolt".to_owned(), Mass::Total(2.0))]);
+    let more = Updating { masses, ..Updating::default() };
+    let found = same.update(&text, &more).unwrap();
+    assert_eq!(found.text, text);
+    assert!(has(&found, "unused-mass"), "{found:?}");
+    let more = Updating { density: Some(1.0), ..Updating::default() };
+    assert!(has(&same.update(&text, &more).unwrap(), "unused-mass"));
+    assert!(!has(&same.update(&text, &Updating::default()).unwrap(), "unused-mass"));
+
+    // Another use of a part has the mass of the first one.
+    let masses = BTreeMap::from([("bolt".to_owned(), Mass::Total(2.0))]);
+    let more = Updating { masses, ..Updating::default() };
+    let found = assembly(&bolts(10.0, &["a", "b", "c"])).update(&text, &more).unwrap();
+    assert!(has(&found, "unused-mass"), "{found:?}");
+}
+
+#[test]
+fn a_part_has_one_mass_whatever_it_is_called() {
+    let own = assembly(&bolts(10.0, &["a"]));
+    let place = own.model().find(Some("bolt")).unwrap();
+    let number = format!("#{}", place + 1);
+    assert_eq!(own.model().find(Some(&number)).ok(), Some(place));
+    let twice = steel().mass("bolt", Mass::Total(1.0)).mass(&number, Mass::Total(2.0));
+    let errors = own.write(&twice).unwrap_err();
+    assert!(errors[0].message.contains("two masses"), "{errors:?}");
+}
+
+#[test]
 fn a_mass_by_hand_goes_to_new_uses_and_to_copies_with_a_warning() {
     let given = MassProperties::principal(2.0, [0.1, 0.2, 0.25]);
     let own = assembly(&bolts(10.0, &["a", "b"]));

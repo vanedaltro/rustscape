@@ -129,6 +129,10 @@ fn a_motor_turns_the_arm_before_and_after_a_change() {
     let done = here.run(&["cad", "update", "arm.step", "arm.scape", "--overwrite"]).with(0);
     assert_eq!(done.output, "");
     assert!(done.errors.contains("nothing is to be changed"), "{}", done.errors);
+    // The text says the mass of the arm, and the option is not lost in silence.
+    let heavy = ["cad", "update", "arm.step", "arm.scape", "--mass", "arm=9 kg"];
+    let done = here.run(&heavy).with(0);
+    assert!(done.errors.contains("warning[unused-mass]"), "{}", done.errors);
     let last = ["cad", "update", "arm.step", "arm.scape", "--format", "json"];
     let found = json(&here.run(&last).with(0).output);
     assert_eq!(found["changed"], false);
