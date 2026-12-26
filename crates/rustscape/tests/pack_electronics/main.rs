@@ -12,6 +12,7 @@ mod drivers;
 mod gears;
 mod limits;
 mod protection;
+mod published;
 mod robot;
 mod sensors;
 mod stepper;

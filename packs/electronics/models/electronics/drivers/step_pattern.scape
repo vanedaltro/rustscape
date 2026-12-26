@@ -1,0 +1,41 @@
+component (Hidden = true) step_pattern
+    % Pattern of a stepper driver
+    % Counts the steps and gives the currents that the two windings should have.
+
+    parameters
+        I_peak = {1.5, 'A'};  % Peak of the current in a winding
+        microsteps = 16;      % Microsteps for each full step
+        two_phase = true;     % With full steps: does the current flow in both windings?
+    end
+
+    inputs
+        step = 0;  % step:left
+        dir = 1;   % dir:left
+    end
+
+    outputs
+        a = {0, 'A'};  % a:right
+        b = {0, 'A'};  % b:right
+    end
+
+    variables(Event = true)
+        count = 0;  % Microsteps so far, forward minus backward
+    end
+
+    events
+        when edge(step > 0.5)
+            count = count + (if dir > 0.5, 1 else -1 end);
+        end
+    end
+
+    equations
+        assert(microsteps >= 1 && microsteps == round(microsteps), 'microsteps must be a whole number of 1 or more');
+        assert(I_peak > {0, 'A'}, 'I_peak must be greater than 0 A');
+        let
+            y = pi / 2 * count / microsteps + (if microsteps == 1 && two_phase, pi / 4 else 0 end);
+        in
+            a == I_peak * cos(y);
+            b == I_peak * sin(y);
+        end
+    end
+end

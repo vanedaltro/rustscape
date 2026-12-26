@@ -259,3 +259,86 @@ fn pulses_bring_back_a_current_that_is_too_large_at_the_start() {
         }
     }
 }
+
+#[test]
+fn a_bridge_lets_the_current_run_freely_between_its_pulses() {
+    // At rest, with a wanted current I, the supply V raises the current by the ripple in about
+    // L ripple/(V - R I), and it falls through both low switches in L ripple/(R I).
+    // The mean slopes over the band differ from these by less than a hundredth.
+    let mut bench = quick(&stepping(
+        1.0,
+        0.001,
+        "model = electronics.drivers.detail.pulses, microsteps = 1, two_phase = false",
+        "D = {2e-3, 'N*m*s/rad'}",
+        "",
+    ));
+    let drop = PEAK * (R + SWITCHES);
+    let period = L * RIPPLE * (1.0 / (24.0 - drop) + 1.0 / drop);
+    let (mut edges, mut last, mut first, mut end) = (0, 0.0, 0.0, 0.0);
+    for step in 0..4000_u32 {
+        let time = 5e-3 + 1e-6 * f64::from(step);
+        let on = bench.to(time).value("d.logic.a1");
+        if on > last && step > 0 {
+            if edges == 0 {
+                first = time;
+            }
+            end = time;
+            edges += 1;
+        }
+        last = on;
+        assert!(bench.value("d.logic.a2").abs() < 1e-12, "the supply is reversed at {time}");
+    }
+    assert!(edges > 5, "{edges}");
+    near((end - first) / f64::from(edges - 1), period, 0.02);
+}
+
+#[test]
+fn pulses_follow_the_pattern_of_the_averages() {
+    // A pulse in every millisecond moves the wanted current by up to 0.15 A, which is more than
+    // the ripple of 0.1 A. The currents stay within 1.5 ripple of it once they had
+    // time to change, and the motor gets as far as with averages.
+    let run = |model: &str| {
+        let mut bench = quick(&stepping(
+            1000.0,
+            0.0495,
+            &format!("model = electronics.drivers.detail.{model}"),
+            "D = {2e-3, 'N*m*s/rad'}, t_detent = {0, 'N*m'}",
+            "",
+        ));
+        for step in 0..39_u32 {
+            bench.to(0.010_95 + 1e-3 * f64::from(step));
+            let error = bench.value("m.i_a") - bench.value("d.logic.wanted.a");
+            assert!(error.abs() <= 1.5 * RIPPLE + 1e-3, "{model}: {error} A");
+        }
+        assert_eq!(bench.to(0.06).value("d.logic.count"), 40.0);
+        bench.audit(&["s"]);
+        bench.value("m.angle") * DEGREES
+    };
+    let (pulses, averages) = (run("pulses"), run("averages"));
+    // Half the ripple in one of the two windings turns the pattern by 1/30 rad.
+    let allowed = 1.5 * RIPPLE / PEAK / TEETH * DEGREES;
+    assert!((pulses - averages).abs() < allowed, "{pulses} and {averages} degrees");
+}
+
+#[test]
+fn a_current_reaches_a_small_value_on_the_other_side_of_zero() {
+    // A step of 1/256 comes four times in a millisecond, and the pattern stops after 256 + n steps, where winding a
+    // should have -I_peak sin(90 deg n/256). A small current of the old direction still flows when that passes
+    // -ripple/2. The bridge must drive the current across zero, and then keep it within half the ripple.
+    for extra in [12.0, 16.0] {
+        let mut bench = quick(&stepping(
+            4000.0,
+            0.01 + (255.75 + extra) / 4000.0,
+            "model = electronics.drivers.detail.pulses, microsteps = 256",
+            "D = {2e-3, 'N*m*s/rad'}",
+            "",
+        ));
+        let wanted = -PEAK * f64::sin(PI / 2.0 * extra / 256.0);
+        bench.to(0.1).is("d.logic.count", 256.0 + extra, 0.0);
+        bench.is("d.logic.wanted.a", wanted, 1e-9);
+        for step in 0..10_u32 {
+            let current = bench.to(0.1 + 7e-4 * f64::from(step)).value("m.i_a");
+            assert!((current - wanted).abs() < 0.51 * RIPPLE, "{current} A instead of {wanted} A");
+        }
+    }
+}

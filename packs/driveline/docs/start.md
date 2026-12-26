@@ -71,14 +71,14 @@ Numbers that contradict each other are refused with their names. No screw that n
 
 ## Traps
 
-- The losses of gears without self-locking, of joints, chains and winches fade out near rest. They hold no load, however low their efficiency is.
+- The losses of planetary gears, differentials, harmonic drives, joints, chains and winches fade out near rest, so a load creeps where real friction would hold it. A [simple_gear](driveline.gears.simple_gear) does so too unless it has `friction = foundation.enum.friction_model.modechart`. The others have several shafts or work together with a spring, for which one mode chart is not enough; put a [rolling_bearing](driveline.bearings.rolling_bearing) with friction at rest on their input.
 - A dog clutch closes only when a tooth meets a gap. Shafts that stand tooth before tooth stay apart until one of them turns a little.
 - A torque converter pushes while its turbine stands, so a car with a running engine creeps, as real ones do. At equal speeds it passes on nothing.
 - The curves of a propeller depend on its shape. Those of the default suit propellers whose pitch is about half of the diameter.
 
 ## How it was checked
 
-The tests in `crates/rustscape/tests/pack_driveline` compare every part with a closed form or a second calculation and check its energy. The energy lost in a shift agrees with the warming of the clutch plates. The friction of worms, screws, cones and bearings is compared with the formulas of textbooks in all directions of speed and load, the universal joint with the geometry of its cross, a pump with the point where its curve meets that of the pipe, and the hoist and the arm with the balance of their torques. A car that accelerates from 0 to 100 km/h is compared with a calculation that finds the acceleration from the balance of forces in small steps.
+The tests in `crates/rustscape/tests/pack_driveline` compare every part with a closed form or a second calculation and check its energy. The energy lost in a shift agrees with the warming of the clutch plates. Parts that take their parameters from a data-sheet function are simulated and have the efficiencies and the twist of that data sheet. The friction of worms, screws, cones and bearings is compared with the formulas of textbooks in all directions of speed and load, the universal joint with the geometry of its cross, a pump with the point where its curve meets that of the pipe, and the hoist and the arm with the balance of their torques. A car that accelerates from 0 to 100 km/h is compared with a calculation that finds the acceleration from the balance of forces in small steps.
 
 ## What is missing
 

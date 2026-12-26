@@ -243,7 +243,8 @@ constant.
 R\_z = (V\_clamp - V\_br)/I\_pulse, and i\_z = (v + V\_f)/R\_f for v \< -V\_f, or the
 mirrored curve of v \> V\_br if both\_directions is true.
 Energy: stores C v^2/2; the rest is heat, and W is what it took up so far.
-Limits: more power than P\_max destroys a real part; here there is only a warning. The limit holds for the
+Limits: a long pulse warms the junction, which raises its voltage. Take V\_clamp and I\_pulse for the length of the pulse
+that matters: with numbers for 1 ms, a pulse of 20 us gave 62 % more than the data sheet of a part of 600 W says. More power than P\_max destroys a real part; here there is only a warning. The limit holds for the
 duration of the pulse in the data sheet, usually 1 ms.
 The default values are typical of a part of 600 W for 12 V supplies.
 
@@ -335,7 +336,8 @@ capacitance is constant.
 **Equations:** i = C dv/dt + i\_o with v = v\_o + R\_s i\_o and
 i\_o = I\_1 (\|v\_o\|/V\_1)^alpha in the direction of v\_o.
 Energy: stores C v^2/2; the rest is heat, and W is what it took up so far.
-Limits: a surge with more energy than W\_max destroys a real varistor; here there is only a warning.
+Limits: a real curve bends upward at large currents. From two points alone, the voltage at 14 times the current of the second point
+came out 34 % too low for a disk of 14 mm; choose R\_s so that a third point, at the largest current, fits as well. A surge with more energy than W\_max destroys a real varistor; here there is only a warning.
 The default values are typical of a disk of 14 mm for 14 V supplies with 22 V at 1 mA.
 electronics.data\_sheets.varistor\_exponent finds alpha from two points.
 

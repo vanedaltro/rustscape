@@ -41,7 +41,8 @@ component clamping
     % Clamp a workpiece with air
     % A pneumatic cylinder moves out, presses on a workpiece and moves back.
     %
-    % The regulator closes at 5 bar above the room, so the piston of 12.57 cm^2 presses with 628 N.
+    % The regulator closes at 5 bar above the room, so the piston of 12.57 cm^2 gives 628 N. The
+    % seals keep up to 40 N of that to themselves, so 588 N reach the workpiece.
     %
 
     components
@@ -55,7 +56,7 @@ component clamping
 end
 ```
 
-After 1.5 s, `clamp.force` is 6.3e2 N.
+After 1.5 s, `clamp.force` is 5.9e2 N.
 
 ## A pilot opens a check valve
 
@@ -198,7 +199,8 @@ component lifting
     % A proportional valve leads the oil of a pump to a cylinder with a load of 1 t. While the valve rests, a
     % counterbalance valve holds the load.
     %
-    % The weight of 9.81 kN rests on the piston of 19.6 cm^2, so the oil below it has 50 bar above the air.
+    % The weight of 9.81 kN rests on the piston of 19.6 cm^2, so the oil below it would have 50 bar above the air without
+    % friction. The seals hold the load where it comes to rest, with up to 150 N or 0.76 bar.
     %
 
     components
@@ -214,7 +216,7 @@ component lifting
 end
 ```
 
-After 2 s, `circuit.cylinder.body.a.p` is 51 bar.
+After 2 s, `circuit.cylinder.body.a.p` is 50.4 bar.
 
 ## Take the numbers of data sheets
 

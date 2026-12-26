@@ -279,18 +279,17 @@ Two bridges that lead sine-shaped currents through the windings of a stepper mot
 the signal step moves the pattern on by one microstep, forward if dir is above 0.5 and
 backward otherwise. A control keeps the currents as long as the supply can.
 
-**Assumptions:** those of electronics.drivers.phase\_leg. The currents are measured without error. Each bridge
-applies the supply in one direction or the other; it does not let the current run
-freely in between.
+**Assumptions:** those of electronics.drivers.phase\_leg. The currents are measured without error.
 
 **Equations:** after k steps the angle of the pattern is y = 90 deg k/microsteps, and the
 wanted currents are I\_peak cos(y) and I\_peak sin(y). With microsteps = 1 and two\_phase = true, y is larger
 by 45 degrees, so that both windings carry 0.71 I\_peak at every step. With averages, each bridge applies
 the share (wanted - i)/ripple of the supply, between -1 and 1. With pulses, it
-changes the direction when the current is further than ripple/2 from what is wanted.
+applies the supply until the current is ripple/2 too large, and then lets it run freely through both low switches until it is
+ripple/2 too small. It reverses the supply while the current is more than 1.5 ripple too large.
 Energy: that of the four half bridges, which only make heat.
 Limits: at high step rates the supply cannot build up the currents in time, and the torque falls. The driver does not
-notice lost steps.
+notice lost steps. With pulses, a current that falls slowly may stay up to 1.5 ripple above what is wanted.
 The default values are typical of a small integrated driver.
 
 ![Parts and connections of `stepper_driver`](diagrams/electronics.drivers.stepper_driver.svg)

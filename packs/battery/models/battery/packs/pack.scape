@@ -11,7 +11,8 @@ component pack
     % of the lowest group of the whole pack.
     % Energy: stores that of the cells, and makes heat, which flows out at H.
     % Limits: the pack does not protect its cells. For a pack of equal cells with one
-    % temperature, cell with series and parallel is much faster.
+    % temperature, cell with series and parallel is much faster. More than 1000 cells are refused, because the time to build a pack
+    % grows with the square of their number.
 
     nodes
         p = foundation.electrical.electrical;  % +:left
@@ -70,6 +71,8 @@ component pack
 
     parameters(ExternalAccess = observe)
         count = series * parallel;  % Number of cells in each module
+        length = checked(modules, modules * series * parallel <= 1000 || modules == inf || series == inf || parallel == inf, ...
+            'more than 1000 cells would take minutes to build; one battery.cells.cell with series and parallel stands for any number of equal ones');  % Number of modules
     end
 
     outputs
@@ -78,10 +81,10 @@ component pack
     end
 
     components
-        compare = battery.balancing.extremes(count = 2 * modules);
+        compare = battery.balancing.extremes(count = 2 * length);
     end
 
-    for k = 1:modules
+    for k = 1:length
         components
             part(k) = battery.packs.module(series = series, parallel = parallel, shared_reference = true, ...
                 capacity_factors = capacity_factors((k - 1) * count + 1:k * count), ...
@@ -104,7 +107,7 @@ component pack
         end
     end
 
-    for k = 1:modules - 1
+    for k = 1:length - 1
         connections
             connect(part(k + 1).n, part(k).p);
         end

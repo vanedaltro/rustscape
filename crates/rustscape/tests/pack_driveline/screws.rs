@@ -305,3 +305,53 @@ fn the_error_of_a_harmonic_drive_comes_twice_in_each_turn() {
     bench.to(1.0);
     bench.audit(&["motor"]);
 }
+
+/// The share of the power that arrives, and the one that a part shows as its efficiency.
+fn shown(part: &str, load: &str, output: (&str, &str)) -> [f64; 2] {
+    let (flow, speed) = output;
+    let mut bench = Bench::new(
+        "driveline",
+        &format!(
+            "variables
+                shown = 0;
+              end
+              components
+                drive = constant_angular_velocity(w0 = {{20, 'rad/s'}});
+                part = driveline.gears.{part};
+                load = {load};
+              end
+              connections
+                connect(drive.R, part.S); connect(part.{node}, load.R); connect(drive.C, *); connect(load.C, *);
+              end
+              equations
+                shown == part.efficiency;
+              end",
+            node = speed.split('.').next().unwrap()
+        ),
+    );
+    bench.to(1.0);
+    let given = bench.value("drive.t") * 20.0;
+    let arrives = bench.value(&format!("load.{flow}")) * bench.value(&format!("part.{speed}"));
+    [(arrives / given).abs(), bench.value("shown")]
+}
+
+#[test]
+fn the_efficiency_that_is_shown_is_that_of_the_power() {
+    // The textbook gives the same from the forces between the teeth.
+    let (a, p) = (4.5_f64.to_radians(), 20_f64.to_radians().cos());
+    for f in [0.03, 0.09] {
+        let part = format!("worm_gear(friction = {f})");
+        let [arrives, shown] = shown(&part, "constant_torque(t0 = {-50, 'N*m'})", ("t", "O.w"));
+        near(shown, (p - f * a.tan()) / (p + f / a.tan()), 1e-9);
+        near(arrives, shown, 1e-9);
+    }
+    // And for a screw from its lead, its mean diameter and s = f/cos(flank angle).
+    let (l, d) = (4e-3, 18e-3);
+    for f in [0.05, 0.12] {
+        let part = format!("lead_screw(friction = {f})");
+        let [arrives, shown] = shown(&part, "constant_force(f0 = {-5, 'kN'})", ("f", "P.v"));
+        let s = f / 15_f64.to_radians().cos();
+        near(shown, l / (PI * d) * (PI * d - s * l) / (l + PI * s * d), 1e-9);
+        near(arrives, shown, 1e-9);
+    }
+}

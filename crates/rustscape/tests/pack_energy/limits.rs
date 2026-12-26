@@ -80,7 +80,14 @@ const CASES: &[Case] = &[
             ("v_step = {0, 'V'}", "v_step must be"),
             ("v_begin = {50, 'V'}", "v_begin must be"),
             ("P_min = {-1, 'W'}", "P_min must be"),
+            ("points = 1", "points must be"),
+            ("T = {1, 's'}, T_sweep = {10, 's'}", "T_sweep must be"),
         ],
+    ),
+    (
+        "converters.solar_converter",
+        "p n",
+        &[("limited = true, T_limit = {0, 's'}", "T_limit must be")],
     ),
     (
         "converters.inverter",
@@ -154,7 +161,8 @@ const CASES: &[Case] = &[
         "systems.house_control",
         "",
         &[
-            ("band = 0", "P_n and band"),
+            ("band = 0", "P_n, P_charge and band"),
+            ("P_charge = {0, 'W'}", "P_n, P_charge and band"),
             ("level_min = 0.96", "level_min and level_max"),
             ("level_max = 0.99", "level_min and level_max"),
         ],

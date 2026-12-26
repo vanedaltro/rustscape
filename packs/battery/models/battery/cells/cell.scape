@@ -131,7 +131,7 @@ component cell
     end
 
     equations
-        assert(series > 0 && parallel > 0, 'series and parallel must be greater than 0');
+        assert(series >= 1 && series == round(series) && parallel >= 1 && parallel == round(parallel), 'series and parallel must be whole numbers of 1 or more');
         assert(T_ref > {0, 'K'} && T_fixed > {0, 'K'}, 'T_ref and T_fixed must be greater than 0 K');
         assert(v_max > v_min, 'v_max must be greater than v_min');
         assert(cell_v <= v_max + {1, 'mV'}, 'the cell is above its highest voltage', Action = simscape.enum.assert.action.warn);

@@ -11,8 +11,8 @@ component house
     % add up the powers since the start; grid_energy counts what leaves at a.
     % Energy: that of its parts. The modules bring in power, the battery stores it, and the losses of the converters, of the battery and of the wires are
     % heat.
-    % Limits: nothing holds the solar power back. If the battery is full and the modules give more than the load or P_inverter lets through, the
-    % battery is overcharged, of which it only warns; choose P_inverter for the power of the modules. Without the grid the inverter has no voltage to follow. For more than some seconds, run it with phasors, as in
+    % Limits: if the battery is full, the converter holds back the solar power that P_inverter does not let through, so P_solar is then less
+    % than the modules could give. An empty battery rests, and the grid supplies the converters. Without the grid the inverter has no voltage to follow. For more than some seconds, run it with phasors, as in
     % rustscape run --phasor "50 Hz"; otherwise the solver follows every wave.
     % The default values are typical of a house with 12 modules of 260 W, 10 kWh in a battery of iron phosphate, and a use of 11 kWh
     % on a clear day in June.
@@ -48,6 +48,8 @@ component house
     end
 
     parameters(Access = private)
+        P_roof = 1.1 * series * strings * V_mp * I_mp;   % Nominal power of the solar converter
+        rows = max(round(capacity / {2.5, 'A*hr'}), 1);  % Rows of cells in the battery
         [I_ph, I_01, n_1, R_s, R_sh] = energy.data_sheets.solar_module(V_oc, I_sc, V_mp, I_mp, alpha, beta, module_cells);
         shift = {hour + 24 + 12 / pi * longitude, 'hr'};  % Local solar time at the start, and a day
     end
@@ -76,13 +78,13 @@ component house
         warmth = energy.solar.nominal_temperature;                         % at(3, 2)
         modules = energy.solar.module(series = series, parallel = strings, cells = module_cells, I_ph = I_ph, I_01 = I_01, n_1 = n_1, ...
             R_s = R_s, R_sh = R_sh, alpha = alpha);  % at(4, 1)
-        converter = energy.converters.solar_converter(P_n = 1.1 * series * strings * V_mp * I_mp, T = T_track, v_begin = series * V_mp, ...
+        converter = energy.converters.solar_converter(P_n = P_roof, limited = true, T_limit = {1, 's'}, T = T_track, v_begin = series * V_mp, ...
             v_step = series * V_mp / 100, v_min = series * V_mp / 4, v_max = series * V_oc * 1.2);                                       % at(5, 1)
-        store = battery.cells.lfp_cell(series = 16, parallel = capacity / {2.5, 'A*hr'}, soc.value = level_start);                       % at(6, 2)
+        store = battery.cells.lfp_cell(series = 16, parallel = rows, capacity = capacity / rows, soc.value = level_start);               % at(6, 2)
         inverter = energy.converters.inverter(P_n = P_inverter);                                                                         % at(7, 1)
         no_reactive = foundation.signal.sources.constant(c = {0, 'var'});                                                                % at(6, 4)
         demand = foundation.signal.sources.time_table(t_table = load_hours - shift + {24, 'hr'}, y_table = load_power, repeats = true);  % at(5, 3)
-        control = energy.systems.house_control(P_n = P_inverter);                                                                        % at(6, 3)
+        control = energy.systems.house_control(P_n = P_inverter, P_charge = P_roof);                                                     % at(6, 3)
         appliances = energy.converters.variable_load;                                                                                    % at(8, 2)
         sum_solar = foundation.signal.continuous.integrator;                                                                             % at(6, 0)
         sum_load = foundation.signal.continuous.integrator;                                                                              % at(6, 5)
@@ -112,6 +114,8 @@ component house
         connect(converter.P_out, control.P_solar, P_solar, sum_solar.u);
         connect(store.level, control.level, level);
         connect(control.P_wanted, inverter.P);
+        connect(inverter.heat, control.P_loss);
+        connect(control.P_solar_max, converter.P_max);
         connect(meter.P, P_grid);
         connect(sum_solar.y, solar_energy);
         connect(sum_load.y, load_energy);

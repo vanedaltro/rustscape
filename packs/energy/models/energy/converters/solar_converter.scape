@@ -6,7 +6,10 @@ component solar_converter
     % Assumptions: those of energy.converters.voltage_stage and energy.converters.perturb_observe.
     % Equations: those of its parts.
     % Energy: that of voltage_stage: stores none, and gives its loss as heat.
-    % Limits: those of its parts. It does not limit the voltage of a battery that is full.
+    % With limited = true, the input P_max is the largest power that may leave at o. Above it, the converter raises the voltage of the
+    % module until the module gives less, and the search for the point of most power rests meanwhile.
+    % Limits: those of its parts. It does not know when a battery is full; a control has to lower P_max then. The limit acts with the time
+    % constant T_limit, so P_out is above P_max for a moment after a change.
     % The default values are typical of a charge controller for two modules in series.
 
     parameters
@@ -19,6 +22,9 @@ component solar_converter
         v_step = {0.4, 'V'};  % Step of the voltage
         v_min = {15, 'V'};    % Lowest voltage
         v_max = {90, 'V'};    % Highest voltage
+        T_sweep = {0, 's'};   % Time from one sweep over all voltages to the next, for partial shade; 0 s is no sweep
+        points = 20;          % Voltages of a sweep
+        limited = false;      % Is there an input P_max for the largest power?
     end
 
     nodes
@@ -32,8 +38,8 @@ component solar_converter
     end
 
     components
-        search = energy.converters.perturb_observe(T = T, v_begin = v_begin, v_step = v_step, v_min = v_min, v_max = v_max, P_min = P_n / 1000);  % at(1, 2)
-        stage = energy.converters.voltage_stage(P_n = P_n, k_0 = k_0, k_1 = k_1, k_2 = k_2);                                                      % at(1, 1)
+        search = energy.converters.perturb_observe(T = T, v_begin = v_begin, v_step = v_step, v_min = v_min, v_max = v_max, P_min = P_n / 1000, T_sweep = T_sweep, points = points);  % at(1, 2)
+        stage = energy.converters.voltage_stage(P_n = P_n, k_0 = k_0, k_1 = k_1, k_2 = k_2);                                                                                          % at(1, 1)
     end
 
     connections
@@ -42,7 +48,29 @@ component solar_converter
         connect(stage.o, o);
         connect(stage.v, search.v);
         connect(stage.i, search.i);
-        connect(search.v_ref, stage.v_ref);
         connect(stage.P_out, P_out);
+    end
+
+    if limited
+        parameters
+            T_limit = {50, 'ms'};  % Time constant with which the power follows P_max
+        end
+        inputs
+            P_max = {0, 'W'};  % Largest power that leaves at o, Pm:left
+        end
+        components
+            limit = energy.converters.power_limiter(P_n = P_n, v_scale = v_begin, T_limit = T_limit);  % at(2, 2)
+        end
+        connections
+            connect(search.v_ref, limit.v_best);
+            connect(stage.P_out, limit.P_out);
+            connect(P_max, limit.P_max);
+            connect(limit.v_ref, stage.v_ref);
+            connect(limit.limited, search.hold);
+        end
+    else
+        connections
+            connect(search.v_ref, stage.v_ref);
+        end
     end
 end

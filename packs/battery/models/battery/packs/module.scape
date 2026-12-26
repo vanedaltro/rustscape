@@ -14,7 +14,8 @@ component module
     % charge from it as long as its voltage is too far above that of the lowest group.
     % Energy: stores that of the cells, and makes heat, which flows out at H.
     % Limits: the module does not protect its cells. lowest and highest show the voltages of the
-    % weakest and the strongest group, for a control outside.
+    % weakest and the strongest group, for a control outside. The time to build a module grows with the square of the number of cells;
+    % more than 1000 are refused. battery.cells.cell with series and parallel stands for any number of equal cells.
 
     nodes
         p = foundation.electrical.electrical;  % +:left
@@ -70,7 +71,9 @@ component module
     end
 
     parameters(ExternalAccess = observe)
-        count = series * parallel;  % Number of cells
+        count = checked(series * parallel, series * parallel <= 1000 || series == inf || parallel == inf, ...
+            'more than 1000 cells would take minutes to build; one battery.cells.cell with series and parallel stands for any number of equal ones');  % Number of cells
+        rows = if count > 0, series else 0 end;                                                                                                        % Groups in series that are built
     end
 
     outputs
@@ -80,7 +83,7 @@ component module
 
     components
         joints = foundation.electrical.elements.resistor(R = joint_resistance);
-        compare = battery.balancing.extremes(count = series);
+        compare = battery.balancing.extremes(count = rows);
     end
 
     for k = 1:count
@@ -101,7 +104,7 @@ component module
         end
     end
 
-    for g = 1:series
+    for g = 1:rows
         for m = 2:parallel
             connections
                 connect(cell((g - 1) * parallel + 1).p, cell((g - 1) * parallel + m).p);
@@ -110,7 +113,7 @@ component module
         end
     end
 
-    for g = 1:series - 1
+    for g = 1:rows - 1
         connections
             connect(cell(g * parallel + 1).n, cell((g - 1) * parallel + 1).p);
         end
@@ -144,7 +147,7 @@ component module
     end
 
     if balancing
-        for g = 1:series
+        for g = 1:rows
             components
                 bleed(g) = battery.balancing.bleed_resistor(R = bleed_R, start = bleed_start, stop = bleed_stop, ...
                     least_on = bleed_time, ...

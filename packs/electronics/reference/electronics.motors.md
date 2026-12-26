@@ -157,8 +157,10 @@ At the voltage V, the output turns with w\_free without load and takes I\_free; 
 the current is I\_stall, and just before rest the torque is t\_stall.
 Energy: that of the motor, which stores L\_a i^2/2 and the motion of its rotor, and of the
 gear, which only makes heat.
-Limits: below 0.1 % of the free speed the losses of the gear fade out, so at perfect rest the
-output has t\_stall divided by the efficiency. If the numbers contradict each other, the model
+Limits: with the smooth friction, the losses of the gear fade out below 0.1 % of the free speed, so at perfect rest the
+output has t\_stall divided by the efficiency, and a load creeps. With friction =
+foundation.enum.friction\_model.modechart, the teeth of a gear at rest hold every load between efficiency and 1/efficiency times what the
+motor gives; nothing rigid may then hold the output. If the numbers contradict each other, the model
 is refused.
 The default values are typical of a motor of 25 mm with a gear of 47 to 1 for 6 V.
 
@@ -180,6 +182,7 @@ The default values are typical of a motor of 25 mm with a gear of 47 to 1 for 6 
 | `ratio` | `47` |  | Turns of the motor for one turn of the output |
 | `J` | `2e-7` | `kg*m^2` | Moment of inertia of the rotor, at the motor |
 | `L_a` | `1` | `mH` | Inductance of the winding |
+| `friction` | `foundation.enum.friction_model.smooth` | `foundation.enum.friction_model`: `smooth`, `modechart` | Behaviour of the teeth at rest |
 
 | Part | Component | Meaning |
 | --- | --- | --- |
@@ -252,6 +255,7 @@ The default values are typical of a standard servo: 0.17 s for 60 degrees and 0.
 | `dead_band` | `0.3` | `deg` | Difference of the angles that the control ignores |
 | `full_error` | `5` | `deg` | Difference of the angles at which the full voltage is on |
 | `t_lost` | `0.1` | `s` | Time without pulses after which the motor is switched off |
+| `friction` | `foundation.enum.friction_model.modechart` | `foundation.enum.friction_model`: `smooth`, `modechart` | Behaviour of the teeth at rest |
 
 | Part | Component | Meaning |
 | --- | --- | --- |

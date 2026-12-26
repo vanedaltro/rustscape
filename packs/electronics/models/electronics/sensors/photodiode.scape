@@ -9,7 +9,8 @@ component photodiode < foundation.electrical.branch
     % Equations: i = I_dark (exp(v/v_t) - 1) + v/R_sh + C dv/dt - S area E with
     % v_t = n_e k T_j/q.
     % Energy: stores C v^2/2. What it loses is negative if light drives a current through a load.
-    % Limits: above 80 v_t the exponential goes on as a straight line. The time to follow the light is that of C with
+    % Limits: I_dark does not follow T_j, so the voltage without a load rises with T_j, whereas that of real diodes falls by about
+    % 2.6 mV for each kelvin; give I_dark for the temperature T_j. Above 80 v_t the exponential goes on as a straight line. The time to follow the light is that of C with
     % the resistance of the circuit.
     % The default values are typical of a silicon diode of 7.5 mm^2 for 850 nm.
 

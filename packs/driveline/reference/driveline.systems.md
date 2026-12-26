@@ -9,15 +9,18 @@ A motor with a propeller at the end of an arm that swings about a hinge. A contr
 the motor so that the arm keeps the angle that is asked for.
 
 **Assumptions:** the thrust is at right angles to the arm, and the air rests. The torque of the propeller about its own axis does not
-move the arm. The controller knows the angle exactly.
+move the arm. The controller knows the angle, the weight of the arm and the numbers of the motor and the propeller exactly.
 
-**Equations:** those of its parts: driveline.loads.propeller, a direct-current motor, an arm with its weight, and
-foundation.signal.continuous.pid\_controller.
+**Equations:** those of its parts: driveline.loads.propeller, a direct-current motor, and an arm with its weight. The
+controller gives the torque of the weight at the present angle, corrected by gain (e + t\_ahead de/dt + integral of e/t\_integral),
+where e is the error. From the thrust F for it follows the voltage, a F + b sqrt(F). The arm follows the angle that is
+asked for through two filters with the time constant t\_follow. The gain of 75 1/s^2 times the inertia (load + rod/3) len^2 lets
+arms of every size answer alike.
 Energy: the source gives work, which warms the winding, moves the air and lifts the arm. power is that of
 the source, and propeller.wake that of the air.
-Limits: the propeller cannot push downward, so only the weight lowers the arm. The arm has no stops. The nearer it
-is to upright, the less the thrust changes with the voltage: with the default values, the controller holds up to about
-50 deg above the level. Asked for much more, the arm falls over the top and swings on, and there is a warning.
+Limits: the propeller cannot push downward, so only the weight lowers the arm. The arm has no stops. Close to upright
+little weight is left to brake it: with the default values, the arm gets from hanging to 89 deg. An arm that shall go to 90 deg or
+beyond falls over the top and swings on, and there are warnings. There is one too if the propeller is too weak for the angle. With a shorter t\_follow, it goes over sooner.
 The default values are typical of a small drone with four propellers of 10 inches.
 
 ![Parts and connections of `drone_arm`](diagrams/driveline.systems.drone_arm.svg)
@@ -43,14 +46,14 @@ The default values are typical of a small drone with four propellers of 10 inche
 | `resistance` | `0.1` | `Ohm` | Resistance of its winding |
 | `rotor` | `2.5e-5` | `kg*m^2` | Moment of inertia of rotor and propeller |
 | `diameter` | `254` | `mm` | Diameter of the propeller |
-| `gain` | `3` | `V/rad` | Gain of the controller |
-| `t_integral` | `1.5` | `s` | Its integral time |
-| `t_ahead` | `0.5` | `s` | Its derivative time |
+| `gain` | `{75, '1/s^2'} * (load + rod / 3) * len^2` | `kg*m^2*s^-2` | Gain of the controller, by default in proportion to the inertia of the arm |
+| `t_integral` | `0.6` | `s` | Its integral time |
+| `t_ahead` | `0.2` | `s` | Its derivative time |
+| `t_follow` | `0.4` | `s` | Time constant with which the arm follows the angle that is asked for |
 
 | Part | Component | Meaning |
 | --- | --- | --- |
-| `error` | `foundation.signal.arithmetic.subtract` | at(1, 1) |
-| `controller` | `foundation.signal.continuous.pid_controller` | at(2, 1) |
+| `controller` | `driveline.systems.arm_control` | at(2, 1) |
 | `motor` | `driveline.systems.direct_motor` | at(3, 1) |
 | `propeller` | [`driveline.loads.propeller`](driveline.loads.md#propeller) | at(4, 1) |
 | `lever` | `foundation.mechanical.mechanisms.wheel_axle` | at(5, 1) |
@@ -61,10 +64,9 @@ Equations:
 
 ```scape
 connections
-    connect(wanted, error.u1);
-    connect(arm.tilt, error.u2, angle);
-    connect(error.y, controller.u);
-    connect(controller.y, motor.voltage);
+    connect(wanted, controller.wanted);
+    connect(arm.tilt, controller.tilt, angle);
+    connect(controller.voltage, motor.voltage);
     connect(motor.R, propeller.A);
     connect(calm.y, propeller.wind);
     connect(propeller.P, lever.P);
@@ -72,9 +74,11 @@ connections
 end
 
 equations
+    assert(wanted < {90, 'deg'} && wanted >= {-90, 'deg'}, 'the propeller only pushes upward, so the arm can only hold angles from -90 to below 90 degrees', Action = simscape.enum.assert.action.warn);
     assert(angle < {90, 'deg'} && angle > {-270, 'deg'}, 'the arm has fallen over the top, where the controller cannot hold it', Action = simscape.enum.assert.action.warn);
+    assert(controller.enough > 0.5, 'the propeller cannot lift the arm to the angle that is asked for, even with the whole supply', Action = simscape.enum.assert.action.warn);
     thrust == propeller.F;
-    power == controller.y * motor.i;
+    power == controller.voltage * motor.i;
 end
 ```
 

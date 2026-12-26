@@ -3,10 +3,11 @@ component lifting
     % A proportional valve leads the oil of a pump to a cylinder with a load of 1 t. While the valve rests, a
     % counterbalance valve holds the load.
     %
-    % The weight of 9.81 kN rests on the piston of 19.6 cm^2, so the oil below it has 50 bar above the air.
+    % The weight of 9.81 kN rests on the piston of 19.6 cm^2, so the oil below it would have 50 bar above the air without
+    % friction. The seals hold the load where it comes to rest, with up to 150 N or 0.76 bar.
     %
     % Run: 2 s
-    % Expect: circuit.cylinder.body.a.p = 51 bar
+    % Expect: circuit.cylinder.body.a.p = 50.4 bar
 
     components
         command = foundation.signal.sources.time_table( ...

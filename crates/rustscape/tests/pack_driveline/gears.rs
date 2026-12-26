@@ -42,6 +42,59 @@ fn a_gear_loses_its_share_in_both_directions() {
     bench.to(1.0).is("gear.w", -20.0, 1e-9).is("gear.t_O", 10.0, 1e-9);
 }
 
+/// A gear of 3 to 1 that keeps 80 %, with an inertia and a torque at its input and a torque of
+/// 30 N*m that pulls at its output, after 2 s.
+fn loaded(model: &str, torque: f64) -> Bench {
+    let mut bench = Bench::new(
+        "driveline",
+        &format!(
+            "components
+                push = constant_torque(t0 = {{{torque}, 'N*m'}});
+                rotor = inertia(inertia = {{0.1, 'kg*m^2'}});
+                gear = driveline.gears.simple_gear(ratio = 3, efficiency = 0.8, friction = foundation.enum.friction_model.{model});
+                pull = constant_torque(t0 = {{-30, 'N*m'}});
+              end
+              connections
+                connect(push.R, rotor.I); connect(rotor.J, gear.S); connect(gear.O, pull.R);
+                connect(push.C, pull.C, *);
+              end"
+        ),
+    );
+    bench.to(2.0);
+    if bench.value("gear.w").abs() > 0.0 {
+        bench.audit(&["push", "pull"]);
+    }
+    bench
+}
+
+#[test]
+fn teeth_with_a_mode_chart_hold_every_torque_within_their_losses() {
+    // Without losses 10 N*m would carry the load. With them, 12.5 N*m are needed to lift it, and
+    // 8 N*m keep it from falling.
+    for (torque, speed) in
+        [(12.4, 0.0), (10.0, 0.0), (8.1, 0.0), (13.0, 0.5 / 0.1 * 2.0), (7.0, -1.0 / 0.1 * 2.0)]
+    {
+        loaded("modechart", torque).is("gear.w", speed, 1e-7);
+    }
+    // The smooth losses fade out at rest, so the same load creeps.
+    let creeping = loaded("smooth", 12.0).value("gear.w");
+    assert!(creeping > 0.01 && creeping < 0.5, "{creeping}");
+}
+
+#[test]
+fn teeth_with_a_mode_chart_lose_the_same_share_while_they_turn() {
+    let gear = "simple_gear(ratio = 3, efficiency = 0.95, bearing_drag = {0.05, 'N*m*s/rad'}, friction = foundation.enum.friction_model.modechart)";
+    for (torque, speed, share) in
+        [(10.0, 20.0, 0.95), (-10.0, 20.0, 1.0 / 0.95), (10.0, -20.0, 1.0 / 0.95)]
+    {
+        let mut bench = pair(gear, torque, speed);
+        let teeth = torque - 0.05 * 3.0 * speed;
+        bench.to(1.0).is("gear.w", 3.0 * speed, 1e-9).is("gear.t_O", -3.0 * share * teeth, 1e-9);
+        let heat = torque * 3.0 * speed - 3.0 * share * teeth * speed;
+        bench.is("gear.heat", heat, 1e-7);
+    }
+}
+
 /// A planetary set with 30 and 75 teeth, of which one shaft is held, one is
 /// driven with 10 N*m and one turns at 7 rad/s.
 fn planetary(driven: &str, turning: &str, held: &str) -> Bench {

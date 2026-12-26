@@ -77,7 +77,9 @@ separate. The power coefficient has the shape of large turbines with three blade
 divided by w. energy.wind.power\_coefficient has the curve.
 Energy: stores none. The power comes from the wind; it is negative if the rotor turns much faster than lambda\_opt demands.
 Limits: below a tenth of lambda\_opt it has no torque, so it does not start by itself; give the shaft a speed at the start. Without wind it
-does not brake. The shape of the curve below one half of lambda\_opt and above twice of it is only an estimate.
+does not brake. The shape of the curve below one half of lambda\_opt and above twice of it is only an estimate; far
+above, C\_p is a large negative number, because it relates the power that turns the rotor to that of a weak wind. There is a
+warning above three times lambda\_opt. Below 0.01 m/s, C\_p shows 0.
 The default values are typical of a small turbine of 5 kW. energy.data\_sheets.wind\_turbine finds C\_p\_max and
 lambda\_opt from the numbers of a data sheet.
 
@@ -145,6 +147,7 @@ equations
     assert(pitch >= -1e-6 && pitch <= pi / 2 + 1e-6, 'pitch must be between 0 and 90 degrees');
     t == -rho / 2 * pi * radius^3 * speed^2 * share / (ratio * lambda_opt);
     power == -t * w;
-    C_p == share;
+    C_p == (if wind > {0.01, 'm/s'}, share else 0 end);
+    assert(ratio <= 3 || wind < {1, 'm/s'}, 'the rotor turns more than three times as fast as lambda_opt demands, where its curve is only a guess', Action = simscape.enum.assert.action.warn);
 end
 ```

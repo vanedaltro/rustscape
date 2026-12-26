@@ -1,0 +1,37 @@
+component (Hidden = true) power_limiter
+    % Limit for the power of a solar converter
+    % Raises the voltage of the module above the one with the most power, until no more than P_max is left.
+    %
+    % Assumptions: the module gives less at a higher voltage, which is true above its best point.
+    % Equations: v_ref = v_best + x with T_limit dx/dt = max(x + v_scale (P_out - P_max)/P_n, 0) - x, so that x is 0 while P_out is
+    % below P_max.
+    % Energy: exchanges none.
+
+    parameters
+        P_n = {3000, 'W'};     % Nominal power of the converter
+        v_scale = {60, 'V'};   % Rise of the voltage for an error of P_n within T_limit
+        T_limit = {50, 'ms'};  % Time constant
+    end
+
+    inputs
+        v_best = {60, 'V'};  % vb:left
+        P_out = {0, 'W'};    % P:left
+        P_max = {0, 'W'};    % Pm:left
+    end
+
+    outputs
+        v_ref = {60, 'V'};  % vr:right
+        limited = 0;        % 1 while the voltage is raised, on:right
+    end
+
+    variables
+        x = {value = {0, 'V'}, priority = priority.high, nominal = {10, 'V'}};  % Rise of the voltage
+    end
+
+    equations
+        assert(T_limit > {0, 's'}, 'T_limit must be greater than 0 s');
+        T_limit * der(x) == nozc(max(x + v_scale * (P_out - max(P_max, {0, 'W'})) / P_n, {0, 'V'})) - x;
+        v_ref == v_best + x;
+        limited == (if x > 1e-3 * v_scale, 1 else 0 end);
+    end
+end

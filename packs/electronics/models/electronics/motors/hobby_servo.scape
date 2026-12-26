@@ -18,21 +18,22 @@ component hobby_servo
     % The default values are typical of a standard servo: 0.17 s for 60 degrees and 0.4 N*m at 5 V.
 
     parameters
-        V = {5, 'V'};                   % Voltage for which the following values hold
-        w_free = {60 / 0.17, 'deg/s'};  % Speed of the output without load
-        I_free = {0.12, 'A'};           % Current while it turns without load
-        t_stall = {0.4, 'N*m'};         % Torque of the output at rest
-        I_stall = {1, 'A'};             % Current at rest
-        ratio = 250;                    % Turns of the motor for one turn of the output
-        J = {2e-8, 'kg*m^2'};           % Moment of inertia of the rotor, at the motor
-        L_a = {0.5, 'mH'};              % Inductance of the winding
-        R_on = {0.1, 'Ohm'};            % Resistance of each switch of the bridge
-        middle = {1.5, 'ms'};           % Width of the pulse for 0 degrees
-        span = {0.5, 'ms'};             % Additional width for the angle travel
-        travel = {45, 'deg'};           % Largest angle to both sides
-        dead_band = {0.3, 'deg'};       % Difference of the angles that the control ignores
-        full_error = {5, 'deg'};        % Difference of the angles at which the full voltage is on
-        t_lost = {0.1, 's'};            % Time without pulses after which the motor is switched off
+        V = {5, 'V'};                                         % Voltage for which the following values hold
+        w_free = {60 / 0.17, 'deg/s'};                        % Speed of the output without load
+        I_free = {0.12, 'A'};                                 % Current while it turns without load
+        t_stall = {0.4, 'N*m'};                               % Torque of the output at rest
+        I_stall = {1, 'A'};                                   % Current at rest
+        ratio = 250;                                          % Turns of the motor for one turn of the output
+        J = {2e-8, 'kg*m^2'};                                 % Moment of inertia of the rotor, at the motor
+        L_a = {0.5, 'mH'};                                    % Inductance of the winding
+        R_on = {0.1, 'Ohm'};                                  % Resistance of each switch of the bridge
+        middle = {1.5, 'ms'};                                 % Width of the pulse for 0 degrees
+        span = {0.5, 'ms'};                                   % Additional width for the angle travel
+        travel = {45, 'deg'};                                 % Largest angle to both sides
+        dead_band = {0.3, 'deg'};                             % Difference of the angles that the control ignores
+        full_error = {5, 'deg'};                              % Difference of the angles at which the full voltage is on
+        t_lost = {0.1, 's'};                                  % Time without pulses after which the motor is switched off
+        friction = foundation.enum.friction_model.modechart;  % Behaviour of the teeth at rest
     end
 
     nodes
@@ -50,10 +51,10 @@ component hobby_servo
     end
 
     components
-        logic = electronics.motors.servo_logic(middle = middle, span = span, travel = travel, dead_band = dead_band, full_error = full_error, t_lost = t_lost);  % at(1, 1)
-        bridge = electronics.drivers.motor_bridge(R_on = R_on);                                                                                                  % at(2, 1)
-        drive = electronics.motors.gear_motor(V = V, w_free = w_free, I_free = I_free, t_stall = t_stall, I_stall = I_stall, ratio = ratio, J = J, L_a = L_a);   % at(3, 1)
-        feeler = foundation.mechanical.sensors.rotational_motion;                                                                                                % at(3, 2)
+        logic = electronics.motors.servo_logic(middle = middle, span = span, travel = travel, dead_band = dead_band, full_error = full_error, t_lost = t_lost);                      % at(1, 1)
+        bridge = electronics.drivers.motor_bridge(R_on = R_on);                                                                                                                      % at(2, 1)
+        drive = electronics.motors.gear_motor(V = V, w_free = w_free, I_free = I_free, t_stall = t_stall, I_stall = I_stall, ratio = ratio, J = J, L_a = L_a, friction = friction);  % at(3, 1)
+        feeler = foundation.mechanical.sensors.rotational_motion;                                                                                                                    % at(3, 2)
     end
 
     connections

@@ -8,10 +8,14 @@ component perturb_observe < foundation.signal.discrete.sampled
     % Equations: every T, P = v i. The change of P in a time without a step is the drift; the change after a step, less the
     % drift, is its effect. If the effect is negative, or v_ref has reached v_min or v_max,
     % the direction turns round. Every 2 T, v_ref changes by v_step in the
-    % direction, within v_min and v_max. While P is below P_min, v_ref is v_begin.
+    % direction, within v_min and v_max. While P is below P_min, v_ref is v_begin. While hold is above 0.5, v_ref rests, because the
+    % power then does not come from the voltage alone.
+    % If T_sweep is above 0 s, the search looks at the whole range at the start and again after each T_sweep: it takes `points` voltages
+    % from v_min to v_max, one every T, and goes on from the one with the most power.
     % Energy: exchanges none.
     % Limits: at rest the voltage walks to and fro over two steps around the best one. Under partial shade it stays at the first
-    % maximum that it finds, which need not be the highest. The method with a drift is that of D. Sera et al., Proc. IEEE Int. Symp.
+    % maximum that it finds, which need not be the highest, unless T_sweep is above 0 s. A sweep takes points T, in which the module gives
+    % less, and finds the highest maximum only if that is wider than the distance of its voltages and the light stays the same meanwhile. The method with a drift is that of D. Sera et al., Proc. IEEE Int. Symp.
     % Industrial Electronics, 1420 (2006).
 
     parameters
@@ -20,11 +24,14 @@ component perturb_observe < foundation.signal.discrete.sampled
         v_min = {10, 'V'};    % Lowest voltage
         v_max = {45, 'V'};    % Highest voltage
         P_min = {1, 'W'};     % Power below which it does not search
+        T_sweep = {0, 's'};   % Time from one sweep over all voltages to the next; 0 s is no sweep
+        points = 20;          % Voltages of a sweep
     end
 
     inputs
         v = {0, 'V'};  % v:left
         i = {0, 'A'};  % Current out of the module, i:left
+        hold = 0;      % Above 0.5 the search rests, hold:left
     end
 
     outputs
@@ -37,11 +44,18 @@ component perturb_observe < foundation.signal.discrete.sampled
         drift = {0, 'W'};   % Its last change without a step
         way = -1;           % Direction of the steps
         waits = 0;          % 1 if there was no step at the last instant
+        place = 0;          % Number of the voltage of a sweep, 0 without one
+        most = {0, 'W'};    % Largest power of the sweep so far
+        found = v_begin;    % Its voltage
+        t_sweep = t_start;  % Time of the next sweep
     end
 
     intermediates(Access = private)
         P = v * i;
         ends = (way > 0 && held >= v_max) || (way < 0 && held <= v_min);
+        sweeping = place > 0.5;
+        begins = place < 0.5 && T_sweep > {0, 's'} && P >= P_min && hold < 0.5 && time >= t_sweep;
+        highest = if P > most, held else found end;
         turned = if waits < 0.5 && (P - before < drift || ends), -way else way end;
     end
 
@@ -49,9 +63,19 @@ component perturb_observe < foundation.signal.discrete.sampled
         when (initialevent && at_start) || edge(due)
             before = P;
             drift = (if waits > 0.5, P - before else drift end);
-            way = turned;
-            held = (if P < P_min, v_begin elseif waits > 0.5, min(max(held + way * v_step, v_min), v_max) else held end);
-            waits = (if P < P_min, 1 else 1 - waits end);
+            way = (if sweeping || hold > 0.5, way else turned end);
+            held = (if begins, v_min ...
+                elseif sweeping && place < points, v_min + (v_max - v_min) * place / (points - 1) ...
+                elseif sweeping, highest ...
+                elseif hold > 0.5, held ...
+                elseif P < P_min, v_begin ...
+                elseif waits > 0.5, min(max(held + turned * v_step, v_min), v_max) ...
+                else held end);
+            waits = (if begins || sweeping || hold > 0.5 || P < P_min, 1 else 1 - waits end);
+            most = (if begins, {0, 'W'} else max(most, P) end);
+            found = highest;
+            t_sweep = (if begins, time + T_sweep else t_sweep end);
+            place = (if begins, 1 elseif sweeping && place < points, place + 1 else 0 end);
         end
     end
 
@@ -59,6 +83,8 @@ component perturb_observe < foundation.signal.discrete.sampled
         assert(v_step > {0, 'V'}, 'v_step must be greater than 0 V');
         assert(v_min > {0, 'V'} && v_min <= v_begin && v_begin <= v_max, 'v_begin must be between v_min and v_max, and v_min greater than 0 V');
         assert(P_min >= {0, 'W'}, 'P_min must be 0 W or more');
+        assert(points >= 2 && points == round(points), 'points must be a whole number of 2 or more');
+        assert(T_sweep == {0, 's'} || T_sweep > (points + 1) * T, 'T_sweep must be 0 s or longer than a sweep, points + 1 times T');
         v_ref == held;
     end
 end

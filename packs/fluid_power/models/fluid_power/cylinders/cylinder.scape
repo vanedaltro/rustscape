@@ -14,6 +14,8 @@ component cylinder
     % Energy: stores what the liquid takes up in its elasticity; heat is the power of friction, leak and
     % ports, without that of the stops.
     % Limits: a stop gives way a little under load.
+    % Above p_max it only gives a warning. A loaded rod creeps with the smooth friction, and one that comes to rest needs very many steps with tight
+    % tolerances; the friction with a mode chart cures both.
     % The default values are typical of a cylinder with a bore of 50 mm.
 
     nodes
@@ -44,6 +46,7 @@ component cylinder
         cushion_length = {20, 'mm'};                    % Way before each end on which the cushion works
         cushion_share = 0.02;                           % Share of the area of the port that is left at the end; 1 is no cushion
         p_environment = {101325, 'Pa'};                 % Pressure around the rod
+        p_max = {250, 'bar'};                           % Highest absolute pressure in the chambers that is permitted
         stiffness = {1e8, 'N/m'};                       % Stiffness of the ends
         damping = {1e5, 'N*s/m'};                       % Damping of the ends
         p_A_start = {101325, 'Pa'};                     % Pressure on the side of A at the start
@@ -87,6 +90,8 @@ component cylinder
         assert(area_port > {0, 'm^2'} && area_port < line_area, 'area_port must be above 0 m^2 and below line_area');
         assert(cushion_length > {0, 'm'} && cushion_length < stroke / 2, 'cushion_length must be above 0 m and below half of stroke');
         assert(cushion_share > 0 && cushion_share <= 1, 'cushion_share must be above 0 and at most 1');
+        assert(p_max > {0, 'Pa'}, 'p_max must be greater than 0 Pa');
+        assert(max(port_A.B.p, port_B.B.p) <= p_max, 'the pressure in the cylinder is above p_max', Action = simscape.enum.assert.action.warn);
         heat == port_A.heat + port_B.heat + gap.heat + rub.f * rub.v;
     end
 end

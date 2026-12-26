@@ -15,6 +15,7 @@ component (Hidden = true) machine < foundation.isothermal_liquid.branch
         friction = 0.06;                  % Coefficient of the friction in proportion to the pressure
         no_load_torque = {0, 'N*m'};      % Friction that depends on nothing
         w_transition = {5, 'rpm'};        % Speed over which the friction changes its sign
+        p_max = {350, 'bar'};             % Highest absolute pressure at the ports that is permitted
     end
 
     outputs
@@ -44,6 +45,8 @@ component (Hidden = true) machine < foundation.isothermal_liquid.branch
         assert(leakage >= 0 && drag >= 0 && friction >= 0, 'leakage, drag and friction must be 0 or more');
         assert(no_load_torque >= {0, 'N*m'}, 'no_load_torque must be 0 N*m or more');
         assert(w_transition > {0, 'rad/s'}, 'w_transition must be greater than 0 rad/s');
+        assert(p_max > {0, 'Pa'}, 'p_max must be greater than 0 Pa');
+        assert(max(A.p, B.p) <= p_max, 'the pressure at a port of the machine is above p_max; a relief valve could limit it', Action = simscape.enum.assert.action.warn);
         w == R.w - C.w;
         mdot == rho * (share * displacement * w + leak);
         t == rub - share * displacement * dp;
