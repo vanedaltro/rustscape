@@ -12,20 +12,39 @@ export function timeUnit(end) {
   return { size, name };
 }
 
-/** A number with five digits at most. */
-export function short(value) {
+/** A number with five digits at most, or as many as are asked for. */
+export function short(value, digits = 5) {
   if (value === null || value === undefined || Number.isNaN(value)) return '–';
   const size = Math.abs(value);
-  const text = size !== 0 && (size >= 1e6 || size < 1e-3) ? value.toExponential(3).replace(/\.?0+e/, 'e').replace('e+', 'e') : String(Number(value.toPrecision(5)));
-  return text.replace('-', '−');
+  const text = size !== 0 && (size >= 1e6 || size < 1e-3) ? value.toExponential(digits - 2).replace(/\.?0+e/, 'e').replace('e+', 'e') : String(Number(value.toPrecision(digits)));
+  return text.replaceAll('-', '−');
 }
 
+/** The least part of its largest value that a chart shows as its height, which is
+ * the usual tolerance of a run. Below it there are mostly errors of the solver. */
+const LEAST = 1e-6;
+
+/** The lowest and the highest value of a chart whose curves lie between two. */
+export function range(low, high) {
+  if (low > high) return [0, 1];
+  const size = Math.max(Math.abs(low), Math.abs(high));
+  const least = size * LEAST, middle = low / 2 + high / 2;
+  if (high - low < least && size > 0) return [middle - 0.05 * size, middle + 0.05 * size];
+  const pad = (high - low) * 0.05 || 1;
+  // A curve that touches zero shows it as its edge.
+  return [low - (low === 0 && high > 0 ? 0 : pad), high + (high === 0 && low < 0 ? 0 : pad)];
+}
+
+/** How many digits tell round numbers between two values apart. */
+export const digits = (low, high) => Math.min(15, Math.max(5, 2 + Math.ceil(Math.log10(Math.max(Math.abs(low), Math.abs(high)) / (high - low)))));
+
 /** Round numbers between two values. */
-function ticks(low, high, count) {
+export function ticks(low, high, count) {
   const raw = (high - low) / count, power = 10 ** Math.floor(Math.log10(raw));
   const step = power * [1, 2, 5, 10].find((own) => own * power >= raw * 0.999);
   const list = [];
-  for (let k = Math.ceil(low / step - 1e-9); k * step <= high + 1e-9 * step; k++) list.push(Number((k * step).toPrecision(12)));
+  // Not more than fit, also where the next number is the same because of rounding.
+  for (let k = Math.ceil(low / step - 1e-9); k * step <= high + 1e-9 * step && list.length <= count; k++) list.push(Number((k * step).toPrecision(15)));
   return list;
 }
 
@@ -107,13 +126,11 @@ export class Plot {
   chart(unit, curves) {
     let low = Infinity, high = -Infinity;
     for (const { values } of curves) for (const value of values) if (Number.isFinite(value)) { if (value < low) low = value; if (value > high) high = value; }
-    if (low > high) [low, high] = [0, 1];
-    const pad = (high - low) * 0.05 || Math.abs(high) * 0.05 || 1;
-    // A curve that touches zero shows it as its edge.
-    [low, high] = [low - (low === 0 && high > 0 ? 0 : pad), high + (high === 0 && low < 0 ? 0 : pad)];
+    [low, high] = range(low, high);
+    const precise = digits(low, high);
     const base = TOP + HEIGHT, y = (value) => base - HEIGHT * (value - low) / (high - low);
     const right = this.width - RIGHT;
-    const row = (value) => `<path class="grid" d="M${LEFT} ${y(value)}H${right}"/><text x="${LEFT - 8}" y="${y(value) + 4}" text-anchor="end">${short(value)}</text>`;
+    const row = (value) => `<path class="grid" d="M${LEFT} ${y(value)}H${right}"/><text x="${LEFT - 8}" y="${y(value) + 4}" text-anchor="end">${short(value, precise)}</text>`;
     const column = (value, k, all) => {
       const at = this.x(value * this.unit.size);
       const side = at > right - 24 ? 'end' : 'middle';

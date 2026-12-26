@@ -10,8 +10,8 @@ const loaded = new Set();
 let stopped = false;
 
 const fetched = async (path) => {
-  const answer = await fetch(new URL(path, import.meta.url));
-  if (!answer.ok) throw new Error(`${path} could not be loaded (${answer.status})`);
+  const answer = await fetch(new URL(path, import.meta.url)).catch(() => ({ ok: false, status: 'no connection' }));
+  if (!answer.ok) throw new Error(`${path} could not be loaded (${answer.status}).`);
   return answer;
 };
 
@@ -67,6 +67,7 @@ const TASKS = {
   run,
   check: async ({ text }) => {
     await prepare(text);
+    postMessage({ kind: 'checking' });
     return { kind: 'checked', ...engine.ask({ do: 'check', text }) };
   },
   column: ({ index }) => ({ kind: 'column', index, values: engine.column(index) }),
@@ -87,8 +88,9 @@ onmessage = ({ data }) => {
       postMessage({ ...(await TASKS[data.do](data)), id: data.id });
     } catch (error) {
       // After this, the page begins with a new worker.
-      const ended = error instanceof WebAssembly.RuntimeError || error instanceof RangeError;
-      const deep = error instanceof RangeError;
+      // Firefox has a name of its own for a stack that is used up.
+      const deep = error instanceof RangeError || error.name === 'InternalError';
+      const ended = deep || error instanceof WebAssembly.RuntimeError;
       const text = ended && engine?.problem();
       // Without memory the engine ends and has no words left.
       postMessage({ kind: 'broken', ended, deep, full: ended && !deep && !text, text: text || error.message });

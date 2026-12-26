@@ -45,12 +45,21 @@ function coloured(line, bad) {
   return html + (bad >= line.length ? '<span class="e"> </span>' : '');
 }
 
+/** Characters of a text that is too long for `replace` to keep the old one. */
+const LONG = 20_000;
+
+/** Counts from a column of the compiler, which counts characters from one, to a
+ * place in a text of JavaScript, where some characters take two. */
+export const reach = (line, column) => [...line].slice(0, column - 1).join('').length;
+
 export class Editor {
   constructor({ text, shown, lines }, changed) {
     Object.assign(this, { text, shown, lines, marks: new Map() });
     text.addEventListener('input', () => {
       this.marks.clear();
-      this.draw();
+      // A browser may insert a long text as thousands of lines, each with an
+      // event of its own. They are drawn once, before the next picture.
+      this.frame ??= requestAnimationFrame(() => this.draw());
       changed();
     });
     text.addEventListener('scroll', () => this.follow());
@@ -61,29 +70,36 @@ export class Editor {
     return this.text.value;
   }
 
-  /** Replaces everything, so that undo brings the old text back. */
+  /** Replaces everything, so that undo brings the old text back. Not for long
+   * texts, whose lines a browser inserts one by one, in minutes for thousands. */
   replace(text) {
-    const focused = document.activeElement;
-    this.text.focus({ preventScroll: true });
-    this.text.select();
-    if (!this.text.value || !document.execCommand('insertText', false, text)) this.text.value = text;
+    const { activeElement: focused } = document;
+    if (this.text.value && text.length <= LONG) {
+      this.text.focus({ preventScroll: true });
+      this.text.select();
+      if (!document.execCommand('insertText', false, text)) this.text.value = text;
+      // Without this, a visitor with a keyboard would begin in the middle of the page.
+      if (focused === document.body) this.text.blur(); else focused.focus({ preventScroll: true });
+    } else {
+      this.text.value = text;
+    }
     this.text.setSelectionRange(0, 0);
     this.text.scrollTop = 0;
-    focused?.focus({ preventScroll: true });
     this.marks.clear();
     this.draw();
   }
 
   /** Marks mistakes, each with a line and a column counted from one. */
   mark(places) {
-    this.marks = new Map(places.map(({ line, column }) => [line - 1, column - 1]).reverse());
+    const lines = this.value.split('\n');
+    this.marks = new Map(places.map(({ line, column }) => [line - 1, reach(lines[line - 1] ?? '', column)]).reverse());
     this.draw();
   }
 
   /** Puts the cursor at a place and shows it. */
   go({ line, column }) {
-    const before = this.value.split('\n').slice(0, line - 1);
-    const at = before.reduce((sum, own) => sum + own.length + 1, 0) + column - 1;
+    const lines = this.value.split('\n');
+    const at = lines.slice(0, line - 1).reduce((sum, own) => sum + own.length + 1, 0) + reach(lines[line - 1] ?? '', column);
     this.text.focus();
     this.text.setSelectionRange(at, at);
     const height = parseFloat(getComputedStyle(this.text).lineHeight);
@@ -100,6 +116,8 @@ export class Editor {
   }
 
   draw() {
+    cancelAnimationFrame(this.frame);
+    this.frame = null;
     const lines = this.value.split('\n');
     this.shown.innerHTML = lines.map((line, k) => coloured(line, this.marks.get(k))).join('\n') + '\n';
     this.lines.innerHTML = lines.map((_, k) => (this.marks.has(k) ? `<b>${k + 1}</b>` : k + 1)).join('\n') + '\n';

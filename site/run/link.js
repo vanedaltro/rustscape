@@ -17,8 +17,11 @@ async function through(bytes, stream, most = Infinity) {
   return new Uint8Array(await new Blob(parts).arrayBuffer());
 }
 
+/** Makes the text of a link, or fails if `unpack` would not read it. */
 export async function pack(plan) {
-  const bytes = await through(new TextEncoder().encode(JSON.stringify(plan)), new CompressionStream('deflate-raw'));
+  const own = new TextEncoder().encode(JSON.stringify(plan));
+  if (own.length > LARGEST) throw new Error('too large');
+  const bytes = await through(own, new CompressionStream('deflate-raw'));
   let text = '';
   for (const byte of bytes) text += String.fromCharCode(byte);
   return btoa(text).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');

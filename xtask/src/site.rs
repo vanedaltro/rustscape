@@ -49,6 +49,7 @@ pub fn build() -> Result<(), String> {
 /// Compares runs of the engine for the browser with the command line; needs
 /// Node.js 22 or later.
 pub fn compare() -> Result<(), String> {
+    crate::execute(Command::new("node").arg("site/check/parts.mjs"), "install Node.js")?;
     build()?;
     crate::cargo(&["build", "--locked", "--package", "rustscape-cli"])?;
     crate::execute(Command::new("node").arg("site/check/compare.mjs"), "install Node.js")

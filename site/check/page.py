@@ -15,7 +15,7 @@ import tempfile
 import threading
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import TimeoutError, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[2]
 SITE = ROOT / "target/site"
@@ -155,6 +155,8 @@ def seconds(text):
 
 def limits(own):
     page = own.page
+    drawn = page.evaluate("['shown', 'text'].map((id) => getComputedStyle(document.getElementById(id)).fontVariantLigatures)")
+    check(drawn == ["none", "none"], f"signs such as == are not joined: {drawn}")
     own.write(WRONG, "1 s")
     page.wait_for_selector("#found li")
     text = page.inner_text("#found")
@@ -213,6 +215,9 @@ def link(own, browser):
 
 def keyboard(own):
     page = own.page
+    own.open()
+    page.keyboard.press("Tab")
+    check(page.evaluate("document.activeElement.closest('nav') !== null"), "Tab begins at the top of the page")
     page.select_option("#examples", "0")
     page.focus("#text")
     page.keyboard.press("Tab")
@@ -240,6 +245,57 @@ def keyboard(own):
         check(page.locator(f"#{name}").is_visible(), f"arrows open {name}")
     page.wait_for_selector(".picture img")
     check(page.evaluate("document.querySelector('.picture img').decode().then(() => true)"), "the diagram is a picture")
+
+
+def visitor(own, browser):
+    """What a first visitor may do that nobody planned."""
+    page = own.page
+    page.select_option("#examples", "0")
+    page.fill("#stop", "soon")
+    state = own.run()
+    check("mistakes" not in state and "soon" in page.inner_text("#found"), f"a wrong time is no mistake of the model: {state}")
+
+    own.write(ENDLESS, "1e6 s")
+    page.click("#run")
+    page.wait_for_timeout(1500)
+    page.fill("#text", "broken")
+    page.wait_for_timeout(1000)
+    page.click("#halt")
+    page.wait_for_selector("#run:enabled", timeout=5000)
+    page.wait_for_timeout(1500)
+    check("line 1" in page.inner_text("#found"), "a text that was changed during a run is checked after it")
+
+    text = "<img src=x onerror=alert(1)><script>alert(1)</script>"
+    said = []
+    page.on("dialog", lambda own: (said.append(own.message), own.dismiss()))
+    own.write(f"component a % {text}\n  variables\n    x = {{value = 1, priority = priority.high}};\n  end\n  equations\n"
+              f"    der(x) == {{1, '1/s'}};\n    assert(x < 1.5, '{text}');\n  end\nend\n", "1 s")
+    own.run()
+    check(text in page.inner_text("#found") and not said and not page.locator(".work img, .work script").count(),
+          "HTML in a model stays text")
+
+    lines = "\n".join("% a line of a long model" for _ in range(4000))
+    link = page.evaluate("text => import('./link.js').then((own) => own.pack({text, stop: '1 s', show: ['x']}))", lines)
+    other = Page(browser, own.address).open()
+    # The page is open already, so the long text replaces another one.
+    other.page.evaluate("link => { setTimeout(() => { location.hash = link; }); }", "m=" + link)
+    try:
+        other.page.wait_for_function("document.getElementById('state').textContent.includes('came with')", timeout=10_000)
+        check(True, "a long model opens at once")
+    except TimeoutError:
+        check(False, "a long model opens at once")
+        return
+    other.page.click("#link")
+    other.page.wait_for_timeout(500)
+    kept = other.page.evaluate("import('./link.js').then((own) => own.unpack(location.hash.slice(3))).then((own) => own.show)")
+    check(kept == ["x"], f"a link that is copied before a run keeps its curves: {kept}")
+
+    other = Page(browser, own.address).open()
+    other.context.set_offline(True)
+    state = other.run()
+    check("could not be loaded" in state and "ended" not in state, f"without a connection: {state}")
+    other.context.set_offline(False)
+    check(other.run().startswith("Done"), "and it works when it is back")
 
 
 def motion(own):
@@ -279,6 +335,7 @@ def main():
         keyboard(own)
         motion(own)
         link(own, browser)
+        visitor(own, browser)
         limits(own)
         widths(browser, address, folder)
         check(not own.problems, f"no problems {own.problems}")

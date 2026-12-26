@@ -24,6 +24,8 @@ let mode = 'idle';
 let run = null, wanted = [];
 /** Whether the engine keeps much memory, which never becomes less. */
 let heavy = false;
+/** When the engine began to check the text, or null if it does not. */
+let since = null, late;
 const slots = new Map(), values = new Map();
 
 const plot = new Plot($('charts'), (time) => { $('moment').textContent = `At ${time}`; });
@@ -38,7 +40,7 @@ const editor = new Editor({ text: $('text'), shown: $('shown'), lines: $('lines'
 function begin() {
   worker = new Worker(new URL('worker.js', import.meta.url), { type: 'module' });
   worker.onmessage = ({ data }) => (waiting.get(data.id) ?? HEARD[data.kind])?.(data);
-  worker.onerror = (event) => { event.preventDefault(); broken({ ended: true, text: event.message || 'The engine could not be loaded.' }); };
+  worker.onerror = (event) => { event.preventDefault(); broken(event.message ? { ended: true, text: event.message } : { lost: true, text: 'The engine could not be loaded.' }); };
 }
 
 function ask(request) {
@@ -55,7 +57,13 @@ function end() {
   worker?.terminate();
   worker = null;
   heavy = false;
+  checked();
   waiting.clear();
+}
+
+function checked() {
+  since = null;
+  clearTimeout(late);
 }
 
 function enter(next, text) {
@@ -67,6 +75,15 @@ function enter(next, text) {
 }
 
 const HEARD = {
+  checking() {
+    since = performance.now();
+    // A check that takes this long will hardly end.
+    late = setTimeout(() => {
+      end();
+      forget();
+      enter('idle', `The check of the model was stopped after ${SECONDS} seconds.`);
+    }, SECONDS * 1000);
+  },
   begun() {
     if (mode !== 'loading') return;
     enter('running', 'Preparing the model');
@@ -79,12 +96,14 @@ const HEARD = {
 };
 
 /** The engine has ended, or something could not be loaded. */
-function broken({ text, ended, deep, full }) {
+function broken({ text, ended, deep, full, lost }) {
   const was = mode;
-  if (ended) end(); else waiting.clear();
+  if (ended || lost) end();
+  checked();
+  waiting.clear();
   const why = full ? `The model needs more than ${MEGABYTES} MB of memory, so the engine was stopped.`
     : deep ? 'The model is nested too deeply for a browser. The command line can run it.'
-      : `The engine has ended: ${text}`;
+      : ended ? `The engine has ended: ${text}` : text;
   enter('idle', was === 'idle' ? why : `${why} You can go on.`);
   forget();
 }
@@ -104,7 +123,7 @@ function stop(why) {
   timer = setTimeout(() => {
     end();
     forget();
-    enter('idle', `${why} There are no results, because no step was finished in time.`);
+    enter('idle', `${why} There are no results, because the engine did not answer.`);
   }, PATIENCE);
 }
 
@@ -133,11 +152,8 @@ function tell(messages, said = []) {
 async function check() {
   if (mode !== 'idle') return;
   const text = editor.value;
-  // A check that takes this long will hardly end.
-  if (!worker) begin();
-  const own = worker, late = setTimeout(() => { if (worker === own && mode === 'idle') end(); }, SECONDS * 1000);
   const answer = await ask({ do: 'check', text });
-  clearTimeout(late);
+  checked();
   if (text === editor.value && mode === 'idle') tell(answer.messages);
 }
 
@@ -165,7 +181,8 @@ async function start() {
     $('state').textContent = problem.message;
     return;
   }
-  if (heavy) end();
+  // A new engine is quicker than waiting for a long check.
+  if (heavy || (since !== null && performance.now() - since > 1000)) end();
   // Old curves stay until there are new ones, but can no longer be changed.
   run = null;
   $('results').inert = true;
@@ -173,16 +190,23 @@ async function start() {
   const answer = await ask({ do: 'run', plan, memory: SHARE * MEGABYTES * 2 ** 20 });
   heavy = answer.memory > MEGABYTES * 2 ** 20 / 8;
   enter('idle');
-  tell(answer.messages, answer.said);
+  if (editor.value === plan.text) {
+    tell(answer.messages, answer.said);
+  } else {
+    // The messages are about lines that are no longer there.
+    checking = setTimeout(check, 600);
+  }
   if (answer.kind === 'failed') {
     forget();
-    $('state').textContent = 'The model has mistakes, so it did not run.';
+    // A mistake outside the text, such as in the time, has no place.
+    $('state').textContent = answer.messages.some((own) => own.places.length)
+      ? 'The model has mistakes, so it did not run.' : 'The model did not run. The message below the text says why.';
     return;
   }
   const why = answer.failed ? 'The run failed; the results reach up to there.'
     : answer.why === 'memory' ? `The run was stopped before it used up its ${MEGABYTES} MB of memory. Recording less often needs less.`
       : answer.why ? stop.why : 'Done:';
-  $('state').textContent = `${why} ${answer.rows.toLocaleString('en')} moments up to ${short(answer.time)} s, computed in ${answer.took.toFixed(2)} s.`;
+  $('state').textContent = `${why} ${answer.rows.toLocaleString('en')} ${answer.rows === 1 ? 'moment' : 'moments'} up to ${short(answer.time)} s, computed in ${answer.took.toFixed(2)} s.`;
   await show(answer);
 }
 
@@ -210,7 +234,10 @@ async function show(answer) {
   $('tab-motion').hidden = !answer.moves;
   choose(tabs.find((id) => id === chosen && !$(`tab-${id}`).hidden) ?? 'curves');
   list();
-  values.set(0, (await ask({ do: 'column', index: 0 })).values);
+  const { values: times } = await ask({ do: 'column', index: 0 });
+  // Another example may have been opened meanwhile.
+  if (run !== answer) return;
+  values.set(0, times);
   await curves();
 }
 
@@ -386,8 +413,14 @@ async function linked() {
 }
 
 $('link').onclick = async () => {
-  const plan = { text: editor.value, stop: $('stop').value, rtol: $('rtol').value, every: $('every').value, set: $('set').value, show: [...slots.keys()] };
-  history.replaceState(null, '', `#m=${await pack(plan)}`);
+  const show = run ? [...slots.keys()] : wanted;
+  const plan = { text: editor.value, stop: $('stop').value, rtol: $('rtol').value, every: $('every').value, set: $('set').value, show };
+  try {
+    history.replaceState(null, '', `#m=${await pack(plan)}`);
+  } catch {
+    $('state').textContent = 'The model is too long for a link.';
+    return;
+  }
   try {
     await navigator.clipboard.writeText(location.href);
     $('state').textContent = 'The link is copied. It holds the whole model.';
