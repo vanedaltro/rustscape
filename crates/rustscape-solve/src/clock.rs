@@ -14,6 +14,12 @@ impl Stopwatch {
         Self(HAS_CLOCK.then(Instant::now))
     }
 
+    /// The time from another start to this one.
+    pub fn since(self, earlier: Self) -> Duration {
+        let both = self.0.zip(earlier.0);
+        both.map_or(Duration::ZERO, |(own, earlier)| own.saturating_duration_since(earlier))
+    }
+
     pub fn elapsed(self) -> Duration {
         self.0.map_or(Duration::ZERO, |start| start.elapsed())
     }

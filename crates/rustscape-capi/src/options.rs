@@ -117,6 +117,10 @@ pub struct rustscape_options {
     /// Bytes that recorded values may use before older ones move to a file and
     /// can only be copied, or 0 for no limit, the default.
     pub memory_limit: u64,
+    /// How many threads compute the steps of a large network, or the pieces of one
+    /// that is split. 0 stands for one thread, the default, and -1 for as many as
+    /// there are processors. The results are the same for every number.
+    pub threads: i64,
 }
 
 /// Sets the defaults. Pass the size of the struct.
@@ -143,6 +147,7 @@ pub extern "C" fn rustscape_options_init(
             conserve_impulses: 0,
             energy: 0,
             memory_limit: 0,
+            threads: 0,
         };
         options.begin(&defaults, size, "options")
     })
@@ -175,6 +180,12 @@ pub fn options(given: RecordIn<rustscape_options>) -> Outcome<Options> {
     options.events = own.events != 0;
     options.conserve_impulses = own.conserve_impulses != 0;
     options.energy = own.energy != 0;
+    options.threads = match own.threads {
+        0 => 1,
+        -1 => 0,
+        threads => usize::try_from(threads)
+            .map_err(|_| invalid("`threads` must be a number of threads, 0 or -1"))?,
+    };
     // More than fits into the memory of the machine is no limit.
     let limit = Some(own.memory_limit).filter(|limit| *limit != 0);
     options.memory_limit = limit.and_then(|limit| usize::try_from(limit).ok());

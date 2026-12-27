@@ -13,6 +13,7 @@ mod companion;
 mod complex;
 mod constrained;
 mod count;
+mod crew;
 mod delay;
 mod diagnose;
 mod dual;
@@ -26,6 +27,7 @@ mod interrupt;
 mod limit;
 pub mod linear;
 mod outcome;
+mod pieces;
 mod plan;
 mod point;
 mod profile;
@@ -35,6 +37,7 @@ mod simulator;
 mod start;
 mod tally;
 pub mod tape;
+mod times;
 mod trace;
 mod trim;
 
@@ -46,6 +49,7 @@ pub use explain::{LinkingEquation, MissedTarget, StartCause, StartProblem};
 pub use host::{HostFunctions, InputFunction, TimeFunction};
 pub use inspect::Moment;
 pub use interrupt::{interruptible, is_interrupted, is_interruptible, poll};
+pub use pieces::Pieces;
 pub use point::ModelMessage;
 pub use profile::{ComponentProfile, RunProfile, Work};
 pub use simulator::{
@@ -54,5 +58,6 @@ pub use simulator::{
 };
 pub use start::{OperatingPoint, Start};
 pub use tally::{Sample, Tally};
+pub use times::{Activity, RunTimes};
 pub use trace::{ModeChange, Sampling, Trace};
 pub use trim::{Free, Trim};

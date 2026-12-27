@@ -10,6 +10,7 @@ mod builder;
 mod chart;
 mod diagnostic;
 mod differentiate;
+mod divide;
 mod draw;
 mod dump;
 mod evaluate;
@@ -27,6 +28,7 @@ mod model;
 mod moment;
 mod network;
 mod noise;
+mod places;
 mod scene;
 mod special;
 mod table;
@@ -37,6 +39,7 @@ pub use builder::{Case, ComponentBuilder, DomainBuilder, UnfinishedComponent};
 pub use chart::{ChartBuilder, ChartMode, ChartTransition, ModeChart};
 pub use diagnostic::{Diagnostic, HostError, HostFailure, Origin, Severity};
 pub use differentiate::{DEFAULT_SIZE_LIMIT, Derivative};
+pub use divide::{Division, Passage};
 pub use draw::{Draw, Law};
 pub use evaluate::{Environment, Number, compare};
 pub use expr::{Expr, ExprKind, NetworkLookup};
@@ -64,6 +67,7 @@ pub use model::{
     OperatorInstance, Parameter, ParameterSource, Port, Priority, Query, ReferenceFlow, START_AID,
     StatedFlow, Stop, Storage, Target, Trigger, Variable, VariableKind,
 };
+pub use places::Parts;
 pub use scene::{Facets, Figure, Pose, Scene, Scenery};
 pub use special::{erf, erfc, modulo, remainder};
 pub use table::{

@@ -83,6 +83,8 @@ With code 2, the reason is on standard error.
 | `run` with digital Verilog | What the program displays | Errors and warnings |
 | `run` with both parts | The table, or with `--output` what `--converters` lists | Errors, warnings and what the program displays |
 | `run --output FILE` | The same tables | Errors and warnings |
+| `run --split` | The table | Errors and warnings; the [pieces and the error of each coupler](large-networks.md#pieces) |
+| `run --places` | Where [a coupler would help](large-networks.md#finding-places), and nothing else | Errors and warnings |
 | `faults` | The table and the reasons of runs that failed, or with `--list` the faults | Errors and warnings; the number of runs that failed |
 | `explain` | The explanation | Mistakes that prevent any run |
 | `realtime` | The error for each step size and the recommendation; with `--split` also the parts | Errors and warnings |

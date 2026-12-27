@@ -79,7 +79,7 @@ pub fn has_functions(lua: &Lua, data: &AnyUserData) -> mlua::Result<bool> {
 }
 
 /// The names of the fields of [`Options`].
-const OPTIONS: [&str; 12] = [
+const OPTIONS: [&str; 13] = [
     "stop",
     "rtol",
     "atol",
@@ -92,6 +92,7 @@ const OPTIONS: [&str; 12] = [
     "conserve_impulses",
     "energy",
     "memory_limit",
+    "threads",
 ];
 
 /// Reads the options of a run.
@@ -99,12 +100,16 @@ pub fn options(arguments: &mut Arguments) -> Answer<Options> {
     let given = arguments.options(&OPTIONS)?;
     let mut own = settings(&given, Options::default())?;
     given.read("stop", &mut own.stop, Given::number)?;
+    given.read("threads", &mut own.threads, Given::count)?;
     Ok(own)
 }
 
 /// Reads all options but `stop`. The others stay as they are.
 pub fn options_without_stop(arguments: &mut Arguments, own: Options) -> Answer<Options> {
-    settings(&arguments.options(&OPTIONS[1..])?, own)
+    let given = arguments.options(&OPTIONS[1..])?;
+    let mut own = settings(&given, own)?;
+    given.read("threads", &mut own.threads, Given::count)?;
+    Ok(own)
 }
 
 pub fn settings(given: &Fields, mut own: Options) -> Answer<Options> {

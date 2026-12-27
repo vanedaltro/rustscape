@@ -340,6 +340,36 @@ print(both:digital_bits("charge.changes")) --> 0001
 
 The ends of a link are `{ pin = name }`, `{ net = path }`, `{ levels = input, low = 0, high = 5 }`, `{ threshold = variable, rising = 3, falling = 2 }` and `{ number = name }`. [bindings.md](../bindings.md#digital-and-analog-parts) lists what a run can do.
 
+## Large networks
+
+The option `threads` lets several threads compute a [large network](../large-networks.md), and `model:run_split` runs it in pieces, split at the couplers in it. Both give the same numbers with any number of threads:
+
+```lua
+local coil = [[
+component coil
+  components
+    source = foundation.electrical.sources.dc_voltage(v0 = {12, 'V'});
+    line = foundation.electrical.couplers.split_inductor(l = {10, 'mH'}, delay_time = {20, 'us'});
+    load = foundation.electrical.elements.resistor(R = {10, 'Ohm'});
+    ground = foundation.electrical.elements.reference;
+  end
+  connections
+    connect(source.p, line.p);
+    connect(line.n, load.p);
+    connect(source.n, load.n, ground.V);
+  end
+end
+]]
+local split = rustscape.from_text("coil.scape", coil):model():run_split {
+    stop = 0.01, interval = 1e-4, threads = 2,
+}
+local current = split.results:column("load.i")
+print(string.format("%.3f A", current[#current])) --> 1.200 A
+print(split.couplers[1].name) --> line
+```
+
+`split.text` is what the command line shows, and `model:places_to_split` proposes places for couplers.
+
 ## Netlists, robots and simulation units
 
 `rustscape.netlist(path, options)` and `rustscape.netlist_from_text(name, text, options)` read a [SPICE netlist](../spice.md), which says itself what to compute:

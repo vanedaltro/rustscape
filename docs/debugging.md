@@ -55,6 +55,8 @@ The last row has what no component is to blame for, such as steps that `--max-st
 
 A component with many steps usually has events in quick succession, or a time constant far below the others. A distance between the thresholds for opening and closing, or a smooth transition, often makes the difference.
 
+In a large network every step takes long, whoever causes it. [Large networks](large-networks.md) says what helps then.
+
 ## In Rust
 
-`rustscape::session` has `Simulation::explain_start`, and `Simulation::profile` after a run with `Options::profile`. Both give plain data besides the text.
+`rustscape::session` has `Simulation::explain_start`, and `Simulation::profile` after a run with `Options::profile`. Both give plain data besides the text. With the same option, `Simulation::times` tells how long the run spent on equations, factorisation, events and other kinds of work.

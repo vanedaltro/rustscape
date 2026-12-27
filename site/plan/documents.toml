@@ -23,6 +23,7 @@ pages = [
     "docs/faults.md",
     "docs/fault-studies.md",
     "docs/packages.md",
+    "docs/large-networks.md",
     "docs/realtime.md",
     "docs/realtime-boards.md",
     "docs/phasors.md",

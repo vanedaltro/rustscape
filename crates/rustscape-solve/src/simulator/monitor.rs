@@ -5,11 +5,15 @@
 //! stop the run ends the last step just before the violation, and every later
 //! attempt to go on fails until an input or parameter changes.
 
+use std::collections::HashMap;
+use std::sync::Arc;
+
 use rustscape_compile::native::{Acceleration, Accelerator};
 use rustscape_compile::{Check, CompiledModel, Stage, Subject};
 use rustscape_ir::{Action, BinaryOp, Diagnostic, ExprId, Op, Severity, UnaryOp};
 
 use super::{Outcome, Simulator};
+use crate::crew::Crew;
 use crate::tape::Tape;
 
 /// How many warnings an assertion may give in one step.
@@ -50,6 +54,11 @@ impl Monitor {
 }
 
 impl Monitor {
+    /// Lets a crew compute the checks.
+    pub fn share(&mut self, crew: &Arc<Crew>) {
+        self.tape.share(crew);
+    }
+
     pub fn accelerate(&mut self, accelerator: &dyn Accelerator, account: &mut Acceleration) {
         self.tape.accelerate(accelerator, account);
     }
@@ -247,8 +256,11 @@ impl Simulator {
 
     /// Whether each ongoing check holds at a time in the last step.
     fn holding(&self, time: f64) -> Vec<bool> {
-        let values = self.interpolate(time);
-        let results = self.run_base(&self.monitor.tape, time, &values);
+        self.holding_with(time, &self.interpolate(time))
+    }
+
+    fn holding_with(&self, time: f64, values: &[f64]) -> Vec<bool> {
+        let results = self.run_base(&self.monitor.tape, time, values);
         results.into_iter().map(|value| value != 0.0).collect()
     }
 
@@ -265,12 +277,16 @@ impl Simulator {
         let end = event.map_or(self.state.time, |time| time - tolerance);
         let mut left = start;
         let mut warned = vec![0; self.monitor.ongoing.len()];
-        for time in self.places_to_check(start, end, tolerance) {
-            let holding = self.holding(time);
+        for (time, values) in self.places_to_check(start, end, tolerance) {
+            let holding = match values {
+                Some(values) => self.holding_with(time, &values),
+                None => self.holding(time),
+            };
+            let mut known = HashMap::new();
             let violated = |k: &usize| self.state.violated[self.monitor.ongoing[*k]];
             let mut found: Vec<((f64, f64), usize)> = (0..holding.len())
                 .filter(|k| !holding[*k] && !violated(k))
-                .map(|k| (self.locate_violation(k, (left, time), tolerance), k))
+                .map(|k| (self.locate_violation(k, (left, time), tolerance, &mut known), k))
                 .collect();
             found.sort_by(|((_, a), _), ((_, b), _)| a.total_cmp(b));
             for (position, ((before, after), k)) in found.iter().enumerate() {
@@ -308,19 +324,21 @@ impl Simulator {
     }
 
     /// Times just before and just after a check becomes violated, between two
-    /// others.
+    /// others. Equal parts of a network violate theirs together, so that `known`
+    /// has what was found out for the others.
     fn locate_violation(
         &self,
         check: usize,
         (mut left, mut right): (f64, f64),
         tolerance: f64,
+        known: &mut HashMap<u64, Vec<bool>>,
     ) -> (f64, f64) {
         while right - left > tolerance {
             let middle = f64::midpoint(left, right);
             if middle <= left || middle >= right {
                 break;
             }
-            if self.holding(middle)[check] {
+            if known.entry(middle.to_bits()).or_insert_with(|| self.holding(middle))[check] {
                 left = middle;
             } else {
                 right = middle;

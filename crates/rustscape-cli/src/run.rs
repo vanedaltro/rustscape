@@ -70,7 +70,26 @@ pub const COMMAND: Command = Command {
         Flag::switch("--si", "write values in SI units, not in those of the declarations"),
         Flag::switch("--energy", "show which components supplied, stored and lost energy"),
         Flag::switch("--summary", "show steps, iterations, events and elapsed time"),
-        Flag::switch("--profile", "show which components caused steps, iterations and events"),
+        Flag::switch(
+            "--profile",
+            "show which components caused steps, iterations and events, and what took how long",
+        ),
+        Flag::with(
+            "--threads",
+            "NUMBER",
+            "how many threads compute the steps of a large network, or 0 for all processors;\n\
+             the results are the same (default: 1)",
+        ),
+        Flag::switch(
+            "--split",
+            "split the model at the couplers in it, so that each piece has its own steps and\n\
+             thread; needs `--interval`, and shows the error of each coupler",
+        ),
+        Flag::switch(
+            "--places",
+            "run the model once and propose components that a coupler could replace, with the\n\
+             gain and error to expect; splits nothing and writes no results",
+        ),
         Flag::with(
             "--rtol",
             "NUMBER",
@@ -213,13 +232,21 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
     if !Netlist::is_netlist(path) && arguments.has("--analysis") {
         return refuse("`--analysis` has a meaning only for a SPICE netlist");
     }
-    let others = ["--view", "--plot", "--fault"];
+    let others = ["--view", "--plot", "--fault", "--split", "--places"];
     if let Some(name) = mixed::OWN.iter().chain(&others).find(|name| arguments.has(name))
         && Netlist::is_netlist(path)
     {
         return refuse(format!("`{name}` has no meaning for a SPICE netlist"));
     }
+    if arguments.has("--split") && arguments.has("--places") {
+        return refuse("`--places` runs the model in one piece; leave out `--split`");
+    }
     if files::is_mixed(path.as_ref()) || arguments.has("--digital") {
+        for name in ["--split", "--places"] {
+            if arguments.has(name) {
+                return refuse(format!("`{name}` has no meaning for a model with a digital part"));
+            }
+        }
         return mixed::work(arguments, path.as_ref(), component.as_deref());
     }
     if let Some(name) = mixed::OWN.iter().find(|name| arguments.has(name)) {
@@ -271,11 +298,63 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
     }
     let known = model.warnings();
     tell(&known);
+    if arguments.has("--places") {
+        return match model.places_to_split(&compiling, &options) {
+            Ok(places) => {
+                print(&places.to_string())?;
+                Ok(Verdict::Good)
+            }
+            Err(error) => Ok(fail(&error)),
+        };
+    }
+    if arguments.has("--split") {
+        return split(arguments, &model, &compiling, &options, target.as_ref());
+    }
     let compiled = model.compile(&compiling);
     match compiled.and_then(|compiled| compiled.simulate(&options)) {
         Ok(run) => finish(arguments, run, target.as_ref(), &known),
         Err(error) => Ok(fail(&error)),
     }
+}
+
+/// Runs a model in pieces.
+fn split(
+    arguments: &Arguments,
+    model: &Model,
+    compiling: &CompileOptions,
+    options: &Options,
+    target: Option<&(PathBuf, Format)>,
+) -> Outcome<Verdict> {
+    for name in ["--view", "--energy", "--profile", "--summary", "--fault", "--events"] {
+        if arguments.has(name) {
+            return refuse(format!("`{name}` cannot be used with `--split`"));
+        }
+    }
+    if options.interval.is_none() {
+        return refuse(
+            "`--split` needs `--interval`, because the pieces have steps of their own and only \
+             agree on times that are given",
+        );
+    }
+    let made = model.split(compiling).and_then(|split| split.simulate(options));
+    let mut run = match made {
+        Ok(run) => run,
+        Err(error) => return Ok(fail(&error)),
+    };
+    let output = target.map(open).transpose()?;
+    let ended = run.run();
+    tell(&run.warnings());
+    let units = if arguments.has("--si") { ExportUnits::Si } else { ExportUnits::Declared };
+    let verdict = ended.map_or_else(|error| fail(&error), |_| Verdict::Good);
+    let results = run.results()?;
+    if let Some((file, format)) = output {
+        results.write(file, format, units)?;
+        print(&run.report().to_string())?;
+    } else {
+        show(&results, units)?;
+        complain(run.report().to_string().trim_end());
+    }
+    Ok(verdict)
 }
 
 /// Completes a run and writes what was asked for. `known` are warnings that
@@ -370,6 +449,9 @@ pub fn tables(arguments: &Arguments, run: &Simulation, verdict: &mut Verdict) ->
             Ok(profile) => tables.push(profile.to_string()),
             Err(error) => *verdict = fail(&error),
         }
+        if let Ok(times) = run.times() {
+            tables.push(times.to_string());
+        }
     }
     tables
 }
@@ -463,6 +545,14 @@ pub fn overrides(arguments: &Arguments) -> Outcome<Vec<(String, String)>> {
     arguments.texts("--set")?.into_iter().map(read).collect()
 }
 
+fn threads(arguments: &Arguments) -> Outcome<usize> {
+    let Some(text) = arguments.text("--threads")? else { return Ok(1) };
+    match text.trim().parse() {
+        Ok(number) => Ok(number),
+        Err(_) => refuse(format!("`--threads` needs a whole number, not `{text}`")),
+    }
+}
+
 pub fn options(arguments: &Arguments) -> Outcome<Options> {
     let list = |name| -> Outcome<Vec<String>> {
         Ok(arguments.texts(name)?.into_iter().map(str::to_owned).collect())
@@ -476,6 +566,7 @@ pub fn options(arguments: &Arguments) -> Outcome<Options> {
         conserve_impulses: arguments.has("--conserve-impulses"),
         energy: arguments.has("--energy"),
         profile: arguments.has("--profile"),
+        threads: threads(arguments)?,
         memory_limit: Some(MEMORY),
         ..Options::default()
     };

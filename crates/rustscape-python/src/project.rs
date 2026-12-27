@@ -16,11 +16,12 @@ use rustscape::session::{
 
 use crate::analysis::{Stop, Study, borrowed};
 use crate::compiled::{Choices, CompiledModel};
-use crate::data::channels;
+use crate::data::{channels, make};
 use crate::digital::DigitalModel;
 use crate::error::{messages, panicked, raise, refuse};
 use crate::faults::{FaultTable, stated};
 use crate::mixed::{self, End, MixedModel};
+use crate::results::Results;
 use crate::running::computed;
 
 /// Model files that belong together.
@@ -531,6 +532,104 @@ impl Model {
         let options = compile_options(py, adjustable, input_derivatives, (phasor, rotating))?;
         let compiled = computed(py, || self.0.compile(&options))?;
         compiled.map(CompiledModel).map_err(|error| raise(py, &error))
+    }
+
+    /// Splits the model at the couplers in it, such as
+    /// `foundation.electrical.couplers.split_inductor`, and runs it in pieces with
+    /// steps of their own. Returns a `SplitRun`.
+    ///
+    /// Args:
+    ///     interval: Record at multiples of this time. It is needed, because each
+    ///         piece has steps of its own.
+    ///     threads: How many pieces are computed at the same time, 0 for one on each
+    ///         processor. The results are the same for every number.
+    ///     stop: As in `CompiledModel.simulate`, and so on.
+    #[allow(clippy::too_many_arguments)]
+    #[pyo3(signature = (
+        *, stop=10.0, rtol=1e-6, atol=1e-9, method="bdf", max_step=None, record=None,
+        without=Vec::new(), interval=None, conserve_impulses=false, memory_limit=None, threads=0
+    ))]
+    #[pyo3(text_signature = "($self, *, stop=10.0, rtol=1e-06, atol=1e-09, method='bdf', \
+        max_step=None, record=None, without=(), interval=None, conserve_impulses=False, \
+        memory_limit=None, threads=0)")]
+    fn run_split<'py>(
+        &self,
+        py: Python<'py>,
+        stop: f64,
+        rtol: f64,
+        atol: f64,
+        method: &str,
+        max_step: Option<f64>,
+        record: Option<Vec<String>>,
+        without: Vec<String>,
+        interval: Option<f64>,
+        conserve_impulses: bool,
+        memory_limit: Option<usize>,
+        threads: usize,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let options = Options {
+            stop,
+            rtol,
+            atol,
+            max_step,
+            without,
+            interval,
+            conserve_impulses,
+            memory_limit,
+            threads,
+            ..Choices { method, record }.read(py)?
+        };
+        let run = || {
+            let mut run = self.0.split(&session::CompileOptions::default())?.simulate(&options)?;
+            run.run()?;
+            Ok((run.results()?, run.report(), run.warnings()))
+        };
+        let (results, report, warnings) = computed(py, run)?.map_err(|error| raise(py, &error))?;
+        let error = |own: &session::CouplerError| {
+            make(py, "CouplerError", (&own.coupler, own.error, own.largest))
+        };
+        let couplers: Vec<_> = report.couplers.iter().map(error).collect::<PyResult<_>>()?;
+        let results = Bound::new(py, Results(results))?;
+        make(py, "SplitRun", (results, couplers, messages(py, &warnings)?, report.to_string()))
+    }
+
+    /// Runs the model once in one piece and proposes components that a coupler could
+    /// replace, with the gain and the error to expect. Splits nothing. Returns
+    /// `SplitPlaces`.
+    ///
+    /// Args:
+    ///     threads: How many pieces would be computed at the same time, 0 for one on
+    ///         each processor.
+    ///     stop: As in `CompiledModel.simulate`, and so on.
+    #[allow(clippy::too_many_arguments)]
+    #[pyo3(signature = (
+        *, stop=10.0, rtol=1e-6, atol=1e-9, method="bdf", max_step=None, threads=0
+    ))]
+    #[pyo3(text_signature = "($self, *, stop=10.0, rtol=1e-06, atol=1e-09, method='bdf', \
+        max_step=None, threads=0)")]
+    fn places_to_split<'py>(
+        &self,
+        py: Python<'py>,
+        stop: f64,
+        rtol: f64,
+        atol: f64,
+        method: &str,
+        max_step: Option<f64>,
+        threads: usize,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let run = Choices { method, record: None }.read(py)?;
+        let options = Options { stop, rtol, atol, max_step, threads, ..run };
+        let find = || self.0.places_to_split(&session::CompileOptions::default(), &options);
+        let found = computed(py, find)?.map_err(|error| raise(py, &error))?;
+        let place = |own: &session::SplitPlace| {
+            let (component, coupler) = (&own.component, &own.coupler);
+            let numbers = (own.delay_time, own.error, own.largest, own.gain);
+            let (delay, error, largest, gain) = numbers;
+            make(py, "SplitPlace", (component, coupler, delay, error, largest, gain))
+        };
+        let places: Vec<_> = found.places.iter().map(place).collect::<PyResult<_>>()?;
+        let text = found.to_string();
+        make(py, "SplitPlaces", (places, found.together, found.gain, found.reason, text))
     }
 
     /// Connects the model, whose variables and inputs are the analog part, with a

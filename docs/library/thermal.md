@@ -181,6 +181,29 @@ Example: [A heated room behind a wall](#a-heated-room-behind-a-wall)
 
 Example: [A heated room behind a wall](#a-heated-room-behind-a-wall)
 
+### `elements.split_mass`
+
+**Thermal mass that splits a network.** A body that becomes warmer as heat flows into it. It separates the parts of a network at its two ports: what one side does reaches the other a time \`delay\_time\` later, so that both can be computed separately, each with its own steps.
+
+**Assumptions:** it is a line in which waves travel, so that it also has an inertia of the heat flow 4\*delay\_time^2/(mass\*sp\_heat). That is the error of this coupler. It grows with the square of \`delay\_time\`, never adds energy, and shows as \`gap\`, the difference between the temperature of one port now and that of the other a time \`delay\_time\` ago. Without the error, both would be equal. If it exceeds \`limit\`, the run stops.
+
+**Equations:** T1 - z\*Q1 = s1 and delay\_time\*der(s1) = T2(t - delay\_time) + z\*Q2(t - delay\_time) - s1, and the same with 1 and 2 exchanged, where z = 2\*delay\_time/(mass\*sp\_heat). The lag of s1 is half of the way of a wave, and smooths jumps so that they do not go to and fro. Heat: becomes warmer by mass\*sp\_heat\*der(T), and loses nothing.
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `A` | node | `foundation.thermal.thermal` |
+| `B` | node | `foundation.thermal.thermal` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `mass` | `1` | `kg` | Mass |
+| `sp_heat` | `447` | `J/(kg*K)` | Specific heat |
+| `delay_time` | `1` | `s` | Time after which one side feels the other |
+| `limit` | `inf` | `K` | Largest error that is permitted |
+| `T_start` | `300` | `K` | Temperature at the start |
+
+Example: [A heated wall that splits what is on its two sides](#a-heated-wall-that-splits-what-is-on-its-two-sides)
+
 ## `foundation.thermal.sensors`
 
 ### `sensors.heat_flow`
@@ -229,7 +252,7 @@ Example: [A heated room behind a wall](#a-heated-room-behind-a-wall)
 | `biased.gain` | `1.1` |  | Factor for the signal |
 | `biased.offset` | `0` | `K` | Added to it |
 
-Example: [A chip on a cold plate, and a hot plate that radiates](#a-chip-on-a-cold-plate-and-a-hot-plate-that-radiates)
+Example: [A heated wall that splits what is on its two sides](#a-heated-wall-that-splits-what-is-on-its-two-sides)
 
 ## `foundation.thermal.sources`
 
@@ -373,3 +396,37 @@ end
 ```
 
 After 10000 s, `room.T` is 40.00 degC and `meter.H` is 1000.0 W.
+
+### A heated wall that splits what is on its two sides
+
+```scape
+import foundation.thermal.elements.*;
+
+component split_wall
+% A heated wall that splits what is on its two sides
+% The wall is a body between a heater and the air outside, and both sides can
+% also be computed apart: `rustscape run --split --interval 60`. At the end all
+% heat goes through the outer resistance: 280 K + 50 W * 0.4 K/W.
+  components
+    heater = foundation.thermal.sources.constant_heat_flow(Q0 = {50, 'W'});
+    inside = resistance(resistance = {0.1, 'K/W'});
+    wall = split_mass(mass = {20, 'kg'}, sp_heat = {800, 'J/(kg*K)'}, T_start = {285, 'K'}, ...
+      delay_time = {10, 's'});
+    outside = resistance(resistance = {0.4, 'K/W'});
+    air = foundation.thermal.sources.constant_temperature(T0 = {280, 'K'});
+    thermometer = foundation.thermal.sensors.temperature;
+    zero = reference;
+    zero_outside = reference;
+  end
+  connections
+    connect(heater.B, inside.A);
+    connect(inside.B, wall.A);
+    connect(wall.B, outside.A, thermometer.A);
+    connect(outside.B, air.B);
+    connect(heater.A, zero.H);
+    connect(air.A, thermometer.B, zero_outside.H);
+  end
+end
+```
+
+After 72000 s, `thermometer.S` is 300.00 K.

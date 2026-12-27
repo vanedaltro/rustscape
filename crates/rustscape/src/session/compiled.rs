@@ -93,6 +93,12 @@ impl CompiledModel {
         Arc::ptr_eq(&self.0, &other.0)
     }
 
+    /// The number of unknowns before any event has changed the equations.
+    pub(super) fn unknowns(&self) -> usize {
+        let inner = self.inner();
+        inner.system(&inner.mode(|_, _| false)).map_or(0, |system| system.unknowns().len())
+    }
+
     /// The name of the component.
     #[must_use]
     pub fn name(&self) -> &str {

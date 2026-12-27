@@ -9,12 +9,14 @@ use rustscape_compile::{CompiledModel, Host, Runtime, SymbolId, SymbolKind, Syst
 use rustscape_ir::{Diagnostic, ExprId, Graph, HostFunction, Model, Op, UnaryOp};
 
 use crate::constrained::{Constrained, symbols_in};
+use crate::crew::Crew;
 use crate::diagnose::largest;
 use crate::integrate::Past;
 use crate::limit::{self, LIMITED, Limits};
 use crate::linear::{LinearSolver, Pattern, solver};
 use crate::signals::operands;
-use crate::tape::{Direction, Inputs, Slopes, Tape};
+use crate::tape::{Direction, Inputs, Part, Slopes, Tape};
+use crate::times::{Activity, during};
 
 thread_local! {
     /// Scratch space of the tapes. Asking for it each time would make threads
@@ -34,7 +36,14 @@ pub(crate) struct Context<'a> {
 
 impl Context<'_> {
     pub fn run(&self, tape: &Tape, values: &[f64]) -> Vec<f64> {
-        self.compute(values, |inputs, work, results| tape.run(inputs, work, results))
+        let run = |inputs: &Inputs, work: &mut _, results: &mut _| tape.run(inputs, work, results);
+        during(Activity::Equations, || self.compute(values, run))
+    }
+
+    pub fn run_part(&self, part: &Part, values: &[f64]) -> Vec<f64> {
+        let run =
+            |inputs: &Inputs, work: &mut _, results: &mut _| part.run_alone(inputs, work, results);
+        during(Activity::Equations, || self.compute(values, run))
     }
 
     pub fn derive(&self, slopes: &Slopes, values: &[f64]) -> Vec<f64> {
@@ -71,7 +80,7 @@ pub(crate) struct Rate {
 /// A contribution to an entry of the matrix: a slope times a power of the step
 /// coefficient.
 #[derive(Debug, Clone, Copy)]
-struct Part {
+struct Share {
     entry: usize,
     slope: usize,
     power: i32,
@@ -104,12 +113,14 @@ pub(crate) struct Plan {
     pub residual: Tape,
     limits: Option<Limits>,
     slopes: Slopes,
-    parts: Vec<Part>,
+    parts: Vec<Share>,
     pattern: Pattern,
     eliminated: Tape,
     eliminated_symbols: Vec<usize>,
     /// Input, delay and maximum of each delay, with conditions held.
-    pub delays: Tape,
+    pub delays: Part,
+    /// What is known and matters to them.
+    pub known_to_delays: Vec<usize>,
     /// For each delay, how signals from outside act on its input.
     pub influences: Vec<Influence>,
 }
@@ -128,6 +139,22 @@ pub(crate) struct Factors {
     pub projection: Option<Constrained>,
 }
 
+impl Factors {
+    /// Lets a crew compute large lists of constraints. The factorisation stays on
+    /// one thread: it takes a few hundredths of a run, and the order that keeps the
+    /// factors small leaves a long feeder no branches to share out.
+    pub fn share(&mut self, crew: &Arc<Crew>) {
+        if let Some(projection) = &mut self.projection {
+            projection.share(crew);
+        }
+    }
+
+    /// Replaces a right-hand side by the solution.
+    fn solve(&mut self, right: &mut [f64]) {
+        during(Activity::Solution, || self.solver.solve(right));
+    }
+}
+
 /// Newton's method did not converge.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Diverged {
@@ -141,6 +168,7 @@ pub(crate) struct Diverged {
 /// marked quiet: the conditions of conditionals, signs and whole numbers.
 pub(crate) fn conditions(graph: &Graph, roots: &[ExprId]) -> Vec<ExprId> {
     let mut seen = HashSet::new();
+    let mut listed = HashSet::new();
     let mut found = Vec::new();
     let mut pending: Vec<ExprId> = roots.iter().rev().copied().collect();
     while let Some(id) = pending.pop() {
@@ -149,12 +177,12 @@ pub(crate) fn conditions(graph: &Graph, roots: &[ExprId]) -> Vec<ExprId> {
         }
         if let Op::Select(condition, ..) = graph.op(id)
             && !is_quiet(graph, *condition)
-            && !found.contains(condition)
+            && listed.insert(*condition)
         {
             found.push(*condition);
         }
         if matches!(graph.op(id), Op::Unary(UnaryOp::Sign | UnaryOp::Floor | UnaryOp::Ceil, _))
-            && !found.contains(&id)
+            && listed.insert(id)
         {
             found.push(id);
         }
@@ -269,8 +297,9 @@ pub(crate) enum Influence {
     Direct,
 }
 
-/// Finds the influence of signals from outside on expressions.
-fn influences(system: &System, roots: &[ExprId]) -> Vec<Influence> {
+/// Finds the influence of signals from outside on what is delayed.
+fn influences(system: &System, runtime: &Runtime) -> Vec<Influence> {
+    let roots: Vec<ExprId> = runtime.delays.iter().map(|delay| delay.input).collect();
     if roots.is_empty() {
         return Vec::new();
     }
@@ -319,7 +348,7 @@ fn influences(system: &System, roots: &[ExprId]) -> Vec<Influence> {
         reached
     };
     let (direct, any) = (spread(false), spread(true));
-    let (graph, roots) = system.express(roots);
+    let (graph, roots) = system.express(&roots);
     let influence = |root: &ExprId| {
         let symbols = symbols_in(&graph, *root);
         if symbols.iter().any(|k| direct[*k]) {
@@ -389,7 +418,6 @@ impl Plan {
         let (delays, limits) = delays.split_at(delays.len() - limits.len());
         let extended = (!expressed.is_empty()).then(|| graph.clone());
         let symbols = system.symbol_count();
-        let equations = system.equations();
         let held = held(&graph, system, operands, read);
         let unknowns = system.unknowns().to_vec();
 
@@ -397,7 +425,7 @@ impl Plan {
             Derivatives::new(&mut graph, system, model, parameters, &held)?;
         let mut parts = Vec::new();
         for (entry, list) in lists.iter().flat_map(BTreeMap::values).enumerate() {
-            parts.extend(list.iter().map(|&(slope, power)| Part { entry, slope, power }));
+            parts.extend(list.iter().map(|&(slope, power)| Share { entry, slope, power }));
         }
         let shape: Vec<Vec<usize>> = lists.iter().map(|l| l.keys().copied().collect()).collect();
         let pattern = Pattern::new(&shape);
@@ -452,7 +480,7 @@ impl Plan {
             let rows = system.constraints();
             Some(Constrained::new(&mut graph, rows, columns, &model.hosts, counts, &held)?)
         };
-        let inputs: Vec<ExprId> = runtime.delays.iter().map(|delay| delay.input).collect();
+        let delays = Tape::new(&graph, delays, symbols, parameters, &held).narrow();
         let plan = Self {
             system: Arc::clone(system),
             states,
@@ -461,16 +489,17 @@ impl Plan {
             sizes,
             orders,
             watch: Tape::new(&graph, &held, symbols, parameters, &[]),
-            residual: Tape::new(&graph, equations, symbols, parameters, &held),
+            residual: Tape::new(&graph, system.equations(), symbols, parameters, &held),
             slopes,
             parts,
             pattern,
             limits: Limits::new(&graph, runtime, limits, (symbols, parameters), &held),
-            delays: Tape::new(&graph, delays, symbols, parameters, &held),
+            known_to_delays: (0..symbols).filter(|k| known[*k] && delays.reads(*k)).collect(),
+            delays,
             eliminated: Tape::new(&graph, &definitions, symbols, parameters, &held),
             eliminated_symbols,
             unknowns,
-            influences: influences(system, &inputs),
+            influences: influences(system, runtime),
             conditions: held,
             extended,
             limit_roots: limits.to_vec(),
@@ -484,7 +513,8 @@ impl Plan {
     /// Runs the equations, their derivatives and all other expressions as native
     /// code where possible.
     pub fn accelerate(&mut self, accelerator: &dyn Accelerator, account: &mut Acceleration) {
-        let tapes = [&mut self.watch, &mut self.residual, &mut self.eliminated, &mut self.delays];
+        self.delays.accelerate(accelerator, account);
+        let tapes = [&mut self.watch, &mut self.residual, &mut self.eliminated];
         let slopes = match &mut self.slopes {
             Slopes::Listed(tape) => Some(tape),
             Slopes::Swept(_) => None,
@@ -492,6 +522,16 @@ impl Plan {
         for tape in tapes.into_iter().chain(slopes) {
             tape.accelerate(accelerator, account);
         }
+    }
+
+    /// Lets a crew compute large lists of expressions.
+    pub fn share(&mut self, crew: &Arc<Crew>) {
+        let tapes = [&mut self.watch, &mut self.residual, &mut self.eliminated];
+        let slopes = match &mut self.slopes {
+            Slopes::Listed(tape) => Some(tape),
+            Slopes::Swept(_) => None,
+        };
+        tapes.into_iter().chain(slopes).for_each(|tape| tape.share(crew));
     }
 
     /// Every symbol that is solved for or integrated.
@@ -508,13 +548,8 @@ impl Plan {
         }
     }
 
-    pub fn factor(
-        &self,
-        context: &Context,
-        values: &[f64],
-        coefficient: f64,
-        factors: &mut Factors,
-    ) -> Result<(), Diverged> {
+    /// The entries of the matrix.
+    fn matrix(&self, context: &Context, values: &[f64], coefficient: f64) -> Vec<f64> {
         let slopes = context.derive(&self.slopes, values);
         let mut matrix = vec![0.0; self.pattern.entries()];
         for part in &self.parts {
@@ -524,9 +559,21 @@ impl Plan {
                 matrix[part.entry] += slopes[part.slope] * weight;
             }
         }
+        matrix
+    }
+
+    pub fn factor(
+        &self,
+        context: &Context,
+        values: &[f64],
+        coefficient: f64,
+        factors: &mut Factors,
+    ) -> Result<(), Diverged> {
+        let matrix = during(Activity::Slopes, || self.matrix(context, values, coefficient));
         factors.coefficient = None;
         factors.work.1 += 1;
-        factors.solver.factor(&matrix).map_err(|singular| Diverged {
+        let factored = during(Activity::Factorisation, || factors.solver.factor(&matrix));
+        factored.map_err(|singular| Diverged {
             unknowns: vec![self.unknowns[singular.column]],
             equations: Vec::new(),
         })?;
@@ -555,7 +602,7 @@ impl Plan {
         let (time, parameters) = outside;
         let direction = Direction { time, symbols: slopes, parameters };
         let mut change = context.slopes(&self.residual, values, &direction, hosts);
-        factors.solver.solve(&mut change);
+        factors.solve(&mut change);
         if !change.iter().all(|slope| slope.is_finite()) {
             let unknowns = largest(change).into_iter().map(|k| self.unknowns[k]).collect();
             return Err(Diverged { unknowns, equations: Vec::new() });
@@ -615,7 +662,7 @@ impl Plan {
         let damping = 2.0 / (1.0 + coefficient / former);
         for _ in 0..REFINEMENTS {
             let mut change = context.run(&self.residual, &moved);
-            factors.solver.solve(&mut change);
+            factors.solve(&mut change);
             if !change.iter().all(|change| change.is_finite()) {
                 return None;
             }
@@ -709,7 +756,7 @@ impl Plan {
             if !error.iter().all(|error| error.is_finite()) {
                 return None;
             }
-            factors.solver.solve(&mut error);
+            factors.solve(&mut error);
             for (reach, error) in reach.iter_mut().zip(&error) {
                 *reach = reach.max(error.abs());
             }
@@ -795,7 +842,7 @@ impl Plan {
                 // An equation between tiny values can miss them by more than
                 // their rounding, which still means nothing to the unknowns.
                 let mut left = self.beyond_rounding(context, values, coefficient, &change);
-                factors.solver.solve(&mut left);
+                factors.solve(&mut left);
                 let mut left = self.unknowns.iter().zip(&left);
                 if left.all(|(id, change)| {
                     change.abs() <= tolerance * weights(id.index(), values[id.index()])
@@ -803,7 +850,7 @@ impl Plan {
                     return Ok(());
                 }
             }
-            factors.solver.solve(&mut change);
+            factors.solve(&mut change);
             if let Some(part) = self.allowed(context, values, &change, (coefficient, offsets)) {
                 limited += 1;
                 if limited > LIMITED {

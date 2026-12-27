@@ -4,8 +4,10 @@
 //! between its steps. A step never needs a value that is not known yet, and
 //! ends where a delayed signal has a jump or kink.
 
+use std::collections::BTreeSet;
+
 use rustscape_compile::{DelayPlan, Runtime, SymbolId};
-use rustscape_ir::{Diagnostic, Graph};
+use rustscape_ir::{Diagnostic, Graph, Op};
 
 use crate::buffer::{Buffer, Kept, NODES};
 use crate::plan::Influence;
@@ -24,8 +26,14 @@ pub(crate) struct Delays {
     /// Input, delay and maximum of each.
     tape: Tape,
     histories: Vec<Option<Tape>>,
+    /// Whether no delay depends on the solution or the time.
+    constant: bool,
     /// Empty until a run starts.
     pub buffers: Vec<Buffer>,
+    /// Delays whose input another simulator has, which hands over its past.
+    foreign: BTreeSet<usize>,
+    /// Delays whose past another simulator gets.
+    sent: BTreeSet<usize>,
 }
 
 /// Where a delay reads its buffer.
@@ -59,7 +67,21 @@ impl Delays {
             runtime.delays.iter().flat_map(|d| [d.input, d.delay, d.maximum]).collect();
         let tape = |roots: &[_]| Tape::new(graph, roots, symbols, parameters, &[]);
         let histories = runtime.delays.iter().map(|d| d.history.map(|h| tape(&[h]))).collect();
-        Self { tape: tape(&roots), histories, buffers: Vec::new() }
+        let lengths: Vec<_> = runtime.delays.iter().flat_map(|d| [d.delay, d.maximum]).collect();
+        let constant = graph.reachable(&lengths).into_iter().all(|id| {
+            !matches!(
+                graph.op(id),
+                Op::Variable(_) | Op::Time | Op::Draw(..) | Op::Call(..) | Op::CallDifference(..)
+            )
+        });
+        Self {
+            tape: tape(&roots),
+            histories,
+            constant,
+            buffers: Vec::new(),
+            foreign: BTreeSet::new(),
+            sent: BTreeSet::new(),
+        }
     }
 }
 
@@ -75,7 +97,7 @@ impl Simulator {
     fn read_delays(&self, time: f64, values: &[f64]) -> Vec<Reading> {
         // During a step, conditions keep their value until an event changes it.
         let list = if self.state.system.is_some() {
-            self.context_at(time).run(&self.plan(self.current()).delays, values)
+            self.context_at(time).run_part(&self.plan(self.current()).delays, values)
         } else {
             self.run_base(&self.delays.tape, time, values)
         };
@@ -127,6 +149,24 @@ impl Simulator {
             values[index] = value;
         }
         changed
+    }
+
+    /// Fills in constant delays, which depend on nothing but the time. The others
+    /// need the values that they change themselves.
+    pub(crate) fn fill_constant_delays(&self, time: f64, values: &mut [f64]) {
+        if self.delays.constant {
+            self.fill_delays(time, values);
+        }
+    }
+
+    /// Input, delay and maximum of each delay at a time within the last step.
+    fn read_past(&self, time: f64) -> Vec<Reading> {
+        if self.delays.constant && self.state.system.is_some() {
+            let known = &self.plan(self.current()).known_to_delays;
+            self.read_delays(time, &self.interpolate_some(time, known))
+        } else {
+            self.read_delays(time, &self.interpolate(time))
+        }
     }
 
     /// Checks delays at one time.
@@ -243,13 +283,15 @@ impl Simulator {
         let mut nodes = Vec::new();
         for node in NODES {
             let time = if node < 1.0 { start + node * (end - start) } else { end };
-            let readings = self.read_delays(time, &self.interpolate(time));
+            let readings = self.read_past(time);
             self.check_delays(time, &readings)?;
             nodes.push(readings);
         }
         for (k, buffer) in self.delays.buffers.iter_mut().enumerate() {
-            let values = std::array::from_fn(|node| nodes[node][k].input);
-            buffer.push(start, end, values);
+            if !self.delays.foreign.contains(&k) {
+                let values = std::array::from_fn(|node| nodes[node][k].input);
+                buffer.push(start, end, values);
+            }
             let change = (nodes[4][k].delay - nodes[3][k].delay) / (0.25 * (end - start));
             let steady = nodes[4][k].delay.to_bits() == nodes[0][k].delay.to_bits();
             self.state.cursors[k].rate = if steady { 1.0 } else { 1.0 - change };
@@ -331,6 +373,21 @@ impl Simulator {
         self.check_delays(time, &readings)?;
         let plan = std::sync::Arc::clone(&self.plans[self.current()].0);
         for (k, buffer) in self.delays.buffers.iter_mut().enumerate() {
+            if self.delays.foreign.contains(&k) {
+                continue;
+            }
+            // A wave that goes to and fro between pieces would bring each jump back
+            // for ever, however small it has become. The other piece need not stop for
+            // what its tolerances allow, nor for a kink, which its steps can follow.
+            if self.delays.sent.contains(&k)
+                && buffer.latest().is_some_and(|before| {
+                    let (value, plan) = (readings[k].input, &self.model.runtime().delays[k]);
+                    let size = value.abs() + self.model.scaling(plan.of).0;
+                    (value - before).abs() <= self.settings.relative_tolerance * size
+                })
+            {
+                continue;
+            }
             let own = match (level, plan.influences[k]) {
                 (None, _) => 0,
                 (Some(level), Influence::Direct) => level,
@@ -342,6 +399,46 @@ impl Simulator {
             }
         }
         Ok(())
+    }
+
+    /// The number of the delay with a result of this name.
+    pub(crate) fn delay_named(&self, name: &str) -> Option<usize> {
+        self.plans_of_delays().iter().position(|plan| self.model.name(plan.of) == name)
+    }
+
+    /// Says that the past of a delayed signal comes from another simulator.
+    pub(crate) fn expect_past(&mut self, delay: usize) {
+        self.delays.foreign.insert(delay);
+    }
+
+    /// Says that another simulator gets the past of a delayed signal.
+    pub(crate) fn send_past(&mut self, delay: usize) {
+        self.delays.sent.insert(delay);
+    }
+
+    /// How long a delay is now.
+    pub(crate) fn delay_length(&self, delay: usize) -> f64 {
+        self.read_delays(self.state.time, &self.state.values)[delay].delay
+    }
+
+    /// The past of a delayed signal.
+    pub(crate) fn past(&self, delay: usize) -> Buffer {
+        self.delays.buffers[delay].clone()
+    }
+
+    /// Takes the past of a delayed signal over from another simulator that has the
+    /// same delay. Its pieces have the same numbers there, so that the place where
+    /// this one reads stays right.
+    pub(crate) fn receive_past(&mut self, delay: usize, past: Buffer) {
+        self.delays.buffers[delay] = past;
+    }
+
+    /// Goes on in a received past if a jump in it arrives just now.
+    pub(crate) fn follow_past(&mut self) -> Outcome<()> {
+        match self.delay_break() {
+            Some(level) => self.handle_event(Some(level)),
+            None => Ok(()),
+        }
     }
 
     /// Forgets what no delay can reach any more, and keeps running integrals

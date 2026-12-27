@@ -380,6 +380,28 @@ Example: [Oil that flows through a pipe](#oil-that-flows-through-a-pipe)
 
 Example: [A cylinder, a vane and four kinds of sources](#a-cylinder-a-vane-and-four-kinds-of-sources)
 
+### `elements.split_volume`
+
+**Volume of liquid that splits a network.** A rigid vessel full of liquid between two pipes. It separates the parts of a network at its two ports: what one side does reaches the other a time \`delay\_time\` later, so that both can be computed separately, each with its own steps.
+
+**Assumptions:** it is a line in which waves travel, so that it also has a small inertia of the liquid 4\*delay\_time^2\*beta/(volume\*rho). That is the error of this coupler. It grows with the square of \`delay\_time\`, never adds energy, and shows as \`gap\`, the difference between the pressure of one port now and that of the other a time \`delay\_time\` ago. Without the error, both would be equal. If it exceeds \`limit\`, the run stops.
+
+**Equations:** p1 - z\*mdot1 = s1 and delay\_time\*der(s1) = p2(t - delay\_time) + z\*mdot2(t - delay\_time) - s1, and the same with 1 and 2 exchanged, where z = 2\*delay\_time\*beta/(volume\*rho). The lag of s1 is half of the way of a wave, and smooths jumps so that they do not go to and fro. Density rho and bulk modulus beta are those at p\_atm; gas in the liquid is neglected.
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `A` | node | `foundation.isothermal_liquid.isothermal_liquid` |
+| `B` | node | `foundation.isothermal_liquid.isothermal_liquid` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `volume` | `1e-3` | `m^3` | Volume |
+| `delay_time` | `1` | `us` | Time after which one side feels the other |
+| `limit` | `inf` | `Pa` | Largest error that is permitted |
+| `p_start` | `101325` | `Pa` | Pressure at the start |
+
+Example: [A vessel that splits a hydraulic circuit](#a-vessel-that-splits-a-hydraulic-circuit)
+
 ### `elements.translational_mechanical_converter`
 
 **Translational mechanical converter.** A cylinder with a piston. Pressure pushes R forward against C, and the volume grows as R moves forward. Exchange R and C for a chamber on the other side.
@@ -504,7 +526,7 @@ Example: [Oil that flows through a pipe](#oil-that-flows-through-a-pipe)
 |---|---|---|---|
 | `mdot0` | `0.1` | `kg/s` | Mass flow from A to B |
 
-Example: [A cylinder, a vane and four kinds of sources](#a-cylinder-a-vane-and-four-kinds-of-sources)
+Example: [A vessel that splits a hydraulic circuit](#a-vessel-that-splits-a-hydraulic-circuit)
 
 ### `sources.constant_pressure`
 
@@ -797,6 +819,39 @@ end
 ```
 
 After 1 s, `gauge.S` is 0.5096 bar and `meter.M` is 0.4350 kg/s and `meter.V` is 0.500 l/s.
+
+### A vessel that splits a hydraulic circuit
+
+```scape
+import foundation.isothermal_liquid.*;
+
+component split_circuit
+% A vessel that splits a hydraulic circuit
+% The parts on both sides of the vessel can also be computed apart: `rustscape
+% run --split --interval 1e-3`. At the end the pump drives its whole flow
+% through the outlet, which loses 0.1 bar at this flow.
+  components
+    oil = utilities.properties;
+    tank = elements.reservoir;
+    pump = sources.constant_mass_flow(mdot0 = {0.1, 'kg/s'});
+    inlet = elements.constant_volume_chamber(volume = {1, 'l'});
+    way = elements.flow_resistance;
+    vessel = elements.split_volume(volume = {5, 'l'}, delay_time = {20, 'us'});
+    outlet = elements.flow_resistance;
+    drain = elements.reservoir;
+    gauge = sensors.pressure;
+  end
+  connections
+    connect(tank.A, pump.A, oil.A);
+    connect(pump.B, inlet.A, way.A);
+    connect(way.B, vessel.A);
+    connect(vessel.B, outlet.A, gauge.A);
+    connect(outlet.B, gauge.B, drain.A);
+  end
+end
+```
+
+After 1 s, `gauge.S` is 0.1000 bar.
 
 ### Water that leaves a vessel at 6 bar in four ways
 

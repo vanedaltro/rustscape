@@ -14,8 +14,8 @@ component module
     % charge from it as long as its voltage is too far above that of the lowest group.
     % Energy: stores that of the cells, and makes heat, which flows out at H.
     % Limits: the module does not protect its cells. lowest and highest show the voltages of the
-    % weakest and the strongest group, for a control outside. The time to build a module grows with the square of the number of cells;
-    % more than 1000 are refused. battery.cells.cell with series and parallel stands for any number of equal cells.
+    % weakest and the strongest group, for a control outside.
+    % More than 1000 cells are refused. battery.cells.cell with series and parallel stands for any number of equal cells.
 
     nodes
         p = foundation.electrical.electrical;  % +:left
@@ -72,7 +72,7 @@ component module
 
     parameters(ExternalAccess = observe)
         count = checked(series * parallel, series * parallel <= 1000 || series == inf || parallel == inf, ...
-            'more than 1000 cells would take minutes to build; one battery.cells.cell with series and parallel stands for any number of equal ones');  % Number of cells
+            'more than 1000 cells are not computed one by one; one battery.cells.cell with series and parallel stands for any number of equal ones');  % Number of cells
         rows = if count > 0, series else 0 end;                                                                                                        % Groups in series that are built
     end
 

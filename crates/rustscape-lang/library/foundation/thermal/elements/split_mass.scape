@@ -1,0 +1,79 @@
+component split_mass
+% Thermal mass that splits a network
+% A body that becomes warmer as heat flows into it. It separates the parts of a
+% network at its two ports: what one side does reaches the other a time
+% `delay_time` later, so that both can be computed separately, each with its own
+% steps.
+%
+% Assumptions: it is a line in which waves travel, so that it also has an
+% inertia of the heat flow 4*delay_time^2/(mass*sp_heat). That is the error of
+% this coupler. It grows with the square of `delay_time`, never adds energy, and
+% shows as `gap`, the difference between the temperature of one port now and
+% that of the other a time `delay_time` ago. Without the error, both would be
+% equal. If it exceeds `limit`, the run stops.
+% Equations: T1 - z*Q1 = s1 and delay_time*der(s1) = T2(t - delay_time) + z*Q2(t
+% - delay_time) - s1, and the same with 1 and 2 exchanged, where z =
+% 2*delay_time/(mass*sp_heat). The lag of s1 is half of the way of a wave, and
+% smooths jumps so that they do not go to and fro.
+% Heat: becomes warmer by mass*sp_heat*der(T), and loses nothing.
+
+  nodes
+    A = foundation.thermal.thermal;   % A:left
+    B = foundation.thermal.thermal;   % B:right
+  end
+
+  parameters
+    mass = {1, 'kg'};              % Mass
+    sp_heat = {447, 'J/(kg*K)'};   % Specific heat
+    delay_time = {1, 's'};         % Time after which one side feels the other
+    limit = {inf, 'K'};            % Largest error that is permitted
+    T_start = {300, 'K'};          % Temperature at the start
+  end
+
+  variables
+    Q_A = {0, 'J/s'};                                   % Heat flow into A
+    Q_B = {0, 'J/s'};                                   % Heat flow into B
+    % A large nominal value keeps the errors from making steps shorter.
+    gap_A = {value = {0, 'K'}, nominal = {1e6, 'K'}};   % Error as seen at A
+    gap_B = {value = {0, 'K'}, nominal = {1e6, 'K'}};   % Error as seen at B
+  end
+
+  variables (Access = private)
+    to_A = {value = T_start, priority = priority.high};   % What arrives at A, smoothed
+    came_A = {300, 'K'};                                  % What arrives at A
+    to_B = {value = T_start, priority = priority.high};   % What arrives at B, smoothed
+    came_B = {300, 'K'};                                  % What arrives at B
+    late_A = {300, 'K'};                                  % Temperature of A, as B knows it
+    late_B = {300, 'K'};                                  % Temperature of B, as A knows it
+  end
+
+  branches
+    Q_A : A.Q -> *;
+    Q_B : B.Q -> *;
+  end
+
+  intermediates (Access = private)
+    z_A = 2*delay_time/(mass*sp_heat);
+    z_B = 2*delay_time/(mass*sp_heat);
+  end
+
+  equations
+    assert(mass > {0, 'kg'}, 'mass must be greater than 0 kg');
+    assert(sp_heat > {0, 'J/(kg*K)'}, 'sp_heat must be greater than 0 J/(kg*K)');
+    assert(delay_time > {0, 's'}, 'delay_time must be greater than 0 s');
+    A.T == z_A*Q_A + to_A;
+    B.T == z_B*Q_B + to_B;
+    came_A == delay(B.T + z_B*Q_B, delay_time, History = T_start);
+    delay_time*der(to_A) == came_A - to_A;
+    came_B == delay(A.T + z_A*Q_A, delay_time, History = T_start);
+    delay_time*der(to_B) == came_B - to_B;
+    late_A == delay(A.T, delay_time, History = T_start);
+    late_B == delay(B.T, delay_time, History = T_start);
+    gap_A == A.T - late_B;
+    gap_B == B.T - late_A;
+    assert(limit > {1e300, 'K'} || abs(gap_A) <= limit, ...
+      'the error of this coupler exceeds its limit; a shorter delay_time makes it smaller');
+    assert(limit > {1e300, 'K'} || abs(gap_B) <= limit, ...
+      'the error of this coupler exceeds its limit; a shorter delay_time makes it smaller');
+  end
+end

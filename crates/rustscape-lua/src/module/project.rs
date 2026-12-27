@@ -12,7 +12,7 @@ use super::faults;
 use super::mixed::{links, mixed_options};
 use super::object::{Class, Methods, Object, create};
 use super::simulation::{Running, options};
-use super::tables::{channels, signatures};
+use super::tables::{channels, list, record, signatures};
 use super::unit;
 
 impl Class for Project {
@@ -172,6 +172,49 @@ impl Class for Model {
             let options = compile_options(&arguments.options(&COMPILING)?)?;
             let digital = digital.as_ref().map(Object::value).transpose()?;
             create(lua, own.coupled(digital.as_deref(), &links, &options)?)
+        })?;
+        methods.read("run_split", 1, |lua, own, arguments| {
+            let options = options(arguments)?;
+            let mut run = own.split(&CompileOptions::default())?.simulate(&options)?;
+            run.run()?;
+            let report = run.report();
+            let couplers = list(lua, &report.couplers, |own| {
+                record!(lua, {
+                    name: own.coupler.as_str(),
+                    error: own.error,
+                    largest: own.largest,
+                })
+            })?;
+            let results = create(lua, run.results()?)?;
+            let warnings = messages(lua, &run.warnings())?;
+            let text = report.to_string();
+            Ok(record!(lua, {
+                results: results,
+                couplers: couplers,
+                warnings: warnings,
+                text: text,
+            })?)
+        })?;
+        methods.read("places_to_split", 1, |lua, own, arguments| {
+            let found = own.places_to_split(&CompileOptions::default(), &options(arguments)?)?;
+            let places = list(lua, &found.places, |own| {
+                record!(lua, {
+                    component: own.component.as_str(),
+                    coupler: own.coupler.as_str(),
+                    delay_time: own.delay_time,
+                    error: own.error,
+                    largest: own.largest,
+                    gain: own.gain,
+                })
+            })?;
+            let text = found.to_string();
+            Ok(record!(lua, {
+                places: places,
+                together: found.together,
+                gain: found.gain,
+                reason: found.reason,
+                text: text,
+            })?)
         })?;
         methods.read("export_unit", 2, unit::export)
     }

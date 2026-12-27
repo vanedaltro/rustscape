@@ -18,8 +18,8 @@ The cells are numbered group by group, beginning at n.
 charge from it as long as its voltage is too far above that of the lowest group.
 Energy: stores that of the cells, and makes heat, which flows out at H.
 Limits: the module does not protect its cells. lowest and highest show the voltages of the
-weakest and the strongest group, for a control outside. The time to build a module grows with the square of the number of cells;
-more than 1000 are refused. battery.cells.cell with series and parallel stands for any number of equal cells.
+weakest and the strongest group, for a control outside.
+More than 1000 cells are refused. battery.cells.cell with series and parallel stands for any number of equal cells.
 
 ![Parts and connections of `module`](diagrams/battery.packs.module.svg)
 
@@ -72,7 +72,7 @@ more than 1000 are refused. battery.cells.cell with series and parallel stands f
 | `bleed_stop` | `3` | `mV` | Difference at which it stops |
 | `bleed_time` | `10` | `s` | Shortest time for which a resistor is connected |
 | `shared_reference` | `false` | `true or false` | Balance towards the voltage of the input reference? |
-| `count` | `checked(series * parallel, series * parallel <= 1000 \|\| series == inf \|\| parallel == inf, ... 'more than 1000 cells would take minutes to build; one battery.cells.cell with series and parallel stands for any number of equal ones')` |  | Number of cells |
+| `count` | `checked(series * parallel, series * parallel <= 1000 \|\| series == inf \|\| parallel == inf, ... 'more than 1000 cells are not computed one by one; one battery.cells.cell with series and parallel stands for any number of equal ones')` |  | Number of cells |
 | `rows` | `if count > 0, series else 0 end` |  | Groups in series that are built |
 
 | Part | Component | Meaning |
@@ -186,8 +186,7 @@ at n.
 of the lowest group of the whole pack.
 Energy: stores that of the cells, and makes heat, which flows out at H.
 Limits: the pack does not protect its cells. For a pack of equal cells with one
-temperature, cell with series and parallel is much faster. More than 1000 cells are refused, because the time to build a pack
-grows with the square of their number.
+temperature, cell with series and parallel is much faster. More than 1000 cells are refused.
 
 ![Parts and connections of `pack`](diagrams/battery.packs.pack.svg)
 
@@ -239,7 +238,7 @@ grows with the square of their number.
 | `plate_capacity` | `500` | `J/K` | Heat capacity of the plate of each module |
 | `plate_resistance` | `0.2` | `K/W` | From each plate to the coolant |
 | `count` | `series * parallel` |  | Number of cells in each module |
-| `length` | `checked(modules, modules * series * parallel <= 1000 \|\| modules == inf \|\| series == inf \|\| parallel == inf, ... 'more than 1000 cells would take minutes to build; one battery.cells.cell with series and parallel stands for any number of equal ones')` |  | Number of modules |
+| `length` | `checked(modules, modules * series * parallel <= 1000 \|\| modules == inf \|\| series == inf \|\| parallel == inf, ... 'more than 1000 cells are not computed one by one; one battery.cells.cell with series and parallel stands for any number of equal ones')` |  | Number of modules |
 
 | Part | Component | Meaning |
 | --- | --- | --- |

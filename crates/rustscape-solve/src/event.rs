@@ -18,6 +18,7 @@ use crate::integrate::as_float;
 use crate::plan::same_held;
 use crate::simulator::{Outcome, ROUNDS, Simulator, State};
 use crate::start::{Rules, Saved, Wish};
+use crate::times::{Activity, during};
 use crate::trace::ModeChange;
 
 fn mode_at(index: usize) -> ModeId {
@@ -377,7 +378,7 @@ impl Simulator {
     /// nothing else is known to have happened.
     pub(crate) fn handle_event(&mut self, level: Option<u8>) -> Outcome<()> {
         self.counts.events += 1;
-        let result = self.happen(level);
+        let result = during(Activity::Events, || self.happen(level));
         if let Some(shared) = &mut self.counts.shared {
             shared.end_event();
         }

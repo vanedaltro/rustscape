@@ -692,3 +692,63 @@ class Fit:
             if own.name == name:
                 return own.value
         raise KeyError(name)
+
+
+@dataclass(frozen=True)
+class CouplerError:
+    """The largest error of a coupler during a run in pieces, in SI units, and the
+    largest value of the same kind at its ends."""
+
+    name: str
+    error: float
+    largest: float
+
+
+@dataclass(frozen=True, eq=False)
+class SplitRun:
+    """A complete run of a model in pieces.
+
+    `warnings` are problems that did not prevent the run, beside those of the model.
+    """
+
+    results: Results
+    couplers: list[CouplerError]
+    warnings: list[Message]
+    text: str
+
+    def __str__(self) -> str:
+        return self.text
+
+
+@dataclass(frozen=True)
+class SplitPlace:
+    """A component that a coupler could replace.
+
+    `gain` says how many times faster the run would be with this coupler alone, if
+    `delay_time` is chosen so that the error is about one percent.
+    """
+
+    component: str
+    coupler: str
+    delay_time: float
+    error: float
+    largest: float
+    gain: float
+
+
+@dataclass(frozen=True)
+class SplitPlaces:
+    """Places where a model could be split.
+
+    `together` names those that should be replaced together, for a run that is `gain`
+    times faster. It is empty if nothing is to be gained, and `reason` says why.
+    """
+
+    places: list[SplitPlace]
+    together: list[str]
+    gain: float
+    reason: str | None
+    text: str
+
+    def __str__(self) -> str:
+        return self.text

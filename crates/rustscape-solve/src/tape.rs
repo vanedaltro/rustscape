@@ -1,6 +1,7 @@
 //! Expressions as a list of simple instructions.
 
 mod native;
+mod share;
 mod slope;
 mod sweep;
 
@@ -12,6 +13,8 @@ use rustscape_ir::{
     BinaryOp, Draw, ExprId, Graph, HostId, MAX_AXES, Number, Op, Partial, Table, TableId, UnaryOp,
 };
 
+pub(crate) use share::Part;
+use share::Shared;
 pub(crate) use slope::Direction;
 pub(crate) use sweep::Slopes;
 
@@ -47,6 +50,8 @@ pub struct Tape {
     outputs: Vec<u32>,
     /// Used instead of the instructions.
     fast: Fast,
+    /// How several threads compute it together.
+    shared: Shared,
 }
 
 /// Values on which expressions depend.
@@ -178,6 +183,7 @@ impl Tape {
             instructions,
             outputs: roots.iter().map(|root| registers[root]).collect(),
             fast: Fast::default(),
+            shared: Shared::default(),
         }
     }
 
@@ -205,6 +211,10 @@ impl Tape {
         assert_eq!(inputs.fixed.len(), self.fixed, "number of fixed values");
         if let Some(native) = &self.fast.0 {
             self.run_native(&**native, inputs, results);
+            return;
+        }
+        if let Some(shares) = &self.shared.0 {
+            shares.run(inputs, results);
             return;
         }
         self.fill(inputs, work);

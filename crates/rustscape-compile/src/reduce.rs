@@ -212,6 +212,24 @@ impl Index {
         parts.any(|id| matches!(graph.op(id), Op::Time | Op::Variable(_)))
     }
 
+    /// Whether these slopes depend on nothing but adjustable parameters.
+    pub fn slopes_are_fixed(&self, graph: &Graph) -> bool {
+        let entries = self.constraints.iter().flatten().flat_map(|row| &row.entries);
+        let slopes: Vec<ExprId> = entries.map(|(_, slope)| *slope).collect();
+        graph.reachable(&slopes).into_iter().all(|id| {
+            matches!(
+                graph.op(id),
+                Op::Constant(_)
+                    | Op::Parameter(_)
+                    | Op::Unary(..)
+                    | Op::Binary(..)
+                    | Op::Select(..)
+                    | Op::Lookup(..)
+                    | Op::Inside(..)
+            )
+        })
+    }
+
     /// Positions of the equations that determine the highest derivatives.
     pub fn top(&self) -> Vec<usize> {
         (0..self.equations.len()).filter(|e| self.equations[*e].next.is_none()).collect()
@@ -357,14 +375,22 @@ impl Index {
             let mut level = 0;
             while rows.iter().any(|(order, _)| *order > level) {
                 let mut taken: Vec<(SymbolId, BTreeMap<SymbolId, f64>)> = Vec::new();
+                // Where each pivot is in this list.
+                let mut place: HashMap<SymbolId, usize> = HashMap::new();
                 for (_, row) in rows.iter().filter(|(order, _)| *order > level) {
                     let mut row = row.clone();
-                    for (pivot, other) in &taken {
+                    // Only few earlier rows matter in a large network. A row has none
+                    // of the pivots before its own, so that all come in order.
+                    let mut due: BTreeSet<usize> =
+                        row.keys().filter_map(|unknown| place.get(unknown).copied()).collect();
+                    while let Some(next) = due.pop_first() {
+                        let (pivot, other) = &taken[next];
                         let Some(factor) = row.remove(pivot) else { continue };
                         let factor = factor / other[pivot];
                         for (unknown, value) in other {
                             if unknown != pivot {
                                 *row.entry(*unknown).or_insert(0.0) -= factor * value;
+                                due.extend(place.get(unknown));
                             }
                         }
                     }
@@ -389,6 +415,7 @@ impl Index {
                         return None;
                     }
                     quality = quality.min(size);
+                    place.insert(pivot, taken.len());
                     taken.push((pivot, row));
                 }
                 for (pivot, _) in &taken {

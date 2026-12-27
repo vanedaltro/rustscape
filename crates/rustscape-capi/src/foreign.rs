@@ -443,7 +443,7 @@ records! {
     crate::message::rustscape_place { .. text }
     crate::noise::rustscape_noise_source { .. value_count }
     crate::options::rustscape_compile_options { .. input_derivative_count .. rotating_count }
-    crate::options::rustscape_options { .. memory_limit }
+    crate::options::rustscape_options { .. memory_limit .. threads }
     crate::options::rustscape_unknowns { .. count }
     crate::output::rustscape_model_message { .. text }
     crate::point::rustscape_equation { .. relative_error }
@@ -453,6 +453,8 @@ records! {
     crate::report::rustscape_event_source { .. text }
     crate::report::rustscape_work { .. elapsed }
     crate::results::rustscape_mode_change { .. to }
+    crate::split::rustscape_coupler { .. largest }
+    crate::split::rustscape_split_place { .. gain }
     crate::status::rustscape_error_info { .. original }
     crate::sweep::rustscape_sample { .. output_count }
     crate::sweep::rustscape_sweep_options { .. user }

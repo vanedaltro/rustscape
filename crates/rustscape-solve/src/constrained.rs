@@ -1,11 +1,15 @@
 //! Nonlinear equations with wishes: values that satisfy equations exactly and
 //! come as close as possible to wanted ones.
 
+use std::collections::{BTreeMap, HashSet};
+use std::sync::Arc;
+
 use rustscape_compile::native::{Acceleration, Accelerator};
 use rustscape_ir::{
-    DEFAULT_SIZE_LIMIT, Diagnostic, ExprId, Graph, HostFunction, Shape, VariableId,
+    BinaryOp, DEFAULT_SIZE_LIMIT, Diagnostic, ExprId, Graph, HostFunction, Op, Shape, VariableId,
 };
 
+use crate::crew::Crew;
 use crate::diagnose::largest;
 use crate::limit::{LIMITED, Limits};
 use crate::linear::{LinearSolver, Pattern, solver};
@@ -139,12 +143,12 @@ impl Constrained {
         }
         let (mut slopes, mut places) = (Vec::new(), Vec::new());
         for (row, &residual) in residuals.iter().enumerate() {
-            for symbol in symbols_in(graph, residual) {
+            for (symbol, term) in terms_with_symbols(graph, residual) {
                 if position[symbol] == usize::MAX {
                     continue;
                 }
                 let atom = variable(graph, symbol);
-                let slope = graph.differentiate(residual, atom, hosts, DEFAULT_SIZE_LIMIT)?;
+                let slope = graph.differentiate(term, atom, hosts, DEFAULT_SIZE_LIMIT)?;
                 if let Some(slope) = slope.expression {
                     slopes.push(slope);
                     places.push((row, position[symbol]));
@@ -227,6 +231,12 @@ impl Constrained {
     pub fn accelerate(&mut self, accelerator: &dyn Accelerator, account: &mut Acceleration) {
         self.residual.accelerate(accelerator, account);
         self.slopes.accelerate(accelerator, account);
+    }
+
+    /// Lets a crew compute equations and slopes.
+    pub fn share(&mut self, crew: &Arc<Crew>) {
+        self.residual.share(crew);
+        self.slopes.share(crew);
     }
 
     fn errors(&self, context: &Context, values: &[f64], shift: &[f64]) -> Option<Vec<f64>> {
@@ -586,7 +596,7 @@ pub(crate) fn symbols_in(graph: &Graph, root: ExprId) -> Vec<usize> {
         .reachable(&[root])
         .into_iter()
         .filter_map(|id| match graph.op(id) {
-            rustscape_ir::Op::Variable(id) => Some(id.index()),
+            Op::Variable(id) => Some(id.index()),
             _ => None,
         })
         .collect();
@@ -594,9 +604,44 @@ pub(crate) fn symbols_in(graph: &Graph, root: ExprId) -> Vec<usize> {
     found
 }
 
+/// Sums of fewer symbols than this are differentiated as a whole.
+const LONG_SUM: usize = 16;
+
+/// The symbols in an expression, sorted, each with the part of the expression
+/// that has the same slope by it.
+///
+/// Where many parts of a network meet, one equation is a sum of as many flows. To
+/// go through all of it for each symbol would take a time that grows with the
+/// square of the network, although most symbols are in only one of its terms.
+pub(crate) fn terms_with_symbols(graph: &Graph, root: ExprId) -> Vec<(usize, ExprId)> {
+    let symbols = symbols_in(graph, root);
+    if symbols.len() < LONG_SUM {
+        return symbols.into_iter().map(|symbol| (symbol, root)).collect();
+    }
+    let mut owner: BTreeMap<usize, ExprId> = BTreeMap::new();
+    let mut pending = vec![root];
+    let mut seen = HashSet::new();
+    while let Some(id) = pending.pop() {
+        if !seen.insert(id) {
+            // Several sums share this one. To follow it each time could take for ever.
+            owner.extend(symbols_in(graph, id).into_iter().map(|symbol| (symbol, root)));
+            continue;
+        }
+        if let Op::Binary(BinaryOp::Add, a, b) = graph.op(id) {
+            pending.extend([*a, *b]);
+            continue;
+        }
+        for symbol in symbols_in(graph, id) {
+            // Symbols of several terms need the whole.
+            owner.entry(symbol).and_modify(|own| *own = root).or_insert(id);
+        }
+    }
+    owner.into_iter().collect()
+}
+
 #[cfg(test)]
 mod tests {
-    use rustscape_ir::{BinaryOp, UnaryOp};
+    use rustscape_ir::UnaryOp;
 
     use super::*;
 
@@ -633,6 +678,29 @@ mod tests {
         let mut values = vec![1.0];
         equations.follow(&CONTEXT, &mut values, &goals, &bounds).unwrap();
         assert!((values[0] + 1.769_292_354_238_631).abs() < 1e-9, "{values:?}");
+    }
+
+    #[test]
+    fn sums_that_share_sums_are_followed_once() {
+        // Each sum adds the two before it, so that there are more ways through them
+        // than anybody could follow.
+        let mut graph = Graph::default();
+        let symbols: Vec<ExprId> = (0..30).map(|k| variable(&mut graph, k)).collect();
+        let sum = |graph: &mut Graph, list: &[ExprId]| {
+            list.iter().copied().reduce(|a, b| graph.binary(BinaryOp::Add, a, b)).unwrap()
+        };
+        let (mut before, mut last) = (sum(&mut graph, &symbols[..18]), symbols[18]);
+        for _ in 0..90 {
+            let next = graph.binary(BinaryOp::Add, before, last);
+            (before, last) = (last, next);
+        }
+        let square = graph.binary(BinaryOp::Multiply, symbols[20], symbols[20]);
+        let root = graph.binary(BinaryOp::Add, last, square);
+        let found = terms_with_symbols(&graph, root);
+        let whole = |k: &usize| *k <= 18;
+        let expected: Vec<_> = (0..19).chain([20]).map(|k| (k, whole(&k))).collect();
+        let found: Vec<_> = found.iter().map(|(k, term)| (*k, *term == root)).collect();
+        assert_eq!(found, expected);
     }
 
     #[test]

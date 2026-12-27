@@ -573,6 +573,10 @@ pin 1 has 1 at 1.693 ms
 
 `rustscape_assembly_open` reads the assembly in a STEP file, and the other functions that begin with `rustscape_assembly_` make a mechanism from it. [cad.md](../cad.md#in-each-language) has a program. Numbers that are not known, such as the mass without a density, are NaN, and lists of them null.
 
+## Large networks
+
+`threads` in `rustscape_options` lets several threads compute a [large network](../large-networks.md), with the same results. `rustscape_model_run_split` runs it in pieces, split at the couplers in it; `rustscape_split_results` gives what was recorded, and `rustscape_split_get` the error of each coupler. `rustscape_model_places_to_split` proposes places for couplers.
+
 ## What the library notices, and what it cannot
 
 | Mistake | Effect |

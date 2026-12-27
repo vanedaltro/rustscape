@@ -134,6 +134,7 @@ impl Simulation {
         options.set_item("conserve_impulses", own.conserve_impulses)?;
         options.set_item("energy", own.energy)?;
         options.set_item("memory_limit", own.memory_limit)?;
+        options.set_item("threads", own.threads)?;
         Ok(options)
     }
 

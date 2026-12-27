@@ -168,6 +168,7 @@ void defaults() {
   const Options options;
   CHECK(options.stop == own.stop && options.rtol == own.rtol && options.atol == own.atol);
   CHECK(own.max_step == 0.0 && own.interval == 0.0 && own.memory_limit == 0);
+  CHECK(own.threads == 0 && options.threads == 1);
   CHECK(own.events == 0 && own.conserve_impulses == 0 && own.energy == 0);
   // Null stands for `bdf` and for `**`.
   CHECK(own.method == nullptr || options.method == own.method);
@@ -740,6 +741,57 @@ void amplitudes() {
   FAILS("invalid-value", options.phasor = "50 V");
 }
 
+/// Two networks with something between them.
+Model net(const std::string &coupler) {
+  return Project::from_text("net.scape", R"(component net
+components
+  source = foundation.electrical.sources.ac_voltage(amp = {100, 'V'}, frequency = {50, 'Hz'});
+  r = foundation.electrical.elements.resistor(R = {1, 'Ohm'});
+  line = )" + coupler + R"(;
+  c = foundation.electrical.elements.capacitor(c = {20, 'uF'}, r = {0.1, 'Ohm'});
+  load = foundation.electrical.elements.resistor(R = {20, 'Ohm'});
+  ground = foundation.electrical.elements.reference;
+end
+connections
+  connect(source.p, r.p);
+  connect(r.n, line.p);
+  connect(line.n, c.p, load.p);
+  connect(source.n, c.n, load.n, ground.V);
+end
+equations
+  assert(load.v < {50, 'V'}, 'too much', Action = simscape.enum.assert.action.warn);
+end
+end
+)")
+      .model();
+}
+
+void pieces() {
+  const std::string coupler = "foundation.electrical.couplers.split_inductor";
+  const Model model = net(coupler + "(l = {10, 'mH'}, delay_time = {20, 'us'})");
+  Options options;
+  options.stop = 0.02;
+  options.interval = 1e-4;
+  const SplitRun one = model.run_split(options);
+  options.threads = 4;
+  const SplitRun four = model.run_split(options);
+  const std::vector<double> voltage = one.results.values("load.v");
+  CHECK(voltage.size() == 201 && voltage == four.results.values("load.v"));
+  CHECK(one.couplers.size() == 1 && one.couplers[0].name == "line");
+  CHECK(one.couplers[0].error > 0.0 && one.couplers[0].error < 0.03 * one.couplers[0].largest);
+  CHECK(one.text.find("2 pieces") != std::string::npos);
+  CHECK(!one.warnings.empty() && one.warnings[0].text.find("too much") != std::string::npos);
+  options.interval.reset();
+  FAILS("cannot-split", model.run_split(options));
+
+  const SplitPlaces found =
+      net("foundation.electrical.elements.inductor").places_to_split(options);
+  CHECK(found.places.size() == 1 && found.places[0].component == "line");
+  CHECK(found.places[0].coupler == coupler && found.places[0].delay_time > 0.0);
+  CHECK(!found.places[0].together);
+  CHECK(found.text.find("gains nothing") != std::string::npos);
+}
+
 void refused_choices() {
   const CompiledModel model = compile(TANK);
   Options options;
@@ -1053,6 +1105,7 @@ int main() {
     digital();
     amplitudes();
     refused_choices();
+    pieces();
     mixed();
     functions_in_coupled_runs();
     netlists();

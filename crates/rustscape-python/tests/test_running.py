@@ -60,6 +60,7 @@ def test_defaults_are_those_of_the_documentation(lag: CompiledModel) -> None:
         "conserve_impulses": False,
         "energy": False,
         "memory_limit": None,
+        "threads": 1,
     }
 
 
@@ -77,6 +78,7 @@ def test_all_options_arrive(lag: CompiledModel) -> None:
         "conserve_impulses": True,
         "energy": False,
         "memory_limit": 4096,
+        "threads": 2,
     }
     simulation = lag.simulate(**options)
     assert simulation.options == options
@@ -284,3 +286,49 @@ def test_four_threads_take_less_than_half_the_time(chain: CompiledModel) -> None
         if possible >= 0.45:
             pytest.skip(f"four threads are not twice as fast here in any work ({possible:.2f})")
     assert statistics.median(ratios) < 0.5
+
+
+NET = """component net
+components
+    source = foundation.electrical.sources.ac_voltage(amp = {100, 'V'}, frequency = {50, 'Hz'});
+    r = foundation.electrical.elements.resistor(R = {1, 'Ohm'});
+    line = COUPLER;
+    c = foundation.electrical.elements.capacitor(c = {20, 'uF'}, r = {0.1, 'Ohm'});
+    load = foundation.electrical.elements.resistor(R = {20, 'Ohm'});
+    ground = foundation.electrical.elements.reference;
+end
+connections
+    connect(source.p, r.p);
+    connect(r.n, line.p);
+    connect(line.n, c.p, load.p);
+    connect(source.n, c.n, load.n, ground.V);
+end
+equations
+    assert(load.v < {50, 'V'}, 'too much', Action = simscape.enum.assert.action.warn);
+end
+end
+"""
+
+
+def net(coupler: str) -> Model:
+    return Project.from_text("net.scape", NET.replace("COUPLER", coupler)).model()
+
+
+def test_a_network_runs_in_pieces() -> None:
+    coupler = "foundation.electrical.couplers.split_inductor"
+    model = net(coupler + "(l = {10, 'mH'}, delay_time = {20, 'us'})")
+    runs = [model.run_split(stop=0.02, interval=1e-4, threads=threads) for threads in (1, 2, 4)]
+    first = runs[0]
+    assert "2 pieces" in str(first) and len(first.results["load.v"]) == 201
+    (line,) = first.couplers
+    assert line.name == "line" and 0 < line.error < 0.03 * line.largest
+    assert "too much" in str(first.warnings[0])
+    for other in runs[1:]:
+        assert np.array_equal(first.results["load.v"], other.results["load.v"])
+    with pytest.raises(Error, match="interval"):
+        model.run_split(stop=0.02)
+
+    found = net("foundation.electrical.elements.inductor").places_to_split(stop=0.02, threads=2)
+    assert [own.component for own in found.places] == ["line"]
+    assert found.places[0].coupler == coupler and found.places[0].delay_time > 0
+    assert found.together == [] and found.reason is not None and found.reason in str(found)

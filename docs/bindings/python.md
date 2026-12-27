@@ -414,6 +414,40 @@ pulled True 1.916 ms
 
 [bindings.md](../bindings.md#digital-and-analog-parts) lists what a `MixedSimulation` can do.
 
+## Large networks
+
+The option `threads` lets several threads compute a [large network](../large-networks.md), and `run_split` runs it in pieces, split at the couplers in it. Both give the same numbers with any number of threads:
+
+```python
+import rustscape
+
+coil = rustscape.Project.from_text(
+    "coil.scape",
+    """component coil
+  components
+    source = foundation.electrical.sources.dc_voltage(v0 = {12, 'V'});
+    line = foundation.electrical.couplers.split_inductor(l = {10, 'mH'}, delay_time = {20, 'us'});
+    load = foundation.electrical.elements.resistor(R = {10, 'Ohm'});
+    ground = foundation.electrical.elements.reference;
+  end
+  connections
+    connect(source.p, line.p);
+    connect(line.n, load.p);
+    connect(source.n, load.n, ground.V);
+  end
+end
+""",
+)
+split = coil.model().run_split(stop=0.01, interval=1e-4, threads=2)
+print(f"{split.results['load.i'][-1]:.3f} A", split.couplers[0].name)
+```
+
+```text
+1.200 A line
+```
+
+`split.text` is what the command line shows, and `places_to_split` proposes places for couplers.
+
 ## Netlists, robots and simulation units
 
 A `Netlist` computes what a [SPICE netlist](../spice.md) asks for:

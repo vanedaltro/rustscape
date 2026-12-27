@@ -16,7 +16,7 @@ use rustscape_ir::{
 };
 
 use super::{Inputs, Instruction, Tape};
-use crate::constrained::{symbols_in, variable};
+use crate::constrained::{terms_with_symbols, variable};
 use crate::dual::Dual;
 
 /// How many changes are followed together.
@@ -377,14 +377,14 @@ impl Slopes {
         let mut derived: HashMap<usize, HashMap<ExprId, Option<ExprId>>> = HashMap::new();
         let mut simplified = HashMap::new();
         for (row, &root) in rows.iter().enumerate() {
-            for symbol in symbols_in(graph, root) {
+            for (symbol, term) in terms_with_symbols(graph, root) {
                 if !counts(symbol) {
                     continue;
                 }
                 let atom = variable(graph, symbol);
                 let known = derived.entry(symbol).or_default();
                 let slope =
-                    graph.differentiate_again(root, atom, hosts, DEFAULT_SIZE_LIMIT, known)?;
+                    graph.differentiate_again(term, atom, hosts, DEFAULT_SIZE_LIMIT, known)?;
                 let Some(slope) = slope.expression else { continue };
                 slopes.push(graph.rewrite_again(slope, &mut simplified, simplify));
                 pairs.push((row, symbol));
@@ -406,6 +406,7 @@ mod tests {
     use rustscape_ir::{Extrapolation, Interpolation, Library, Partial};
 
     use super::*;
+    use crate::constrained::symbols_in;
 
     const COUNT: usize = 30;
 

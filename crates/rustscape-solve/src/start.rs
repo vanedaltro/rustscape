@@ -554,10 +554,11 @@ impl Simulator {
             sources.push(None);
             extra += 1;
         };
+        let asked: BTreeSet<SymbolId> = wishes.iter().map(|wish| wish.symbol).collect();
         for (&id, &definition) in &eliminated {
             let symbol = system.symbol(id);
             let limited = model.variables[symbol.variable.index()].bounds.is_some();
-            if symbol.order == 0 && (limited || wishes.iter().any(|wish| wish.symbol == id)) {
+            if symbol.order == 0 && (limited || asked.contains(&id)) {
                 own_column(&mut graph, id, definition);
             }
         }

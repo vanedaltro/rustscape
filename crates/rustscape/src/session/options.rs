@@ -96,6 +96,10 @@ pub struct Options {
     pub energy: bool,
     /// Note which components the work of the run belongs to.
     pub profile: bool,
+    /// How many threads compute one step of a large network, or zero for as many
+    /// as there are processors. The results are the same to the last bit for every
+    /// number. See [`Simulator::set_threads`](crate::solver::Simulator::set_threads).
+    pub threads: usize,
     /// How many bytes of memory the recorded values may use before older ones
     /// move to a temporary file, from where they can only be copied. Without a
     /// limit, everything stays in memory.
@@ -119,6 +123,7 @@ impl Default for Options {
             conserve_impulses: false,
             energy: false,
             profile: false,
+            threads: 1,
             memory_limit: None,
         }
     }
@@ -158,10 +163,21 @@ impl Options {
         }
     }
 
+    /// The number of threads, with zero for one on each processor.
+    pub(super) fn processors(&self) -> usize {
+        match self.threads {
+            0 => std::thread::available_parallelism().map_or(1, usize::from),
+            threads => threads,
+        }
+    }
+
+    pub(super) fn selection(&self) -> Selection {
+        Selection::new(&texts(&self.record)).without(&texts(&self.without))
+    }
+
     /// What is recorded, with the charts of chosen faults in any case.
     pub(super) fn recording(&self, faults: impl Iterator<Item = String>) -> Recording {
-        let selection = Selection::new(&texts(&self.record)).without(&texts(&self.without));
-        let selection = selection.keeping(faults);
+        let selection = self.selection().keeping(faults);
         let sampling = match self.interval {
             None => Sampling::Steps,
             Some(interval) if self.events => Sampling::EveryAndEvents(interval),

@@ -156,11 +156,11 @@ impl Netlist {
     #[pyo3(signature = (
         analysis, *, rtol=None, atol=None, method="bdf", max_step=None, record=None,
         without=Vec::new(), interval=None, events=false, conserve_impulses=false, energy=false,
-        memory_limit=None
+        memory_limit=None, threads=1
     ))]
     #[pyo3(text_signature = "($self, analysis, *, rtol=None, atol=None, method='bdf', \
         max_step=None, record=None, without=(), interval=None, events=False, \
-        conserve_impulses=False, energy=False, memory_limit=None)")]
+        conserve_impulses=False, energy=False, memory_limit=None, threads=1)")]
     fn simulate(
         &self,
         py: Python<'_>,
@@ -176,6 +176,7 @@ impl Netlist {
         conserve_impulses: bool,
         energy: bool,
         memory_limit: Option<usize>,
+        threads: usize,
     ) -> PyResult<Simulation> {
         let analysis = self.analysis(py, analysis)?;
         let given = Options {
@@ -186,6 +187,7 @@ impl Netlist {
             conserve_impulses,
             energy,
             memory_limit,
+            threads,
             ..Choices { method, record }.read(py)?
         };
         let mut options = self.0.completed(analysis, given);

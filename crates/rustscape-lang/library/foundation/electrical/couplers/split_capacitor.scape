@@ -1,0 +1,75 @@
+component split_capacitor
+% Capacitor that splits a network
+% A capacitor from a junction to the ground. It separates the parts of a network
+% at its two ports: what one side does reaches the other a time `delay_time`
+% later, so that both can be computed separately, each with its own steps.
+%
+% Assumptions: it is a line in which waves travel, so that it also has a small
+% inductance 4*delay_time^2/c between its ports. That is the error of this
+% coupler. It grows with the square of `delay_time`, never adds energy, and
+% shows as `gap`, the difference between the voltage of one port now and that of
+% the other a time `delay_time` ago. Without the error, both would be equal. If
+% it exceeds `limit`, the run stops.
+% Equations: v1 - z*i1 = s1 and delay_time*der(s1) = v2(t - delay_time) + z*i2(t
+% - delay_time) - s1, and the same with 1 and 2 exchanged, where z =
+% 2*delay_time/c. The lag of s1 is half of the way of a wave, and smooths jumps
+% so that they do not go to and fro.
+
+  nodes
+    p = foundation.electrical.electrical;   % +:left
+    n = foundation.electrical.electrical;   % -:right
+  end
+
+  parameters
+    c = {1, 'uF'};            % Capacitance
+    delay_time = {1, 'us'};   % Time after which one side feels the other
+    limit = {inf, 'V'};       % Largest error that is permitted
+    v_start = {0, 'V'};       % Voltage at the start
+  end
+
+  variables
+    i_p = {0, 'A'};   % Current into p
+    i_n = {0, 'A'};   % Current into n
+    % A large nominal value keeps the errors from making steps shorter.
+    gap_p = {value = {0, 'V'}, nominal = {1e6, 'V'}};   % Error as seen at p
+    gap_n = {value = {0, 'V'}, nominal = {1e6, 'V'}};   % Error as seen at n
+  end
+
+  variables (Access = private)
+    to_p = {value = v_start, priority = priority.high};   % What arrives at p, smoothed
+    came_p = {0, 'V'};                                    % What arrives at p
+    to_n = {value = v_start, priority = priority.high};   % What arrives at n, smoothed
+    came_n = {0, 'V'};                                    % What arrives at n
+    late_p = {0, 'V'};                                    % Voltage of p, as n knows it
+    late_n = {0, 'V'};                                    % Voltage of n, as p knows it
+  end
+
+  branches
+    i_p : p.i -> *;
+    i_n : n.i -> *;
+  end
+
+  intermediates (Access = private)
+    z_p = 2*delay_time/c;
+    z_n = 2*delay_time/c;
+  end
+
+  equations
+    assert(c > {0, 'F'}, 'c must be greater than 0 F');
+    assert(delay_time > {0, 's'}, 'delay_time must be greater than 0 s');
+    p.v == z_p*i_p + to_p;
+    n.v == z_n*i_n + to_n;
+    came_p == delay(n.v + z_n*i_n, delay_time, History = v_start);
+    delay_time*der(to_p) == came_p - to_p;
+    came_n == delay(p.v + z_p*i_p, delay_time, History = v_start);
+    delay_time*der(to_n) == came_n - to_n;
+    late_p == delay(p.v, delay_time, History = v_start);
+    late_n == delay(n.v, delay_time, History = v_start);
+    gap_p == p.v - late_n;
+    gap_n == n.v - late_p;
+    assert(limit > {1e300, 'V'} || abs(gap_p) <= limit, ...
+      'the error of this coupler exceeds its limit; a shorter delay_time makes it smaller');
+    assert(limit > {1e300, 'V'} || abs(gap_n) <= limit, ...
+      'the error of this coupler exceeds its limit; a shorter delay_time makes it smaller');
+  end
+end

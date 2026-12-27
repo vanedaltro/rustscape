@@ -45,6 +45,8 @@ struct Analysis {
     graph: Graph,
     symbols: Symbols,
     index: Index,
+    /// Whether the best choice of states depends on nothing but parameters.
+    fixed_choice: bool,
     eliminated: Vec<(SymbolId, ExprId)>,
     notes: Vec<Diagnostic>,
     /// Systems for the choices of states used so far.
@@ -83,6 +85,9 @@ struct Content {
     sources: Vec<Option<usize>>,
     blocks: Vec<Block>,
     constraints: Vec<ExprId>,
+    /// The parameters for which this choice of states was found to be good, if it
+    /// depends on nothing else.
+    settled: Mutex<Option<Vec<f64>>>,
 }
 
 /// Two systems are equal if they contain the same equations, states and
@@ -334,8 +339,9 @@ pub(crate) fn analyse(
     let analysis = Arc::new(Analysis {
         base: Arc::clone(base),
         settings,
-        graph,
         symbols,
+        fixed_choice: index.slopes_are_fixed(&graph),
+        graph,
         index,
         eliminated: reduced.eliminated,
         notes: without_repeats(notes),
@@ -467,6 +473,7 @@ impl Analysis {
             equations: used.iter().map(residual).collect(),
             blocks,
             constraints: constraints.iter().map(residual).collect(),
+            settled: Mutex::new(None),
         })
     }
 }
@@ -620,6 +627,27 @@ impl System {
     ///
     /// Fails if the new choice does not determine all quantities.
     pub fn reselect(&self, point: &Point) -> Result<Option<Arc<Self>>, Vec<Diagnostic>> {
+        if !self.analysis.fixed_choice {
+            return self.choose_again(point);
+        }
+        // In a large network, this takes longer than a step.
+        let same = |known: &Vec<f64>| {
+            let bits = known.iter().zip(point.parameters).all(|(a, b)| a.to_bits() == b.to_bits());
+            bits && known.len() == point.parameters.len()
+        };
+        let settled = &self.content.settled;
+        if settled.lock().unwrap_or_else(PoisonError::into_inner).as_ref().is_some_and(same) {
+            return Ok(None);
+        }
+        let better = self.choose_again(point)?;
+        if better.is_none() {
+            *settled.lock().unwrap_or_else(PoisonError::into_inner) =
+                Some(point.parameters.to_vec());
+        }
+        Ok(better)
+    }
+
+    fn choose_again(&self, point: &Point) -> Result<Option<Arc<Self>>, Vec<Diagnostic>> {
         let analysis = &self.analysis;
         let (graph, symbols, index) = (&analysis.graph, &analysis.symbols, &analysis.index);
         let size = |id: SymbolId| nominal(&analysis.base, symbols, id);

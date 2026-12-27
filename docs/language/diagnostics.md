@@ -140,6 +140,7 @@ These concern a complete model. The places are the equations and components that
 | `contradiction` | An equation contradicts others, whatever the values are |
 | `hard-start` | The equations for the start are not known to conflict, but no values were found; from the same explanation |
 | `invalid-history` | The history of a delay uses a table that ends at its data |
+| `cannot-split` | A model cannot run in pieces: it has no coupler, its parts are also connected in another way, or an option is missing; see [large networks](../large-networks.md) |
 | `invalid-setting` | A setting of the compiler or solver makes no sense, such as a tolerance of zero |
 | `not-adjustable` | A parameter cannot be changed without building the model again |
 | `open-flows` | Parallel paths without resistance leave open how a flow divides. A note if it was divided evenly, otherwise an error |

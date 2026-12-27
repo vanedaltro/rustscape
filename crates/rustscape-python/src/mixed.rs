@@ -107,11 +107,11 @@ impl MixedModel {
     #[pyo3(signature = (
         *, stop=10.0, rtol=1e-6, atol=1e-9, method="bdf", max_step=None, record=None,
         without=Vec::new(), interval=None, events=false, conserve_impulses=false, energy=false,
-        memory_limit=None
+        memory_limit=None, threads=1
     ))]
     #[pyo3(text_signature = "($self, *, stop=10.0, rtol=1e-06, atol=1e-09, method='bdf', \
         max_step=None, record=None, without=(), interval=None, events=False, \
-        conserve_impulses=False, energy=False, memory_limit=None)")]
+        conserve_impulses=False, energy=False, memory_limit=None, threads=1)")]
     fn simulate(
         &self,
         py: Python<'_>,
@@ -127,6 +127,7 @@ impl MixedModel {
         conserve_impulses: bool,
         energy: bool,
         memory_limit: Option<usize>,
+        threads: usize,
     ) -> PyResult<MixedSimulation> {
         let choices = Choices { method, record };
         let options = Options {
@@ -140,6 +141,7 @@ impl MixedModel {
             conserve_impulses,
             energy,
             memory_limit,
+            threads,
             ..choices.read(py)?
         };
         let run = computed(py, || self.0.simulate(&options))?;
