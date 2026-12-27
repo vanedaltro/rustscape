@@ -1278,7 +1278,7 @@ def storage(visit):
 
 
 # The view of parts: its fields and buttons, in the order in which they are used, and places of the clock.
-DENSITY, MAKE, FILE_OF_PARTS, CLOSE_PARTS = (1315, 155), (1270, 97), (715, 22), (1394, 68)
+DENSITY, MAKE, FILE_OF_PARTS, CLOSE_PARTS = (1315, 155), (1270, 97), (847, 22), (1394, 68)
 ALL_CLEAR, FIRST_JOINT, FRONT_OF_BOB = (1270, 401), (1200, 430), (900, 420)
 COMPARE, TAKE_NEW = (1270, 97), (1184, 287)
 CLOCK, NEW_CLOCK = (ROOT / "editor/check/files" / name for name in ("clock.step", "clock_new.step"))
@@ -1404,7 +1404,7 @@ def cad(visit):
     assert not [own for own in visit.answers("messages")[-1][1]["messages"] if own["severity"] == "error"]
     results = visit.run("results")
     assert results["moves"] and not results["failed"]
-    visit.menu(FILE_OF_PARTS, (735, 53))
+    visit.menu(FILE_OF_PARTS, (867, 53))
     visit.settle()
     assert len(step("parts")[-1][1]["parts"]) == 4
     visit.picture("c9-again")

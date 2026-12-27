@@ -558,3 +558,19 @@ fn a_change_during_a_pause_never_shows_the_past() {
     }
     assert!(last > 0.5 && run.changes().len() == 10, "{last}");
 }
+
+#[test]
+fn a_run_goes_on_when_nobody_can_end_its_pause() {
+    let model = driven();
+    let mut run = model.simulate(&Options::until(1.0)).unwrap();
+    let paused = WatchOptions { paused: true, ..WatchOptions::default().at_pace(1e-6) };
+    let watch = run.watch(&paused).unwrap();
+    let copy = watch.clone();
+    drop(watch);
+    assert_eq!(run.advance_for(1.0, 0.05).unwrap(), None);
+    assert_eq!(run.time(), 0.0);
+    // With a wish that nobody has heard.
+    copy.pause();
+    drop(copy);
+    assert_eq!(run.run().unwrap(), Progress::Reached);
+}

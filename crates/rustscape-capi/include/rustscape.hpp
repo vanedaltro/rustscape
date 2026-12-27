@@ -1642,6 +1642,204 @@ inline std::vector<FaultChange> read(const FaultChangesHandle &handle) {
 }
 }  // namespace detail
 
+/// What to see of a run, and how fast it goes.
+struct WatchOptions {
+  /// Patterns of variables whose values are in each picture. They need not be
+  /// recorded.
+  std::vector<std::string> variables;
+  /// The most pictures in a second of the clock.
+  double rate = 60.0;
+  /// Seconds of the model in a second of the clock. Without it, the run is as
+  /// fast as it can be.
+  std::optional<double> pace;
+  /// Whether the run waits at its start until `Watch::resume`.
+  bool paused = false;
+};
+
+/// Where a body is and how it is turned.
+struct Pose {
+  /// The place of its origin in m, with z upwards.
+  std::array<double, 3> position{};
+  /// A unit quaternion with the real part first.
+  std::array<double, 4> turn{};
+};
+
+/// What a run was doing when a picture was made.
+enum class RunState : std::int32_t {
+  running = RUSTSCAPE_RUN_STATE_RUNNING,
+  paused = RUSTSCAPE_RUN_STATE_PAUSED,
+  /// It is not being advanced: it has reached a time, ended or failed.
+  resting = RUSTSCAPE_RUN_STATE_RESTING,
+};
+
+/// A run at one moment.
+struct Picture {
+  /// The time in the model, in seconds.
+  double time = 0.0;
+  /// Where the bodies are, in the order of `Watch::bodies`.
+  std::vector<Pose> places;
+  /// The values in SI units, in the order of `Watch::variables`.
+  std::vector<double> values;
+  /// How many seconds of the clock the run is behind its pace.
+  double behind = 0.0;
+  RunState state = RunState::running;
+  /// Counts the pictures of the run from one. Some are missing for whoever is
+  /// too slow for them.
+  std::uint64_t number = 0;
+};
+
+/// A change of an input or an adjustable parameter during a run.
+struct InputChange {
+  /// In seconds.
+  double time = 0.0;
+  std::string name;
+  /// In the SI unit.
+  double value = 0.0;
+};
+
+namespace detail {
+using InputChangesHandle = Handle<rustscape_input_changes, rustscape_input_changes_release>;
+
+inline std::vector<InputChange> read(const InputChangesHandle &handle) {
+  std::size_t count = 0;
+  check(rustscape_input_changes_count(handle.get(), &count));
+  std::vector<InputChange> list;
+  list.reserve(count);
+  for (std::size_t index = 0; index < count; ++index) {
+    auto own = sized<rustscape_input_change>();
+    check(rustscape_input_changes_get(handle.get(), index, &own));
+    list.push_back({own.time, own.name, own.value});
+  }
+  return list;
+}
+
+inline InputChangesHandle made(const std::vector<InputChange> &changes) {
+  std::vector<double> times;
+  std::vector<double> values;
+  for (const InputChange &own : changes) {
+    times.push_back(own.time);
+    values.push_back(own.value);
+  }
+  const Texts names(changes, [](const InputChange &own) -> const std::string & { return own.name; });
+  const double nothing = 0.0;
+  InputChangesHandle handle;
+  check(rustscape_input_changes_new(times.empty() ? &nothing : times.data(), names.data(),
+                                    values.empty() ? &nothing : values.data(), changes.size(),
+                                    handle.out()));
+  return handle;
+}
+}  // namespace detail
+
+/// The text of a file with changes, which loses nothing. The command line reads
+/// it too.
+inline std::string write_changes(const std::vector<InputChange> &changes) {
+  const detail::InputChangesHandle handle = detail::made(changes);
+  const char *text = nullptr;
+  detail::check(rustscape_input_changes_text(handle.get(), &text));
+  return text;
+}
+
+/// Reads the text of a file with changes.
+inline std::vector<InputChange> read_changes(const std::string &text) {
+  detail::InputChangesHandle handle;
+  detail::check(rustscape_input_changes_read(detail::text(text), handle.out()));
+  return detail::read(handle);
+}
+
+/// Looks at a run while another thread advances it, or between the parts of an
+/// advance. Any thread can use it, but only one at a time can take pictures.
+/// When it is gone, the run waits no more.
+class Watch {
+ public:
+  /// The names of the bodies, with the path of their mechanism.
+  std::vector<std::string> bodies() const {
+    return detail::ask(rustscape_watch_bodies, native());
+  }
+  /// The variables whose values are in each picture.
+  std::vector<Channel> variables() const {
+    return detail::ask(rustscape_watch_variables, native());
+  }
+
+  /// The newest picture, unless it was taken already. This never waits.
+  std::optional<Picture> latest() {
+    PictureHandle picture;
+    detail::check(rustscape_watch_latest(native(), picture.out()));
+    return read(picture);
+  }
+  /// The newest picture that was not taken yet. If there is none, this waits
+  /// for one, at most so many seconds. The run must go on in another thread.
+  std::optional<Picture> wait(double seconds) {
+    PictureHandle picture;
+    detail::check(rustscape_watch_wait(native(), seconds, picture.out()));
+    return read(picture);
+  }
+  /// Whether there will be no more pictures.
+  bool is_over() const {
+    std::int32_t over = 0;
+    detail::check(rustscape_watch_is_over(native(), &over));
+    return over != 0;
+  }
+
+  /// Lets the run wait after its present step.
+  void pause() { detail::check(rustscape_watch_pause(handle_.get())); }
+  /// Lets the run go on.
+  void resume() { detail::check(rustscape_watch_resume(handle_.get())); }
+  bool is_paused() const {
+    std::int32_t paused = 0;
+    detail::check(rustscape_watch_is_paused(native(), &paused));
+    return paused != 0;
+  }
+
+  /// Chooses how many seconds of the model go by in a second of the clock.
+  void set_pace(std::optional<double> pace) {
+    detail::check(rustscape_watch_set_pace(handle_.get(), detail::chosen(pace)));
+  }
+  std::optional<double> pace() const {
+    double pace = 0.0;
+    detail::check(rustscape_watch_pace(native(), &pace));
+    return pace == 0.0 ? std::nullopt : std::optional(pace);
+  }
+
+  /// Changes an input or an adjustable parameter from the moment on that the
+  /// run shows. The run notes it among `Simulation::changes`.
+  void set(const std::string &name, double value, const std::string &unit = {}) {
+    detail::check(rustscape_watch_set(handle_.get(), detail::text(name), value,
+                                      detail::text_or_null(unit)));
+  }
+
+  const rustscape_watch *native() const noexcept { return handle_.get(); }
+
+ private:
+  friend class Simulation;
+  using PictureHandle = detail::Handle<rustscape_picture, rustscape_picture_release>;
+  Watch() = default;
+
+  static std::optional<Picture> read(const PictureHandle &handle) {
+    if (!handle) {
+      return std::nullopt;
+    }
+    auto moment = detail::sized<rustscape_moment>();
+    detail::check(rustscape_picture_moment(handle.get(), &moment));
+    Picture picture;
+    picture.time = moment.time;
+    picture.behind = moment.behind;
+    picture.state = static_cast<RunState>(moment.state);
+    picture.number = moment.number;
+    const double *numbers = nullptr;
+    std::size_t count = 0;
+    detail::check(rustscape_picture_places(handle.get(), &numbers, &count));
+    for (std::size_t at = 0; at + 7 <= count; at += 7) {
+      const double *own = numbers + at;
+      picture.places.push_back({{own[0], own[1], own[2]}, {own[3], own[4], own[5], own[6]}});
+    }
+    detail::check(rustscape_picture_values(handle.get(), &numbers, &count));
+    picture.values.assign(numbers, numbers + count);
+    return picture;
+  }
+
+  detail::Handle<rustscape_watch, rustscape_watch_release> handle_;
+};
+
 /// Outputs at chosen times, and their derivatives by parameters.
 struct Sensitivities {
   std::vector<double> times;
@@ -1809,6 +2007,49 @@ class Simulation {
     std::int32_t progress = 0;
     detail::check(rustscape_simulation_run(native(), &progress));
     return static_cast<Progress>(progress);
+  }
+
+  /// Advances to a time, but returns after about so many seconds of the clock,
+  /// for a program that has something else to do in between. Nothing means that
+  /// there is more to do: call it again with the same time. The results do not
+  /// depend on how often it returns.
+  std::optional<Progress> advance_for(double time, double seconds) {
+    std::int32_t done = 0;
+    std::int32_t progress = 0;
+    detail::check(rustscape_simulation_advance_for(native(), time, seconds, &done, &progress));
+    return done != 0 ? std::optional(static_cast<Progress>(progress)) : std::nullopt;
+  }
+
+  /// Lets somebody look at the run while it goes on. This never changes the
+  /// results. An earlier watch gets no more pictures.
+  Watch watch(const WatchOptions &options = {}) {
+    const detail::Texts variables(options.variables);
+    rustscape_watch_options own{};
+    detail::check(rustscape_watch_options_init(&own, sizeof own));
+    own.variables = variables.data();
+    own.variable_count = variables.size();
+    own.rate = options.rate;
+    own.pace = detail::chosen(options.pace);
+    own.paused = options.paused ? 1 : 0;
+    Watch watch;
+    detail::check(rustscape_simulation_watch(native(), &own, watch.handle_.out()));
+    return watch;
+  }
+
+  /// The changes of inputs and adjustable parameters since the start, as far as
+  /// they took place while somebody watched or came from `repeat`.
+  std::vector<InputChange> changes() const {
+    detail::InputChangesHandle handle;
+    detail::check(rustscape_simulation_changes(native(), handle.out()));
+    return detail::read(handle);
+  }
+
+  /// Lets changes happen that `changes` of another run returned. With the same
+  /// compiled model, options, inputs and advances, all results are the same to
+  /// the last bit.
+  void repeat(const std::vector<InputChange> &changes) {
+    const detail::InputChangesHandle handle = detail::made(changes);
+    detail::check(rustscape_simulation_repeat(native(), handle.get()));
   }
 
   /// Lets everything happen that the model does at the end, such as

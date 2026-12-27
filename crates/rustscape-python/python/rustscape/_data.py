@@ -488,6 +488,46 @@ class FaultChange:
     began: bool
 
 
+@dataclass(frozen=True)
+class InputChange:
+    """A change of an input or an adjustable parameter during a run, at a time in
+    seconds, to a value in its SI unit."""
+
+    time: float
+    name: str
+    value: float
+
+
+@dataclass(frozen=True)
+class Pose:
+    """Where a body is and how it is turned.
+
+    `position` is the place of its origin in m, with z upwards, and `turn` a unit
+    quaternion with the real part first.
+    """
+
+    position: tuple[float, float, float]
+    turn: tuple[float, float, float, float]
+
+
+@dataclass(frozen=True, eq=False)
+class Picture:
+    """A run at one moment, from a `Watch`.
+
+    `places` are in the order of `Watch.bodies` and `values`, in SI units, in that
+    of `Watch.variables`. `behind` is how many seconds of the clock the run is behind
+    its pace. A run that is `resting` is not being advanced. `number` counts the
+    pictures of the run from one; some are missing for whoever is too slow for them.
+    """
+
+    time: float
+    places: list[Pose]
+    values: _Floats
+    behind: float
+    state: Literal["running", "paused", "resting"]
+    number: int
+
+
 @dataclass(frozen=True, eq=False)
 class FaultCase:
     """One run of a study of faults.

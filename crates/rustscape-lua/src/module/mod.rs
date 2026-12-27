@@ -16,6 +16,7 @@ mod simulation;
 mod study;
 mod tables;
 mod unit;
+mod watch;
 
 use std::ffi::c_int;
 
@@ -61,6 +62,8 @@ fn open(lua: &Lua) -> mlua::Result<Table> {
     add(lua, &module, "assembly_from_text", 2, assembly::from_text)?;
     add(lua, &module, "hertz", 1, |_, arguments| Ok(hertz(&arguments.next("text").text()?)?))?;
     add(lua, &module, "seconds", 1, |_, arguments| Ok(seconds(&arguments.next("text").text()?)?))?;
+    add(lua, &module, "write_changes", 1, watch::write)?;
+    add(lua, &module, "read_changes", 1, watch::read)?;
     add(lua, &module, "stop", 0, |lua, _| create(lua, StopHandle::default()))?;
     add(lua, &module, "logarithmic", 3, |lua, arguments| {
         Ok(lua.create_sequence_from(frequencies(arguments)?)?)

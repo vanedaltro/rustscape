@@ -15,7 +15,8 @@ use rustscape::session::{
     Analysis, Assembly, AssemblyOptions, CompileOptions, CompiledModel, Computed, DigitalOptions,
     Edge, End, Error, FaultStudy, HostFunction, InputFunction, JointChoice, Link, Matrix,
     MixedOptions, ModelMessage, Netlist, NetlistOptions, Options, Outcome, Project, SampleOutcome,
-    Simulation, SweepOptions, Written, dialect, hertz, level, sample_failed,
+    Simulation, SweepOptions, Watch, WatchOptions, Written, dialect, hertz, level, read_changes,
+    sample_failed, write_changes,
 };
 use rustscape::solver::{Progress, Trim};
 
@@ -615,6 +616,44 @@ fn assembly(record: &mut Record, directory: &Path) -> Outcome<()> {
     drive(record, &folder, &found.text)
 }
 
+/// Section `watch`.
+fn watched(record: &mut Record, directory: &Path) -> Outcome<()> {
+    let model = Project::open(directory.join("reach"))?.model(Some("reach"), &[])?;
+    let compiled = model.compile(&CompileOptions::adjustable(&["winding.R"]))?;
+    let own = Options { stop: 1.0, record: vec!["arm.shoulder.q".into()], ..Options::default() };
+    let mut run = compiled.simulate(&own)?;
+    let mut watch = run.watch(&WatchOptions::of(&["arm.tip.x"]))?;
+    record.section("watch");
+    watch.bodies().iter().for_each(|own| record.text("body", own));
+    let show = |record: &mut Record, watch: &mut Watch| {
+        let picture = watch.latest().expect("a run that rests has a picture");
+        record.value("time", picture.time);
+        record.column("values", &picture.values);
+        let places = picture.places.iter();
+        let places: Vec<f64> =
+            places.flat_map(|own| own.position.into_iter().chain(own.turn)).collect();
+        record.column("places", &places);
+    };
+    while run.advance_for(0.5, 0.0)?.is_none() {}
+    show(record, &mut watch);
+    watch.set("winding.R", 0.01, Some("kOhm"))?;
+    while run.advance_for(1.0, 0.0)?.is_none() {}
+    show(record, &mut watch);
+    for own in run.changes() {
+        record.text("change", &own.name);
+        record.value("change.time", own.time);
+        record.value("change.value", own.value);
+    }
+    let mut again = compiled.simulate(&own)?;
+    again.repeat(&read_changes(&write_changes(run.changes()))?)?;
+    again.advance_to(0.5)?;
+    again.advance_to(1.0)?;
+    let results = again.results();
+    record.column("time", results.times()?);
+    record.column("arm.shoulder.q", results.column("arm.shoulder.q")?);
+    Ok(())
+}
+
 /// Section `faults`.
 fn faults(record: &mut Record, project: &Project, options: &Options) -> Outcome<()> {
     let chosen = [
@@ -709,6 +748,7 @@ pub fn compute(directory: &Path) -> Outcome<String> {
     faults(&mut record, &project, &own)?;
     fault_study(&mut record, &project, own)?;
     assembly(&mut record, directory)?;
+    watched(&mut record, directory)?;
     record.line("end");
     Ok(record.0)
 }

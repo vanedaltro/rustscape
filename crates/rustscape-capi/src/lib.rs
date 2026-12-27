@@ -51,6 +51,7 @@ mod status;
 mod sweep;
 mod unit;
 mod version;
+mod watch;
 
 #[cfg(test)]
 mod tests;

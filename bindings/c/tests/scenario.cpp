@@ -675,6 +675,56 @@ void assembly(Record &record, const std::string &directory) {
   drive(record, folder, found.text);
 }
 
+void picture(Record &record, Watch &watch) {
+  const std::optional<Picture> own = watch.latest();
+  if (!own) {
+    throw std::runtime_error("a run that rests has a picture");
+  }
+  record.value("time", own->time);
+  record.column("values", own->values);
+  std::vector<double> places;
+  for (const Pose &place : own->places) {
+    places.insert(places.end(), place.position.begin(), place.position.end());
+    places.insert(places.end(), place.turn.begin(), place.turn.end());
+  }
+  record.column("places", places);
+}
+
+void watched(Record &record, const std::string &directory) {
+  Options options;
+  options.stop = 1.0;
+  options.record = {"arm.shoulder.q"};
+  const Project project = Project::open(directory + "/reach");
+  const CompiledModel compiled = project.model("reach").compile({{"winding.R"}, {}});
+  Simulation run = compiled.simulate(options);
+  WatchOptions wanted;
+  wanted.variables = {"arm.tip.x"};
+  Watch watch = run.watch(wanted);
+  record.section("watch");
+  for (const std::string &body : watch.bodies()) {
+    record.text("body", body);
+  }
+  while (!run.advance_for(0.5, 0.0)) {
+  }
+  picture(record, watch);
+  watch.set("winding.R", 0.01, "kOhm");
+  while (!run.advance_for(1.0, 0.0)) {
+  }
+  picture(record, watch);
+  for (const InputChange &own : run.changes()) {
+    record.text("change", own.name);
+    record.value("change.time", own.time);
+    record.value("change.value", own.value);
+  }
+  Simulation again = compiled.simulate(options);
+  again.repeat(read_changes(write_changes(run.changes())));
+  again.advance_to(0.5);
+  again.advance_to(1.0);
+  const Results results = again.results();
+  record.column("time", results.times());
+  record.column("arm.shoulder.q", results.column("arm.shoulder.q"));
+}
+
 std::string compute(const std::string &directory) {
   std::ifstream file(directory + "/wrong.scape", std::ios::binary);
   const std::string wrong((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
@@ -700,6 +750,7 @@ std::string compute(const std::string &directory) {
   reach(record, directory);
   faults(record, directory);
   assembly(record, directory);
+  watched(record, directory);
   return record.finish();
 }
 

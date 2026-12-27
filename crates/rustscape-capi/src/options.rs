@@ -149,7 +149,7 @@ pub extern "C" fn rustscape_options_init(
 }
 
 /// A number that stands for no choice if it is zero.
-fn chosen(value: f64) -> Option<f64> {
+pub fn chosen(value: f64) -> Option<f64> {
     (value != 0.0).then_some(value)
 }
 

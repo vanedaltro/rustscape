@@ -26,6 +26,7 @@ use crate::functions::{Input, Manner, Owned, equation, failure};
 use crate::report::{energy, method_name, summary};
 use crate::results::Results;
 use crate::running::detached;
+use crate::watch::{self, Watch};
 
 /// One run of a compiled model, which can pause, change its inputs, go back and
 /// be analysed.
@@ -255,6 +256,59 @@ impl Simulation {
     /// Advances to the `stop` time of the options, like `advance_to`.
     fn run(&self, py: Python<'_>) -> PyResult<&'static str> {
         self.advance(py, session::Simulation::run)
+    }
+
+    /// Advances to a time like `advance_to`, but returns after about so many
+    /// seconds of the clock, for a program that has something else to do in
+    /// between. None means that there is more to do: call it again with the same
+    /// time. The results do not depend on how often it returns.
+    fn advance_for(
+        &self,
+        py: Python<'_>,
+        time: f64,
+        seconds: f64,
+    ) -> PyResult<Option<&'static str>> {
+        Ok(self.work(py, |run| run.advance_for(time, seconds))?.map(ending))
+    }
+
+    /// Lets somebody look at the run while it goes on, with a `Watch`. This
+    /// never changes the results. An earlier watch gets no more pictures.
+    ///
+    /// Args:
+    ///     variables: Patterns of variables whose values are in each picture.
+    ///         They need not be recorded.
+    ///     rate: The most pictures in a second of the clock.
+    ///     pace: Seconds of the model in a second of the clock. Without it, the
+    ///         run is as fast as it can be.
+    ///     paused: Whether the run waits at its start until `Watch.resume`.
+    #[pyo3(signature = (variables=Vec::new(), *, rate=60.0, pace=None, paused=false))]
+    #[pyo3(text_signature = "($self, variables=(), *, rate=60.0, pace=None, paused=False)")]
+    fn watch(
+        &self,
+        py: Python<'_>,
+        variables: Vec<String>,
+        rate: f64,
+        pace: Option<f64>,
+        paused: bool,
+    ) -> PyResult<Watch> {
+        let options = session::WatchOptions { variables, rate, pace, paused };
+        self.with(py, |run| run.watch(&options)).map(Watch::new)
+    }
+
+    /// The changes of inputs and adjustable parameters since the start, as a list
+    /// of `InputChange`, as far as they took place while somebody watched or came
+    /// from `repeat`.
+    #[getter]
+    fn changes<'py>(&self, py: Python<'py>) -> PyResult<Vec<Bound<'py, PyAny>>> {
+        watch::changes(py, &self.with(py, |run| Ok(run.changes().to_vec()))?)
+    }
+
+    /// Lets changes happen that `changes` of another run returned. With the same
+    /// compiled model, options, inputs and advances, all results are the same to
+    /// the last bit.
+    fn repeat(&self, py: Python<'_>, changes: Vec<watch::Given>) -> PyResult<()> {
+        let changes = watch::given(changes);
+        self.with(py, |run| run.repeat(&changes))
     }
 
     /// Lets everything happen that the model does at the end, such as

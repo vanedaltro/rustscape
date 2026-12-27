@@ -732,6 +732,91 @@ static double filled(double start, double resistance, double time) {
   return rest + (start - rest) * exp(-time / (2.0 * resistance));
 }
 
+static void watching(void) {
+  const char *shown = "level";
+  const double times[] = {1.0}, values[] = {2.0};
+  const double *numbers = NULL;
+  const char *text = NULL;
+  rustscape_project *project = NULL;
+  rustscape_model *model = NULL;
+  rustscape_compiled *compiled = NULL;
+  rustscape_simulation *run = NULL;
+  rustscape_watch *watch = NULL;
+  rustscape_channels *variables = NULL;
+  rustscape_picture *picture = NULL;
+  rustscape_input_changes *changes = NULL;
+  rustscape_input_change change = {.size = sizeof change};
+  rustscape_moment moment = {.size = sizeof moment};
+  rustscape_watch_options options;
+  double pace = 1.0;
+  int32_t done = 1, flag = 0, progress = -1;
+  size_t count = 0;
+  OK(rustscape_project_from_text("leaky.scape", LEAKY, &project));
+  OK(rustscape_project_model(project, NULL, NULL, NULL, 0, &model));
+  OK(rustscape_model_compile(model, NULL, &compiled));
+  OK(rustscape_compiled_simulate(compiled, NULL, &run));
+  OK(rustscape_watch_options_init(&options, sizeof options));
+  CHECK(options.rate == 60.0 && options.pace == 0.0 && options.paused == 0);
+  options.variables = &shown;
+  options.variable_count = 1;
+  options.paused = 1;
+  OK(rustscape_simulation_watch(run, &options, &watch));
+  OK(rustscape_watch_variables(watch, &variables));
+  OK(rustscape_channels_count(variables, &count));
+  CHECK(count == 1);
+  OK(rustscape_channels_release(variables));
+  OK(rustscape_watch_latest(watch, &picture));
+  CHECK(picture == NULL);
+  OK(rustscape_simulation_advance_for(run, 5.0, 0.01, &done, &progress));
+  CHECK(done == 0 && progress == -1);
+  OK(rustscape_watch_wait(watch, 0.0, &picture));
+  OK(rustscape_picture_moment(picture, &moment));
+  CHECK(moment.time == 0.0 && moment.state == RUSTSCAPE_RUN_STATE_PAUSED && moment.number == 1);
+  OK(rustscape_picture_places(picture, &numbers, &count));
+  CHECK(count == 0);
+  OK(rustscape_picture_release(picture));
+  OK(rustscape_watch_is_paused(watch, &flag));
+  CHECK(flag == 1);
+  OK(rustscape_watch_set_pace(watch, 1000.0));
+  OK(rustscape_watch_pace(watch, &pace));
+  CHECK(pace == 1000.0);
+  OK(rustscape_watch_set_pace(watch, 0.0));
+  OK(rustscape_watch_resume(watch));
+  while (!done) {
+    OK(rustscape_simulation_advance_for(run, 5.0, 0.0, &done, &progress));
+  }
+  CHECK(progress == RUSTSCAPE_PROGRESS_REACHED);
+  OK(rustscape_watch_latest(watch, &picture));
+  OK(rustscape_picture_moment(picture, &moment));
+  CHECK(moment.time == 5.0 && moment.state == RUSTSCAPE_RUN_STATE_RESTING);
+  OK(rustscape_picture_values(picture, &numbers, &count));
+  OK(rustscape_simulation_value(run, "level", NULL, &pace));
+  CHECK(count == 1 && numbers[0] == pace);
+  OK(rustscape_picture_release(picture));
+  WRONG_MODEL(rustscape_watch_set(watch, "nothing", 1.0, NULL), "nothing");
+
+  OK(rustscape_simulation_changes(run, &changes));
+  OK(rustscape_input_changes_count(changes, &count));
+  CHECK(count == 0);
+  OK(rustscape_input_changes_release(changes));
+  OK(rustscape_input_changes_new(times, &shown, values, 1, &changes));
+  OK(rustscape_input_changes_text(changes, &text));
+  CHECK(strcmp(text, "time,value,name\n1.0,2.0,level\n") == 0);
+  OK(rustscape_input_changes_get(changes, 0, &change));
+  CHECK(change.time == 1.0 && change.value == 2.0 && strcmp(change.name, "level") == 0);
+  REFUSED(rustscape_input_changes_get(changes, 1, &change), "index 1");
+  WRONG_MODEL(rustscape_simulation_repeat(run, changes), "level");
+  OK(rustscape_input_changes_release(changes));
+
+  OK(rustscape_simulation_release(run));
+  OK(rustscape_watch_is_over(watch, &flag));
+  CHECK(flag == 1);
+  OK(rustscape_watch_release(watch));
+  OK(rustscape_compiled_release(compiled));
+  OK(rustscape_model_release(model));
+  OK(rustscape_project_release(project));
+}
+
 static void faults_of_parts(void) {
   const char *chosen = "leak(from = call)";
   const char *name = NULL, *value = NULL, *text = NULL;
@@ -1156,6 +1241,7 @@ int main(void) {
   linear_models();
   studies();
   faults_of_parts();
+  watching();
   studies_of_faults();
   designs();
   slopes();

@@ -1298,6 +1298,101 @@ static rustscape_compiled *load(const char *file) {
   return compiled;
 }
 
+/* The newest picture of a run. */
+static void write_picture(const rustscape_watch *watch) {
+  rustscape_picture *picture = NULL;
+  rustscape_moment moment = {.size = sizeof moment};
+  const double *values = NULL;
+  size_t count = 0;
+  must(rustscape_watch_latest(watch, &picture));
+  must(rustscape_picture_moment(picture, &moment));
+  write_value("time", moment.time);
+  must(rustscape_picture_values(picture, &values, &count));
+  write_column("values", values, count);
+  must(rustscape_picture_places(picture, &values, &count));
+  write_column("places", values, count);
+  must(rustscape_picture_release(picture));
+}
+
+/* Advances in the smallest parts. */
+static void advance_in_parts(rustscape_simulation *run, double time) {
+  int32_t done = 0;
+  while (!done) {
+    must(rustscape_simulation_advance_for(run, time, 0.0, &done, NULL));
+  }
+}
+
+/* Section `watch`. */
+static void watched(const char *directory) {
+  static const char *const names[] = {"arm.shoulder.q"};
+  static const char *const adjustable[] = {"winding.R"};
+  static const char *const shown[] = {"arm.tip.x"};
+  rustscape_project *project = NULL;
+  rustscape_model *model = NULL;
+  rustscape_compiled *compiled = NULL;
+  rustscape_simulation *run = NULL, *again = NULL;
+  rustscape_watch *watch = NULL;
+  rustscape_names *bodies = NULL;
+  rustscape_input_changes *changes = NULL, *read = NULL;
+  rustscape_compile_options compiling;
+  rustscape_options options;
+  rustscape_watch_options watching;
+  const char *text = NULL;
+  size_t count = 0, index;
+  must(rustscape_project_open(in(directory, "reach"), &project));
+  must(rustscape_project_model(project, "reach", NULL, NULL, 0, &model));
+  must(rustscape_compile_options_init(&compiling, sizeof compiling));
+  compiling.adjustable = adjustable;
+  compiling.adjustable_count = 1;
+  must(rustscape_model_compile(model, &compiling, &compiled));
+  must(rustscape_options_init(&options, sizeof options));
+  options.stop = 1.0;
+  options.record = names;
+  options.record_count = 1;
+  must(rustscape_compiled_simulate(compiled, &options, &run));
+  must(rustscape_watch_options_init(&watching, sizeof watching));
+  watching.variables = shown;
+  watching.variable_count = 1;
+  must(rustscape_simulation_watch(run, &watching, &watch));
+  fprintf(record, "section watch\n");
+  must(rustscape_watch_bodies(watch, &bodies));
+  must(rustscape_names_count(bodies, &count));
+  for (index = 0; index < count; ++index) {
+    must(rustscape_names_get(bodies, index, &text));
+    fprintf(record, "text body %s\n", text);
+  }
+  must(rustscape_names_release(bodies));
+  advance_in_parts(run, 0.5);
+  write_picture(watch);
+  must(rustscape_watch_set(watch, "winding.R", 0.01, "kOhm"));
+  advance_in_parts(run, 1.0);
+  write_picture(watch);
+  must(rustscape_simulation_changes(run, &changes));
+  must(rustscape_input_changes_count(changes, &count));
+  for (index = 0; index < count; ++index) {
+    rustscape_input_change change = {.size = sizeof change};
+    must(rustscape_input_changes_get(changes, index, &change));
+    fprintf(record, "text change %s\n", change.name);
+    write_value("change.time", change.time);
+    write_value("change.value", change.value);
+  }
+  must(rustscape_input_changes_text(changes, &text));
+  must(rustscape_input_changes_read(text, &read));
+  must(rustscape_compiled_simulate(compiled, &options, &again));
+  must(rustscape_simulation_repeat(again, read));
+  must(rustscape_simulation_advance_to(again, 0.5, NULL));
+  must(rustscape_simulation_advance_to(again, 1.0, NULL));
+  write_results(again, names, 1);
+  must(rustscape_input_changes_release(read));
+  must(rustscape_input_changes_release(changes));
+  must(rustscape_watch_release(watch));
+  must(rustscape_simulation_release(again));
+  must(rustscape_simulation_release(run));
+  must(rustscape_compiled_release(compiled));
+  must(rustscape_model_release(model));
+  must(rustscape_project_release(project));
+}
+
 int main(int count, char **arguments) {
   char path[4096], wrong[4096];
   rustscape_compiled *compiled;
@@ -1345,6 +1440,7 @@ int main(int count, char **arguments) {
   reach(arguments[1]);
   faulty(arguments[1]);
   assembly(arguments[1]);
+  watched(arguments[1]);
   fprintf(record, "end\n");
   return fclose(record) == 0 ? 0 : 1;
 }

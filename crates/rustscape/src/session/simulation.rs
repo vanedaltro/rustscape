@@ -40,8 +40,9 @@ pub struct Simulation {
     /// The simulation units and compiled models of this run.
     pub(super) units: Option<Attached>,
     lineage: Lineage,
-    /// Somebody who watches this run.
-    pub(super) live: Option<Live>,
+    /// Somebody who watches this run. It is large, and simulations are often on
+    /// the stack, which nested runs share.
+    pub(super) live: Option<Box<Live>>,
     pub(super) log: Log,
 }
 

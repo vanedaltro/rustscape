@@ -534,6 +534,8 @@ impl Simulation {
     /// if it should not.
     ///
     /// Another call takes the place of the first one, whose [`Watch`] is over.
+    /// When the last copy of the watch is gone, the run waits no more: neither
+    /// for its pace nor for the end of a pause.
     ///
     /// ```
     /// use rustscape::session::{CompileOptions, Options, Project, WatchOptions};
@@ -605,7 +607,7 @@ impl Simulation {
         }
         let shared = Arc::new(Shared::default());
         (shared.desk().pace, shared.desk().paused) = (options.pace, options.paused);
-        self.live = Some(Live {
+        self.live = Some(Box::new(Live {
             shared: Arc::clone(&shared),
             symbols,
             counts,
@@ -620,7 +622,7 @@ impl Simulation {
             shown: f64::NEG_INFINITY,
             now: 0.0,
             count: 0,
-        });
+        }));
         let subject = Arc::new(Subject { model, bodies, variables });
         Ok(Watch { shared, subject, seen: 0 })
     }
@@ -729,7 +731,9 @@ impl Simulation {
         self.live.is_some() || !self.log.planned.is_empty()
     }
 
-    /// Advances with somebody who watches, or with planned changes.
+    /// Advances with somebody who watches, or with planned changes. It is apart
+    /// from other advances, since runs can nest and share one stack.
+    #[inline(never)]
     pub(super) fn advance_followed(&mut self, time: f64) -> Outcome<Progress> {
         let clock = self.live.as_ref().map_or(Clock(None), |own| own.clock);
         loop {
@@ -806,6 +810,13 @@ impl Simulation {
         live.now = now;
         if live.anchor.is_none() {
             live.anchor = Some((now, time));
+        }
+        let waits = live.pace.is_some() || live.paused.is_some();
+        if waits && Arc::strong_count(&live.shared) == 1 {
+            // Nobody is left who could let it go on.
+            let mut desk = live.shared.desk();
+            (desk.pace, desk.paused) = (None, false);
+            live.shared.news.store(true, Ordering::Release);
         }
         if !live.shared.news.swap(false, Ordering::AcqRel) {
             return Ok(());
