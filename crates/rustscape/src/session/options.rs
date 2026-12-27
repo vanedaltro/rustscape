@@ -163,10 +163,21 @@ impl Options {
         }
     }
 
+    /// The number of threads, with zero for one on each processor.
+    pub(super) fn processors(&self) -> usize {
+        match self.threads {
+            0 => std::thread::available_parallelism().map_or(1, usize::from),
+            threads => threads,
+        }
+    }
+
+    pub(super) fn selection(&self) -> Selection {
+        Selection::new(&texts(&self.record)).without(&texts(&self.without))
+    }
+
     /// What is recorded, with the charts of chosen faults in any case.
     pub(super) fn recording(&self, faults: impl Iterator<Item = String>) -> Recording {
-        let selection = Selection::new(&texts(&self.record)).without(&texts(&self.without));
-        let selection = selection.keeping(faults);
+        let selection = self.selection().keeping(faults);
         let sampling = match self.interval {
             None => Sampling::Steps,
             Some(interval) if self.events => Sampling::EveryAndEvents(interval),

@@ -149,6 +149,12 @@ impl Buffer {
         Kept::Value(segment.map_or(piece.first, |segment| segment.value(time)))
     }
 
+    /// The latest value of the run, if there is one in the last piece.
+    pub fn latest(&self) -> Option<f64> {
+        let segment = self.pieces.back()?.segments.back()?;
+        Some(segment.values[4])
+    }
+
     /// Adds the values of one step.
     pub fn push(&mut self, start: f64, end: f64, values: [f64; 5]) {
         if let Some(piece) = self.pieces.back_mut() {

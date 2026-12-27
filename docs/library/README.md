@@ -8,6 +8,9 @@ The parts that come with rustscape, below `foundation`. Their source is in `crat
 
 | Name | Part |
 |---|---|
+| [`couplers.split_capacitor`](electrical.md#couplerssplit_capacitor) | Capacitor that splits a network |
+| [`couplers.split_inductor`](electrical.md#couplerssplit_inductor) | Inductor that splits a network |
+| [`couplers.wave_line`](electrical.md#couplerswave_line) | Line in which waves travel |
 | [`electrical`](electrical.md#electrical) | Electrical |
 | [`elements.band_limited_op_amp`](electrical.md#elementsband_limited_op_amp) | Operational amplifier with finite gain, bandwidth and output limits |
 | [`elements.capacitor`](electrical.md#elementscapacitor) | Capacitor |
@@ -99,6 +102,7 @@ The parts that come with rustscape, below `foundation`. Their source is in `crat
 | [`elements.reference`](isothermal_liquid.md#elementsreference) | Absolute zero of pressure |
 | [`elements.reservoir`](isothermal_liquid.md#elementsreservoir) | Reservoir |
 | [`elements.rotational_mechanical_converter`](isothermal_liquid.md#elementsrotational_mechanical_converter) | Rotational mechanical converter |
+| [`elements.split_volume`](isothermal_liquid.md#elementssplit_volume) | Volume of liquid that splits a network |
 | [`elements.translational_mechanical_converter`](isothermal_liquid.md#elementstranslational_mechanical_converter) | Translational mechanical converter |
 | [`elements.variable_local_restriction`](isothermal_liquid.md#elementsvariable_local_restriction) | Variable local restriction |
 | [`isothermal_liquid`](isothermal_liquid.md#isothermal_liquid) | Isothermal liquid |
@@ -147,6 +151,7 @@ The parts that come with rustscape, below `foundation`. Their source is in `crat
 | [`rotational.inertia`](mechanical.md#rotationalinertia) | Inertia |
 | [`rotational.reference`](mechanical.md#rotationalreference) | Rotational reference |
 | [`rotational.rotational`](mechanical.md#rotationalrotational) | Mechanical rotation |
+| [`rotational.split_spring`](mechanical.md#rotationalsplit_spring) | Rotational spring that splits a network |
 | [`rotational.spring`](mechanical.md#rotationalspring) | Rotational spring |
 | [`sensors.force`](mechanical.md#sensorsforce) | Force sensor |
 | [`sensors.rotational_motion`](mechanical.md#sensorsrotational_motion) | Rotational motion sensor |
@@ -166,6 +171,7 @@ The parts that come with rustscape, below `foundation`. Their source is in `crat
 | [`translational.hard_stop`](mechanical.md#translationalhard_stop) | Translational hard stop |
 | [`translational.mass`](mechanical.md#translationalmass) | Mass |
 | [`translational.reference`](mechanical.md#translationalreference) | Translational reference |
+| [`translational.split_spring`](mechanical.md#translationalsplit_spring) | Translational spring that splits a network |
 | [`translational.spring`](mechanical.md#translationalspring) | Translational spring |
 | [`translational.translational`](mechanical.md#translationaltranslational) | Mechanical translation |
 | [`translational.weighted_mass`](mechanical.md#translationalweighted_mass) | Mass with weight |
@@ -306,6 +312,7 @@ The parts that come with rustscape, below `foundation`. Their source is in `crat
 | [`elements.radiation`](thermal.md#elementsradiation) | Radiation |
 | [`elements.reference`](thermal.md#elementsreference) | Thermal reference |
 | [`elements.resistance`](thermal.md#elementsresistance) | Thermal resistance |
+| [`elements.split_mass`](thermal.md#elementssplit_mass) | Thermal mass that splits a network |
 | [`sensors.heat_flow`](thermal.md#sensorsheat_flow) | Heat flow sensor |
 | [`sensors.temperature`](thermal.md#sensorstemperature) | Temperature sensor |
 | [`sources.constant_heat_flow`](thermal.md#sourcesconstant_heat_flow) | Constant heat flow source |

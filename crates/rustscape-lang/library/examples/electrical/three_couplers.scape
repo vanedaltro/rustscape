@@ -1,0 +1,29 @@
+import foundation.electrical.elements.*;
+
+component three_couplers
+    % A supply and a load that can be computed apart
+    % A coil, a capacitor and a line separate the parts of this circuit, so that it can also
+    % run in four pieces: `rustscape run --split --interval 1e-4`. At the end only the
+    % resistances matter: 12 V drive 1 A through 1, 1 and 10 Ohm.
+    %
+    % Run: 50 ms
+    % Expect: meter.V = 10.00 V
+    components
+        source = foundation.electrical.sources.dc_voltage(v0 = {12, 'V'});
+        inner = resistor(R = {1, 'Ohm'});
+        coil = foundation.electrical.couplers.split_inductor(l = {1, 'mH'}, delay_time = {5, 'us'});
+        middle = foundation.electrical.couplers.split_capacitor(c = {10, 'uF'}, delay_time = {5, 'us'});
+        line = foundation.electrical.couplers.wave_line(l = {0.5, 'mH'}, c = {0.2, 'uF'}, r = {1, 'Ohm'});
+        load = resistor(R = {10, 'Ohm'});
+        meter = foundation.electrical.sensors.voltage;
+        ground = reference;
+    end
+    connections
+        connect(source.p, inner.p);
+        connect(inner.n, coil.p);
+        connect(coil.n, middle.p);
+        connect(middle.n, line.p);
+        connect(line.n, load.p, meter.p);
+        connect(source.n, load.n, meter.n, ground.V);
+    end
+end

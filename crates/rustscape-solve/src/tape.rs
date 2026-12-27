@@ -13,6 +13,7 @@ use rustscape_ir::{
     BinaryOp, Draw, ExprId, Graph, HostId, MAX_AXES, Number, Op, Partial, Table, TableId, UnaryOp,
 };
 
+pub(crate) use share::Part;
 use share::Shared;
 pub(crate) use slope::Direction;
 pub(crate) use sweep::Slopes;

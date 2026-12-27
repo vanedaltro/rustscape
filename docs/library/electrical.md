@@ -43,6 +43,76 @@ A copy of a file of the library works in a project of your own and can be change
 | `Temperature` | `300.15` | `K` | Device temperature |
 | `GMIN` | `1e-12` | `1/Ohm` | Smallest conductance of a junction |
 
+## `foundation.electrical.couplers`
+
+### `couplers.split_capacitor`
+
+**Capacitor that splits a network.** A capacitor from a junction to the ground. It separates the parts of a network at its two ports: what one side does reaches the other a time \`delay\_time\` later, so that both can be computed separately, each with its own steps.
+
+**Assumptions:** it is a line in which waves travel, so that it also has a small inductance 4\*delay\_time^2/c between its ports. That is the error of this coupler. It grows with the square of \`delay\_time\`, never adds energy, and shows as \`gap\`, the difference between the voltage of one port now and that of the other a time \`delay\_time\` ago. Without the error, both would be equal. If it exceeds \`limit\`, the run stops.
+
+**Equations:** v1 - z\*i1 = s1 and delay\_time\*der(s1) = v2(t - delay\_time) + z\*i2(t - delay\_time) - s1, and the same with 1 and 2 exchanged, where z = 2\*delay\_time/c. The lag of s1 is half of the way of a wave, and smooths jumps so that they do not go to and fro.
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p` | node | `foundation.electrical.electrical` |
+| `n` | node | `foundation.electrical.electrical` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `c` | `1` | `uF` | Capacitance |
+| `delay_time` | `1` | `us` | Time after which one side feels the other |
+| `limit` | `inf` | `V` | Largest error that is permitted |
+| `v_start` | `0` | `V` | Voltage at the start |
+
+Example: [A supply and a load that can be computed apart](#a-supply-and-a-load-that-can-be-computed-apart)
+
+### `couplers.split_inductor`
+
+**Inductor that splits a network.** An inductor between two parts of a network. It separates the parts of a network on its two sides: what one side does reaches the other a time \`delay\_time\` later, so that both can be computed separately, each with its own steps.
+
+**Assumptions:** it is a line in which waves travel, so that it also has a small capacitance 4\*delay\_time^2/l to the ground. That is the error of this coupler. It grows with the square of \`delay\_time\`, never adds energy, and shows as \`gap\`, the current that is on its way: without the error, what enters at one end would leave at the other at once. If it exceeds \`limit\`, the run stops.
+
+**Equations:** v1 - z\*i1 = s1 and delay\_time\*der(s1) = v2(t - delay\_time) + z\*i2(t - delay\_time) - s1, and the same with 1 and 2 exchanged, where z = l/(2\*delay\_time). The lag of s1 is half of the way of a wave, and smooths jumps so that they do not go to and fro.
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p` | node | `foundation.electrical.electrical` |
+| `n` | node | `foundation.electrical.electrical` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `l` | `1` | `mH` | Inductance |
+| `delay_time` | `1` | `us` | Time after which one side feels the other |
+| `limit` | `inf` | `A` | Largest error that is permitted |
+| `v_start` | `0` | `V` | Voltage above the ground at the start |
+| `i_start` | `0` | `A` | Current from p to n at the start |
+
+Example: [A supply and a load that can be computed apart](#a-supply-and-a-load-that-can-be-computed-apart)
+
+### `couplers.wave_line`
+
+**Line in which waves travel.** A line between two parts of a network, with the ground as its return. A wave that enters at one end arrives at the other a time sqrt(l\*c) later. Until then, neither end knows what happens at the other, so that the parts on both sides can be computed separately, each with its own steps.
+
+**Assumptions:** inductance and capacitance are spread evenly. One half of the resistance is at each end. Voltages are those above the ground.
+
+**Equations:** with z = sqrt(l/c) and the inner voltage u = v - r/2\*i at each end, u1(t) - z\*i1(t) = u2(t - delay) + z\*i2(t - delay), and the same with 1 and 2 exchanged.
+
+| Port | Kind | Domain or unit |
+|---|---|---|
+| `p` | node | `foundation.electrical.electrical` |
+| `n` | node | `foundation.electrical.electrical` |
+
+| Parameter | Default | Unit | Meaning |
+|---|---|---|---|
+| `l` | `1` | `mH` | Inductance of the whole line |
+| `c` | `1` | `uF` | Capacitance of the whole line |
+| `r` | `0` | `Ohm` | Resistance of the whole line |
+| `v_start` | `0` | `V` | Voltage of the line at the start |
+| `i_start` | `0` | `A` | Current from p to n at the start |
+
+Example: [A supply and a load that can be computed apart](#a-supply-and-a-load-that-can-be-computed-apart)
+
 ## `foundation.electrical.elements`
 
 ### `elements.band_limited_op_amp`
@@ -1292,6 +1362,41 @@ end
 ```
 
 After 20 ms, `first.I` is 0.12 A and `second.I` is 0.12 A.
+
+### A supply and a load that can be computed apart
+
+```scape
+import foundation.electrical.elements.*;
+
+component three_couplers
+    % A supply and a load that can be computed apart
+    % A coil, a capacitor and a line separate the parts of this circuit, so that it can also
+    % run in four pieces: `rustscape run --split --interval 1e-4`. At the end only the
+    % resistances matter: 12 V drive 1 A through 1, 1 and 10 Ohm.
+        % Run: 50 ms
+    % Expect: meter.V = 10.00 V
+    components
+        source = foundation.electrical.sources.dc_voltage(v0 = {12, 'V'});
+        inner = resistor(R = {1, 'Ohm'});
+        coil = foundation.electrical.couplers.split_inductor(l = {1, 'mH'}, delay_time = {5, 'us'});
+        middle = foundation.electrical.couplers.split_capacitor(c = {10, 'uF'}, delay_time = {5, 'us'});
+        line = foundation.electrical.couplers.wave_line(l = {0.5, 'mH'}, c = {0.2, 'uF'}, r = {1, 'Ohm'});
+        load = resistor(R = {10, 'Ohm'});
+        meter = foundation.electrical.sensors.voltage;
+        ground = reference;
+    end
+    connections
+        connect(source.p, inner.p);
+        connect(inner.n, coil.p);
+        connect(coil.n, middle.p);
+        connect(middle.n, line.p);
+        connect(line.n, load.p, meter.p);
+        connect(source.n, load.n, meter.n, ground.V);
+    end
+end
+```
+
+After 50 ms, `meter.V` is 10.00 V.
 
 ### Three-phase supply with two loads
 

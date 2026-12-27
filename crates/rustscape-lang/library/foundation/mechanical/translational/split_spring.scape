@@ -1,0 +1,74 @@
+component split_spring
+    % Translational spring that splits a network
+    % An elastic rod between two parts of a machine. It separates the parts of a network on
+    % its two sides: what one side does reaches the other a time `delay_time` later, so that
+    % both can be computed separately, each with its own steps.
+    %
+    % Assumptions: it is a line in which waves travel, so that it also has a small mass
+    % 4*spr_rate*delay_time^2. That is the error of this coupler. It grows with the
+    % square of `delay_time`, never adds energy, and shows as `gap`, the force that is
+    % on its way: without the error, what enters at one end would leave at the other at
+    % once. If it exceeds `limit`, the run stops.
+    % Equations: v1 - z*f1 = s1 and delay_time*der(s1) = v2(t - delay_time) + z*f2(t -
+    % delay_time) - s1, and the same with 1 and 2 exchanged, where z =
+    % 1/(2*spr_rate*delay_time). The lag of s1 is half of the way of a wave, and smooths
+    % jumps so that they do not go to and fro.
+
+    nodes
+        R = foundation.mechanical.translational.translational;  % R:left
+        C = foundation.mechanical.translational.translational;  % C:right
+    end
+
+    parameters
+        spr_rate = {1000, 'N/m'};  % Spring rate
+        delay_time = {1, 'us'};    % Time after which one side feels the other
+        limit = {inf, 'N'};        % Largest error that is permitted
+        v_start = {0, 'm/s'};      % Velocity at the start
+        f_start = {0, 'N'};        % Force from R to C at the start
+    end
+
+    parameters(Access = private)
+        z = 1 / (spr_rate * (2 * delay_time));
+    end
+
+    variables
+        f_R = {0, 'N'};  % Force into R
+        f_C = {0, 'N'};  % Force into C
+        % The errors have a large nominal value, so that they do not make steps shorter.
+        gap_R = {value = {0, 'N'}, nominal = {1e9, 'N'}};  % Error as seen at R
+        gap_C = {value = {0, 'N'}, nominal = {1e9, 'N'}};  % Error as seen at C
+    end
+
+    variables(Access = private)
+        to_R = {value = v_start - z * f_start, priority = priority.high};  % What arrives at R, smoothed
+        came_R = {0, 'm/s'};                                               % What arrives at R
+        to_C = {value = v_start + z * f_start, priority = priority.high};  % What arrives at C, smoothed
+        came_C = {0, 'm/s'};                                               % What arrives at C
+        late_R = {0, 'N'};                                                 % Force at R, as C knows it
+        late_C = {0, 'N'};                                                 % Force at C, as R knows it
+    end
+
+    branches
+        f_R : R.f -> *;
+        f_C : C.f -> *;
+    end
+
+    equations
+        assert(spr_rate > {0, 'N/m'}, 'spr_rate must be greater than 0 N/m');
+        assert(delay_time > {0, 's'}, 'delay_time must be greater than 0 s');
+        R.v == z * f_R + to_R;
+        C.v == z * f_C + to_C;
+        came_R == delay(C.v + z * f_C, delay_time, History = v_start - z * f_start);
+        delay_time * der(to_R) == came_R - to_R;
+        came_C == delay(R.v + z * f_R, delay_time, History = v_start + z * f_start);
+        delay_time * der(to_C) == came_C - to_C;
+        late_R == delay(f_R, delay_time, History = f_start);
+        late_C == delay(f_C, delay_time, History = -f_start);
+        gap_R == f_R + late_C;
+        gap_C == f_C + late_R;
+        assert(limit > {1e300, 'N'} || abs(gap_R) <= limit, ...
+            'the error of this coupler exceeds its limit; a shorter delay_time makes it smaller');
+        assert(limit > {1e300, 'N'} || abs(gap_C) <= limit, ...
+            'the error of this coupler exceeds its limit; a shorter delay_time makes it smaller');
+    end
+end

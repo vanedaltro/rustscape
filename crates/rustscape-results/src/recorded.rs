@@ -47,6 +47,13 @@ impl Recording {
         }
     }
 
+    /// Records other variables than before.
+    #[must_use]
+    pub fn selecting(mut self, selection: Selection) -> Self {
+        self.selection = selection;
+        self
+    }
+
     /// Chooses when to record. With [`Sampling::Every`], the values around
     /// events are not recorded; [`Sampling::EveryAndEvents`] adds them.
     #[must_use]
@@ -442,6 +449,68 @@ impl Results {
         Ok(())
     }
 
+    /// Puts the results of the pieces of one model together, which were recorded at
+    /// the same times.
+    ///
+    /// # Errors
+    ///
+    /// Fails if their times differ, or a temporary file cannot be read or written.
+    pub fn joined(pieces: &[Self], recording: &Recording) -> Result<Self, Diagnostic> {
+        let Some((first, others)) = pieces.split_first() else {
+            return Err(error("there are no results to join"));
+        };
+        let rows = pieces.iter().map(Self::rows).min().unwrap_or(0);
+        let columns: Vec<Column> = pieces.iter().flat_map(|own| own.columns.clone()).collect();
+        let Recording { memory_limit, directory, .. } = recording;
+        let mut store = Store::new(columns.len() + 1, *memory_limit, directory.clone());
+        let mut start = 0;
+        while start < rows {
+            let range = start..rows.min(start + 4096);
+            let times = first.read(0, range.clone())?;
+            for other in others {
+                // The last digit can differ where a step ended there.
+                let same = |(a, b): (&f64, &f64)| (a - b).abs() <= 1e-12 * a.abs();
+                if !times.iter().zip(&other.read(0, range.clone())?).all(same) {
+                    return Err(error("the pieces were not recorded at the same times"));
+                }
+            }
+            let mut parts = vec![times];
+            for own in pieces {
+                for k in 0..own.columns.len() {
+                    parts.push(own.read(k + 1, range.clone())?);
+                }
+            }
+            for row in 0..range.len() {
+                let values = parts.iter().map(|part| part[row]);
+                store.push(values).map_err(|problem| unwritten(&problem))?;
+            }
+            start = range.end;
+        }
+        let mut changes = Vec::new();
+        let mut before = 0;
+        for own in pieces {
+            let moved = own.changes.iter();
+            changes.extend(moved.map(|own| Change { column: own.column + before, ..*own }));
+            before += own.columns.len();
+        }
+        changes.sort_by(|a, b| a.time.total_cmp(&b.time));
+        Ok(Self {
+            model: first.model.clone(),
+            columns,
+            store,
+            changes,
+            events: Vec::new(),
+            keep_every: first.keep_every,
+            seen: rows,
+            last: first.last,
+            reached: first.reached,
+            skipped: Vec::new(),
+            units: first.units.clone(),
+            parts: pieces.iter().flat_map(|own| own.parts.clone()).collect(),
+            frequency: first.frequency,
+        })
+    }
+
     /// Copies the results, with a temporary file of their own if they need one.
     ///
     /// # Errors
@@ -641,8 +710,13 @@ impl Results {
         Ok(position)
     }
 
-    /// Some rows of a column of the store.
-    pub(crate) fn read(
+    /// Some rows of a column, also if they have moved to a temporary file. Column zero
+    /// is the time, and those of the variables follow.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the temporary file with older values cannot be read.
+    pub fn read(
         &self,
         column: usize,
         rows: std::ops::Range<usize>,

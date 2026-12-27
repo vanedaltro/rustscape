@@ -27,6 +27,7 @@ mod interrupt;
 mod limit;
 pub mod linear;
 mod outcome;
+mod pieces;
 mod plan;
 mod point;
 mod profile;
@@ -48,6 +49,7 @@ pub use explain::{LinkingEquation, MissedTarget, StartCause, StartProblem};
 pub use host::{HostFunctions, InputFunction, TimeFunction};
 pub use inspect::Moment;
 pub use interrupt::{interruptible, is_interrupted, is_interruptible, poll};
+pub use pieces::Pieces;
 pub use point::ModelMessage;
 pub use profile::{ComponentProfile, RunProfile, Work};
 pub use simulator::{

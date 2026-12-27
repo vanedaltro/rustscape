@@ -6,15 +6,18 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use rustscape_compile::native::{Acceleration, Accelerator};
+
 use super::{Inputs, Instruction, Tape, number};
 use crate::crew::Crew;
 
 /// The fewest instructions that are worth waking a thread for.
 const WORTH: usize = 8_000;
 
-/// Some of the results of a tape. All its inputs are symbols.
-#[derive(Debug)]
-struct Part {
+/// Some of the results of a tape. All its inputs are symbols, and only those that
+/// it needs, so that a short tape takes no longer in a large model.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Part {
     tape: Tape,
     /// The register of the whole tape for each symbol.
     given: Vec<u32>,
@@ -146,6 +149,11 @@ impl Tape {
         ranges
     }
 
+    /// All results of a tape that reads only a few of its inputs.
+    pub(crate) fn narrow(&self) -> Part {
+        self.part(0..self.outputs.len())
+    }
+
     fn part(&self, range: std::ops::Range<usize>) -> Part {
         let first = self.given();
         let constants = first - self.constants.len();
@@ -200,19 +208,11 @@ impl Shares {
         let known = self.rooms.lock().unwrap_or_else(PoisonError::into_inner).pop();
         let mut rooms = known.unwrap_or_default();
         rooms.resize_with(self.parts.len(), Room::default);
-        let ends = [1, inputs.symbols.len(), inputs.parameters.len()];
-        let (symbols, parameters) = (ends[0] + ends[1], ends[0] + ends[1] + ends[2]);
-        let value = |register: &u32| match *register as usize {
-            0 => inputs.time,
-            k if k < symbols => inputs.symbols[k - 1],
-            k if k < parameters => inputs.parameters[k - symbols],
-            k => inputs.fixed[k - parameters],
-        };
         let mut own = rooms.pop().unwrap_or_default();
         let (last, others) = self.parts.split_last().expect("there are parts");
         let gather = |part: &Part, room: &mut Room| {
             room.given.clear();
-            room.given.extend(part.given.iter().map(value));
+            room.given.extend(part.given.iter().map(|register| given(inputs, *register)));
         };
         let jobs = others.iter().zip(rooms).map(|(part, mut room)| {
             gather(part, &mut room);
@@ -235,7 +235,35 @@ impl Shares {
     }
 }
 
+/// The input that a register of a whole tape holds.
+fn given(inputs: &Inputs, register: u32) -> f64 {
+    let symbols = 1 + inputs.symbols.len();
+    let parameters = symbols + inputs.parameters.len();
+    match register as usize {
+        0 => inputs.time,
+        k if k < symbols => inputs.symbols[k - 1],
+        k if k < parameters => inputs.parameters[k - symbols],
+        k => inputs.fixed[k - parameters],
+    }
+}
+
 impl Part {
+    /// Whether a symbol of the whole tape is needed.
+    pub fn reads(&self, symbol: usize) -> bool {
+        self.given.binary_search(&number(1 + symbol)).is_ok()
+    }
+
+    pub fn accelerate(&mut self, accelerator: &dyn Accelerator, account: &mut Acceleration) {
+        self.tape.accelerate(accelerator, account);
+    }
+
+    /// Computes the results from the inputs of the whole tape.
+    pub fn run_alone(&self, inputs: &Inputs, work: &mut Vec<f64>, results: &mut Vec<f64>) {
+        let own: Vec<f64> = self.given.iter().map(|k| given(inputs, *k)).collect();
+        let inputs = Inputs { time: 0.0, symbols: &own, parameters: &[], fixed: &[], ..*inputs };
+        self.tape.run(&inputs, work, results);
+    }
+
     fn run(&self, room: &mut Room) {
         let inputs =
             Inputs { time: 0.0, symbols: &room.given, parameters: &[], fixed: &[], host: None };

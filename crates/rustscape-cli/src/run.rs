@@ -75,6 +75,22 @@ pub const COMMAND: Command = Command {
             "show which components caused steps, iterations and events, and what took how long",
         ),
         Flag::with(
+            "--threads",
+            "NUMBER",
+            "how many threads compute the steps of a large network, or 0 for all processors;\n\
+             the results are the same (default: 1)",
+        ),
+        Flag::switch(
+            "--split",
+            "split the model at the couplers in it, so that each piece has its own steps and\n\
+             thread; needs `--interval`, and shows the error of each coupler",
+        ),
+        Flag::switch(
+            "--places",
+            "run the model once and propose components that a coupler could replace, with the\n\
+             gain and error to expect; splits nothing and writes no results",
+        ),
+        Flag::with(
             "--rtol",
             "NUMBER",
             "error allowed relative to the value of a variable (default: 1e-6)",
@@ -274,11 +290,68 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
     }
     let known = model.warnings();
     tell(&known);
+    if arguments.has("--places") {
+        return match model.places_to_split(&compiling, &options) {
+            Ok(places) => {
+                print(&places.to_string())?;
+                Ok(Verdict::Good)
+            }
+            Err(error) => Ok(fail(&error)),
+        };
+    }
+    if arguments.has("--split") {
+        return split(arguments, &model, &compiling, &options, target.as_ref());
+    }
     let compiled = model.compile(&compiling);
     match compiled.and_then(|compiled| compiled.simulate(&options)) {
         Ok(run) => finish(arguments, run, target.as_ref(), &known),
         Err(error) => Ok(fail(&error)),
     }
+}
+
+/// Runs a model in pieces.
+fn split(
+    arguments: &Arguments,
+    model: &Model,
+    compiling: &CompileOptions,
+    options: &Options,
+    target: Option<&(PathBuf, Format)>,
+) -> Outcome<Verdict> {
+    for name in ["--view", "--energy", "--profile", "--fault", "--events"] {
+        if arguments.has(name) {
+            return refuse(format!("`{name}` cannot be used with `--split`"));
+        }
+    }
+    if options.interval.is_none() {
+        return refuse(
+            "`--split` needs `--interval`, because the pieces have steps of their own and only \
+             agree on times that are given",
+        );
+    }
+    let made = model.split(compiling).and_then(|split| {
+        for name in split.idle() {
+            complain(&format!("note: `{name}` separates nothing"));
+        }
+        split.simulate(options)
+    });
+    let mut run = match made {
+        Ok(run) => run,
+        Err(error) => return Ok(fail(&error)),
+    };
+    let output = target.map(open).transpose()?;
+    let ended = run.run();
+    tell(&run.warnings());
+    let units = if arguments.has("--si") { ExportUnits::Si } else { ExportUnits::Declared };
+    let verdict = ended.map_or_else(|error| fail(&error), |_| Verdict::Good);
+    let results = run.results()?;
+    if let Some((file, format)) = output {
+        results.write(file, format, units)?;
+        print(&run.report().to_string())?;
+    } else {
+        show(&results, units)?;
+        complain(run.report().to_string().trim_end());
+    }
+    Ok(verdict)
 }
 
 /// Completes a run and writes what was asked for. `known` are warnings that
@@ -469,6 +542,14 @@ pub fn overrides(arguments: &Arguments) -> Outcome<Vec<(String, String)>> {
     arguments.texts("--set")?.into_iter().map(read).collect()
 }
 
+fn threads(arguments: &Arguments) -> Outcome<usize> {
+    let Some(text) = arguments.text("--threads")? else { return Ok(1) };
+    match text.trim().parse() {
+        Ok(number) => Ok(number),
+        Err(_) => refuse(format!("`--threads` needs a whole number, not `{text}`")),
+    }
+}
+
 pub fn options(arguments: &Arguments) -> Outcome<Options> {
     let list = |name| -> Outcome<Vec<String>> {
         Ok(arguments.texts(name)?.into_iter().map(str::to_owned).collect())
@@ -482,6 +563,7 @@ pub fn options(arguments: &Arguments) -> Outcome<Options> {
         conserve_impulses: arguments.has("--conserve-impulses"),
         energy: arguments.has("--energy"),
         profile: arguments.has("--profile"),
+        threads: threads(arguments)?,
         memory_limit: Some(MEMORY),
         ..Options::default()
     };

@@ -15,7 +15,7 @@ use crate::integrate::Past;
 use crate::limit::{self, LIMITED, Limits};
 use crate::linear::{LinearSolver, Pattern, solver};
 use crate::signals::operands;
-use crate::tape::{Direction, Inputs, Slopes, Tape};
+use crate::tape::{Direction, Inputs, Part, Slopes, Tape};
 use crate::times::{Activity, during};
 
 thread_local! {
@@ -37,6 +37,12 @@ pub(crate) struct Context<'a> {
 impl Context<'_> {
     pub fn run(&self, tape: &Tape, values: &[f64]) -> Vec<f64> {
         let run = |inputs: &Inputs, work: &mut _, results: &mut _| tape.run(inputs, work, results);
+        during(Activity::Equations, || self.compute(values, run))
+    }
+
+    pub fn run_part(&self, part: &Part, values: &[f64]) -> Vec<f64> {
+        let run =
+            |inputs: &Inputs, work: &mut _, results: &mut _| part.run_alone(inputs, work, results);
         during(Activity::Equations, || self.compute(values, run))
     }
 
@@ -74,7 +80,7 @@ pub(crate) struct Rate {
 /// A contribution to an entry of the matrix: a slope times a power of the step
 /// coefficient.
 #[derive(Debug, Clone, Copy)]
-struct Part {
+struct Share {
     entry: usize,
     slope: usize,
     power: i32,
@@ -107,12 +113,14 @@ pub(crate) struct Plan {
     pub residual: Tape,
     limits: Option<Limits>,
     slopes: Slopes,
-    parts: Vec<Part>,
+    parts: Vec<Share>,
     pattern: Pattern,
     eliminated: Tape,
     eliminated_symbols: Vec<usize>,
     /// Input, delay and maximum of each delay, with conditions held.
-    pub delays: Tape,
+    pub delays: Part,
+    /// What is known and matters to them.
+    pub known_to_delays: Vec<usize>,
     /// For each delay, how signals from outside act on its input.
     pub influences: Vec<Influence>,
 }
@@ -289,8 +297,9 @@ pub(crate) enum Influence {
     Direct,
 }
 
-/// Finds the influence of signals from outside on expressions.
-fn influences(system: &System, roots: &[ExprId]) -> Vec<Influence> {
+/// Finds the influence of signals from outside on what is delayed.
+fn influences(system: &System, runtime: &Runtime) -> Vec<Influence> {
+    let roots: Vec<ExprId> = runtime.delays.iter().map(|delay| delay.input).collect();
     if roots.is_empty() {
         return Vec::new();
     }
@@ -339,7 +348,7 @@ fn influences(system: &System, roots: &[ExprId]) -> Vec<Influence> {
         reached
     };
     let (direct, any) = (spread(false), spread(true));
-    let (graph, roots) = system.express(roots);
+    let (graph, roots) = system.express(&roots);
     let influence = |root: &ExprId| {
         let symbols = symbols_in(&graph, *root);
         if symbols.iter().any(|k| direct[*k]) {
@@ -409,7 +418,6 @@ impl Plan {
         let (delays, limits) = delays.split_at(delays.len() - limits.len());
         let extended = (!expressed.is_empty()).then(|| graph.clone());
         let symbols = system.symbol_count();
-        let equations = system.equations();
         let held = held(&graph, system, operands, read);
         let unknowns = system.unknowns().to_vec();
 
@@ -417,7 +425,7 @@ impl Plan {
             Derivatives::new(&mut graph, system, model, parameters, &held)?;
         let mut parts = Vec::new();
         for (entry, list) in lists.iter().flat_map(BTreeMap::values).enumerate() {
-            parts.extend(list.iter().map(|&(slope, power)| Part { entry, slope, power }));
+            parts.extend(list.iter().map(|&(slope, power)| Share { entry, slope, power }));
         }
         let shape: Vec<Vec<usize>> = lists.iter().map(|l| l.keys().copied().collect()).collect();
         let pattern = Pattern::new(&shape);
@@ -472,7 +480,7 @@ impl Plan {
             let rows = system.constraints();
             Some(Constrained::new(&mut graph, rows, columns, &model.hosts, counts, &held)?)
         };
-        let inputs: Vec<ExprId> = runtime.delays.iter().map(|delay| delay.input).collect();
+        let delays = Tape::new(&graph, delays, symbols, parameters, &held).narrow();
         let plan = Self {
             system: Arc::clone(system),
             states,
@@ -481,16 +489,17 @@ impl Plan {
             sizes,
             orders,
             watch: Tape::new(&graph, &held, symbols, parameters, &[]),
-            residual: Tape::new(&graph, equations, symbols, parameters, &held),
+            residual: Tape::new(&graph, system.equations(), symbols, parameters, &held),
             slopes,
             parts,
             pattern,
             limits: Limits::new(&graph, runtime, limits, (symbols, parameters), &held),
-            delays: Tape::new(&graph, delays, symbols, parameters, &held),
+            known_to_delays: (0..symbols).filter(|k| known[*k] && delays.reads(*k)).collect(),
+            delays,
             eliminated: Tape::new(&graph, &definitions, symbols, parameters, &held),
             eliminated_symbols,
             unknowns,
-            influences: influences(system, &inputs),
+            influences: influences(system, runtime),
             conditions: held,
             extended,
             limit_roots: limits.to_vec(),
@@ -504,7 +513,8 @@ impl Plan {
     /// Runs the equations, their derivatives and all other expressions as native
     /// code where possible.
     pub fn accelerate(&mut self, accelerator: &dyn Accelerator, account: &mut Acceleration) {
-        let tapes = [&mut self.watch, &mut self.residual, &mut self.eliminated, &mut self.delays];
+        self.delays.accelerate(accelerator, account);
+        let tapes = [&mut self.watch, &mut self.residual, &mut self.eliminated];
         let slopes = match &mut self.slopes {
             Slopes::Listed(tape) => Some(tape),
             Slopes::Swept(_) => None,

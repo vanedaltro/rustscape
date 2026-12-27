@@ -1371,6 +1371,7 @@ impl Simulator {
             values[symbol] = history.combine(&weights, symbol);
         }
         self.fill_inputs(time, &mut values);
+        self.fill_constant_delays(time, &mut values);
         let context = context(&self.state, self.host.as_ref(), time);
         plan.complete(&context, &mut values);
         for _ in 0..REPEATS {
@@ -1378,6 +1379,22 @@ impl Simulator {
                 break;
             }
             plan.complete(&context, &mut values);
+        }
+        values
+    }
+
+    /// The same for some unknowns and states, without what depends on them.
+    /// Delays must be constant.
+    pub(crate) fn interpolate_some(&self, time: f64, symbols: &[usize]) -> Vec<f64> {
+        let history = &self.state.history;
+        let mut values = history.points[0].values.to_vec();
+        if time.to_bits() != history.points[0].time.to_bits() {
+            let weights = self.interpolation_weights(time);
+            for &symbol in symbols {
+                values[symbol] = history.combine(&weights, symbol);
+            }
+            self.fill_inputs(time, &mut values);
+            self.fill_constant_delays(time, &mut values);
         }
         values
     }

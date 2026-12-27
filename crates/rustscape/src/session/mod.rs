@@ -167,11 +167,13 @@ mod options;
 mod outside;
 mod packages;
 mod parts;
+mod places;
 mod project;
 mod quantity;
 mod results;
 mod signals;
 mod simulation;
+mod split;
 mod view;
 
 pub use analysis::{
@@ -197,10 +199,12 @@ pub use netlist::{Column, Computed, Netlist, Table, dialect};
 pub use options::{CompileOptions, Options, input_derivative, method};
 pub use packages::{find_package, install_packages, installed_packages, is_package, package_pages};
 pub use parts::circuits;
+pub use places::{SplitPlace, SplitPlaces};
 pub use project::{Model, Project};
 pub use quantity::{density, hertz, seconds};
 pub use results::{Format, Results};
 pub use simulation::{Simulation, Snapshot};
+pub use split::{CouplerError, SplitModel, SplitReport, SplitSimulation};
 pub use view::ViewOptions;
 
 pub use crate::analysis::{Analysis, NoiseSource};
