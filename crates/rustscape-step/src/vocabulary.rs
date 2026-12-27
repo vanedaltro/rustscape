@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use rustscape_ir::{Assembly, Description, Diagnostic, Mechanics, Word};
-use rustscape_multibody::{Drawn, Mechanism, Solids};
+use rustscape_multibody::{Drawn, Files, Mechanism, Solids};
 
 use crate::text::{Mark, same_shape, shape};
 use crate::{Limits, Model};
@@ -26,6 +26,8 @@ const SHOWN: usize = 20;
 #[derive(Default)]
 pub struct Vocabulary {
     known: Mutex<Vec<Known>>,
+    /// The files that count in place of those on the disk, if there are any.
+    files: Mutex<Option<Arc<Files>>>,
 }
 
 struct Known {
@@ -53,14 +55,13 @@ impl Mechanics for Vocabulary {
 
 impl Solids for Vocabulary {
     fn solid(&self, path: &Path, part: Option<&str>) -> Result<Drawn, Diagnostic> {
-        // A page in a browser has no files, and need not load what reads them.
-        if cfg!(all(target_family = "wasm", target_os = "unknown")) {
-            let text = format!("there are no files here such as `{}`", path.display());
-            return Err(Diagnostic::error("unsupported", text));
-        }
         let model = self.model(path)?;
         let part = &model.parts()[model.find(part)?];
         Ok(Drawn { mesh: part.mesh(None)?, mass: part.mass_properties(1.0) })
+    }
+
+    fn files(&self) -> Option<Arc<Files>> {
+        self.files.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     fn doubt(&self, path: &Path, part: Option<&str>, comment: &str) -> Option<Diagnostic> {
@@ -103,17 +104,51 @@ impl Solids for Vocabulary {
 }
 
 impl Vocabulary {
-    fn model(&self, path: &Path) -> Result<Arc<Model>, Diagnostic> {
+    /// The words for texts that name only these files, and never one on the
+    /// disk. That is for programs without a disk, such as a page in a browser,
+    /// and for texts that must not read one.
+    ///
+    /// ```
+    /// use rustscape_multibody::Files;
+    /// use rustscape_step::Vocabulary;
+    ///
+    /// let mut files = Files::new();
+    /// files.insert("cylinder.step", *include_bytes!("../tests/files/cylinder.step"));
+    /// let words = Vocabulary::with_files(files);
+    /// # let _ = words;
+    /// ```
+    #[must_use]
+    pub fn with_files(files: Files) -> Self {
+        let own = Self::default();
+        own.set_files(files);
+        own
+    }
+
+    /// Takes other files in place of those before. Models that were compiled
+    /// keep what they have.
+    pub fn set_files(&self, files: Files) {
+        *self.files.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(files));
+    }
+
+    /// The content of a file, in memory or on the disk.
+    fn content(&self, path: &Path) -> Result<Arc<[u8]>, Diagnostic> {
+        if let Some(files) = self.files() {
+            return files.read(path);
+        }
         // Opening a pipe could wait for ever.
         if !path.is_file() {
             let text = format!("cannot read `{}`: it is no file", path.display());
             return Err(Diagnostic::error("unreadable-file", text));
         }
-        let bytes = crate::model::content(path, Limits::default().bytes)?;
+        Ok(crate::model::content(path, Limits::default().bytes)?.into())
+    }
+
+    fn model(&self, path: &Path) -> Result<Arc<Model>, Diagnostic> {
+        let bytes = self.content(path)?;
         let mut known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(at) = known.iter().position(|own| own.path == path) {
             let own = known.remove(at);
-            if *own.bytes == *bytes {
+            if Arc::ptr_eq(&own.bytes, &bytes) || *own.bytes == *bytes {
                 let model = Arc::clone(&own.model);
                 known.push(own);
                 return Ok(model);
@@ -123,7 +158,7 @@ impl Vocabulary {
         if known.len() == KEPT {
             known.remove(0);
         }
-        known.push(Known { path: path.into(), bytes: bytes.into(), model: Arc::clone(&model) });
+        known.push(Known { path: path.into(), bytes, model: Arc::clone(&model) });
         Ok(model)
     }
 }

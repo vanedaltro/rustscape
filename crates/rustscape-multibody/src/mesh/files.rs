@@ -9,7 +9,7 @@ use rustscape_ir::Diagnostic;
 /// The most bytes of one file.
 pub(super) const LARGEST: u64 = 100 << 20;
 
-fn unreadable(path: &Path, why: impl std::fmt::Display) -> Diagnostic {
+pub(super) fn unreadable(path: &Path, why: impl std::fmt::Display) -> Diagnostic {
     let text = format!("cannot read `{}`: {why}", path.display());
     Diagnostic::error("unreadable-file", text)
 }
@@ -30,23 +30,31 @@ pub(super) fn read(path: &Path) -> Result<Vec<u8>, Diagnostic> {
     Ok(bytes)
 }
 
-/// The path of a file that another file names, relative to `from`. It must be
-/// in a folder, also after all links have been followed.
-pub(crate) fn within(folder: &Path, from: &Path, name: &str) -> Result<PathBuf, Diagnostic> {
-    let own = Path::new(name);
-    let refused = |why: &str| {
-        let text = format!("the file `{name}` is not read, because {why}");
-        Err(Diagnostic::error("unreadable-file", text))
-    };
+fn refused(name: &str, why: &str) -> Diagnostic {
+    let text = format!("the file `{name}` is not read, because {why}");
+    Diagnostic::error("unreadable-file", text)
+}
+
+/// Whether a name can be the path of a file from the folder of another.
+pub(super) fn check_name(name: &str) -> Result<(), Diagnostic> {
     if name.contains("://") || name.contains('\0') || name.contains('\\') {
-        return refused("this is no relative path with `/`");
+        return Err(refused(name, "this is no relative path with `/`"));
     }
     let is_plain = |part: Component| {
         matches!(part, Component::Normal(_) | Component::CurDir | Component::ParentDir)
     };
-    if name.is_empty() || !own.components().all(is_plain) {
-        return refused("its path must be relative");
+    if name.is_empty() || !Path::new(name).components().all(is_plain) {
+        return Err(refused(name, "its path must be relative"));
     }
+    Ok(())
+}
+
+/// The path of a file that another file names, relative to `from`. It must be
+/// in a folder, also after all links have been followed.
+pub(crate) fn within(folder: &Path, from: &Path, name: &str) -> Result<PathBuf, Diagnostic> {
+    check_name(name)?;
+    let own = Path::new(name);
+    let refused = |why: &str| Err(refused(name, why));
     let path = from.join(own);
     let outside = format!("it is not in the folder `{}`", folder.display());
     // First without looking for the file, so that messages do not tell which

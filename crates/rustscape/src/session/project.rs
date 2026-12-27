@@ -145,6 +145,15 @@ impl Project {
         project
     }
 
+    /// Reads the STEP files and meshes that texts name with these words. So
+    /// several projects share what was computed from the files, and texts can
+    /// name files that only the program has; see
+    /// [`Vocabulary::with_files`](crate::step::Vocabulary::with_files).
+    pub fn use_words(&mut self, words: Arc<Vocabulary>) {
+        self.words = words;
+        self.forget();
+    }
+
     /// Adds a model file or a directory. A simulation unit, whose name ends in
     /// `.fmu`, is added as by [`add_unit`](Self::add_unit) without options, and a
     /// library of compiled models, whose name ends in `.osdi`, as by

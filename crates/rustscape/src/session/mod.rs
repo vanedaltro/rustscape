@@ -167,6 +167,7 @@ mod options;
 mod outside;
 mod packages;
 mod parts;
+mod picture;
 mod project;
 mod quantity;
 mod results;
@@ -181,7 +182,7 @@ pub use analysis::{
 };
 pub use assembly::{
     Assembly, AssemblyBody, AssemblyChange, AssemblyJoint, AssemblyOptions, AssemblyPart,
-    AssemblyText, JointChoice,
+    AssemblyText, JointChoice, part_mass,
 };
 pub use compiled::{Channel, CompiledModel, Signature};
 pub use digital::DigitalModel;
@@ -197,6 +198,7 @@ pub use netlist::{Column, Computed, Netlist, Table, dialect};
 pub use options::{CompileOptions, Options, input_derivative, method};
 pub use packages::{find_package, install_packages, installed_packages, is_package, package_pages};
 pub use parts::circuits;
+pub use picture::{PartsPicture, mesh_picture};
 pub use project::{Model, Project};
 pub use quantity::{density, hertz, seconds};
 pub use results::{Format, Results};

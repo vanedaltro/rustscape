@@ -57,13 +57,13 @@ fn packed(bytes: impl IntoIterator<Item = u8>) -> String {
     text
 }
 
-fn doubles(list: &[f64]) -> String {
+pub(super) fn doubles(list: &[f64]) -> String {
     packed(list.iter().flat_map(|x| x.to_le_bytes()))
 }
 
 /// Pictures need half the digits.
 #[allow(clippy::cast_possible_truncation)]
-fn singles(list: impl IntoIterator<Item = f64>) -> String {
+pub(super) fn singles(list: impl IntoIterator<Item = f64>) -> String {
     packed(list.into_iter().flat_map(|x| (x as f32).to_le_bytes()))
 }
 
@@ -121,7 +121,7 @@ fn outline(values: &[f64], most: usize) -> Vec<usize> {
     rows
 }
 
-fn facet(own: &Facets) -> Value {
+pub(super) fn facet(own: &Facets) -> Value {
     let whole = |k: &usize| u32::try_from(*k).unwrap_or(0).to_le_bytes();
     json!({
         "points": singles(own.points.iter().flatten().copied()),
@@ -137,7 +137,7 @@ fn length(own: &[f64; 3]) -> f64 {
 }
 
 /// How far something with an end reaches from the origin of its body.
-fn radius(figure: &Figure) -> f64 {
+pub(super) fn radius(figure: &Figure) -> f64 {
     let ends = figure.facets.iter().filter(|own| !own.endless);
     ends.flat_map(|own| &own.points).map(length).fold(0.0, f64::max)
 }

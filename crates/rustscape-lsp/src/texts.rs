@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use rustscape::language::model::Shape;
 use rustscape::language::syntax::Span;
+use rustscape::multibody::Files;
 use rustscape::step::Vocabulary;
 use rustscape::{Diagnostic, Severity};
 use serde_json::Value;
@@ -38,8 +39,18 @@ impl Texts {
     /// Only the built-in library.
     #[must_use]
     pub fn new() -> Self {
+        Self::with_words(Arc::new(Vocabulary::with_files(Files::new())))
+    }
+
+    /// The same with the words for mechanisms, which know the STEP files and
+    /// meshes that texts name.
+    ///
+    /// What was found in a text stays until the text changes. So begin anew when
+    /// the files are others.
+    #[must_use]
+    pub fn with_words(words: Arc<Vocabulary>) -> Self {
         let mut files = Snapshot::default();
-        files.files.set_mechanics(Arc::new(Vocabulary::default()));
+        files.files.set_mechanics(words);
         Self { files }
     }
 

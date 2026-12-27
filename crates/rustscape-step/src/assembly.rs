@@ -82,6 +82,13 @@ pub(crate) fn is_name(name: &str) -> bool {
     parse.is_valid() && matches!(&member.target, Target::Name(own) if own.text == name)
 }
 
+/// A name for a body or a mechanism that is as similar as possible to a text,
+/// such as the name of a file.
+#[must_use]
+pub fn name_like(text: &str) -> String {
+    Names::new([]).make(text, "part")
+}
+
 /// Words that would be a name but mean something else to most readers or to a
 /// mechanism.
 const TAKEN: [&str; 7] = ["ground", "time", "pi", "inf", "nan", "true", "false"];

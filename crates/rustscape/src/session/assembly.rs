@@ -8,7 +8,9 @@ use super::Outcome;
 use super::quantity::{like, list};
 use crate::Diagnostic;
 use crate::multibody::MassProperties;
-use crate::step::{self, Chosen, JointKind, Mass, Model, Proposals, Site, Updating, Writing};
+use crate::step::{
+    self, Chosen, Feature, JointKind, Mass, Model, Proposals, Site, Updating, Writing,
+};
 
 /// An assembly from a STEP file, which becomes a mechanism in Scape.
 ///
@@ -211,6 +213,16 @@ fn mass(part: &str, text: &str) -> Result<Mass, Diagnostic> {
     Ok(Mass::Given(own))
 }
 
+/// The mass of a part as [`AssemblyOptions::masses`] has it: a density, a total
+/// mass, or mass, centre and moments by hand.
+///
+/// # Errors
+///
+/// Fails if the text is none of these.
+pub fn part_mass(part: &str, text: &str) -> Outcome<Mass> {
+    Ok(mass(part, text)?)
+}
+
 impl AssemblyOptions {
     fn masses(&self) -> Result<BTreeMap<String, Mass>, Vec<Diagnostic>> {
         let (mut found, mut errors) = (BTreeMap::new(), Vec::new());
@@ -270,6 +282,13 @@ impl Assembly {
     fn new(file: &str, model: Model) -> Outcome<Self> {
         let own = step::Assembly::new(model)?;
         Ok(Self { own, file: file.to_owned(), found: OnceLock::new() })
+    }
+
+    /// The assembly of the crate that reads the file, for pictures of its parts
+    /// and for what is at a place of them.
+    #[must_use]
+    pub fn inner(&self) -> &step::Assembly {
+        &self.own
     }
 
     /// What was left out of the file or is not known.
@@ -442,9 +461,42 @@ impl Assembly {
     ///
     /// Fails if the text cannot be read.
     pub fn clear_joints(&self, text: &str) -> Outcome<Vec<JointChoice>> {
-        let (found, joints) = self.found();
-        let open = self.own.open(text, &found.proposals)?;
+        let joints = self.joints();
+        let open = self.open_joints(text)?;
         Ok(open.into_iter().filter(|k| joints[*k].clear).map(JointChoice::new).collect())
+    }
+
+    /// The places in the list of [`joints`](Self::joints) of all that a text can
+    /// still take, clear or not.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the text cannot be read.
+    pub fn open_joints(&self, text: &str) -> Outcome<Vec<usize>> {
+        Ok(self.own.open(text, &self.found().0.proposals)?)
+    }
+
+    /// Puts a joint into a text that is on two places which the user chose, and
+    /// not on a proposal. Each side is a place in the list of
+    /// [`bodies`](Self::bodies) and a feature of its part. The rest is as for
+    /// [`accept`](Self::accept).
+    ///
+    /// # Errors
+    ///
+    /// Fails if there is no such feature, if both are not in one line, or as
+    /// [`accept`](Self::accept) does.
+    pub fn join(
+        &self,
+        text: &str,
+        kind: &str,
+        sides: [(usize, Feature); 2],
+        name: Option<&str>,
+        base: Option<&str>,
+    ) -> Outcome<AssemblyText> {
+        let proposal = self.own.between(self::kind(kind)?, sides)?;
+        let chosen = Chosen { name: name.map(str::to_owned), ..Chosen::new(&proposal) };
+        let own = self.own.accept(text, &[chosen], base)?;
+        Ok(AssemblyText { text: own.text, changes: Vec::new(), messages: own.messages })
     }
 
     /// Puts joints of [`joints`](Self::joints) into a text in place of `fixed`.

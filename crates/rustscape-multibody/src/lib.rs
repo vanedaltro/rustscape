@@ -50,7 +50,7 @@ pub use joint::{Joint, Law, Limits};
 pub use mass::MassProperties;
 pub use math::{Frame, Matrix, Scalar, Spatial, Vector};
 pub use mechanism::{BeamId, BodyId, JointId, Mechanism, Solid};
-pub use mesh::Mesh;
+pub use mesh::{Files, Mesh};
 pub use part::Mechanisms;
 pub use recording::Recording;
 pub use urdf::{Drive, Import, Robot};

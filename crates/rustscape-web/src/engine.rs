@@ -14,6 +14,7 @@ use rustscape::solver::Progress;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::cad::{self, Cad};
 use crate::editor::{Editor, Files, Packages, Subject};
 use crate::reply;
 
@@ -103,6 +104,8 @@ enum Request {
         files: Files,
         way: Vec<String>,
     },
+    /// Works on a CAD file that was given to the engine, by its path.
+    Cad { path: String, action: cad::Action },
 }
 
 /// A place in a text, in bytes of UTF-8.
@@ -189,6 +192,9 @@ pub struct Engine {
     packages: Packages,
     editor: Editor,
     run: Option<Run>,
+    /// CAD files, by the paths with which texts name them.
+    files: rustscape::multibody::Files,
+    cad: Cad,
 }
 
 /// The name that a text defines.
@@ -231,7 +237,26 @@ impl Engine {
     /// An engine that knows only the library.
     #[must_use]
     pub const fn new() -> Self {
-        Self { packages: BTreeMap::new(), editor: Editor::new(), run: None }
+        Self {
+            packages: BTreeMap::new(),
+            editor: Editor::new(),
+            run: None,
+            files: rustscape::multibody::Files::new(),
+            cad: Cad::new(),
+        }
+    }
+
+    /// Gives the engine a file that texts name, such as a STEP file, or takes it
+    /// away. There are no others: the engine never looks on a disk.
+    pub fn file(&mut self, path: &str, bytes: Option<Vec<u8>>) {
+        match bytes {
+            Some(bytes) => self.files.insert(path, bytes),
+            None => drop(self.files.remove(path)),
+        }
+        // What was found about texts may depend on it.
+        self.editor.clear();
+        self.cad.clear();
+        self.editor.words().set_files(self.files.clone());
     }
 
     /// Answers a request in JSON, with JSON except for a table. An answer has
@@ -317,6 +342,7 @@ impl Engine {
                 let component = component_of(&own.path);
                 Ok(self.editor.own(&self.packages, &own, &component, &way))
             }
+            Request::Cad { path, action } => self.cad.answer(&self.files, &path, action),
         }
     }
 
@@ -327,7 +353,7 @@ impl Engine {
     }
 
     fn model(
-        &self,
+        &mut self,
         text: &str,
         files: &Files,
         parameters: &[(String, String)],
@@ -338,6 +364,7 @@ impl Engine {
             return Err(Error::from(mistakes));
         }
         let mut project = Project::from_text(&format!("{name}.scape"), text);
+        project.use_words(self.editor.words());
         for path in files.keys() {
             check_path(path)?;
         }
@@ -357,7 +384,7 @@ impl Engine {
     }
 
     fn compile(
-        &self,
+        &mut self,
         text: &str,
         files: &Files,
         parameters: &[(String, String)],

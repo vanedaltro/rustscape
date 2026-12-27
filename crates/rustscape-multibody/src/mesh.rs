@@ -5,6 +5,7 @@
 //! file is opened outside the folder that the caller names.
 
 mod files;
+mod given;
 mod gltf;
 mod obj;
 mod parts;
@@ -23,6 +24,7 @@ use crate::mass::MassProperties;
 use crate::math::{Vector, cross, dot, length, sub};
 
 pub(crate) use files::within;
+pub use given::Files;
 
 /// The most triangles of one mesh.
 const TRIANGLES: usize = 2_000_000;
@@ -125,6 +127,35 @@ impl Mesh {
         let bytes = files::read(path)?;
         let next_to = path.parent().unwrap_or(Path::new("."));
         let part = |uri: &str| files::read(&within(folder, next_to, uri)?);
+        Self::made(&name, soup(&name, &bytes, &part)?, scale)
+    }
+
+    /// As [`open`](Self::open), from files in memory.
+    ///
+    /// # Errors
+    ///
+    /// Fails as [`open`](Self::open) does.
+    pub fn open_given(
+        files: &Files,
+        path: impl AsRef<Path>,
+        scale: f64,
+    ) -> Result<Self, Diagnostic> {
+        let path = path.as_ref();
+        Self::given(files, path, path.parent().unwrap_or(Path::new("")), [scale; 3])
+    }
+
+    /// As [`open_within`](Self::open_within), from files in memory.
+    pub(crate) fn given(
+        files: &Files,
+        path: &Path,
+        folder: &Path,
+        scale: Vector,
+    ) -> Result<Self, Diagnostic> {
+        let name = path.display().to_string();
+        let bytes = files.read(path)?;
+        let next_to = path.parent().unwrap_or(Path::new("."));
+        let part =
+            |uri: &str| Ok(files.read(&Files::within(folder, next_to, uri)?)?.as_ref().to_vec());
         Self::made(&name, soup(&name, &bytes, &part)?, scale)
     }
 

@@ -944,7 +944,7 @@ impl<'a> Update<'a> {
         for (own, frame) in new.iter_mut().zip([&on, &under]) {
             if let [axis] = own.as_mut_slice()
                 && distance(axis.near, frame.position) > NEAR / 1e3
-                && axis.kind == FeatureKind::Axis
+                && axis.kind != FeatureKind::Face
             {
                 axis.near = frame.position;
             }
@@ -954,9 +954,12 @@ impl<'a> Update<'a> {
         let z = |own: &Frame| own.rotation.map(|row| row[2]);
         let way = sub(b.position, a.position);
         let off = length(sub(way, scale(z(&a), dot(way, z(&a)))));
-        let round = features[0].len() == 1;
-        let room = 0.15 * features[0][0].radius.unwrap_or(0.0);
-        if dot(z(&a), z(&b)).abs() < 1.0 - 5e-7 || round && off > room {
+        let axis = |own: &[Feature]| matches!(own, [own] if own.kind == FeatureKind::Axis);
+        let round = features.iter().all(|own| axis(own))
+            || features[0].len() == 1 && item.kind != "fixed" && item.kind != "prismatic";
+        let room = 0.15 * features[0][0].radius.unwrap_or(0.0) + 1e-6;
+        let turned = dot(z(&a), z(&b)).abs() < 1.0 - 5e-7;
+        if turned && (round || item.kind != "fixed") || round && off > room {
             let text = format!(
                 "the features of the joint `{}` are no longer in one line: they are {} apart",
                 item.name,
