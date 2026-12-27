@@ -306,3 +306,68 @@ fn amplitudes_are_computed_around_a_frequency() {
         run(more).with(2);
     }
 }
+
+/// Two networks with something between them.
+fn net(coupler: &str) -> Directory {
+    let text = format!(
+        "component net
+  components
+    source = foundation.electrical.sources.ac_voltage(amp = {{100, 'V'}}, frequency = {{50, 'Hz'}});
+    r = foundation.electrical.elements.resistor(R = {{1, 'Ohm'}});
+    line = {coupler};
+    c = foundation.electrical.elements.capacitor(c = {{20, 'uF'}}, r = {{0.1, 'Ohm'}});
+    load = foundation.electrical.elements.resistor(R = {{20, 'Ohm'}});
+    ground = foundation.electrical.elements.reference;
+  end
+  connections
+    connect(source.p, r.p);
+    connect(r.n, line.p);
+    connect(line.n, c.p, load.p);
+    connect(source.n, c.n, load.n, ground.V);
+  end
+end
+"
+    );
+    Directory::with(&[("net.scape", &text)])
+}
+
+const COUPLER: &str = "foundation.electrical.couplers.split_inductor(l = {10, 'mH'}, \
+                       delay_time = {20, 'us'})";
+
+#[test]
+fn a_model_runs_in_pieces_with_any_number_of_threads() {
+    let here = net(COUPLER);
+    let run = |threads: &str| {
+        let words = ["run", "net.scape", "--stop", "0.02", "--interval", "1e-4", "--split"];
+        here.run(&[&words[..], &["--threads", threads]].concat()).with(0)
+    };
+    let one = run("1");
+    assert_eq!(one.output.lines().count(), 202);
+    assert!(one.errors.contains("2 pieces"), "{}", one.errors);
+    assert!(one.errors.contains("  line: "), "{}", one.errors);
+    for threads in ["2", "4", "16", "0"] {
+        assert_eq!(run(threads).output, one.output, "{threads}");
+    }
+    let whole = here.run(&["run", "net.scape", "--stop", "0.02", "--interval", "1e-4"]).with(0);
+    let sixteen = ["run", "net.scape", "--stop", "0.02", "--interval", "1e-4", "--threads", "16"];
+    assert_eq!(here.run(&sixteen).with(0).output, whole.output);
+}
+
+#[test]
+fn pieces_need_a_coupler_and_an_interval() {
+    let here = net(COUPLER);
+    let missing = here.run(&["run", "net.scape", "--split"]).with(2);
+    assert!(missing.errors.contains("`--interval`"), "{}", missing.errors);
+    let whole = net("foundation.electrical.elements.inductor");
+    let none = whole.run(&["run", "net.scape", "--split", "--interval", "1e-4"]).with(1);
+    assert!(none.errors.contains("error[cannot-split]"), "{}", none.errors);
+}
+
+#[test]
+fn places_to_split_are_only_proposed() {
+    let here = net("foundation.electrical.elements.inductor");
+    let found = here.run(&["run", "net.scape", "--stop", "0.02", "--places"]).with(0);
+    assert!(found.output.contains("gains nothing"), "{}", found.output);
+    assert!(found.output.contains("  line: "), "{}", found.output);
+    assert!(found.output.contains("couplers.split_inductor"), "{}", found.output);
+}

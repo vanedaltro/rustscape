@@ -52,6 +52,8 @@ Names are those of the model: `motor.i`, and `der(x)` for a derivative that the 
 | | `stated_faults` | The [faults](#faults) that its parts state |
 | | `compile(options)` | |
 | | `coupled(digital, links, options)` | Joins the model with a digital design or with pins; see [digital and analog parts](#digital-and-analog-parts) |
+| | `run_split(options)` | Runs the model in [pieces with steps of their own](large-networks.md#pieces), split at the couplers in it. Needs `interval`. Gives the results, the error of each coupler, and a text for people |
+| | `places_to_split(options)` | Runs the model once and [proposes couplers](large-networks.md#finding-places), each with the gain and error to expect, or says why none would help |
 | | `export_unit(path, options)` | Writes a [simulation unit](#simulation-units). Gives notes for the user |
 | Compiled model | `inputs`, `parameters`, `variables`, `functions` | Names with the declared and the SI unit |
 | | `check` | Solves for the start, which finds missing equations |
@@ -251,6 +253,7 @@ Names, meanings and defaults are the same everywhere. Languages with keyword arg
 | `conserve_impulses` | false | Keep momentum and charge when states jump |
 | `energy` | false | Keep energy accounts |
 | `memory_limit` | none | Bytes that recorded values may use before older ones move to a file and can only be copied. The command line uses 256 MiB |
+| `threads` | 1 | How many threads compute the steps of a [large network](large-networks.md#threads) or its pieces. The results are the same. For all processors, give 0, or -1 in C, where 0 is the default |
 
 `max_step` depends on `stop`, not on how a run is divided, so set `stop` to the length of the run even when a program advances in small parts.
 

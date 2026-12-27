@@ -352,4 +352,6 @@ op dc ac tran 2.000
 
 A simulation can move to another thread, but only one can use it at a time; a second one gets an `Error`. Everything else can be shared.
 
+`Options::threads` lets several threads compute a [large network](../large-networks.md), with the same results. `Model::run_split` runs it in pieces, split at the couplers in it, and `Model::places_to_split` proposes places for couplers.
+
 [c.md](c.md#what-the-library-notices-and-what-it-cannot) says which mistakes the library notices.
