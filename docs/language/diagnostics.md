@@ -437,14 +437,14 @@ Solids of [STEP files](../cad.md) have these, and `invalid-argument`, `unreadabl
 | `step-limit` | A file or a solid is larger or needs more computation than is allowed |
 | `step-unsupported` | A kind of surface, curve or shape is not known, or a part is used scaled or mirrored. If a shape is no solid, it is left out, and this is a warning |
 | `unknown-part` | A file has no part with solids of this name; the message lists those that it has. As a warning, a text still names a part that a changed file does not have |
-| `unsupported` | The program that compiles a text cannot read STEP files, such as a page in a browser |
+| `unsupported` | The program that compiles a text cannot read STEP files |
 
 [Mechanisms from assemblies](../cad.md#assemblies) have these too:
 
 | Code | Meaning |
 |---|---|
 | `ambiguous-joint` | It is not known which of two bodies hangs on the other; name the base. As a note, a pin turns in several parts, and the shapes do not say in which it is fixed |
-| `apart` | The two features of a joint are no longer in one line in a changed file; a warning |
+| `apart` | The two features that were chosen for a joint are not in one line. After a change of the file, as a warning: they are no longer |
 | `damaged-mark` | A mark in a comment is damaged or missing, so the item is not compared with the file; a warning |
 | `invalid-name` | A name for a joint is used already or cannot be a name |
 | `moved-feature` | The hole or pin of a joint is far from its old place and was taken for the only one with its radius; a note |

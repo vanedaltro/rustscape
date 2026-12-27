@@ -25,10 +25,31 @@ The text has all of this too: each part has its line below `components`, and eac
 - **Runs:** curves grouped by unit, the last value of each variable, and messages that lead to their place. The wheel zooms the curves. Tolerances, method, fixed step and recording interval have fields of their own. A long run does not stop you from editing, and can be ended.
 - **Energy:** what each part stored, turned into heat and passed on.
 - **Motion:** the bodies of a mechanism, to play, turn and follow, joined with the time of the curves.
+- **Parts from CAD files:** a drawing becomes a mechanism, with masses, joints and its real shapes. [Below](#parts-from-cad-files) is how.
 - **Faults:** for the selected part, [how it fails](faults.md), when, and how strongly. The curve with the fault is drawn beside the healthy one. This belongs to the window and does not change the text.
 - **Parts inside parts:** a double click opens a part that consists of others, or a mechanism. Parts of the library are only to look at; **Make my own copy** turns one into a component of yours, which the model then uses.
 
 The text is the model. It is an ordinary [Scape](language/reference.md) file, and the command line, the libraries and [other editors](editors.md) read it. The place of a block is kept in the comment of its line, as in `% Load at(2, 1) turn(90)`; no other file belongs to it. A diagram also shows some things that can only be changed in the text, such as loops and parts under conditions. Bodies and joints of a mechanism can be moved, turned and set in the diagram, but added, removed and connected only in the text.
+
+## Parts from CAD files
+
+A [STEP file](cad.md) from a CAD program has the parts of a machine at their places. The editor makes a mechanism of them that moves:
+
+1. Open the STEP file with **File**, or drop it on the page. Its parts appear in space beside the text, with their names, volumes and centres. The model has not changed yet.
+2. Write a **density**, such as `2700 kg/m^3`. Now the list has the masses. A part of another material gets a density or a mass of its own with **Mass**.
+3. Choose **Make a new model of it**, or **Add it to this model**. The text gets a body for each part, and all of them are still fixed.
+4. The list has the **joints that the shapes suggest**, with the reason of each. A click on one shows its two parts and its axis. **Accept** puts it into the text, with another kind if you choose one, **Refuse** takes it from the list, and **Accept all clear ones** takes those that nothing speaks against. **Stands still** names the part from which the others are reached; the largest one is proposed.
+5. Choose **Run**, and then **Motion** below.
+
+For a joint that nothing suggests, click a face, an edge or a hole. You see the frame that it gives, with x in red, y in green and z in blue, and where it is in space. If the place can mean several things, such as a hole and the face around it, choose one. Then choose **Join it with another place**, click the other part, and choose the kind. The two places must fit where the parts are in the file; for a hinge, both axes are in one line.
+
+Each change of the text is one step for undo. The view of the parts can be closed and opened again with **Parts** above.
+
+**After a change of the drawing**, open the new file. If it has the name of the old one or another one, choose **Compare with** the file of the model. The list says what is different, such as parts that are new, gone or have another shape, and the model changes only when you choose **Take the new file**. Joints, names and comments that you made [stay](cad.md#when-the-file-changes). If only shapes are different, the text may stay as it was. Then undo does not bring the old file back, and the editor says so.
+
+Files with triangles, which are STL, OBJ and glTF, become one body each. Most of them do not say their unit, so choose it. Their faces give no frames and suggest no joints.
+
+The CAD files belong to the model. A `.zip` file has them, and the browser keeps them with your work as far as it has room; if it has none, the editor says so, and then only a saved file is safe. A link cannot carry them. If a text names a file that the model does not have, open the missing file too.
 
 ## Keys
 
@@ -55,7 +76,7 @@ In the diagram, the wheel moves the view, and with Ctrl it zooms. Dragging with 
 
 ## Files
 
-The menu **File** opens and saves models. A model of one component is a file that ends in `.scape`. One with components of your own, such as copies of parts, is a `.zip` with one file for each. You can also drop files on the page. **Examples** has models of each field. Results can be saved as comma-separated values.
+The menu **File** opens and saves models. A model of one component is a file that ends in `.scape`. One with components of your own, such as copies of parts, or with CAD files is a `.zip` with all of them. You can also drop files on the page. **Examples** has models of each field. Results can be saved as comma-separated values.
 
 A browser keeps the last work of each tab by itself, so it is there again after a reload or a crash; the menu **File** lists earlier work. This is no replacement for a file: when the storage of the browser is full, the oldest work goes first, and deleting the data of the site deletes all of it. The program for the desktop does not keep anything by itself, but asks before it closes.
 
@@ -108,7 +129,8 @@ Only macOS was tried by hand so far. A workflow of the project can build the pro
 
 - Faults cannot be written into the text of the model from here.
 - Motion is shown after a run, not during it.
-- Shapes and assemblies from [CAD files](cad.md) cannot be used in the browser yet.
+- One CAD file may have 32 MB, and all files that you open at once 48 MB. A file can also need more memory than the engine may have; a message says so, and the model stays as it is.
+- Shapes for contact cannot be chosen from parts of CAD files here, only in the text.
 - In a browser, a run ends early when it has used the memory that it may have, 512 MB with the engine.
 - A text with a mistake has no new diagram. The last good one stays visible, and cannot be changed until the text is right again.
 - Block diagrams of other products cannot be read or written.

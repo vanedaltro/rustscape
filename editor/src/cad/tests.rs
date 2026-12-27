@@ -274,7 +274,7 @@ fn a_model_gets_the_files_that_its_text_names(cx: &mut TestAppContext) {
     let (name, _, bytes) = Work::packed(&work.files, &work.shapes).unwrap();
     assert_eq!(name, "clock.zip");
     // A link cannot carry the file.
-    desk.cx.update(|_, cx| shell.update(cx, |own, cx| own.share(cx)));
+    desk.cx.update(|_, cx| shell.update(cx, crate::window::Shell::share));
     assert!(desk.told().contains("clock.step"), "{}", desk.told());
 
     // The text alone misses its file and says so until somebody adds it.

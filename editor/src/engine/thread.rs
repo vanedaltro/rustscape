@@ -27,7 +27,7 @@ const MEMORY: usize = 1 << 30;
 
 enum Task {
     File(String, Option<Arc<[u8]>>),
-    Run(Plan),
+    Run(Box<Plan>),
     Column(usize),
     Table,
     Scene,
@@ -252,7 +252,7 @@ impl Engine for Thread {
 
     fn run(&mut self, plan: Plan) {
         self.stopped.store(false, Ordering::Relaxed);
-        let _ = self.tasks.send(Task::Run(plan));
+        let _ = self.tasks.send(Task::Run(Box::new(plan)));
     }
 
     fn stop(&mut self) {

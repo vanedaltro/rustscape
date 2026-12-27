@@ -3,7 +3,7 @@
 use gpui::{
     AnyElement, Context, FontWeight, IntoElement, Render, SharedString, Window, div, prelude::*, px,
 };
-use gpui_component::button::{Button, ButtonVariants as _};
+use gpui_component::button::{Button, ButtonVariants};
 use gpui_component::input::Input;
 use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_component::scroll::ScrollableElement as _;
@@ -110,6 +110,8 @@ impl PartsView {
         }
         let busy = self.doing.is_some();
         let older = self.older(cx);
+        // One of the buttons is what somebody wants most likely.
+        let is_new = older.is_empty();
         let mut all = v_flex().gap_2();
         for own in older {
             let label = format!("Compare with {own} of the model");
@@ -129,7 +131,7 @@ impl PartsView {
             .child(
                 Button::new("write")
                     .small()
-                    .primary()
+                    .when(is_new, ButtonVariants::primary)
                     .label("Make a new model of it")
                     .tooltip("Writes a mechanism with a body for each part into a new model")
                     .disabled(busy)
@@ -261,7 +263,7 @@ impl PartsView {
             }
             (None, _, Some(centre)) => {
                 let volume = own.volume.unwrap_or_default() * 1e6;
-                format!("{} cm3, centre {}", number(volume), millimetres(centre))
+                format!("{} cm^3, centre {}", number(volume), millimetres(centre))
             }
             _ => String::new(),
         };
@@ -417,7 +419,8 @@ impl PartsView {
             offered.iter().copied().filter(|own| self.joints()[*own].clear).collect();
         let mut all = v_flex().gap_2().child(Self::head("Joints that the shapes suggest"));
         if !is_text {
-            all = all.child(Self::note("They can be accepted when the model has a text.", cx));
+            all = all
+                .child(Self::note("Make a model of the file first. Then you can accept them.", cx));
         } else if offered.is_empty() && self.open.is_some() {
             all = all.child(Self::note("Nothing is left to decide.", cx));
         } else {
@@ -483,11 +486,7 @@ impl PartsView {
     fn chosen(&self, cx: &mut Context<Self>) -> AnyElement {
         let all = v_flex().gap_2().child(Self::head("Frame at a place"));
         let Some(place) = &self.place else {
-            let text = if self.first.is_some() {
-                "Click a face, an edge or a hole of the other part."
-            } else {
-                "Click a face, an edge or a hole to see the frame that it gives."
-            };
+            let text = "Click a face, an edge or a hole of the other part.";
             let first = self.first.as_ref().map(|own| self.first_text(own, cx));
             return all.child(Self::note(text, cx)).children(first).into_any_element();
         };
@@ -569,7 +568,7 @@ impl PartsView {
     fn list(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let theme = cx.theme();
         let (line, danger) = (theme.border, theme.danger);
-        let mut all = v_flex().w_full().p_3().gap_2().text_sm().child(self.top(cx));
+        let mut all = v_flex().w_full().p_3().pr(px(20.0)).gap_2().text_sm().child(self.top(cx));
         if let Some(why) = &self.trouble {
             all = all.child(div().text_color(danger).child(why.clone()));
         }
@@ -588,19 +587,25 @@ impl PartsView {
                 .children(rows)
                 .when(more > 0, |own| own.child(Self::note(format!("And {more} more"), cx)))
                 .children(notes)
-                .children(self.proposals(cx))
-                .when(is_step(&self.path), |own| own.child(self.chosen(cx)));
+                .children(self.proposals(cx));
         } else if self.trouble.is_none() {
             let text = "Reading the file. A large one can take a minute.";
             all = all.child(Self::note(text, cx));
         }
-        div()
+        // What belongs to a click stays in sight, however long the list is.
+        let chosen = (self.place.is_some() || self.first.is_some()).then(|| {
+            div().flex_none().p_3().border_t_1().border_color(line).child(self.chosen(cx))
+        });
+        let list = div().size_full().overflow_y_scrollbar().child(all);
+        v_flex()
             .w(SIDE)
             .h_full()
             .flex_none()
             .border_l_1()
             .border_color(line)
-            .child(div().size_full().overflow_y_scrollbar().child(all))
+            .text_sm()
+            .child(div().flex_1().min_h_0().w_full().child(list))
+            .children(chosen)
     }
 }
 
@@ -612,11 +617,17 @@ impl Render for PartsView {
         } else {
             div().flex_1().into_any_element()
         };
+        // Triangles alone have no faces that a text can name.
+        let hint = (self.scene.is_some() && is_step(&self.path)).then(|| {
+            let text = "Click a face, an edge or a hole to see the frame that it gives. Drag to turn, \
+                        with Shift to move, and scroll to zoom.";
+            div().flex_none().px_3().py_1().child(Self::note(text, cx))
+        });
         h_flex()
             .size_full()
             .items_start()
             .bg(cx.theme().background)
-            .child(v_flex().h_full().flex_1().min_w_0().child(stage))
+            .child(v_flex().h_full().flex_1().min_w_0().child(stage).children(hint))
             .child(self.list(cx))
     }
 }

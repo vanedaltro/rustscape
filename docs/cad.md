@@ -2,7 +2,7 @@
 
 The crate `rustscape-step` reads solids from STEP files, which all CAD programs can write. For each solid it gives the mass, the centre of mass and the inertia, closed triangles for contact and films, and frames on holes, faces and edges for joints. It uses the types of [mechanisms](multibody.md), so a part from a drawing becomes a body in a few lines. A whole [assembly](#assemblies) becomes a mechanism in Scape, and its shapes suggest the joints. It is written in Rust alone and also builds for the browser.
 
-The language [names parts of STEP files](#parts-in-the-language). The [command line](#on-the-command-line), Rust, C, C++, Python and Lua [list the parts, propose joints, write the mechanism and update it](#in-each-language). Triangles and frames of single parts, as in the next sections, are for Rust alone, as the module `step` of `rustscape`.
+The language [names parts of STEP files](#parts-in-the-language). The [command line](#on-the-command-line), Rust, C, C++, Python and Lua [list the parts, propose joints, write the mechanism and update it](#in-each-language). The [model editor](model-editor.md#parts-from-cad-files) shows the parts in space and does all of this with the mouse. Triangles and frames of single parts, as in the next sections, are for Rust alone, as the module `step` of `rustscape`.
 
 ## A part as a body
 
@@ -70,6 +70,8 @@ An axis has no direction of its own, so z is the one whose largest component is 
 
 A cylinder keeps its frame if a program writes it as two halves, in other units or with another origin. If the feature is gone, the error names the frame and lists the nearest features of the same kind with their distances. If several are equally near, that is an error too, and no guess is made.
 
+`part.spots(near, within)` goes the other way: it lists the features that are not farther from a place than `within`, with their frames, the most exact kind first. So a program can offer what is there when somebody points at a part. `part.patches()` has the triangles face by face, with their colours, to draw them.
+
 ## Parts in the language
 
 In a mechanism in Scape, `mesh` takes a part of a STEP file as well as a [file with triangles](multibody.md#meshes):
@@ -87,7 +89,7 @@ mechanism bench
 end
 ```
 
-Behind `#` is the name of the part. If several parts with solids have one name, `bolt#2` is the second of them, and `#7` is the seventh of all. Without `#`, the file must have a single part with solids. The path begins at the folder of the text and cannot leave it. A text that a program gives without a file, with `from_text` or `add_text`, has a path as its name, and the folder of this path counts: `/robots/arm.scape` finds `/robots/arm.step`, and `arm.scape` finds a file in the current directory. A page in a browser has no files, so such a text does not compile there. There is no `scale`, because the file says its unit.
+Behind `#` is the name of the part. If several parts with solids have one name, `bolt#2` is the second of them, and `#7` is the seventh of all. Without `#`, the file must have a single part with solids. The path begins at the folder of the text and cannot leave it. A text that a program gives without a file, with `from_text` or `add_text`, has a path as its name, and the folder of this path counts: `/robots/arm.scape` finds `/robots/arm.step`, and `arm.scape` finds a file in the current directory. A program without files, such as a page in a browser, gives their contents with `Vocabulary::set_files`, and texts then see only these files. The [model editor](model-editor.md#parts-from-cad-files) does this; the page that runs models as text has no place for them, so such a text does not compile there. There is no `scale`, because the file says its unit.
 
 Mass, centre and inertia come from the exact surfaces and either `density` or `mass`, whenever the text is compiled. So they are those of the file as it is now. If they cannot be computed, that is an error and never a wrong mass; `general(...)` then takes them by hand. `copy` is another body with the same mass and shape, so a part that is used many times is computed once.
 
@@ -377,6 +379,10 @@ let text = assembly.accept(&written.text, &[hinge, bolt], Some("frame"))?.text;
 ```
 
 The joint takes the place of `fixed`, and both bodies stay where the file has them while its motion is zero. The last argument is the body from which the others are reached; it keeps its place. Without it, a joint can only be added to bodies that hang on something already, and otherwise an error asks for it. If two bodies are connected already, the joint closes a loop and goes to `constraints`. For a loop of hinges in a plane, compiling then notes that some of its conditions follow from the others (`redundant-constraint`); the motion is right.
+
+### Joints at places of your own
+
+For a joint that nothing suggests, `assembly.between(kind, sides)` makes a proposal from two features that you name, each with the body it is on. `accept` then takes it like any other. The features must fit where the parts are in the file, so for a hinge both axes are in one line; otherwise an error says how far they are apart.
 
 ### When the file changes
 

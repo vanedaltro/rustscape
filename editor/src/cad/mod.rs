@@ -142,7 +142,7 @@ fn is_step(path: &str) -> bool {
 
 impl PartsView {
     pub fn new(document: Entity<Document>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let density = cx.new(|cx| InputState::new(window, cx).placeholder("2700 kg/m^3"));
+        let density = cx.new(|cx| InputState::new(window, cx).placeholder("such as 2700 kg/m^3"));
         let heard = vec![
             cx.subscribe(&density, |own, _, event, cx| own.typed(event, cx)),
             cx.subscribe_in(&document, window, |own, _, news, window, cx| {
@@ -225,7 +225,8 @@ impl PartsView {
 
     /// Ends the engine, also while it works on something.
     fn renew(&mut self, cx: &mut Context<Self>) {
-        self.helper = cx.new(|_| Helper::from(FIRST));
+        let last = self.helper.read(cx).last();
+        self.helper = cx.new(|_| Helper::from(last));
         for own in [&mut self.loading, &mut self.drawing, &mut self.opening, &mut self.asking] {
             *own = Task::ready(());
         }
@@ -396,7 +397,7 @@ impl PartsView {
 
     /// Gives a part a field for its mass.
     fn weigh(&mut self, part: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let field = cx.new(|cx| InputState::new(window, cx).placeholder("0.2 kg"));
+        let field = cx.new(|cx| InputState::new(window, cx).placeholder("such as 0.2 kg"));
         field.update(cx, |own, cx| own.focus(window, cx));
         self.heard.push(cx.subscribe(&field, |own, _, event, cx| own.typed(event, cx)));
         self.masses.insert(part.to_owned(), field);

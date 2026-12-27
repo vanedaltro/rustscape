@@ -6,6 +6,7 @@ and BROWSER is chromium, webgpu (Chromium with it), firefox or webkit. With
 SITE=target/site it uses the editor of the whole site.
 """
 
+import base64
 import functools
 import http.server
 import io
@@ -228,7 +229,12 @@ class Visit:
     def text(self):
         """The text of the editor, as the last check of it had it."""
         self.settle()
-        return self.answers("messages")[-1][0]["text"]
+        # A page that has just begun may not have asked anything yet.
+        end = time.perf_counter() + 60
+        while not (all_ := self.answers("messages")):
+            assert time.perf_counter() < end, "nothing was asked about the text"
+            self.settle()
+        return all_[-1][0]["text"]
 
     def reads(self, right, seconds=20):
         """Waits for a text that is right: a busy computer draws, and so asks, late."""
@@ -262,10 +268,18 @@ class Visit:
         keys.type(text)
 
 
-    def menu(self, menu, entry):
-        """Chooses an entry of a menu, which is drawn a moment after the click."""
+    def pull(self, menu):
+        """Opens a menu and waits until it is there, which takes longer on a busy computer."""
+        below = {"x": menu[0] - 20, "y": 46, "width": 60, "height": 30}
+        before, end = self.shot(clip=below), time.perf_counter() + 10
         self.page.mouse.click(*menu)
-        self.page.wait_for_timeout(300)
+        while self.shot(clip=below) == before:
+            assert time.perf_counter() < end, f"the menu at {menu} does not open"
+        self.page.wait_for_timeout(200)
+
+    def menu(self, menu, entry):
+        """Chooses an entry of a menu."""
+        self.pull(menu)
         self.page.mouse.click(*entry)
         self.page.wait_for_timeout(300)
 
@@ -279,8 +293,7 @@ class Visit:
 
     def give(self, files):
         """Opens files as somebody does who chooses them."""
-        self.page.mouse.click(*FILE)
-        self.page.wait_for_timeout(300)
+        self.pull(FILE)
         with self.page.expect_file_chooser() as wait:
             self.page.mouse.click(*OPEN)
         kind = "application/octet-stream"
@@ -422,7 +435,7 @@ def loading(visit):
     answer = page.evaluate("""() => new Promise((go) => {
       const worker = new Worker(new URL('../run/worker.js', location.href), { type: 'module' });
       worker.onmessage = ({ data }) => { worker.terminate(); go(data.text); };
-      worker.postMessage({ do: 'ask', id: 1, request: '{"do":"catalogue"}' });
+      worker.postMessage({ do: 'ask', id: 1, request: '{"do":"catalogue"}', packages: true });
     })""")
     said = {own["name"]: own for own in json.loads(answer)["components"]}
     assert said == palette.parts, "the file has what this engine says"
@@ -1154,6 +1167,174 @@ def storage(visit):
     assert set(kept) <= set(page.evaluate("titles()")), "nothing had to go for it"
 
 
+# The view of parts: its fields and buttons, in the order in which they are used, and places of the clock.
+DENSITY, MAKE, FILE_OF_PARTS, CLOSE_PARTS = (1315, 155), (1270, 97), (715, 22), (1394, 68)
+ALL_CLEAR, FIRST_JOINT, FRONT_OF_BOB = (1270, 401), (1200, 430), (900, 420)
+COMPARE, TAKE_NEW = (1270, 97), (1184, 287)
+CLOCK, NEW_CLOCK = (ROOT / "editor/check/files" / name for name in ("clock.step", "clock_new.step"))
+
+
+def pixels(picture, box):
+    """The colours of a part of a picture, and how many of its points have them."""
+    script = """async ([own, box]) => {
+      const image = await createImageBitmap(new Blob([Uint8Array.from(atob(own), (one) => one.charCodeAt(0))]));
+      const canvas = new OffscreenCanvas(box.width, box.height), pen = canvas.getContext('2d');
+      pen.drawImage(image, -box.x, -box.y);
+      const all = pen.getImageData(0, 0, box.width, box.height).data, found = {};
+      for (let k = 0; k < all.length; k += 4) { const name = all.slice(k, k + 3).join(); found[name] = (found[name] ?? 0) + 1; }
+      return found;
+    }"""
+    return script, [base64.b64encode(picture).decode(), box]
+
+
+def cad(visit):
+    """From a STEP file to a motion: parts, masses, frames, joints, a newer file, and where the file is kept."""
+    page, mouse = visit.page, visit.page.mouse
+    enter(visit)
+    first = visit.text()
+    step = lambda name: [(own, answer) for own, answer in visit.answers("cad") if own["action"]["step"] == name]
+
+    def weighed(mass):
+        """The parts as soon as the first one has this mass in kg. The view asks a while after the last key."""
+        end = time.perf_counter() + 20
+        while True:
+            visit.settle()
+            parts = step("parts")[-1][1].get("parts") or [{}]
+            own = (parts[0].get("mass") or {}).get("mass", 0)
+            if abs(own - mass) < 1e-9:
+                return parts
+            assert time.perf_counter() < end, f"{own} is not {mass}"
+
+    # What is no CAD file, or too much of one, leaves the model alone.
+    visit.give({"half.step": CLOCK.read_bytes()[:20000]})
+    visit.settle()
+    assert not step("parts")[-1][1]["ok"]
+    visit.picture("c0-damaged")
+    page.evaluate("""() => {
+      const data = new DataTransfer();
+      data.items.add(new File([new Uint8Array(50 << 20)], 'huge.step'));
+      document.querySelector('canvas').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data }));
+    }""")
+    visit.picture("c1-huge")
+    assert visit.text() == first and len(step("parts")) == 1
+
+    visit.give({"clock.step": CLOCK.read_bytes()})
+    visit.settle()
+    mouse.click(*DENSITY)
+    page.keyboard.type("2700 kg/m^3")
+    # By hand from the sizes in the drawing, in mm^3 and g.
+    pins = 4.9**2 * 10 + 64 * 3 + 3.9**2 * 12 + 36 * 3
+    volumes = [80 * 60 * 10 - math.pi * 250, 126 * 12 * 4 + math.pi * pins, 40 * 40 * 12 - math.pi * 192]
+    parts = weighed(2.7e-6 * volumes[0])
+    assert [own["name"] for own in parts] == ["wall", "bar", "bob"]
+    for own, volume in zip(parts, volumes):
+        assert abs(own["mass"]["mass"] - 2.7e-6 * volume) < 1e-9, own
+    visit.picture("c2-parts")
+    mouse.click(*MAKE)
+    made = visit.reads(lambda own: own.startswith("mechanism clock") and "'clock.step#bob'" in own)
+    visit.settle()
+
+    # A joint and a place on the stage. Both are only looked at.
+    mouse.click(*FIRST_JOINT)
+    mouse.click(*FRONT_OF_BOB)
+    visit.settle()
+    spots = step("spots")[-1][1]["spots"]
+    front = next(own for own in spots if own["feature"] == "face")
+    assert abs(front["axes"][2][1] + 1) < 1e-9 and abs(front["position"][1] + 0.012) < 1e-9, front
+    visit.picture("c3-frame")
+    assert visit.text() == made
+    # Beside the bodies there is nothing, and the list has its room again.
+    mouse.click(640, 100)
+    page.wait_for_timeout(200)
+    mouse.click(*FIRST_JOINT)
+    mouse.click(*ALL_CLEAR)
+    whole = visit.reads(lambda own: own.count("= revolute(") == 2)
+    visit.settle()
+    assert step("open")[-1][1]["joints"] == []
+    visit.picture("c4-joined")
+
+    stop_after(visit, "1 s")
+    results = visit.run("results")
+    assert results["moves"] and not results["failed"], results["messages"]
+    mouse.click(*MOTION)
+    visit.until("seen.heard.some((own) => own.kind === 'scene')")
+    scene = json.loads(visit.last("scene")[0]["motion"])
+    assert [own["name"] for own in scene["bodies"]] == ["ground", "wall", "bar", "bob"]
+    # At a third of the second it hangs on the other side.
+    mouse.click(160, 885)
+    picture = visit.picture("c5-motion")
+    stage = page.evaluate(*pixels(picture, STAGE))
+    assert len(stage) > 50, "the bodies cannot be seen"
+
+    # A newer file shows what it changes before it does.
+    visit.give({"clock_new.step": NEW_CLOCK.read_bytes()})
+    visit.settle()
+    mouse.click(*COMPARE)
+    visit.settle()
+    changes = step("update")[-1][1]["changes"]
+    assert [(own["kind"], own["bodies"]) for own in changes] == [("reshaped", ["bob"]), ("added", ["hook"])], changes
+    visit.picture("c6-changes")
+    assert visit.text() == whole
+    mouse.click(*THEME)
+    visit.picture("c7-dark")
+    mouse.click(*TAKE_NEW)
+    new = visit.reads(lambda own: "'clock.step#hook'" in own)
+    name, bytes_ = visit.saved()
+    with zipfile.ZipFile(io.BytesIO(bytes_)) as own:
+        assert name == "clock.zip" and own.read("clock.step") == NEW_CLOCK.read_bytes() and own.read("clock.scape").decode() == new
+    visit.menu(FILE, LINK)
+    visit.picture("c8-no-link")
+    assert "#" not in page.url
+
+    # The browser has the file after a reload, and undo is gone with the page.
+    visit.until("editorPage.safe && editorPage.whole")
+    page.reload()
+    visit.drawn()
+    assert visit.reads(new.__eq__)
+    assert not [own for own in visit.answers("messages")[-1][1]["messages"] if own["severity"] == "error"]
+    results = visit.run("results")
+    assert results["moves"] and not results["failed"]
+    visit.menu(FILE_OF_PARTS, (735, 53))
+    visit.settle()
+    assert len(step("parts")[-1][1]["parts"]) == 4
+    visit.picture("c9-again")
+    mouse.click(*CLOSE_PARTS)
+
+    # A browser that loses the file says which one. The text stays, and the file can be given again.
+    page.evaluate("""async () => {
+      const all = await new Promise((go) => { indexedDB.open('rustscape-shapes').onsuccess = ({ target }) => go(target.result); });
+      await new Promise((go) => { const work = all.transaction('shapes', 'readwrite'); work.objectStore('shapes').clear(); work.oncomplete = go; });
+      all.close();
+    }""")
+    page.reload()
+    visit.drawn()
+    assert visit.text() == new
+    wrong = visit.answers("messages")[-1]
+    assert any("no file `clock.step`" in own["text"] for own in wrong[1]["messages"]), wrong[1]
+    visit.picture("c10-lost")
+    visit.give({"clock.step": NEW_CLOCK.read_bytes()})
+    visit.settle()
+    wrong = visit.answers("messages")[-1][1]["messages"]
+    assert not [own for own in wrong if own["severity"] == "error"], wrong
+
+    # One without room for it says so at once.
+    page.evaluate("() => { IDBObjectStore.prototype.put = () => { throw new DOMException('full', 'QuotaExceededError'); }; }")
+    visit.give({"it's a #1.obj": b"v 0 0 0\nv 60 0 0\nv 0 60 0\nv 0 0 60\nf 1 3 2\nf 1 2 4\nf 2 3 4\nf 1 4 3\n"})
+    visit.settle()
+    mouse.click(*DENSITY)
+    page.keyboard.press("ControlOrMeta+A")
+    page.keyboard.type("7850 kg/m^3")
+    weighed(7850 * 0.06**3 / 6)
+    visit.picture("c11-triangles")
+    mouse.click(*MAKE)
+    visit.leave()
+    visit.reads(lambda own: "mesh('it_s a _1.obj'" in own)
+    visit.settle()
+    visit.picture("c12-no-room")
+    assert page.evaluate("editorPage.safe && !editorPage.whole")
+    print(f"  a file of {len(CLOCK.read_bytes())} bytes became a pendulum of {sum(volumes) * 2.7e-3:.1f} g")
+
+
 def without_graphics(visit):
     page = visit.page
     page.add_init_script(NOTHING)
@@ -1194,7 +1375,7 @@ def main():
         for name in sys.argv[2:] or ["chromium", "webgpu", "firefox", "webkit"]:
             browser = launch(playwright, name)
             print(f"{name} {browser.version}")
-            works = (loading, parts, files, storage, link, runs, motion, build, fields, lambda own: help_with_text(own, first), lambda own: check(own, first), without_graphics, with_failures)
+            works = (loading, parts, files, storage, link, cad, runs, motion, build, fields, lambda own: help_with_text(own, first), lambda own: check(own, first), without_graphics, with_failures)
             for work in works:
                 visit = Visit(browser, address, folder, name)
                 try:

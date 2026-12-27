@@ -51,9 +51,10 @@ export async function put(id, bytes, used) {
     await write();
     return true;
   } catch {
-    // Perhaps there is room without the files that nobody needs.
+    // Perhaps there is room without the files that nobody needs. Those of the
+    // last minute may belong to a work that another tab is about to keep.
     try {
-      await clean(used, 0);
+      await clean(used, 60_000);
       await write();
       return true;
     } catch {

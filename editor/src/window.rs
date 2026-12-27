@@ -76,6 +76,19 @@ enum Kept {
     Text(String),
 }
 
+impl Kept {
+    /// What is said about it when the window opens.
+    fn said(&self, lost: &Ids) -> Option<SharedString> {
+        match self {
+            Self::Text(_) if !lost.is_empty() => Some(files::missing(lost).into()),
+            Self::Text(_) => Some("Your last model is open again".into()),
+            Self::Nothing => None,
+            #[cfg(target_family = "wasm")]
+            Self::Refused => None,
+        }
+    }
+}
+
 /// All of the window.
 pub struct Shell {
     document: Entity<Document>,
@@ -231,11 +244,7 @@ impl Shell {
             sides,
             compares: false,
             waits: None,
-            said: match kept {
-                Kept::Text(_) if !lost.is_empty() => Some(files::missing(&lost).into()),
-                Kept::Text(_) => Some("Your last model is open again".into()),
-                _ => None,
-            },
+            said: kept.said(&lost),
             ran: Vec::new(),
             examples: Vec::new(),
             opening: None,

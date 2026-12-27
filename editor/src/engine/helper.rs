@@ -79,6 +79,11 @@ impl Helper {
         Self { queue: Queue { last, ..Queue::default() }, ..Self::default() }
     }
 
+    /// The number of the last question.
+    pub fn last(&self) -> u64 {
+        self.queue.last
+    }
+
     /// Whether the answers leave out the CAD files of the model.
     pub fn is_without_shapes(&self) -> bool {
         self.refused.is_some()
