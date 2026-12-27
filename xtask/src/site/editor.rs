@@ -195,10 +195,10 @@ mod tests {
     #[test]
     fn without_the_tool_a_page_says_so() {
         crate::at_root();
-        let place = Path::new("target/no-editor");
-        let hint = add(place, Err("install it".to_owned())).unwrap();
+        let site = Path::new("target/no-editor");
+        let hint = add(site, Err("install it".to_owned())).unwrap();
         assert_eq!(hint.as_deref(), Some("install it"));
-        let page = read(&place.join("index.html")).unwrap();
+        let page = read(&site.join("editor/index.html")).unwrap();
         assert!(page.contains("has no model editor") && page.contains("../run/"));
     }
 }
