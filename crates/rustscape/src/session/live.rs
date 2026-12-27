@@ -641,6 +641,9 @@ impl Simulation {
     /// options, inputs and advances, all results are the same to the last bit,
     /// whether somebody watches or not.
     ///
+    /// After a [`restore`](Self::restore) the solver begins anew with what it
+    /// had computed, so a run that went back is repeated except for rounding.
+    ///
     /// Other lists work too: a step that would pass a change ends there. Only
     /// with simulation units, a change waits for the end of the step that
     /// reaches it. Changes that were planned before and did not happen yet are
@@ -836,7 +839,9 @@ impl Simulation {
             return Ok(());
         }
         let mut at = time;
-        if (time - shown) / pace.unwrap_or(1.0) > SOON
+        // Simulation units may be unable to go back.
+        if self.units.is_none()
+            && (time - shown) / pace.unwrap_or(1.0) > SOON
             && let Some(before) = live.before.take()
         {
             // The step went on where somebody has not looked yet. It is made again

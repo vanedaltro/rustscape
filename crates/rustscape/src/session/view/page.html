@@ -535,6 +535,9 @@ function ended() {
   go(at);
 }
 
+/** Where the inputs are written, with their units, by their names. */
+const fields = new Map();
+
 async function follow() {
   let after = 0;
   for (;;) {
@@ -545,6 +548,12 @@ async function follow() {
       return ended();
     }
     if (own.number > after) { after = own.number; take(own); }
+    // A page that was loaded again does not know what was changed before.
+    for (const [name, { value, unit }] of Object.entries(own.inputs ?? {})) {
+      const known = fields.get(name);
+      if (known?.unit === unit && known.field !== document.activeElement) known.field.value = value;
+    }
+    if ("pace" in own && $("pace") !== document.activeElement) $("pace").value = own.pace ?? "";
     if (own.over) return ended();
     // One picture for each that the screen can show, or a few if nobody looks.
     await new Promise((done) => { requestAnimationFrame(done); setTimeout(done, 200); });
@@ -570,7 +579,8 @@ function begin() {
     for (const { name, unit, value } of live.inputs) {
       const row = document.createElement("label"), text = document.createElement("span"), field = document.createElement("input");
       text.textContent = `${name}${unit === "1" ? "" : ` in ${unit}`}`;
-      Object.assign(field, { type: "number", step: "any", required: true, value });
+      Object.assign(field, { type: "number", step: "any", required: true, autocomplete: "off", value });
+      fields.set(name, { field, unit });
       field.addEventListener("change", async () => {
         if (field.validity.valid) problem.textContent = await say({ name, value: Number(field.value), unit });
       });

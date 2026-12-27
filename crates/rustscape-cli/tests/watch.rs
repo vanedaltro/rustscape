@@ -326,6 +326,12 @@ fn a_reader_steers_a_run_that_can_be_repeated() {
     wait(&|own| own["time"].as_f64() > Some(first + 0.3));
     good(run.wish("{\"paused\":true}"));
     let time = wait(&|own| own["state"] == "paused");
+    // A page that is loaded again shows the value that counts.
+    assert_eq!(
+        run.next(0)["inputs"],
+        serde_json::json!({ "torque": { "value": 2.0, "unit": "N*m" } })
+    );
+    assert_eq!(run.next(0)["pace"], 2.0);
     std::thread::sleep(Duration::from_millis(100));
     assert_eq!(run.next(0)["time"].as_f64(), Some(time));
     good(run.wish("{\"name\":\"torque\",\"value\":-1000,\"unit\":\"N*mm\"}"));
@@ -380,6 +386,11 @@ fn options_that_make_no_sense_are_refused() {
         let done = run(more).with(2);
         assert!(done.errors.contains(part), "{done:?}");
     }
+    // What never happens is not kept quiet.
+    here.write("after.csv", "time,value,name\n0.05,1,torque\n0.1,2,torque\n3,3,torque\n");
+    let done = run(&["--changes", "after.csv", "--save-changes", "done.csv"]).with(0);
+    assert!(done.errors.contains("2 changes of `--changes` did not happen"), "{done:?}");
+    assert_eq!(here.read("done.csv"), "time,value,name\n0.05,1.0,torque\n");
     for (file, part) in [("late.csv", "cannot change at -1"), ("other.csv", "neither an input")] {
         let done = run(&["--changes", file]).with(1);
         assert!(done.errors.contains(part), "{done:?}");

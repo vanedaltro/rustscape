@@ -322,6 +322,7 @@ pub fn finish(
         complain(&format!("note: the run was ended at {} s", run.time()));
     }
     watch::save(arguments, &run)?;
+    watch::tell_missed(wishes, &run);
     for message in run.take_messages() {
         complain(message.text.strip_suffix('\n').unwrap_or(&message.text));
     }

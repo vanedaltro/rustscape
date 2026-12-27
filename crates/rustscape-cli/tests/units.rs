@@ -195,3 +195,57 @@ fn wrong_arguments_are_refused() {
     here.run(&["unit", "text.fmu"]).with(1);
     here.run(&["unit", "absent.fmu"]).with(2);
 }
+
+/// A change waits for the end of the step, since a unit may be unable to go back
+/// over an event at its end.
+#[test]
+fn inputs_change_during_a_watched_run_with_units() {
+    use rustscape::session::{
+        CompileOptions, Options, Project, Turn, UnitKind, UnitOptions, WatchOptions,
+    };
+    use rustscape::solver::Progress;
+
+    let kinds = [UnitKind::CoSimulation, UnitKind::ModelExchange];
+    let all = ["follow", "clock"].into_iter().flat_map(|own| [(own, true), (own, false)]);
+    for (token, can_save) in all {
+        for kind in kinds {
+            let here = part(Kind { can_save, ..unit::unit(3, token) });
+            let mut project = Project::from_text("line.scape", LINE);
+            let options = UnitOptions { kind: Some(kind), ..UnitOptions::default() };
+            project.add_unit(here.0.join("part.fmu"), Some("part"), options).unwrap();
+            let model = project.model(Some("line"), &[]).unwrap();
+            let model = model.compile(&CompileOptions::default()).unwrap();
+            let options = Options::until(1.0);
+            let mut run = model.simulate(&options).unwrap();
+            let watch = run.watch(&WatchOptions::default().at_pace(0.1)).unwrap();
+            for part in 0..1000_u32 {
+                match part {
+                    40 => watch.pause(),
+                    50 => watch.resume(),
+                    // Somewhere within a step, long before its end.
+                    _ if part % 9 == 4 => watch.set("w", f64::from(part), None).unwrap(),
+                    _ => {}
+                }
+                let now = 0.1 * f64::from(part);
+                let turn = run.advance_while(1.0, &mut || Some(now)).unwrap();
+                if turn == Turn::Done(Progress::Reached) {
+                    break;
+                }
+            }
+            assert_eq!(run.time(), 1.0);
+            let changes = run.changes().to_vec();
+            assert!(changes.len() > 4, "{changes:?}");
+            let mut again = model.simulate(&options).unwrap();
+            again.repeat(&changes).unwrap();
+            again.run().unwrap();
+            assert_eq!(again.changes(), changes);
+            for name in ["first.y", "second.y"] {
+                let values = |run: &rustscape::session::Simulation| {
+                    let own = run.results().values(name, None).unwrap();
+                    own.into_iter().map(f64::to_bits).collect::<Vec<_>>()
+                };
+                assert_eq!(values(&run), values(&again), "{name}, {token}, {can_save}, {kind:?}");
+            }
+        }
+    }
+}

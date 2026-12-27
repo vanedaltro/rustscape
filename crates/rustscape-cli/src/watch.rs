@@ -7,10 +7,12 @@
 //! made to point here, and by the origin that the browser names. Whatever is
 //! wrong with a request, the answer is the same and says nothing.
 
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -152,6 +154,18 @@ pub fn save(arguments: &Arguments, run: &Simulation) -> Outcome<()> {
     }
 }
 
+/// Says that changes from a file did not happen, since the run ended before.
+pub fn tell_missed(wishes: &Wishes, run: &Simulation) {
+    let end = run.time();
+    let missed = wishes.changes.iter().filter(|own| own.time >= end).count();
+    if missed > 0 {
+        let what = if missed == 1 { "1 change" } else { &format!("{missed} changes") };
+        complain(&format!(
+            "note: {what} of `--changes` did not happen, since the run ended at {end} s"
+        ));
+    }
+}
+
 /// What all requests share.
 struct Desk {
     watch: Watch,
@@ -160,6 +174,9 @@ struct Desk {
     path: String,
     /// `127.0.0.1:PORT`.
     host: String,
+    /// The last wish for each input, for a page that is loaded again and for a
+    /// second one.
+    given: Mutex<BTreeMap<String, Value>>,
     cancel: Cancel,
     /// Somebody looked, so that the run could start.
     begun: AtomicBool,
@@ -200,6 +217,7 @@ impl Server {
             page,
             path: format!("/{secret}/"),
             host: address.to_string(),
+            given: Mutex::default(),
             cancel,
             begun: AtomicBool::new(false),
             over: AtomicBool::new(false),
@@ -461,6 +479,11 @@ fn next(desk: &Desk, after: u64) -> (String, bool) {
                 new.map_or_else(|| json!({ "number": after }).to_string(), |own| own.to_json());
             // Both are objects.
             text.pop();
+            let _ = write!(text, ",\"pace\":{}", json!(desk.watch.pace()));
+            let given = desk.given.lock().unwrap_or_else(PoisonError::into_inner);
+            if !given.is_empty() {
+                let _ = write!(text, ",\"inputs\":{}", json!(*given));
+            }
             text.push_str(if over { ",\"over\":true}" } else { "}" });
             return (text, over);
         }
@@ -493,7 +516,9 @@ fn wish(desk: &Desk, body: &[u8]) -> Result<(), String> {
         let name = wish.get("name").and_then(Value::as_str).ok_or_else(nonsense)?;
         let value = wish.get("value").and_then(Value::as_f64).ok_or_else(nonsense)?;
         let unit = wish.get("unit").and_then(Value::as_str);
+        let mut given = desk.given.lock().unwrap_or_else(PoisonError::into_inner);
         desk.watch.set(name, value, unit).map_err(said)?;
+        given.insert(name.to_owned(), json!({ "value": value, "unit": unit }));
     }
     Ok(())
 }

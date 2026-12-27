@@ -574,3 +574,92 @@ fn a_run_goes_on_when_nobody_can_end_its_pause() {
     drop(copy);
     assert_eq!(run.run().unwrap(), Progress::Reached);
 }
+
+/// A delay, events of values, and a parameter that can change.
+const BUSY: &str = "component busy
+  inputs
+    u = {4, 'V'};
+  end
+  parameters
+    tau = {0.2, 's'};
+  end
+  variables
+    x = {value = {0, 'V'}, priority = priority.high};
+    y = {value = {0, 'V'}, priority = priority.high};
+  end
+  variables (Event = true)
+    count = 0;
+  end
+  events
+    when edge(x > y)
+      count = count + 1;
+    elsewhen edge(x < y)
+      count = count + 2;
+    end
+  end
+  equations
+    tau*der(x) == u - x + count*{0.01, 'V'};
+    {0.3, 's'}*der(y) == delay(x, {70, 'ms'}, History = {0, 'V'}) - y;
+  end
+end
+";
+
+/// Whatever somebody does while watching, the notes repeat it to the last bit.
+#[test]
+fn whatever_somebody_does_can_be_repeated() {
+    // A small generator, always with the same numbers.
+    let mut state = 1_u32;
+    let mut next = move |below: u32| {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        state % below
+    };
+    let busy = Project::from_text("busy.scape", BUSY).model(None, &[]).unwrap();
+    let busy = busy.compile(&CompileOptions::adjustable(&["tau"])).unwrap();
+    let models = [(driven(), "torque"), (busy, "u")];
+    for round in 0..16 {
+        let (model, input) = &models[round % 2];
+        let options = kinds(2.0)[[0, 1, 3][round / 2 % 3]].clone();
+        let mut run = model.simulate(&options).unwrap();
+        let pace = [None, Some(1.0), Some(0.05), Some(20.0)][round / 2 % 4];
+        let mut watch = run.watch(&WatchOptions { pace, ..WatchOptions::default() }).unwrap();
+        let (mut now, mut last) = (0.0, 0.0);
+        loop {
+            match next(60) {
+                0..3 => watch.set(input, f64::from(next(50)) - 20.0, None).unwrap(),
+                3 if *input == "u" => {
+                    watch.set("tau", 0.05 + 0.01 * f64::from(next(40)), None).unwrap();
+                }
+                4 => watch.pause(),
+                5..10 => watch.resume(),
+                10 => watch.set_pace(Some(0.02)).unwrap(),
+                11 => watch.set_pace(Some(1.0 + f64::from(next(50)))).unwrap(),
+                12 => watch.set_pace(None).unwrap(),
+                _ => {}
+            }
+            let mut left = next(6);
+            let mut clock = || {
+                left = left.checked_sub(1)?;
+                now += 1e-3 * f64::from(next(30));
+                Some(now)
+            };
+            let turn = run.advance_while(2.0, &mut clock).unwrap();
+            if let Some(own) = watch.latest() {
+                assert!(own.time >= last, "round {round}: {} after {last}", own.time);
+                last = own.time;
+            }
+            if let Turn::Done(own) = turn {
+                assert_eq!(own, Progress::Reached);
+                break;
+            }
+        }
+        let changes = run.changes().to_vec();
+        assert!(!changes.is_empty(), "round {round}");
+        let mut again = model.simulate(&options).unwrap();
+        again.repeat(&changes).unwrap();
+        again.run().unwrap();
+        assert_eq!(again.changes(), changes, "round {round}");
+        same(&run, &again);
+    }
+}

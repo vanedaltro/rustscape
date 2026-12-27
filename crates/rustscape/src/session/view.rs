@@ -216,7 +216,9 @@ impl Simulation {
     /// goes on. A program serves it: the page asks for the newest picture at
     /// `next?after=NUMBER` beside its own address, and gets that of
     /// [`Picture::to_json`](super::Picture::to_json), also with `"over": true` if
-    /// it is the last one. It sends the wishes of the reader as JSON to `do`:
+    /// it is the last one. For a page that is loaded again there are also the
+    /// present `"pace"`, and `"inputs"` with the last `value` and `unit` that a
+    /// reader gave, by name. The page sends the wishes of the reader as JSON to `do`:
     /// `{"paused": true}`, `{"pace": 0.5}` or `null` for none, `{"stop": true}`,
     /// and `{"name": "load", "value": 3, "unit": "N"}`.
     ///

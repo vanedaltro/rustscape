@@ -28,6 +28,8 @@ With `--view FILE.html` the motion is also written to a file, with all moments a
 
 **Pause, inputs and parameters:** the page has a button to pause, and a field for each input. A change counts from the moment that you see. If the solver was already beyond it, it goes back and makes that step again.
 
+You can load the page again. The run goes on, the fields have the values that you gave, and the curves begin anew.
+
 ### Who can see the page
 
 Only your own browser, on this computer, as long as the run goes on:
@@ -55,7 +57,7 @@ rustscape run docs/examples/mechanisms driven_arm --stop "20 s" \
     --tunable battery.v0 --changes changes.csv --output again.csv
 ```
 
-You can also write such a file yourself. It has the changes during a run and not the values at the start, which are those of the model and its options.
+You can also write such a file yourself. It has the changes during a run and not the values at the start, which are those of the model and its options. A change at the end of the run or after it does not happen, and the command says so.
 
 ## From a program
 
@@ -105,6 +107,7 @@ A program with one thread, such as a game, advances the run in parts with `advan
 - Runs of digital Verilog, mixed runs and SPICE netlists cannot be watched yet.
 - With a pace, the results of a run are up to one step ahead of the picture.
 - Ramps, input functions and functions of the equations that a program sets during a run are not among the noted changes. Set them again before you repeat the run.
+- If a program has returned to a snapshot during a run, its list of changes repeats the run except for rounding.
 - With [simulation units](fmi.md#import), a change waits for the end of the step.
 - After a fast run, the page of the command line can play only the moments that it was shown. `--view` keeps all of them.
 - Sweeps, fits and other analyses make runs of their own, which nobody can watch and in which planned changes do not happen.
