@@ -105,6 +105,13 @@
 //! open during the run, and [`Project::fault_study`] compares many such faults
 //! with the healthy model. See `docs/faults.md`.
 //!
+//! # The best design
+//!
+//! [`Simulation::optimise`] finds parameters that make a measure of a run as small
+//! or as large as possible while limits hold, and explains what decides.
+//! [`Project::optimise`] also chooses parts and values that the model must be
+//! built with.
+//!
 //! # Functions of the program
 //!
 //! An input can follow a function. If it fails, the run stops and the error
@@ -171,6 +178,7 @@ mod functions;
 mod live;
 mod mixed;
 mod netlist;
+mod optimise;
 mod options;
 mod outside;
 mod packages;
@@ -208,6 +216,7 @@ pub use mixed::{
     Edge, End, Link, MixedModel, MixedOptions, MixedSimulation, MixedSnapshot, Written,
 };
 pub use netlist::{Column, Computed, Netlist, Table, dialect};
+pub use optimise::{DesignStudy, RunFunction};
 pub use options::{CompileOptions, Options, input_derivative, method};
 pub use packages::{find_package, install_packages, installed_packages, is_package, package_pages};
 pub use parts::circuits;
@@ -220,7 +229,12 @@ pub use simulation::{Simulation, Snapshot};
 pub use split::{CouplerError, SplitModel, SplitReport, SplitSimulation};
 pub use view::ViewOptions;
 
-pub use crate::analysis::{Analysis, NoiseSource};
+pub use crate::analysis::{
+    Analysis, Coverage, DesignCase, DesignParameter, DesignProblem, DesignValues, Ending,
+    FailedDesign, FoundDesign, FoundGoal, FoundLimit, FoundParameter, Goal, Limit, Measure,
+    MeasureKind, Neighbour, NoiseSource, OptimiseOptions, Optimum, Over, Part, RangeEnd, Reading,
+    SearchProgress, SearchReport, Way,
+};
 pub use crate::compiler::Phasor;
 pub use crate::documentation::{Diagram, Pages};
 pub use crate::fmi::import::{

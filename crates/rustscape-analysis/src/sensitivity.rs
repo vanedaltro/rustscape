@@ -1,7 +1,7 @@
 //! How variables along a run depend on parameters.
 
 use rustscape_compile::CompiledModel;
-use rustscape_ir::Diagnostic;
+use rustscape_ir::{Diagnostic, ExprId, Op, Trigger};
 use rustscape_solve::Simulator;
 
 use crate::experiment::{check_name, set};
@@ -54,7 +54,8 @@ impl Sensitivities {
 /// events happen earlier or later. Times are in seconds from the start and must
 /// not decrease; the `stop` of the experiment is not used.
 ///
-/// Models with delays, ramps or rate limits remember their past. For those, the
+/// Models with delays, ramps or rate limits remember their past, and timers whose
+/// time can change move without a condition that shows it. For those, the
 /// derivatives come from pairs of precise runs with slightly different
 /// parameters, and a warning says so.
 ///
@@ -83,12 +84,8 @@ pub fn sensitivities(
         return Err(errors);
     }
     let own = Request { experiment, outputs, parameters, times };
-    let runtime = model.runtime();
-    let remembers = !runtime.delays.is_empty()
-        || !runtime.ramps.is_empty()
-        || !runtime.slews.is_empty()
-        || experiment.prepare.is_some();
-    let (values, slopes, warnings) = if remembers { own.compare_runs()? } else { own.follow()? };
+    let (values, slopes, warnings) =
+        if remembers(experiment) { own.compare_runs()? } else { own.follow()? };
     let output = |name: &&str| output_channel(experiment, name).map_err(|error| vec![error]);
     Ok(Sensitivities {
         times: times.to_vec(),
@@ -100,8 +97,73 @@ pub fn sensitivities(
     })
 }
 
+/// Whether runs have a memory that is not differentiated, so that pairs of them
+/// must be compared.
+pub(crate) fn remembers(experiment: &Experiment) -> bool {
+    let runtime = experiment.model.runtime();
+    !runtime.delays.is_empty()
+        || !runtime.ramps.is_empty()
+        || !runtime.slews.is_empty()
+        || runtime.events.iter().any(|event| has_moving_timer(&experiment.model, &event.trigger))
+        || experiment.prepare.is_some()
+}
+
+/// Whether the time of a timer depends on anything but the time of the run.
+fn has_moving_timer(model: &CompiledModel, trigger: &Trigger) -> bool {
+    let graph = model.graph();
+    let moves = |root: ExprId| {
+        let mut all = graph.reachable(&[root]).into_iter();
+        all.any(|id| graph.op(id).is_atom() && !matches!(graph.op(id), Op::Constant(_) | Op::Time))
+    };
+    match trigger {
+        Trigger::Timer(first, period) => moves(*first) || period.is_some_and(moves),
+        Trigger::Any(items) | Trigger::All(items) => {
+            items.iter().any(|item| has_moving_timer(model, item))
+        }
+        Trigger::While(trigger, _) => has_moving_timer(model, trigger),
+        Trigger::Unless(yes, no) => has_moving_timer(model, yes) || has_moving_timer(model, no),
+        _ => false,
+    }
+}
+
+/// What to know about derivatives from pairs of runs.
+pub(crate) fn from_pairs() -> Diagnostic {
+    warning("sensitivities of this model come from pairs of slightly different runs").help(
+        "it has delays, ramps, rate limits, timers whose time can change or simulation units, whose \
+         memory is not differentiated",
+    )
+}
+
+/// The same experiment with smaller tolerances for a run to a time, whose longest
+/// step does not depend on where the run is looked at.
+pub(crate) fn precise(experiment: &Experiment, precision: f64, stop: Option<f64>) -> Experiment {
+    let mut experiment = experiment.clone();
+    let settings = &mut experiment.settings;
+    settings.relative_tolerance *= precision;
+    settings.absolute_tolerance *= precision;
+    if let Some(stop) = stop.filter(|stop| *stop > 0.0) {
+        settings.max_step.get_or_insert(stop / 50.0);
+    }
+    experiment
+}
+
+/// By how much a parameter or input changes where pairs of runs are compared.
+pub(crate) fn small_change(run: &Simulator, name: &str) -> f64 {
+    let model = run.model();
+    CHANGE * typical(current(run, name), &input_channel(model, name), model)
+}
+
+/// Moves a parameter, or an input during the whole run.
+pub(crate) fn shift(run: &mut Simulator, name: &str, step: f64) -> Result<(), Diagnostic> {
+    if let Some(function) = run.input_function(name).cloned() {
+        return run.set_input_function(name, function.shifted(step));
+    }
+    let value = current(run, name) + step;
+    set(run, name, value)
+}
+
 /// The name and unit of a variable.
-fn output_channel(experiment: &Experiment, name: &str) -> Result<Channel, Diagnostic> {
+pub(crate) fn output_channel(experiment: &Experiment, name: &str) -> Result<Channel, Diagnostic> {
     let model = &experiment.model;
     let mut symbols = (0..model.symbol_count()).filter(|k| model.name(model.symbol_at(*k)) == name);
     let symbol = symbols.next().ok_or_else(|| {
@@ -147,14 +209,7 @@ struct Request<'a> {
 impl Request<'_> {
     /// A run whose longest step does not depend on how close the times are.
     fn prepare(&self, precision: f64) -> Outcome<Simulator> {
-        let mut experiment = self.experiment.clone();
-        let settings = &mut experiment.settings;
-        settings.relative_tolerance *= precision;
-        settings.absolute_tolerance *= precision;
-        if let Some(last) = self.times.last().filter(|last| **last > 0.0) {
-            settings.max_step.get_or_insert(last / 50.0);
-        }
-        experiment.simulator()
+        precise(self.experiment, precision, self.times.last().copied()).simulator()
     }
 
     /// Starts a run and visits all times.
@@ -194,13 +249,7 @@ impl Request<'_> {
         let table = |changed: Option<(&str, f64)>| -> Outcome<(Vec<Vec<f64>>, Vec<Diagnostic>)> {
             let mut run = self.prepare(if changed.is_some() { 1e-3 } else { 1.0 })?;
             if let Some((name, step)) = changed {
-                let moved = if let Some(function) = run.input_function(name).cloned() {
-                    run.set_input_function(name, function.shifted(step))
-                } else {
-                    let value = current(&run, name) + step;
-                    set(&mut run, name, value)
-                };
-                moved.map_err(|error| vec![error])?;
+                shift(&mut run, name, step).map_err(|error| vec![error])?;
             }
             let mut values = Vec::new();
             self.visit(&mut run, |run| values.push(self.row(run)))?;
@@ -210,10 +259,8 @@ impl Request<'_> {
         let mut slopes =
             vec![Matrix::zeros(self.outputs.len(), self.parameters.len()); self.times.len()];
         let run = self.prepare(1.0)?;
-        let model = &self.experiment.model;
         for (column, name) in self.parameters.iter().enumerate() {
-            let value = current(&run, name);
-            let step = CHANGE * typical(value, &input_channel(model, name), model);
+            let step = small_change(&run, name);
             let (above, _) = table(Some((name, step)))?;
             let (below, _) = table(Some((name, -step)))?;
             for ((matrix, above), below) in slopes.iter_mut().zip(above).zip(below) {
@@ -222,12 +269,7 @@ impl Request<'_> {
                 }
             }
         }
-        warnings.push(
-            warning("sensitivities of this model come from pairs of slightly different runs").help(
-                "it has delays, ramps, rate limits or simulation units, whose memory is not \
-                     differentiated",
-            ),
-        );
+        warnings.push(from_pairs());
         Ok((values, slopes, warnings))
     }
 }

@@ -10,6 +10,7 @@ mod search;
 mod sensitivity;
 mod shorten;
 mod turns;
+mod watch;
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::Arc;
@@ -57,6 +58,7 @@ pub(crate) use sensitivity::StartSolution;
 use sensitivity::Variation;
 use shorten::Sooner;
 use turns::{Angles, Turning};
+pub use watch::{Glance, Watcher};
 
 /// Receives the recorded results during a run.
 pub type Receive<'a> = dyn FnMut(&mut Trace) -> Result<(), Vec<Diagnostic>> + 'a;
@@ -332,6 +334,8 @@ pub struct Simulator {
     pub(crate) sampling: Sampling,
     pub(crate) trace: Trace,
     pub(crate) tally: Option<Tally>,
+    /// Is shown every step.
+    watcher: Option<Watcher>,
     pub(crate) counts: Counts,
     pub(crate) times: Option<Box<RunTimes>>,
     /// The operating point being solved for.
@@ -396,8 +400,7 @@ impl Simulator {
     pub fn new(model: Arc<CompiledModel>, settings: Settings) -> Outcome<Self> {
         check(&settings)?;
         let count = model.symbol_count();
-        let names = names(&model);
-        let columns = columns(&model);
+        let (names, columns) = (names(&model), columns(&model));
         let titles = columns.iter().map(|k| model.name(model.symbol_at(*k))).collect();
         let parameters: Vec<f64> = model.adjustable().iter().map(|(_, value)| *value).collect();
         let state = State {
@@ -477,6 +480,7 @@ impl Simulator {
             sampling: Sampling::Steps,
             trace: Trace::new(titles),
             tally: None,
+            watcher: None,
             counts: Counts::default(),
             times: None,
             trimming: None,
@@ -2223,6 +2227,7 @@ impl Simulator {
             // The event can change them.
             self.note_peaks();
             self.begin_event()?;
+            self.show(Glance::Before);
             self.record_samples()?;
             self.record_before_event();
             self.count_conditions();

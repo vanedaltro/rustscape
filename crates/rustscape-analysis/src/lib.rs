@@ -1,5 +1,5 @@
 //! Analyses of compiled models: operating points, parameter studies, linear
-//! models, sensitivities and fitting.
+//! models, sensitivities, fitting and the best design.
 //!
 //! An [`Experiment`] holds a compiled model with everything that is needed to
 //! run it. All analyses share the compiled model. Values are in SI units.
@@ -13,6 +13,8 @@
 //! | How much noise reaches an output, and from where? | [`noise()`], [`noise_total`] |
 //! | How much does each parameter matter? | [`sensitivities`] |
 //! | Which parameters explain my measurements? | [`fit()`] |
+//! | How large, how early or how much is something in a run? | [`measure()`] |
+//! | Which parameters are best while limits hold? | [`optimise()`] |
 //!
 //! # Static and linear analyses
 //!
@@ -109,6 +111,52 @@
 //! # Ok(())
 //! # }
 //! ```
+//!
+//! # The best design
+//!
+//! ```
+//! use rustscape_analysis::{
+//!     DesignParameter, DesignProblem, Experiment, Goal, Limit, Measure, OptimiseOptions, optimise,
+//! };
+//! use rustscape_compile::{Options, compile};
+//! use rustscape_ir::{ComponentBuilder, Diagnostic, Expr, Library, Model, Priority};
+//!
+//! // A capacitor that is charged through a resistor.
+//! fn charger() -> Result<Model, Diagnostic> {
+//!     let q = Expr::quantity;
+//!     let mut library = Library::new();
+//!     let mut c = ComponentBuilder::new(&library, "Charger");
+//!     let (r, size) = (c.parameter("R", 100.0, "Ohm")?, c.parameter("C", 1e-6, "F")?);
+//!     let (u, i) = (c.variable("u", "V")?, c.variable("i", "A")?);
+//!     c.initial(&u, q(0.0, "V"), Priority::High)?;
+//!     c.equation(q(5.0, "V") - &u, r * &i)?;
+//!     c.equation(size * u.der(), i)?;
+//!     let charger = library.add(c.finish()?);
+//!     library.flatten(charger).map_err(|mut errors| errors.remove(0))
+//! }
+//!
+//! # fn main() -> Result<(), Vec<Diagnostic>> {
+//! let model = charger().map_err(|error| vec![error])?;
+//! let options = Options { adjustable: vec!["R".into(), "C".into()], ..Options::default() };
+//! let experiment = Experiment::new(compile(&model, &options)?.into()).until(1e-3);
+//!
+//! // The largest capacitor that has 4 V within 0.2 ms, with at most 0.1 A.
+//! let problem = DesignProblem::new(
+//!     vec![DesignParameter::between("R", 1.0, 1e4), DesignParameter::between("C", 1e-9, 1e-3)],
+//!     Goal::large(Measure::end("C")),
+//! )
+//! .subject_to(Limit::at_most(Measure::reaches("u", 4.0), 2e-4))
+//! .subject_to(Limit::at_most(Measure::largest("i"), 0.1));
+//! let found = optimise(&experiment, &problem, &OptimiseOptions::default())?;
+//!
+//! // R = 5 V / 0.1 A, and C = 0.2 ms / (R ln 5).
+//! let best = found.best();
+//! assert!((best.value("R").unwrap() / 50.0 - 1.0).abs() < 1e-4, "{found}");
+//! assert!((best.value("C").unwrap() / 2.485_34e-6 - 1.0).abs() < 1e-4, "{found}");
+//! assert!(best.limits.iter().all(|limit| limit.kept && limit.decides));
+//! # Ok(())
+//! # }
+//! ```
 
 mod decompose;
 mod design;
@@ -118,9 +166,11 @@ mod fit;
 mod gradient;
 mod linear;
 mod matrix;
+mod measure;
 mod names;
 mod noise;
 mod normal;
+mod optimise;
 mod point;
 mod precise;
 mod random;
@@ -139,8 +189,15 @@ pub use experiment::{Experiment, Prepare};
 pub use fit::{Estimate, Fit, FitOptions, Measurement, Residual, Trial, Unknown, fit};
 pub use linear::{DelayedTerms, Linear, linearise};
 pub use matrix::{Matrix, SparseMatrix};
+pub use measure::{Measure, MeasureKind, Measured, Reading, Way, measure};
 pub use names::{Channel, si_unit};
 pub use noise::{NoiseSource, NoiseSpectrum, NoiseTotal, noise, noise_total, stimulated};
+pub use optimise::{
+    Coverage, DesignCase, DesignParameter, DesignProblem, DesignValues, Ending, FailedDesign,
+    FoundDesign, FoundGoal, FoundLimit, FoundParameter, Goal, Limit, MOST_FAILURES,
+    MOST_NEIGHBOURS, Neighbour, OptimiseOptions, Optimum, Over, Part, RangeEnd, SearchProgress,
+    SearchReport, Workshop, optimise,
+};
 pub use point::{
     EquationReport, OperatingPoint, PointReport, RateReport, operating_point, report,
     small_signal_point, trim,
