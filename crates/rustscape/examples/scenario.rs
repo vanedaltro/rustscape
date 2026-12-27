@@ -12,10 +12,12 @@ use rustscape::HostError;
 use rustscape::analysis::{Design, Distribution, FitOptions, Measurement, Unknown};
 use rustscape::results::ExportUnits;
 use rustscape::session::{
-    Analysis, Assembly, AssemblyOptions, CompileOptions, CompiledModel, Computed, DigitalOptions,
-    Edge, End, Error, FaultStudy, HostFunction, InputFunction, JointChoice, Link, Matrix,
-    MixedOptions, ModelMessage, Netlist, NetlistOptions, Options, Outcome, Project, SampleOutcome,
-    Simulation, SweepOptions, Watch, WatchOptions, Written, dialect, hertz, level, read_changes,
+    Analysis, Assembly, AssemblyOptions, CompileOptions, CompiledModel, Computed, Coverage,
+    DesignCase, DesignParameter, DesignProblem, DesignStudy, DigitalOptions, Edge, End, Ending,
+    Error, FaultStudy, Goal, HostFunction, InputFunction, JointChoice, Limit, Link, Matrix,
+    Measure, MixedOptions, ModelMessage, Netlist, NetlistOptions, OptimiseOptions, Optimum,
+    Options, Outcome, Over, Part, Project, RangeEnd, Reading, SampleOutcome, Simulation,
+    SweepOptions, Watch, WatchOptions, Way, Written, dialect, hertz, level, read_changes,
     sample_failed, write_changes,
 };
 use rustscape::solver::{Progress, Trim};
@@ -714,6 +716,151 @@ fn fault_study(record: &mut Record, project: &Project, options: Options) -> Outc
     Ok(())
 }
 
+/// A number, or -1 if there is none.
+fn known(value: Option<f64>) -> f64 {
+    value.unwrap_or(-1.0)
+}
+
+/// Everything about the best design.
+fn optimum(record: &mut Record, found: &Optimum) {
+    let ending = match found.ending {
+        Ending::Complete => "complete",
+        Ending::Settled => "settled",
+        Ending::RunsUsed => "runs-used",
+        _ => "stopped",
+    };
+    let (kind, count) = match found.coverage {
+        Coverage::All(count) => ("all", count),
+        Coverage::Each(count) => ("each", count),
+        _ => ("searched", 0),
+    };
+    let Optimum { starts, reached, runs, failed, .. } = found;
+    record.text("found", &format!("{ending} {kind} {count} {starts} {reached} {runs} {failed}"));
+    for position in &found.conflict {
+        record.text("conflict", &position.to_string());
+    }
+    let kept = |kept: bool| if kept { "kept" } else { "missed" };
+    let readings = |all: &[Reading]| -> Vec<f64> {
+        all.iter().flat_map(|own| [known(own.value), known(own.time)]).collect()
+    };
+    for design in &found.designs {
+        record.text("design", kept(design.kept));
+        for own in &design.parameters {
+            let unit = if own.unit.is_empty() { "-" } else { &own.unit };
+            let at = match own.at {
+                Some(RangeEnd::Lower) => "lowest",
+                Some(RangeEnd::Upper) => "highest",
+                None => "-",
+            };
+            let part = own.part.as_deref().unwrap_or("-");
+            record.text("parameter", &format!("{} {unit} {part} {at}", own.name));
+            record.value("value", own.value);
+            record.column("slopes", &own.slopes);
+            for other in &own.neighbours {
+                let part = other.part.as_deref().unwrap_or("-");
+                record.text("neighbour", &format!("{part} {}", kept(other.kept)));
+                record.value("value", other.value);
+                record.column("goals", &other.goals);
+            }
+        }
+        for own in &design.goals {
+            let case = own.case.map_or("mean".to_owned(), |case| case.to_string());
+            record.text("goal", &case);
+            record.value("value", known(own.value));
+            record.column("readings", &readings(&own.readings));
+        }
+        for own in &design.limits {
+            record.text("limit", &own.text);
+            let decides = if own.decides { "decides" } else { "-" };
+            record.text("state", &format!("{} {decides} {}", kept(own.kept), own.case));
+            record.value("margin", known(own.margin));
+            record.value("price", known(own.price));
+            record.column("readings", &readings(&own.readings));
+        }
+    }
+    for own in &found.failures {
+        let code = own.errors.first().and_then(|own| own.code.as_deref());
+        record.text("failure", &format!("{} {}", own.case, code.unwrap_or("-")));
+        record.column("values", &own.values);
+    }
+    for own in &found.notes {
+        record.text("note", own.code.as_deref().unwrap_or("-"));
+    }
+}
+
+/// Sections `design`, `design-curve` and `design-conflict`.
+fn designs(record: &mut Record, directory: &Path) -> Outcome<()> {
+    let project = Project::open(directory.join("lift.scape"))?;
+    let options = Options { stop: 1.0, rtol: 1e-8, atol: 1e-10, ..Options::default() };
+    let compiled = project.model(None, &[])?.compile(&CompileOptions::adjustable(&[
+        "damping",
+        "stiffness",
+        "load",
+    ]))?;
+    let run = compiled.simulate(&options)?;
+    let mut problem = DesignProblem::new(
+        vec![
+            DesignParameter::between("damping", 1.0, 40.0).from(10.0),
+            DesignParameter::list("stiffness", &[50.0, 100.0, 200.0]),
+        ],
+        Goal::small(Measure::reaches("x", 0.9)),
+    )
+    .subject_to(Limit::at_most(Measure::largest("x"), 1.05))
+    .subject_to(Limit::at_most(Measure::end("v"), 0.2).within(0.001).only_in("heavy"))
+    .subject_to(Limit::between(Measure::integral("v"), 0.9, 1.1))
+    .in_case(DesignCase::new("light", &[("load", 1.0)]))
+    .in_case(DesignCase::new("heavy", &[("load", 1.5)]));
+    let search = OptimiseOptions { starts: 2, seed: 3, threads: 2, ..OptimiseOptions::default() };
+    record.section("design");
+    optimum(record, &run.optimise(&problem, &search)?);
+
+    let study = DesignStudy {
+        component: Some("lift".into()),
+        overrides: vec![("lag".into(), "4 ms".into())],
+        problem: DesignProblem::new(
+            vec![
+                DesignParameter::whole("filters", 2, 3),
+                DesignParameter::list("damping", &[10.0, 15.0, 25.0]),
+                DesignParameter::parts(
+                    "motor",
+                    vec![
+                        Part::new("broken", &[("price", -1.0)]),
+                        Part::new("small", &[("price", 1.0)]).with("strength", "1"),
+                        Part::new("big", &[("price", 2.0)]).with("strength", "2.5"),
+                    ],
+                ),
+            ],
+            Goal::small(Measure::end("cost")),
+        )
+        .and(Goal::small(Measure::reaches_from("x", 0.9, Way::Rising)))
+        .subject_to(Limit::at_most(Measure::largest("x"), 1.05))
+        .subject_to(Limit::at_most(Measure::end("noise"), 1.5)),
+        run: options,
+        search: OptimiseOptions { points: 4, threads: 2, ..OptimiseOptions::default() },
+        ..DesignStudy::default()
+    };
+    record.section("design-curve");
+    optimum(record, &project.optimise(&study)?);
+
+    problem.parameters = vec![DesignParameter::between("damping", 1.0, 3.0)];
+    problem.goals = vec![Goal::large(Measure::mean("x")).over(Over::Mean)];
+    record.section("design-conflict");
+    optimum(record, &run.optimise(&problem, &search)?);
+    Ok(())
+}
+
+/// Only the sections about designs, for a language without the others.
+///
+/// # Errors
+///
+/// Fails if something that should work does not.
+#[allow(dead_code, reason = "the test of the command includes this file for it")]
+pub fn only_designs(directory: &Path) -> Outcome<String> {
+    let mut record = Record(String::new());
+    designs(&mut record, directory)?;
+    Ok(record.0)
+}
+
 /// Computes everything and returns the text of the file.
 ///
 /// # Errors
@@ -749,6 +896,7 @@ pub fn compute(directory: &Path) -> Outcome<String> {
     fault_study(&mut record, &project, own)?;
     assembly(&mut record, directory)?;
     watched(&mut record, directory)?;
+    designs(&mut record, directory)?;
     record.line("end");
     Ok(record.0)
 }

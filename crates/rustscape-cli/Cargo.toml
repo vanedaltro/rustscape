@@ -19,7 +19,8 @@ doc = false
 
 [dependencies]
 rustscape = { workspace = true, features = ["arrow"] }
-serde_json.workspace = true
+# Numbers in files with problems must be read exactly.
+serde_json = { workspace = true, features = ["float_roundtrip"] }
 getrandom.workspace = true
 
 [dev-dependencies]

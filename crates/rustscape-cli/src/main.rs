@@ -17,6 +17,7 @@ mod fmt;
 mod generate;
 mod mixed;
 mod netlist;
+mod optimise;
 mod osdi;
 mod package;
 mod quantity;
@@ -37,7 +38,8 @@ use rustscape::fmi::import::{HOST_ARGUMENT, host};
 enum Verdict {
     /// Everything is fine.
     Good,
-    /// The models have errors, a run failed, or files need formatting.
+    /// The models have errors, a run failed, no design keeps the limits, or files
+    /// need formatting.
     Bad,
 }
 
@@ -63,10 +65,11 @@ impl From<rustscape::session::Error> for Refusal {
 /// Stack for the work, the same on every system.
 const STACK: usize = 64 << 20;
 
-const COMMANDS: [&Command; 14] = [
+const COMMANDS: [&Command; 15] = [
     &check::COMMAND,
     &run::COMMAND,
     &faults::COMMAND,
+    &optimise::COMMAND,
     &explain::COMMAND,
     &realtime::COMMAND,
     &generate::COMMAND,
