@@ -336,8 +336,7 @@ fn functions_of_the_program_are_checked() {
 #[test]
 fn a_duplicate_has_everything_and_goes_its_own_way() {
     let mut run = relax().simulate(&precise(4.0)).unwrap();
-    run.set_input_function("u", InputFunction::new(|time| Ok::<_, HostError>(time)).continuous())
-        .unwrap();
+    run.set_input_function("u", InputFunction::new(Ok::<_, HostError>).continuous()).unwrap();
     run.advance_to(2.0).unwrap();
     let (state, seen) = (run.value("x", None).unwrap(), run.results().len());
     let mut other = run.duplicate().unwrap();
