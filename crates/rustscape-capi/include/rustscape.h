@@ -215,6 +215,24 @@ typedef struct rustscape_fault_table rustscape_fault_table;
 
 typedef struct rustscape_fault_case rustscape_fault_case;
 
+typedef struct rustscape_watch_options rustscape_watch_options;
+
+/**
+ * Looks at a run while it goes on. Unlike a simulation, any thread can use it
+ * at any time.
+ */
+typedef struct rustscape_watch rustscape_watch;
+
+/** A run at one moment. It never changes. */
+typedef struct rustscape_picture rustscape_picture;
+
+typedef struct rustscape_moment rustscape_moment;
+
+/** Changes of inputs and adjustable parameters during a run. */
+typedef struct rustscape_input_changes rustscape_input_changes;
+
+typedef struct rustscape_input_change rustscape_input_change;
+
 /** Outputs at chosen times, and their derivatives by parameters. */
 typedef struct rustscape_sensitivities rustscape_sensitivities;
 
@@ -3025,6 +3043,283 @@ rustscape_status rustscape_fault_table_text(
 
 /** Releases a table of faults. Errors and results that were taken from it stay. */
 rustscape_status rustscape_fault_table_release(rustscape_fault_table *table);
+
+/* --------------------------------------------------------------------------
+ * Looking at a run while it goes on, and repeating what changed in it.
+ *
+ * One thread advances the simulation and others look. A program with one
+ * thread advances it in parts with `rustscape_simulation_advance_for` and looks
+ * in between. The run never waits for who looks.
+ * -------------------------------------------------------------------------- */
+
+/** What a run was doing when a picture was made. */
+typedef int32_t rustscape_run_state;
+enum {
+  /** It goes on. */
+  RUSTSCAPE_RUN_STATE_RUNNING = 0,
+  /** Somebody who looks has paused it. */
+  RUSTSCAPE_RUN_STATE_PAUSED = 1,
+  /** It is not being advanced: it has reached a time, ended or failed. */
+  RUSTSCAPE_RUN_STATE_RESTING = 2
+};
+
+/** What to see of a run, and how fast it goes. */
+struct rustscape_watch_options {
+  /** The size of this struct. */
+  size_t size;
+  /**
+   * Patterns of variables whose values are in each picture. They need not be
+   * recorded.
+   */
+  const char *const *variables;
+  /** How many there are. */
+  size_t variable_count;
+  /** The most pictures in a second of the clock. */
+  double rate;
+  /**
+   * Seconds of the model in a second of the clock, or 0 for a run that is as
+   * fast as it can be, the default.
+   */
+  double pace;
+  /** 1 if the run waits at its start until `rustscape_watch_resume`. */
+  int32_t paused;
+  /** Has no meaning yet. Set it to 0. */
+  int32_t reserved;
+};
+
+/**
+ * The numbers of a picture that belong to the whole run. Set `size` before
+ * asking for it.
+ */
+struct rustscape_moment {
+  /** The size of this struct. */
+  size_t size;
+  /** The time in the model, in seconds. */
+  double time;
+  /**
+   * How many seconds of the clock the run is behind its pace. 0 if it keeps
+   * it or has none.
+   */
+  double behind;
+  /**
+   * Counts the pictures of the run from one. Some are missing for whoever is
+   * too slow for them.
+   */
+  uint64_t number;
+  /** One of `rustscape_run_state`. */
+  int32_t state;
+  /** Has no meaning yet, and is 0. */
+  int32_t reserved;
+};
+
+/**
+ * A change of an input or an adjustable parameter. Set `size` before asking for
+ * it. The name belongs to the list.
+ */
+struct rustscape_input_change {
+  /** The size of this struct. */
+  size_t size;
+  /** The input or parameter. */
+  const char *name;
+  /** When it took place, in seconds. */
+  double time;
+  /** Its new value in SI units. */
+  double value;
+};
+
+/** Sets the defaults. Pass the size of the struct. */
+rustscape_status rustscape_watch_options_init(
+    rustscape_watch_options *options,
+    size_t size);
+
+/**
+ * Lets somebody look at a run. An earlier watch of this simulation gets no more
+ * pictures. `options` may be null.
+ *
+ * Watching never changes the results, and only a pace or a pause makes the run
+ * slower. The watch does not keep the simulation alive.
+ */
+rustscape_status rustscape_simulation_watch(
+    rustscape_simulation *simulation,
+    const rustscape_watch_options *options,
+    rustscape_watch **watch);
+
+/** Gives the names of the bodies, with the path of their mechanism. */
+rustscape_status rustscape_watch_bodies(
+    const rustscape_watch *watch,
+    rustscape_names **names);
+
+/** Gives the variables whose values are in each picture. */
+rustscape_status rustscape_watch_variables(
+    const rustscape_watch *watch,
+    rustscape_channels **variables);
+
+/**
+ * Gives the newest picture, or null if there is none since the last one that
+ * was taken. This never waits.
+ */
+rustscape_status rustscape_watch_latest(
+    const rustscape_watch *watch,
+    rustscape_picture **picture);
+
+/**
+ * Gives the newest picture, and waits for it at most this many seconds. It is
+ * null if none has come, or if there will be no more, which
+ * `rustscape_watch_is_over` tells. The run must go on in another thread
+ * meanwhile.
+ */
+rustscape_status rustscape_watch_wait(
+    const rustscape_watch *watch,
+    double seconds,
+    rustscape_picture **picture);
+
+/**
+ * Gives 1 if there will be no more pictures, since the simulation was released
+ * or has another watch, otherwise 0.
+ */
+rustscape_status rustscape_watch_is_over(
+    const rustscape_watch *watch,
+    int32_t *over);
+
+/** Lets the run wait after its present step. The clock of its pace waits too. */
+rustscape_status rustscape_watch_pause(rustscape_watch *watch);
+
+/** Lets the run go on. */
+rustscape_status rustscape_watch_resume(rustscape_watch *watch);
+
+/** Gives 1 if the run is paused, or will be after its present step, otherwise 0. */
+rustscape_status rustscape_watch_is_paused(
+    const rustscape_watch *watch,
+    int32_t *paused);
+
+/**
+ * Chooses how many seconds of the model go by in a second of the clock. With 0,
+ * the run is as fast as it can be.
+ */
+rustscape_status rustscape_watch_set_pace(rustscape_watch *watch, double pace);
+
+/** Gives the pace, or 0 if there is none. */
+rustscape_status rustscape_watch_pace(
+    const rustscape_watch *watch,
+    double *pace);
+
+/**
+ * Changes an input or an adjustable parameter from the moment on that the run
+ * shows. `unit` may be null for the SI unit. The run notes the change; see
+ * `rustscape_simulation_changes`.
+ */
+rustscape_status rustscape_watch_set(
+    rustscape_watch *watch,
+    const char *name,
+    double value,
+    const char *unit);
+
+/** Releases a watch. The run goes on without it, also if it was paused. */
+rustscape_status rustscape_watch_release(rustscape_watch *watch);
+
+/** Gives the time of a picture and what the run was doing. */
+rustscape_status rustscape_picture_moment(
+    const rustscape_picture *picture,
+    rustscape_moment *moment);
+
+/**
+ * Gives where the bodies are, in the order of `rustscape_watch_bodies`: seven
+ * numbers for each. The first three are the place of its origin in m, with z
+ * upwards; the others a unit quaternion that turns it, with the real part
+ * first. `count` is that of all numbers. They belong to the picture.
+ */
+rustscape_status rustscape_picture_places(
+    const rustscape_picture *picture,
+    const double **values,
+    size_t *count);
+
+/**
+ * Gives the values in SI units, in the order of `rustscape_watch_variables`.
+ * They belong to the picture.
+ */
+rustscape_status rustscape_picture_values(
+    const rustscape_picture *picture,
+    const double **values,
+    size_t *count);
+
+/** Releases a picture. */
+rustscape_status rustscape_picture_release(rustscape_picture *picture);
+
+/**
+ * Advances to a time in seconds, but returns after about `seconds` of the
+ * clock, for a program that has something else to do in between.
+ *
+ * `done` gets 1 if the advance has ended, and `progress`, which can be null,
+ * one of `rustscape_progress`. Otherwise `done` is 0: call it again with the
+ * same time. The results do not depend on how often it returns.
+ */
+rustscape_status rustscape_simulation_advance_for(
+    rustscape_simulation *simulation,
+    double time,
+    double seconds,
+    int32_t *done,
+    int32_t *progress);
+
+/**
+ * Gives the changes since the start of a run, as far as they took place while
+ * somebody watched or came from `rustscape_simulation_repeat`. Together with
+ * the inputs at the start they repeat the run.
+ */
+rustscape_status rustscape_simulation_changes(
+    const rustscape_simulation *simulation,
+    rustscape_input_changes **changes);
+
+/**
+ * Makes a list of changes from `count` times in seconds, names, and values in
+ * SI units.
+ */
+rustscape_status rustscape_input_changes_new(
+    const double *times,
+    const char *const *names,
+    const double *values,
+    size_t count,
+    rustscape_input_changes **changes);
+
+/**
+ * Reads a list of changes from the text of a file, as the command line and
+ * `rustscape_input_changes_text` write it.
+ */
+rustscape_status rustscape_input_changes_read(
+    const char *text,
+    rustscape_input_changes **changes);
+
+/**
+ * Gives the text of a file with the changes, which loses nothing. It belongs to
+ * the list.
+ */
+rustscape_status rustscape_input_changes_text(
+    const rustscape_input_changes *changes,
+    const char **text);
+
+/** Gives the number of changes. */
+rustscape_status rustscape_input_changes_count(
+    const rustscape_input_changes *changes,
+    size_t *count);
+
+/** Gives a change. The first has the index 0. */
+rustscape_status rustscape_input_changes_get(
+    const rustscape_input_changes *changes,
+    size_t index,
+    rustscape_input_change *change);
+
+/** Releases a list of changes. */
+rustscape_status rustscape_input_changes_release(
+    rustscape_input_changes *changes);
+
+/**
+ * Lets changes happen that another run has noted. If that is a run of the same
+ * compiled model with the same options, inputs and advances, all results are
+ * the same to the last bit, whether somebody watches or not. Changes that were
+ * planned before and did not happen yet are forgotten.
+ */
+rustscape_status rustscape_simulation_repeat(
+    rustscape_simulation *simulation,
+    const rustscape_input_changes *changes);
 
 /* --------------------------------------------------------------------------
  * Sensitivities: how outputs depend on parameters.

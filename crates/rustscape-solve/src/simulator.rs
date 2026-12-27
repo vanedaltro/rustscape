@@ -1446,6 +1446,54 @@ impl Simulator {
     ///
     /// Fails like [`Simulator::advance`], or with the errors of `receive`.
     pub fn advance_with(&mut self, to: f64, receive: &mut Receive) -> Outcome<Progress> {
+        self.check_advance(to)?;
+        self.hand_over(receive)?;
+        if let Some(progress) = self.stopped(receive)? {
+            return Ok(progress);
+        }
+        while self.state.time < to {
+            if let Some(progress) = self.one_step(to, receive)? {
+                return Ok(progress);
+            }
+        }
+        // An event exactly at the end can violate an assertion.
+        self.can_go_on()?;
+        Ok(Progress::Reached)
+    }
+
+    /// Does one step of [`Simulator::advance_with`], or nothing but the start if
+    /// the time is reached with it. Called until it says how the advance ended,
+    /// it does the same to the last bit. `None` means that there is more to do.
+    ///
+    /// Whoever wants to look at a run while it goes on advances it with this: a
+    /// shorter advance would end a step where none ends otherwise, and change
+    /// the results a little.
+    ///
+    /// # Errors
+    ///
+    /// Fails like [`Simulator::advance_with`].
+    pub fn proceed(&mut self, to: f64, receive: &mut Receive) -> Outcome<Option<Progress>> {
+        self.check_advance(to)?;
+        if !(self.trace.times.is_empty() && self.trace.changes.is_empty()) {
+            self.hand_over(receive)?;
+        }
+        if let Some(progress) = self.stopped(receive)? {
+            return Ok(Some(progress));
+        }
+        if self.state.time < to
+            && let Some(progress) = self.one_step(to, receive)?
+        {
+            return Ok(Some(progress));
+        }
+        if self.state.time < to {
+            return Ok(None);
+        }
+        self.can_go_on()?;
+        Ok(Some(Progress::Reached))
+    }
+
+    /// Starts the run, if that was not done, for an advance that is possible.
+    fn check_advance(&mut self, to: f64) -> Outcome<()> {
         if !to.is_finite() || to < self.state.time {
             let text = format!("cannot advance from {} s to {to} s", self.state.time);
             return Err(vec![Diagnostic::error("invalid-request", text)]);
@@ -1454,26 +1502,38 @@ impl Simulator {
         if !self.state.started {
             self.start(&Start::Targets)?;
         }
+        Ok(())
+    }
+
+    fn one_step(&mut self, to: f64, receive: &mut Receive) -> Outcome<Option<Progress>> {
+        if self.cancel.take() {
+            return Ok(Some(Progress::Cancelled));
+        }
+        self.crawl.aims = self.cannot_stop();
+        let result = self.step(to);
+        self.crawl.aims = false;
+        result?;
         self.hand_over(receive)?;
-        if let Some(progress) = self.stopped(receive)? {
-            return Ok(progress);
-        }
-        while self.state.time < to {
-            if self.cancel.take() {
-                return Ok(Progress::Cancelled);
-            }
-            self.crawl.aims = self.cannot_stop();
-            let result = self.step(to);
-            self.crawl.aims = false;
-            result?;
-            self.hand_over(receive)?;
-            if let Some(progress) = self.stopped(receive)? {
-                return Ok(progress);
-            }
-        }
-        // An event exactly at the end can violate an assertion.
-        self.can_go_on()?;
-        Ok(Progress::Reached)
+        self.stopped(receive)
+    }
+
+    /// The values of all symbols, by [`Simulator::symbol`], at a time within the
+    /// last step. There are none if the time is outside of it, or if something
+    /// happened at its end and the run began anew there.
+    #[must_use]
+    pub fn values_within(&self, time: f64) -> Option<Vec<f64>> {
+        let history = &self.state.history;
+        let (last, before) = (history.points.front()?, history.points.get(1)?);
+        let is_within = last.time.to_bits() == self.state.time.to_bits()
+            && history.genuine() > 1
+            && (before.time..=last.time).contains(&time);
+        is_within.then(|| self.interpolate(time))
+    }
+
+    /// Forgets what the model has written after the first `kept` messages, which
+    /// belongs to a step that was undone with [`Simulator::restore`].
+    pub fn forget_messages(&mut self, kept: usize) {
+        self.written.truncate(kept);
     }
 
     /// Whether the model stopped the run. A pause counts only once.

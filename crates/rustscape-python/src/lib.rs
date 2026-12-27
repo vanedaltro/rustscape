@@ -32,6 +32,7 @@ mod report;
 mod results;
 mod running;
 mod simulation;
+mod watch;
 
 /// What `rustscape` and `rustscape.build` are made of.
 ///
@@ -63,4 +64,6 @@ mod _native {
     use crate::results::{Numbers, Results};
     #[pymodule_export]
     use crate::simulation::{Canceller, Simulation, Snapshot};
+    #[pymodule_export]
+    use crate::watch::{Watch, read_changes, write_changes};
 }

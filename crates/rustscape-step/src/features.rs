@@ -12,6 +12,7 @@ use rustscape_multibody::{Frame, Vector};
 
 use crate::curve::Curve;
 use crate::solid::{Measured, Solid};
+use crate::spots::Spot;
 use crate::vector::{Axes, across, add, between, distance, dot, length, scale, sub, unit};
 
 /// How far a feature may be from the given place, relative to the size of the
@@ -38,6 +39,25 @@ pub enum FeatureKind {
 }
 
 impl FeatureKind {
+    /// The word for it in marks and for programs.
+    #[must_use]
+    pub fn mark(self) -> &'static str {
+        match self {
+            Self::Axis => "axis",
+            Self::Face => "face",
+            Self::Circle => "circle",
+            Self::Edge => "edge",
+            Self::Corner => "corner",
+        }
+    }
+
+    /// The kind with a [`mark`](Self::mark).
+    #[must_use]
+    pub fn marked(word: &str) -> Option<Self> {
+        let all = [Self::Axis, Self::Face, Self::Circle, Self::Edge, Self::Corner];
+        all.into_iter().find(|own| own.mark() == word)
+    }
+
     fn word(self) -> &'static str {
         match self {
             Self::Axis => "axis",
@@ -171,6 +191,16 @@ struct Found {
     far: f64,
 }
 
+impl Found {
+    fn frame(&self) -> Frame {
+        let axes = match self.along {
+            Some(z) => Axes::new(self.origin, Some(z), Some(across(z))),
+            None => Axes::new(self.origin, None, None),
+        };
+        crate::shapes::frame(&axes)
+    }
+}
+
 /// A direction and its opposite are the same axis; this chooses one, by the
 /// first of its largest components.
 fn canonical(along: Vector) -> Vector {
@@ -185,6 +215,47 @@ pub(crate) fn find(
     name: &str,
     feature: &Feature,
 ) -> Result<(Frame, f64), Diagnostic> {
+    let (found, far) = search(solid, name, feature)?;
+    Ok((found.frame(), far))
+}
+
+/// The feature that is nearest to the place of another one, in such a way that
+/// it is found again without a distance.
+pub(crate) fn nearest_of(solid: &Solid, feature: &Feature) -> Result<Spot, Diagnostic> {
+    let (found, away) = search(solid, "spot", feature)?;
+    let round = matches!(feature.kind, FeatureKind::Axis | FeatureKind::Circle);
+    // The place of a face stays, because the centre of a face can be in a hole.
+    let near = if feature.kind == FeatureKind::Face { feature.near } else { found.origin };
+    let radius = found.radius.filter(|_| round);
+    let frame = found.frame();
+    Ok(Spot { feature: Feature { kind: feature.kind, near, radius, within: None }, frame, away })
+}
+
+/// Whether the straight edge with this middle is only where a file divides a
+/// round face, so that nobody sees it.
+pub(crate) fn is_seam(solid: &Solid, middle: Vector) -> Result<bool, Diagnostic> {
+    let body = &solid.measured()?.body;
+    let small = 1e-6 * body.size;
+    let here = |edge: usize| {
+        let [a, b] = body.edges[edge].ends.map(|k| body.corners[k]);
+        distance(between(a, b, 0.5), middle) <= small
+    };
+    let mut normals = Vec::new();
+    for face in &body.faces {
+        for (edge, _) in face.loops.iter().flatten() {
+            if matches!(body.edges[*edge].curve, Curve::Line { .. }) && here(*edge) {
+                let normal = face.surface.facing(face.surface.project(middle, None));
+                let turned = if face.turned { -1.0 } else { 1.0 };
+                normals.extend(normal.map(|own| scale(own, turned)));
+            }
+        }
+    }
+    let first = normals.first().copied();
+    // No face has an edge that it would use in both directions.
+    Ok(first.is_none_or(|first| normals.iter().all(|own| dot(first, *own) > 1.0 - 1e-9)))
+}
+
+fn search(solid: &Solid, name: &str, feature: &Feature) -> Result<(Found, f64), Diagnostic> {
     let own = solid.measured()?;
     let numbers = feature.near.iter().chain(&feature.radius).chain(&feature.within);
     if numbers.clone().any(|x| !x.is_finite()) {
@@ -262,11 +333,7 @@ pub(crate) fn find(
         let help = "give a place that is on only one of them, or a radius";
         return Err(Diagnostic::error("ambiguous-feature", text).help(help));
     }
-    let axes = match first.along {
-        Some(z) => Axes::new(first.origin, Some(z), Some(across(z))),
-        None => Axes::new(first.origin, None, None),
-    };
-    Ok((crate::shapes::frame(&axes), first.far))
+    Ok((Found { ..**first }, first.far))
 }
 
 /// A pin or a hole: round faces around one axis that follow each other.

@@ -387,6 +387,13 @@ fn pieces_are_refused_where_they_would_be_ignored() {
         let done = here.run(&[&both[..], &[name]].concat()).with(2);
         assert!(done.errors.contains(&format!("`{name}`")), "{}", done.errors);
     }
+    for name in ["--split", "--places"] {
+        for (option, value) in [("--pace", "1"), ("--changes", "changes.csv")] {
+            let words = ["run", "net.scape", "--interval", "1e-4", name, option, value];
+            let done = here.run(&words).with(2);
+            assert!(done.errors.contains(&format!("`{option}`")), "{}", done.errors);
+        }
+    }
 }
 
 #[test]

@@ -53,6 +53,7 @@ pub struct Editor {
     sheet: Option<(Sheet, Files)>,
     /// The packages alone, for the catalogue.
     library: Option<Project>,
+    words: Option<Arc<Vocabulary>>,
 }
 
 /// The file of a package with a path.
@@ -66,18 +67,25 @@ const DEPTH: usize = 64;
 impl Editor {
     /// Nothing was read yet.
     pub const fn new() -> Self {
-        Self { texts: None, project: None, sheet: None, library: None }
+        Self { texts: None, project: None, sheet: None, library: None, words: None }
     }
 
-    /// Forgets everything, because the packages change.
+    /// Forgets everything except the files, because the packages change.
     pub fn clear(&mut self) {
-        *self = Self::new();
+        *self = Self { words: self.words.take(), ..Self::new() };
+    }
+
+    /// The words for mechanisms, with the files that texts name.
+    pub fn words(&mut self) -> Arc<Vocabulary> {
+        let new = || Arc::new(Vocabulary::with_files(rustscape::multibody::Files::new()));
+        Arc::clone(self.words.get_or_insert_with(new))
     }
 
     /// The help for texts, with the one that is shown.
     fn texts(&mut self, packages: &Packages, own: &Subject) -> &mut Texts {
+        let words = self.words();
         let (texts, old) = self.texts.get_or_insert_with(|| {
-            let mut texts = Texts::new();
+            let mut texts = Texts::with_words(words);
             for (path, text) in packages.values().flatten() {
                 texts.set(path, text);
             }
@@ -101,6 +109,7 @@ impl Editor {
 
     /// The project with the own texts.
     fn project(&mut self, packages: &Packages, all: Files) -> Arc<Project> {
+        let words = self.words();
         let old = self.project.take().filter(|(_, old)| old.keys().eq(all.keys()));
         let changed = |(mut project, old): (Arc<Project>, Files)| {
             for (path, text) in all.iter().filter(|(path, text)| old.get(*path) != Some(*text)) {
@@ -108,7 +117,7 @@ impl Editor {
             }
             Some(project)
         };
-        let new = old.and_then(changed).unwrap_or_else(|| Arc::new(project(packages, &all)));
+        let new = old.and_then(changed).unwrap_or_else(|| Arc::new(project(packages, &all, words)));
         self.project = Some((Arc::clone(&new), all));
         new
     }
@@ -116,7 +125,8 @@ impl Editor {
     /// Describes components of the library and the packages.
     pub fn catalogue(&mut self, packages: &Packages, from: usize, count: usize) -> Value {
         // Without the texts of the editor, which would replace files.
-        let project = self.library.get_or_insert_with(|| project(packages, &Files::new()));
+        let words = self.words();
+        let project = self.library.get_or_insert_with(|| project(packages, &Files::new(), words));
         let names = Entry::names(project);
         let some: Vec<&str> = names.iter().skip(from).take(count).map(String::as_str).collect();
         let entries: Vec<Value> =
@@ -316,8 +326,8 @@ fn not_done(own: &Subject, messages: &[Diagnostic]) -> Value {
 }
 
 /// The packages, with own texts in the place of files with their paths.
-fn project(packages: &Packages, own: &Files) -> Project {
-    let new = Project::new().mechanics(Arc::new(Vocabulary::default()));
+fn project(packages: &Packages, own: &Files, words: Arc<Vocabulary>) -> Project {
+    let new = Project::new().mechanics(words);
     let others = packages.values().flatten().filter(|(path, _)| !own.contains_key(*path));
     others.chain(own).fold(new, |new, (path, text)| new.source(path, text))
 }

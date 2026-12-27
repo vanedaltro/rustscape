@@ -9,6 +9,7 @@ use crate::arguments::Arguments;
 use crate::check;
 use crate::report::complain;
 use crate::run::{fail, finish, on_screen, open, tell};
+use crate::watch::Wishes;
 use crate::{Outcome, Verdict, refuse};
 
 /// Runs one analysis of a netlist.
@@ -42,7 +43,7 @@ pub fn work(
             Ok(run) => {
                 let known = run.warnings();
                 tell(&known);
-                finish(arguments, run, target, &known)
+                finish(arguments, run, &Wishes::default(), target, &known)
             }
             Err(error) => Ok(fail(&error)),
         };

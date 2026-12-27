@@ -340,6 +340,21 @@ impl Results {
         result
     }
 
+    /// Like [`Results::advance`], but does only one step; see
+    /// [`Simulator::proceed`].
+    ///
+    /// # Errors
+    ///
+    /// Fails like [`Results::advance`].
+    pub fn proceed(&mut self, simulator: &mut Simulator, to: f64) -> Outcome<Option<Progress>> {
+        if simulator.time() < self.reached {
+            return Err(went_back(simulator.time()));
+        }
+        let result = simulator.proceed(to, &mut |trace| self.receive(trace));
+        self.reached = simulator.time();
+        result
+    }
+
     /// Takes over what a simulator recorded while it was advanced without these
     /// results.
     ///

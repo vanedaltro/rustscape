@@ -4,6 +4,8 @@
 //! `answer`, and reads `length` bytes at `text`. After a request for a column,
 //! `length` counts numbers at `numbers`. A place is valid until the next call.
 //!
+//! A file that texts name comes in the same place, and `file` takes it.
+//!
 //! No address comes in, so nothing here has to trust one.
 
 #![allow(unsafe_code, reason = "exported names, and nothing else")]
@@ -62,6 +64,19 @@ pub extern "C" fn answer() -> usize {
     desk.answer.len()
 }
 
+/// Takes the bytes of the request as a file that texts name, such as a STEP
+/// file. Its path is in the last `name` bytes. If `kept` is zero, the engine
+/// forgets the file with this path. The result is 1 if the path is a text.
+#[unsafe(no_mangle)]
+pub extern "C" fn file(name: usize, kept: usize) -> usize {
+    let mut desk = desk();
+    let mut bytes = std::mem::take(&mut desk.request);
+    let path = bytes.split_off(bytes.len().saturating_sub(name));
+    let Ok(path) = String::from_utf8(path) else { return 0 };
+    desk.engine.file(&path, (kept != 0).then_some(bytes));
+    1
+}
+
 /// Where the answer is.
 #[unsafe(no_mangle)]
 pub extern "C" fn text() -> *const u8 {
@@ -75,6 +90,15 @@ pub extern "C" fn column(index: usize) -> usize {
     let mut desk = desk();
     desk.numbers = Vec::new();
     desk.numbers = desk.engine.column(index).unwrap_or_default();
+    desk.numbers.len()
+}
+
+/// Copies the values of a column from a row on, as far as they can be shown while
+/// the run goes on. The result is the count of numbers.
+#[unsafe(no_mangle)]
+pub extern "C" fn tail(index: usize, from: usize) -> usize {
+    let mut desk = desk();
+    desk.numbers = desk.engine.tail(index, from).unwrap_or_default();
     desk.numbers.len()
 }
 

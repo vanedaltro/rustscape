@@ -15,6 +15,7 @@ use super::study;
 use super::tables::{
     energy, equations, noise_total, quantities, record, response, spectrum, summary, written,
 };
+use super::watch;
 
 /// Where a Lua object keeps the functions that supply inputs, by name.
 const INPUTS: usize = 1;
@@ -148,6 +149,7 @@ impl Class for Running {
         add_inputs(methods)?;
         add_running(methods)?;
         add_found(methods)?;
+        watch::add(methods)?;
         add_analyses(methods)
     }
 }

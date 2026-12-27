@@ -39,10 +39,11 @@ const NOISE: [&str; 7] = [
 
 /// Programs write these with `..Default::default()`, so that a new field is
 /// not felt.
-const OPTIONS: [&str; 6] = [
+const OPTIONS: [&str; 7] = [
     "rustscape::session::CompileOptions",
     "rustscape::session::Options",
     "rustscape::session::SweepOptions",
+    "rustscape::session::WatchOptions",
     "rustscape_analysis::FitOptions",
     "rustscape_compile::Options",
     "rustscape_solve::Settings",

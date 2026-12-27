@@ -16,7 +16,7 @@ use crate::report::{complain, print};
 use crate::run::{
     compiling, fail, open, options, overrides, quiet, show, tables, target, tell, tell_faults, view,
 };
-use crate::{Outcome, Verdict, check, files, refuse};
+use crate::{Outcome, Verdict, check, files, refuse, watch};
 
 /// Options that only such models have.
 pub const OWN: [&str; 6] = [
@@ -29,6 +29,7 @@ pub const OWN: [&str; 6] = [
 ];
 
 pub fn work(arguments: &Arguments, path: &OsStr, component: Option<&str>) -> Outcome<Verdict> {
+    watch::none(arguments, "a model with a digital part")?;
     // Everything that can be wrong with the arguments comes first.
     let options = options(arguments)?;
     let table = target(arguments.raw("--output"))?;

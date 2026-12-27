@@ -16,7 +16,8 @@ use crate::arguments::{Arguments, Command, Flag};
 use crate::faults::{self, FAULT};
 use crate::quantity::{frequency, number, time};
 use crate::report::{complain, print};
-use crate::{Outcome, Verdict, check, digital, files, mixed, netlist, osdi, refuse, unit};
+use crate::watch::Wishes;
+use crate::{Outcome, Verdict, check, digital, files, mixed, netlist, osdi, refuse, unit, watch};
 
 pub const COMMAND: Command = Command {
     name: "run",
@@ -65,8 +66,14 @@ pub const COMMAND: Command = Command {
         Flag::list(
             "--plot",
             "PATTERN",
-            "with `--view`: also plot the recorded variables that match, as in `robot.*.q`",
+            "with `--view` or `--watch`: also plot the variables that match, as in\n\
+             `robot.*.q`; for `--view` they must be recorded",
         ),
+        watch::FLAGS[0],
+        watch::FLAGS[1],
+        watch::FLAGS[2],
+        watch::FLAGS[3],
+        watch::FLAGS[4],
         Flag::switch("--si", "write values in SI units, not in those of the declarations"),
         Flag::switch("--energy", "show which components supplied, stored and lost energy"),
         Flag::switch("--summary", "show steps, iterations, events and elapsed time"),
@@ -204,6 +211,7 @@ examples:
   rustscape run motor.scape --digital control.v --link u=control.pwm,0,12
   rustscape run models pumps.gear --set \"load=12 N*m\" --record \"gear.*\" -o run.csv
   rustscape run crane.scape --stop 5 --view crane.html --plot \"load.*\"
+  rustscape run crane.scape --watch --pace 1 --save-changes crane.csv
   rustscape run car.scape --unit engine=vendor/engine.fmu --isolate
   rustscape run amplifier.scape --osdi transistor.osdi
   rustscape run network.scape --phasor \"50 Hz\" --rotating generator.theta --stop 60
@@ -218,6 +226,19 @@ const MEMORY: usize = 256 << 20;
 
 /// A file for the results, or none for standard output.
 pub type Target = Option<(PathBuf, Format)>;
+
+/// Refuses what a run in pieces, or the search for places, would ignore.
+fn pieces(arguments: &Arguments) -> Outcome<()> {
+    if arguments.has("--split") && arguments.has("--places") {
+        return refuse("`--places` runs the model in one piece; leave out `--split`");
+    }
+    for (name, what) in [("--split", "a run in pieces"), ("--places", "the search for places")] {
+        if arguments.has(name) {
+            watch::none(arguments, what)?;
+        }
+    }
+    Ok(())
+}
 
 fn work(arguments: &Arguments) -> Outcome<Verdict> {
     let (path, component) = match arguments.free.as_slice() {
@@ -238,8 +259,9 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
     {
         return refuse(format!("`{name}` has no meaning for a SPICE netlist"));
     }
-    if arguments.has("--split") && arguments.has("--places") {
-        return refuse("`--places` runs the model in one piece; leave out `--split`");
+    pieces(arguments)?;
+    if Netlist::is_netlist(path) {
+        watch::none(arguments, "a SPICE netlist")?;
     }
     if files::is_mixed(path.as_ref()) || arguments.has("--digital") {
         for name in ["--split", "--places"] {
@@ -257,10 +279,12 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
     // Everything that can be wrong with the arguments comes first.
     let overrides = overrides(arguments)?;
     let mut options = options(arguments)?;
-    if arguments.has("--plot") && !arguments.has("--view") {
-        return refuse("`--plot` has a meaning only with `--view`");
+    if arguments.has("--plot") && !arguments.has("--view") && !arguments.has("--watch") {
+        return refuse("`--plot` has a meaning only with `--view` or `--watch`");
     }
-    let compiling = compiling(arguments)?;
+    let wishes = watch::wishes(arguments)?;
+    let mut compiling = compiling(arguments)?;
+    compiling.adjustable = arguments.texts("--tunable")?.into_iter().map(str::to_owned).collect();
     let target = target(arguments.raw("--output"))?;
     if Netlist::is_netlist(path) {
         if compiling.phasor.is_some() {
@@ -286,11 +310,13 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
             "nothing calls the fault `{name}` here; give it a time or condition"
         ));
     }
+    if let Some(own) = ["--view", "--watch"].into_iter().find(|own| arguments.has(own))
+        && model.equations().scenes.is_empty()
+    {
+        return refuse(format!("`{name}` has no mechanism that `{own}` can show"));
+    }
     if arguments.has("--view") {
         let scenes = &model.equations().scenes;
-        if scenes.is_empty() {
-            return refuse(format!("`{name}` has no mechanism that `--view` can show"));
-        }
         // Everything is recorded anyway unless there is a choice.
         if arguments.has("--record") {
             options.record.extend(scenes.iter().flat_map(rustscape::Scene::needed));
@@ -312,7 +338,7 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
     }
     let compiled = model.compile(&compiling);
     match compiled.and_then(|compiled| compiled.simulate(&options)) {
-        Ok(run) => finish(arguments, run, target.as_ref(), &known),
+        Ok(run) => finish(arguments, run, &wishes, target.as_ref(), &known),
         Err(error) => Ok(fail(&error)),
     }
 }
@@ -362,6 +388,7 @@ fn split(
 pub fn finish(
     arguments: &Arguments,
     mut run: Simulation,
+    wishes: &Wishes,
     target: Option<&(PathBuf, Format)>,
     known: &[Diagnostic],
 ) -> Outcome<Verdict> {
@@ -375,8 +402,17 @@ pub fn finish(
     {
         return Ok(fail(&error));
     }
+    let server = match watch::begin(arguments, wishes, &mut run)? {
+        Ok(server) => server,
+        Err(error) => return Ok(fail(&error)),
+    };
     // Some models have something to do at the end.
     let ended = run.run().and_then(|_| run.finish());
+    if server.is_some_and(|own| own.is_stopped()) {
+        complain(&format!("note: the run was ended at {} s", run.time()));
+    }
+    watch::save(arguments, &run)?;
+    watch::tell_missed(wishes, &run);
     for message in run.take_messages() {
         complain(message.text.strip_suffix('\n').unwrap_or(&message.text));
     }
@@ -416,9 +452,9 @@ pub fn tell_faults(run: &Simulation) {
     }
 }
 
-/// Whether the page of `--view` takes the place of the table.
+/// Whether a page takes the place of the table.
 pub fn quiet(arguments: &Arguments) -> bool {
-    arguments.has("--view") && !arguments.has("--output")
+    (arguments.has("--view") || arguments.has("--watch")) && !arguments.has("--output")
 }
 
 /// Writes the page of `--view`, if there is one.

@@ -45,3 +45,22 @@ The system SHALL offer parts and assemblies in the command line, in Rust, C, C++
 #### Scenario: Text in the way
 - **WHEN** the command line would write over an existing text
 - **THEN** it does so only if asked, and shows what changes
+
+### Requirement: CAD files in the editor
+The model editor SHALL show the parts of a CAD file, give frames at faces and edges that somebody chooses, and write the accepted joints into the text as one step for undo.
+
+#### Scenario: From a file to the motion
+- **WHEN** somebody opens an assembly in a browser, accepts its joints and runs it
+- **THEN** the bodies move with their real shapes and the masses of the file
+
+#### Scenario: Newer file
+- **WHEN** a file with the name of another file of the model is opened
+- **THEN** it takes the place of that one only after its changes were shown
+
+#### Scenario: Damaged file
+- **WHEN** a file is damaged or too large
+- **THEN** a message says so, and the model stays as it is
+
+#### Scenario: Link
+- **WHEN** a model with CAD files is shared as a link
+- **THEN** the editor says that the link cannot carry them

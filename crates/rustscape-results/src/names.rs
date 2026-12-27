@@ -95,6 +95,9 @@ impl Selection {
         let idle = self
             .wanted
             .iter()
+            // All variables of a model without any, such as a mechanism whose
+            // parts are all fixed, are none.
+            .filter(|pattern| !(names.is_empty() && *pattern == "**"))
             .filter(|pattern| !names.iter().any(|name| matches(pattern, name)))
             .map(|pattern| unknown("no variable matches", pattern, names.iter().copied()));
         let errors: Vec<Diagnostic> = idle.collect();

@@ -1,7 +1,8 @@
-//! Text at a place of a drawing.
+//! Text, lines and points at places of a drawing.
 
 use gpui::{
-    App, Hsla, Pixels, Point, ShapedLine, SharedString, TextAlign, TextRun, Window, font, point, px,
+    App, Hsla, PathBuilder, Pixels, Point, ShapedLine, SharedString, TextAlign, TextRun, Window,
+    font, point, px,
 };
 
 use crate::theme::FONT;
@@ -53,4 +54,22 @@ pub fn label(
     // A text that cannot be drawn is left out, as the rest of the picture is worth more.
     let _ = line.paint(at - point(left, high / 2.0), high, TextAlign::Left, None, window, cx);
     width
+}
+
+/// Draws a line through some places.
+pub fn line(places: &[Point<Pixels>], wide: f32, ink: Hsla, window: &mut Window) {
+    let mut path = PathBuilder::stroke(px(wide));
+    for (number, own) in places.iter().enumerate() {
+        if number == 0 { path.move_to(*own) } else { path.line_to(*own) }
+    }
+    if let Ok(path) = path.build() {
+        window.paint_path(path, ink);
+    }
+}
+
+/// Draws a round point.
+pub fn dot(at: Point<Pixels>, radius: f32, ink: Hsla, window: &mut Window) {
+    let size = gpui::size(px(2.0 * radius), px(2.0 * radius));
+    let place = gpui::Bounds::new(at - point(px(radius), px(radius)), size);
+    window.paint_quad(gpui::fill(place, ink).corner_radii(px(radius)));
 }

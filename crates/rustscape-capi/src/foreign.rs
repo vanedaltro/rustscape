@@ -425,6 +425,9 @@ records! {
     crate::faults::rustscape_fault { .. parameter_count }
     crate::faults::rustscape_fault_case { .. reserved }
     crate::faults::rustscape_fault_change { .. reserved }
+    crate::watch::rustscape_watch_options { .. reserved }
+    crate::watch::rustscape_moment { .. reserved }
+    crate::watch::rustscape_input_change { .. value }
     crate::faults::rustscape_fault_study { .. output_count }
     crate::fit::rustscape_estimate { .. upper }
     crate::fit::rustscape_fit_options { .. confidence }

@@ -323,7 +323,7 @@ The [architecture](docs/architecture.md) has the full picture, and the [conforma
 
 Fluids work too: liquids, gases, moist air, and fluids that boil and condense, from a hydraulic actuator to a refrigeration cycle. The [library](docs/library/README.md) lists the parts.
 
-[Three-dimensional mechanics](docs/multibody.md) joins them: robots with motors on their joints, written as text or built in Rust, closed loops, lead screws, belts and cables, beams that bend, and wheels on the ground, also from URDF files and with shapes from STL, OBJ and glTF. A run can write one HTML file that shows the motion in a browser.
+[Three-dimensional mechanics](docs/multibody.md) joins them: robots with motors on their joints, written as text or built in Rust, closed loops, lead screws, belts and cables, beams that bend, and wheels on the ground, also from URDF files and with shapes from STL, OBJ and glTF. A run can write one HTML file that shows the motion in a browser, and you can [watch it while it goes on](docs/live-view.md).
 
 Models travel, too. [FMI units](docs/fmi.md) take a model to other simulation tools, and bring theirs into yours: export for FMI 3.0, import of 2.0 and 3.0. [SPICE netlists](docs/spice.md) run with their own analyses, and their subcircuits are parts for your models. [Compact models](docs/osdi.md) that a Verilog-A compiler wrote with the interface OSDI are components.
 
@@ -338,7 +338,7 @@ The [roadmap](ROADMAP.md) has the order and what each release must show.
 ## Documentation
 
 - **Start here:** [install](docs/install.md) it, then the [tutorial](docs/tutorial/README.md) goes from a circuit to a domain of your own
-- **Look it up:** [command line](docs/command-line.md), [model editor](docs/model-editor.md), [language](docs/language/reference.md), [library](docs/library/README.md), [mechanisms and robots](docs/multibody.md), [parts from CAD files](docs/cad.md), [SPICE](docs/spice.md), [FMI](docs/fmi.md), [compiled compact models](docs/osdi.md), [editors](docs/editors.md), [packages](docs/packages.md), [debugging](docs/debugging.md), [amplitudes of alternating networks](docs/phasors.md), [faults](docs/faults.md) and [two studies of them](docs/fault-studies.md), and [what all languages share](docs/bindings.md)
+- **Look it up:** [command line](docs/command-line.md), [model editor](docs/model-editor.md), [language](docs/language/reference.md), [library](docs/library/README.md), [mechanisms and robots](docs/multibody.md), [looking at a run](docs/live-view.md), [large networks](docs/large-networks.md), [parts from CAD files](docs/cad.md), [SPICE](docs/spice.md), [FMI](docs/fmi.md), [compiled compact models](docs/osdi.md), [editors](docs/editors.md), [packages](docs/packages.md), [debugging](docs/debugging.md), [amplitudes of alternating networks](docs/phasors.md), [faults](docs/faults.md) and [two studies of them](docs/fault-studies.md), and [what all languages share](docs/bindings.md)
 - **Before you depend on it:** [release notes](docs/release-notes.md) with the known mistakes, [stability of the interface](docs/api-stability.md), [compatibility](docs/compatibility.md) with the Simscape language and Verilog-AMS, a [comparison with Simscape](docs/compared-with-simscape.md), and [references](docs/references.md)
 - **Take part:** [contributing](CONTRIBUTING.md) has the setup, checks and independence rules; `openspec/specs/` has the requirements that are met, and `openspec/changes/` the design and tasks of the steps that are not finished
 

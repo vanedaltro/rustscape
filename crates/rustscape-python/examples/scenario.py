@@ -27,6 +27,8 @@ from rustscape import (
     Project,
     Simulation,
     Unknown,
+    read_changes,
+    write_changes,
 )
 
 OPTIONS: dict[str, Any] = {
@@ -515,6 +517,40 @@ def assembly(record: Record, directory: Path) -> None:
     drive(record, folder, found.text)
 
 
+def watched(record: Record, directory: Path) -> None:
+    compiled = Project(directory / "reach").model("reach").compile(adjustable=["winding.R"])
+    options: dict[str, Any] = {"stop": 1, "record": ["arm.shoulder.q"]}
+    run = compiled.simulate(**options)
+    watch = run.watch(["arm.tip.x"])
+    record.section("watch")
+    for body in watch.bodies:
+        record.text("body", body)
+
+    def advance(time: float) -> None:
+        while run.advance_for(time, 0) is None:
+            pass
+        picture = watch.latest()
+        assert picture is not None, "a run that rests has a picture"
+        record.value("time", picture.time)
+        record.column("values", picture.values)
+        numbers = [number for own in picture.places for number in (*own.position, *own.turn)]
+        record.column("places", numbers)
+
+    advance(0.5)
+    watch.set("winding.R", 0.01, "kOhm")
+    advance(1)
+    for change in run.changes:
+        record.text("change", change.name)
+        record.value("change.time", change.time)
+        record.value("change.value", change.value)
+    again = compiled.simulate(**options)
+    again.repeat(read_changes(write_changes(run.changes)))
+    again.advance_to(0.5)
+    again.advance_to(1)
+    record.column("time", again.results.times)
+    record.column("arm.shoulder.q", again.results["arm.shoulder.q"])
+
+
 def compute(directory: Path) -> str:
     """Computes everything and returns the text of the file."""
     model = Project(directory / "boiler.scape").model(overrides={"C": "8 kJ/K"})
@@ -538,6 +574,7 @@ def compute(directory: Path) -> str:
     reach(record, directory)
     faults(record, directory)
     assembly(record, directory)
+    watched(record, directory)
     record.lines.append("end")
     return "\n".join(record.lines) + "\n"
 

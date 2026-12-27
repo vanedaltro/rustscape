@@ -69,7 +69,7 @@ impl Assembled {
         if !body.looks.is_empty() {
             return body.looks.clone();
         }
-        let color = COLORS[index % COLORS.len()];
+        let color = Recording::color(index);
         let touches = mechanism.touches.iter().flat_map(|touch| {
             touch.bodies.iter().zip(&touch.solids).filter(|(own, _)| **own == index)
         });
@@ -255,6 +255,14 @@ fn quaternion(frame: &Frame, before: Option<&[f64; 4]>) -> [f64; 4] {
 }
 
 impl Recording<'_> {
+    /// The colour of a body without a picture by its place in the mechanism,
+    /// where the ground is the first one: red, green, blue and opacity from 0 to
+    /// 1.
+    #[must_use]
+    pub fn color(index: usize) -> [f64; 4] {
+        COLORS[index % COLORS.len()]
+    }
+
     /// Adds the places of all bodies at a time in s.
     ///
     /// # Errors

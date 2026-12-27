@@ -13,18 +13,20 @@ use gpui_component::{
 };
 use gpui_kit_assets::IconName;
 
+use crate::cad::{self, PartsView};
 use crate::catalogue::Catalogue;
 use crate::diagram::{Chosen, DiagramView};
-use crate::document::{Document, File, News};
-use crate::engine::{Message, Plan};
+use crate::document::{Document, File, News, Shapes};
+use crate::engine::{Message, Plan, Wish};
 use crate::faults::{Faults, part};
+use crate::inputs::{Given, Inputs};
 use crate::palette::{Palette, Picked};
 use crate::parameters::{Parameters, Wanted};
 use crate::results::{Asked, ResultsView};
 use crate::runner::{Gave, Runner, Which};
 use crate::save::{Saved, save};
 use crate::settings::Settings;
-use crate::work::{Group, Work};
+use crate::work::{Group, Ids, Work};
 
 mod files;
 
@@ -75,6 +77,19 @@ enum Kept {
     Text(String),
 }
 
+impl Kept {
+    /// What is said about it when the window opens.
+    fn said(&self, lost: &Ids) -> Option<SharedString> {
+        match self {
+            Self::Text(_) if !lost.is_empty() => Some(files::missing(lost).into()),
+            Self::Text(_) => Some("Your last model is open again".into()),
+            Self::Nothing => None,
+            #[cfg(target_family = "wasm")]
+            Self::Refused => None,
+        }
+    }
+}
+
 /// All of the window.
 pub struct Shell {
     document: Entity<Document>,
@@ -86,6 +101,10 @@ pub struct Shell {
     faults: Entity<Faults>,
     parameters: Entity<Parameters>,
     results: Entity<ResultsView>,
+    /// The inputs of a run that goes on.
+    inputs: Entity<Inputs>,
+    /// The pace that the runs know.
+    pace: Option<f64>,
     /// The engines that run models, by [`Which`]. The document has another one
     /// for its questions.
     sides: [Side; 2],
@@ -103,6 +122,13 @@ pub struct Shell {
     /// Whether the curves of the last run are gone, since the model is another one.
     emptied: bool,
     kept: Kept,
+    /// The CAD files that the storage of the browser has.
+    #[cfg(target_family = "wasm")]
+    stored: std::collections::BTreeSet<String>,
+    /// The CAD files of the model that the browser had no longer.
+    lost: Ids,
+    /// The parts of a CAD file, in place of the diagram while somebody looks at them.
+    parts: Entity<PartsView>,
     _heard: Vec<Subscription>,
 }
 
@@ -119,6 +145,18 @@ impl Shell {
         (&self.diagram, &self.palette, &self.parameters)
     }
 
+    /// The view of CAD files.
+    #[cfg(test)]
+    pub fn parts(&self) -> &Entity<PartsView> {
+        &self.parts
+    }
+
+    /// What is said in the line of buttons.
+    #[cfg(test)]
+    pub fn told(&self, cx: &App) -> SharedString {
+        self.said(cx)
+    }
+
     /// The text of the last run.
     #[cfg(test)]
     pub fn ran(&self) -> &str {
@@ -128,18 +166,20 @@ impl Shell {
     /// The window with its first model.
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         #[cfg(target_family = "wasm")]
-        let kept = match crate::page::kept().filter(|own| Work::read(own).is_some()) {
-            Some(own) => Kept::Text(own),
-            None => Kept::Nothing,
+        let (kept, work) = {
+            // The page has loaded the CAD files before the program.
+            let text = crate::page::kept();
+            let work = text.as_deref().and_then(|own| Work::read(own, crate::page::loaded));
+            (work.as_ref().and(text).map_or(Kept::Nothing, Kept::Text), work)
         };
         #[cfg(not(target_family = "wasm"))]
-        let kept = Kept::Nothing;
-        let work = if let Kept::Text(own) = &kept { Work::read(own) } else { None };
+        let (kept, work) = (Kept::Nothing, None);
         let work = work.unwrap_or_else(Work::first);
+        let lost = work.lost.clone();
         let document = cx.new(|cx| {
-            let mut own = Document::new(work.files, window, cx);
+            let mut own = Document::new(work.files, work.shapes, window, cx);
             if !work.saved {
-                own.set_clean(Vec::new());
+                own.set_clean(Vec::new(), Shapes::default());
             }
             own
         });
@@ -162,9 +202,12 @@ impl Shell {
             let (document, diagram) = (document.clone(), diagram.clone());
             Parameters::new(document, diagram, catalogue, faults.clone(), window, cx)
         });
+        let parts = cx.new(|cx| PartsView::new(document.clone(), window, cx));
         let sides = Which::BOTH
             .map(|_| Side { runner: cx.new(|_| Runner::default()), messages: Vec::new() });
+        let inputs = cx.new(|_| Inputs::default());
         let mut heard = vec![
+            Self::hear_inputs(&inputs, cx),
             cx.subscribe_in(&document, window, |own, _, news, window, cx| {
                 own.follow(news, window, cx);
             }),
@@ -182,16 +225,21 @@ impl Shell {
                 own.asked(asked, window, cx);
             }),
             cx.observe(&faults, |_, _, cx| cx.notify()),
+            cx.observe(&parts, |_, _, cx| cx.notify()),
+            cx.subscribe_in(&parts, window, |own, _, wish, window, cx| {
+                own.wished(wish, window, cx);
+            }),
             cx.observe(&settings, |own, _, cx| {
                 own.keep(cx);
+                let pace = own.settings.read(cx).pace();
+                if own.pace != pace {
+                    own.pace = pace;
+                    own.wish(&Wish::Pace(pace.unwrap_or(0.0)), cx);
+                }
                 cx.notify();
             }),
         ];
-        for which in Which::BOTH {
-            let runner = &sides[which as usize].runner;
-            heard.push(cx.subscribe(runner, move |own, _, gave, cx| own.gave(which, gave, cx)));
-            heard.push(cx.observe(runner, |_, _, cx| cx.notify()));
-        }
+        heard.extend(Self::hear_runs(&sides, window, cx));
         Self {
             diagram,
             document,
@@ -201,17 +249,99 @@ impl Shell {
             faults,
             parameters,
             results,
+            inputs,
+            pace: None,
             sides,
             compares: false,
             waits: None,
-            said: matches!(kept, Kept::Text(_)).then(|| "Your last model is open again".into()),
+            said: kept.said(&lost),
             ran: Vec::new(),
             examples: Vec::new(),
             opening: None,
             emptied: false,
             kept,
+            #[cfg(target_family = "wasm")]
+            stored: std::collections::BTreeSet::new(),
+            lost,
+            parts,
             _heard: heard,
         }
+    }
+
+    /// Does what somebody writes into the inputs of a run.
+    fn hear_inputs(inputs: &Entity<Inputs>, cx: &mut Context<Self>) -> Subscription {
+        cx.subscribe(inputs, |own, _, given, cx| match given {
+            Given::Value(name, value) => {
+                own.said = None;
+                own.wish(&Wish::Input(name.clone(), *value), cx);
+            }
+            Given::Wrong(why) => own.tell_somebody(why.clone(), cx),
+        })
+    }
+
+    fn hear_runs(
+        sides: &[Side; 2],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<Subscription> {
+        let mut heard = Vec::new();
+        for which in Which::BOTH {
+            let runner = &sides[which as usize].runner;
+            heard.push(cx.subscribe_in(runner, window, move |own, _, gave, window, cx| {
+                own.gave(which, gave, window, cx);
+            }));
+            heard.push(cx.observe(runner, |_, _, cx| cx.notify()));
+        }
+        heard
+    }
+
+    /// Does what somebody wants who looks at the parts of a CAD file.
+    fn wished(&mut self, wish: &cad::Wish, window: &mut Window, cx: &mut Context<Self>) {
+        match wish {
+            cad::Wish::Say(said) => self.said = Some(said.clone()),
+            cad::Wish::Open(work) => self.propose((**work).clone(), window, cx),
+        }
+        cx.notify();
+    }
+
+    /// Shows the parts of a CAD file of the model.
+    fn look_at(&mut self, path: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.parts.update(cx, |own, cx| own.open(path, window, cx));
+    }
+
+    /// A way to the parts of the CAD files, if the model has some.
+    fn shapes(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let document = self.document.read(cx);
+        let all: Vec<String> = document.shapes().parts().map(str::to_owned).collect();
+        let looks = self.parts.read(cx).is_open();
+        if all.is_empty() && !looks {
+            return None;
+        }
+        let view = cx.weak_entity();
+        let button = Button::new("parts")
+            .small()
+            .icon(IconName::Box)
+            .label("Parts")
+            .selected(looks)
+            .dropdown_caret(true)
+            .tooltip("The CAD files of the model, with their parts and joints")
+            .dropdown_menu(move |menu, _, _| {
+                let menu = all.iter().fold(menu, |menu, own| {
+                    let (view, path) = (view.clone(), own.clone());
+                    menu.item(PopupMenuItem::new(own.clone()).on_click(move |_, window, cx| {
+                        let _ = view.update(cx, |own, cx| own.look_at(&path, window, cx));
+                    }))
+                });
+                let view = view.clone();
+                menu.separator().item(PopupMenuItem::new("Show the diagram").on_click(
+                    move |_, _, cx| {
+                        let _ = view.update(cx, |own, cx| {
+                            own.parts.update(cx, PartsView::close);
+                        });
+                    },
+                ))
+            });
+        Some(button.into_any_element())
     }
 
     fn follow(&mut self, news: &News, window: &mut Window, cx: &mut Context<Self>) {
@@ -294,6 +424,10 @@ impl Shell {
             Asked::Table(which) => {
                 self.sides[*which as usize].runner.update(cx, |own, _| own.table());
             }
+            Asked::Changes(which, text) => {
+                let end = if *which == Which::Faulty { "-with-faults" } else { "" };
+                self.save(&format!("{end}-changes"), text.clone().into_bytes(), cx);
+            }
             Asked::Show { place, file, part } => {
                 if let Some(at) = place {
                     self.document.update(cx, |own, cx| own.go(*at, window, cx));
@@ -313,8 +447,46 @@ impl Shell {
         self.document.update(cx, |own, cx| own.find(part, cx));
     }
 
-    fn gave(&mut self, which: Which, gave: &Gave, cx: &mut Context<Self>) {
+    /// Wants something of all runs that go on.
+    fn wish(&mut self, wish: &Wish, cx: &mut Context<Self>) {
+        for own in &self.sides {
+            own.runner.update(cx, |own, cx| own.wish(wish.clone(), cx));
+        }
+    }
+
+    /// Whether the curves of a run are not of the model that runs now.
+    fn is_old(&self, which: Which, cx: &App) -> bool {
+        let runs = !self.sides[which as usize].runner.read(cx).is_idle();
+        self.compares && runs && !self.results.read(cx).is_live(which)
+    }
+
+    fn gave(&mut self, which: Which, gave: &Gave, window: &mut Window, cx: &mut Context<Self>) {
+        let other = match which {
+            Which::Healthy => Which::Faulty,
+            Which::Faulty => Which::Healthy,
+        };
+        if matches!(gave, Gave::Failed(_) | Gave::Results(_) | Gave::Released) && self.is_idle(cx) {
+            self.inputs.update(cx, Inputs::close);
+        }
         match gave {
+            Gave::Opened(own) => {
+                let is_old = self.is_old(other, cx);
+                self.results.update(cx, |results, cx| {
+                    if is_old {
+                        results.forget(other, cx);
+                    }
+                    results.open(which, (**own).clone(), cx);
+                });
+                // Two runs would get a change at different times, and nobody
+                // could compare them.
+                if !self.compares {
+                    self.inputs.update(cx, |inputs, cx| inputs.open(&own.inputs, window, cx));
+                }
+            }
+            Gave::News(own) => {
+                self.results.update(cx, |results, cx| results.follow_run(which, own, cx));
+            }
+            Gave::Refused(why) => self.tell_somebody(why.clone(), cx),
             Gave::Failed(messages) => {
                 self.tell(which, messages.clone(), cx);
                 if self.compares {
@@ -325,11 +497,7 @@ impl Shell {
             Gave::Results(own) => {
                 self.tell(which, own.messages.clone(), cx);
                 let own = (**own).clone();
-                let other = match which {
-                    Which::Healthy => Which::Faulty,
-                    Which::Faulty => Which::Healthy,
-                };
-                let is_old = self.compares && !self.sides[other as usize].runner.read(cx).is_idle();
+                let is_old = self.is_old(other, cx);
                 self.results.update(cx, |results, cx| {
                     // Curves of two models do not belong beside each other.
                     if is_old {
@@ -346,19 +514,21 @@ impl Shell {
                 let scene = scene.clone();
                 self.results.update(cx, |own, cx| own.arrived_scene(which, scene, cx));
             }
-            Gave::Table(table) => self.save(which, table.clone(), cx),
+            Gave::Table(table) => {
+                let end = if which == Which::Faulty { "-with-faults" } else { "" };
+                self.save(end, table.clone(), cx);
+            }
             Gave::Released => self.results.update(cx, |own, cx| own.release(which, cx)),
         }
     }
 
-    /// Gives somebody the results as a file.
-    fn save(&mut self, which: Which, table: Vec<u8>, cx: &mut Context<Self>) {
+    /// Gives somebody a table as a file. Its name is that of the model with `end`.
+    fn save(&mut self, end: &str, table: Vec<u8>, cx: &mut Context<Self>) {
         if table.is_empty() {
             self.said = Some("There are no results to save".into());
             cx.notify();
             return;
         }
-        let end = if which == Which::Faulty { "-with-faults" } else { "" };
         let name = format!("{}{end}.csv", self.document.read(cx).name());
         let saved = save(&name, "text/csv", table, cx);
         cx.spawn(async move |own, cx| {
@@ -537,12 +707,16 @@ impl Shell {
 
     fn bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let (files, examples) = (Self::file_menu(cx), self.example_menu(cx));
-        let theme = cx.theme();
         let idle = self.is_idle(cx);
         let stopping = self.sides.iter().all(|own| {
             let own = own.runner.read(cx);
             own.is_idle() || own.is_stopping()
         });
+        let sides = self.sides.each_ref().map(|own| own.runner.read(cx));
+        let live = sides.iter().any(|own| own.is_live());
+        let paused = sides.iter().any(|own| own.is_live() && own.is_paused());
+        let paces = self.settings.update(cx, |own, cx| own.paces(cx).into_any_element());
+        let theme = cx.theme();
         let usual = self.settings.read(cx).is_usual(cx);
         let stop = self.settings.read(cx).stop().clone();
         let dark = theme.is_dark();
@@ -575,8 +749,24 @@ impl Shell {
                     .disabled(stopping)
                     .on_click(cx.listener(|own, _, _, cx| own.halt(cx))),
             )
+            .child(
+                Button::new("pause")
+                    .small()
+                    .icon(if paused { IconName::Play } else { IconName::Pause })
+                    .accessibility_label(if paused {
+                        "Go on with the run"
+                    } else {
+                        "Pause the run"
+                    })
+                    .tooltip(if paused { "Go on with the run" } else { "Pause the run" })
+                    .disabled(!live)
+                    .on_click(
+                        cx.listener(move |own, _, _, cx| own.wish(&Wish::Paused(!paused), cx)),
+                    ),
+            )
             .child(div().ml_2().text_sm().text_color(theme.muted_foreground).child("Stop after"))
             .child(div().w(px(90.0)).child(Input::new(&stop).small()))
+            .child(paces)
             .child(
                 Button::new("settings")
                     .ghost()
@@ -590,6 +780,7 @@ impl Shell {
                         cx.notify();
                     })),
             )
+            .children(self.shapes(cx))
             .children(self.chosen(cx))
             .child(div().ml_2().flex_1().min_w_0().truncate().text_sm().child(self.said(cx)))
             .child(
@@ -623,28 +814,29 @@ impl Render for Shell {
             .child(state);
         // The text is at the left, since a menu of proposals opens at the right of
         // the cursor and needs room there. Parts go from the palette to the diagram.
-        let upper = h_resizable("upper")
-            .child(resizable_panel().size(px(420.0)).size_range(px(220.0)..px(4000.0)).child(text))
-            .child(
-                resizable_panel()
-                    .size(px(220.0))
-                    .size_range(px(150.0)..px(420.0))
-                    .fixed()
-                    .child(self.palette.clone()),
-            )
-            .child(
-                resizable_panel()
-                    .size(px(560.0))
-                    .size_range(px(220.0)..px(4000.0))
-                    .child(self.diagram.clone()),
-            )
-            .child(
-                resizable_panel()
-                    .size(px(240.0))
-                    .size_range(px(170.0)..px(520.0))
-                    .fixed()
-                    .child(self.parameters.clone()),
-            );
+        let left = resizable_panel().size(px(420.0)).size_range(px(220.0)..px(4000.0)).child(text);
+        let middle = resizable_panel().size(px(560.0)).size_range(px(220.0)..px(4000.0));
+        let upper = if self.parts.read(cx).is_open() {
+            h_resizable("upper-parts").child(left).child(middle.child(self.parts.clone()))
+        } else {
+            h_resizable("upper")
+                .child(left)
+                .child(
+                    resizable_panel()
+                        .size(px(220.0))
+                        .size_range(px(150.0)..px(420.0))
+                        .fixed()
+                        .child(self.palette.clone()),
+                )
+                .child(middle.child(self.diagram.clone()))
+                .child(
+                    resizable_panel()
+                        .size(px(240.0))
+                        .size_range(px(170.0)..px(520.0))
+                        .fixed()
+                        .child(self.parameters.clone()),
+                )
+        };
         let panels = v_resizable("panels")
             .child(resizable_panel().size(px(520.0)).size_range(px(160.0)..px(4000.0)).child(upper))
             .child(
@@ -665,6 +857,7 @@ impl Render for Shell {
             .on_action(cx.listener(Self::begin))
             .child(bar)
             .when(self.open, |own| own.child(self.settings.clone()))
+            .when(self.inputs.read(cx).is_open(), |own| own.child(self.inputs.clone()))
             .child(
                 // It has its height at any time, so that nothing jumps.
                 div().flex_none().h(px(2.0)).w_full().when(running, |own| {

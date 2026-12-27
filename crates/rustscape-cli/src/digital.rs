@@ -12,7 +12,7 @@ use crate::arguments::Arguments;
 use crate::quantity::time;
 use crate::report::{complain, print};
 use crate::run::{fail, overrides, tell};
-use crate::{Outcome, Verdict, check, refuse};
+use crate::{Outcome, Verdict, check, refuse, watch};
 
 /// Options that are about equations.
 const OTHERS: [&str; 30] = [
@@ -52,6 +52,7 @@ const OTHERS: [&str; 30] = [
 const USUAL: &str = "dump.vcd";
 
 pub fn work(arguments: &Arguments, path: &OsStr, module: Option<&str>) -> Outcome<Verdict> {
+    watch::none(arguments, "a program in digital Verilog")?;
     if let Some(name) = OTHERS.iter().find(|name| arguments.has(name)) {
         return refuse(format!("`{name}` has no meaning for a program in digital Verilog"));
     }

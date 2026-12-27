@@ -144,6 +144,13 @@
 //! # Ok::<(), rustscape::session::Error>(())
 //! ```
 //!
+//! # Watching a run
+//!
+//! [`Simulation::watch`] shows the places of bodies and chosen variables while a
+//! run goes on, keeps pace with the clock, pauses, and changes inputs.
+//! [`Simulation::changes`] and [`Simulation::repeat`] repeat such a run. See
+//! `docs/live-view.md`.
+//!
 //! # Digital and analog parts together
 //!
 //! [`Project::mixed`] builds a program in Verilog-AMS, whose file ends in
@@ -161,12 +168,14 @@ mod explain;
 mod export;
 mod faults;
 mod functions;
+mod live;
 mod mixed;
 mod netlist;
 mod options;
 mod outside;
 mod packages;
 mod parts;
+mod picture;
 mod places;
 mod project;
 mod quantity;
@@ -183,7 +192,7 @@ pub use analysis::{
 };
 pub use assembly::{
     Assembly, AssemblyBody, AssemblyChange, AssemblyJoint, AssemblyOptions, AssemblyPart,
-    AssemblyText, JointChoice,
+    AssemblyText, JointChoice, part_mass,
 };
 pub use compiled::{Channel, CompiledModel, Signature};
 pub use digital::DigitalModel;
@@ -192,6 +201,9 @@ pub use error::{Error, Outcome, level, readable, sample_failed, severity};
 pub use export::{ExportOptions, export_kinds, unit_kind};
 pub use faults::{Fault, FaultCase, FaultChange, FaultStudy, FaultTable};
 pub use functions::{HostFunction, InputFunction};
+pub use live::{
+    InputChange, Picture, RunState, Turn, Watch, WatchOptions, read_changes, write_changes,
+};
 pub use mixed::{
     Edge, End, Link, MixedModel, MixedOptions, MixedSimulation, MixedSnapshot, Written,
 };
@@ -199,6 +211,7 @@ pub use netlist::{Column, Computed, Netlist, Table, dialect};
 pub use options::{CompileOptions, Options, input_derivative, method};
 pub use packages::{find_package, install_packages, installed_packages, is_package, package_pages};
 pub use parts::circuits;
+pub use picture::{PartsPicture, mesh_picture};
 pub use places::{SplitPlace, SplitPlaces};
 pub use project::{Model, Project};
 pub use quantity::{density, hertz, seconds};

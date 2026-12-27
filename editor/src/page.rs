@@ -46,6 +46,23 @@ pub fn keep(title: &str, work: &str) -> bool {
     call("keep", &[title.into(), work.into()]).is_ok_and(|own| own.is_truthy())
 }
 
+/// A CAD file of that work, which the page has loaded before the program.
+pub fn loaded(id: &str) -> Option<Vec<u8>> {
+    Some(call("loaded", &[id.into()]).ok()?.dyn_into::<Uint8Array>().ok()?.to_vec())
+}
+
+/// A CAD file in the storage of the browser.
+pub async fn stored(id: &str) -> Option<Vec<u8>> {
+    let own = wait("stored", &[id.into()]).await.ok()?;
+    Some(own.dyn_into::<Uint8Array>().ok()?.to_vec())
+}
+
+/// Keeps a CAD file in the storage of the browser. Whether that was possible.
+pub async fn store(id: &str, bytes: &[u8]) -> bool {
+    let own = wait("store", &[id.into(), Uint8Array::from(bytes).into()]).await;
+    own.is_ok_and(|own| own.is_truthy())
+}
+
 /// Gives the next work a name of its own, so that the present one stays.
 pub fn fresh() {
     let _ = call("fresh", &[]);

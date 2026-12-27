@@ -348,9 +348,13 @@ op dc ac tran 2.000
 
 `Assembly::open` reads the assembly in a STEP file and makes a mechanism from it; [cad.md](../cad.md#in-each-language) has a program.
 
+## While a run goes on
+
+`Simulation::watch` gives a `Watch`, which shows [a run while another thread computes it](../live-view.md): `wait` or `latest` give a `Picture` with the places of the bodies and the values of chosen variables, and `pause`, `resume`, `set_pace` and `set` steer the run. With one thread, call `advance_for` again and again, and look in between. `changes` has the inputs that were changed, and `repeat` lets this happen in another run. [bindings.md](../bindings.md#looking-at-a-run) has all operations.
+
 ## Threads
 
-A simulation can move to another thread, but only one can use it at a time; a second one gets an `Error`. Everything else can be shared.
+A simulation can move to another thread, but only one can use it at a time; a second one gets an `Error`. A `Watch` can be used while it runs. Everything else can be shared.
 
 `Options::threads` lets several threads compute a [large network](../large-networks.md), with the same results. `Model::run_split` runs it in pieces, split at the couplers in it, and `Model::places_to_split` proposes places for couplers.
 

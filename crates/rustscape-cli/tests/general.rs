@@ -129,7 +129,8 @@ fn packages() -> Vec<(String, std::path::PathBuf)> {
 }
 
 /// The command works offline because nothing in it can open a connection. Only
-/// `rustscape package` starts other programs, which fetch packages.
+/// `rustscape package` starts other programs, which fetch packages, and only
+/// `run --watch` listens, to nobody but this computer.
 #[test]
 fn no_dependency_uses_the_network() {
     const SOCKETS: [&str; 6] =
@@ -158,7 +159,12 @@ fn no_dependency_uses_the_network() {
     for (_, directory) in &packages {
         search(&directory.join("src"), &SOCKETS, &mut found);
     }
-    assert!(found.is_empty(), "{}", found.join("\n"));
+    let (watch, other): (Vec<_>, Vec<_>) =
+        found.drain(..).partition(|own| own.contains("rustscape-cli/src/watch.rs: "));
+    assert!(other.is_empty(), "{}", other.join("\n"));
+    let calls: Vec<&String> = watch.iter().filter(|own| own.contains("::bind(")).collect();
+    assert!(matches!(&calls[..], [own] if own.contains("bind((Ipv4Addr::LOCALHOST, 0))")));
+    assert!(!watch.iter().any(|own| own.contains("connect")), "{}", watch.join("\n"));
     for (name, directory) in packages.iter().filter(|(name, _)| name.starts_with("rustscape")) {
         search(&directory.join("src"), &["Command::new"], &mut found);
         // A `git` and a `curl`, and on Windows what ends them with all that they

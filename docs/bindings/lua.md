@@ -106,6 +106,26 @@ game:restore(before)
 print(string.format("%.3f s", game:time())) --> 2.000 s
 ```
 
+## While a run goes on
+
+`advance_for` computes a run in parts that take about as long as you say, and `watch` shows [where the bodies and chosen variables are](../live-view.md) in between. The results are those of a run in one go:
+
+```lua
+local run = tank:simulate { stop = 60 }
+local watch = run:watch { variables = { "level" } }
+repeat
+    local ended = run:advance_for(60, 0.02)
+    local picture = watch:latest()
+    if picture then
+        -- Draw `picture.places` and `picture.values` here.
+        assert(#picture.places == #watch:bodies())
+    end
+until ended
+print(string.format("%.0f s", run:time())) --> 60 s
+```
+
+`watch:pause()`, `watch:resume()`, `watch:set_pace(0.5)` and `watch:set("inflow", 1, "l/s")` steer the run. `run:changes()` has what was changed, and `repeat_changes` lets it happen in another run.
+
 ## Errors
 
 Every failure raises an error object. `pcall` catches it, and `tostring` gives the messages with file, line and the place in your script:

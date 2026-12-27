@@ -33,6 +33,16 @@ export class Engine {
     return this.bytes(this.calls.text(), length);
   }
 
+  /** Gives the engine a file that texts name by this path, or takes it away without bytes. */
+  file(path, bytes) {
+    const name = new TextEncoder().encode(path);
+    const size = bytes?.length ?? 0;
+    const place = this.calls.request(size + name.length);
+    if (bytes) this.bytes(place, size).set(bytes);
+    this.bytes(place + size, name.length).set(name);
+    this.calls.file(name.length, bytes ? 1 : 0);
+  }
+
   /** Sends a request in JSON and returns its answer in JSON. */
   words(request) {
     return new TextDecoder().decode(this.send(request));
@@ -50,6 +60,12 @@ export class Engine {
   /** The values of a column; column 0 has the times. */
   column(index) {
     const count = this.calls.column(index);
+    return new Float64Array(this.calls.memory.buffer, this.calls.numbers(), count).slice();
+  }
+
+  /** The values of a column from a row on, as far as they can be shown while the run goes on. */
+  tail(index, from) {
+    const count = this.calls.tail(index, from);
     return new Float64Array(this.calls.memory.buffer, this.calls.numbers(), count).slice();
   }
 

@@ -7,13 +7,15 @@ use rustscape::diagram::Action;
 use rustscape::language::syntax::{Profile, parse};
 use rustscape::results::ExportUnits;
 use rustscape::session::{
-    CompileOptions, CompiledModel, Error, Format, Model, Options, Outcome, Project, Simulation,
-    ViewOptions, interruptible, method, seconds,
+    Channel, CompileOptions, CompiledModel, Error, Format, Model, Options, Outcome, Project,
+    Simulation, Turn, ViewOptions, Watch, WatchOptions, interruptible, method, seconds,
+    write_changes,
 };
 use rustscape::solver::Progress;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::cad::{self, Cad};
 use crate::editor::{Editor, Files, Packages, Subject};
 use crate::reply;
 
@@ -41,8 +43,23 @@ enum Request {
     },
     /// Compiles a text and begins a run, which `advance` continues.
     Start(Box<Plan>),
-    /// Continues the run for so many steps of the solver, or to its end.
-    Advance { steps: u32 },
+    /// Continues the run for so many steps of the solver, or to its end. If
+    /// somebody watches, `now` is the time of the page in seconds. The answer
+    /// then has `wait`, if there is nothing to do for so many seconds, and with
+    /// `look` a `picture` as a text in JSON, if there is a new one.
+    Advance {
+        steps: u32,
+        #[serde(default)]
+        now: f64,
+        #[serde(default)]
+        look: bool,
+    },
+    /// What is there to see of a run before it ends: its variables, bodies and
+    /// inputs.
+    Open,
+    /// Changes how a run that somebody watches goes on: `paused` is a choice, a
+    /// `pace` of 0 means none, and `input` has a value in its declared unit.
+    Steer { paused: Option<bool>, pace: Option<f64>, input: Option<(String, f64)> },
     /// What the run has given up to now.
     Results,
     /// Draws the parts of the model that ran last.
@@ -103,6 +120,8 @@ enum Request {
         files: Files,
         way: Vec<String>,
     },
+    /// Works on a CAD file that was given to the engine, by its path.
+    Cad { path: String, action: cad::Action },
 }
 
 /// A place in a text, in bytes of UTF-8.
@@ -168,6 +187,12 @@ struct Plan {
     /// Faults that parts have, as after `--fault`.
     #[serde(default)]
     faults: Vec<String>,
+    /// Whether somebody watches the run.
+    #[serde(default)]
+    watch: bool,
+    /// Seconds of the model in a second of the clock, for a run that somebody
+    /// watches.
+    pace: Option<f64>,
 }
 
 /// Something that was begun.
@@ -175,6 +200,8 @@ struct Run {
     project: Project,
     parameters: Vec<(String, String)>,
     simulation: Simulation,
+    /// The side of who watches, with the time of the newest picture.
+    watch: Option<(Watch, f64)>,
 }
 
 impl std::fmt::Debug for Run {
@@ -189,6 +216,9 @@ pub struct Engine {
     packages: Packages,
     editor: Editor,
     run: Option<Run>,
+    /// CAD files, by the paths with which texts name them.
+    files: rustscape::multibody::Files,
+    cad: Cad,
 }
 
 /// The name that a text defines.
@@ -231,7 +261,26 @@ impl Engine {
     /// An engine that knows only the library.
     #[must_use]
     pub const fn new() -> Self {
-        Self { packages: BTreeMap::new(), editor: Editor::new(), run: None }
+        Self {
+            packages: BTreeMap::new(),
+            editor: Editor::new(),
+            run: None,
+            files: rustscape::multibody::Files::new(),
+            cad: Cad::new(),
+        }
+    }
+
+    /// Gives the engine a file that texts name, such as a STEP file, or takes it
+    /// away. There are no others: the engine never looks on a disk.
+    pub fn file(&mut self, path: &str, bytes: Option<Vec<u8>>) {
+        match bytes {
+            Some(bytes) => self.files.insert(path, bytes),
+            None => drop(self.files.remove(path)),
+        }
+        // What was found about texts may depend on it.
+        self.editor.clear();
+        self.cad.clear();
+        self.editor.words().set_files(self.files.clone());
     }
 
     /// Answers a request in JSON, with JSON except for a table. An answer has
@@ -270,7 +319,15 @@ impl Engine {
                 Ok(json!({"ok": true, "faults": reply::faults(&model.stated_faults())}))
             }
             Request::Start(plan) => self.start(*plan),
-            Request::Advance { steps } => self.advance(steps),
+            Request::Advance { steps, now, look } => {
+                if self.run()?.watch.is_some() {
+                    self.advance_watched(steps, now, look)
+                } else {
+                    self.advance(steps)
+                }
+            }
+            Request::Open => self.open(),
+            Request::Steer { paused, pace, input } => self.steer(paused, pace, input),
             Request::Results => self.results(),
             Request::Diagram => {
                 let run = self.run()?;
@@ -317,6 +374,7 @@ impl Engine {
                 let component = component_of(&own.path);
                 Ok(self.editor.own(&self.packages, &own, &component, &way))
             }
+            Request::Cad { path, action } => self.cad.answer(&self.files, &path, action),
         }
     }
 
@@ -327,7 +385,7 @@ impl Engine {
     }
 
     fn model(
-        &self,
+        &mut self,
         text: &str,
         files: &Files,
         parameters: &[(String, String)],
@@ -338,6 +396,7 @@ impl Engine {
             return Err(Error::from(mistakes));
         }
         let mut project = Project::from_text(&format!("{name}.scape"), text);
+        project.use_words(self.editor.words());
         for path in files.keys() {
             check_path(path)?;
         }
@@ -357,7 +416,7 @@ impl Engine {
     }
 
     fn compile(
-        &self,
+        &mut self,
         text: &str,
         files: &Files,
         parameters: &[(String, String)],
@@ -392,8 +451,14 @@ impl Engine {
             "moves": !model.equations().scenes.is_empty(),
             "messages": reply::messages(&warnings(&model, &compiled)?)
         });
-        let simulation = compiled.simulate(&options)?;
-        self.run = Some(Run { project, parameters: plan.parameters, simulation });
+        let mut simulation = compiled.simulate(&options)?;
+        let watch = if plan.watch {
+            let wanted = WatchOptions { pace: plan.pace, ..WatchOptions::default() };
+            Some((simulation.watch(&wanted)?, f64::NEG_INFINITY))
+        } else {
+            None
+        };
+        self.run = Some(Run { project, parameters: plan.parameters, simulation, watch });
         Ok(answer)
     }
 
@@ -417,10 +482,79 @@ impl Engine {
         Ok(json!({"ok": true, "done": done, "time": run.time(), "said": said}))
     }
 
+    /// The same for a run that somebody watches. The engine has no clock, so all
+    /// steps of a part are at the time that the page gives.
+    fn advance_watched(&mut self, steps: u32, now: f64, look: bool) -> Outcome<Value> {
+        let own = self.run()?;
+        let (run, mut left) = (&mut own.simulation, steps.max(1));
+        let mut clock = || {
+            left = left.checked_sub(1)?;
+            Some(now)
+        };
+        let turn = run.advance_while(run.options().stop, &mut clock)?;
+        let done = matches!(turn, Turn::Done(own) if own != Progress::Cancelled);
+        if done {
+            run.finish()?;
+        }
+        let wait = match turn {
+            // JSON knows no endless times.
+            Turn::Wait(seconds) => Some(seconds.min(1.0)),
+            _ => None,
+        };
+        let picture = own.watch.as_mut().filter(|_| look).and_then(|(watch, shown)| {
+            let picture = watch.latest()?;
+            *shown = picture.time;
+            Some(picture)
+        });
+        let said: Vec<String> = run.take_messages().into_iter().map(|own| own.text).collect();
+        Ok(json!({
+            "ok": true, "done": done, "time": run.time(), "said": said, "wait": wait,
+            "picture": picture.map(|own| own.to_json())
+        }))
+    }
+
+    fn open(&mut self) -> Outcome<Value> {
+        let run = &mut self.run()?.simulation;
+        let model = run.model().clone();
+        let input = |own: &Channel| json!({"name": own.name, "unit": own.unit, "last": run.value(&own.name, Some(&own.unit)).ok()});
+        let inputs: Vec<Value> = model.inputs().iter().map(input).collect();
+        let columns = reply::columns(&run.results().columns(), |_| None);
+        // Bodies that cannot be shown are explained after the run.
+        let bodies = run.shapes().ok();
+        Ok(json!({"ok": true, "columns": columns, "inputs": inputs, "bodies": bodies}))
+    }
+
+    fn steer(
+        &mut self,
+        paused: Option<bool>,
+        pace: Option<f64>,
+        input: Option<(String, f64)>,
+    ) -> Outcome<Value> {
+        let run = self.run()?;
+        let Some((watch, _)) = &run.watch else {
+            let text = "nobody watches this run";
+            return Err(rustscape::Diagnostic::error("invalid-request", text).into());
+        };
+        match paused {
+            Some(true) => watch.pause(),
+            Some(false) => watch.resume(),
+            None => {}
+        }
+        if let Some(pace) = pace {
+            watch.set_pace(Some(pace).filter(|own| *own != 0.0))?;
+        }
+        if let Some((name, value)) = input {
+            let inputs = run.simulation.model().inputs();
+            let unit = inputs.iter().find(|own| own.name == name).map(|own| own.unit.as_str());
+            watch.set(&name, value, unit)?;
+        }
+        Ok(json!({"ok": true}))
+    }
+
     fn results(&mut self) -> Outcome<Value> {
         let run = &self.run()?.simulation;
         let results = run.results();
-        let last = |own: &rustscape::session::Channel| {
+        let last = |own: &Channel| {
             run.value(&own.name, Some(&own.unit)).ok().filter(|value| value.is_finite())
         };
         Ok(json!({
@@ -430,6 +564,8 @@ impl Engine {
             "columns": reply::columns(&results.columns(), last),
             // Models without ports have no accounts.
             "energy": run.energy().ok().map(|report| reply::energy(&report)),
+            // What somebody changed who watched, as `--changes` reads it.
+            "steered": Some(run.changes()).filter(|own| !own.is_empty()).map(write_changes),
             // When faults began and ended.
             "changes": reply::changes(&run.fault_changes()),
             "messages": reply::messages(&run.warnings()),
@@ -446,6 +582,23 @@ impl Engine {
         let columns = results.columns();
         let own = columns.get(index)?;
         results.values(&own.name, Some(&own.unit)).ok()
+    }
+
+    /// The values of a column from a row on, while somebody watches the run. It
+    /// ends before the moment of the newest picture: a change of an input can
+    /// make what comes after it once more.
+    #[must_use]
+    pub fn tail(&self, index: usize, from: usize) -> Option<Vec<f64>> {
+        let run = self.run.as_ref()?;
+        let shown = run.watch.as_ref()?.1;
+        let results = run.simulation.results();
+        let times = results.times().ok()?;
+        let rows = from..times.partition_point(|own| *own < shown).max(from);
+        let Some(index) = index.checked_sub(1) else { return Some(times.get(rows)?.to_vec()) };
+        let own = results.columns().get(index)?.clone();
+        let model = run.simulation.model();
+        let convert = |value: &f64| model.from_si(&own.name, *value, &own.unit).ok();
+        results.column_at(index).ok()?.get(rows)?.iter().map(convert).collect()
     }
 
     fn table(&mut self) -> Outcome<Vec<u8>> {

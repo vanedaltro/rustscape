@@ -5,6 +5,7 @@
 // it for messages.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod cad;
 mod catalogue;
 #[cfg(test)]
 mod desk;
@@ -15,6 +16,7 @@ mod engine;
 mod examples;
 mod faults;
 mod icons;
+mod inputs;
 mod motion;
 #[cfg(target_family = "wasm")]
 mod page;

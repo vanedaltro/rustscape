@@ -68,6 +68,7 @@ Names are those of the model: `motor.i`, and `der(x)` for a derivative that the 
 | | `take_messages` | What the model wrote since the last call: time, level, text and, if known, file and line |
 | | `start_fault(name)`, `end_fault(name)`, `fault_changes` | See [faults](#faults) |
 | | `canceller` | Stops the run from another thread |
+| | `watch`, `advance_for`, `changes`, `repeat` | See [looking at a run](#looking-at-a-run) |
 | | `results`, `energy`, `summary`, `warnings` | |
 | | `save_view(path, plots, title)` | One file in HTML that [shows the mechanisms](multibody.md#a-page-with-the-motion) of the model in motion, with plots of the variables that match patterns |
 | Results | `times`, `column(name)` | Numbers without a copy, in SI units |
@@ -87,6 +88,26 @@ Results never change once they were given out. If the simulation goes on, it con
 After `restore`, results that were recorded later are dropped. If the snapshot belongs to another simulation or to a branch that was left, the results begin anew at the snapshot. Functions in equations are not part of a snapshot; those of the simulation stay.
 
 So far only Rust and the command line [install and describe packages](packages.md), draw diagrams, [explain a start and profile a run](debugging.md) (`explain_start`, `profile`).
+
+### Looking at a run
+
+[Looking at a run while it goes on](live-view.md) describes what this is for.
+
+| On | Operation | Meaning |
+|---|---|---|
+| Simulation | `watch(options)` | Lets somebody look. Options: `variables`, patterns of what is in each picture (none); `rate`, the most pictures in a second (60); `pace`, seconds of the model in a second of the clock (none, or 0 in C); `paused`, to wait at the start (false) |
+| | `advance_for(time, seconds)` | Advances to a time, but returns after about so many seconds of the clock. Without a result there is more to do: call it again with the same time. In C, `done` says so |
+| | `changes` | The noted changes of inputs: time, name, and value in SI units |
+| | `repeat(changes)` | Lets them happen in this run. In Lua `repeat_changes`, since `repeat` is a word of that language |
+| Watch | `bodies`, `variables` | The names of the bodies; the variables of the pictures |
+| | `latest`, `wait(seconds)` | The newest picture that was not taken yet, if there is one. `wait` needs another thread that runs the simulation, so Lua does not have it |
+| | `pause`, `resume`, `is_paused`, `pace`, `set_pace` | From any thread. In Python, `pace` is a property |
+| | `set(name, value, unit)` | Changes an input or adjustable parameter from the moment on that is shown |
+| | `is_over` | There will be no more pictures |
+| Picture | `time`, `behind`, `state`, `number` | The time in the model; seconds behind the pace; `running`, `paused` or `resting`; which picture it is |
+| | `places` | For each body its `position` in m and its `turn`, a unit quaternion with the real part first. In C seven numbers in this order |
+| | `values` | In SI units |
+| | `write_changes(changes)`, `read_changes(text)` | The text of a file with changes. In C `rustscape_input_changes_text` and `_read` |
 
 ### Faults
 
@@ -327,6 +348,7 @@ A sample of a sweep that fails has its own error, with the original one of a fun
 
 - Projects, models, compiled models, results, snapshots and errors can be used by several threads at once.
 - A simulation can move to another thread, but only one can use it at a time. A binding must refuse a second use, or wait, and never compute with two.
+- A watch can be used from any thread at any time, also while the simulation is in use. Only one thread at a time can take pictures from it.
 - The canceller can be used from any thread at any time. A run ends after its current step, says so with `cancelled` instead of an error, and can go on. If nothing is running, the next advance stops at once.
 - `interruptible(check, work)` asks a function of the program between the steps of all runs that `work` makes on this thread, also in analyses. If it fails, everything ends with the code `interrupted` and its error as `original`. A binding uses it for what must be noticed on the calling thread, such as Ctrl-C.
 - `sweep` calls functions of the program and `progress` from its own threads. Functions can be called at the same time, `progress` only by one thread at a time.

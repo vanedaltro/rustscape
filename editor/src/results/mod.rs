@@ -35,7 +35,7 @@ use gpui_kit_assets::IconName;
 use kept::Kept;
 use plot::Span;
 
-use crate::engine::{Message, Place, Results};
+use crate::engine::{Message, Opened, Place, Results, Shown as News};
 use crate::motion::{MotionView, Moved, Scene};
 use crate::runner::Which;
 
@@ -51,6 +51,8 @@ pub enum Asked {
     Scene(Which),
     /// All results of a run as a file.
     Table(Which),
+    /// How somebody has changed inputs during a run, as a file with this text.
+    Changes(Which, String),
     /// To show a place in the text, in bytes, a place in another own file, or a
     /// part in the diagram and in the text.
     Show { place: Option<usize>, file: Option<Place>, part: Option<String> },
@@ -170,7 +172,44 @@ impl ResultsView {
     /// Shows the results of a run. Its messages come with those of the text.
     pub fn set(&mut self, which: Which, results: Results, cx: &mut Context<Self>) {
         let (failed, moves) = (results.failed, results.moves);
-        let new = Kept::new(results);
+        self.replace(which, Kept::new(results), failed, cx);
+        if moves {
+            cx.emit(Asked::Scene(which));
+        }
+    }
+
+    /// Shows a run while it goes on.
+    pub fn open(&mut self, which: Which, opened: Opened, cx: &mut Context<Self>) {
+        let Opened { columns, moves, bodies, .. } = opened;
+        let mut new = Kept::live(Results { columns, moves, ..Results::default() });
+        if let Some(bodies) = bodies.filter(|_| moves) {
+            new.take_scene(Scene::begin(&bodies).map(Rc::new).map_err(SharedString::from));
+        }
+        self.span = None;
+        self.replace(which, new, false, cx);
+    }
+
+    /// Takes what is new of a run that goes on.
+    pub fn follow_run(&mut self, which: Which, news: &News, cx: &mut Context<Self>) {
+        let is_shown = which == self.which;
+        let Some(own) = self.kept_mut(which).filter(|own| own.is_live()) else { return };
+        own.append(&news.parts);
+        if let (Some(picture), Some(Ok(scene))) = (&news.picture, own.scene()) {
+            scene.add(picture.time, &picture.places);
+            if is_shown {
+                self.motion.update(cx, MotionView::follow_run);
+            }
+        }
+        cx.notify();
+    }
+
+    /// Whether a run is shown while it goes on.
+    pub fn is_live(&self, which: Which) -> bool {
+        self.kept(which).is_some_and(Kept::is_live)
+    }
+
+    fn replace(&mut self, which: Which, new: Kept, failed: bool, cx: &mut Context<Self>) {
+        let moves = new.results().moves;
         match which {
             Which::Healthy => self.healthy = new,
             Which::Faulty => self.faulty = Some(new),
@@ -198,9 +237,6 @@ impl ResultsView {
             if let Some(number) = self.main().number(name) {
                 cx.emit(Asked::Column(which, number));
             }
-        }
-        if moves {
-            cx.emit(Asked::Scene(which));
         }
         // Either run can end first. The one with faults is what somebody asked for.
         self.choose(if self.faulty.is_some() { Which::Faulty } else { which }, cx);
@@ -241,6 +277,7 @@ impl ResultsView {
         if let Some(own) = self.kept_mut(which) {
             own.release();
         }
+        self.motion.update(cx, |_, cx| cx.notify());
         cx.notify();
     }
 
@@ -329,23 +366,38 @@ impl ResultsView {
         };
         let both = self.runs().count() == 2;
         let saved = self.saved();
+        let changes: Vec<(Which, String)> = self
+            .runs()
+            .filter_map(|(which, own)| Some((which, own.results().steered.clone()?)))
+            .collect();
         let save = Button::new("csv")
             .ghost()
             .xsmall()
             .icon(IconName::Download)
             .label("CSV")
             .tooltip("Save all recorded values as a table")
-            .disabled(saved.is_empty());
-        let save = if let [which] = saved[..] {
+            .disabled(saved.is_empty() && changes.is_empty());
+        let save = if let ([which], true) = (&saved[..], changes.is_empty()) {
+            let which = *which;
             save.on_click(cx.listener(move |_, _, _, cx| cx.emit(Asked::Table(which))))
                 .into_any_element()
         } else {
             let view = cx.weak_entity();
             save.dropdown_menu(move |menu, _, _| {
-                saved.iter().fold(menu, |menu, which| {
+                let single = saved.len() == 1;
+                let menu = saved.iter().fold(menu, |menu, which| {
                     let (view, which) = (view.clone(), *which);
-                    menu.item(PopupMenuItem::new(which.title()).on_click(move |_, _, cx| {
+                    let title = if single { "All values" } else { which.title() };
+                    menu.item(PopupMenuItem::new(title).on_click(move |_, _, cx| {
                         let _ = view.update(cx, |_, cx| cx.emit(Asked::Table(which)));
+                    }))
+                });
+                changes.iter().fold(menu, |menu, (which, text)| {
+                    let (view, which, text) = (view.clone(), *which, text.clone());
+                    let item = PopupMenuItem::new("Changes of inputs, to repeat the run");
+                    menu.item(item.on_click(move |_, _, cx| {
+                        let text = text.clone();
+                        let _ = view.update(cx, |_, cx| cx.emit(Asked::Changes(which, text)));
                     }))
                 })
             })

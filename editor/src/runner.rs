@@ -9,7 +9,8 @@ use std::time::Duration;
 use futures::StreamExt as _;
 use gpui::{Context, EventEmitter, SharedString, Task};
 
-use crate::engine::{self, Engine, Event, Message, Plan, Results};
+use crate::document::Shapes;
+use crate::engine::{self, Engine, Event, Message, Opened, Plan, Results, Shown, Wish, reason};
 use crate::results::number;
 
 /// How long a run may need to end by itself after it was stopped.
@@ -42,6 +43,12 @@ pub enum Gave {
     /// The model could not be run.
     Failed(Vec<Message>),
     Results(Box<Results>),
+    /// The run goes on and can be seen.
+    Opened(Box<Opened>),
+    /// What is new of a run that goes on.
+    News(Shown),
+    /// A wish about the run made no sense.
+    Refused(String),
     /// The values of a column of the results.
     Column(usize, Vec<f64>),
     /// How the mechanisms move, or why this cannot be shown.
@@ -66,6 +73,8 @@ enum State {
 pub struct Runner {
     /// It starts with the first run and again after it had to be ended.
     engine: Option<Box<dyn Engine>>,
+    /// The CAD files that it has.
+    given: Shapes,
     listening: Task<()>,
     state: State,
     /// Whether the next run needs a new engine.
@@ -78,6 +87,16 @@ pub struct Runner {
     said: SharedString,
     /// How much of the run is done, from 0 to 1.
     done: f32,
+    /// Whether the run can be seen while it goes on.
+    live: bool,
+    paused: bool,
+    /// The time of the model in the last picture. With a pace the solver is ahead
+    /// of it, and what somebody changes counts from what is seen.
+    shown: Option<f64>,
+    /// Seconds of the clock that the run is behind its pace.
+    behind: f64,
+    /// The columns of the run that have a curve.
+    curves: Vec<usize>,
 }
 
 impl EventEmitter<Gave> for Runner {}
@@ -86,6 +105,7 @@ impl Default for Runner {
     fn default() -> Self {
         Self {
             engine: None,
+            given: Shapes::default(),
             listening: Task::ready(()),
             state: State::Idle,
             heavy: false,
@@ -94,6 +114,11 @@ impl Default for Runner {
             plan: Plan::default(),
             said: "Ready".into(),
             done: 0.0,
+            live: false,
+            paused: false,
+            shown: None,
+            behind: 0.0,
+            curves: Vec::new(),
         }
     }
 }
@@ -127,7 +152,32 @@ impl Runner {
 
     /// Whether the last results are those of this plan.
     pub fn has(&self, plan: &Plan) -> bool {
-        self.ran.as_ref() == Some(plan)
+        // How fast it went is no matter.
+        self.ran.as_ref().is_some_and(|own| *own == Plan { pace: own.pace, ..plan.clone() })
+    }
+
+    /// Whether the run goes on and can be seen.
+    pub fn is_live(&self) -> bool {
+        self.live
+    }
+
+    /// Whether the run waits, or was asked to.
+    pub fn is_paused(&self) -> bool {
+        self.paused
+    }
+
+    /// Wants something of the run that goes on.
+    pub fn wish(&mut self, wish: Wish, cx: &mut Context<Self>) {
+        if self.is_idle() {
+            return;
+        }
+        if let Wish::Paused(own) = wish {
+            self.paused = own;
+        }
+        if let Some(engine) = &mut self.engine {
+            engine.wish(wish);
+        }
+        cx.notify();
     }
 
     /// Begins a run, unless there is one.
@@ -140,6 +190,7 @@ impl Runner {
         }
         if self.engine.is_none() {
             let (engine, mut events) = engine::start();
+            self.given = Shapes::default();
             self.engine = Some(engine);
             self.listening = cx.spawn(async move |own, cx| {
                 while let Some(event) = events.next().await {
@@ -157,8 +208,15 @@ impl Runner {
         cx.emit(Gave::Released);
         self.run += 1;
         self.done = 0.0;
+        (self.live, self.paused, self.behind) = (false, false, 0.0);
+        self.shown = None;
+        self.curves.clear();
         self.state = State::Beginning;
         if let Some(engine) = &mut self.engine {
+            for (path, bytes) in self.given.changes(&plan.model.shapes) {
+                engine.file(path, bytes);
+            }
+            self.given.clone_from(&plan.model.shapes);
             engine.run(plan);
         }
         cx.notify();
@@ -194,8 +252,19 @@ impl Runner {
         }
     }
 
-    /// Asks for the values of a column of the last results.
+    /// Asks for the values of a column of the last results, or of the run that
+    /// goes on.
     pub fn column(&mut self, index: usize) {
+        if self.live {
+            // The times come always.
+            if index > 0 && !self.curves.contains(&index) {
+                self.curves.push(index);
+            }
+            if let Some(engine) = &mut self.engine {
+                engine.wish(Wish::Curves(self.curves.clone()));
+            }
+            return;
+        }
         if let Some(engine) = &mut self.engine {
             engine.column(index);
         }
@@ -221,6 +290,7 @@ impl Runner {
         self.ran = None;
         self.listening = Task::ready(());
         self.state = State::Idle;
+        self.live = false;
         self.said = said;
         cx.emit(Gave::Released);
         cx.notify();
@@ -234,16 +304,32 @@ impl Runner {
                 }
             }
             Event::Progress { time, stop } => {
+                let time = self.shown.unwrap_or(time);
                 if self.state != State::Stopping {
                     self.state = State::Running;
-                    self.said = format!("{} of {} s", number(time), number(stop)).into();
+                    self.said = going(time, stop, self.paused, self.behind).into();
                 }
                 #[expect(clippy::cast_possible_truncation, reason = "a part for the eye")]
                 let done = (time / stop) as f32;
                 self.done = done.clamp(0.0, 1.0);
             }
+            Event::Opened(own) => {
+                self.live = true;
+                cx.emit(Gave::Opened(Box::new(own)));
+            }
+            Event::Picture(own) => {
+                if let Some(picture) = &own.picture {
+                    self.behind = picture.behind;
+                    self.shown = Some(picture.time);
+                    if let Some(engine) = &mut self.engine {
+                        engine.wish(Wish::Seen(true));
+                    }
+                }
+                cx.emit(Gave::News(own));
+            }
+            Event::Refused { messages } => cx.emit(Gave::Refused(reason(messages))),
             Event::Failed { messages } => {
-                self.state = State::Idle;
+                (self.state, self.live) = (State::Idle, false);
                 // A mistake outside of the text, such as in the time, has no place.
                 self.said = if messages.iter().all(|own| own.places.is_empty()) {
                     "The model did not run".into()
@@ -253,10 +339,11 @@ impl Runner {
                 cx.emit(Gave::Failed(messages));
             }
             Event::Results(results) => {
-                self.state = State::Idle;
+                (self.state, self.live) = (State::Idle, false);
                 self.said = ending(&results).into();
                 self.heavy = results.is_heavy();
-                if results.why.is_none() && !results.failed {
+                // A run with other inputs is not that of the plan.
+                if results.why.is_none() && !results.failed && results.steered.is_none() {
                     self.ran = Some(self.plan.clone());
                 }
                 cx.emit(Gave::Results(Box::new(results)));
@@ -268,14 +355,33 @@ impl Runner {
             Event::Answer { .. } => return,
             Event::Broken(trouble) => {
                 let ended = trouble.ended;
+                let was_live = std::mem::take(&mut self.live);
                 self.state = State::Idle;
                 self.said = trouble.said().into();
                 if ended {
                     self.end(self.said.clone(), cx);
+                } else if was_live {
+                    // What was shown of the run stays, and no more will come.
+                    cx.emit(Gave::Released);
                 }
             }
         }
         cx.notify();
+    }
+}
+
+/// Seconds that a run may be behind its pace before that is said.
+const LATE: f64 = 0.1;
+
+/// Where a run is, in words.
+fn going(time: f64, stop: f64, paused: bool, behind: f64) -> String {
+    let place = format!("{} of {} s", number(time), number(stop));
+    if paused {
+        format!("Paused at {place}")
+    } else if behind > LATE {
+        format!("{place}, {behind:.1} s behind its pace")
+    } else {
+        place
     }
 }
 
@@ -297,6 +403,13 @@ fn ending(results: &Results) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_run_says_where_it_is() {
+        assert_eq!(going(1.0, 5.0, false, 0.05), "1 of 5 s");
+        assert_eq!(going(1.0, 5.0, true, 2.0), "Paused at 1 of 5 s");
+        assert_eq!(going(1.0, 5.0, false, 2.04), "1 of 5 s, 2.0 s behind its pace");
+    }
 
     #[test]
     fn endings_say_why() {

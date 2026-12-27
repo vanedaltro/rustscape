@@ -7,8 +7,8 @@
 //! # Between the page and the engine
 //!
 //! There is no generated code between them. A request and its answer are texts
-//! in memory, and columns of results are numbers in memory, so eight small
-//! functions are enough. A generator such as `wasm-bindgen` would add a tool
+//! in memory, columns of results are numbers in memory, and files are bytes in
+//! memory, so ten small functions are enough. A generator such as `wasm-bindgen` would add a tool
 //! whose version must match, and a second file to load. It pays when a page
 //! calls many functions with objects, and here it calls one.
 //!
@@ -18,10 +18,12 @@
 //!
 //! # What a browser does not have
 //!
-//! There are no threads, files, programs, compiled libraries or clock. The
-//! engine then reads models only from texts, compiles them on the only thread,
+//! There are no threads, disk, programs, compiled libraries or clock. The
+//! engine then reads models only from texts, and STEP files and meshes only from
+//! bytes that the page hands over. It compiles on the only thread,
 //! keeps all results in memory, and leaves the time to the page.
 
+mod cad;
 mod editor;
 mod engine;
 mod memory;

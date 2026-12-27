@@ -28,6 +28,7 @@
 
 mod files;
 mod help;
+mod shapes;
 mod span;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -51,6 +52,7 @@ use crate::scape;
 pub use files::File;
 pub use files::twice;
 use files::{Jumps, Level, Stand, defining, innermost};
+pub use shapes::{LARGEST, Shape, Shapes, density, end, is_shape, named, plain};
 use span::Step;
 
 /// How long nobody may have typed before the text is looked at.
@@ -155,8 +157,10 @@ pub struct Document {
     jumps: Jumps,
     /// How often another file was opened.
     visit: u64,
+    /// The CAD files that the texts name.
+    shapes: Shapes,
     /// The files as they were opened or saved.
-    clean: Vec<File>,
+    clean: (Vec<File>, Shapes),
     /// The component whose diagram is shown, or nothing for the text itself.
     component: Option<String>,
     /// What is wrong with the text, and the version that it is from.
@@ -182,6 +186,8 @@ pub struct Document {
     window: AnyWindowHandle,
     /// Why there is no help, if this is so.
     trouble: Option<SharedString>,
+    /// Whether the last answer about the text left out the CAD files.
+    without: bool,
     pausing: Task<()>,
     checking: Task<()>,
     drawing: Task<()>,
@@ -193,7 +199,12 @@ impl EventEmitter<News> for Document {}
 
 impl Document {
     /// Opens a model. The first file is the one that runs.
-    pub fn new(files: Vec<File>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        files: Vec<File>,
+        shapes: Shapes,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let own = cx.weak_entity();
         let editor = cx.new(|cx| {
             let mut editor = EditorState::new(window, cx)
@@ -226,7 +237,8 @@ impl Document {
             helper: cx.new(|_| Helper::default()),
             path: files[0].path.clone(),
             now,
-            clean: files.clone(),
+            clean: (files.clone(), shapes.clone()),
+            shapes,
             files,
             open: 0,
             levels: Vec::new(),
@@ -247,6 +259,7 @@ impl Document {
             last: 0,
             window: window.window_handle(),
             trouble: None,
+            without: false,
             pausing: Task::ready(()),
             checking: Task::ready(()),
             drawing: Task::ready(()),
@@ -274,7 +287,12 @@ impl Document {
 
     fn subject(&self) -> Subject {
         let files = self.others_than(self.open);
-        Subject { text: self.now.clone(), path: self.path.clone(), files }
+        Subject {
+            text: self.now.clone(),
+            path: self.path.clone(),
+            files,
+            shapes: self.shapes.clone(),
+        }
     }
 
     /// The texts of all files but one, by their paths.
@@ -293,17 +311,22 @@ impl Document {
     /// What runs.
     pub fn model(&self) -> Model {
         let text = if self.open == 0 { &self.now } else { &self.files[0].text };
-        Model { text: text.clone(), files: self.others_than(0) }
+        Model { text: text.clone(), files: self.others_than(0), shapes: self.shapes.clone() }
     }
 
     /// Whether somebody has changed the model since it was opened or saved.
     pub fn is_changed(&self) -> bool {
-        self.files() != self.clean
+        self.shapes != self.clean.1 || self.files() != self.clean.0
+    }
+
+    /// The CAD files of the model.
+    pub fn shapes(&self) -> &Shapes {
+        &self.shapes
     }
 
     /// The model is in a file now, or somewhere else where it is safe.
-    pub fn set_clean(&mut self, files: Vec<File>) {
-        self.clean = files;
+    pub fn set_clean(&mut self, files: Vec<File>, shapes: Shapes) {
+        self.clean = (files, shapes);
     }
 
     /// The text has perhaps changed. Everything that somebody did to it comes
@@ -364,6 +387,7 @@ impl Document {
                 match own.read::<Check>(answer, cx) {
                     Ok(check) => {
                         own.messages = check.messages;
+                        own.without = own.helper.read(cx).is_without_shapes();
                         own.checked = Some(version);
                         own.trouble = None;
                         own.mark(cx);
@@ -595,7 +619,8 @@ impl Document {
                 let text = format!("Two files define {name}. Give one of them another name first");
                 cx.emit(News::Said(text.into()));
             } else {
-                own.jump(Stand { files, open, levels }, window, cx);
+                let shapes = own.shapes.clone();
+                own.jump(Stand { files, open, levels, shapes }, window, cx);
             }
             own.show_wanted(window, cx);
         });
@@ -626,7 +651,12 @@ impl Document {
 
     /// Goes to another file or another model, as one step for undo.
     fn jump(&mut self, after: Stand, window: &mut Window, cx: &mut Context<Self>) {
-        let before = Stand { files: self.files(), open: self.open, levels: self.levels.clone() };
+        let before = Stand {
+            files: self.files(),
+            open: self.open,
+            levels: self.levels.clone(),
+            shapes: self.shapes.clone(),
+        };
         if before.text() != after.text() {
             self.text.update(cx, |text, cx| {
                 text.begin_undo_group();
@@ -642,7 +672,8 @@ impl Document {
     fn adopt(&mut self, stand: Stand, cx: &mut Context<Self>) {
         stand.text().clone_into(&mut self.now);
         self.path.clone_from(&stand.files[stand.open].path);
-        Stand { files: self.files, open: self.open, levels: self.levels } = stand;
+        Stand { files: self.files, open: self.open, levels: self.levels, shapes: self.shapes } =
+            stand;
         self.component = self.library();
         self.version += 1;
         self.visit += 1;
@@ -752,7 +783,8 @@ impl Document {
         }
         let open = innermost(&files, &levels);
         let name = files[open].name();
-        self.jump(Stand { files, open, levels }, window, cx);
+        let shapes = self.shapes.clone();
+        self.jump(Stand { files, open, levels, shapes }, window, cx);
         format!("{name} is your own component now").into()
     }
 
@@ -910,19 +942,89 @@ impl Document {
     /// Begins a new model. This is one step for undo.
     #[cfg(test)]
     pub fn renew(&mut self, cx: &mut Context<Self>) {
-        self.load(vec![File::new(EMPTY)], cx);
+        self.load(vec![File::new(EMPTY)], Shapes::default(), true, cx);
     }
 
     /// Opens another model, whose first file runs. This is one step for undo.
-    pub fn load(&mut self, files: Vec<File>, cx: &mut Context<Self>) {
+    /// If it is not `saved`, somebody is asked before it is left again.
+    pub fn load(&mut self, files: Vec<File>, shapes: Shapes, saved: bool, cx: &mut Context<Self>) {
         if files.is_empty() {
             return;
         }
         self.soon(cx, move |own, window, cx| {
             cx.emit(News::Opened);
-            own.clean.clone_from(&files);
+            own.clean = (if saved { files.clone() } else { Vec::new() }, shapes.clone());
             own.run.clear();
-            own.jump(Stand { files, open: 0, levels: Vec::new() }, window, cx);
+            own.jump(Stand { files, open: 0, levels: Vec::new(), shapes }, window, cx);
+        });
+    }
+
+    /// The number of the first file whose text names this CAD file. The one in
+    /// the text editor comes before the others.
+    pub fn naming(&self, path: &str) -> Option<usize> {
+        let files = self.files();
+        let names = |own: &usize| named(&files[*own].text).iter().any(|own| own == path);
+        std::iter::once(self.open).chain(0..files.len()).find(names)
+    }
+
+    /// Adds CAD files that the texts name already, or takes some away. This is no
+    /// step for undo, since no text changes.
+    pub fn set_shapes(&mut self, shapes: Shapes, cx: &mut Context<Self>) {
+        if self.shapes == shapes {
+            return;
+        }
+        self.jumps.have(&shapes);
+        self.shapes = shapes;
+        // What was said about the text was without them.
+        self.version += 1;
+        self.run.clear();
+        self.look(cx);
+        cx.emit(News::Messages);
+    }
+
+    /// Writes a new text into a file, which had the text `old` when somebody
+    /// began with it, and takes other CAD files with it. This is one step for undo.
+    /// The file can also be a new one, which is `None` then.
+    pub fn take(
+        &mut self,
+        number: Option<usize>,
+        old: String,
+        new: String,
+        shapes: Shapes,
+        cx: &mut Context<Self>,
+    ) {
+        self.soon(cx, move |own, window, cx| {
+            let mut files = own.files();
+            let number = number.unwrap_or(files.len());
+            if number == files.len() {
+                files.push(File::new(new.clone()));
+                if let Some(name) = twice(&files) {
+                    let text = format!("Not added, since the model has a part {name} already");
+                    cx.emit(News::Said(text.into()));
+                    return;
+                }
+            } else if files.get(number).is_none_or(|own| own.text != old) {
+                let text = "Not done, since the text was changed at the same time";
+                cx.emit(News::Said(text.into()));
+                return;
+            }
+            if number == own.open && own.shapes == shapes {
+                let edit = Step::between(&old, &new).edit(&new);
+                own.write(&[edit.into_iter().collect()], window, cx);
+                return;
+            }
+            files[number].text = new;
+            let levels = match number {
+                0 => Vec::new(),
+                number => vec![Level { component: files[number].name(), part: None }],
+            };
+            let is_same = own.shapes != shapes && files == own.files();
+            own.jump(Stand { files, open: number, levels, shapes }, window, cx);
+            if is_same {
+                let text = "Took the new file. The text stays the same, so undo does not \
+                            bring the old file back";
+                cx.emit(News::Said(text.into()));
+            }
         });
     }
 
@@ -1000,6 +1102,9 @@ impl Document {
         }
         if self.checked.is_none() {
             return "Loading the help for the text".into();
+        }
+        if self.without {
+            return "The help does without the CAD files, which need too much memory".into();
         }
         let errors = self.messages.iter().filter(|own| own.is_error()).count();
         let others = self.messages.len() - errors;

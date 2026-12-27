@@ -27,6 +27,7 @@ fst-reader = "0.17.1"
 fst-writer = "0.3.2"
 parquet = { version = "60", default-features = false, features = ["arrow"] }
 flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
+getrandom = { version = "0.4.4", default-features = false }
 libloading = "0.9"
 libm = "0.2.16"
 proptest = { version = "1", default-features = false, features = ["std"] }

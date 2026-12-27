@@ -337,7 +337,7 @@ impl Desk<'_> {
 
     fn load_files(&mut self, texts: &[&str]) {
         let files = texts.iter().map(|own| File::new(*own)).collect();
-        self.act(|own, cx| own.load(files, cx));
+        self.act(|own, cx| own.load(files, Shapes::default(), true, cx));
     }
 
     fn way(&mut self) -> Vec<String> {

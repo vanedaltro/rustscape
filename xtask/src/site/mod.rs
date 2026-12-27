@@ -28,8 +28,10 @@ const EXAMPLES: &str = "site/run/examples.txt";
 const PACKS: &str = "packs";
 pub const TARGET: &str = "wasm32-unknown-unknown";
 /// The most bytes that the engine may have, a little more than it had when
-/// this was written. A visitor has to load it.
-const LARGEST: usize = 9_000_000;
+/// this was written. A visitor has to load it. Of these, 0.6 million bytes read
+/// CAD files and find their joints, which the model editor needs; a second
+/// engine for that alone would have most of this one in it once more.
+const LARGEST: usize = 9_500_000;
 
 pub use editor::{build as editor, tool as editor_tool};
 pub use licences::{program as program_licences, tools as tool_licences};

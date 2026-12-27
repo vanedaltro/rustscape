@@ -1,7 +1,8 @@
 //! Mechanisms that other languages describe.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use rustscape_ir::{
     Assembly, ComponentBuilder, Description, Diagnostic, DomainId, Expr, Given, Item, ItemClass,
@@ -19,7 +20,7 @@ use crate::joint::{Joint, Law, Limits};
 use crate::mass::MassProperties;
 use crate::math::{Frame, Vector};
 use crate::mechanism::{BodyId, JointId, Mechanism, Solid, invalid};
-use crate::mesh::{Mesh, within};
+use crate::mesh::{Files, Mesh, within};
 use crate::words::WORDS;
 
 /// The words for mechanisms, which languages use to describe them.
@@ -56,6 +57,11 @@ pub trait Solids {
     ///
     /// Fails if the file cannot be read or has no such part.
     fn solid(&self, path: &Path, part: Option<&str>) -> Result<Drawn, Diagnostic>;
+
+    /// The files that texts name, if they are not on the disk.
+    fn files(&self) -> Option<Arc<Files>> {
+        None
+    }
 
     /// What a comment behind a body says about its part that is no longer true.
     /// Tools leave marks there when they write a text from a drawing. The path
@@ -392,6 +398,15 @@ fn folder_of(origin: &Origin) -> &Path {
     folder.unwrap_or(Path::new("."))
 }
 
+/// The path of a file that a text in a folder names.
+fn path_of(solids: &dyn Solids, folder: &Path, name: &str) -> Result<PathBuf, Diagnostic> {
+    if solids.files().is_some() {
+        Files::within(folder, folder, name)
+    } else {
+        within(folder, folder, name)
+    }
+}
+
 impl Settings<'_> {
     /// The mesh of an item of that kind.
     fn mesh(self, solids: &dyn Solids) -> Result<Drawn, Diagnostic> {
@@ -405,10 +420,14 @@ impl Settings<'_> {
                 let text = "a STEP file says its unit of length, so `scale` has no meaning here";
                 return Err(invalid(text, origin));
             }
-            within(folder, folder, file).and_then(|path| solids.solid(&path, part))
+            path_of(solids, folder, file).and_then(|path| solids.solid(&path, part))
         } else {
-            within(folder, folder, name)
-                .and_then(|path| Mesh::open_within(&path, folder, [scale.unwrap_or(1.0); 3]))
+            let scale = [scale.unwrap_or(1.0); 3];
+            path_of(solids, folder, name)
+                .and_then(|path| match solids.files() {
+                    Some(files) => Mesh::given(&files, &path, folder, scale),
+                    None => Mesh::open_within(&path, folder, scale),
+                })
                 .map(|mesh| Drawn { mass: mesh.mass_properties(1.0), mesh })
         };
         own.map_err(|error| error.at(origin, "given here"))
@@ -419,7 +438,7 @@ impl Settings<'_> {
         let (Given::File(name), origin) = self.0.settings.get("file")? else { return None };
         let (file, part) = drawing(name)?;
         let folder = folder_of(origin);
-        let path = within(folder, folder, file).ok()?;
+        let path = path_of(solids, folder, file).ok()?;
         Some(solids.doubt(&path, part, &self.0.comment)?.at(origin, "given here"))
     }
 

@@ -998,6 +998,39 @@ void views() {
   project.add_robot("wrapper.urdf", ".");
 }
 
+void watching() {
+  const CompiledModel compiled = Project::from_text("leaky.scape", LEAKY).model().compile();
+  Options options;
+  options.stop = 200.0;
+  Simulation run = compiled.simulate(options);
+  WatchOptions wanted;
+  wanted.variables = {"level"};
+  wanted.pace = 1.0;
+  wanted.paused = true;
+  Watch watch = run.watch(wanted);
+  CHECK(watch.bodies().empty() && watch.variables().at(0).name == "level");
+  CHECK(watch.is_paused() && watch.pace() == 1.0 && !watch.is_over() && !watch.latest());
+  std::thread other([&run] { run.run(); });
+  const std::optional<Picture> first = watch.wait(10.0);
+  CHECK(first && first->time == 0.0 && first->state == RunState::paused && first->number == 1);
+  watch.set_pace(std::nullopt);
+  watch.resume();
+  other.join();
+  const std::optional<Picture> last = watch.latest();
+  CHECK(last && last->time == 200.0 && last->state == RunState::resting);
+  CHECK(last && last->values.size() == 1 && last->values[0] == run.value("level"));
+  CHECK(run.changes().empty() && read_changes(write_changes({})).empty());
+  bool failed = false;
+  try {
+    watch.set_pace(0.0);
+  } catch (const Error &) {
+    failed = true;
+  }
+  CHECK(failed);
+  { const Simulation gone = std::move(run); }
+  CHECK(watch.is_over());
+}
+
 void faults() {
   const Project project = Project::from_text("leaky.scape", LEAKY);
   const Model model = project.model_with_faults("", {{"drain", "50 s/m^2"}}, {"leak(from = call)"});
@@ -1113,6 +1146,7 @@ int main() {
     threads();
     views();
     faults();
+    watching();
     assemblies();
   } catch (const std::exception &error) {
     ++failures;

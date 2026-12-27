@@ -577,6 +577,10 @@ pin 1 has 1 at 1.693 ms
 
 `threads` in `rustscape_options` lets several threads compute a [large network](../large-networks.md), with the same results. `rustscape_model_run_split` runs it in pieces, split at the couplers in it; `rustscape_split_results` gives what was recorded, and `rustscape_split_get` the error of each coupler. `rustscape_model_places_to_split` proposes places for couplers.
 
+## While a run goes on
+
+`rustscape_simulation_watch` gives a `rustscape_watch`, which shows [a run while another thread computes it](../live-view.md). `rustscape_watch_wait` and `rustscape_watch_latest` give a picture, or null if there is no new one; release each. `rustscape_picture_places` has seven numbers for each body: its position in m, and a unit quaternion with the real part first. `rustscape_watch_pause`, `_resume`, `_set_pace` and `_set` steer the run from any thread. With one thread, call `rustscape_simulation_advance_for` until `done` is 1, and look in between. `rustscape_simulation_changes` has the inputs that were changed, and `rustscape_simulation_repeat` lets this happen in another run. [bindings.md](../bindings.md#looking-at-a-run) has all operations.
+
 ## What the library notices, and what it cannot
 
 | Mistake | Effect |

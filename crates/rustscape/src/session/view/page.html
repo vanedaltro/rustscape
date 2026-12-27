@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'{{policy}}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{title}}</title>
 <style>
@@ -38,6 +38,15 @@ footer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; pad
 #clock { min-width: 90px; text-align: right; }
 button, select { font: inherit; color: inherit; background: var(--page); border: 1px solid var(--line); border-radius: 5px; padding: 4px 10px; max-width: 200px; }
 #play { min-width: 68px; }
+#state { flex: 1; min-width: 120px; color: var(--soft); font-variant-numeric: tabular-nums; }
+#state.late { color: var(--ink); font-weight: 600; }
+#inputs { margin: 12px 0; }
+#inputs h2 { margin: 0 0 6px; font-size: 14px; font-weight: 600; }
+#inputs label { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+#inputs span { flex: 1; overflow-wrap: anywhere; color: var(--soft); }
+#inputs input { width: 110px; font: inherit; color: inherit; background: var(--page); border: 1px solid var(--line); border-radius: 5px; padding: 3px 6px; }
+#inputs input:invalid { border-color: #d03b3b; }
+#inputs p { margin: 4px 0; }
 [hidden] { display: none !important; }
 @media (max-width: 760px) {
   main { flex-direction: column; }
@@ -59,7 +68,10 @@ button, select { font: inherit; color: inherit; background: var(--page); border:
 <button id="play" type="button">Play</button>
 <input id="time" type="range" step="any" aria-label="Time">
 <output id="clock"></output>
-<label>Speed <select id="speed"></select></label>
+<output id="state" hidden></output>
+<label id="speeds">Speed <select id="speed"></select></label>
+<label id="pacing" hidden>Pace <select id="pace"></select></label>
+<button id="halt" type="button" hidden>Stop</button>
 <label id="following">Follow <select id="follow"></select></label>
 <button id="reset" type="button">Reset view</button>
 </footer>
@@ -74,10 +86,12 @@ const bytes = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 const singles = (text) => new Float32Array(bytes(text).buffer);
 const doubles = (text) => new Float64Array(bytes(text).buffer);
 const wholes = (text) => new Uint32Array(bytes(text).buffer);
-const times = doubles(data.times);
-const poses = singles(data.poses);
+let times = doubles(data.times);
+let poses = singles(data.poses);
 const bodies = data.bodies;
-const first = times[0], last = times[times.length - 1];
+let first = times[0], last = times[times.length - 1];
+/** What is there only while the run goes on: when it stops, its pace and inputs. */
+let live = data.live;
 let now = first;
 
 /** The last place in a list that is not above a value, and how far to the next. */
@@ -308,7 +322,7 @@ canvas.addEventListener("wheel", (event) => {
 canvas.addEventListener("keydown", (event) => {
   const act = {
     ArrowLeft: () => turn(0.1, 0), ArrowRight: () => turn(-0.1, 0), ArrowUp: () => turn(0, 0.1),
-    ArrowDown: () => turn(0, -0.1), "+": () => zoom(0.8), "-": () => zoom(1.25), " ": () => play(!playing),
+    ArrowDown: () => turn(0, -0.1), "+": () => zoom(0.8), "-": () => zoom(1.25), " ": () => $("play").click(),
   }[event.key];
   if (!act) return;
   event.preventDefault();
@@ -337,21 +351,21 @@ function ticks(low, high, count) {
 const W = 352, H = 130, LEFT = 50, RIGHT = 344, TOP = 8, BOTTOM = 110;
 const across = (time) => LEFT + (RIGHT - LEFT) * (last > first ? (time - first) / (last - first) : 0);
 
-const plots = data.plots.map(({ name, unit, times: at, values }) => {
-  const [t, v] = [doubles(at), doubles(values)];
+/** Draws a curve into a figure, in place of what is there. */
+function drawn(figure, { name, unit, t, v }) {
   let [low, high] = [Infinity, -Infinity];
   for (const x of v) { low = Math.min(low, x); high = Math.max(high, x); }
+  if (low > high) [low, high] = [0, 0];
   const label = `${name}${unit === "1" ? "" : ` in ${unit}`}`;
   const least = 1e-9 * Math.max(Math.abs(low), Math.abs(high)) || 1;
   const pad = Math.max((high - low) * 0.05, least);
   const [from, to] = [low - pad, high + pad];
   const upward = (x) => BOTTOM - (BOTTOM - TOP) * (x - from) / (to - from);
-  const figure = document.createElement("figure");
   const caption = document.createElement("figcaption");
   const title = document.createElement("span"), value = document.createElement("output");
   title.textContent = label;
   caption.append(title, value);
-  figure.append(caption);
+  figure.replaceChildren(caption);
   const svg = add(figure, "svg", {
     viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", role: "img",
     "aria-label": `${label} from ${short(low)} to ${short(high)} over the time in s`,
@@ -370,6 +384,7 @@ const plots = data.plots.map(({ name, unit, times: at, values }) => {
   add(svg, "path", { class: "curve", d: path });
   const line = add(svg, "line", { class: "now", y1: TOP, y2: BOTTOM });
   const show = (time) => {
+    if (!t.length) return;
     const [k, share] = find(t, time);
     const x = share > 0 ? v[k] + share * (v[k + 1] - v[k]) : v[k];
     const place = across(time);
@@ -383,13 +398,19 @@ const plots = data.plots.map(({ name, unit, times: at, values }) => {
     return first + Math.min(Math.max(share, 0), 1) * (last - first);
   };
   // Pointing shows a value; pressing goes there.
-  svg.addEventListener("pointerdown", (event) => { play(false); go(timeAt(event)); });
+  svg.addEventListener("pointerdown", (event) => { if (!live) { play(false); go(timeAt(event)); } });
   svg.addEventListener("pointermove", (event) => {
-    if (event.buttons & 1) go(timeAt(event)); else plots.forEach((own) => own.show(timeAt(event)));
+    if (event.buttons & 1 && !live) go(timeAt(event)); else plots.forEach((own) => own.show(timeAt(event)));
   });
   svg.addEventListener("pointerleave", () => plots.forEach((own) => own.show(now)));
-  $("plots").append(figure);
-  return { show };
+  return show;
+}
+const plots = data.plots.map((own) => {
+  const plot = { ...own, t: Array.from(doubles(own.times)), v: Array.from(doubles(own.values)), figure: document.createElement("figure") };
+  $("plots").append(plot.figure);
+  plot.draw = () => { plot.show = drawn(plot.figure, plot); };
+  plot.draw();
+  return plot;
 });
 
 // --- Time
@@ -408,15 +429,19 @@ function play(on) {
   before = 0;
   $("play").textContent = playing ? "Pause" : "Play";
 }
-Object.assign($("time"), { min: first, max: last, disabled: last <= first });
-$("play").disabled = last <= first;
-$("play").addEventListener("click", () => play(!playing));
+function span() {
+  [first, last] = [times[0], times[times.length - 1]];
+  Object.assign($("time"), { min: first, max: last, disabled: last <= first });
+  $("play").disabled = last <= first;
+  $("speed").value = good(1) ? 1 : SPEEDS.find(good) ?? (last - first > 90 ? 1e4 : 1e-4);
+}
+$("play").addEventListener("click", () => { if (live) say({ paused: !live.paused }); else play(!playing); });
 $("time").addEventListener("input", () => { play(false); go(Number($("time").value)); });
 $("reset").addEventListener("click", reset);
 const SPEEDS = [1e-4, 1e-3, 0.01, 0.1, 0.25, 0.5, 1, 2, 5, 10, 100, 1000, 1e4];
 for (const speed of SPEEDS) $("speed").add(new Option(`${speed} x`, speed));
 const good = (speed) => (last - first) / speed >= 1.5 && (last - first) / speed <= 90;
-$("speed").value = good(1) ? 1 : SPEEDS.find(good) ?? (last - first > 90 ? 1e4 : 1e-4);
+span();
 $("follow").add(new Option("nothing", -1));
 bodies.forEach((body, index) => { if (body.radius > 0) $("follow").add(new Option(body.name, index)); });
 $("follow").value = -1;
@@ -433,9 +458,146 @@ else refuse("this browser has no WebGL 2, or it is turned off");
 canvas.addEventListener("webglcontextlost", (event) => { event.preventDefault(); drawing = false; });
 canvas.addEventListener("webglcontextrestored", () => { prepare(); drawing = dirty = true; });
 new ResizeObserver(() => { dirty = true; }).observe(canvas);
+
+// --- A run that goes on
+
+/** The moments that were shown, for who wants to see them again afterwards. */
+const film = [];
+const MOST = 3000;
+
+/** Leaves out points and keeps the smallest and the largest of each few. */
+function thin(plot) {
+  const kept = [];
+  for (let k = 0; k < plot.t.length; k += 4) {
+    let [low, high] = [k, k];
+    for (let own = k; own < Math.min(k + 4, plot.t.length); own++) {
+      if (plot.v[own] < plot.v[low]) low = own;
+      if (plot.v[own] > plot.v[high]) high = own;
+    }
+    kept.push(...new Set([Math.min(low, high), Math.max(low, high)]));
+  }
+  [plot.t, plot.v] = [kept.map((k) => plot.t[k]), kept.map((k) => plot.v[k])];
+}
+
+async function say(wish) {
+  const answer = await fetch("do", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(wish) }).catch(() => null);
+  const text = answer ? await answer.text() : "The run does not answer.";
+  return answer && answer.ok ? "" : text;
+}
+
+/** Shows how the run goes. */
+function tell({ state, behind }) {
+  live.paused = state === "paused";
+  $("play").textContent = live.paused ? "Go on" : "Pause";
+  const late = behind > 0.1 && !live.paused;
+  $("state").className = late ? "late" : "";
+  $("state").textContent = live.paused ? "Paused" : late ? `${short(behind)} s behind its pace` : "Running";
+}
+
+let drawnLast = 0;
+function take(own) {
+  poses = singles(own.places);
+  if (film.length && film[film.length - 1].time >= own.time) film.pop();
+  film.push({ time: own.time, poses });
+  if (film.length > MOST) film.splice(0, film.length, ...film.filter((_, k) => k % 2 || k === film.length - 1));
+  times = [own.time];
+  last = Math.max(own.time, first);
+  plots.forEach((plot, k) => {
+    while (plot.t.length && plot.t[plot.t.length - 1] >= own.time) { plot.t.pop(); plot.v.pop(); }
+    if (own.values[k] !== null) { plot.t.push(own.time); plot.v.push(plot.offset + plot.factor * own.values[k]); }
+    if (plot.t.length > 2 * MOST) thin(plot);
+  });
+  // Curves take longer than bodies, so they come less often.
+  if (performance.now() - drawnLast > 150 || own.state !== "running") {
+    drawnLast = performance.now();
+    plots.forEach((plot) => plot.draw());
+  }
+  go(own.time);
+  tell(own);
+}
+
+/** The bodies can be seen again as in a page that was written after the run. */
+function ended() {
+  live = null;
+  if (film.length) {
+    times = film.map((own) => own.time);
+    poses = new Float32Array(film.length * 7 * bodies.length);
+    film.forEach((own, k) => poses.set(own.poses, k * 7 * bodies.length));
+  }
+  const at = times[times.length - 1];
+  for (const id of ["pacing", "halt", "inputs"]) if ($(id)) $(id).hidden = true;
+  for (const id of ["time", "speeds"]) $(id).hidden = false;
+  $("state").className = "";
+  $("state").textContent = "The run has ended.";
+  span();
+  play(false);
+  plots.forEach((plot) => plot.draw());
+  go(at);
+}
+
+/** Where the inputs are written, with their units, by their names. */
+const fields = new Map();
+
+async function follow() {
+  let after = 0;
+  for (;;) {
+    let own;
+    try {
+      own = await (await fetch(`next?after=${after}`, { cache: "no-store" })).json();
+    } catch {
+      return ended();
+    }
+    if (own.number > after) { after = own.number; take(own); }
+    // A page that was loaded again does not know what was changed before.
+    for (const [name, { value, unit }] of Object.entries(own.inputs ?? {})) {
+      const known = fields.get(name);
+      if (known?.unit === unit && known.field !== document.activeElement) known.field.value = value;
+    }
+    if ("pace" in own && $("pace") !== document.activeElement) $("pace").value = own.pace ?? "";
+    if (own.over) return ended();
+    // One picture for each that the screen can show, or a few if nobody looks.
+    await new Promise((done) => { requestAnimationFrame(done); setTimeout(done, 200); });
+  }
+}
+
+function begin() {
+  for (const id of ["time", "speeds"]) $(id).hidden = true;
+  for (const id of ["pacing", "halt", "state"]) $(id).hidden = false;
+  $("play").disabled = false;
+  $("pace").add(new Option("as fast as possible", ""));
+  const paces = [...new Set([...SPEEDS, live.pace].filter(Boolean))].sort((a, b) => a - b);
+  for (const own of paces) $("pace").add(new Option(`${own} x`, own));
+  $("pace").value = live.pace ?? "";
+  $("pace").addEventListener("change", () => say({ pace: Number($("pace").value) || null }));
+  $("halt").addEventListener("click", () => say({ stop: true }));
+  if (live.inputs.length) {
+    const all = document.createElement("section"), title = document.createElement("h2"), problem = document.createElement("p");
+    all.id = "inputs";
+    title.textContent = "Inputs";
+    problem.setAttribute("role", "alert");
+    all.append(title);
+    for (const { name, unit, value } of live.inputs) {
+      const row = document.createElement("label"), text = document.createElement("span"), field = document.createElement("input");
+      text.textContent = `${name}${unit === "1" ? "" : ` in ${unit}`}`;
+      Object.assign(field, { type: "number", step: "any", required: true, autocomplete: "off", value });
+      fields.set(name, { field, unit });
+      field.addEventListener("change", async () => {
+        if (field.validity.valid) problem.textContent = await say({ name, value: Number(field.value), unit });
+      });
+      row.append(text, field);
+      all.append(row);
+    }
+    all.append(problem);
+    $("plots").prepend(all);
+  }
+  tell({ state: live.paused ? "paused" : "running", behind: 0 });
+  follow();
+}
+
 measure();
 reset();
 go(first);
+if (live) begin();
 function step(moment) {
   if (playing) {
     if (before) go(now + (moment - before) / 1000 * Number($("speed").value));

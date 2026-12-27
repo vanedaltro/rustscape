@@ -229,6 +229,32 @@ Compiled models and results can be shared. A simulation belongs to one thread at
 
 Ctrl-C raises `KeyboardInterrupt` within a step or about 50 ms. The simulation stands at its last step and can go on. One step, or the start of a run, cannot be interrupted.
 
+## While a run goes on
+
+`watch` shows [a run while another thread computes it](../live-view.md), with the places of the bodies of a mechanism and the values of chosen variables. This does not change the results:
+
+```python
+import threading
+
+run = compiled.simulate(stop=600)
+run.set("heater", 200)
+watch = run.watch(["T"], pace=6000)
+thread = threading.Thread(target=run.run)
+thread.start()
+while (picture := watch.wait(1)) is not None:
+    # Draw `picture.places` and `picture.values` here.
+    if picture.state == "resting":
+        print(f"{picture.time:.0f} s, {picture.values[0]:.1f} K")
+        break
+thread.join()
+```
+
+```text
+600 s, 379.6 K
+```
+
+`watch.pause()`, `watch.resume()`, `watch.pace = 0.5` and `watch.set("heater", 100)` work from any thread. `run.changes` has what was changed, and `repeat` lets it happen in another run. A program with one thread uses `run.advance_for(600, seconds=0.02)`, which returns None until the time is reached, and `watch.latest()`.
+
 ## Analyses
 
 The methods of a simulation compute operating points, linear models, sweeps, sensitivities and fits. They leave the simulation as it is. Numbers are in SI units.

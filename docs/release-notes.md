@@ -51,7 +51,7 @@ These differences are intended, but can surprise:
 | Fluids: liquids, gas, moist air, fluids that boil | Closed forms, published equations of state, and accounts of mass and energy | Mixtures of gases, heat exchangers between different fluids |
 | [Packages](packages.md) for electrical networks, drivelines, batteries, electronics, energy, fluid power and vehicles | Theory, energy, and measured discharges of one battery cell. The electrical package also solves a published network of 14 buses | Many relays, sensors and converters are still planned. Parameters are examples, not those of products |
 | [Mechanisms](multibody.md), beams, contact | Closed forms, energy and momentum | Gears between crossing axes, tyres from measurements, plates |
-| [Parts from STEP files](cad.md) | Closed forms, and volumes of public files from another program | The model editor cannot use them in a browser |
+| [Parts from STEP files](cad.md) | Closed forms, and volumes of public files from another program | Files of many CAD programs: only a few were tried |
 | [Verilog-A](language/verilog-a.md) | Conformance for each clause. A diode, a bipolar transistor, PSP and BSIM4 agree with ngspice 47 within 0.1 percent, at 27 degrees Celsius and for one set of parameters each | Other parameters and temperatures of these large models |
 | [SPICE netlists](spice.md) | ngspice 47, within 0.1 percent except for the listed differences | BSIM and other large models in netlists |
 | [Digital Verilog](language/verilog.md) and [mixed signals](language/mixed-signal.md) | Programs whose results were worked out from the rules | Switches between nets and timing checks. The waveform files were not opened in GTKWave as a part of the tests |

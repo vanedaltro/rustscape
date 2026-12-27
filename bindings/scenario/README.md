@@ -223,3 +223,17 @@ Open `boiler.scape` as a project. Build its only component with the override
     change write the text `change` with its kind and its bodies, separated by spaces, and
     then each line of the new text as the text `line`. Run the same model with this text
     and write the same columns.
+33. **`watch`** Build `reach` as in section 28, compile it with the adjustable
+    parameter `winding.R`, and make a run with `stop` 1, recording `arm.shoulder.q`.
+    Watch it with the variable `arm.tip.x` and write each body as the text `body`.
+    - Advance to 0.5 with `advance_for` and 0 seconds, as often as it needs. Take
+      the latest picture and write its time as the value `time`, its values as the
+      column `values`, and its places as the column `places`: for each body the
+      position and then the turn.
+    - Set `winding.R` to 0.01 in the unit `kOhm` with the watch, advance to 1 in the
+      same way, and write the picture again.
+    - For each change of the run write the text `change` with its name, and its time
+      and value as the values `change.time` and `change.value`.
+    - Give the changes, written as a text and read again, to a second run that
+      nobody watches. Advance it to 0.5 and to 1, and write its columns `time` and
+      `arm.shoulder.q`.

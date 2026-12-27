@@ -159,8 +159,10 @@ impl ResultsView {
             mark: theme.danger,
         };
         let span = self.span.or_else(|| self.whole()).unwrap_or_default();
-        // The bodies have a time of their own, which the curves show too.
-        let rest = (self.page == Page::Motion).then(|| self.motion.read(cx).time());
+        // The bodies have a time of their own, which the curves show too. While a
+        // run goes on, both are at its end.
+        let follows = self.page == Page::Motion && !self.main().is_live();
+        let rest = follows.then(|| self.motion.read(cx).time());
         let chosen = self.pressed.zip(self.moment).filter(|_| self.page != Page::Motion);
         let picture = Picture {
             charts: self.charts(cx),

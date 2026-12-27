@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::path_of;
+use super::{Shapes, path_of};
 
 /// The path of a text that does not say what it defines.
 const UNNAMED: &str = "model.scape";
@@ -65,6 +65,8 @@ pub struct Stand {
     pub open: usize,
     /// The way from the model to what the diagram shows.
     pub levels: Vec<Level>,
+    /// The CAD files of the model.
+    pub shapes: Shapes,
 }
 
 impl Stand {
@@ -112,6 +114,16 @@ impl Jumps {
         self.done += 1;
     }
 
+    /// The model that is open has other CAD files now, although no text changed.
+    pub fn have(&mut self, shapes: &Shapes) {
+        if let Some(own) = self.done.checked_sub(1).and_then(|own| self.all.get_mut(own)) {
+            own.after.shapes.clone_from(shapes);
+        }
+        if let Some(own) = self.all.get_mut(self.done) {
+            own.before.shapes.clone_from(shapes);
+        }
+    }
+
     /// Where somebody is after undo or redo has made `new` of the text `old`, if
     /// that was a jump.
     pub fn crossed(&mut self, old: &str, new: &str) -> Option<Stand> {
@@ -150,7 +162,12 @@ mod tests {
     #[test]
     fn jumps_are_crossed_in_both_directions() {
         let files = vec![File::new("component a\nend\n"), File::new("component b\nend\n")];
-        let stand = |open| Stand { files: files.clone(), open, levels: Vec::new() };
+        let stand = |open| Stand {
+            files: files.clone(),
+            open,
+            levels: Vec::new(),
+            shapes: Shapes::default(),
+        };
         let (a, b) = (&*files[0].text, &*files[1].text);
         let mut jumps = Jumps::default();
         assert_eq!(jumps.crossed(a, b), None);

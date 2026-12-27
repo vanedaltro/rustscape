@@ -130,3 +130,8 @@ struct Mechanisms;
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]
 struct Readme;
+
+/// Tests the example of the page about looking at a run.
+#[cfg(doctest)]
+#[doc = include_str!("../../../docs/live-view.md")]
+struct LiveView;

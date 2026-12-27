@@ -25,10 +25,10 @@ The system SHALL run at a chosen ratio to the clock if asked, and SHALL say when
 - **THEN** the view shows how far it is behind
 
 ### Requirement: Changes while watching
-The system SHALL let inputs be changed during a run and SHALL record each change with its time.
+The system SHALL let inputs be changed during a run and SHALL record each change with its time. With simulation units, a change SHALL take effect at the end of the step in progress. Changes that would come at or after the end of a run SHALL be reported.
 
 #### Scenario: Repeated run
-- **WHEN** the recorded changes are given to a run without a view
+- **WHEN** the recorded changes are given to a run without a view, and the first run did not go back to a snapshot
 - **THEN** the results are identical
 
 ### Requirement: Private view

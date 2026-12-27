@@ -598,6 +598,48 @@ do
     drive(folder, found.text)
 end
 
+-- Section `watch`.
+do
+    local model = rustscape.open(directory .. "reach"):model("reach")
+    local compiled = model:compile { adjustable = { "winding.R" } }
+    local options = { stop = 1, record = { "arm.shoulder.q" } }
+    local run = compiled:simulate(options)
+    local watch = run:watch { variables = { "arm.tip.x" } }
+    section("watch")
+    for _, body in ipairs(watch:bodies()) do
+        text("body", body)
+    end
+    local function advance(time)
+        repeat until run:advance_for(time, 0)
+        local picture = watch:latest()
+        value("time", picture.time)
+        column("values", picture.values)
+        local places = {}
+        for _, own in ipairs(picture.places) do
+            for _, list in ipairs { own.position, own.turn } do
+                for _, number in ipairs(list) do
+                    places[#places + 1] = number
+                end
+            end
+        end
+        column("places", places)
+    end
+    advance(0.5)
+    watch:set("winding.R", 0.01, "kOhm")
+    advance(1)
+    for _, change in ipairs(run:changes()) do
+        text("change", change.name)
+        value("change.time", change.time)
+        value("change.value", change.value)
+    end
+    local again = compiled:simulate(options)
+    again:repeat_changes(rustscape.read_changes(rustscape.write_changes(run:changes())))
+    again:advance_to(0.5)
+    again:advance_to(1)
+    column("time", again:results():times())
+    column("arm.shoulder.q", again:results():column("arm.shoulder.q"))
+end
+
 line("end")
 local name = assert(arg[1], "name the file to write")
 local file = assert(io.open(name, "wb"))

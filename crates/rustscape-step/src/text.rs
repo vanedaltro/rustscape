@@ -156,7 +156,7 @@ impl Mark {
                     let own = own.iter().map(|own| {
                         let mut values = own.near.map(|x| x * 1e3).to_vec();
                         values.extend(own.radius.map(|x| x * 1e3));
-                        let kind = if own.kind == FeatureKind::Axis { "axis" } else { "face" };
+                        let kind = own.kind.mark();
                         format!("{kind} {}", list(&values))
                     });
                     own.collect::<Vec<_>>().join(" ")
@@ -199,14 +199,12 @@ impl Mark {
                 let mut side = 0;
                 loop {
                     let kind = match words.word()? {
-                        "axis" => FeatureKind::Axis,
-                        "face" => FeatureKind::Face,
                         "child" if side == 0 => {
                             side = 1;
                             continue;
                         }
                         "place" if side == 1 => break,
-                        _ => return None,
+                        word => FeatureKind::marked(word)?,
                     };
                     let values = words.numbers()?;
                     let values: Vec<f64> = values.into_iter().map(|x| x / 1e3).collect();

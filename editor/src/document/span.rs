@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use crate::engine::Place;
+use crate::engine::{Edit, Place};
 
 /// The difference of two texts: one piece that came in the place of another.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,6 +25,13 @@ impl Step {
             tail -= 1;
         }
         Self { start, old_end: old.len() - tail, new_end: new.len() - tail }
+    }
+
+    /// The step as an edit of the old text, if it changes something.
+    pub fn edit(&self, new: &str) -> Option<Edit> {
+        let text = new[self.start..self.new_end].to_owned();
+        let is_change = self.old_end > self.start || !text.is_empty();
+        is_change.then_some(Edit { start: self.start, end: self.old_end, text })
     }
 
     /// Where a place of the old text is in the new one. There is none if

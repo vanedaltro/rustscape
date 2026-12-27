@@ -35,6 +35,7 @@ const MODULES: [&str; 27] = [
     "design",
     "sweep",
     "faults",
+    "watch",
     "sensitivity",
     "fit",
     "digital",

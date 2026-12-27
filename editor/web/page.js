@@ -4,13 +4,14 @@
 // the part of an address after `#`, which browsers never send.
 
 import { pack, unpack } from '../run/link.js';
+import { clean, get, put } from './shapes.js';
 
 /** Each work that is kept has its text under a name that begins so. */
 const PLACE = 'rustscape-work-';
 /** How many of them are kept, without the present one. */
 const MOST = 20;
-/** The most bytes of all files that are read at once. */
-const LARGEST = 16 << 20;
+/** The most bytes of all files that are read at once. The program takes less for a model. */
+const LARGEST = 48 << 20;
 /** A longer address is cut or refused by some programs that pass it on. */
 const LONGEST = 32000;
 
@@ -132,19 +133,65 @@ function write(text) {
   return false;
 }
 
+/** The names that a work has for its CAD files in the database, by their paths. */
+function shapes(id) {
+  try {
+    return JSON.parse(read(id)?.work).shapes ?? {};
+  } catch {
+    return {};
+  }
+}
+
+/** Whether any work that is kept has a CAD file with this name. */
+const used = (id) => all().some((one) => Object.values(shapes(one.id)).includes(id));
+
+/** The CAD files of the work that this tab goes on with, by their names in the
+ * database. The program asks for them when it begins and cannot wait then. */
+const loaded = new Map();
+/** Those of which the database is known to have the content. */
+const there = new Set();
+
+async function load() {
+  if (!own || !storage) return;
+  for (const id of Object.values(shapes(own))) {
+    const bytes = await get(id);
+    if (bytes) loaded.set(id, bytes);
+    if (bytes) there.add(id);
+  }
+  clean(used).catch(() => {});
+}
+
 const strip = () => { if (location.hash) history.replaceState(null, '', location.pathname + location.search); };
 
 /** Reads files that somebody has given, as pairs of a name and bytes. */
 async function contents(files) {
   const list = [...files];
-  if (list.reduce((sum, one) => sum + one.size, 0) > LARGEST) throw new Error('These files are too large for models');
+  if (list.reduce((sum, one) => sum + one.size, 0) > LARGEST) throw new Error(`These files have ${Math.ceil(list.reduce((sum, one) => sum + one.size, 0) / 2 ** 20)} MB, and the editor reads ${LARGEST >> 20} MB at once`);
   return Promise.all(list.map(async (one) => [one.name, new Uint8Array(await one.arrayBuffer())]));
 }
 
 const page = {
-  ready: begin().catch((error) => console.error(error)),
+  ready: begin().then(load).catch((error) => console.error(error)),
   /** Whether a model is safe when the program ends. */
   get safe() { return Boolean(storage && own && current && read(own)); },
+
+  /** Whether that is so for the CAD files of the model too. */
+  get whole() { return Object.values(shapes(own)).every((id) => there.has(id)); },
+
+  /** A CAD file of the work that this tab goes on with, once. */
+  loaded(id) {
+    const bytes = loaded.get(id);
+    loaded.delete(id);
+    return bytes;
+  },
+  /** Any CAD file that the browser has. */
+  stored: get,
+  /** Keeps a CAD file. Whether that was possible. */
+  async store(id, bytes) {
+    const kept = await put(id, bytes, used);
+    if (kept) there.add(id);
+    return kept;
+  },
 
   /** A file of the site, as a text. */
   async load(path) {
@@ -184,7 +231,7 @@ const page = {
   /** Lets somebody choose files. */
   choose() {
     const field = document.createElement('input');
-    Object.assign(field, { type: 'file', multiple: true, accept: '.scape,.zip', hidden: true });
+    Object.assign(field, { type: 'file', multiple: true, accept: '.scape,.zip,.step,.stp,.stl,.obj,.gltf,.glb,.bin', hidden: true });
     document.body.append(field);
     return new Promise((go, fail) => {
       field.onchange = () => contents(field.files).then(go, fail);
@@ -229,10 +276,12 @@ const page = {
   },
 
   /** Downloads the files of the work without the program, after it has ended. */
-  rescue() {
-    for (const { path, text } of JSON.parse(this.kept()).files) {
+  async rescue() {
+    const files = JSON.parse(this.kept()).files.map(({ path, text }) => [path, text, 'text/plain']);
+    for (const [path, id] of Object.entries(shapes(own))) files.push([path, await get(id), 'application/octet-stream']);
+    for (const [path, content, type] of files.filter((one) => one[1] !== undefined)) {
       const link = document.createElement('a');
-      link.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+      link.href = URL.createObjectURL(new Blob([content], { type }));
       link.download = path.split('/').pop();
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 60000);

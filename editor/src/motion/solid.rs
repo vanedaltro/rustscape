@@ -92,6 +92,7 @@ pub struct Canvas {
 }
 
 /// How a triangle is filled.
+#[derive(Clone, Copy)]
 struct Fill {
     color: [f32; 4],
     /// The distance of the lines on it, or 0 for none.
@@ -245,8 +246,17 @@ impl Canvas {
     }
 }
 
-/// Everything that is the same for all triangles of a picture.
-struct Eye {
+/// Triangles of a body that have another colour, so that somebody finds them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Lit {
+    pub body: usize,
+    /// The first one, and the one after the last.
+    pub triangles: (u32, u32),
+    pub color: [f32; 3],
+}
+
+/// How a camera sees a picture: everything that is the same for all triangles.
+pub struct Eye {
     axes: [Vector; 3],
     /// The eye and the middle of the picture, seen from the middle.
     place: Vector,
@@ -258,13 +268,64 @@ struct Eye {
 }
 
 impl Eye {
-    fn facets(&self, own: &Facets, pose: &Pose, lines: f32, canvas: &mut Canvas) {
+    /// `centre` is added to the place that the camera looks at.
+    pub fn new(camera: &Camera, centre: Vector, width: f32, height: f32) -> Self {
+        let axes = camera.axes();
+        let wide = ZOOM * (height / width).min(1.0);
+        Self {
+            axes,
+            place: axes[2].map(|own| own * camera.distance),
+            centre: plus(camera.target, centre, 1.0),
+            distance: camera.distance,
+            wide,
+            high: wide * width / height,
+            near: camera.distance / 100.0,
+        }
+    }
+
+    /// Where a place is in the picture, from -1 to 1 to the right and upwards, if
+    /// it is in front of the eye.
+    pub fn point(&self, place: Vector) -> Option<[f32; 2]> {
+        let at = minus(place, self.centre);
+        let far = self.distance - dot(self.axes[2], at);
+        let [right, up, _] = self.axes;
+        (far >= self.near)
+            .then(|| [self.wide * dot(right, at) / far, self.high * dot(up, at) / far])
+    }
+
+    /// The eye and the direction in which it sees a place of the picture. Its part
+    /// away from the eye is 1.
+    pub fn look(&self, [x, y]: [f32; 2]) -> (Vector, Vector) {
+        let [right, up, back] = self.axes;
+        let to = plus(plus(back.map(|own| -own), right, x / self.wide), up, y / self.high);
+        (plus(self.place, self.centre, 1.0), to)
+    }
+
+    /// How large something is at a place that has this part of the width.
+    pub fn width(&self, place: Vector, part: f32) -> f32 {
+        let far = self.distance - dot(self.axes[2], minus(place, self.centre));
+        2.0 * part * far.max(self.near) / self.wide
+    }
+
+    fn facets(
+        &self,
+        own: &Facets,
+        pose: &Pose,
+        (lines, first, lit): (f32, u32, &[Lit]),
+        canvas: &mut Canvas,
+    ) {
         let shift = minus(pose.place, self.centre);
         let seen: Vec<Vector> =
             own.points.iter().map(|point| plus(pose.turned(*point), shift, 1.0)).collect();
         let normals: Vec<Vector> = own.normals.iter().map(|own| unit(pose.turned(*own))).collect();
         let fill = Fill { color: own.color, lines: if own.endless { lines } else { 0.0 } };
-        for triangle in &own.triangles {
+        for (number, triangle) in (first..).zip(&own.triangles) {
+            let is_in = |own: &&Lit| (own.triangles.0..own.triangles.1).contains(&number);
+            let [red, green, blue] = lit
+                .iter()
+                .find(is_in)
+                .map_or([own.color[0], own.color[1], own.color[2]], |own| own.color);
+            let fill = Fill { color: [red, green, blue, own.color[3]], ..fill };
             let corners = triangle.map(|own| own as usize);
             let to = corners.map(|own| unit(minus(self.place, seen[own])));
             // Both sides of a surface can be seen. The whole triangle has one side.
@@ -315,49 +376,41 @@ impl Eye {
 }
 
 /// Draws all bodies where they are at a time. `follow` is the body that stays
-/// in the middle. `size` is that of the scene.
+/// in the middle. `size` is that of the scene, and `lit` are triangles with other
+/// colours.
 pub fn draw(
     scene: &Scene,
     time: f64,
     camera: &Camera,
     follow: Option<usize>,
     size: f32,
+    lit: &[Lit],
     canvas: &mut Canvas,
 ) {
     let poses = scene.poses_at(time);
-    let axes = camera.axes();
-    let mut centre = camera.target;
-    if let Some(own) = follow.and_then(|own| poses.get(own)) {
-        centre = plus(centre, own.place, 1.0);
-    }
+    let centre = follow.and_then(|own| poses.get(own)).map_or([0.0; 3], |own| own.place);
     #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
     let (width, height) = (canvas.width as f32, canvas.height as f32);
-    let wide = ZOOM * (height / width).min(1.0);
-    let eye = Eye {
-        axes,
-        place: axes[2].map(|own| own * camera.distance),
-        centre,
-        distance: camera.distance,
-        wide,
-        high: wide * width / height,
-        near: camera.distance / 100.0,
-    };
+    let eye = Eye::new(camera, centre, width, height);
     let lines = 10_f32.powf((size / 5.0).log10().round());
     let mut clear = Vec::new();
-    for (body, pose) in scene.bodies.iter().zip(&poses) {
+    for (number, (body, pose)) in scene.bodies.iter().zip(&poses).enumerate() {
+        let lit: Vec<Lit> = lit.iter().filter(|own| own.body == number).copied().collect();
+        let mut first = 0;
         for own in &body.facets {
             if own.color[3] < 1.0 {
-                let far = minus(minus(pose.place, centre), eye.place);
-                clear.push((dot(far, far), own, pose));
+                let far = minus(minus(pose.place, eye.centre), eye.place);
+                clear.push((dot(far, far), own, pose, first, lit.clone()));
             } else {
-                eye.facets(own, pose, lines, canvas);
+                eye.facets(own, pose, (lines, first, &lit), canvas);
             }
+            first += u32::try_from(own.triangles.len()).unwrap_or(u32::MAX);
         }
     }
     // What one can see through comes last, and the nearest of it at the end.
     clear.sort_by(|a, b| b.0.total_cmp(&a.0));
-    for (_, own, pose) in clear {
-        eye.facets(own, pose, lines, canvas);
+    for (_, own, pose, first, lit) in clear {
+        eye.facets(own, pose, (lines, first, &lit), canvas);
     }
 }
 
@@ -381,7 +434,7 @@ mod tests {
             color,
             endless: false,
         };
-        Body { name: String::new(), radius: 1.0, facets: vec![facets] }
+        Body { name: String::new(), radius: 1.0, facets: vec![facets], faces: vec![2] }
     }
 
     fn seen(bodies: Vec<Body>, distance: f32) -> Canvas {
@@ -391,7 +444,7 @@ mod tests {
         let camera =
             Camera { yaw: -std::f32::consts::FRAC_PI_2, pitch: STEEP, distance, target: [0.0; 3] };
         let mut canvas = Canvas::new(100, 100, [0.0; 3]);
-        draw(&scene, 0.0, &camera, None, 1.0, &mut canvas);
+        draw(&scene, 0.0, &camera, None, 1.0, &[], &mut canvas);
         canvas
     }
 
@@ -431,12 +484,44 @@ mod tests {
             Scene::still(vec![ground], vec![Pose { place: [0.0; 3], turn: [0.0, 0.0, 0.0, 1.0] }]);
         let camera = Camera { pitch: 0.1, ..Camera::around([0.0; 3], 1.0) };
         let mut canvas = Canvas::new(80, 60, [0.0; 3]);
-        draw(&scene, 0.0, &camera, None, 1.0, &mut canvas);
+        draw(&scene, 0.0, &camera, None, 1.0, &[], &mut canvas);
         // The view is flat: the ground fills the lower part, and above is the sky.
         assert!(canvas.colors[59 * 80..].iter().all(|own| own[0] > 0.2));
         assert_eq!(canvas.colors[0], [0.0; 3]);
         let bytes = canvas.bytes(2);
         assert_eq!((bytes.len(), bytes[3]), (40 * 30 * 4, 255));
+    }
+
+    #[test]
+    fn a_place_is_seen_where_the_eye_looks_for_it() {
+        let camera = Camera { target: [0.1, 0.2, 0.3], ..Camera::around([0.0; 3], 2.0) };
+        let eye = Eye::new(&camera, [1.0, 0.0, 0.0], 300.0, 200.0);
+        assert!(eye.point([1.1, 0.2, 0.3]).unwrap().iter().all(|own| own.abs() < 1e-6));
+        let place = [0.7, 0.5, 0.1];
+        let at = eye.point(place).unwrap();
+        let (from, to) = eye.look(at);
+        let far = dot(minus(place, from), to) / dot(to, to);
+        let found = plus(from, to, far);
+        assert!(found.iter().zip(place).all(|(a, b)| (a - b).abs() < 1e-5), "{found:?}");
+        // From the middle to the edge it is as far as a half of the width.
+        let half = eye.width([1.1, 0.2, 0.3], 0.5);
+        let [right, _, _] = camera.axes();
+        let edge = eye.point(plus([1.1, 0.2, 0.3], right, half)).unwrap();
+        assert!((edge[0] - 1.0).abs() < 1e-5, "{edge:?}");
+        assert_eq!(eye.point(plus(from, camera.axes()[2], 1.0)), None);
+    }
+
+    #[test]
+    fn some_triangles_can_have_another_colour() {
+        let pose = Pose { place: [0.0; 3], turn: [0.0, 0.0, 0.0, 1.0] };
+        let scene = Scene::still(vec![square(0.0, [1.0, 0.0, 0.0, 1.0])], vec![pose]);
+        let yaw = -std::f32::consts::FRAC_PI_2;
+        let camera = Camera { yaw, pitch: STEEP, distance: 5.48, target: [0.0; 3] };
+        let mut canvas = Canvas::new(100, 100, [0.0; 3]);
+        let lit = Lit { body: 0, triangles: (1, 2), color: [0.0, 0.0, 1.0] };
+        draw(&scene, 0.0, &camera, None, 1.0, &[lit], &mut canvas);
+        let count = |axis: usize| canvas.colors.iter().filter(|own| own[axis] > 0.5).count();
+        assert!(count(0) > 250 && count(2) > 250 && count(1) == 0);
     }
 
     #[test]

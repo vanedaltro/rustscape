@@ -8,6 +8,7 @@ use gpui_component::checkbox::Checkbox;
 use gpui_component::input::Input;
 use gpui_component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
 
+use super::chart::unit;
 use super::curves::written;
 use super::{Asked, ResultsView};
 use crate::runner::Which;
@@ -35,7 +36,7 @@ fn is_found(name: &str, search: &str) -> bool {
 
 impl ResultsView {
     /// Adds a curve or takes it away.
-    pub(super) fn show(&mut self, name: &str, wanted: bool, cx: &mut Context<Self>) {
+    pub fn show(&mut self, name: &str, wanted: bool, cx: &mut Context<Self>) {
         self.shown.retain(|own| own != name);
         if wanted {
             self.shown.push(name.to_owned());
@@ -66,7 +67,12 @@ impl ResultsView {
                 }
                 let new = Listed {
                     name: own.name.clone(),
-                    last: written(own.last, &own.unit),
+                    // While a run goes on, only the values of curves come.
+                    last: if own.last.is_none() && kept.is_live() {
+                        unit(&own.unit).to_owned()
+                    } else {
+                        written(own.last, &own.unit)
+                    },
                     offered: kept.offers(place + 1),
                 };
                 // The two runs nearly always have the same ones in the same order.

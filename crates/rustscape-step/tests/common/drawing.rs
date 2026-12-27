@@ -484,3 +484,39 @@ pub fn arm(changed: bool) -> Drawing {
     own.assembly("robot", &parts);
     own
 }
+
+/// How far the pendulum of [`clock`] is from hanging down, in rad.
+pub const SWING: f64 = 0.5;
+
+/// A wall with a hole, a bar whose pin turns in it about a level axis, and a
+/// bob on a second pin of the bar. In the changed file, the bob is larger and
+/// there is a hook on the wall.
+pub fn clock(changed: bool) -> Drawing {
+    let mut own = Drawing::new(false);
+    let wall = Block::from_to([0.0, 0.0], [80.0, 60.0], 10.0).hole([40.0, 45.0], 5.0);
+    let wall = own.part("wall", &wall);
+    let bar = Block::from_to([-6.0, -6.0], [120.0, 6.0], 4.0)
+        .stud([0.0, 0.0], &[(4.9, 10.0), (8.0, 3.0)])
+        .stud([110.0, 0.0], &[(3.9, 12.0), (6.0, 3.0)]);
+    let bar = own.part("bar", &bar);
+    let half = if changed { 25.0 } else { 20.0 };
+    let bob = Block::from_to([-half, -half], [half, half], 12.0).hole([0.0, 0.0], 4.0);
+    let bob = own.part("bob", &bob);
+    // The axes z of all parts are level, out of the wall.
+    let out = [0.0, -1.0, 0.0];
+    let along = [SWING.sin(), 0.0, -SWING.cos()];
+    let mut parts = vec![
+        (wall, "wall", Place([0.0; 3], out, [1.0, 0.0, 0.0]).into()),
+        (bar, "bar", Place([40.0, 4.0, 45.0], out, along).into()),
+        (bob, "bob", {
+            let at = [40.0 + 110.0 * along[0], 0.0, 45.0 + 110.0 * along[2]];
+            Place(at, out, along).into()
+        }),
+    ];
+    if changed {
+        let hook = own.part("hook", &Block::from_to([0.0, 0.0], [10.0, 10.0], 5.0));
+        parts.push((hook, "hook", Place([0.0, 0.0, 70.0], out, [1.0, 0.0, 0.0]).into()));
+    }
+    own.assembly("clock", &parts);
+    own
+}

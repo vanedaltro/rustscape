@@ -39,9 +39,9 @@ pub fn save(name: &str, _kind: &str, bytes: Vec<u8>, cx: &App) -> Task<Result<Sa
     })
 }
 
-/// The most bytes of a file that is read as a model or as several ones.
+/// The most bytes of a file that is read, which can have models and CAD files.
 #[cfg(not(target_family = "wasm"))]
-const LARGEST: u64 = 16 << 20;
+const LARGEST: u64 = 48 << 20;
 
 /// Files that somebody has given, by their names.
 pub type Given = Vec<(String, Vec<u8>)>;
@@ -65,7 +65,9 @@ pub fn choose(cx: &App) -> Task<Result<Given, String>> {
     })
 }
 
-/// Reads files from the disk.
+/// Reads files from the disk, and with a model the CAD files beside it that its
+/// text names. One that cannot be read is left out: the engine then says which
+/// file the text misses.
 #[cfg(not(target_family = "wasm"))]
 pub fn read(paths: &[std::path::PathBuf]) -> Result<Given, String> {
     let one = |path: &std::path::PathBuf| {
@@ -73,12 +75,32 @@ pub fn read(paths: &[std::path::PathBuf]) -> Result<Given, String> {
         let failed = |problem| format!("{shown} could not be read: {problem}");
         let about = std::fs::metadata(path).map_err(failed)?;
         if !about.is_file() || about.len() > LARGEST {
-            return Err(format!("{shown} is no file with a model, or too large for one"));
+            return Err(format!("{shown} is no file with a model, or too large for the editor"));
         }
         let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
         Ok((name, std::fs::read(path).map_err(failed)?))
     };
-    paths.iter().map(one).collect()
+    let mut all = paths.iter().map(one).collect::<Result<Given, String>>()?;
+    for path in paths {
+        if crate::document::end(&path.to_string_lossy()) != "scape" {
+            continue;
+        }
+        let Some((folder, text)) = path.parent().zip(std::fs::read_to_string(path).ok()) else {
+            continue;
+        };
+        for name in crate::document::named(&text) {
+            // A text from somebody else must not make the editor read other folders.
+            let is_plain = |own| matches!(own, std::path::Component::Normal(_));
+            let is_inside = std::path::Path::new(&name).components().all(is_plain);
+            if is_inside
+                && all.iter().all(|own| own.0 != name)
+                && let Ok((_, bytes)) = one(&folder.join(&name))
+            {
+                all.push((name, bytes));
+            }
+        }
+    }
+    Ok(all)
 }
 
 /// Lets somebody choose files with models. The browser gives them to the page,
