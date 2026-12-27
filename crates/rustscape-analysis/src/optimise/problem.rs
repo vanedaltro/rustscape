@@ -157,7 +157,8 @@ pub struct Limit {
     /// comes is above every highest value, and not below any lowest one.
     pub upper: Option<f64>,
     /// How far the measure may be beyond a value nevertheless, in SI units.
-    /// Without it, this is a part of 1e-5 of the value.
+    /// Without it, this is a part of 1e-5 of the value. If the value is zero, it is
+    /// that part of the other value, or else of the typical size of the variable.
     pub tolerance: Option<f64>,
     /// The only case for which this must hold, or `None` for all.
     pub case: Option<String>,
@@ -317,7 +318,8 @@ pub struct OptimiseOptions {
     /// each of which can finish a short search in any case.
     pub runs: usize,
     /// Up to so many combinations of whole numbers, lists and parts are all
-    /// computed, so that the answer is the best one for certain.
+    /// computed, so that the answer is the best one for certain. More than a
+    /// million are never all computed.
     pub combinations: usize,
     /// How many designs a curve of compromises has.
     pub points: usize,

@@ -45,7 +45,7 @@ pub enum MeasureKind {
     Largest,
     /// Its smallest value at any time.
     Smallest,
-    /// Its mean over the time of the run.
+    /// Its mean over the time of the run, which a model can end early.
     Mean,
     /// Its integral over the time of the run.
     Integral,
@@ -330,13 +330,23 @@ struct Track {
     /// On which side of the level the variable was last, or zero.
     side: f64,
     reached: Option<Mark>,
+    /// The values after the last event, with slopes that follow its time.
+    ended: Option<Mark>,
     /// The size that a distance from the level is compared with.
     size: f64,
 }
 
+/// What a run has shown so far.
+struct Seen {
+    tracks: Vec<Track>,
+    /// The time of the last event, and how it moves with each parameter. The run
+    /// may end there.
+    event: Option<(f64, Vec<f64>)>,
+}
+
 /// Follows measures during a run.
 pub(crate) struct Meter {
-    tracks: Arc<Mutex<Vec<Track>>>,
+    seen: Arc<Mutex<Seen>>,
     /// For each measure the name of a parameter, which needs no track, and
     /// whether it is integrated.
     constants: Vec<Option<(String, bool)>>,
@@ -365,6 +375,7 @@ impl Meter {
                 sums: Vec::new(),
                 side: 0.0,
                 reached: None,
+                ended: None,
                 size,
             })
         };
@@ -377,33 +388,43 @@ impl Meter {
         let constants: Vec<Option<(String, bool)>> = known.iter().map(constant).collect();
         let changing = known.iter().zip(&constants).filter(|(_, constant)| constant.is_none());
         let list: Vec<Track> = changing.filter_map(|(own, _)| track(own)).collect();
-        let changes = !list.is_empty();
-        let tracks = Arc::new(Mutex::new(list));
+        let changes = !list.is_empty() || constants.iter().flatten().any(|own| own.1);
+        let seen = Arc::new(Mutex::new(Seen { tracks: list, event: None }));
         if changes {
-            let own = Arc::clone(&tracks);
+            let own = Arc::clone(&seen);
             let watcher = move |run: &Simulator, glance| {
                 see(&mut own.lock().unwrap_or_else(PoisonError::into_inner), run, glance);
             };
             run.set_watcher(Some(Box::new(watcher)));
         }
-        Self { tracks, constants }
+        Self { seen, constants }
     }
 
     /// The measures of a run that has ended, in the order in which they were
     /// asked for, without functions of the program. `followed` names the
     /// parameters by which the run has derivatives.
     pub fn finish(&self, run: &Simulator, stop: f64, followed: &[&str]) -> Outcome<Vec<Found>> {
-        let mut tracks = self.tracks.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
+        let Seen { tracks, event } = &mut *seen;
         let values = run.values_during(run.time());
+        // If the model has ended the run, this moment can depend on parameters.
+        let early = event.as_ref().filter(|own| run.time() < stop && own.0 >= run.time());
+        let mut shift = early.map_or_else(Vec::new, |own| own.1.clone());
+        shift.resize(followed.len(), 0.0);
         let mut tracks = tracks.iter_mut();
         let changing = |own: &mut Track| {
             let slopes = run.present_slopes().iter().map(|list| list[own.symbol]).collect();
-            own.finish(Mark { time: run.time(), value: values[own.symbol], slopes }, stop)
+            let end = Mark { time: run.time(), value: values[own.symbol], slopes };
+            own.finish(end, stop, &shift)
         };
         let constant = |name: &str, integrated: bool| {
-            let factor = if integrated { stop } else { 1.0 };
-            let value = factor * current(run, name);
-            let slopes = followed.iter().map(|own| if *own == name { factor } else { 0.0 });
+            let factor = if integrated { run.time() } else { 1.0 };
+            let now = current(run, name);
+            let value = factor * now;
+            let slopes = followed.iter().zip(&shift).map(|(own, shift)| {
+                let moved = if integrated { now * shift } else { 0.0 };
+                if *own == name { factor + moved } else { moved }
+            });
             let reading = Reading { value: Some(value), time: None };
             Found { reading, extended: value, slopes: slopes.collect() }
         };
@@ -422,10 +443,12 @@ impl Meter {
 }
 
 /// Shows a step or an event to all tracks.
-fn see(tracks: &mut [Track], run: &Simulator, glance: Glance) {
+fn see(seen: &mut Seen, run: &Simulator, glance: Glance) {
+    let tracks = &mut seen.tracks;
     match glance {
         Glance::Step { start } => step(tracks, run, start),
         Glance::Before | Glance::After => {
+            seen.event = Some((run.time(), run.event_shift().to_vec()));
             let (values, slopes) = (run.values_during(run.time()), run.present_slopes());
             for own in tracks.iter_mut() {
                 let value = values[own.symbol];
@@ -536,7 +559,12 @@ impl Track {
             if self.side * (to - level) > 0.0 || side(from, level) * self.side < 0.0 {
                 continue;
             }
-            if self.counts(way) {
+            let counts = self.counts(way);
+            if !counts && to == level {
+                // It has not left its side yet, and may turn back.
+                continue;
+            }
+            if counts {
                 let value = |time: f64| run.values_during(time)[self.symbol] - level;
                 let time = root((left, from - level), (right, to - level), value);
                 self.reached = Some(self.meeting(run, time, (list[0].0, list[list.len() - 1].0)));
@@ -559,13 +587,18 @@ impl Track {
     }
 
     /// The time of a crossing. It moves against the slope of the variable,
-    /// divided by its speed.
+    /// divided by its speed, both just before: there may be a kink at the level.
     fn meeting(&self, run: &Simulator, time: f64, (start, end): (f64, f64)) -> Mark {
-        let slopes = slopes_of(run, time, self.symbol);
-        let width = 1e-4 * (end - start);
-        let (before, after) = ((time - width).max(start), (time + width).min(end));
+        let (length, way) = (end - start, time - start);
         let value = |time: f64| run.values_during(time)[self.symbol];
-        let speed = (value(after) - value(before)) / (after - before);
+        // One that is almost where the step begins has nothing before it.
+        let (side, place) =
+            if way > 1e-6 * length { (-1.0, time - 1e-9 * length) } else { (1.0, time) };
+        let width = side * (1e-4 * length).min(if side < 0.0 { way / 2.0 } else { length });
+        let (near, far) = (value(time + width), value(time + 2.0 * width));
+        // The slope of the parabola through three points.
+        let speed = (4.0 * near - 3.0 * value(time) - far) / (2.0 * width);
+        let slopes = slopes_of(run, place, self.symbol);
         Mark { time, value: time, slopes: slopes.iter().map(|slope| -slope / speed).collect() }
     }
 
@@ -578,6 +611,10 @@ impl Track {
             return;
         }
         let value = mark.value;
+        if self.kind == MeasureKind::End {
+            self.ended = Some(mark);
+            return;
+        }
         match self.kind {
             MeasureKind::Largest => self.best_of_event(1.0, mark),
             MeasureKind::Smallest => self.best_of_event(-1.0, mark),
@@ -609,9 +646,19 @@ impl Track {
         }
     }
 
-    fn finish(&mut self, end: Mark, stop: f64) -> Found {
+    /// Sums up a run that should have gone on to `stop`. Its end moves by `shift`
+    /// for each unit of each parameter, which is zero unless the model ended it.
+    fn finish(&mut self, mut end: Mark, stop: f64, shift: &[f64]) -> Found {
         if self.last.is_nan() {
             self.begin(end.clone());
+        }
+        // The last event took away what the time after it would have added.
+        for (sum, shift) in self.sums.iter_mut().zip(shift) {
+            *sum += end.value * shift;
+        }
+        if let Some(last) = self.ended.take().filter(|own| own.time >= end.time && end.time < stop)
+        {
+            end.slopes = last.slopes;
         }
         let found = |value: f64, time: Option<f64>, slopes: Vec<f64>| Found {
             reading: Reading { value: Some(value), time },
@@ -624,9 +671,11 @@ impl Track {
                 found(best.value, Some(best.time), best.slopes)
             }
             MeasureKind::Integral => found(self.sum, None, self.sums.clone()),
-            MeasureKind::Mean if stop > 0.0 => {
-                let slopes = self.sums.iter().map(|sum| sum / stop).collect();
-                found(self.sum / stop, None, slopes)
+            MeasureKind::Mean if end.time > 0.0 => {
+                let mean = self.sum / end.time;
+                let slopes = self.sums.iter().zip(shift);
+                let slopes = slopes.map(|(sum, shift)| (sum - mean * shift) / end.time).collect();
+                found(mean, None, slopes)
             }
             // The mean of no time is the only value.
             MeasureKind::End | MeasureKind::Function | MeasureKind::Mean => {
@@ -780,7 +829,8 @@ fn root(
     }
     let length = right - left;
     for _ in 0..100 {
-        if above == 0.0 || right - left <= 1e-14 * length {
+        // It can stay at the value, of which the first moment is wanted.
+        if right - left <= 1e-14 * length {
             break;
         }
         let guess = right - above * (right - left) / (above - below);
@@ -829,5 +879,8 @@ mod tests {
         let line = |t: f64| t * t * t - 0.2;
         let found = root((0.0, -0.2), (1.0, 0.8), line);
         assert!((found - 0.2_f64.cbrt()).abs() < 1e-13, "{found}");
+        // It stays there.
+        let found = root((0.0, -0.3), (1.0, 0.0), |t: f64| (t - 0.3).min(0.0));
+        assert!((found - 0.3).abs() < 1e-13, "{found}");
     }
 }

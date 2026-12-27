@@ -10,7 +10,7 @@
 //! numbers belong to a design and not to a thread, so the result is the same for
 //! every number of threads.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::search::{Axis, Plan, Record, Score};
 use crate::random::Draws;
@@ -41,8 +41,10 @@ impl Archive {
     /// nothing if the search was stopped.
     pub fn compute(&mut self, plan: &Plan, places: &[Vec<f64>]) -> Option<Vec<Score>> {
         let mut new: Vec<&Vec<f64>> = Vec::new();
+        let mut keys = BTreeSet::new();
         for place in places {
-            if !self.known.contains_key(&key(place)) && !new.contains(&place) {
+            let own = key(place);
+            if !self.known.contains_key(&own) && keys.insert(own) {
                 new.push(place);
             }
         }
@@ -142,7 +144,8 @@ fn mix(
             Axis::Steps(count) => {
                 let last = as_float(count - 1);
                 let near = if choice < 0.05 { -1.0 } else { f64::from(choice > 0.95) };
-                (wished.round() + near).clamp(0.0, last)
+                // Zero must not get a sign, which would make it another place.
+                (wished.round() + near).clamp(0.0, last) + 0.0
             }
             // Parts have no order, so differences mean nothing.
             Axis::Kinds(count) if choice < 0.1 => as_float(below(*count, draws)),

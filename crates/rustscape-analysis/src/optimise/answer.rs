@@ -24,7 +24,8 @@ pub enum Ending {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Coverage {
-    /// All of so many combinations were computed, so no better one exists.
+    /// All of so many combinations were computed, so no better one exists, unless
+    /// it is among those whose runs failed.
     All(usize),
     /// For each of so many combinations of whole numbers, lists and parts, the
     /// best continuous parameters were searched.

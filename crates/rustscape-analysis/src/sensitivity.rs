@@ -1,7 +1,7 @@
 //! How variables along a run depend on parameters.
 
 use rustscape_compile::CompiledModel;
-use rustscape_ir::Diagnostic;
+use rustscape_ir::{Diagnostic, ExprId, Op, Trigger};
 use rustscape_solve::Simulator;
 
 use crate::experiment::{check_name, set};
@@ -54,7 +54,8 @@ impl Sensitivities {
 /// events happen earlier or later. Times are in seconds from the start and must
 /// not decrease; the `stop` of the experiment is not used.
 ///
-/// Models with delays, ramps or rate limits remember their past. For those, the
+/// Models with delays, ramps or rate limits remember their past, and timers whose
+/// time can change move without a condition that shows it. For those, the
 /// derivatives come from pairs of precise runs with slightly different
 /// parameters, and a warning says so.
 ///
@@ -103,13 +104,33 @@ pub(crate) fn remembers(experiment: &Experiment) -> bool {
     !runtime.delays.is_empty()
         || !runtime.ramps.is_empty()
         || !runtime.slews.is_empty()
+        || runtime.events.iter().any(|event| has_moving_timer(&experiment.model, &event.trigger))
         || experiment.prepare.is_some()
+}
+
+/// Whether the time of a timer depends on anything but the time of the run.
+fn has_moving_timer(model: &CompiledModel, trigger: &Trigger) -> bool {
+    let graph = model.graph();
+    let moves = |root: ExprId| {
+        let mut all = graph.reachable(&[root]).into_iter();
+        all.any(|id| graph.op(id).is_atom() && !matches!(graph.op(id), Op::Constant(_) | Op::Time))
+    };
+    match trigger {
+        Trigger::Timer(first, period) => moves(*first) || period.is_some_and(moves),
+        Trigger::Any(items) | Trigger::All(items) => {
+            items.iter().any(|item| has_moving_timer(model, item))
+        }
+        Trigger::While(trigger, _) => has_moving_timer(model, trigger),
+        Trigger::Unless(yes, no) => has_moving_timer(model, yes) || has_moving_timer(model, no),
+        _ => false,
+    }
 }
 
 /// What to know about derivatives from pairs of runs.
 pub(crate) fn from_pairs() -> Diagnostic {
     warning("sensitivities of this model come from pairs of slightly different runs").help(
-        "it has delays, ramps, rate limits or simulation units, whose memory is not differentiated",
+        "it has delays, ramps, rate limits, timers whose time can change or simulation units, whose \
+         memory is not differentiated",
     )
 }
 

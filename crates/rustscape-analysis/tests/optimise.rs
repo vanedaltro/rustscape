@@ -12,7 +12,8 @@ use rustscape_analysis::{
     Coverage, DesignCase, DesignParameter, DesignProblem, Ending, Experiment, Goal, Limit, Measure,
     OptimiseOptions, Optimum, Over, Part, RangeEnd, Stop, optimise,
 };
-use rustscape_ir::{Expr, Model, Priority};
+use rustscape_ir::{Expr, HostError, Model, Priority};
+use rustscape_solve::interruptible;
 
 fn solve(base: &Experiment, problem: &DesignProblem) -> Optimum {
     with(base, problem, &OptimiseOptions::default())
@@ -169,7 +170,7 @@ fn a_time_that_must_come_early_is_kept() {
     near(found.best().value("T").unwrap(), 4.0 / std::f64::consts::LN_2, 1e-4);
 }
 
-/// Two gears between two others: the ratio is `a c / (b d)`.
+/// Two gears with `a` and `b` teeth for a ratio of 0.377.
 fn gears() -> Experiment {
     let teeth = [("a", 20.0, "1"), ("b", 20.0, "1")];
     formulas(&teeth, &[("error", "1"), ("size", "1")], |x| {
@@ -303,6 +304,73 @@ fn two_goals_give_a_known_curve() {
     assert_eq!((values, found.coverage), (vec![0.0, 1.0, 2.0], Coverage::All(21)));
 }
 
+/// Alone, the second goal does not care for `y`, but the best designs for both
+/// have `y = 0`.
+#[test]
+fn the_ends_of_a_curve_are_on_it() {
+    let base =
+        formulas(&[("x", 0.5, "1"), ("y", 0.8, "1")], &[("f", "1"), ("g", "1"), ("h", "1")], |x| {
+            let away = (&x[0] - 1.0) * (&x[0] - 1.0) + &x[1] * &x[1];
+            vec![away, &x[0] * &x[0], x[0].clone()]
+        });
+    let ranges = || ["x", "y"].map(|name| DesignParameter::between(name, -3.0, 3.0)).to_vec();
+    for (first, second) in [("f", "g"), ("g", "f")] {
+        let problem = DesignProblem::new(ranges(), Goal::small(end(first)));
+        let found = solve(&base, &problem.and(Goal::small(end(second))));
+        assert!(found.designs.len() >= 10, "{found}");
+        for own in &found.designs {
+            // On the curve, sqrt(f) + sqrt(g) = 1.
+            let sum: f64 = own.goals.iter().map(|goal| goal.value.unwrap().max(0.0).sqrt()).sum();
+            near(sum, 1.0, 1e-3);
+        }
+        let ends = [&found.designs[0], &found.designs[found.designs.len() - 1]];
+        let mut x = ends.map(|own| own.value("x").unwrap());
+        x.sort_by(f64::total_cmp);
+        close(x[0], 0.0, 1e-3);
+        close(x[1], 1.0, 1e-3);
+    }
+}
+
+#[test]
+fn a_small_value_of_a_limit_counts_beside_a_large_one() {
+    let base = formulas(&[("x", 10.0, "1")], &[("f", "1")], |x| vec![x[0].clone()]);
+    let list = vec![DesignParameter::list("x", &[-5.0, 0.5, 2.0, 1e5])];
+    let problem = DesignProblem::new(list, Goal::small(end("f"))).subject_to(Limit::between(
+        end("f"),
+        1.0,
+        1e6,
+    ));
+    let found = solve(&base, &problem);
+    assert_eq!((found.best().value("x"), found.kept()), (Some(2.0), true), "{found}");
+}
+
+#[test]
+fn an_interrupted_curve_is_an_error() {
+    let base = formulas(&[("x", 1.0, "1")], &[("f", "1"), ("g", "1")], |x| {
+        vec![&x[0] * &x[0], (&x[0] - 2.0) * (&x[0] - 2.0)]
+    });
+    let whole = vec![DesignParameter::whole("x", -2, 3)];
+    let problem = DesignProblem::new(whole, Goal::small(end("f"))).and(Goal::small(end("g")));
+    // Whenever it happens, also while the answer is put together.
+    let mut finished = 0;
+    for calls in 0..200 {
+        let count = AtomicUsize::new(0);
+        let check = move || {
+            let enough = count.fetch_add(1, Ordering::Relaxed) >= calls;
+            if enough { Err(HostError::new("enough", ())) } else { Ok(()) }
+        };
+        let options = OptimiseOptions { threads: 1, ..OptimiseOptions::default() };
+        match interruptible(check, || optimise(&base, &problem, &options)) {
+            Ok(found) => {
+                finished += 1;
+                assert_eq!(found.designs.len(), 3, "{found}");
+            }
+            Err(errors) => assert!(text(&errors).contains("enough"), "{}", text(&errors)),
+        }
+    }
+    assert!(finished > 0 && finished < 200, "{finished}");
+}
+
 #[test]
 fn limits_that_conflict_are_named_with_the_closest_design() {
     let base = formulas(
@@ -368,7 +436,7 @@ fn answers_are_the_same_for_every_number_of_threads() {
         vec![DesignParameter::between("a", -2.0, 2.0), own]
     };
     let smooth = DesignProblem::new(ranges(false), Goal::large(end("y")));
-    let two = DesignProblem::new(ranges(false), Goal::large(end("y"))).and(Goal::small(end("x")));
+    let two = DesignProblem::new(ranges(false), Goal::large(end("y"))).and(Goal::large(end("x")));
     let mixed = DesignProblem::new(ranges(true), Goal::large(end("y")));
     let few = OptimiseOptions { combinations: 1, runs: 3000, ..OptimiseOptions::default() };
     for (problem, base) in [
@@ -456,6 +524,7 @@ fn questions_without_sense_are_refused() {
         (DesignProblem::new(range("a"), Goal::small(end("none"))), "none"),
         (DesignProblem::new([range("a"), range("a")].concat(), goal()), "more than once"),
         (DesignProblem::new(vec![DesignParameter::between("a", 2.0, 1.0)], goal()), "higher"),
+        (DesignProblem::new(vec![DesignParameter::between("a", -1e308, 1e308)], goal()), "wide"),
         (DesignProblem::new(vec![DesignParameter::list("a", &[])], goal()), "list"),
         (DesignProblem::new(range("a"), goal()).subject_to(empty), "no sense"),
         (DesignProblem::new(range("a"), goal().over(Over::Case("x".into()))), "no case"),

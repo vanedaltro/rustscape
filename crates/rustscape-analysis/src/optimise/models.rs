@@ -371,8 +371,7 @@ impl<'a> Models<'a> {
             let usual = nominal(model, &own.measure, stop);
             let largest = [own.lower, own.upper].into_iter().flatten();
             let largest = largest.fold(0.0_f64, |most, value| most.max(value.abs()));
-            let size = if largest > 0.0 { largest } else { usual };
-            let tolerance = own.tolerance.map_or(TOLERANCE, |own| own / size);
+            let other = if largest > 0.0 { largest } else { usual };
             let timed = matches!(own.measure.kind, MeasureKind::Reaches { .. });
             for (case, given) in self.cases.iter().enumerate() {
                 if own.case.as_ref().is_some_and(|name| *name != given.name) {
@@ -383,6 +382,9 @@ impl<'a> Models<'a> {
                     // A time that never comes is one after the end.
                     let late = timed && upper && value >= stop;
                     let value = if late { stop } else { value };
+                    // Each value has its own size: 1 Pa of a range up to 1 MPa too.
+                    let size = if value == 0.0 { other } else { value.abs() };
+                    let tolerance = own.tolerance.map_or(TOLERANCE, |own| own / size);
                     let tolerance = if late { 0.0 } else { tolerance };
                     let bound = Bound { limit: Some(position), case, upper, value, size };
                     all.push((bound, own.measure.clone(), tolerance));
@@ -635,6 +637,9 @@ fn chart(name: &str, values: &DesignValues) -> Result<(Map, Axis), Diagnostic> {
         DesignValues::Between(lower, upper) => {
             if !(lower.is_finite() && upper.is_finite() && lower < upper) {
                 return Err(error(format!("`{name}` needs a lowest and a higher highest value")));
+            }
+            if !(upper - lower).is_finite() || (*lower > 0.0 && !(upper / lower).is_finite()) {
+                return Err(error(format!("the range of `{name}` is too wide to compute with")));
             }
             let wide = *lower > 0.0 && upper / lower >= WIDE;
             let map = if wide { Map::Factors(*lower, *upper) } else { Map::Even(*lower, *upper) };

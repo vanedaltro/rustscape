@@ -345,6 +345,26 @@ impl Search<'_> {
         self.fresh = true;
     }
 
+    /// Whether steps are short only because of the curvature that was learnt, which
+    /// limits with great forces can make far too large. Without it, the slopes
+    /// still lead away from the place.
+    fn is_misled(&mut self, place: &[f64], model: &Model) -> bool {
+        if self.fresh {
+            return false;
+        }
+        let learnt = std::mem::replace(&mut self.curvature, identity(place.len(), 1.0));
+        let plain = self.solve(place, model, &model.limits, None);
+        self.curvature = learnt;
+        plain.is_some_and(|step| largest(&step.way) > 100.0 * self.rules.tolerance)
+    }
+
+    /// Forgets what was learnt on the way to a place, but not the place.
+    fn begin_again(&mut self) {
+        self.forget();
+        self.costs.fill(0.0);
+        self.radius = self.radius.max(FLAT);
+    }
+
     /// Raises the cost of violations above the forces of the limits.
     fn price(&mut self, step: &Step) {
         for (cost, force) in self.costs.iter_mut().zip(&step.forces) {
@@ -508,7 +528,12 @@ pub(crate) fn descend(
         let length = largest(&step.way);
         let noise = rules.precision * before.abs().max(rules.precision);
         if let Some(end) = search.is_done(&step, gain, noise) {
-            break end;
+            if disappointed || !search.is_misled(&place, &model) {
+                break end;
+            }
+            disappointed = true;
+            search.begin_again();
+            continue;
         }
         let (next, new, part) = match search.walk(&place, &model, &step, gain, compute) {
             Walk::Taken(next, new, part) => (next, new, part),
@@ -629,6 +654,55 @@ pub(crate) mod tests {
                 },
                 best: vec![0.0, 1.0, 2.0, -1.0],
                 goal: -44.0,
+            },
+            Known {
+                name: "113",
+                ranges: wide(10, (-20.0, 20.0)),
+                start: vec![2.0, 3.0, 5.0, 5.0, 1.0, 2.0, 7.0, 3.0, 6.0, 10.0],
+                numbers: |x| {
+                    let square = |value: f64| value * value;
+                    vec![
+                        square(x[0]) + square(x[1]) + x[0] * x[1] - 14.0 * x[0] - 16.0 * x[1]
+                            + square(x[2] - 10.0)
+                            + 4.0 * square(x[3] - 5.0)
+                            + square(x[4] - 3.0)
+                            + 2.0 * square(x[5] - 1.0)
+                            + 5.0 * square(x[6])
+                            + 7.0 * square(x[7] - 11.0)
+                            + 2.0 * square(x[8] - 10.0)
+                            + square(x[9] - 7.0)
+                            + 45.0,
+                        (4.0 * x[0] + 5.0 * x[1] - 3.0 * x[6] + 9.0 * x[7] - 105.0) / 105.0,
+                        10.0 * x[0] - 8.0 * x[1] - 17.0 * x[6] + 2.0 * x[7],
+                        (-8.0 * x[0] + 2.0 * x[1] + 5.0 * x[8] - 2.0 * x[9] - 12.0) / 12.0,
+                        (3.0 * square(x[0] - 2.0) + 4.0 * square(x[1] - 3.0) + 2.0 * square(x[2])
+                            - 7.0 * x[3]
+                            - 120.0)
+                            / 120.0,
+                        (5.0 * square(x[0]) + 8.0 * x[1] + square(x[2] - 6.0) - 2.0 * x[3] - 40.0)
+                            / 40.0,
+                        (0.5 * square(x[0] - 8.0) + 2.0 * square(x[1] - 4.0) + 3.0 * square(x[4])
+                            - x[5]
+                            - 30.0)
+                            / 30.0,
+                        square(x[0]) + 2.0 * square(x[1] - 2.0) - 2.0 * x[0] * x[1] + 14.0 * x[4]
+                            - 6.0 * x[5],
+                        -3.0 * x[0] + 6.0 * x[1] + 12.0 * square(x[8] - 8.0) - 7.0 * x[9],
+                    ]
+                },
+                best: vec![
+                    2.171_996,
+                    2.363_683,
+                    8.773_926,
+                    5.095_984,
+                    0.990_654_8,
+                    1.430_574,
+                    1.321_644,
+                    9.828_726,
+                    8.280_092,
+                    8.375_927,
+                ],
+                goal: 24.306_209_1,
             },
             Known {
                 name: "71",
@@ -819,5 +893,29 @@ pub(crate) mod tests {
         let point = bent(&first);
         let found = descend(&task, (first, point), EXACT, &mut |place| Trial::Done(bent(place)));
         assert_eq!(found.end, End::Stuck, "{found:?}");
+    }
+
+    /// Problem 6 of the same collection: a goal on a curve whose slopes are much
+    /// steeper than its own. Steps back to the curve teach a curvature that would
+    /// end the search far from the best place.
+    #[test]
+    fn a_steep_limit_does_not_end_a_search_early() {
+        let numbers = |z: &[f64]| {
+            let (a, b) = (20.0 * z[0] - 10.0, 20.0 * z[1] - 10.0);
+            let away = 10.0 * (b - a * a);
+            vec![(1.0 - a) * (1.0 - a), away, -away]
+        };
+        let task = plain(3);
+        for first in [[0.44, 0.55], [0.1, 0.9], [0.9, 0.1], [0.35, 0.65], [0.02, 0.5]] {
+            for tolerance in [1e-6, 1e-8] {
+                let rules = Rules { tolerance, ..EXACT };
+                let point = differenced(&numbers, &first);
+                let found = descend(&task, (first.to_vec(), point), rules, &mut |place| {
+                    Trial::Done(differenced(&numbers, place))
+                });
+                assert_eq!(found.end, End::Settled, "{first:?}");
+                assert!((20.0 * found.place[0] - 11.0).abs() < 1e-3, "{first:?}: {found:?}");
+            }
+        }
     }
 }

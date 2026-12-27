@@ -56,7 +56,8 @@ impl Score {
 
     /// Whether it is better by more than rounding.
     pub fn is_clearly_better(&self, other: &Self) -> bool {
-        let less = |a: f64, b: f64| a < b - 1e-9 * b.abs();
+        // Any design is better than one that failed.
+        let less = |a: f64, b: f64| if b.is_finite() { a < b - 1e-9 * b.abs() } else { a < b };
         if self.violation == other.violation {
             return less(self.goal, other.goal);
         }
@@ -66,7 +67,7 @@ impl Score {
     /// Whether both are equally good for all purposes. `size` is the typical size
     /// of a goal.
     fn is_like(&self, other: &Self, size: f64) -> bool {
-        let near = |a: f64, b: f64, size: f64| (a - b).abs() <= 1e-4 * size;
+        let near = |a: f64, b: f64, size: f64| (a - b).abs() <= SAME * size;
         self.is_kept() == other.is_kept()
             && near(self.violation, other.violation, other.violation)
             && (!other.is_kept() || near(self.goal, other.goal, size))
@@ -138,6 +139,10 @@ pub(crate) struct Solution {
     /// without them.
     pub bent: bool,
 }
+
+/// Goals that differ by less than this part of their size count as the same, and
+/// so do places that differ by less than this part of each range.
+const SAME: f64 = 1e-4;
 
 /// The most and the fewest designs for one search with slopes.
 const MOST_TRIALS: usize = 400;
@@ -444,7 +449,14 @@ fn ranked(
         let spread =
             kept.fold(0.0_f64, |most, own| most.max((own.score.goal - best.score.goal).abs()));
         let size = if best.score.goal == 0.0 { spread } else { best.score.goal.abs() };
-        candidates.iter().filter(|own| own.score.is_like(&best.score, size)).count()
+        // A goal of about zero has no size, but its place has.
+        let is_there = |own: &Candidate| {
+            let near = |(a, b): (&f64, &f64)| (a - b).abs() <= SAME;
+            own.score.is_kept() == best.score.is_kept()
+                && own.place.iter().zip(&best.place).all(near)
+        };
+        let same = |own: &&Candidate| own.score.is_like(&best.score, size) || is_there(own);
+        candidates.iter().filter(same).count()
     });
     Solution { candidates, searches, reached, seen, records, bent }
 }
@@ -583,6 +595,37 @@ mod tests {
         let again = solve(1);
         assert_eq!(again.candidates[0].place, best.place);
         assert_eq!(again.reached, found.reached);
+    }
+
+    #[test]
+    fn a_goal_of_zero_is_reached_from_all_starts() {
+        // Every start ends at another tiny number.
+        let bench = Formula {
+            ranges: vec![(-10.0, 20.0); 2],
+            numbers: |x| vec![(x[0] - 3.0).powi(2) + 2.0 * (x[1] - 1.0).powi(2)],
+        };
+        let found = plan(&bench, &[Axis::Range; 2], 2).solve();
+        assert_eq!((found.reached, found.searches), (8, 8), "{:?}", found.candidates);
+    }
+
+    #[test]
+    fn a_first_design_that_works_is_clearly_better() {
+        let good = Score { violation: 2.0, goal: 1.0 };
+        assert!(good.is_clearly_better(&Score::FAILED) && !Score::FAILED.is_clearly_better(&good));
+        assert!(!Score::FAILED.is_clearly_better(&Score::FAILED));
+    }
+
+    #[test]
+    fn many_combinations_are_told_apart_quickly() {
+        let bench = Formula { ranges: vec![(0.0, 1.0); 2], numbers: |x| vec![x[0] - x[1]] };
+        let mut many = plan(&bench, &[Axis::Steps(500); 2], 2);
+        many.combinations = 250_000;
+        // Comparing each with each other one would take minutes.
+        let begin = std::time::Instant::now();
+        let found = many.solve();
+        assert_eq!(found.seen, Seen::All(250_000));
+        assert_eq!(found.candidates[0].place, [0.0, 499.0]);
+        assert!(begin.elapsed().as_secs() < 20, "{:?}", begin.elapsed());
     }
 
     #[test]

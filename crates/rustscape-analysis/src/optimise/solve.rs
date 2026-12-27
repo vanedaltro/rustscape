@@ -26,6 +26,10 @@ struct Chosen {
     descent: Option<(Descent, bool)>,
 }
 
+/// The most combinations that are all computed, whatever the options say. They
+/// are kept in memory, and more would take days.
+const MOST_COMBINATIONS: usize = 1_000_000;
+
 /// How often a design is corrected for the difference between the runs of the
 /// search and ordinary ones.
 const CORRECTIONS: usize = 3;
@@ -90,7 +94,7 @@ impl Asked<'_> {
             seeds,
             starts: self.options.starts,
             seed: self.options.seed,
-            combinations: self.options.combinations,
+            combinations: self.combinations(),
             rules: Rules {
                 tolerance: self.options.tolerance,
                 precision: precision.max(1e-14),
@@ -102,6 +106,11 @@ impl Asked<'_> {
                 stop: self.options.stop.clone(),
             },
         }
+    }
+
+    /// Up to so many combinations are all computed.
+    fn combinations(&self) -> usize {
+        self.options.combinations.min(MOST_COMBINATIONS)
     }
 
     fn is_stopped(&self) -> bool {
@@ -247,11 +256,12 @@ impl Asked<'_> {
             Axis::Range => usize::MAX,
             Axis::Steps(own) | Axis::Kinds(own) => count.saturating_mul(*own),
         });
-        if choices <= self.options.combinations {
+        if choices <= self.combinations() {
             return self.exact_curve();
         }
         let points = self.options.points;
-        let share = points + 2;
+        // Both ends are searched twice.
+        let share = points + 4;
         let other = self.second();
         let seeds = vec![models.seed.clone()];
         let plan = self.plan(models.task.clone(), seeds.clone(), share);
@@ -271,6 +281,18 @@ impl Asked<'_> {
         let mut found = vec![(first, models.task.clone())];
         if let Ok(last) = far {
             let goal = |own: &Chosen| highest(&other, &own.shown.point);
+            let (mut last, mut last_task) = (last, task);
+            if goal(&found[0].0) > goal(&last) {
+                // Many designs can be the best for one goal alone. Of those, the
+                // one that is best for the other goal is on the curve.
+                let (first, _) = &found[0];
+                let nearer = self.tightened(first, &last, (&models.task.goals, &other), share);
+                let further = self.tightened(&last, first, (&other, &models.task.goals), share);
+                if let Some(nearer) = nearer {
+                    found[0] = nearer;
+                }
+                (last, last_task) = further.unwrap_or((last, last_task));
+            }
             let (from, to) = (goal(&found[0].0), goal(&last));
             if from > to {
                 for k in 1..points - 1 {
@@ -286,7 +308,7 @@ impl Asked<'_> {
                         found.push((own, task));
                     }
                 }
-                found.push((last, task));
+                found.push((last, last_task));
             }
         }
         let kept = |(own, _): &(Chosen, Task)| models.task.violation(&own.shown.point) == 0.0;
@@ -300,6 +322,34 @@ impl Asked<'_> {
         });
         let designs = designs.collect();
         Ok(self.finish(designs, Vec::new(), &solution, found[kept[0]].0.end))
+    }
+
+    /// Of all designs that are as good as `best` for one goal, the one that is the
+    /// best for the other goal, if it is clearly better there. `end` is the best
+    /// for the other goal alone; the distances from it are the sizes of both.
+    fn tightened(
+        &self,
+        best: &Chosen,
+        end: &Chosen,
+        (kept, other): (&[Row], &[Row]),
+        share: usize,
+    ) -> Option<(Chosen, Task)> {
+        let own = |rows: &[Row], chosen: &Chosen| highest(rows, &chosen.shown.point);
+        let goal = own(kept, best);
+        let (size, gain) = (own(kept, end) - goal, own(other, best) - own(other, end));
+        if !(size > 0.0 && gain > 0.0) || self.is_stopped() {
+            return None;
+        }
+        let base = Task { goals: other.to_vec(), ..self.models.task.clone() };
+        let mut task = capped(&base, kept, goal, size);
+        let count = base.limits.len();
+        task.tolerances[count..].fill(EQUAL);
+        let plan = self.plan(task.clone(), vec![best.place.clone()], share);
+        let found = self.choose(&plan, &plan.solve()).ok()?;
+        let better = base.violation(&found.shown.point) == 0.0
+            && own(kept, &found) <= goal + 1e-4 * size
+            && own(other, &found) < own(other, best) - 1e-3 * gain;
+        better.then_some((found, task))
     }
 
     /// The curve of compromises among all combinations.
@@ -334,6 +384,11 @@ impl Asked<'_> {
             Some(self.describe(&own, &solution, &models.task, false))
         });
         let designs: Vec<FoundDesign> = designs.collect();
+        if designs.is_empty() {
+            // The program was interrupted meanwhile.
+            poll(0.0)?;
+            return Err(vec![error("the designs could not be computed again")]);
+        }
         Ok(self.finish(designs, Vec::new(), &solution, best.end))
     }
 
@@ -738,6 +793,11 @@ impl Asked<'_> {
         (forces, known)
     }
 }
+
+/// How much worse a goal may become for the other one at an end of a curve, as a
+/// part of its range on the curve. At a smooth end, the other goal gains by the
+/// root of this, which must stay small.
+const EQUAL: f64 = 1e-9;
 
 /// How far designs are away that give slopes of functions of the program.
 const NEARBY: f64 = 1e-3;

@@ -8,7 +8,9 @@ use std::f64::consts::{E, PI};
 
 use common::{close, experiment, near, q, single, text, tight};
 use rustscape_analysis::{Experiment, Measure, Measured, Way, measure};
-use rustscape_ir::{BinaryOp, ChartBuilder, Expr, Model, Operator, Priority};
+use rustscape_ir::{
+    BinaryOp, ChartBuilder, Crossing, Expr, Model, Operator, Priority, Stop, Trigger,
+};
 use rustscape_solve::Sampling;
 
 fn above(a: impl Into<Expr>, b: impl Into<Expr>) -> Expr {
@@ -223,6 +225,90 @@ fn a_crossing_that_never_happens_has_no_number() {
     assert!(found.readings[1].value.unwrap() > 0.37);
     close(found.readings[2].value.unwrap(), 0.37, 1e-3);
     assert_eq!(found.readings[3].value, None);
+}
+
+/// A model that ends its own run at a time that a parameter decides.
+#[test]
+fn a_run_that_the_model_ends_is_measured_to_there() {
+    let model = single(|c| {
+        let last = c.parameter("last", 2.0, "s")?;
+        let rate = c.parameter("rate", 3.0, "1/s")?;
+        let x = c.variable("x", "1")?;
+        c.initial(&x, 0.0, Priority::High)?;
+        c.equation(x.der(), rate)?;
+        let over = (Expr::time() - last) / q(1.0, "s");
+        c.stop_on(&Crossing::of(&over).trigger(), Stop::Finish)
+    });
+    let base = experiment(&model, &["last", "rate"]).until(5.0);
+    let measures = [
+        Measure::mean("x"),
+        Measure::integral("x"),
+        Measure::integral("last"),
+        Measure::end("x"),
+        Measure::largest("x"),
+    ];
+    // With x = r t up to T: r T / 2, r T^2 / 2, T^2, r T and r T.
+    let found = measured(&base, &measures, &["last", "rate"]);
+    let wanted =
+        [(3.0, 1.5, 1.0), (6.0, 6.0, 2.0), (4.0, 4.0, 0.0), (6.0, 3.0, 2.0), (6.0, 3.0, 2.0)];
+    for (row, (value, of_time, of_rate)) in wanted.into_iter().enumerate() {
+        near(found.readings[row].value.unwrap(), value, 1e-6);
+        close(found.slopes[(row, 0)], of_time, 1e-5);
+        close(found.slopes[(row, 1)], of_rate, 1e-5);
+    }
+    agree(&base, &measures, &["last", "rate"], 1e-4);
+}
+
+/// The time of a timer is a parameter here, and no condition shows it.
+#[test]
+fn a_timer_that_moves_has_derivatives_from_pairs() {
+    let base = |moves: bool| {
+        let model = single(|c| {
+            let last = c.parameter("last", 2.0, "s")?;
+            let rate = c.parameter("rate", 3.0, "1/s")?;
+            let x = c.variable("x", "1")?;
+            c.initial(&x, 0.0, Priority::High)?;
+            c.equation(x.der(), rate)?;
+            let then = if moves { last } else { q(2.0, "s") };
+            c.stop_on(&Trigger::Timer(then, None), Stop::Finish)
+        });
+        experiment(&model, &["last", "rate"]).until(5.0)
+    };
+    let measures = [Measure::end("x"), Measure::integral("x")];
+    let found = measured(&base(true), &measures, &["last", "rate"]);
+    near(found.slopes[(0, 0)], 3.0, 1e-5);
+    near(found.slopes[(1, 0)], 6.0, 1e-5);
+    near(found.slopes[(1, 1)], 2.0, 1e-5);
+    assert!(text(&found.warnings).contains("pairs of slightly different runs"));
+    let fixed = measured(&base(false), &measures, &["rate"]);
+    near(fixed.slopes[(1, 0)], 2.0, 1e-5);
+    assert_eq!(text(&fixed.warnings), "");
+}
+
+/// A signal that stops at a value has met it, but only from its own side.
+#[test]
+fn a_value_that_is_only_touched_is_met_from_one_side() {
+    let base = |back: bool| {
+        let model = single(|c| {
+            let rate = c.parameter("rate", 2.0, "1/s")?;
+            let y = c.variable("y", "1")?;
+            let t = rate * Expr::time();
+            let falls = (1.0 - &t).combine(BinaryOp::Maximum, 0.0);
+            c.equation(y, if back { falls.combine(BinaryOp::Maximum, t - 2.0) } else { falls })
+        });
+        experiment(&model, &["rate"]).until(4.0)
+    };
+    let zero = |way: Way| Measure::reaches_from("y", 0.0, way);
+    for back in [false, true] {
+        let measures = [zero(Way::Either), zero(Way::Falling), zero(Way::Rising)];
+        let found = measured(&base(back), &measures, &["rate"]);
+        for row in 0..2 {
+            // At 1 / rate, and not at the next moment that is looked at.
+            near(found.readings[row].value.unwrap(), 0.5, 1e-9);
+            near(found.slopes[(row, 0)], -0.25, 1e-6);
+        }
+        assert_eq!(found.readings[2].value, None);
+    }
 }
 
 /// A swinging mass that hits a wall and loses speed there.
