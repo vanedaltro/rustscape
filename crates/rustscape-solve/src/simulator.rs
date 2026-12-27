@@ -347,8 +347,6 @@ pub struct Simulator {
     series: Arc<()>,
     boost: Boost,
     crawl: Crawl,
-    /// The largest absolute values so far of some symbols.
-    peaks: Vec<(SymbolId, f64)>,
 }
 
 /// The result of a step that is not accepted yet.
@@ -488,7 +486,6 @@ impl Simulator {
             series: Arc::new(()),
             boost: Boost::default(),
             crawl: Crawl::default(),
-            peaks: Vec::new(),
             model,
         };
         let targets = simulator.targets();
@@ -615,7 +612,7 @@ impl Simulator {
     /// recorded. Names that do not exist are left out.
     pub fn follow_peaks(&mut self, names: &[&str]) {
         let symbols = names.iter().filter_map(|name| self.symbol_named(name));
-        self.peaks = symbols.map(|symbol| (symbol, 0.0)).collect();
+        self.counts.peaks = symbols.map(|symbol| (symbol, 0.0)).collect();
         if self.state.started {
             self.note_peaks();
         }
@@ -627,11 +624,11 @@ impl Simulator {
     #[must_use]
     pub fn peak(&self, name: &str) -> Option<f64> {
         let symbol = self.symbol_named(name)?;
-        self.peaks.iter().find(|own| own.0 == symbol).map(|own| own.1)
+        self.counts.peaks.iter().find(|own| own.0 == symbol).map(|own| own.1)
     }
 
     fn note_peaks(&mut self) {
-        for (symbol, peak) in &mut self.peaks {
+        for (symbol, peak) in &mut self.counts.peaks {
             *peak = peak.max(self.state.values[symbol.index()].abs());
         }
     }
@@ -1134,7 +1131,6 @@ impl Simulator {
             Sampling::Steps => self.record_row(),
             _ => self.record_samples()?,
         }
-        self.peaks.iter_mut().for_each(|own| own.1 = 0.0);
         self.note_peaks();
         self.finish_point();
         self.companion_starts()?;

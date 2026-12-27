@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use rustscape_compile::SymbolId;
 use rustscape_ir::{ExprId, Model, Op, Origin, UnaryOp};
 
 use crate::event::Cause;
@@ -64,6 +65,8 @@ pub(crate) struct Counts {
     pub sources: BTreeMap<Counted, u64>,
     /// To whom all of this belongs, if somebody asked.
     pub shared: Option<Shared>,
+    /// The largest absolute values so far of some symbols.
+    pub peaks: Vec<(SymbolId, f64)>,
 }
 
 impl Counts {
@@ -77,7 +80,8 @@ impl Counts {
     /// Begins to count again.
     pub fn restart(&mut self) {
         let shared = self.shared.as_ref().map(|_| Shared::default());
-        *self = Self { shared, ..Self::default() };
+        let peaks = self.peaks.iter().map(|own| (own.0, 0.0)).collect();
+        *self = Self { shared, peaks, ..Self::default() };
     }
 }
 
