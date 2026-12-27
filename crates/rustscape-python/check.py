@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import sys
 import venv
+import zipfile
 from pathlib import Path
 
 CRATE = Path(__file__).resolve().parent
@@ -46,11 +47,28 @@ def build() -> Path:
     command = ["cargo", "xtask", "release", "licences", "rustscape-python", "host", licences]
     if not run(*command, cwd=CRATE.parents[1]):
         sys.exit("the licences were not collected")
+    # A compiler writes the paths of its files into a library.
+    flags = {"CARGO_ENCODED_RUSTFLAGS": f"--remap-path-prefix={Path.home()}=~"}
+    command = ["build", "--release", "-m", manifest, "-i", python, "-o", wheels]
     if not run(python, "-m", "pip", "install", "-q", MATURIN) or not run(
-        python, "-m", "maturin", "build", "--release", "-m", manifest, "-i", python, "-o", wheels
+        python, "-m", "maturin", *command, env={**os.environ, **flags}
     ):
         sys.exit("the wheel was not built")
+    tells_nothing(wheels)
     return wheels
+
+
+def tells_nothing(wheels: Path) -> None:
+    """Fails if a wheel names the home directory of who built it."""
+    home = Path.home()
+    # A short one, such as `/root`, tells nothing and can be there by chance.
+    if len(home.parts) <= 2:
+        return
+    for wheel in wheels.glob("*.whl"):
+        with zipfile.ZipFile(wheel) as packed:
+            for name in packed.namelist():
+                if str(home).encode() in packed.read(name):
+                    sys.exit(f"{wheel.name}: {name} names your home directory")
 
 
 def main() -> None:

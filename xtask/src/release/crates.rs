@@ -263,6 +263,18 @@ fn state(answer: &str) -> Result<State, String> {
     Ok(State::Others)
 }
 
+/// How an upload ended, by what cargo said.
+fn ended(name: &str, went_well: bool, said: &str) -> Result<Upload, String> {
+    if went_well {
+        Ok(Upload::Done)
+    } else if said.contains("status 429") || said.contains("Too Many Requests") {
+        // The number alone is not enough: a crate can have 429 KiB.
+        Ok(Upload::Later)
+    } else {
+        Err(format!("{name} was not uploaded. The same command goes on from here"))
+    }
+}
+
 impl Registry for CratesIo {
     fn state(&mut self, name: &str) -> Result<State, String> {
         let mut command = Command::new("curl");
@@ -287,13 +299,7 @@ impl Registry for CratesIo {
         let output = command.output().map_err(|problem| format!("cannot run cargo: {problem}"))?;
         let said = String::from_utf8_lossy(&output.stderr);
         eprint!("{said}");
-        if output.status.success() {
-            Ok(Upload::Done)
-        } else if said.contains("429") || said.contains("Too Many Requests") {
-            Ok(Upload::Later)
-        } else {
-            Err(format!("{name} was not uploaded. The same command goes on from here"))
-        }
+        ended(name, output.status.success(), &said)
     }
 
     fn wait(&mut self) {
@@ -417,6 +423,19 @@ mod tests {
         let mut shelf = Shelf { busy: 100, ..Shelf::default() };
         assert!(upload(&mut shelf, &files(), true).unwrap_err().contains("later"));
         assert_eq!(shelf.waits, PAUSES);
+    }
+
+    #[test]
+    fn only_the_answer_of_the_registry_asks_for_a_pause() {
+        let size = "    Packaged 52 files, 429.1KiB (98.0KiB compressed)\n";
+        let busy = format!(
+            "{size}error: failed to publish\n  the remote server responded with an error (status \
+             429 Too Many Requests): You have published too many new crates"
+        );
+        assert_eq!(ended("a", false, &busy), Ok(Upload::Later));
+        let refused = format!("{size}error: failed to publish\n  (status 403 Forbidden)");
+        assert!(ended("a", false, &refused).is_err());
+        assert_eq!(ended("a", true, size), Ok(Upload::Done));
     }
 
     #[test]

@@ -19,9 +19,27 @@ fn folder(name: &str) -> Result<PathBuf, String> {
     Ok(folder)
 }
 
+/// Fails if a file below a folder names the home directory of who built it, which
+/// compilers and linkers like to write into programs.
+fn tells_nothing(folder: &Path, home: &Path) -> Result<(), String> {
+    // A short one, such as `/root`, tells nothing and can be there by chance.
+    if home.components().count() <= 2 {
+        return Ok(());
+    }
+    let home = home.to_string_lossy();
+    for path in super::all_files(folder)? {
+        let bytes = std::fs::read(&path).map_err(|problem| site::at(&path, &problem))?;
+        if bytes.windows(home.len()).any(|own| own == home.as_bytes()) {
+            return Err(site::at(&path, &"it names your home directory"));
+        }
+    }
+    Ok(())
+}
+
 /// Packs a folder: as ZIP for Windows, which opens it without a program, and
 /// else as an archive that keeps links and the right to run a program.
 pub fn archive(folder: &Path) -> Result<(), String> {
+    tells_nothing(folder, &std::env::home_dir().unwrap_or_default())?;
     std::fs::create_dir_all(PLACE).map_err(|problem| site::at(Path::new(PLACE), &problem))?;
     let name = folder.file_name().unwrap_or_default().to_string_lossy();
     let ending = if cfg!(windows) { "zip" } else { "tar.gz" };
@@ -117,6 +135,7 @@ pub fn extension(folder: Option<&str>) -> Result<(), String> {
         std::fs::remove_dir_all(&own).map_err(|problem| site::at(&own, &problem))?;
     }
     copy(&server, &own.join(&name))?;
+    tells_nothing(&own, &std::env::home_dir().unwrap_or_default())?;
     let text = site::tool_licences("the language server", &[("rustscape-lsp", "")], &host)?;
     site::write(&own.join("licences.txt"), text.as_bytes())?;
     std::fs::create_dir_all(PLACE).map_err(|problem| site::at(Path::new(PLACE), &problem))?;
@@ -161,4 +180,23 @@ pub fn lua(interpreter: &str) -> Result<(), String> {
     site::write(&folder.join("licences.txt"), text.as_bytes())?;
     copy(Path::new("LICENSE"), &folder.join("LICENSE"))?;
     archive(&folder)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_with_the_home_directory_is_not_packed() {
+        let place = std::env::temp_dir().join(format!("rustscape-home-{}", std::process::id()));
+        let home = Path::new("/home/somebody");
+        site::write(&place.join("lib/a.so"), b"\0~/work/a.rs\0").unwrap();
+        let clean = tells_nothing(&place, home);
+        site::write(&place.join("lib/b.so"), b"\0/home/somebody/work/b.rs\0").unwrap();
+        let told = tells_nothing(&place, home).unwrap_err();
+        let short = tells_nothing(&place, Path::new("/home"));
+        std::fs::remove_dir_all(&place).unwrap();
+        assert_eq!((clean, short), (Ok(()), Ok(())));
+        assert!(told.contains("b.so") && told.contains("home directory"), "{told}");
+    }
 }

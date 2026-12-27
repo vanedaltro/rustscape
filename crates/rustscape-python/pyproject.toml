@@ -37,6 +37,10 @@ python-source = "python"
 locked = true
 strip = true
 
+# It would name the directory of the build. LICENSE-parts.txt lists the crates.
+[tool.maturin.sbom]
+rust = false
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # The tests are for the installed wheel, not for the files next to them.

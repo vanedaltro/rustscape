@@ -81,13 +81,31 @@ pub fn show() -> Result<(), String> {
     Ok(())
 }
 
+/// Whether a text is a day such as 2027-01-31.
+fn is_day(date: &str) -> bool {
+    let parts: Vec<&str> = date.split('-').collect();
+    let [year, month, day] = parts[..] else { return false };
+    let number = |part: &str, count| {
+        let right = part.len() == count && part.bytes().all(|c| c.is_ascii_digit());
+        right.then(|| part.parse::<u32>().ok()).flatten()
+    };
+    let (Some(year), Some(month), Some(day)) = (number(year, 4), number(month, 2), number(day, 2))
+    else {
+        return false;
+    };
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let last = match month {
+        2 => 28 + u32::from(leap),
+        4 | 6 | 9 | 11 => 30,
+        1..=12 => 31,
+        _ => return false,
+    };
+    (1..=last).contains(&day)
+}
+
 /// Changes all texts for a release on a day such as 2027-01-31.
 pub fn change(date: &str) -> Result<(), String> {
-    let digits =
-        |part: &str, count| part.len() == count && part.bytes().all(|c| c.is_ascii_digit());
-    let parts: Vec<&str> = date.split('-').collect();
-    let [year, month, day] = parts[..] else { return Err(format!("`{date}` is no date")) };
-    if !(digits(year, 4) && digits(month, 2) && digits(day, 2)) {
+    if !is_day(date) {
         return Err(format!("`{date}` is no date such as 2027-01-31"));
     }
     if is_released()? {
@@ -110,6 +128,16 @@ mod tests {
     fn every_text_is_there_in_one_form() {
         crate::at_root();
         is_released().unwrap();
+    }
+
+    #[test]
+    fn only_a_day_that_exists_is_written_into_the_texts() {
+        for day in ["2027-01-31", "2028-02-29", "2027-12-01"] {
+            assert!(is_day(day), "{day}");
+        }
+        for day in ["2027-13-01", "2027-02-29", "2027-00-10", "2027-1-31", "31-01-2027", "soon"] {
+            assert!(!is_day(day), "{day}");
+        }
     }
 
     #[test]

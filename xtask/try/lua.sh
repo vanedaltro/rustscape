@@ -27,6 +27,7 @@ export LUA_CPATH
 cd "$root"
 "$interpreter" crates/rustscape-lua/tests/run.lua
 if [ $# -gt 2 ]; then
+    mkdir -p "$(dirname "$3")"
     "$interpreter" crates/rustscape-lua/examples/scenario.lua "$3"
 fi
 echo "the module works"
