@@ -1,6 +1,8 @@
 //! What the engine says about the motion of mechanisms: the bodies as triangles,
 //! and where they are at each moment.
 
+use std::cell::{Cell, RefCell};
+
 use serde::Deserialize;
 
 /// Three numbers: a place in metres or a direction.
@@ -158,12 +160,23 @@ fn crossed(from: Vector, to: Vector, [a, b, c]: [Vector; 3]) -> Option<f32> {
     (share >= 0.0 && second >= 0.0 && share + second <= 1.0 && far > 0.0).then_some(far)
 }
 
+/// The moments of a motion.
+#[derive(Clone, Debug, Default)]
+struct Film {
+    times: Vec<f64>,
+    /// For each moment those of all bodies.
+    poses: Vec<Pose>,
+}
+
+/// The most moments of a run that goes on. After that, every second one goes.
+const MOST: usize = 3000;
+
 /// The motion of all bodies.
 #[derive(Clone, Debug, Default)]
 pub struct Scene {
-    pub times: Vec<f64>,
-    /// For each moment those of all bodies.
-    poses: Vec<Pose>,
+    /// It becomes longer while a run goes on, for everybody who has the scene.
+    film: RefCell<Film>,
+    live: Cell<bool>,
     pub bodies: Vec<Body>,
 }
 
@@ -224,6 +237,31 @@ struct RawBody {
     faces: Vec<u32>,
 }
 
+impl RawBody {
+    fn read(&self) -> Option<Body> {
+        Some(Body {
+            name: self.name.clone(),
+            radius: self.radius,
+            facets: self.facets.iter().map(Facets::read).collect::<Option<_>>()?,
+            faces: self.faces.clone(),
+        })
+    }
+}
+
+/// Places with turns, each of seven numbers.
+fn places_of(text: &str) -> Option<Vec<Pose>> {
+    let all = numbers(text, f32::from_le_bytes)?;
+    let (all, rest) = all.as_chunks::<7>();
+    let pose =
+        |[x, y, z, i, j, k, w]: &[f32; 7]| Pose { place: [*x, *y, *z], turn: [*i, *j, *k, *w] };
+    rest.is_empty().then(|| all.iter().map(pose).collect())
+}
+
+#[derive(Deserialize)]
+struct RawBodies {
+    bodies: Vec<RawBody>,
+}
+
 #[derive(Deserialize)]
 struct Raw {
     times: String,
@@ -253,29 +291,67 @@ impl Scene {
 
     fn made(raw: &Raw) -> Option<Self> {
         let times = numbers(&raw.times, f64::from_le_bytes)?;
-        let all = numbers(&raw.poses, f32::from_le_bytes)?;
-        let (all, _) = all.as_chunks::<7>();
-        let pose =
-            |[x, y, z, i, j, k, w]: &[f32; 7]| Pose { place: [*x, *y, *z], turn: [*i, *j, *k, *w] };
-        let poses: Vec<Pose> = all.iter().map(pose).collect();
-        let body = |own: &RawBody| {
-            let facets = own.facets.iter().map(Facets::read).collect::<Option<_>>()?;
-            Some(Body {
-                name: own.name.clone(),
-                radius: own.radius,
-                facets,
-                faces: own.faces.clone(),
-            })
-        };
-        let bodies = raw.bodies.iter().map(body).collect::<Option<Vec<_>>>()?;
+        let poses = places_of(&raw.poses)?;
+        let bodies = raw.bodies.iter().map(RawBody::read).collect::<Option<Vec<_>>>()?;
         let whole = !times.is_empty() && poses.len() == times.len() * bodies.len();
-        whole.then_some(Self { times, poses, bodies })
+        let film = RefCell::new(Film { times, poses });
+        whole.then_some(Self { film, live: Cell::new(false), bodies })
+    }
+
+    /// The bodies of a run that goes on, from `Simulation::shapes` of the
+    /// engine. Their places come with [`add`](Self::add).
+    pub fn begin(text: &str) -> Result<Self, String> {
+        let raw: RawBodies = serde_json::from_str(text)
+            .map_err(|problem| format!("The bodies could not be read: {problem}"))?;
+        let bodies = raw.bodies.iter().map(RawBody::read).collect::<Option<_>>();
+        let bodies = bodies.ok_or_else(|| "The bodies could not be read".to_owned())?;
+        Ok(Self { film: RefCell::default(), live: Cell::new(true), bodies })
+    }
+
+    /// Adds the places of all bodies at a moment, as the engine gives them.
+    /// Those that do not fit are left out.
+    pub fn add(&self, time: f64, places: &str) {
+        let Some(new) = places_of(places).filter(|own| own.len() == self.bodies.len()) else {
+            return;
+        };
+        let mut film = self.film.borrow_mut();
+        while film.times.last().is_some_and(|own| *own >= time) {
+            film.times.pop();
+        }
+        let kept = film.times.len() * self.bodies.len();
+        film.poses.truncate(kept);
+        film.times.push(time);
+        film.poses.extend(new);
+        if film.times.len() > MOST {
+            let (count, last) = (self.bodies.len().max(1), film.times.len() - 1);
+            let stays = |moment: usize| moment.is_multiple_of(2) || moment == last;
+            let mut moment = 0..;
+            film.times.retain(|_| moment.next().is_some_and(stays));
+            let mut place = 0..;
+            film.poses.retain(|_| place.next().is_some_and(|own: usize| stays(own / count)));
+        }
+    }
+
+    /// Whether there will be more of it.
+    pub fn is_live(&self) -> bool {
+        self.live.get()
+    }
+
+    /// There will be no more.
+    pub fn end(&self) {
+        self.live.set(false);
+    }
+
+    /// How many moments there are.
+    pub fn len(&self) -> usize {
+        self.film.borrow().times.len()
     }
 
     /// Bodies that do not move.
     #[cfg(test)]
     pub fn still(bodies: Vec<Body>, poses: Vec<Pose>) -> Self {
-        Self { times: vec![0.0], poses, bodies }
+        let film = RefCell::new(Film { times: vec![0.0], poses });
+        Self { film, live: Cell::new(false), bodies }
     }
 
     /// The first thing that somebody sees who looks from a place in a direction.
@@ -305,23 +381,25 @@ impl Scene {
 
     /// The first and the last moment.
     pub fn ends(&self) -> (f64, f64) {
-        (self.times.first().copied().unwrap_or(0.0), self.times.last().copied().unwrap_or(0.0))
+        let film = self.film.borrow();
+        (film.times.first().copied().unwrap_or(0.0), film.times.last().copied().unwrap_or(0.0))
     }
 
-    fn poses_of(&self, moment: usize) -> &[Pose] {
+    fn poses_of<'f>(&self, film: &'f Film, moment: usize) -> &'f [Pose] {
         let count = self.bodies.len();
-        self.poses.get(moment * count..(moment + 1) * count).unwrap_or_default()
+        film.poses.get(moment * count..(moment + 1) * count).unwrap_or_default()
     }
 
     /// Where all bodies are at a time.
     pub fn poses_at(&self, time: f64) -> Vec<Pose> {
-        let row = self.times.partition_point(|own| *own <= time).saturating_sub(1);
-        let own = self.poses_of(row);
-        let Some(next) = self.times.get(row + 1) else { return own.to_vec() };
+        let film = self.film.borrow();
+        let row = film.times.partition_point(|own| *own <= time).saturating_sub(1);
+        let own = self.poses_of(&film, row);
+        let Some(next) = film.times.get(row + 1) else { return own.to_vec() };
         #[expect(clippy::cast_possible_truncation, reason = "a share")]
-        let share = ((time - self.times[row]) / (next - self.times[row])).clamp(0.0, 1.0) as f32;
+        let share = ((time - film.times[row]) / (next - film.times[row])).clamp(0.0, 1.0) as f32;
         let mix = |(a, b): (&Pose, &Pose)| a.between(*b, share);
-        own.iter().zip(self.poses_of(row + 1)).map(mix).collect()
+        own.iter().zip(self.poses_of(&film, row + 1)).map(mix).collect()
     }
 
     /// The middle and the size of everything that moves, over the whole time.
@@ -329,8 +407,9 @@ impl Scene {
         const LOOKS: usize = 200;
         let corners: Vec<Vec<Vector>> = self.bodies.iter().map(Body::corners).collect();
         let (mut low, mut high) = NOTHING;
-        for moment in (0..self.times.len()).step_by((self.times.len() / LOOKS).max(1)) {
-            for (corners, pose) in corners.iter().zip(self.poses_of(moment)) {
+        let film = self.film.borrow();
+        for moment in (0..film.times.len()).step_by((film.times.len() / LOOKS).max(1)) {
+            for (corners, pose) in corners.iter().zip(self.poses_of(&film, moment)) {
                 for corner in corners {
                     widen(&mut low, &mut high, plus(pose.turned(*corner), pose.place, 1.0));
                 }
@@ -409,6 +488,27 @@ mod tests {
         let near = |a: f32, b: f32| (a - b).abs() < 1e-6;
         assert!(middle.iter().zip([1.0, 0.5, 0.0]).all(|(a, b)| near(*a, b)), "{middle:?}");
         assert!(near(size, 5.0_f32.sqrt()), "{size}");
+    }
+
+    #[test]
+    fn a_run_that_goes_on_makes_the_film_longer() {
+        let own = Scene { live: Cell::new(true), film: RefCell::default(), ..example() };
+        let places = |x: f32| {
+            let one = [x, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0].map(f32::to_le_bytes).concat();
+            packed(&[one.clone(), one].concat())
+        };
+        for moment in 0..10_000_u16 {
+            own.add(f64::from(moment), &places(f32::from(moment)));
+        }
+        assert!((1000..=MOST).contains(&own.len()), "{}", own.len());
+        assert_eq!(own.ends(), (0.0, 9999.0));
+        assert_eq!(own.poses_at(9999.0)[1].place[0], 9999.0);
+        assert!((own.poses_at(5000.5)[0].place[0] - 5000.5).abs() < 0.01);
+        // The same moment again replaces it, and nonsense changes nothing.
+        own.add(9999.0, &places(1.0));
+        own.add(20_000.0, "AAAA");
+        assert_eq!((own.ends().1, own.poses_at(1e9)[0].place[0]), (9999.0, 1.0));
+        assert!(own.is_live() && Scene::begin("{}").is_err());
     }
 
     #[test]

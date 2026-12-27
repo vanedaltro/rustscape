@@ -11,6 +11,7 @@ use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_component::{ActiveTheme as _, Sizable as _, h_flex};
 
 use crate::engine::{Model, Plan};
+use crate::results::number;
 use crate::work::Settings as Given;
 
 /// The methods, by their names on the command line and in words.
@@ -24,6 +25,9 @@ const METHODS: [(&str, &str); 7] = [
     ("backward-euler", "Backward Euler"),
 ];
 
+/// The offered paces: seconds of the model in one of the clock.
+const PACES: [f64; 11] = [1e-3, 0.01, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 100.0, 1e3];
+
 /// The settings with their fields.
 pub struct Settings {
     stop: Entity<InputState>,
@@ -35,6 +39,8 @@ pub struct Settings {
     /// The number of the method in the list.
     method: usize,
     energy: bool,
+    /// Seconds of the model in a second of the clock, if the run waits for it.
+    pace: Option<f64>,
     _heard: Vec<Subscription>,
 }
 
@@ -67,6 +73,7 @@ impl Settings {
             interval,
             method: 0,
             energy: true,
+            pace: None,
             _heard: heard,
         }
     }
@@ -91,6 +98,8 @@ impl Settings {
             interval: time(&self.interval),
             energy: self.energy,
             faults: Vec::new(),
+            watch: true,
+            pace: self.pace,
         })
     }
 
@@ -98,6 +107,42 @@ impl Settings {
     pub fn is_usual(&self, cx: &App) -> bool {
         let fields = [&self.rtol, &self.atol, &self.max_step, &self.fixed_step, &self.interval];
         self.method == 0 && fields.iter().all(|own| own.read(cx).value().trim().is_empty())
+    }
+
+    /// The pace of runs, also of one that goes on.
+    pub fn pace(&self) -> Option<f64> {
+        self.pace
+    }
+
+    /// The choice of a pace. It has no influence on the results, so it is beside
+    /// the end of the run and not among the other settings.
+    pub fn paces(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let (view, now) = (cx.weak_entity(), self.pace);
+        let title =
+            |own: Option<f64>| own.map_or("full".to_owned(), |own| format!("{} x", number(own)));
+        Button::new("pace")
+            .small()
+            .label(format!("Speed: {}", title(now)))
+            .dropdown_caret(true)
+            .tooltip("How fast a run goes beside the clock. The results stay the same.")
+            .dropdown_menu(move |menu, _, _| {
+                let all = std::iter::once(None).chain(PACES.map(Some));
+                all.fold(menu, |menu, pace| {
+                    let view = view.clone();
+                    let name = match pace {
+                        None => "As fast as possible".to_owned(),
+                        own => title(own),
+                    };
+                    menu.item(PopupMenuItem::new(name).checked(pace == now).on_click(
+                        move |_, _, cx| {
+                            let _ = view.update(cx, |own, cx| {
+                                own.pace = pace;
+                                cx.notify();
+                            });
+                        },
+                    ))
+                })
+            })
     }
 
     /// The fields by their names on the command line.
@@ -118,7 +163,8 @@ impl Settings {
         let fields = self.fields().map(|(name, own)| (name, read(own)));
         let method = if self.method > 0 { METHODS[self.method].0 } else { "" };
         let energy = if self.energy { "" } else { "no" };
-        let others = [("method", method.to_owned()), ("energy", energy.to_owned())];
+        let pace = self.pace.map_or_default(|own| own.to_string());
+        let others = [("method", method.to_owned()), ("energy", energy.to_owned()), ("pace", pace)];
         let all = fields.into_iter().chain(others).filter(|own| !own.1.is_empty());
         all.map(|(name, own)| (name.to_owned(), own)).collect()
     }
@@ -132,6 +178,7 @@ impl Settings {
         let method = value("method");
         self.method = METHODS.iter().position(|own| own.0 == method).unwrap_or(0);
         self.energy = value("energy") != "no";
+        self.pace = value("pace").parse().ok().filter(|own| PACES.contains(own));
         cx.notify();
     }
 

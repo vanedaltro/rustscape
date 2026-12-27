@@ -8,7 +8,7 @@
 //!
 //! There is no generated code between them. A request and its answer are texts
 //! in memory, columns of results are numbers in memory, and files are bytes in
-//! memory, so nine small functions are enough. A generator such as `wasm-bindgen` would add a tool
+//! memory, so ten small functions are enough. A generator such as `wasm-bindgen` would add a tool
 //! whose version must match, and a second file to load. It pays when a page
 //! calls many functions with objects, and here it calls one.
 //!

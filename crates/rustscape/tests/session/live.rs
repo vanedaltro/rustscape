@@ -532,3 +532,29 @@ fn a_watched_run_is_as_fast() {
     );
     assert!(watched < 1.05 * alone);
 }
+
+#[test]
+fn a_change_during_a_pause_never_shows_the_past() {
+    let model = driven();
+    let mut run = model.simulate(&Options::until(3.0)).unwrap();
+    let mut watch = run.watch(&WatchOptions::default().at_pace(0.1)).unwrap();
+    let (mut now, mut last) = (0.0, 0.0);
+    for part in 0..400 {
+        match part % 40 {
+            10 => watch.pause(),
+            // Long after the last picture.
+            25 => watch.set("torque", f64::from(part % 7), None).unwrap(),
+            30 => watch.resume(),
+            _ => {}
+        }
+        for _ in 0..12 {
+            run.advance_while(3.0, &mut || Some(now)).unwrap();
+            if let Some(own) = watch.latest() {
+                assert!(own.time >= last, "{} after {last}", own.time);
+                last = own.time;
+            }
+            now += 0.005;
+        }
+    }
+    assert!(last > 0.5 && run.changes().len() == 10, "{last}");
+}

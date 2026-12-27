@@ -6,7 +6,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use futures::channel::mpsc::UnboundedSender;
 use rustscape_web::Engine as Core;
@@ -14,10 +14,14 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::packages::{PACKAGES, Package, needed};
-use super::{Engine, Event, Message, Plan, Results, Trouble, reason};
+use super::{Engine, Event, Message, Opened, Part, Plan, Results, Shown, Trouble, Wish, reason};
 
 /// Seconds that the engine works before it says how far it is.
 const PART: f64 = 0.04;
+/// Seconds between two looks at the curves of a run that goes on.
+const CURVES: f64 = 0.1;
+/// The longest time that a paused run does not look whether it should end.
+const NAP: Duration = Duration::from_millis(50);
 /// Bytes for the calls of the thread. Models with many levels need more than
 /// a thread has usually.
 const STACK: usize = 64 << 20;
@@ -27,7 +31,8 @@ const MEMORY: usize = 1 << 30;
 
 enum Task {
     File(String, Option<Arc<[u8]>>),
-    Run(Box<Plan>),
+    /// A plan, and where wishes about its run arrive.
+    Run(Box<Plan>, Receiver<Wish>),
     Column(usize),
     Table,
     Scene,
@@ -38,6 +43,8 @@ enum Task {
 /// A thread with the engine.
 pub struct Thread {
     tasks: Sender<Task>,
+    /// The wishes about the last run.
+    wishes: Option<Sender<Wish>>,
     stopped: Arc<AtomicBool>,
 }
 
@@ -54,8 +61,30 @@ struct Answer {
     stop: f64,
     #[serde(default)]
     moves: bool,
+    /// Seconds in which there is nothing to do, for a run with a pace.
+    #[serde(default)]
+    wait: Option<f64>,
+    /// The newest picture, in JSON.
+    #[serde(default)]
+    picture: Option<String>,
     #[serde(default)]
     messages: Vec<Message>,
+}
+
+/// What the window has of a run that goes on. The worker of the page does the
+/// same in `site/run/worker.js`.
+struct Live {
+    begin: Instant,
+    moves: bool,
+    /// Whether the window knows what there is to see.
+    open: bool,
+    /// Whether it has the last picture. The run never waits for it.
+    free: bool,
+    /// The columns that have a curve, with the count of values that are sent.
+    sent: Vec<(usize, usize)>,
+    /// When curves were sent, in seconds since the begin. Without a time there
+    /// are some that also a paused run has to show.
+    last: Option<f64>,
 }
 
 /// The answer to a wish for a scene.
@@ -104,9 +133,66 @@ impl Desk {
         }
     }
 
+    /// Does what somebody wants of the run.
+    fn hear(&mut self, live: &mut Live, wish: &Wish) -> Result<(), String> {
+        let mut steer = match wish {
+            Wish::Seen(_) => {
+                live.free = true;
+                return Ok(());
+            }
+            Wish::Curves(all) => {
+                let sent = |index: &usize| {
+                    let own = live.sent.iter().find(|own| own.0 == *index);
+                    own.copied().unwrap_or((*index, 0))
+                };
+                live.sent = [0].iter().chain(all).map(sent).collect();
+                live.last = None;
+                return Ok(());
+            }
+            other => json!(other),
+        };
+        steer["do"] = json!("steer");
+        let answer = self.read(&steer)?;
+        if !answer.ok {
+            let _ = self.events.unbounded_send(Event::Refused { messages: answer.messages });
+        }
+        Ok(())
+    }
+
+    /// Shows a run that goes on.
+    fn show(&mut self, live: &mut Live, picture: Option<String>) -> Result<(), String> {
+        if picture.is_none() && !(live.open && live.last.is_none()) {
+            return Ok(());
+        }
+        if !live.open {
+            let opened: Opened = serde_json::from_slice(&self.ask(&json!({"do": "open"})))
+                .map_err(|problem| problem.to_string())?;
+            let _ =
+                self.events.unbounded_send(Event::Opened(Opened { moves: live.moves, ..opened }));
+            live.open = true;
+        }
+        let picture: Option<super::Picture> =
+            picture.and_then(|own| serde_json::from_str(&own).ok());
+        let now = live.begin.elapsed().as_secs_f64();
+        let mut parts = Vec::new();
+        let rests = picture.as_ref().is_some_and(|own| own.state != "running");
+        if rests || live.last.is_none_or(|own| now - own >= CURVES) {
+            live.last = Some(now);
+            for (index, from) in &mut live.sent {
+                let values = self.core.tail(*index, *from).unwrap_or_default();
+                let count = values.len();
+                parts.push(Part { index: *index, from: *from, values });
+                *from += count;
+            }
+        }
+        live.free &= picture.is_none();
+        let _ = self.events.unbounded_send(Event::Picture(Shown { picture, parts }));
+        Ok(())
+    }
+
     /// Runs a model in parts, so that it can be stopped between them. Where a
     /// part ends has no influence on the results.
-    fn run(&mut self, plan: &Plan) -> Result<Event, String> {
+    fn run(&mut self, plan: &Plan, wishes: &Receiver<Wish>) -> Result<Event, String> {
         for text in plan.model.files.values().chain([&plan.model.text]) {
             self.load(needed(text));
         }
@@ -122,14 +208,30 @@ impl Desk {
         // Bytes of a row, and steps since rows were counted.
         let row = 8 * (self.results()?.columns.len() + 1);
         let mut since = 0_usize;
+        let mut live = Live {
+            begin,
+            moves: started.moves,
+            open: false,
+            free: true,
+            sent: vec![(0, 0)],
+            last: None,
+        };
         let (part, why) = loop {
+            while let Ok(wish) = wishes.try_recv() {
+                self.hear(&mut live, &wish)?;
+            }
             let before = Instant::now();
-            let part = self.read(&json!({"do": "advance", "steps": steps}))?;
+            let now = begin.elapsed().as_secs_f64();
+            let request = json!({"do": "advance", "steps": steps, "now": now, "look": live.free});
+            let mut part = self.read(&request)?;
             let took = before.elapsed().as_secs_f64();
             #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "in range")]
             let next = (f64::from(steps) * (PART / took.max(1e-3)).min(4.0)).clamp(1.0, 1e6) as u32;
             since = since.saturating_add(usize::try_from(steps).unwrap_or(usize::MAX));
-            steps = next;
+            // A part that ended early says nothing about the time for its steps.
+            if part.wait.is_none() {
+                steps = next;
+            }
             if !part.ok || part.done {
                 break (part, None);
             }
@@ -145,6 +247,14 @@ impl Desk {
             }
             if let Some(time) = part.time {
                 let _ = self.events.unbounded_send(Event::Progress { time, stop: started.stop });
+            }
+            // The last picture comes with the results.
+            self.show(&mut live, part.picture.take())?;
+            if let Some(wait) = part.wait {
+                let wait = Duration::try_from_secs_f64(wait).unwrap_or(NAP).min(NAP);
+                if let Ok(wish) = wishes.recv_timeout(wait) {
+                    self.hear(&mut live, &wish)?;
+                }
             }
         };
         let mut results = self.results()?;
@@ -167,8 +277,8 @@ impl Desk {
                 self.core.file(path, bytes.as_ref().map(|own| own.to_vec()));
                 return None;
             }
-            Task::Run(plan) => self
-                .run(plan)
+            Task::Run(plan, wishes) => self
+                .run(plan, wishes)
                 .unwrap_or_else(|text| Event::Broken(Trouble { text, ..Trouble::default() })),
             Task::Column(index) => Event::Column {
                 index: *index,
@@ -241,7 +351,7 @@ impl Thread {
             let trouble = Trouble { ended: true, text, ..Trouble::default() };
             let _ = failed.unbounded_send(Event::Broken(trouble));
         }
-        Self { tasks, stopped }
+        Self { tasks, wishes: None, stopped }
     }
 }
 
@@ -252,11 +362,20 @@ impl Engine for Thread {
 
     fn run(&mut self, plan: Plan) {
         self.stopped.store(false, Ordering::Relaxed);
-        let _ = self.tasks.send(Task::Run(Box::new(plan)));
+        // Those about the last run, which came too late, are gone with this.
+        let (wishes, wanted) = channel();
+        self.wishes = Some(wishes);
+        let _ = self.tasks.send(Task::Run(Box::new(plan), wanted));
     }
 
     fn stop(&mut self) {
         self.stopped.store(true, Ordering::Relaxed);
+    }
+
+    fn wish(&mut self, wish: Wish) {
+        if let Some(own) = &self.wishes {
+            let _ = own.send(wish);
+        }
     }
 
     fn column(&mut self, index: usize) {
@@ -360,7 +479,7 @@ mod tests {
         };
         // It has an end, so that the test ends without the limit too.
         let plan = Plan { model: model(ENDLESS), stop: "2 s".to_owned(), ..Plan::default() };
-        let Ok(Event::Results(results)) = desk.run(&plan) else { panic!() };
+        let Ok(Event::Results(results)) = desk.run(&plan, &channel().1) else { panic!() };
         assert_eq!(results.why.as_deref(), Some("memory"));
         assert!(results.time < 2.0 && results.rows * 24 > 1 << 20, "{results:?}");
     }

@@ -9,7 +9,7 @@ use std::rc::Rc;
 use super::plot::{self, Piece, Span};
 use gpui::SharedString;
 
-use crate::engine::{Column, Results};
+use crate::engine::{Column, Part, Results};
 use crate::motion::Scene;
 
 /// The points for a span of time and a drawing that is so many pixels wide.
@@ -27,6 +27,11 @@ pub struct Values {
 impl Values {
     fn new(all: Vec<f64>) -> Self {
         Self { all, drawn: RefCell::default() }
+    }
+
+    fn append(&mut self, more: &[f64]) {
+        self.all.extend(more);
+        self.drawn = RefCell::default();
     }
 
     /// The pieces of the curve in a span of time, for a drawing that is `wide`.
@@ -57,6 +62,8 @@ pub struct Kept {
     scene: Option<Moving>,
     /// Whether the engine still has the others.
     there: bool,
+    /// Whether the run goes on, so that columns become longer.
+    live: bool,
 }
 
 /// How mechanisms move, or why this cannot be shown.
@@ -65,12 +72,45 @@ pub type Moving = Result<Rc<Scene>, SharedString>;
 impl Kept {
     /// Results that the engine has just given.
     pub fn new(results: Results) -> Self {
-        Self { results, values: BTreeMap::new(), scene: None, there: true }
+        Self { results, values: BTreeMap::new(), scene: None, there: true, live: false }
+    }
+
+    /// A run that goes on.
+    pub fn live(results: Results) -> Self {
+        Self { live: true, there: false, ..Self::new(results) }
+    }
+
+    pub fn is_live(&self) -> bool {
+        self.live
+    }
+
+    /// Takes what is new of a run that goes on. Columns that somebody has just
+    /// asked for come from their beginning.
+    pub fn append(&mut self, parts: &[Part]) {
+        for own in parts.iter().filter(|_| self.live) {
+            let values = self.values.entry(own.index).or_insert_with(|| Rc::new(Values::default()));
+            if values.len() != own.from {
+                continue;
+            }
+            match Rc::get_mut(values) {
+                Some(values) => values.append(&own.values),
+                // The window still draws the old ones.
+                None => *values = Rc::new(Values::new([values.as_ref(), &own.values[..]].concat())),
+            }
+            let column = own.index.checked_sub(1).and_then(|at| self.results.columns.get_mut(at));
+            if let (Some(column), Some(last)) = (column, own.values.last()) {
+                column.last = Some(*last);
+            }
+        }
     }
 
     /// Says that the engine has these results no longer.
     pub fn release(&mut self) {
         self.there = false;
+        self.live = false;
+        if let Some(Ok(own)) = &self.scene {
+            own.end();
+        }
     }
 
     /// Whether there was no run yet.
@@ -126,7 +166,7 @@ impl Kept {
 
     /// Whether a column is here or can still be asked for.
     pub fn offers(&self, number: usize) -> bool {
-        self.there || self.values.contains_key(&number)
+        self.there || self.live || self.values.contains_key(&number)
     }
 }
 
@@ -144,6 +184,26 @@ mod tests {
         assert!(Rc::ptr_eq(&first, &pieces((0.0, 2.0), 100.0)));
         assert!(!Rc::ptr_eq(&first, &pieces((0.0, 2.0), 50.0)));
         assert_eq!(*pieces((0.0, 0.5), 50.0), [[(0.0, 1.0)]]);
+    }
+
+    #[test]
+    fn a_run_that_goes_on_makes_curves_longer() {
+        let column = Column { name: "a".into(), unit: "V".into(), last: None };
+        let mut kept = Kept::live(Results { columns: vec![column], ..Results::default() });
+        let part = |index, from, values: &[f64]| Part { index, from, values: values.to_vec() };
+        kept.append(&[part(0, 0, &[0.0, 1.0])]);
+        let drawn = kept.times().unwrap().clone();
+        kept.append(&[part(0, 2, &[2.0]), part(1, 0, &[5.0, 6.0, 7.0])]);
+        assert_eq!((drawn.len(), &kept.times().unwrap()[..]), (2, &[0.0, 1.0, 2.0][..]));
+        assert_eq!(kept.values(1).unwrap()[..], [5.0, 6.0, 7.0]);
+        assert_eq!(kept.columns()[0].last, Some(7.0));
+        // What does not fit is left out.
+        kept.append(&[part(1, 9, &[1.0])]);
+        assert_eq!(kept.values(1).unwrap().len(), 3);
+        assert!(kept.offers(1) && !kept.is_there());
+        kept.release();
+        kept.append(&[part(1, 3, &[1.0])]);
+        assert!(kept.values(1).unwrap().len() == 3 && !kept.is_live());
     }
 
     #[test]

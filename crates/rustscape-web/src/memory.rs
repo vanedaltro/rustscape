@@ -93,6 +93,15 @@ pub extern "C" fn column(index: usize) -> usize {
     desk.numbers.len()
 }
 
+/// Copies the values of a column from a row on, as far as they can be shown while
+/// the run goes on. The result is the count of numbers.
+#[unsafe(no_mangle)]
+pub extern "C" fn tail(index: usize, from: usize) -> usize {
+    let mut desk = desk();
+    desk.numbers = desk.engine.tail(index, from).unwrap_or_default();
+    desk.numbers.len()
+}
+
 /// Where the numbers of the column are.
 #[unsafe(no_mangle)]
 pub extern "C" fn numbers() -> *const f64 {

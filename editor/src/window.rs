@@ -17,8 +17,9 @@ use crate::cad::{self, PartsView};
 use crate::catalogue::Catalogue;
 use crate::diagram::{Chosen, DiagramView};
 use crate::document::{Document, File, News, Shapes};
-use crate::engine::{Message, Plan};
+use crate::engine::{Message, Plan, Wish};
 use crate::faults::{Faults, part};
+use crate::inputs::{Given, Inputs};
 use crate::palette::{Palette, Picked};
 use crate::parameters::{Parameters, Wanted};
 use crate::results::{Asked, ResultsView};
@@ -100,6 +101,10 @@ pub struct Shell {
     faults: Entity<Faults>,
     parameters: Entity<Parameters>,
     results: Entity<ResultsView>,
+    /// The inputs of a run that goes on.
+    inputs: Entity<Inputs>,
+    /// The pace that the runs know.
+    pace: Option<f64>,
     /// The engines that run models, by [`Which`]. The document has another one
     /// for its questions.
     sides: [Side; 2],
@@ -200,7 +205,9 @@ impl Shell {
         let parts = cx.new(|cx| PartsView::new(document.clone(), window, cx));
         let sides = Which::BOTH
             .map(|_| Side { runner: cx.new(|_| Runner::default()), messages: Vec::new() });
+        let inputs = cx.new(|_| Inputs::default());
         let mut heard = vec![
+            Self::hear_inputs(&inputs, cx),
             cx.subscribe_in(&document, window, |own, _, news, window, cx| {
                 own.follow(news, window, cx);
             }),
@@ -224,14 +231,15 @@ impl Shell {
             }),
             cx.observe(&settings, |own, _, cx| {
                 own.keep(cx);
+                let pace = own.settings.read(cx).pace();
+                if own.pace != pace {
+                    own.pace = pace;
+                    own.wish(&Wish::Pace(pace.unwrap_or(0.0)), cx);
+                }
                 cx.notify();
             }),
         ];
-        for which in Which::BOTH {
-            let runner = &sides[which as usize].runner;
-            heard.push(cx.subscribe(runner, move |own, _, gave, cx| own.gave(which, gave, cx)));
-            heard.push(cx.observe(runner, |_, _, cx| cx.notify()));
-        }
+        heard.extend(Self::hear_runs(&sides, window, cx));
         Self {
             diagram,
             document,
@@ -241,6 +249,8 @@ impl Shell {
             faults,
             parameters,
             results,
+            inputs,
+            pace: None,
             sides,
             compares: false,
             waits: None,
@@ -256,6 +266,33 @@ impl Shell {
             parts,
             _heard: heard,
         }
+    }
+
+    /// Does what somebody writes into the inputs of a run.
+    fn hear_inputs(inputs: &Entity<Inputs>, cx: &mut Context<Self>) -> Subscription {
+        cx.subscribe(inputs, |own, _, given, cx| match given {
+            Given::Value(name, value) => {
+                own.said = None;
+                own.wish(&Wish::Input(name.clone(), *value), cx);
+            }
+            Given::Wrong(why) => own.tell_somebody(why.clone(), cx),
+        })
+    }
+
+    fn hear_runs(
+        sides: &[Side; 2],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<Subscription> {
+        let mut heard = Vec::new();
+        for which in Which::BOTH {
+            let runner = &sides[which as usize].runner;
+            heard.push(cx.subscribe_in(runner, window, move |own, _, gave, window, cx| {
+                own.gave(which, gave, window, cx);
+            }));
+            heard.push(cx.observe(runner, |_, _, cx| cx.notify()));
+        }
+        heard
     }
 
     /// Does what somebody wants who looks at the parts of a CAD file.
@@ -387,6 +424,10 @@ impl Shell {
             Asked::Table(which) => {
                 self.sides[*which as usize].runner.update(cx, |own, _| own.table());
             }
+            Asked::Changes(which, text) => {
+                let end = if *which == Which::Faulty { "-with-faults" } else { "" };
+                self.save(&format!("{end}-changes"), text.clone().into_bytes(), cx);
+            }
             Asked::Show { place, file, part } => {
                 if let Some(at) = place {
                     self.document.update(cx, |own, cx| own.go(*at, window, cx));
@@ -406,8 +447,46 @@ impl Shell {
         self.document.update(cx, |own, cx| own.find(part, cx));
     }
 
-    fn gave(&mut self, which: Which, gave: &Gave, cx: &mut Context<Self>) {
+    /// Wants something of all runs that go on.
+    fn wish(&mut self, wish: &Wish, cx: &mut Context<Self>) {
+        for own in &self.sides {
+            own.runner.update(cx, |own, cx| own.wish(wish.clone(), cx));
+        }
+    }
+
+    /// Whether the curves of a run are not of the model that runs now.
+    fn is_old(&self, which: Which, cx: &App) -> bool {
+        let runs = !self.sides[which as usize].runner.read(cx).is_idle();
+        self.compares && runs && !self.results.read(cx).is_live(which)
+    }
+
+    fn gave(&mut self, which: Which, gave: &Gave, window: &mut Window, cx: &mut Context<Self>) {
+        let other = match which {
+            Which::Healthy => Which::Faulty,
+            Which::Faulty => Which::Healthy,
+        };
+        if matches!(gave, Gave::Failed(_) | Gave::Results(_) | Gave::Released) && self.is_idle(cx) {
+            self.inputs.update(cx, Inputs::close);
+        }
         match gave {
+            Gave::Opened(own) => {
+                let is_old = self.is_old(other, cx);
+                self.results.update(cx, |results, cx| {
+                    if is_old {
+                        results.forget(other, cx);
+                    }
+                    results.open(which, (**own).clone(), cx);
+                });
+                // Two runs would get a change at different times, and nobody
+                // could compare them.
+                if !self.compares {
+                    self.inputs.update(cx, |inputs, cx| inputs.open(&own.inputs, window, cx));
+                }
+            }
+            Gave::News(own) => {
+                self.results.update(cx, |results, cx| results.follow_run(which, own, cx));
+            }
+            Gave::Refused(why) => self.tell_somebody(why.clone(), cx),
             Gave::Failed(messages) => {
                 self.tell(which, messages.clone(), cx);
                 if self.compares {
@@ -418,11 +497,7 @@ impl Shell {
             Gave::Results(own) => {
                 self.tell(which, own.messages.clone(), cx);
                 let own = (**own).clone();
-                let other = match which {
-                    Which::Healthy => Which::Faulty,
-                    Which::Faulty => Which::Healthy,
-                };
-                let is_old = self.compares && !self.sides[other as usize].runner.read(cx).is_idle();
+                let is_old = self.is_old(other, cx);
                 self.results.update(cx, |results, cx| {
                     // Curves of two models do not belong beside each other.
                     if is_old {
@@ -439,19 +514,21 @@ impl Shell {
                 let scene = scene.clone();
                 self.results.update(cx, |own, cx| own.arrived_scene(which, scene, cx));
             }
-            Gave::Table(table) => self.save(which, table.clone(), cx),
+            Gave::Table(table) => {
+                let end = if which == Which::Faulty { "-with-faults" } else { "" };
+                self.save(end, table.clone(), cx);
+            }
             Gave::Released => self.results.update(cx, |own, cx| own.release(which, cx)),
         }
     }
 
-    /// Gives somebody the results as a file.
-    fn save(&mut self, which: Which, table: Vec<u8>, cx: &mut Context<Self>) {
+    /// Gives somebody a table as a file. Its name is that of the model with `end`.
+    fn save(&mut self, end: &str, table: Vec<u8>, cx: &mut Context<Self>) {
         if table.is_empty() {
             self.said = Some("There are no results to save".into());
             cx.notify();
             return;
         }
-        let end = if which == Which::Faulty { "-with-faults" } else { "" };
         let name = format!("{}{end}.csv", self.document.read(cx).name());
         let saved = save(&name, "text/csv", table, cx);
         cx.spawn(async move |own, cx| {
@@ -630,12 +707,16 @@ impl Shell {
 
     fn bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let (files, examples) = (Self::file_menu(cx), self.example_menu(cx));
-        let theme = cx.theme();
         let idle = self.is_idle(cx);
         let stopping = self.sides.iter().all(|own| {
             let own = own.runner.read(cx);
             own.is_idle() || own.is_stopping()
         });
+        let sides = self.sides.each_ref().map(|own| own.runner.read(cx));
+        let live = sides.iter().any(|own| own.is_live());
+        let paused = sides.iter().any(|own| own.is_live() && own.is_paused());
+        let paces = self.settings.update(cx, |own, cx| own.paces(cx).into_any_element());
+        let theme = cx.theme();
         let usual = self.settings.read(cx).is_usual(cx);
         let stop = self.settings.read(cx).stop().clone();
         let dark = theme.is_dark();
@@ -668,8 +749,24 @@ impl Shell {
                     .disabled(stopping)
                     .on_click(cx.listener(|own, _, _, cx| own.halt(cx))),
             )
+            .child(
+                Button::new("pause")
+                    .small()
+                    .icon(if paused { IconName::Play } else { IconName::Pause })
+                    .accessibility_label(if paused {
+                        "Go on with the run"
+                    } else {
+                        "Pause the run"
+                    })
+                    .tooltip(if paused { "Go on with the run" } else { "Pause the run" })
+                    .disabled(!live)
+                    .on_click(
+                        cx.listener(move |own, _, _, cx| own.wish(&Wish::Paused(!paused), cx)),
+                    ),
+            )
             .child(div().ml_2().text_sm().text_color(theme.muted_foreground).child("Stop after"))
             .child(div().w(px(90.0)).child(Input::new(&stop).small()))
+            .child(paces)
             .child(
                 Button::new("settings")
                     .ghost()
@@ -760,6 +857,7 @@ impl Render for Shell {
             .on_action(cx.listener(Self::begin))
             .child(bar)
             .when(self.open, |own| own.child(self.settings.clone()))
+            .when(self.inputs.read(cx).is_open(), |own| own.child(self.inputs.clone()))
             .child(
                 // It has its height at any time, so that nothing jumps.
                 div().flex_none().h(px(2.0)).w_full().when(running, |own| {

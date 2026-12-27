@@ -12,6 +12,8 @@ use crate::desk::{Desk, open};
 use crate::results::Shown;
 use crate::work::SHOWN;
 
+mod live;
+
 impl Desk<'_> {
     fn shell<R>(
         &mut self,

@@ -59,6 +59,29 @@ pub struct Plan {
     pub energy: bool,
     /// Faults of parts, such as `lamp.open(from = 2 ms)`.
     pub faults: Vec<String>,
+    /// Whether the run is shown while it goes on. This changes no results.
+    pub watch: bool,
+    /// Seconds of the model in a second of the clock. Without it, the run is as
+    /// fast as it can be.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pace: Option<f64>,
+}
+
+/// What somebody wants of a run that goes on, in the form for the worker.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Wish {
+    /// Whether it waits.
+    Paused(bool),
+    /// Its pace, or 0 for none.
+    Pace(f64),
+    /// Another value of an input, in its declared unit.
+    Input(String, f64),
+    /// The numbers of the columns that have a curve.
+    Curves(Vec<usize>),
+    /// The window has the last picture. The next one comes only after this, and
+    /// the run goes on without waiting for it.
+    Seen(bool),
 }
 
 /// Something that runs models beside the window. Without it nothing runs any
@@ -73,6 +96,9 @@ pub trait Engine {
 
     /// Asks the run to end. It ends after the present step and has results.
     fn stop(&mut self);
+
+    /// Wants something of the run that goes on. Without one, nothing happens.
+    fn wish(&mut self, wish: Wish);
 
     /// Asks for the values of a column of the last results. Column 0 has the times.
     fn column(&mut self, index: usize);
@@ -99,6 +125,13 @@ pub enum Event {
     Progress { time: f64, stop: f64 },
     /// The model could not be run.
     Failed { messages: Vec<Message> },
+    /// The run takes long enough to be shown while it goes on.
+    Opened(Opened),
+    /// The run at a moment.
+    #[serde(skip)]
+    Picture(Shown),
+    /// A wish that makes no sense.
+    Refused { messages: Vec<Message> },
     /// The run ended.
     Results(Results),
     /// The values of a column of the results.
@@ -116,6 +149,51 @@ pub enum Event {
     Answer { number: u64, text: String },
     /// The engine gave up.
     Broken(Trouble),
+}
+
+/// What there is to see of a run before it ends.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+pub struct Opened {
+    /// The recorded variables, without the times.
+    pub columns: Vec<Column>,
+    /// Inputs of the model with their first values.
+    pub inputs: Vec<Column>,
+    /// The bodies of the mechanisms, in JSON. See `Simulation::shapes` of the
+    /// crate `rustscape`.
+    #[serde(default)]
+    pub bodies: Option<String>,
+    #[serde(default)]
+    pub moves: bool,
+}
+
+/// What is new of a run that goes on.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Shown {
+    /// Without one, there are only curves that somebody has asked for.
+    pub picture: Option<Picture>,
+    pub parts: Vec<Part>,
+}
+
+/// Where a run is.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+pub struct Picture {
+    /// The time in the model, in seconds.
+    pub time: f64,
+    /// How many seconds of the clock the run is behind its pace.
+    pub behind: f64,
+    /// `running` or `paused`.
+    pub state: String,
+    /// The places of the bodies as in [`Event::Scene`].
+    pub places: String,
+}
+
+/// Values of a column from a row on.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Part {
+    /// The number of the column, where 0 has the times.
+    pub index: usize,
+    pub from: usize,
+    pub values: Vec<f64>,
 }
 
 /// Why an engine gave up.
@@ -146,7 +224,7 @@ impl Trouble {
 }
 
 /// Why something was not done, in the words of the engine.
-fn reason(messages: Vec<Message>) -> String {
+pub fn reason(messages: Vec<Message>) -> String {
     let first = messages.into_iter().next().map(|own| own.text);
     first.unwrap_or_else(|| "The engine gave no reason".to_owned())
 }
@@ -161,7 +239,8 @@ fn read(answer: &str) -> Option<Event> {
         kind: String,
     }
     let kind = serde_json::from_str::<Kind>(answer).ok()?.kind;
-    if !["begun", "progress", "failed", "results", "broken"].contains(&&*kind) {
+    if !["begun", "progress", "failed", "opened", "refused", "results", "broken"].contains(&&*kind)
+    {
         return None;
     }
     Some(serde_json::from_str(answer).unwrap_or_else(|problem| {
@@ -195,6 +274,10 @@ pub struct Results {
     /// Why the run ended early, if it did: `asked` or `memory`.
     #[serde(default)]
     pub why: Option<String>,
+    /// How somebody has changed inputs during the run, if so: a table that
+    /// `rustscape run --changes` reads.
+    #[serde(default)]
+    pub steered: Option<String>,
     /// How long the run took, in seconds.
     #[serde(default)]
     pub took: f64,
@@ -272,6 +355,12 @@ mod tests {
         assert_eq!(read(r#"{"kind":"begun"}"#), Event::Begun);
         let progress = read(r#"{"kind":"progress","time":1,"stop":2.5}"#);
         assert_eq!(progress, Event::Progress { time: 1.0, stop: 2.5 });
+        let opened = read(
+            r#"{"kind":"opened","ok":true,"columns":[{"name":"x","unit":"m","last":null}],
+            "inputs":[{"name":"u","unit":"V","last":2}],"bodies":null,"stop":1,"moves":true}"#,
+        );
+        let Event::Opened(own) = opened else { panic!("{opened:?}") };
+        assert!(own.moves && own.columns.len() == 1 && own.inputs[0].last == Some(2.0));
         let failed = read(
             r#"{"kind":"failed","id":1,"messages":[{"severity":"error","code":"a","text":"b",
             "help":null,"places":[{"file":"m.scape","line":3,"column":4,"text":""}],"full":"c"}]}"#,
@@ -289,6 +378,16 @@ mod tests {
         assert!(own.rows == 3 && own.columns.len() == 1 && own.moves && own.is_heavy());
         assert_eq!(own.energy.unwrap().accounts[0].stored, 1.0);
         assert!(own.changes[0].began && own.changes[0].time == 0.5);
+    }
+
+    #[test]
+    fn wishes_have_the_form_that_the_worker_reads() {
+        let text = |own: &Wish| serde_json::to_string(own).unwrap();
+        assert_eq!(text(&Wish::Paused(true)), r#"{"paused":true}"#);
+        assert_eq!(text(&Wish::Pace(0.0)), r#"{"pace":0.0}"#);
+        assert_eq!(text(&Wish::Input("u".into(), 2.5)), r#"{"input":["u",2.5]}"#);
+        assert_eq!(text(&Wish::Curves(vec![3, 1])), r#"{"curves":[3,1]}"#);
+        assert_eq!(text(&Wish::Seen(true)), r#"{"seen":true}"#);
     }
 
     #[test]

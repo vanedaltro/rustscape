@@ -46,6 +46,8 @@ pub struct MotionView {
     speed: f64,
     /// The body that stays in the middle.
     follow: Option<usize>,
+    /// The camera as nobody has moved it yet.
+    fitted: Camera,
     slider: Entity<SliderState>,
     stage: Stage,
     _heard: Subscription,
@@ -80,6 +82,7 @@ impl MotionView {
             playing: false,
             speed: 1.0,
             follow: None,
+            fitted: Camera::around([0.0; 3], 1.0),
             slider,
             stage: Stage::default(),
             _heard: heard,
@@ -89,6 +92,7 @@ impl MotionView {
     /// Shows the motion of another run. If it has the same bodies, everybody
     /// sees them from where they were.
     pub fn set(&mut self, new: Option<Result<Rc<Scene>, SharedString>>, cx: &mut Context<Self>) {
+        let was_live = self.there().is_some_and(|own| own.is_live());
         let is_same = match (&self.scene, &new) {
             (Some(Ok(own)), Some(Ok(new))) => {
                 if Rc::ptr_eq(own, new) {
@@ -109,11 +113,19 @@ impl MotionView {
         self.scene = new;
         self.stage.forget();
         if let Some(Ok(own)) = &self.scene {
-            let (middle, size) = own.room();
+            let (middle, mut size) = own.room();
+            if own.len() == 0 {
+                // The first places are on their way, and the camera waits for them.
+                size = if is_same { self.stage.size } else { 0.0 };
+            }
             self.stage.size = size;
             if !is_same {
-                self.stage.camera = Camera::around(middle, size);
                 self.follow = None;
+            }
+            // Bodies can go farther than they were when the run began.
+            if !is_same || was_live && self.is_fitted() {
+                self.fitted = Camera::around(middle, size);
+                self.stage.camera = self.fitted;
             }
             let (from, to) = own.ends();
             if !is_same || ends != (from, to) {
@@ -121,6 +133,32 @@ impl MotionView {
             }
             self.time = if is_same { self.time.clamp(from, to) } else { from };
         }
+        cx.emit(Moved);
+        cx.notify();
+    }
+
+    /// Whether nobody has moved the camera, so that it can go back by itself.
+    fn is_fitted(&self) -> bool {
+        self.follow.is_none() && self.stage.camera == self.fitted
+    }
+
+    /// Goes to the last moment of a run that goes on.
+    pub fn follow_run(&mut self, cx: &mut Context<Self>) {
+        /// To look at the whole film takes too long for each picture.
+        const SELDOM: usize = 16;
+        let Some(scene) = self.there().cloned() else { return };
+        let count = scene.len();
+        if count == 1 || count.is_multiple_of(SELDOM) {
+            let (middle, size) = scene.room();
+            if size > 1.1 * self.stage.size && (self.is_fitted() || self.stage.size == 0.0) {
+                self.stage.size = size;
+                self.fitted = Camera::around(middle, size);
+                self.stage.camera = self.fitted;
+            }
+        }
+        self.time = scene.ends().1;
+        // The same moment can have other places after a change.
+        self.stage.forget();
         cx.emit(Moved);
         cx.notify();
     }
@@ -142,7 +180,8 @@ impl MotionView {
     pub fn go(&mut self, time: f64, cx: &mut Context<Self>) {
         let (from, to) = self.ends();
         let time = time.clamp(from, to);
-        if self.time != time {
+        // A run that goes on shows where it is.
+        if self.time != time && !self.there().is_some_and(|own| own.is_live()) {
             self.time = time;
             cx.emit(Moved);
             cx.notify();
@@ -183,6 +222,8 @@ impl MotionView {
             // A body that is followed is itself in the middle.
             let middle = if self.follow.is_some() { [0.0; 3] } else { middle };
             self.stage.camera = Camera::around(middle, size);
+            self.stage.size = size;
+            self.fitted = self.stage.camera;
             cx.notify();
         }
     }
@@ -239,6 +280,7 @@ impl MotionView {
     fn buttons(&self, scene: &Scene, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let playing = self.playing;
         let (from, to) = scene.ends();
+        let live = scene.is_live();
         h_flex()
             .flex_none()
             .w_full()
@@ -247,23 +289,30 @@ impl MotionView {
             .gap_2()
             .border_t_1()
             .border_color(cx.theme().border)
-            .child(
-                Button::new("play")
-                    .small()
-                    .icon(if playing { IconName::Pause } else { IconName::Play })
-                    .accessibility_label(if playing { "Pause" } else { "Play" })
-                    .tooltip(if playing { "Pause" } else { "Play" })
-                    .on_click(
-                        cx.listener(move |own, _, window, cx| own.play(!playing, window, cx)),
-                    ),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w(px(40.0))
-                    .px_2()
-                    .child(Slider::new(&self.slider).accessibility_label("Time")),
-            )
+            .when(live, |own| {
+                let text = "Where the run is now. You can go back in time when it has ended.";
+                let text = div().text_sm().text_color(cx.theme().muted_foreground).child(text);
+                own.child(div().flex_1().min_w_0().truncate().child(text))
+            })
+            .when(!live, |own| {
+                own.child(
+                    Button::new("play")
+                        .small()
+                        .icon(if playing { IconName::Pause } else { IconName::Play })
+                        .accessibility_label(if playing { "Pause" } else { "Play" })
+                        .tooltip(if playing { "Pause" } else { "Play" })
+                        .on_click(
+                            cx.listener(move |own, _, window, cx| own.play(!playing, window, cx)),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(40.0))
+                        .px_2()
+                        .child(Slider::new(&self.slider).accessibility_label("Time")),
+                )
+            })
             .child(
                 div()
                     .w(px(84.0))
@@ -272,7 +321,7 @@ impl MotionView {
                     .text_right()
                     .child(format!("{} s", crate::results::clock(self.time, to - from))),
             )
-            .child(self.speeds(cx))
+            .when(!live, |own| own.child(self.speeds(cx)))
             .child(self.follows(scene, cx))
             .child(
                 Button::new("reset")

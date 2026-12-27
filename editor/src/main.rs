@@ -16,6 +16,7 @@ mod engine;
 mod examples;
 mod faults;
 mod icons;
+mod inputs;
 mod motion;
 #[cfg(target_family = "wasm")]
 mod page;

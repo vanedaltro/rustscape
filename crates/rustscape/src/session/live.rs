@@ -441,6 +441,8 @@ pub(super) struct Live {
     ended: Option<(Progress, f64)>,
     /// When the last picture was made, and how long that took.
     last: (f64, f64),
+    /// The time of the model in the last picture.
+    shown: f64,
     /// The clock when the run was asked last.
     now: f64,
     count: u64,
@@ -473,6 +475,7 @@ impl Live {
     /// The program took the run to another time.
     pub fn jump(&mut self, time: f64) {
         (self.before, self.ended, self.anchor) = (None, None, None);
+        self.shown = f64::NEG_INFINITY;
         self.paused = self.paused.map(|_| time);
     }
 
@@ -614,6 +617,7 @@ impl Simulation {
             before: None,
             ended: None,
             last: (f64::NEG_INFINITY, 0.0),
+            shown: f64::NEG_INFINITY,
             now: 0.0,
             count: 0,
         });
@@ -776,7 +780,9 @@ impl Simulation {
             if let Some((progress, _)) = self.live.as_mut().and_then(|own| own.ended.take()) {
                 return Ok(Turn::Done(progress));
             }
-            if self.live.as_ref().is_some_and(Live::is_overdue) {
+            // A step that is made again begins before what was shown.
+            let time = self.time();
+            if self.live.as_ref().is_some_and(|own| own.is_overdue() && time >= own.shown) {
                 self.show(self.time(), RunState::Running);
             }
             self.change_inputs(to)?;
@@ -970,6 +976,7 @@ impl Simulation {
         live.shared.desk().picture = Some(Arc::new(picture));
         live.shared.shown.notify_all();
         live.last = (live.now, begin.now());
+        live.shown = at;
     }
 
     /// Shows where the run stays.

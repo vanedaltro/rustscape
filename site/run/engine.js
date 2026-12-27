@@ -63,6 +63,12 @@ export class Engine {
     return new Float64Array(this.calls.memory.buffer, this.calls.numbers(), count).slice();
   }
 
+  /** The values of a column from a row on, as far as they can be shown while the run goes on. */
+  tail(index, from) {
+    const count = this.calls.tail(index, from);
+    return new Float64Array(this.calls.memory.buffer, this.calls.numbers(), count).slice();
+  }
+
   /** What the engine said when it gave up. */
   problem() {
     return new TextDecoder().decode(this.bytes(this.calls.problem(), this.calls.problem_length()));

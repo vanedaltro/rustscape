@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SITE = ROOT / os.environ.get("SITE", "target/editor-site")
 SIZE = {"width": 1440, "height": 900}
 # Where things are in a window of this size.
-FILE, EXAMPLES, RUN, STOP, STOP_AFTER, THEME = (132, 22), (228, 22), (316, 22), (382, 22), (535, 22), (1416, 22)
+FILE, EXAMPLES, RUN, STOP, STOP_AFTER, THEME = (132, 22), (228, 22), (316, 22), (382, 22), (565, 22), (1416, 22)
 # In the menus. The third example of the second field is a clutch.
 NEW, OPEN, SAVE, LINK, EARLIER, CLUTCH = (122, 53), (138, 79), (147, 105), (184, 131), (184, 188), (271, 289)
 # The buttons of the question about a model with changes.
@@ -36,7 +36,9 @@ SMALLER, REMOVE, UNDO = (1137, 63), (1106, 63), (974, 63)
 TEXT, EMPTY, WIRE = (300, 300), (740, 440), (990, 326)
 COMPONENT, FIRST_COMPONENT = (680, 63), (760, 170)
 CURVES, MESSAGES, FIRST_VARIABLE, FIRST_MESSAGE = (28, 600), (90, 600), (17, 660), (300, 645)
-SETTINGS, ENERGY, MOTION, CSV = (627, 22), (152, 600), (205, 600), (1410, 602)
+SETTINGS, ENERGY, MOTION, CSV = (759, 22), (152, 600), (205, 600), (1410, 602)
+# Speeds in the menu, and the first input of a run that goes on. The line with inputs moves what is below it.
+PAUSE, SPEED, FULL, QUARTER, INPUT, LINE = (431, 22), (664, 22), (664, 53), (664, 157), (160, 62), 36
 # In the line of settings.
 FIXED_STEP = (890, 59)
 # The part "winding" of the first model with its first fault, and its beginning.
@@ -124,6 +126,40 @@ end
 # Where its parts are, and the way back above the diagram of a part.
 LAMP, FIRST_VALUE = (727, 296), (1270, 181)
 INSIDE, PACK, BACK, COPY = (1023, 231), (816, 387), (680, 101), (1130, 101)
+
+
+# A mechanism with an input, in two files.
+DRIVEN = """component driven
+  inputs
+    torque = {0, 'N*m'};
+  end
+  components
+    robot = arm;
+    source = foundation.mechanical.sources.torque;
+    frame = foundation.mechanical.rotational.reference;
+  end
+  connections
+    connect(torque, source.S);
+    connect(source.R, robot.motor);
+    connect(source.C, frame.W);
+  end
+end
+"""
+SWING = """mechanism arm
+  nodes
+    motor = foundation.mechanical.rotational.rotational;
+  end
+  bodies
+    rod = block({1, 'kg'}, {[0.5 0.05 0.05], 'm'}, at = {[0.25 0 0], 'm'});
+  end
+  joints
+    hinge = revolute(ground, rod, [0 -1 0], damping = {0.1, 'N*m*s/rad'});
+  end
+  ports
+    motor = joint(hinge);
+  end
+end
+"""
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -962,6 +998,80 @@ def motion(visit):
     visit.picture("m6-lost-phase")
 
 
+def live(visit):
+    """A run that is seen while it goes on, waits, gets another input, and is the same as before without all that."""
+    page, mouse, keys = visit.page, visit.page.mouse, visit.page.keyboard
+    enter(visit)
+    visit.give({"driven.scape": DRIVEN.encode(), "arm.scape": SWING.encode()})
+    visit.settle()
+    stop_after(visit, "3 s")
+    visit.run("results")
+    alone = visit.last("results")[0]
+    page.wait_for_timeout(300)
+    mouse.click(*MOTION)
+    visit.until("seen.heard.some((own) => own.kind === 'scene')")
+    visit.menu(SPEED, QUARTER)
+    # Those of the last run only.
+    pictures = "seen.heard.slice(seen.heard.findLastIndex((own) => own.kind === 'begun')).filter((own) => own.kind === 'picture' && own.picture).map((own) => JSON.parse(own.picture))"
+    begun = "seen.heard.filter((own) => own.kind === 'begun').length === "
+    mouse.click(*RUN)
+    visit.until(begun + "2")
+    visit.until(f"{pictures}.at(-1)?.time > 0.15")
+    stage = {**STAGE, "y": STAGE["y"] + LINE, "height": STAGE["height"] - LINE}
+    first = visit.shot(clip=stage)
+    visit.picture("l1-goes-on")
+    assert visit.shot(clip=stage) != first, "the bodies move"
+
+    mouse.click(*PAUSE)
+    visit.until(f"{pictures}.at(-1).state === 'paused'")
+    page.wait_for_timeout(300)
+    rest, time_ = visit.shot(clip=stage), page.evaluate(f"{pictures}.at(-1).time")
+    page.wait_for_timeout(400)
+    assert visit.shot(clip=stage) == rest and page.evaluate(f"{pictures}.at(-1).time") == time_, "the run waits"
+    mouse.click(*INPUT)
+    keys.press("ControlOrMeta+a")
+    keys.type("-2")
+    keys.press("Enter")
+    visit.until("seen.said.some((own) => own.wish?.input?.[1] === -2)")
+    visit.picture("l2-waits")
+    mouse.click(*THEME)
+    mouse.click(*PAUSE)
+    visit.until(f"{pictures}.at(-1).time > {time_ + 0.1}")
+    visit.picture("l3-goes-on-dark")
+    # Nothing waits for the window: each picture that it gets is newer, and it says when it has one.
+    times, taken = page.evaluate(f"[{pictures}.map((own) => own.time), seen.said.slice(seen.said.findLastIndex((own) => own.do === 'run')).filter((own) => own.wish?.seen).length]")
+    assert times == sorted(times) and len(times) > 10 and len(times) - taken in (0, 1), (times, taken)
+    assert all(own["behind"] < 0.5 for own in page.evaluate(pictures)), "the run keeps its pace"
+    visit.menu(SPEED, FULL)
+    visit.until("seen.heard.filter((own) => own.kind === 'results').length === 2")
+    steered = visit.last("results")[0]["steered"].splitlines()
+    assert len(steered) == 2 and steered[1].endswith(",-2.0,torque"), steered
+    visit.picture("l4-ended-dark")
+    mouse.click(*CURVES)
+
+    # The same run without an input that changes, slowly and then fast, gives what the first one gave.
+    visit.menu(SPEED, QUARTER)
+    mouse.click(*RUN)
+    visit.until(begun + "3")
+    visit.until(f"{pictures}.length > 20")
+    visit.picture("l5-curves-dark")
+    visit.menu(SPEED, FULL)
+    visit.until("seen.heard.filter((own) => own.kind === 'results').length === 3")
+    again = visit.last("results")[0]
+    assert again["steered"] is None and (again["rows"], again["columns"]) == (alone["rows"], alone["columns"])
+
+    # A run that waits can be stopped.
+    visit.menu(SPEED, QUARTER)
+    mouse.click(*RUN)
+    visit.until(begun + "4")
+    visit.until(f"{pictures}.length > 5")
+    mouse.click(*PAUSE)
+    page.wait_for_timeout(300)
+    mouse.click(*STOP)
+    visit.until("seen.heard.filter((own) => own.kind === 'results').length === 4", seconds=3)
+    assert visit.last("results")[0]["why"] == "asked"
+
+
 def parts(visit):
     """A part is opened and changed, one of a package becomes an own one, and all of it is one history."""
     page, mouse, keys = visit.page, visit.page.mouse, visit.page.keyboard
@@ -1375,7 +1485,7 @@ def main():
         for name in sys.argv[2:] or ["chromium", "webgpu", "firefox", "webkit"]:
             browser = launch(playwright, name)
             print(f"{name} {browser.version}")
-            works = (loading, parts, files, storage, link, cad, runs, motion, build, fields, lambda own: help_with_text(own, first), lambda own: check(own, first), without_graphics, with_failures)
+            works = (loading, parts, files, storage, link, cad, runs, motion, live, build, fields, lambda own: help_with_text(own, first), lambda own: check(own, first), without_graphics, with_failures)
             for work in works:
                 visit = Visit(browser, address, folder, name)
                 try:
