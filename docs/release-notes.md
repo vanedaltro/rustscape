@@ -58,7 +58,7 @@ These differences are intended, but can surprise:
 | [Compiled compact models](osdi.md) | A library that the tests build, and by hand those of OpenVAF | A library that a compiler wrote in version 0.4 or 0.5. The comparison with the same models in Verilog-A is not finished |
 | [FMI](fmi.md) | Export and import again in the tests; by hand, the reference units of the Modelica Association | See 0.6 below |
 | [Analyses](bindings.md): operating points, linear models, sweeps, sensitivities, fits, noise | Closed forms | Noise of the parts of the library and of SPICE netlists, see above |
-| [Large networks](large-networks.md), with threads and in pieces | The same results with 1 to 16 threads. Pieces are compared with the same network in one piece | Couplers of networks that boil or condense, and of gases |
+| [Large networks](large-networks.md), with threads and in pieces | The same results with 1 to 16 threads. Pieces are compared with the same network in one piece | There are no couplers for fluids other than isothermal liquids |
 | [Fixed steps and C code](realtime.md) | The engine itself on all conformance cases that allow it, and [an ESP32](realtime-boards.md) | Other boards. Two of six models are too slow for real time there |
 | [C, C++, Python and Lua](bindings.md) | One scenario that must give the same bits as in Rust | See 0.3 below |
 | [Language server](editors.md) | Tests of the protocol; an answer after 2.5 ms in a project of 1,000 files | The extension was tried by hand only on macOS |
