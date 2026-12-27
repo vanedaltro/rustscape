@@ -41,7 +41,7 @@ pub(super) struct Shares {
 
 /// Does not count when tapes are compared, because it does the same.
 #[derive(Debug, Clone, Default)]
-pub(super) struct Shared(pub Option<Shares>);
+pub(super) struct Shared(pub Option<Box<Shares>>);
 
 impl PartialEq for Shared {
     fn eq(&self, _: &Self) -> bool {
@@ -119,7 +119,8 @@ impl Tape {
         if parts.len() < 2 || longest.is_none_or(|most| 4 * most > 3 * self.instructions.len()) {
             return;
         }
-        self.shared.0 = Some(Shares { crew: Arc::clone(crew), parts, rooms: Arc::default() });
+        let shares = Shares { crew: Arc::clone(crew), parts, rooms: Arc::default() };
+        self.shared.0 = Some(Box::new(shares));
     }
 
     /// Ranges of results with about the same number of instructions.

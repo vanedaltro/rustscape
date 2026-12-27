@@ -171,7 +171,7 @@ impl Simulator {
     /// Where a program cannot ask for the time, as in a browser, all are zero.
     #[must_use]
     pub fn times(&self) -> Option<RunTimes> {
-        self.times
+        self.times.as_deref().copied()
     }
 
     /// Does a part of the run, and notes the times if somebody asked for them.
@@ -179,6 +179,12 @@ impl Simulator {
         if self.times.is_none() {
             return work(self);
         }
+        self.note(activity, work)
+    }
+
+    /// On its own, so that runs inside each other need little stack without this.
+    #[inline(never)]
+    fn note<T>(&mut self, activity: Activity, work: impl FnOnce(&mut Self) -> T) -> T {
         // A function of the host may run another model meanwhile.
         let own =
             Notes { present: activity, since: Stopwatch::start(), times: RunTimes::default() };

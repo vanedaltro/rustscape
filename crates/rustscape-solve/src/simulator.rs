@@ -333,7 +333,7 @@ pub struct Simulator {
     pub(crate) trace: Trace,
     pub(crate) tally: Option<Tally>,
     pub(crate) counts: Counts,
-    pub(crate) times: Option<RunTimes>,
+    pub(crate) times: Option<Box<RunTimes>>,
     /// The operating point being solved for.
     pub(crate) trimming: Option<Trimming>,
     /// Parameters and inputs whose influence is followed.
