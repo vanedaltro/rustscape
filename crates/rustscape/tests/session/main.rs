@@ -10,6 +10,7 @@ mod energy;
 mod explain;
 mod faults;
 mod functions;
+mod live;
 mod loading;
 mod packages;
 mod profiling;

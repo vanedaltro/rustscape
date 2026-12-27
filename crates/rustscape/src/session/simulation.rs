@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use super::functions::join;
+use super::live::{Live, Log};
 use super::outside::Attached;
 use super::quantity::{from_si, rate_to_si, to_si};
 use super::{CompiledModel, Error, HostFunction, InputFunction, Options, Outcome, Results};
@@ -37,8 +38,11 @@ pub struct Simulation {
     pub(super) results: Arc<Recorded>,
     pub(super) supplied: Supplied,
     /// The simulation units and compiled models of this run.
-    units: Option<Attached>,
+    pub(super) units: Option<Attached>,
     lineage: Lineage,
+    /// Somebody who watches this run.
+    pub(super) live: Option<Live>,
+    pub(super) log: Log,
 }
 
 /// What the program supplies, by name.
@@ -58,6 +62,7 @@ pub struct Snapshot {
     supplied: Supplied,
     branch: Arc<()>,
     mark: Mark,
+    log: Log,
 }
 
 impl Supplied {
@@ -151,6 +156,8 @@ impl Simulation {
             supplied: Supplied::default(),
             units,
             lineage: Lineage { earlier: Vec::new(), present: Arc::new(()) },
+            live: None,
+            log: Log::default(),
         })
     }
 
@@ -198,14 +205,30 @@ impl Simulation {
     /// Fails if there is no such name, the unit does not fit, or the value is
     /// not finite.
     pub fn set(&mut self, name: &str, value: f64, unit: Option<&str>) -> Outcome<()> {
+        let value = self.change(name, value, unit)?;
+        self.note(name, value);
+        Ok(())
+    }
+
+    /// Does the work of [`set`](Self::set) and returns the value in SI units.
+    pub(super) fn change(&mut self, name: &str, value: f64, unit: Option<&str>) -> Outcome<f64> {
         // Asking for the present value would call the function of the input.
         let is_input = self.model.inner().runtime().inputs.contains_key(name);
         if is_input || self.run.parameter(name).is_none() {
-            return self.set_ramp(name, value, 0.0, unit);
+            return self.change_ramp(name, value, 0.0, unit);
         }
         let own = self.model.known_unit(name)?;
-        self.run.set_parameter(name, to_si(name, &own, value, unit)?)?;
-        Ok(())
+        let value = to_si(name, &own, value, unit)?;
+        self.run.set_parameter(name, value)?;
+        self.touch();
+        Ok(value)
+    }
+
+    /// The last step is not the last thing that happened.
+    fn touch(&mut self) {
+        if let Some(live) = &mut self.live {
+            live.touch();
+        }
     }
 
     /// Lets an input grow at a constant rate for each second from a value at
@@ -221,6 +244,20 @@ impl Simulation {
         rate: f64,
         unit: Option<&str>,
     ) -> Outcome<()> {
+        let value = self.change_ramp(name, value, rate, unit)?;
+        if rate == 0.0 {
+            self.note(name, value);
+        }
+        Ok(())
+    }
+
+    fn change_ramp(
+        &mut self,
+        name: &str,
+        value: f64,
+        rate: f64,
+        unit: Option<&str>,
+    ) -> Outcome<f64> {
         self.check_input(name)?;
         let own = self.unit(name)?;
         let value = to_si(name, &own, value, unit)?;
@@ -236,25 +273,17 @@ impl Simulation {
                 .inputs
                 .insert(name.to_owned(), line.with_rate(move |_| Ok::<_, HostError>(rate)));
         }
-        Ok(())
+        self.touch();
+        Ok(value)
     }
 
     fn check_input(&self, name: &str) -> Outcome<()> {
-        if self.model.inner().runtime().inputs.contains_key(name) {
-            return Ok(());
+        if !self.model.inner().runtime().inputs.contains_key(name) {
+            self.model.changeable(name)?;
+            let text = format!("`{name}` is a parameter and not an input");
+            return Err(Diagnostic::error("unknown-name", text).into());
         }
-        let text = format!("`{name}` is neither an input nor an adjustable parameter");
-        let message = Diagnostic::error("unknown-name", text);
-        if self.model.inner().model().parameter(name).is_some() {
-            return Err(message.help("name the parameter as adjustable when compiling").into());
-        }
-        let known = [self.model.inputs(), self.model.parameters()].concat();
-        let names: Vec<String> = known.iter().map(|own| format!("`{}`", own.name)).collect();
-        let help = match names.as_slice() {
-            [] => "this model has none".to_owned(),
-            _ => format!("there are {}", names.join(", ")),
-        };
-        Err(message.help(help).into())
+        Ok(())
     }
 
     /// Lets a function of time supply an input, until the input is set again.
@@ -270,6 +299,7 @@ impl Simulation {
         let solver = function.for_solver(name, &own, self.options.stop)?;
         self.run.set_input_function(name, solver)?;
         self.supplied.inputs.insert(name.to_owned(), function);
+        self.touch();
         Ok(())
     }
 
@@ -286,6 +316,7 @@ impl Simulation {
         }
         self.supplied.functions.insert(name.to_owned(), function);
         self.connect();
+        self.touch();
         Ok(())
     }
 
@@ -382,8 +413,18 @@ impl Simulation {
     /// cause is removed.
     pub fn advance_to(&mut self, time: f64) -> Outcome<Progress> {
         self.start()?;
+        if self.is_followed() {
+            return self.advance_followed(time);
+        }
         let run = &mut self.run;
         let result = exclusive(&mut self.results).and_then(|results| results.advance(run, time));
+        result.map_err(|errors| self.explain(errors))
+    }
+
+    /// Does one step of an advance.
+    pub(super) fn proceed(&mut self, time: f64) -> Outcome<Option<Progress>> {
+        let run = &mut self.run;
+        let result = exclusive(&mut self.results).and_then(|results| results.proceed(run, time));
         result.map_err(|errors| self.explain(errors))
     }
 
@@ -414,7 +455,10 @@ impl Simulation {
     /// Fails if the run has not started, or the values after these events cannot
     /// be found.
     pub fn finish(&mut self) -> Outcome<()> {
-        self.run.finish().map_err(|errors| self.explain(errors))
+        self.run.finish().map_err(|errors| self.explain(errors))?;
+        self.touch();
+        self.show_rest();
+        Ok(())
     }
 
     /// Takes what the model has written so far, as with `$display` in Verilog-A.
@@ -477,11 +521,12 @@ impl Simulation {
             supplied: self.supplied.clone(),
             branch: Arc::clone(&self.lineage.present),
             mark: self.results.mark(),
+            log: self.log.clone(),
         }
     }
 
-    /// Returns to a saved state, with the inputs, parameters and input functions
-    /// of that time. The snapshot can be one of another simulation of the same
+    /// Returns to a saved state, with the inputs, parameters, input functions
+    /// and planned changes of that time. The snapshot can be one of another simulation of the same
     /// compiled model.
     ///
     /// Functions that the equations call stay those of this simulation. If the
@@ -501,8 +546,20 @@ impl Simulation {
             let text = "this snapshot belongs to another compiled model";
             return Err(Diagnostic::error("wrong-snapshot", text).into());
         }
+        self.go_back(snapshot)?;
+        let time = self.time();
+        if let Some(live) = &mut self.live {
+            live.jump(time);
+        }
+        self.show_rest();
+        Ok(())
+    }
+
+    /// Does the work of [`restore`](Self::restore).
+    pub(super) fn go_back(&mut self, snapshot: &Snapshot) -> Outcome<()> {
         self.run.restore(&snapshot.state).map_err(|errors| self.explain(errors))?;
         self.supplied.inputs.clone_from(&snapshot.supplied.inputs);
+        self.log.clone_from(&snapshot.log);
         let result = (|| {
             if self.lineage.contains(&snapshot.branch, &snapshot.mark) {
                 exclusive(&mut self.results)?.rewind(&snapshot.mark).map_err(one)?;

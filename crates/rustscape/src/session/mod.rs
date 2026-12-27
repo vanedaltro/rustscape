@@ -144,6 +144,13 @@
 //! # Ok::<(), rustscape::session::Error>(())
 //! ```
 //!
+//! # Watching a run
+//!
+//! [`Simulation::watch`] shows the places of bodies and chosen variables while a
+//! run goes on, keeps pace with the clock, pauses, and changes inputs.
+//! [`Simulation::changes`] and [`Simulation::repeat`] repeat such a run. See
+//! `docs/live-view.md`.
+//!
 //! # Digital and analog parts together
 //!
 //! [`Project::mixed`] builds a program in Verilog-AMS, whose file ends in
@@ -161,6 +168,7 @@ mod explain;
 mod export;
 mod faults;
 mod functions;
+mod live;
 mod mixed;
 mod netlist;
 mod options;
@@ -191,6 +199,9 @@ pub use error::{Error, Outcome, level, readable, sample_failed, severity};
 pub use export::{ExportOptions, export_kinds, unit_kind};
 pub use faults::{Fault, FaultCase, FaultChange, FaultStudy, FaultTable};
 pub use functions::{HostFunction, InputFunction};
+pub use live::{
+    InputChange, Picture, RunState, Turn, Watch, WatchOptions, read_changes, write_changes,
+};
 pub use mixed::{
     Edge, End, Link, MixedModel, MixedOptions, MixedSimulation, MixedSnapshot, Written,
 };

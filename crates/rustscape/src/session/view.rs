@@ -132,7 +132,7 @@ pub(super) fn facet(own: &Facets) -> Value {
     })
 }
 
-fn length(own: &[f64; 3]) -> f64 {
+pub(super) fn length(own: &[f64; 3]) -> f64 {
     own.iter().map(|x| x * x).sum::<f64>().sqrt()
 }
 
@@ -140,6 +140,34 @@ fn length(own: &[f64; 3]) -> f64 {
 pub(super) fn radius(figure: &Figure) -> f64 {
     let ends = figure.facets.iter().filter(|own| !own.endless);
     ends.flat_map(|own| &own.points).map(length).fold(0.0, f64::max)
+}
+
+/// The numbers of places as pages have them.
+pub(super) fn numbers<'p>(places: impl IntoIterator<Item = &'p Pose>) -> impl Iterator<Item = f64> {
+    places
+        .into_iter()
+        .flat_map(|Pose { position: [x, y, z], turn: [w, i, j, k] }| [*x, *y, *z, *i, *j, *k, *w])
+}
+
+/// Fills the page.
+fn page(title: &str, policy: &str, data: &Value) -> String {
+    // Nothing in a text can end the element with the data.
+    let data = data.to_string().replace('<', "\\u003c");
+    let title = escaped(title);
+    let mut page = String::with_capacity(PAGE.len() + data.len() + 2 * title.len());
+    let mut rest = PAGE;
+    while let Some((before, after)) = rest.split_once("{{") {
+        let (name, after) = after.split_once("}}").unwrap_or((after, ""));
+        page.push_str(before);
+        page.push_str(match name {
+            "title" => &title,
+            "policy" => policy,
+            _ => &data,
+        });
+        rest = after;
+    }
+    page.push_str(rest);
+    page
 }
 
 impl Simulation {
@@ -181,19 +209,59 @@ impl Simulation {
         let title = options.title.as_deref().unwrap_or(&model.name);
         let mut data = self.scene()?;
         data["plots"] = Value::Array(self.plots(&options.plots)?);
-        // Nothing in a text can end the element with the data.
-        let data = data.to_string().replace('<', "\\u003c");
-        let title = escaped(title);
-        let mut page = String::with_capacity(PAGE.len() + data.len() + 2 * title.len());
-        let mut rest = PAGE;
-        while let Some((before, after)) = rest.split_once("{{") {
-            let (name, after) = after.split_once("}}").unwrap_or((after, ""));
-            page.push_str(before);
-            page.push_str(if name == "title" { &title } else { &data });
-            rest = after;
+        Ok(page(title, "", &data))
+    }
+
+    /// A page like that of [`view`](Self::view) that follows this run while it
+    /// goes on. A program serves it: the page asks for the newest picture at
+    /// `next?after=NUMBER` beside its own address, and gets that of
+    /// [`Picture::to_json`](super::Picture::to_json), also with `"over": true` if
+    /// it is the last one. It sends the wishes of the reader as JSON to `do`:
+    /// `{"paused": true}`, `{"pace": 0.5}` or `null` for none, `{"stop": true}`,
+    /// and `{"name": "load", "value": 3, "unit": "N"}`.
+    ///
+    /// `rustscape run --watch` does this. Whoever else does should give the page
+    /// only to those who may see and change the run.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the model has no mechanism, its bodies have too many triangles, or
+    /// the run cannot start.
+    pub fn watch_page(&mut self, watch: &super::Watch, title: Option<&str>) -> Outcome<String> {
+        let mut data: Value = serde_json::from_str(&self.shapes()?)
+            .map_err(|problem| wrong("internal", problem.to_string()))?;
+        let names: Vec<Vec<String>> =
+            self.model().inner().model().scenes.iter().map(crate::Scene::needed).collect();
+        let mut places = Vec::new();
+        for (scene, names) in self.model().inner().model().scenes.iter().zip(&names) {
+            let values: Outcome<Vec<f64>> =
+                names.iter().map(|name| self.value(name, None)).collect();
+            places.extend(scene.scenery.poses(&values?)?);
         }
-        page.push_str(rest);
-        Ok(page)
+        data["times"] = json!(doubles(&[self.time()]));
+        data["poses"] = json!(singles(numbers(&places)));
+        let model = self.model();
+        let plot = |own: &Channel| -> Outcome<Value> {
+            // Pictures have SI units.
+            let at = |value: f64| model.from_si(&own.name, value, &own.unit);
+            let offset = at(0.0)?;
+            Ok(json!({
+                "name": own.name, "unit": own.unit, "times": "", "values": "",
+                "offset": offset, "factor": at(1.0)? - offset
+            }))
+        };
+        data["plots"] = watch.variables().iter().map(plot).collect::<Outcome<Value>>()?;
+        let input = |own: &Channel| -> Outcome<Value> {
+            let value = self.value(&own.name, Some(&own.unit))?;
+            Ok(json!({ "name": own.name, "unit": own.unit, "value": value }))
+        };
+        let inputs = [model.inputs(), model.parameters()].concat();
+        data["live"] = json!({
+            "pace": watch.pace(),
+            "paused": watch.is_paused(),
+            "inputs": inputs.iter().map(input).collect::<Outcome<Vec<Value>>>()?
+        });
+        Ok(page(title.unwrap_or(model.name()), "; connect-src 'self'", &data))
     }
 
     /// What a program needs to draw the motion itself, as JSON: the page of
@@ -241,11 +309,8 @@ impl Simulation {
     /// bodies have more than a million triangles, or the patterns match nothing
     /// or too much.
     pub fn check_view(&self, options: &ViewOptions) -> Outcome<()> {
+        self.check_scenes()?;
         let scenes = &self.model().inner().model().scenes;
-        if scenes.is_empty() {
-            let text = format!("`{}` has no mechanism to show", self.model().name());
-            return Err(wrong("nothing-to-show", text).into());
-        }
         let names: Vec<Vec<String>> = scenes.iter().map(crate::Scene::needed).collect();
         let lost: Vec<&str> = names.iter().flatten().map(String::as_str).collect();
         let lost: Vec<&str> =
@@ -258,6 +323,16 @@ impl Simulation {
             let text = format!("the view needs `{name}`{others}, which was not recorded");
             return Err(wrong("not-recorded", text).help("record all positions of joints").into());
         }
+        self.chosen(&options.plots).map(drop)
+    }
+
+    /// Whether there are bodies, and not too many triangles for a page.
+    pub(super) fn check_scenes(&self) -> Outcome<()> {
+        let scenes = &self.model().inner().model().scenes;
+        if scenes.is_empty() {
+            let text = format!("`{}` has no mechanism to show", self.model().name());
+            return Err(wrong("nothing-to-show", text).into());
+        }
         let triangles: usize = scenes.iter().map(|own| own.scenery.triangles()).sum();
         if triangles > TRIANGLES {
             let text = format!("the bodies have {triangles} triangles, and a page {TRIANGLES}");
@@ -265,7 +340,7 @@ impl Simulation {
                 .help("use simpler meshes for the pictures")
                 .into());
         }
-        self.chosen(&options.plots).map(drop)
+        Ok(())
     }
 
     /// Where all bodies are at the chosen moments, and what they look like.
@@ -299,26 +374,20 @@ impl Simulation {
         }
         let times: Vec<f64> = rows.iter().map(|row| times[*row]).collect();
         let places = (0..rows.len()).flat_map(|k| poses.iter().flat_map(move |own| &own[k]));
-        let numbers = places.flat_map(|Pose { position: [x, y, z], turn: [w, i, j, k] }| {
-            [*x, *y, *z, *i, *j, *k, *w]
-        });
         Ok(json!({
             "times": doubles(&times),
-            "poses": singles(numbers),
+            "poses": singles(numbers(places)),
             "bodies": self.bodies(reach)
         }))
     }
 
-    fn bodies(&self, reach: f64) -> Vec<Value> {
+    pub(super) fn bodies(&self, reach: f64) -> Vec<Value> {
         let mut bodies = Vec::new();
         for scene in &self.model().inner().model().scenes {
             let size = scene.scenery.figures(1.0).iter().map(radius).fold(0.0, f64::max);
             let far = if reach + size > 0.0 { 1.5 * (reach + size) } else { 1.0 };
             for figure in scene.scenery.figures(far) {
-                let name = match &*scene.path {
-                    "" => figure.name.clone(),
-                    path => format!("{path}.{}", figure.name),
-                };
+                let name = super::live::body(&scene.path, &figure.name);
                 bodies.push(json!({
                     "name": name,
                     "radius": radius(&figure),
