@@ -1,0 +1,32 @@
+component lift
+% Load that a controller moves to its place
+% The force follows a spring with a damper through filters. More filters make the
+% drive quiet and slow. Their number decides the shape of the model.
+
+  parameters
+    filters = 2; % How many there are, at least two
+  end
+  parameters
+    load = {1, 'kg'};
+    stiffness = {100, 'N/m'};
+    damping = {5, 'N*s/m'};
+    lag = {5, 'ms'}; % Of each filter
+    price = 1;       % Of the motor
+    strength = 1;    % What the motor makes of the force
+  end
+  variables
+    x = {value = {0, 'm'}, priority = priority.high};
+    v = {value = {0, 'm/s'}, priority = priority.high};
+    f = {value = {zeros(filters, 1), 'N'}, priority = priority.high};
+    cost = 0;
+    noise = 0;
+  end
+  equations
+    assert(price > 0);
+    der(x) == v;
+    load*der(v) == strength*f(filters) - damping*v;
+    lag*der(f) == [stiffness*({1, 'm'} - x); f(1:filters-1)] - f;
+    cost == price + 0.5*filters + stiffness/{1000, 'N/m'};
+    noise == strength/filters;
+  end
+end

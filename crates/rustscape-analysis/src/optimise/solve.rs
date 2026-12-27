@@ -11,7 +11,6 @@ use super::models::{Models, PRECISION, Shown, Workshop, number};
 use super::population::as_float;
 use super::problem::{DesignProblem, DesignValues, OptimiseOptions};
 use super::search::{Axis, Candidate, Plan, Record, Score, Seen, Solution, decisive};
-use crate::measure::Reading;
 use crate::sensitivity::{from_pairs, remembers};
 use crate::sweep::{Stop, SweepOptions};
 use crate::{Outcome, error, warning};
@@ -602,29 +601,10 @@ impl Asked<'_> {
     /// A goal of a design.
     fn goal(&self, goal: usize, shown: &Shown) -> FoundGoal {
         let models = self.models;
-        let own = &models.problem.goals[goal];
-        let sign = if own.large { -1.0 } else { 1.0 };
-        let (case, row) = self.deciding(goal, &shown.point);
-        let reading = |case: usize| models.reading(shown, case, &own.measure);
-        let readings: Vec<Reading> = (0..models.cases.len()).map(reading).collect();
-        let known = match case {
-            Some(case) => readings[case].value.is_some(),
-            None => readings.iter().all(|own| own.value.is_some()),
-        };
-        let value = known.then(|| sign * row.value(&shown.point));
-        FoundGoal { value, case, readings }
-    }
-
-    /// The number that a goal is equal to, and its case.
-    fn deciding(&self, goal: usize, point: &Point) -> (Option<usize>, Row) {
-        let mut rows = self.models.goal_rows(goal);
-        let mut best = 0;
-        for k in 1..rows.len() {
-            if rows[k].1.value(point) > rows[best].1.value(point) {
-                best = k;
-            }
-        }
-        rows.swap_remove(best)
+        let measure = &models.problem.goals[goal].measure;
+        let reading = |case: usize| models.reading(shown, case, measure);
+        let (case, value) = models.goal(goal, shown);
+        FoundGoal { value, case, readings: (0..models.cases.len()).map(reading).collect() }
     }
 
     fn parameters(
@@ -645,11 +625,13 @@ impl Asked<'_> {
             };
             let mut slopes = Vec::new();
             if models.axes[k] == Axis::Range {
-                if let Some(point) = &around.slopes {
+                // A time that never comes is no number that could change.
+                let known = goals.iter().all(|own| own.value.is_some());
+                if let Some(point) = around.slopes.as_ref().filter(|_| known) {
                     slopes = (0..goals.len())
                         .map(|goal| {
                             let sign = if models.problem.goals[goal].large { -1.0 } else { 1.0 };
-                            let (_, row) = self.deciding(goal, &chosen.shown.point);
+                            let (_, row) = models.deciding(goal, &chosen.shown.point);
                             sign * row.slope(point, scales.len())[column] / scales[column]
                         })
                         .collect();

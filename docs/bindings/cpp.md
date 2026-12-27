@@ -269,6 +269,41 @@ lamp.broken(from = 1 ms) failed: no-solution
 
 `Model::stated_faults` lists the faults of the parts. `Simulation::start_fault` and `end_fault` call a fault that was chosen with `from = call`, and `fault_changes` tells what began and ended. [bindings.md](../bindings.md#faults) describes all of them.
 
+## The best design
+
+A `DesignProblem` says what can be chosen, what for, and what must hold. This [load](../../bindings/scenario/lift.scape) should come to its place as early as possible, but never more than 5 cm too far:
+
+```cpp
+#include <cstdio>
+
+#include <rustscape.hpp>
+
+int main() {
+  using rustscape::Measure;
+  const auto project = rustscape::Project::open("../bindings/scenario/lift.scape");
+  rustscape::DesignProblem problem;
+  problem.between("damping", 1.0, 40.0)
+      .list("stiffness", {50.0, 100.0, 200.0})
+      .minimise(Measure::reaches("x", 0.9))
+      .at_most(Measure::largest("x"), 1.05);
+  rustscape::DesignStudy study;
+  study.run.stop = 1.0;
+  const rustscape::Optimum found = project.optimise(problem, study);
+  for (const rustscape::FoundParameter &own : found.best().parameters) {
+    std::printf("%s = %.2f %s\n", own.name.c_str(), own.value, own.unit.c_str());
+  }
+  std::printf("the limit %s\n", found.best().limits[0].decides ? "decides" : "does not matter");
+}
+```
+
+```text
+damping = 21.65 N*s/m
+stiffness = 200.00 N/m
+the limit decides
+```
+
+`Simulation::optimise` does the same with the adjustable parameters of a simulation. If no design keeps all limits, `kept()` is false and nothing is thrown. `OptimiseOptions` has a function `progress`; an exception that it throws ends the search and reaches the caller. A `Canceller` ends it with the best design so far. [bindings.md](../bindings.md#the-best-design) describes the problem, the options and the answer.
+
 ## Verilog
 
 `Project::open` also opens programs in Verilog-A and digital Verilog, and `add_verilog` adds modules in Verilog-A to components. `take_messages` gives what a program wrote. A design in [digital Verilog](../bindings.md#digital-verilog) has a `DigitalModel` and a `DigitalSimulation`. This program runs a [counter](../../bindings/scenario/counter.v) whose clock rises at 2.5 ns and every 5 ns after it:

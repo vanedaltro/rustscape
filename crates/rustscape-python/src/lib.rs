@@ -28,6 +28,7 @@ mod functions;
 mod mixed;
 mod netlist;
 mod notebook;
+mod optimise;
 mod project;
 mod report;
 mod results;

@@ -137,7 +137,7 @@ impl Design {
     }
 }
 
-/// Stops a sweep from any thread.
+/// Stops a sweep or a search from any thread.
 #[pyclass(module = "rustscape", frozen)]
 pub struct Stop(pub analysis::Stop);
 
@@ -148,12 +148,12 @@ impl Stop {
         Self(analysis::Stop::default())
     }
 
-    /// Asks the sweep to stop. Runs end after their current step.
+    /// Asks it to stop. Runs end after their current step.
     fn stop(&self) {
         self.0.stop();
     }
 
-    /// Whether the sweep was asked to stop.
+    /// Whether it was asked to stop.
     #[getter]
     fn is_stopped(&self) -> bool {
         self.0.is_stopped()
@@ -174,7 +174,7 @@ pub fn logarithmic(
 }
 
 /// Fails if an object is not of a class in `_data.py`.
-fn check_class(object: &Bound<'_, PyAny>, class: &str, wanted: &str) -> PyResult<()> {
+pub fn check_class(object: &Bound<'_, PyAny>, class: &str, wanted: &str) -> PyResult<()> {
     let known = object.py().import("rustscape._data")?.getattr(class)?;
     if object.is_instance(&known)? {
         return Ok(());

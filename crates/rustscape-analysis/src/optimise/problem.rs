@@ -293,12 +293,13 @@ pub struct SearchProgress {
     pub runs: usize,
     /// How many runs failed.
     pub failed: usize,
-    /// The first goal of the best design so far, in SI units.
+    /// The first goal of the best design so far, in SI units, or `None` for a time
+    /// that never came.
     pub goal: Option<f64>,
     /// Whether this design keeps all limits.
     pub kept: bool,
     /// The parameters of this design in the order of the question, in SI units.
-    /// For parts, it is their number.
+    /// For parts, it is their number. Empty before the first design.
     pub design: Vec<f64>,
 }
 

@@ -39,6 +39,7 @@ mod model;
 mod netlist;
 mod noise;
 mod object;
+mod optimise;
 mod options;
 mod output;
 mod point;

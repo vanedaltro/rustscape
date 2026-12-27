@@ -237,3 +237,48 @@ Open `boiler.scape` as a project. Build its only component with the override
     - Give the changes, written as a text and read again, to a second run that
       nobody watches. Advance it to 0.5 and to 1, and write its columns `time` and
       `arm.shoulder.q`.
+34. **`design`** Open `lift.scape` and compile its only component with the adjustable
+    parameters `damping`, `stiffness` and `load`. Make a simulation with `stop` 1,
+    `rtol` 1e-8 and `atol` 1e-10 and search from it the best design with 2 starts, the
+    seed 3 and 2 threads:
+    - `damping` is between 1 and 40, guessed as 10, and `stiffness` one of 50, 100 and 200.
+    - The time at which `x` reaches 0.9 shall be small.
+    - The largest `x` is at most 1.05. `v` at the end is at most 0.2 within 0.001, only in
+      the case `heavy`. The integral of `v` is between 0.9 and 1.1.
+    - The case `light` has the `load` 1, and the case `heavy` 1.5.
+
+    Write the whole answer. Positions begin with 0, and a number that is missing is -1:
+    - The text `found` with how it ended (`complete`, `settled`, `runs-used` or
+      `stopped`), what was seen (`all`, `each` or `searched`) and of how many
+      combinations (0 for `searched`), and the numbers of starts, of those that reached
+      it, of runs and of failed runs. For each limit in conflict, the text `conflict` with
+      its position.
+    - For each design the text `design` with `kept` or `missed`. For each of its
+      parameters the text `parameter` with its name, unit, part, and `lowest` or `highest`
+      if it is at such an end of its range, each `-` if there is none; its value as the
+      value `value` and its slopes as the column `slopes`. For each neighbour the text
+      `neighbour` with its part or `-` and with `kept` or `missed`, the value `value`, and
+      its goals as the column `goals`.
+    - For each goal the text `goal` with the position of its case or `mean`, the value
+      `value`, and the column `readings` with the value and the time in each case.
+    - For each limit the text `limit` with its words, the text `state` with `kept` or
+      `missed`, `decides` or `-`, and the position of its case, the values `margin` and
+      `price`, and the column `readings`.
+    - For each design that failed the text `failure` with the position of the case and the
+      code of its first error, and its parameters as the column `values`. For each note
+      the text `note` with its code or `-`.
+35. **`design-curve`** Search with the project itself, for the component `lift` with the
+    override `lag` = `4 ms`, the same options for runs, 4 points and 2 threads:
+    - `filters` is a whole number from 2 to 3 and `damping` one of 10, 15 and 25. `motor` is
+      one of three parts: `broken` with the `price` -1; `small` with the `price` 1 and
+      the text `1` for `strength`; `big` with the `price` 2 and the text `2.5`.
+    - `cost` at the end shall be small, and the time at which `x` reaches 0.9 from below.
+    - The largest `x` is at most 1.05, and `noise` at the end at most 1.5.
+
+    Write the whole answer.
+36. **`design-conflict`** Search as in section 34, but `damping` is between 1 and 3 and
+    nothing else can be chosen, and the mean of `x`, on average over the cases, shall be
+    large. Write the whole answer, in which no design keeps all limits.
+
+`rustscape optimise` computes the last three sections too. A test of the command compares
+what it writes in JSON with the Rust version.

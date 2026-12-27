@@ -332,3 +332,22 @@ fn functions_of_the_program_are_checked() {
     project.add_function("wind", &["s", "m/s"], "s").unwrap();
     fails(project.model(None, &[]), "time-dependent", "`wind`");
 }
+
+#[test]
+fn a_duplicate_has_everything_and_goes_its_own_way() {
+    let mut run = relax().simulate(&precise(4.0)).unwrap();
+    run.set_input_function("u", InputFunction::new(Ok::<_, HostError>).continuous()).unwrap();
+    run.advance_to(2.0).unwrap();
+    let (state, seen) = (run.value("x", None).unwrap(), run.results().len());
+    let mut other = run.duplicate().unwrap();
+    assert_eq!(other.time().to_bits(), 2.0_f64.to_bits());
+    assert_eq!(other.value("x", None).unwrap().to_bits(), state.to_bits());
+    assert_eq!(other.results().len(), seen);
+    other.run().unwrap();
+    assert!(other.results().len() > seen);
+    // The first one has not moved, and comes to the same end.
+    assert_eq!(run.results().len(), seen);
+    run.run().unwrap();
+    assert_eq!(run.value("x", None).unwrap().to_bits(), other.value("x", None).unwrap().to_bits());
+    assert_eq!(run.results().len(), other.results().len());
+}

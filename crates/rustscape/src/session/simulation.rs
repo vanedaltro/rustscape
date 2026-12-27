@@ -589,6 +589,22 @@ impl Simulation {
         Ok(())
     }
 
+    /// Another simulation in the present state, with the same options and functions
+    /// and with everything that was recorded so far. Both then go their own way.
+    ///
+    /// # Errors
+    ///
+    /// Fails if a simulation unit cannot save its state.
+    pub fn duplicate(&self) -> Outcome<Self> {
+        let mut own = Self::new(&self.model, &self.options)?;
+        own.supplied.functions.clone_from(&self.supplied.functions);
+        own.connect();
+        own.go_back(&self.snapshot())?;
+        // Whoever goes on first copies them.
+        own.results = Arc::clone(&self.results);
+        Ok(own)
+    }
+
     // --- What was found
 
     /// The results so far. They do not change any more, even if the simulation

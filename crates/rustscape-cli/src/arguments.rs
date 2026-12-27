@@ -194,6 +194,7 @@ pub fn overview(commands: &[&Command]) -> String {
 pub const EXIT_CODES: &str = "\
 exit codes:
   0  success
-  1  the models have errors, the run failed, or `fmt` found something to do or refuse
+  1  the models have errors, the run failed, `optimise` found no design that keeps the
+     limits, or `fmt` found something to do or refuse
   2  wrong arguments, a missing file, or an output that cannot be written
 ";

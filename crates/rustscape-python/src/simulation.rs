@@ -9,7 +9,7 @@ use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyTuple};
 use rustscape::analysis::{Free, Trim};
 use rustscape::session;
-use rustscape::session::{Outcome, RunEnd, SampleOutcome, ViewOptions};
+use rustscape::session::{OptimiseOptions, Outcome, RunEnd, SampleOutcome, ViewOptions};
 use rustscape::solver::{Cancel, Progress};
 
 use crate::analysis::{
@@ -24,6 +24,7 @@ use crate::exclusive::Exclusive;
 use crate::faults;
 use crate::functions::{Input, Manner, Owned, equation, failure};
 use crate::notebook;
+use crate::optimise::{Question, Search, answer};
 use crate::report::{energy, method_name, summary};
 use crate::results::Results;
 use crate::running::detached;
@@ -715,6 +716,77 @@ impl Simulation {
     ) -> PyResult<Bound<'py, PyAny>> {
         let (py, trials) = (slf.py(), vec![(slf, measurements)]);
         fit(py, trials, unknowns, evaluations, tolerance, confidence, progress)
+    }
+
+    /// Finds the values of adjustable parameters and inputs that make a measure of
+    /// a run as small or as large as possible while limits hold, as an `Optimum`.
+    /// All numbers are in SI units.
+    ///
+    /// The runs begin like this one, with its options, functions and present
+    /// values. If no design keeps all limits, the answer says so.
+    ///
+    /// Args:
+    ///     parameters: What can be chosen, a list of `DesignParameter`.
+    ///     goals: One `Goal`, or a list of two.
+    ///     limits: What must hold, a list of `Limit`.
+    ///     cases: Values of parameters and inputs with which the design has to work,
+    ///         such as `{"light": {"load": 1}, "heavy": {"load": 1.5}}`.
+    ///     starts: From how many places the search with derivatives starts.
+    ///     seed: Chooses the random numbers.
+    ///     runs: About how many runs the search may take.
+    ///     combinations: Up to so many combinations of whole numbers, lists and
+    ///         parts are all computed.
+    ///     points: How many designs a curve for two goals has.
+    ///     tolerance: The search ends when parameters change by less than this part
+    ///         of their range.
+    ///     threads: Number of threads, 0 for one on each processor.
+    ///     stop: Stops the search early. The best design so far is the answer.
+    ///     progress: Is called with a `SearchProgress` now and then, from the thread
+    ///         that called this method. If it raises, the search ends.
+    #[allow(clippy::too_many_arguments)]
+    #[pyo3(signature = (
+        parameters, goals, limits=None, *, cases=None, starts=8, seed=1, runs=20000,
+        combinations=10000, points=11, tolerance=1e-6, threads=0, stop=None, progress=None
+    ))]
+    #[pyo3(text_signature = "($self, parameters, goals, limits=(), *, cases=None, starts=8, \
+        seed=1, runs=20000, combinations=10000, points=11, tolerance=1e-06, threads=0, \
+        stop=None, progress=None)")]
+    fn optimise<'py>(
+        &self,
+        py: Python<'py>,
+        parameters: &Bound<'py, PyAny>,
+        goals: &Bound<'py, PyAny>,
+        limits: Option<&Bound<'py, PyAny>>,
+        cases: Option<&Bound<'py, PyAny>>,
+        starts: usize,
+        seed: u64,
+        runs: usize,
+        combinations: usize,
+        points: usize,
+        tolerance: f64,
+        threads: usize,
+        stop: Option<&Bound<'py, Stop>>,
+        progress: Option<&Bound<'py, PyAny>>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let question = Question::new(parameters, goals, limits, cases)?;
+        let options = OptimiseOptions {
+            starts,
+            seed,
+            runs,
+            combinations,
+            points,
+            tolerance,
+            threads,
+            ..OptimiseOptions::default()
+        };
+        let search = Search::new(options, stop, progress)?;
+        let functions = search.functions(py, &question, &self.functions(py));
+        let (problem, functions) = (&question.problem, &functions);
+        let found = self.run.with(|run| {
+            search.run(py, &question, move |options| run.optimise_with(problem, options, functions))
+        });
+        let found = found.map_err(|refusal| unusable(py, "simulation", refusal))??;
+        answer(py, &question, found)
     }
 
     fn __repr__(&self) -> String {
