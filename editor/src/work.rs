@@ -203,8 +203,7 @@ fn has(line: &str, name: &str) -> bool {
 /// Files without the folder that all of them are in. Many programs put the folder
 /// of a project around its files, and it is no part of the names then.
 fn without_folder(mut files: Vec<(String, Vec<u8>)>) -> Vec<(String, Vec<u8>)> {
-    loop {
-        let Some(folder) = files.first().and_then(|own| own.0.split_once('/')) else { break };
+    while let Some(folder) = files.first().and_then(|own| own.0.split_once('/')) {
         let folder = format!("{}/", folder.0);
         // The files say so if it is a part of their names.
         let name = format!("{}.", folder.trim_start_matches('+').trim_end_matches('/'));
