@@ -186,7 +186,7 @@ pub struct Document {
     checking: Task<()>,
     drawing: Task<()>,
     changing: Option<Task<()>>,
-    _heard: Subscription,
+    _heard: [Subscription; 2],
 }
 
 impl EventEmitter<News> for Document {}
@@ -210,6 +210,14 @@ impl Document {
         let heard = cx.subscribe(&editor, |own, _, event, cx| {
             if matches!(event, InputEvent::Change) {
                 own.changed(cx);
+            }
+        });
+        // A click on a proposal takes the keyboard to the menu, and the text gets it
+        // back only with the word. What is typed at once must not go to the menu.
+        let handle = editor.focus_handle(cx);
+        let left = cx.on_blur(&handle, window, |own: &mut Self, window, cx| {
+            if own.text.read(cx).completion_menu_state().open {
+                own.text.update(cx, |own, cx| own.focus(window, cx));
             }
         });
         let now = editor.read(cx).value().to_string();
@@ -243,7 +251,7 @@ impl Document {
             checking: Task::ready(()),
             drawing: Task::ready(()),
             changing: None,
-            _heard: heard,
+            _heard: [heard, left],
         };
         own.look(cx);
         own

@@ -602,8 +602,13 @@ impl Render for Shell {
                     .size_range(px(110.0)..px(4000.0))
                     .child(self.results.clone()),
             );
-        v_flex()
-            .size_full()
+        let all = v_flex();
+        // In a browser, the page hears this.
+        #[cfg(not(target_family = "wasm"))]
+        let all = all.on_drop(cx.listener(|own, given: &gpui::ExternalPaths, window, cx| {
+            own.take_files(crate::save::read(given.paths()), window, cx);
+        }));
+        all.size_full()
             .bg(theme.background)
             .text_color(theme.foreground)
             .on_action(cx.listener(Self::begin))

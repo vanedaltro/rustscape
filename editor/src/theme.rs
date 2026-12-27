@@ -39,20 +39,21 @@ pub fn series(number: usize, cx: &App) -> Hsla {
 /// The domains with a colour of their own, by the last part of their names, with
 /// their colours on a light ground and on a dark one. These are all domains of the
 /// library and the packages. Nobody can keep so many colours apart without help,
-/// so the diagram also shows their names.
+/// so the diagram also shows their names, and those that meet in
+/// one model differ the most.
 const DOMAINS: [(&str, u32, u32); 13] = [
     ("electrical", 0x2f_55cc, 0x8f_a9ff),
     ("rotational", 0xb4_551b, 0xf0_9a5f),
     ("thermal", 0xa3_306b, 0xf0_8cbf),
     ("translational", 0x0a_7a5c, 0x4f_c9a3),
-    ("magnetic", 0x6b_4fb3, 0xb9_a2f5),
+    ("magnetic", 0x7a_2424, 0xe8_8a8a),
     ("gas", 0x7a_5c00, 0xd6_b84a),
     ("isothermal_liquid", 0x1b_7f93, 0x5f_c6da),
-    ("mechanism", 0x7a_2424, 0xe8_8a8a),
+    ("mechanism", 0xa0_2bc0, 0xe2_7df8),
     ("thermal_liquid", 0xd4_2a2a, 0xff_6a55),
     ("two_phase_fluid", 0x4d_7a12, 0xa6_d860),
-    ("moist_air", 0x56_6779, 0xa8_bccf),
-    ("three_phase", 0xa0_2bc0, 0xe2_7df8),
+    ("moist_air", 0x1f_7ec2, 0x6f_cfff),
+    ("three_phase", 0x6b_4fb3, 0xb9_a2f5),
     ("two_axis", 0x5d_4037, 0xc4_a08a),
 ];
 /// The colours of all others.

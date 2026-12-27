@@ -7,12 +7,15 @@ and BROWSER is chromium, webgpu (Chromium with it), firefox or webkit.
 
 import functools
 import http.server
+import io
 import json
 import math
+import random
 import sys
 import tempfile
 import threading
 import time
+import zipfile
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -21,12 +24,16 @@ ROOT = Path(__file__).resolve().parents[2]
 SITE = ROOT / "target/editor-site"
 SIZE = {"width": 1440, "height": 900}
 # Where things are in a window of this size.
-NEW, RUN, STOP, STOP_AFTER, THEME = (127, 22), (191, 22), (256, 22), (410, 22), (1416, 22)
+FILE, EXAMPLES, RUN, STOP, STOP_AFTER, THEME = (132, 22), (228, 22), (316, 22), (382, 22), (535, 22), (1416, 22)
+# In the menus. The third example of the second field is a clutch.
+NEW, OPEN, SAVE, LINK, EARLIER, CLUTCH = (122, 53), (138, 79), (147, 105), (184, 131), (184, 188), (271, 289)
+# The buttons of the question about a model with changes.
+KEEP, LEAVE = (822, 203), (895, 203)
 SMALLER, REMOVE, UNDO = (1137, 63), (1106, 63), (974, 63)
 TEXT, EMPTY, WIRE = (300, 300), (740, 440), (990, 326)
 COMPONENT, FIRST_COMPONENT = (680, 63), (760, 170)
 CURVES, MESSAGES, FIRST_VARIABLE, FIRST_MESSAGE = (28, 600), (90, 600), (17, 660), (300, 645)
-SETTINGS, ENERGY, MOTION, CSV = (502, 22), (152, 600), (205, 600), (1410, 602)
+SETTINGS, ENERGY, MOTION, CSV = (627, 22), (152, 600), (205, 600), (1410, 602)
 # In the line of settings.
 FIXED_STEP = (890, 59)
 # The part "winding" of the first model with its first fault, and its beginning.
@@ -35,6 +42,7 @@ WINDING, FIRST_FAULT, BEGINS = (920, 135), (1218, 313), (1364, 376)
 DRIVE, LOST_PHASE, FAR = (1044, 335), (1218, 470), 700
 # The curves, and the stage and the buttons for moving bodies.
 CURVE, STAGE, PLAY = (700, 780), {"x": 10, "y": 620, "width": 700, "height": 240}, (22, 885)
+LIST = {"x": 425, "y": 90, "width": 215, "height": 490}
 DIAGRAM = {"x": 645, "y": 85, "width": 550, "height": 440}
 REPLACEMENT, REPLACE_ALL = (100, 90), (325, 90)
 # In the menu for line 25, when that is the last one that can be seen.
@@ -74,15 +82,58 @@ der(x) == {1e4, '1/s'}*y;
 der(y) == -{1e4, '1/s'}*x;
 end
 end"""
+# Takes the graphics away, as a browser can do, and says whether that is possible.
+LOSE = "Boolean(document.querySelector('canvas').getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext() ?? document.querySelector('canvas').getContext('webgl2'))"
 NOTHING = """
 HTMLCanvasElement.prototype.getContext = () => null;
 Object.defineProperty(navigator, 'gpu', { value: undefined });
 """
 
 
+# A model with a part in a file of its own, and a composite part of a package.
+ROOM = """component room
+    components
+        supply = foundation.electrical.sources.dc_voltage(v0 = {10, 'V'}); % at(0, 0)
+        inside = chamber; % at(1, 0)
+        ground = foundation.electrical.elements.reference; % at(1, 1)
+        pack = battery.packs.module(series = 2, parallel = 1); % at(0, 1)
+    end
+    connections
+        connect(supply.p, inside.p);
+        connect(supply.n, inside.n, ground.V, pack.n);
+    end
+end
+"""
+CHAMBER = """component chamber
+    nodes
+        p = foundation.electrical.electrical; % p:left
+        n = foundation.electrical.electrical; % n:right
+    end
+    components
+        lamp = foundation.electrical.elements.resistor(R = {5, 'Ohm'}); % at(0, 0)
+    end
+    connections
+        connect(p, lamp.p);
+        connect(lamp.n, n);
+    end
+end
+"""
+# Where its parts are, and the way back above the diagram of a part.
+LAMP, FIRST_VALUE = (727, 296), (1270, 181)
+INSIDE, PACK, BACK, COPY = (1023, 231), (816, 387), (680, 101), (1130, 101)
+
+
 class Quiet(http.server.SimpleHTTPRequestHandler):
+    # What browsers really ask for, which is more than what they say about it.
+    asked = []
+
     def log_message(self, *_):
         pass
+
+    def parse_request(self):
+        good = super().parse_request()
+        self.asked.append((self.command, self.path, self.headers.get("Content-Length"), self.headers.get("Referer")))
+        return good
 
 
 def serve():
@@ -209,6 +260,52 @@ class Visit:
         keys.type(text)
 
 
+    def menu(self, menu, entry):
+        """Chooses an entry of a menu, which is drawn a moment after the click."""
+        self.page.mouse.click(*menu)
+        self.page.wait_for_timeout(300)
+        self.page.mouse.click(*entry)
+        self.page.wait_for_timeout(300)
+
+    def new(self):
+        """Begins an empty model, although the present one has changes or not."""
+        changed = self.text() != (ROOT / "docs/examples/motor.scape").read_text()
+        self.menu(FILE, NEW)
+        if changed:
+            self.leave()
+        self.reads("component model\nend\n".__eq__)
+
+    def give(self, files):
+        """Opens files as somebody does who chooses them."""
+        self.page.mouse.click(*FILE)
+        self.page.wait_for_timeout(300)
+        with self.page.expect_file_chooser() as wait:
+            self.page.mouse.click(*OPEN)
+        kind = "application/octet-stream"
+        wait.value.set_files([{"name": name, "mimeType": kind, "buffer": own} for name, own in files.items()])
+        self.page.wait_for_timeout(400)
+
+    def leave(self):
+        """Lets go of a model with changes. The question glides into its place, where a click before that misses it."""
+        self.shot()
+        self.page.wait_for_timeout(1200)
+        self.page.mouse.click(*LEAVE)
+
+    def saved(self):
+        """The file that the editor saves: its name and contents."""
+        self.page.mouse.click(*FILE)
+        self.page.wait_for_timeout(300)
+        with self.page.expect_download() as wait:
+            self.page.mouse.click(*SAVE)
+        self.page.wait_for_timeout(300)
+        return wait.value.suggested_filename, Path(wait.value.path()).read_bytes()
+
+    def drawn(self):
+        """Waits until the program is there."""
+        self.page.wait_for_selector("#cover", state="hidden", timeout=60_000)
+        self.settle()
+
+
 class Palette:
     """The list of parts, whose lines follow from what the engine says about the library."""
 
@@ -218,15 +315,13 @@ class Palette:
 
     def __init__(self, visit):
         self.visit, self.open = visit, None
-        self.parts, total, end = {}, None, time.perf_counter() + 120
-        while len(self.parts) != total:
-            assert time.perf_counter() < end, f"{len(self.parts)} of {total} parts are loaded"
-            visit.page.wait_for_timeout(300)
-            for _, answer in visit.answers("catalogue"):
-                total = answer["total"]
-                self.parts |= {own["name"]: own for own in answer["components"]}
-        # The list shows the last ones.
+        file = json.loads((SITE / "editor/catalogue.json").read_text())
+        self.parts = {own["name"]: own for own in file["components"]}
+        assert len(self.parts) == file["total"] > 300
+        visit.until("performance.getEntriesByType('resource').some((own) => own.name.endsWith('catalogue.json') && own.responseEnd)")
+        # The list shows them.
         visit.page.wait_for_timeout(300)
+        assert not visit.answers("catalogue"), "the engine is asked although the file is there"
 
     @staticmethod
     def folders(area):
@@ -293,10 +388,35 @@ def enter(visit):
     visit.page.add_init_script(SPY)
     visit.page.goto(visit.address + "editor/")
     visit.page.wait_for_selector("#cover", state="hidden", timeout=60_000)
-    begin = time.perf_counter()
     palette = Palette(visit)
-    print(f"  {len(palette.parts)} parts {time.perf_counter() - begin:.1f} s after the first picture")
     return palette
+
+
+def loading(visit):
+    """How long a visitor waits for the list of parts, and whether that is what the engine says."""
+    page = visit.page
+    page.add_init_script(SPY)
+    begin = time.perf_counter()
+    page.goto(visit.address + "editor/")
+    page.wait_for_selector("#cover", state="hidden", timeout=60_000)
+    drawn = time.perf_counter()
+    seen = []
+    while time.perf_counter() < drawn + 6:
+        seen.append((time.perf_counter(), visit.shot(clip=LIST)))
+    # The first of the pictures that are as the last one.
+    ready = next(at for number, (at, _) in enumerate(seen) if all(own == seen[-1][1] for _, own in seen[number:]))
+    assert len(set(seen[-1][1])) > 50, "the list is empty"
+    print(f"  drawn after {drawn - begin:.2f} s, and the parts at most {ready - drawn:.2f} s later")
+    visit.picture("l1-parts")
+    palette = Palette(visit)
+    answer = page.evaluate("""() => new Promise((go) => {
+      const worker = new Worker(new URL('../run/worker.js', location.href), { type: 'module' });
+      worker.onmessage = ({ data }) => { worker.terminate(); go(data.text); };
+      worker.postMessage({ do: 'ask', id: 1, request: '{"do":"catalogue"}' });
+    })""")
+    said = {own["name"]: own for own in json.loads(answer)["components"]}
+    assert said == palette.parts, "the file has what this engine says"
+    print(f"  the file with {len(said)} parts is what the engine says")
 
 
 def drag(visit, start, end, name=None):
@@ -316,8 +436,7 @@ def build(visit):
     """A circuit from an empty model, with nothing but the mouse, and its curve."""
     page, mouse, canvas = visit.page, visit.page.mouse, Canvas()
     palette = enter(visit)
-    mouse.click(*NEW)
-    visit.settle()
+    visit.new()
     mouse.click(*SMALLER)
     electrical = "foundation.electrical."
     drag(visit, palette.part(electrical + "sources.dc_voltage"), canvas.cell(0, 1), "b1-from-palette")
@@ -434,8 +553,7 @@ def fields(visit):
     for number, (name, parameter, value) in enumerate(sorted(parts)):
         place = number % 6
         if place == 0:
-            mouse.click(*NEW)
-            visit.settle()
+            visit.new()
             mouse.click(*SMALLER)
         if place == 3 and number % 12 == 3:
             mouse.click(*THEME)
@@ -821,6 +939,174 @@ def motion(visit):
     visit.picture("m6-lost-phase")
 
 
+def parts(visit):
+    """A part is opened and changed, one of a package becomes an own one, and all of it is one history."""
+    page, mouse, keys = visit.page, visit.page.mouse, visit.page.keyboard
+    enter(visit)
+    visit.give({"chamber.scape": CHAMBER.encode(), "room.scape": ROOM.encode()})
+    visit.reads(ROOM.__eq__)
+    stop_after(visit, "1 s")
+    current = lambda results: next(own["last"] for own in results["columns"] if own["name"] == "inside.lamp.i")
+    assert abs(current(visit.run("results")) - 2) < 1e-9
+    mouse.dblclick(*INSIDE)
+    visit.reads(CHAMBER.__eq__)
+    visit.picture("p1-inside")
+    lamp = next(own for own in visit.answers("sheet")[-1][1]["sheet"]["blocks"] if own["name"] == "lamp")
+    assert lamp["fixed"] is None, lamp
+    mouse.click(*LAMP)
+    page.wait_for_timeout(200)
+    mouse.click(*FIRST_VALUE)
+    keys.press("ControlOrMeta+a")
+    keys.type("2")
+    # The run has the value although nobody has left its field, and this file is not the model.
+    assert abs(current(visit.run("results")) - 5) < 1e-9
+    plan = page.evaluate("seen.said.filter((own) => own.do === 'run').at(-1).plan")
+    assert plan["text"] == ROOM and "{2, 'Ohm'}" in plan["files"]["chamber.scape"], plan
+    visit.picture("p2-changed")
+    changed = visit.text()
+    mouse.click(*BACK)
+    visit.reads(ROOM.__eq__)
+    keys.press("ControlOrMeta+z")
+    visit.reads(changed.__eq__)
+    keys.press("ControlOrMeta+z")
+    visit.reads(CHAMBER.__eq__)
+    mouse.click(*BACK)
+    visit.reads(ROOM.__eq__)
+
+    mouse.dblclick(*PACK)
+    visit.until("seen.said.some((own) => own.request?.includes('\"component\":\"battery.packs.module\"'))")
+    visit.settle()
+    visit.picture("p3-library")
+    mouse.click(*COPY)
+    own = visit.reads(lambda own: own.splitlines()[0].startswith("component my_module") or "component my_module" in own)
+    visit.picture("p4-own")
+    mouse.click(*THEME)
+    visit.picture("p5-own-dark")
+    mouse.click(*BACK)
+    used = visit.reads(lambda own: "pack = my_module(series = 2, parallel = 1)" in own)
+    name, file = visit.saved()
+    assert name == "room.zip", name
+    with zipfile.ZipFile(io.BytesIO(file)) as packed:
+        assert packed.testzip() is None
+        files = {one: packed.read(one).decode() for one in packed.namelist()}
+    assert files == {"room.scape": used, "chamber.scape": CHAMBER, "my_module.scape": own}, files.keys()
+    assert visit.run("results")["why"] is None
+    print("  parts inside of parts are changed, copied and saved")
+
+    model(visit, "docs/examples/mechanisms/arm.scape")
+    visit.picture("p6-mechanism")
+
+
+def files(visit):
+    """Examples, a question before changes are left, dropped files, and the work after an end of the program."""
+    page, mouse, keys = visit.page, visit.page.mouse, visit.page.keyboard
+    enter(visit)
+    first = visit.text()
+    mouse.click(*EXAMPLES)
+    visit.picture("w1-examples")
+    mouse.click(*CLUTCH)
+    clutch = (ROOT / "packs/driveline/examples/closing_clutch.scape").read_text()
+    visit.reads(clutch.__eq__)
+    visit.run("results")
+    assert page.evaluate("seen.said.filter((own) => own.do === 'run').at(-1).plan.stop") == "0.5 s"
+    visit.picture("w2-example")
+    visit.write_at(1, 1, 0, "% mine\n")
+    mine = visit.reads(("% mine\n" + clutch).__eq__)
+    visit.menu(FILE, NEW)
+    visit.picture("w3-question")
+    mouse.click(*KEEP)
+    visit.page.wait_for_timeout(300)
+    assert visit.text() == mine
+
+    # The work is there again after a reload, and after the browser took the graphics away.
+    page.reload()
+    visit.drawn()
+    assert visit.text() == mine
+    visit.picture("w4-again")
+    visit.write_at(1, 1, 0, "% and more\n")
+    mine = visit.reads(("% and more\n" + mine).__eq__)
+    if page.evaluate(LOSE):
+        page.wait_for_selector("#cover", timeout=5000)
+        visit.picture("w5-lost")
+        with page.expect_download() as wait:
+            page.click("text=Save it as a file")
+        assert Path(wait.value.path()).read_text() == mine
+        page.click("text=Start again")
+        visit.drawn()
+        assert visit.text() == mine
+
+    # Another tab has work of its own.
+    other = page.context.new_page()
+    other.add_init_script(SPY)
+    other.goto(visit.address + "editor/")
+    here, visit.page = visit.page, other
+    visit.drawn()
+    assert visit.text() == first, "the second tab does not change the work of the first one"
+    other.close()
+    visit.page = here
+    page.bring_to_front()
+    visit.settle()
+
+    # Files that are dropped. What was there is found below earlier work.
+    page.evaluate("""([text]) => {
+      const data = new DataTransfer();
+      data.items.add(new File([text], 'chamber.scape'));
+      document.querySelector('canvas').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data }));
+    }""", [CHAMBER])
+    visit.leave()
+    visit.reads(CHAMBER.__eq__)
+    visit.give({"notes.txt": b"no model"})
+    visit.picture("w6-no-model")
+    assert visit.text() == CHAMBER
+    mouse.click(*FILE)
+    visit.picture("w7-earlier")
+    mouse.click(*EARLIER)
+    visit.reads(mine.__eq__)
+    print("  the work was there after a reload, lost graphics and another model")
+
+
+def link(visit):
+    """A link carries the model where no server sees it."""
+    page, mouse = visit.page, visit.page.mouse
+    enter(visit)
+    visit.give({"chamber.scape": CHAMBER.encode(), "room.scape": ROOM.encode()})
+    visit.reads(ROOM.__eq__)
+    stop_after(visit, "3 s")
+    visit.menu(FILE, LINK)
+    visit.until("location.hash.startsWith('#m=')", seconds=10)
+    address = page.url
+    visit.picture("k1-link")
+    other = page.context.browser.new_context(viewport=SIZE)
+    visitor = Visit(page.context.browser, visit.address, visit.folder, visit.name)
+    other.close()
+    visitor.page.add_init_script(SPY)
+    visitor.page.goto(address)
+    visitor.drawn()
+    visitor.reads(ROOM.__eq__)
+    assert "#" not in visitor.page.url, "the model that somebody changes is another one than that of the link"
+    visitor.run("results")
+    plan = visitor.page.evaluate("seen.said.filter((own) => own.do === 'run').at(-1).plan")
+    assert plan["files"] == {"chamber.scape": CHAMBER} and plan["stop"] == "3 s", plan
+    visitor.picture("k2-opened")
+    # The page that runs models takes the same link.
+    visitor.page.goto(address.replace("/editor/", "/run/"))
+    visitor.until("document.body.innerText.includes('room') || [...document.querySelectorAll('textarea')].some((own) => own.value.includes('room'))")
+    visit.trouble += visitor.trouble
+    visit.requests += visitor.requests
+    visitor.page.context.close()
+
+    # Letters that cannot be packed much make a model that no link can carry.
+    numbers = random.Random(1)
+    many = "".join(f"% {numbers.randbytes(30).hex()}\n" for _ in range(1500))
+    visit.give({"large.scape": (many + CHAMBER).encode()})
+    visit.leave()
+    visit.reads((many + CHAMBER).__eq__)
+    visit.menu(FILE, LINK)
+    visit.picture("k3-too-large")
+    assert "#" not in page.url, page.url[:200]
+    print(f"  a link with two files has {len(address)} letters")
+
+
 def without_graphics(visit):
     page = visit.page
     page.add_init_script(NOTHING)
@@ -846,8 +1132,7 @@ def with_failures(visit):
     page.unroute("**/editor_bg.wasm")
     page.click("#again")
     page.wait_for_selector("#cover", state="hidden", timeout=60_000)
-    lost = "Boolean(document.querySelector('canvas').getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext() ?? document.querySelector('canvas').getContext('webgl2'))"
-    if page.evaluate(lost):
+    if page.evaluate(LOSE):
         page.wait_for_selector("#cover", timeout=5000)
         visit.picture("lost")
     visit.trouble.clear()
@@ -862,7 +1147,7 @@ def main():
         for name in sys.argv[2:] or ["chromium", "webgpu", "firefox", "webkit"]:
             browser = launch(playwright, name)
             print(f"{name} {browser.version}")
-            works = (runs, motion, build, fields, lambda own: help_with_text(own, first), lambda own: check(own, first), without_graphics, with_failures)
+            works = (loading, parts, files, link, runs, motion, build, fields, lambda own: help_with_text(own, first), lambda own: check(own, first), without_graphics, with_failures)
             for work in works:
                 visit = Visit(browser, address, folder, name)
                 try:
@@ -871,6 +1156,12 @@ def main():
                     visit.picture("failed")
                     print(f"  FAILED: {type(problem).__name__}: {problem}")
                     wrong += 1
+                # The server sees names of files and nothing else.
+                known = lambda way: (SITE / way.lstrip("/")).exists() or way in ("/favicon.ico", "/editor/editor_bg.wasm")
+                for own in [own for own in Quiet.asked if own[0] != "GET" or own[2] or not known(own[1]) or "#" in (own[3] or "")]:
+                    print(f"  this request says something: {own}")
+                    wrong += 1
+                Quiet.asked.clear()
                 foreign = [own for own in visit.requests if not own.startswith((address, "data:", "blob:"))]
                 for own in (*visit.trouble, *(f"request: {own}" for own in foreign)):
                     print(f"  {own}")

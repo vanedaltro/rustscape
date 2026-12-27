@@ -759,12 +759,14 @@ impl DiagramView {
             if count == last {
                 return own.child(div().font_weight(gpui::FontWeight::SEMIBOLD).child(label));
             }
-            let document = self.document.clone();
-            let button = Button::new(("level", count))
-                .ghost()
-                .xsmall()
-                .label(label)
-                .on_click(move |_, _, cx| document.update(cx, |own, cx| own.up(count, cx)));
+            // The button goes away with the diagram, and the keyboard should not.
+            let (document, focus) = (self.document.clone(), self.focus.clone());
+            let button = Button::new(("level", count)).ghost().xsmall().label(label).on_click(
+                move |_, window, cx| {
+                    window.focus(&focus, cx);
+                    document.update(cx, |own, cx| own.up(count, cx));
+                },
+            );
             own.child(button).child(div().text_color(soft).child("/"))
         };
         let steps: Vec<_> = way.iter().enumerate().map(step).collect();
@@ -773,13 +775,17 @@ impl DiagramView {
             .icon(IconName::ArrowLeft)
             .label("Back")
             .tooltip("To the diagram that it is in (U)")
-            .on_click(cx.listener(|own, _, _, cx| own.up(cx)));
+            .on_click(cx.listener(|own, _, window, cx| {
+                window.focus(&own.focus, cx);
+                own.up(cx);
+            }));
         let copy = Button::new("own")
             .small()
             .primary()
             .label("Make my own copy")
             .tooltip("A component of your model that you can change, and that this part uses")
-            .on_click(cx.listener(|own, _, _, cx| {
+            .on_click(cx.listener(|own, _, window, cx| {
+                window.focus(&own.focus, cx);
                 own.document.update(cx, Document::copy_own);
             }));
         Some(

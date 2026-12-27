@@ -126,3 +126,17 @@ fn download(name: &str, kind: &str, bytes: &[u8]) -> Option<()> {
     let _ = window.set_timeout_with_callback_and_timeout_and_arguments_0(free, PATIENCE);
     Some(())
 }
+
+#[cfg(all(test, not(target_family = "wasm")))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn files_are_read_by_their_names() {
+        let path = |own: &str| std::path::Path::new("../docs/examples").join(own);
+        let own = read(&[path("motor.scape")]).unwrap();
+        assert_eq!((&*own[0].0, own.len()), ("motor.scape", 1));
+        assert!(read(&[path("nothing.scape")]).unwrap_err().contains("could not be read"));
+        assert!(read(&[path("")]).unwrap_err().contains("no file with a model"));
+    }
+}

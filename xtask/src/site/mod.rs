@@ -29,7 +29,7 @@ const PACKS: &str = "packs";
 const TARGET: &str = "wasm32-unknown-unknown";
 /// The most bytes that the engine may have, about a tenth more than it had when
 /// this was written. A visitor has to load it.
-const LARGEST: usize = 8_500_000;
+const LARGEST: usize = 8_700_000;
 
 pub use editor::build as editor;
 

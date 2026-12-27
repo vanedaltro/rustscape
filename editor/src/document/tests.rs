@@ -237,6 +237,24 @@ fn proposals_come_while_typing_and_replace_the_word(cx: &mut TestAppContext) {
     assert_eq!(menu(&mut desk), None);
     desk.cx.simulate_keystrokes("enter");
     assert!(desk.read(|own, _| own.now().contains(&format!("{line};\nend\n"))));
+    // Letters that are typed while the mouse chooses are not lost in the menu.
+    desk.cx.simulate_input("\nother = foundation.electrical.elements.re");
+    desk.until(|own, cx| own.text().read(cx).completion_menu_state().open);
+    let place = desk.cx.update(|window, cx| {
+        window.draw(cx).clear(cx);
+        let own = text.read(cx);
+        own.range_to_bounds(&(own.cursor() - 1..own.cursor())).unwrap().bottom_left()
+    });
+    let place = place + point(px(20.0), px(24.0));
+    desk.cx.simulate_mouse_move(place, None, Modifiers::default());
+    desk.cx.simulate_mouse_down(place, gpui::MouseButton::Left, Modifiers::default());
+    assert!(desk.cx.update(|window, cx| text.focus_handle(cx).is_focused(window)));
+    desk.cx.simulate_mouse_up(place, gpui::MouseButton::Left, Modifiers::default());
+    desk.cx.simulate_input(";");
+    assert_eq!(menu(&mut desk), None);
+    let now = desk.now();
+    let line = now.lines().find(|own| own.trim_start().starts_with("other = ")).unwrap();
+    assert!(line.ends_with("elements.reference;"), "{line}");
     // Everything can be asked for.
     desk.cx.simulate_keystrokes("ctrl-space");
     desk.until(|own, cx| own.text().read(cx).completion_menu_state().open);
