@@ -18,7 +18,7 @@ import numpy as np
 import pytest
 
 import rustscape
-from rustscape import CompiledModel, Error, Project
+from rustscape import CompiledModel, Error, Model, Project
 
 
 def test_overrides_and_units(lag: CompiledModel) -> None:

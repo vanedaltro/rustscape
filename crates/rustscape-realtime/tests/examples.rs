@@ -25,7 +25,15 @@ fn steps(name: &str) -> u32 {
 }
 
 /// Examples with delays, moving windows and scattered points.
-const REFUSED: [&str; 3] = ["conveyor_belt", "effective_value", "measured_tables"];
+const REFUSED: [&str; 7] = [
+    "three_couplers",
+    "split_circuit",
+    "split_drives",
+    "conveyor_belt",
+    "effective_value",
+    "measured_tables",
+    "split_wall",
+];
 
 /// Fluids that are too stiff for the few iterations of a step. Such a run has to
 /// say so, because its values can be far off.
