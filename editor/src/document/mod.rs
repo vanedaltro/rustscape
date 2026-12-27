@@ -507,12 +507,17 @@ impl Document {
 
     /// Begins a new model. This is one step for undo, so nothing is lost.
     pub fn renew(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.open(EMPTY, window, cx);
+    }
+
+    /// Takes another text in place of the present one, also as one step for undo.
+    pub fn open(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         // Its own diagram is what somebody wants to begin with.
         self.show(None, cx);
-        self.text.update(cx, |text, cx| {
-            text.begin_undo_group();
-            text.replace_all(EMPTY, window, cx);
-            text.end_undo_group();
+        self.text.update(cx, |own, cx| {
+            own.begin_undo_group();
+            own.replace_all(text.to_owned(), window, cx);
+            own.end_undo_group();
         });
         self.changed(cx);
         self.pausing = Task::ready(());

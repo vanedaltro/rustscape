@@ -1,5 +1,6 @@
 //! Puts the packages of the project into the desktop program. The browser loads
-//! them from the site when a model needs them.
+//! them from the site when a model needs them. A program for Windows also gets
+//! its icon here.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -9,6 +10,13 @@ fn main() -> io::Result<()> {
     if env::var("CARGO_CFG_TARGET_FAMILY").is_ok_and(|own| own == "wasm") {
         return Ok(());
     }
+    #[cfg(windows)]
+    embed_resource::compile(
+        "assets/icon/icon.rc",
+        embed_resource::ParamsIncludeDirs(["assets/icon"]),
+    )
+    .manifest_required()
+    .map_err(|problem| io::Error::other(problem.to_string()))?;
     let here = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap_or_default());
     let packs = here.join("../packs").canonicalize()?;
     println!("cargo::rerun-if-changed={}", packs.display());

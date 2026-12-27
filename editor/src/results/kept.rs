@@ -70,6 +70,12 @@ impl Kept {
         self.there = false;
     }
 
+    /// All of the results.
+    #[cfg(not(target_family = "wasm"))]
+    pub fn results(&self) -> &Results {
+        &self.results
+    }
+
     /// The recorded variables, without the times.
     pub fn columns(&self) -> &[Column] {
         &self.results.columns

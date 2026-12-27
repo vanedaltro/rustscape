@@ -1,0 +1,55 @@
+name: Model editor
+
+# Builds the programs for the desktop and lets each one open, run and save a
+# model. Nothing here publishes them: download the artifact `editor-*`.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["editor-v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  program:
+    name: program (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: linux-x86_64, runner: ubuntu-24.04 }
+          - { platform: linux-aarch64, runner: ubuntu-24.04-arm }
+          - { platform: macos-aarch64, runner: macos-latest }
+          - { platform: windows-x86_64, runner: windows-latest }
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      # The first line builds the program, as docs/model-editor.md says. The
+      # second one is a screen and a driver for Vulkan that draws without a GPU.
+      - if: runner.os == 'Linux'
+        run: >-
+          sudo apt-get update && sudo apt-get install --yes
+          pkg-config libfontconfig-dev libfreetype-dev libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev
+          xvfb xauth libvulkan1 mesa-vulkan-drivers
+      - run: cargo xtask editor program
+      - if: runner.os == 'Linux'
+        run: xvfb-run --auto-servernum --server-args="-screen 0 1600x1000x24" cargo xtask editor try
+      - if: runner.os != 'Linux'
+        run: cargo xtask editor try
+      - uses: actions/upload-artifact@v7
+        with:
+          name: editor-${{ matrix.platform }}
+          # The archives keep the right to run the program. Windows has none, and
+          # its folder needs no other archive than that of the artifact.
+          path: |
+            target/editor-program/*.tar.gz
+            ${{ runner.os == 'Windows' && 'target/editor-program/rustscape-editor-*/' || '' }}
+          if-no-files-found: error

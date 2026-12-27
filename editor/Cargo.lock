@@ -5790,6 +5790,7 @@ dependencies = [
 name = "rustscape-editor"
 version = "0.0.0"
 dependencies = [
+ "embed-resource",
  "futures",
  "gpui",
  "gpui-component",

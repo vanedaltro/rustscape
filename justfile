@@ -88,11 +88,17 @@ test *filter:
 [group('check')]
 fmt:
     cargo fmt --all
+    cargo fmt --manifest-path editor/Cargo.toml
 
 # Run the lints
 [group('check')]
 lint:
     cargo xtask clippy
+
+# Run the lints and tests of the model editor, and build its page
+[group('check')]
+check-editor:
+    cargo xtask editor
 
 # Run the reference cases and write the compatibility report
 [group('check')]
@@ -191,15 +197,21 @@ lua-lint:
     cargo clippy --package rustscape-lua --all-targets --features lua54 --locked -- -D warnings
     cargo clippy --package rustscape-lua --all-targets --features luajit --locked -- -D warnings
 
-# Build the pages, the documentation and the gallery, with the engine for the browser, into target/site
+# Build the pages, the documentation, the gallery and, with wasm-bindgen, the model editor into target/site
 [group('build')]
 site:
     cargo xtask site
 
-# Build the page of the model editor into target/editor-site; needs wasm-bindgen
+# Build only the page of the model editor into target/editor-site; needs wasm-bindgen
 [group('build')]
 site-editor:
     cargo xtask site editor
+
+# Build the model editor for this system into target/editor-program, and let it run a model
+[group('build')]
+editor-program:
+    cargo xtask editor program
+    cargo xtask editor try
 
 # Open the model editor on the desktop
 [group('run')]

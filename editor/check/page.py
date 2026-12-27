@@ -2,13 +2,15 @@
 
 Needs `cargo xtask site editor` and Playwright with the browsers:
 python editor/check/page.py [FOLDER [BROWSER ...]], where FOLDER gets pictures
-and BROWSER is chromium, webgpu (Chromium with it), firefox or webkit.
+and BROWSER is chromium, webgpu (Chromium with it), firefox or webkit. With
+SITE=target/site it uses the editor of the whole site.
 """
 
 import functools
 import http.server
 import json
 import math
+import os
 import sys
 import tempfile
 import threading
@@ -17,7 +19,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-SITE = Path(__file__).resolve().parents[2] / "target/editor-site"
+SITE = Path(__file__).resolve().parents[2] / os.environ.get("SITE", "target/editor-site")
 SIZE = {"width": 1440, "height": 900}
 # Where things are in a window of this size.
 NEW, RUN, STOP, STOP_AFTER, THEME = (127, 22), (191, 22), (256, 22), (410, 22), (1416, 22)

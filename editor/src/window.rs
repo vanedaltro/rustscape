@@ -77,7 +77,7 @@ pub struct Shell {
 
 impl Shell {
     /// The model that is open.
-    #[cfg(test)]
+    #[cfg(any(test, not(target_family = "wasm")))]
     pub fn document(&self) -> &Entity<Document> {
         &self.document
     }
@@ -173,6 +173,20 @@ impl Shell {
             return;
         }
         self.start(cx);
+    }
+
+    /// Runs the model until this time, for a trial of the program.
+    #[cfg(not(target_family = "wasm"))]
+    pub fn run_until(&mut self, stop: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.stop.update(cx, |own, cx| own.set_value(stop, window, cx));
+        self.begin(&Run, window, cx);
+    }
+
+    /// How the last run ended and what it gave, unless one is on its way.
+    #[cfg(not(target_family = "wasm"))]
+    pub fn ended<'c>(&self, cx: &'c gpui::App) -> Option<(&str, &'c Results)> {
+        let idle = self.state == State::Idle && !self.waits;
+        idle.then(|| (self.said.as_ref(), self.results.read(cx).last()))
     }
 
     fn start(&mut self, cx: &mut Context<Self>) {

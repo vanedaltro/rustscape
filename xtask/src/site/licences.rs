@@ -66,13 +66,13 @@ fn chosen(names: &[String]) -> Vec<&String> {
 }
 
 /// The notices of all crates of others that a package contains when it is
-/// compiled for a browser, each with the names of its crates.
-fn notices(manifest: &str, package: &str) -> Result<Vec<(String, String)>, String> {
+/// compiled for a system, each with the names of its crates.
+fn notices(manifest: &str, package: &str, target: &str) -> Result<Vec<(String, String)>, String> {
     let options = ["--locked", "--manifest-path", manifest];
-    let own = ["tree", "--package", package, "--target", TARGET];
+    let own = ["tree", "--package", package, "--target", target];
     let tree = [&own[..], &options, &["-e", "normal,no-proc-macro", "--prefix", "none"]];
     let tree = ask(&tree.concat())?;
-    let own = ["metadata", "--format-version", "1", "--filter-platform", TARGET];
+    let own = ["metadata", "--format-version", "1", "--filter-platform", target];
     let known = ask(&[&own[..], &options].concat())?;
     let known: Metadata =
         serde_json::from_str(&known).map_err(|problem| format!("cargo metadata: {problem}"))?;
@@ -107,7 +107,7 @@ pub fn text() -> Result<String, String> {
     let begin = "Licences of what this site serves\n\nThe pages, the engine and the models are part of \
                  rustscape, whose licence comes first. The engine also contains the crates and the \
                  page uses the fonts that follow.\n";
-    let parts = notices("Cargo.toml", "rustscape-web")?;
+    let parts = notices("Cargo.toml", "rustscape-web", TARGET)?;
     if let Some((names, _)) =
         parts.iter().find(|own| own.1.starts_with("These crates have no file"))
     {
@@ -121,7 +121,16 @@ pub fn editor() -> Result<String, String> {
     let begin = "Licences of the model editor\n\nThe editor is part of rustscape, whose licence comes \
                  first. It also contains the crates and the fonts that follow. The engine that it \
                  uses has a list of its own, licences.txt of the site.\n";
-    whole(begin, &notices("editor/Cargo.toml", "rustscape-editor")?)
+    whole(begin, &notices("editor/Cargo.toml", "rustscape-editor", TARGET)?)
+}
+
+/// The licences of the editor for the desktop, on the system `target`.
+pub fn program(target: &str) -> Result<String, String> {
+    let begin = "Licences of the model editor for the desktop\n\nThe editor is part of rustscape, whose \
+                 licence comes first. It also contains the crates and the fonts that follow. None of \
+                 the crates was changed. The source of each one, also of those under the Mozilla Public \
+                 License 2.0, is at https://crates.io/crates/NAME/VERSION.\n";
+    whole(begin, &notices("editor/Cargo.toml", "rustscape-editor", target)?)
 }
 
 fn whole(begin: &str, parts: &[(String, String)]) -> Result<String, String> {

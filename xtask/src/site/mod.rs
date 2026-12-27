@@ -26,15 +26,18 @@ const PRIVATE: [&str; 2] = ["check", "plan"];
 const FRAME: &str = "site/plan/frame.html";
 const EXAMPLES: &str = "site/run/examples.txt";
 const PACKS: &str = "packs";
-const TARGET: &str = "wasm32-unknown-unknown";
+pub const TARGET: &str = "wasm32-unknown-unknown";
 /// The most bytes that the engine may have, about a tenth more than it had when
 /// this was written. A visitor has to load it.
 const LARGEST: usize = 8_500_000;
 
-pub use editor::build as editor;
+pub use editor::{build as editor, tool as editor_tool};
+pub use licences::program as program_licences;
 
-/// Builds everything below `target/site`.
-pub fn build() -> Result<(), String> {
+/// Builds everything below `target/site`. The model editor needs a tool that
+/// not everybody has. Without it, and unless the site has to be `whole`, a page
+/// takes its place that says so.
+pub fn build(whole: bool) -> Result<(), String> {
     let place = Path::new(PLACE);
     if place.exists() {
         fs::remove_dir_all(place).map_err(|problem| at(place, &problem))?;
@@ -42,6 +45,11 @@ pub fn build() -> Result<(), String> {
     copy(Path::new(SOURCE), place)?;
     write(&place.join("licences.txt"), licences::text()?.as_bytes())?;
     let packages = packages()?;
+    // A tool that is missing is found before anything takes long.
+    let tool = match editor::tool() {
+        Err(hint) if whole => return Err(hint),
+        own => own,
+    };
     // Mistakes in a link are found before anything takes long.
     let names: Vec<String> = packages.iter().map(|own| own.name.clone()).collect();
     let documents = pages::Documents::read(&names)?;
@@ -63,8 +71,12 @@ pub fn build() -> Result<(), String> {
     let (before, after) =
         text.split_once("<!-- gallery -->").ok_or("the first page has no place for machines")?;
     write(&first, format!("{before}{some}{after}").as_bytes())?;
+    let missing = editor::add(&place.join("editor"), tool)?;
     let count = check::links(place)?;
     eprintln!("{count} links lead somewhere; the site is in {PLACE}");
+    if let Some(hint) = missing {
+        eprintln!("note: the site has no model editor, only a page that says so. {hint}");
+    }
     Ok(())
 }
 
@@ -143,21 +155,21 @@ fn escaped(text: &str) -> String {
 /// Node.js 22 or later.
 pub fn compare() -> Result<(), String> {
     crate::execute(Command::new("node").arg("site/check/parts.mjs"), "install Node.js")?;
-    build()?;
+    build(false)?;
     crate::cargo(&["build", "--locked", "--package", "rustscape-cli"])?;
     crate::execute(Command::new("node").arg("site/check/compare.mjs"), "install Node.js")
 }
 
-fn at(path: &Path, problem: &dyn std::fmt::Display) -> String {
+pub fn at(path: &Path, problem: &dyn std::fmt::Display) -> String {
     format!("{}: {problem}", path.display())
 }
 
-fn read(path: &Path) -> Result<String, String> {
+pub fn read(path: &Path) -> Result<String, String> {
     fs::read_to_string(path).map_err(|problem| at(path, &problem))
 }
 
 /// Writes a file, and makes its directory if there is none.
-fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
+pub fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
     if let Some(place) = path.parent() {
         fs::create_dir_all(place).map_err(|problem| at(place, &problem))?;
     }
@@ -194,16 +206,20 @@ fn copy(from: &Path, to: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Messages of a program should not name directories of this computer.
+pub fn without_home(command: &mut Command) {
+    if let Some(home) = std::env::home_dir() {
+        let flag = format!("--remap-path-prefix={}=~", home.display());
+        command.env("CARGO_ENCODED_RUSTFLAGS", flag);
+    }
+}
+
 /// Compiles the engine and checks it.
 fn engine() -> Result<Vec<u8>, String> {
     let mut command = Command::new(env!("CARGO"));
     command.args(["build", "--locked", "--package", "rustscape-web", "--lib"]);
     command.args(["--profile", "web", "--target", TARGET]);
-    // Messages of the engine should not name directories of this computer.
-    if let Some(home) = std::env::home_dir() {
-        let flag = format!("--remap-path-prefix={}=~", home.display());
-        command.env("CARGO_ENCODED_RUSTFLAGS", flag);
-    }
+    without_home(&mut command);
     crate::execute(&mut command, "")?;
     let place = std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| "target".into(), PathBuf::from);
     let path = place.join(TARGET).join("web/rustscape_web.wasm");

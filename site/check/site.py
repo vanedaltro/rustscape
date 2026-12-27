@@ -2,7 +2,8 @@
 
 Needs `cargo xtask site` and Playwright with Chromium:
 python site/check/site.py [--all] [FOLDER], where FOLDER gets pictures. With
-`--all`, every example of the documentation runs, not only some.
+`--all`, every example of the documentation runs, not only some, and the model
+editor has to be there. editor/check/page.py uses that one more closely.
 """
 
 import re
@@ -19,7 +20,19 @@ NARROW = {"width": 360, "height": 740}
 # Pages of each kind, for the pictures and the closer look.
 KINDS = ["", "docs/", "docs/tutorial/", "docs/architecture.html", "docs/language/reference.html",
          "docs/library/electrical.html", "docs/packs/battery/", "gallery/", "gallery/refrigerator/",
-         "gallery/network/", "mechanisms/", "mechanisms/arm/", "run/"]
+         "gallery/network/", "mechanisms/", "mechanisms/arm/", "run/", "docs/model-editor.html"]
+# Files that only the model editor needs.
+EDITOR = ("/editor/editor.js", "/editor/editor_bg.wasm")
+# Notes what the workers of a page say.
+HEAR = """
+globalThis.heard = [];
+globalThis.Worker = class extends Worker {
+  constructor(...all) {
+    super(...all);
+    this.addEventListener('message', ({ data }) => heard.push({ ...data, values: undefined }));
+  }
+};
+"""
 # A run here should take no longer than visitors wait.
 LONGEST = 30
 
@@ -141,6 +154,9 @@ def runs(own, everything):
 def mechanisms(own):
     page = own.page
     for place in addresses():
+        # It would begin to load, and complain when it is left. It has its own check.
+        if place == "editor/":
+            continue
         page.goto(own.address + place)
         if not page.locator("iframe").count():
             continue
@@ -149,6 +165,74 @@ def mechanisms(own):
         frame.locator("#play").click()
         page.wait_for_timeout(300)
         check(not frame.locator("#problem").is_visible(), f"{place} moves")
+
+
+def until(page, wanted, seconds=60):
+    """Waits. The function of Playwright for this is code from a text, which the editor forbids."""
+    end = time.monotonic() + seconds
+    while not page.evaluate(wanted):
+        if time.monotonic() > end:
+            return False
+        page.wait_for_timeout(50)
+    return True
+
+
+def model_editor(browser, address, folder, needed):
+    """Follows the links to the model editor and back, and runs its first model there."""
+    if not (SITE / "editor/start.js").exists():
+        if needed:
+            check(False, "the model editor is in the site")
+        else:
+            print("left out: the site was built without the model editor")
+        return
+    # The first one lies on its side, where it is wide enough but not high enough.
+    for size in ({"width": 844, "height": 390}, NARROW):
+        phone = Page(browser, address, viewport=size)
+        phone.page.goto(address + "editor/")
+        phone.page.wait_for_load_state("networkidle")
+        check("more room" in phone.page.inner_text("h1") and not any(url.endswith(EDITOR) for url in phone.asked),
+              f"on a telephone with {size['width']} pixels, the model editor loads nothing large and says why")
+        if folder:
+            phone.page.screenshot(path=Path(folder) / f"editor-phone-{size['width']}.png")
+        if size != NARROW:
+            phone.context.close()
+    phone.page.click("text=page with the text editor")
+    phone.page.wait_for_url("**/run/")
+    phone.context.close()
+
+    for scheme in ("light", "dark"):
+        own = Page(browser, address, viewport={"width": 1440, "height": 900}, color_scheme=scheme)
+        page = own.page
+        page.add_init_script(HEAR)
+        page.goto(address + "run/")
+        page.wait_for_load_state("networkidle")
+        check(not any(url.endswith(EDITOR) for url in own.asked), "the page that runs models loads nothing of the editor")
+        page.click("nav >> text=Model editor")
+        page.wait_for_url("**/editor/")
+        page.wait_for_selector("#cover", state="hidden", timeout=60_000)
+        # The keys do the same as the button, whose place may change.
+        page.wait_for_timeout(500)
+        page.mouse.click(300, 400)
+        page.keyboard.press("ControlOrMeta+Enter")
+        ended = until(page, "heard.some((own) => own.kind === 'results' || own.kind === 'failed')")
+        result = page.evaluate("heard.find((own) => own.kind === 'results')") if ended else None
+        speed = next((one["last"] for one in (result or {}).get("columns", []) if one["name"] == "rotor.w"), 0)
+        # What the motor of the front page reaches in theory.
+        check(abs(speed - 235.294) < 0.01, f"the model editor runs its first model: {speed:.3f} rad/s, {scheme}")
+        page.wait_for_timeout(700)
+        # Playwright adds a style for pictures, which the page may refuse.
+        before = len(own.problems)
+        picture = page.screenshot(caret="initial")
+        del own.problems[before:]
+        # An empty window needs only a few thousand bytes.
+        check(len(picture) > 60_000, f"and draws something, a picture of {len(picture)} bytes")
+        if folder:
+            (Path(folder) / f"editor-{scheme}.png").write_bytes(picture)
+        # What the workers ask for has to be among them, or the next check proves little.
+        check(any(url.endswith("/run/engine.wasm") for url in own.asked), "the engine of its workers is loaded")
+        others = {url for url in own.asked if not url.startswith((address, "blob:", "data:"))}
+        check(not others and not own.problems, f"with {len(own.asked)} requests, none to another host {others} {own.problems}")
+        own.context.close()
 
 
 def pictures(browser, address, folder):
@@ -181,11 +265,16 @@ def main():
         keyboard(large)
         mechanisms(large)
         runs(large, "--all" in options)
-        pictures(browser, address, folders[0] if folders else None)
+        folder = folders[0] if folders else None
+        if folder:
+            Path(folder).mkdir(parents=True, exist_ok=True)
+        pictures(browser, address, folder)
+        model_editor(browser, address, folder, "--all" in options)
         for one in (own, large):
             check(not one.problems, f"no problems {one.problems}")
             others = {url for url in one.asked if not url.startswith((address, "blob:", "data:", "about:"))}
             check(not others, f"{len(one.asked)} requests, none to another host {others}")
+            check(not any(url.endswith(EDITOR) for url in one.asked), "no other page loads the model editor")
         browser.close()
     sys.exit(1 if check.failed else 0)
 

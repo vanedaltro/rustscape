@@ -11,6 +11,7 @@ on:
       - packs/**
       - docs/**
       - bindings/**
+      - editor/**
       - README.md
       - CONTRIBUTING.md
       - ROADMAP.md
@@ -32,7 +33,8 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # Without a cache, the model editor and its tool alone may take 20 minutes.
+    timeout-minutes: 75
     permissions:
       contents: read
       pages: write
@@ -56,9 +58,24 @@ jobs:
             ~/.cargo/registry/index
             target/debug
             target/wasm32-unknown-unknown
-          key: pages-${{ runner.os }}-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock') }}
-      # The same command as `just site`.
-      - run: cargo xtask site
+            editor/target/web
+            editor/target/wasm32-unknown-unknown
+          key: pages-${{ runner.os }}-${{ steps.rust.outputs.version }}-${{ hashFiles('Cargo.lock', 'editor/Cargo.lock') }}
+      # The program has to have the version of the library in the model editor.
+      - id: bindgen
+        run: |
+          version=$(sed -n '/^name = "wasm-bindgen"$/{n;s/^version = "\(.*\)"$/\1/p;}' editor/Cargo.lock)
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - id: tool
+        uses: actions/cache@v5
+        with:
+          path: ~/wasm-bindgen
+          key: wasm-bindgen-${{ runner.os }}-${{ runner.arch }}-${{ steps.bindgen.outputs.version }}
+      - if: steps.tool.outputs.cache-hit != 'true'
+        run: cargo install --locked --root ~/wasm-bindgen "wasm-bindgen-cli@${{ steps.bindgen.outputs.version }}"
+      # The same as `just site`, but it fails if the model editor cannot be built.
+      - run: WASM_BINDGEN=~/wasm-bindgen/bin/wasm-bindgen cargo xtask site whole
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

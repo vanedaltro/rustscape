@@ -77,9 +77,12 @@ async function start() {
   }
 }
 
+/** Whether this is a phone, also one that lies on its side, or a narrow window. */
+const small = () => innerWidth < 700 || Math.min(screen.width, screen.height) < 600;
+
 if (!('WebAssembly' in globalThis) || !(await draws())) {
   say('The editor cannot run here', 'It needs a browser with WebGPU or WebGL 2, and this one has neither. Models can be written and run without it:');
-} else if (innerWidth < 700) {
+} else if (small()) {
   say('The editor needs more room', 'It shows a text, a diagram and curves beside each other, and is made for a computer.', 'Open it anyway', start);
 } else {
   start();
