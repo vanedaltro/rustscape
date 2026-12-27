@@ -10,8 +10,8 @@ use pyo3::types::PyBool;
 use rustscape::multibody::Import;
 use rustscape::session;
 use rustscape::session::{
-    CompileOptions, Error, ExportOptions, FaultStudy, Isolation, MixedOptions, Options,
-    UnitOptions, dialect, export_kinds, input_derivative, unit_kind,
+    CompileOptions, DesignStudy, Error, ExportOptions, FaultStudy, Isolation, MixedOptions,
+    OptimiseOptions, Options, UnitOptions, dialect, export_kinds, input_derivative, unit_kind,
 };
 
 use crate::analysis::{Stop, Study, borrowed};
@@ -20,8 +20,10 @@ use crate::data::{channels, make};
 use crate::digital::DigitalModel;
 use crate::error::{messages, panicked, raise, refuse};
 use crate::faults::{FaultTable, stated};
+use crate::functions::Owned;
 use crate::mixed::{self, End, MixedModel};
 use crate::notebook;
+use crate::optimise::{Question, Search, answer};
 use crate::results::Results;
 use crate::running::computed;
 
@@ -325,6 +327,106 @@ impl Project {
         let found = computed(py, || project.fault_study(&study))?;
         sweep.check()?;
         found.map(FaultTable).map_err(|error| raise(py, &error))
+    }
+
+    /// Finds the best design of a component like `Simulation.optimise`, and builds
+    /// models again for what cannot change in a compiled one, such as the size of
+    /// an array. What can be chosen becomes adjustable by itself.
+    ///
+    /// Args:
+    ///     parameters: What can be chosen, a list of `DesignParameter`.
+    ///     goals: One `Goal`, or a list of two.
+    ///     limits: What must hold, a list of `Limit`.
+    ///     cases: Values of parameters and inputs with which the design has to work,
+    ///         such as `{"light": {"load": 1}, "heavy": {"load": 1.5}}`.
+    ///     component, overrides: As in `model`.
+    ///     input_derivatives, phasor, rotating: As in `Model.compile`.
+    ///     stop, rtol, atol, method, max_step, record, conserve_impulses: As in
+    ///         `CompiledModel.simulate`. What is recorded matters only for
+    ///         functions as goals or limits.
+    ///     starts: From how many places the search with derivatives starts.
+    ///     seed: Chooses the random numbers.
+    ///     runs: About how many runs the search may take.
+    ///     combinations: Up to so many combinations of whole numbers, lists and
+    ///         parts are all computed.
+    ///     points: How many designs a curve for two goals has.
+    ///     tolerance: The search ends when parameters change by less than this part
+    ///         of their range.
+    ///     threads: Number of threads, 0 for one on each processor.
+    ///     canceller: Stops the search early. The best design so far is the answer.
+    ///     progress: Is called with a `SearchProgress` now and then, from the thread
+    ///         that called this method. If it raises, the search ends.
+    #[allow(clippy::too_many_arguments)]
+    #[pyo3(signature = (
+        parameters, goals, limits=None, *, cases=None, component=None, overrides=None,
+        input_derivatives=None, phasor=None, rotating=Vec::new(), stop=10.0, rtol=1e-6,
+        atol=1e-9, method="bdf", max_step=None, record=None, conserve_impulses=false, starts=8,
+        seed=1, runs=20000, combinations=10000, points=11, tolerance=1e-6, threads=0,
+        canceller=None, progress=None
+    ))]
+    #[pyo3(text_signature = "($self, parameters, goals, limits=(), *, cases=None, \
+        component=None, overrides=None, input_derivatives=None, phasor=None, rotating=(), \
+        stop=10.0, rtol=1e-06, atol=1e-09, method='bdf', max_step=None, record=None, \
+        conserve_impulses=False, starts=8, seed=1, runs=20000, combinations=10000, points=11, \
+        tolerance=1e-06, threads=0, canceller=None, progress=None)")]
+    fn optimise<'py>(
+        &self,
+        py: Python<'py>,
+        parameters: &Bound<'py, PyAny>,
+        goals: &Bound<'py, PyAny>,
+        limits: Option<&Bound<'py, PyAny>>,
+        cases: Option<&Bound<'py, PyAny>>,
+        component: Option<String>,
+        overrides: Option<&Bound<'py, PyAny>>,
+        input_derivatives: Option<&Bound<'py, PyAny>>,
+        phasor: Option<Frequency>,
+        rotating: Vec<String>,
+        stop: f64,
+        rtol: f64,
+        atol: f64,
+        method: &str,
+        max_step: Option<f64>,
+        record: Option<Vec<String>>,
+        conserve_impulses: bool,
+        starts: usize,
+        seed: u64,
+        runs: usize,
+        combinations: usize,
+        points: usize,
+        tolerance: f64,
+        threads: usize,
+        canceller: Option<&Bound<'py, Stop>>,
+        progress: Option<&Bound<'py, PyAny>>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let question = Question::new(parameters, goals, limits, cases)?;
+        let options = OptimiseOptions {
+            starts,
+            seed,
+            runs,
+            combinations,
+            points,
+            tolerance,
+            threads,
+            ..OptimiseOptions::default()
+        };
+        let search = Search::new(options, canceller, progress)?;
+        let run = Choices { method, record }.read(py)?;
+        let mut study = DesignStudy {
+            component,
+            overrides: pairs(overrides)?,
+            compile: compile_options(py, Vec::new(), input_derivatives, (phasor, rotating))?,
+            run: Options { stop, rtol, atol, max_step, conserve_impulses, ..run },
+            problem: question.problem.clone(),
+            search: OptimiseOptions::default(),
+            functions: search.functions(py, &question, &Owned::default()),
+        };
+        // The function for progress may change the project.
+        let project = self.read(py, session::Project::clone)?;
+        let found = search.run(py, &question, |options| {
+            study.search = options.clone();
+            project.optimise(&study)
+        })?;
+        answer(py, &question, found)
     }
 
     /// Whether this is a design in digital Verilog, which has no equations.

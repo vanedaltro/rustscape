@@ -438,6 +438,82 @@ blocked(from = 5 s) done 1.213
 
 `model.stated_faults` lists the faults of the parts. A case that fails has no `values`; its error is in `case.error`. [bindings.md](../bindings.md#faults) has all options.
 
+## The best design
+
+`optimise` finds values that make a measure of a run as small or as large as possible while limits hold. This load is pulled to its place by a spring with a damper. It should come there as early as possible, but never more than 5 cm too far, whether it is light or heavy:
+
+```python
+from rustscape import DesignParameter, Goal, Limit, Measure
+
+LIFT = """component lift
+  parameters
+    load = {1, 'kg'};
+    damping = {5, 'N*s/m'};
+    stiffness = {100, 'N/m'};
+  end
+  variables
+    x = {value = {0, 'm'}, priority = priority.high};
+    v = {value = {0, 'm/s'}, priority = priority.high};
+  end
+  equations
+    der(x) == v;
+    load*der(v) == stiffness*({1, 'm'} - x) - damping*v;
+  end
+end
+"""
+lift = rustscape.Project.from_text("lift.scape", LIFT)
+
+
+def show(progress):
+    # Called now and then. An exception would end the search.
+    assert progress.goal is None or progress.design["damping"] > 0
+
+
+found = lift.optimise(
+    [
+        DesignParameter.between("damping", 1, 40),
+        DesignParameter.list("stiffness", [50, 100, 200]),
+    ],
+    Goal(Measure.reaches("x", 0.9)),
+    [Limit(Measure.largest("x"), upper=1.05)],
+    cases={"light": {"load": 1}, "heavy": {"load": 1.5}},
+    stop=3,
+    progress=show,
+)
+best = found.best
+print(f"damping {best['damping']:.2f}, stiffness {best['stiffness']:.0f}")
+print(f"there after {best.goals[0].value:.3f} s")
+print(best.limits[0].text, "decides" if best.limits[0].decides else "does not matter")
+```
+
+```text
+damping 23.91, stiffness 200
+there after 0.225 s
+the largest value of `x` <= 1.05 decides
+```
+
+`simulation.optimise` does the same with the adjustable parameters of a compiled model. `print(found)` shows everything. `DesignParameter.whole` and `DesignParameter.parts` choose whole numbers and parts, and a list of two goals gives a curve in `found.designs`. If no design keeps all limits, `found.kept` is false and `found.conflict` names those that cannot be kept together.
+
+A goal or a limit can also be a function that gets the finished `Simulation`, for what no measure expresses. The search then has no derivatives and needs many more runs. Several threads call the function; what the run recorded is in `run.results`:
+
+```python
+def effort(run):
+    force = 100 * (1 - run.results["x"]) - run.value("damping") * run.results["v"]
+    return float(np.sqrt(np.mean(force**2)))
+
+
+pattern = lift.model().compile(adjustable=["damping"]).simulate(stop=3, interval=0.01)
+choice = DesignParameter.list("damping", [5, 10, 20])
+gentle = pattern.optimise([choice], Goal(effort), [Limit(Measure.reaches("x", 0.9), upper=0.4)])
+print(gentle.best["damping"], gentle.coverage)
+```
+
+```text
+20.0 all
+```
+
+An exception of such a function, or of `progress`, ends the search and is raised as it is. `progress` gets a `SearchProgress` with `runs`, `failed`, `goal`, `kept` and `design`, always in the thread that called `optimise`; while it works, the search goes on, and it is then called with the latest state. Ctrl-C raises `KeyboardInterrupt`. A `Stop`, given as `stop` or, for a project, as `canceller`, ends the search with the best design so far. [bindings.md](../bindings.md#the-best-design) describes all options and the answer.
+
 ## Verilog
 
 `Project` also opens programs in Verilog-A and digital Verilog, and `project.add_verilog(path)` adds modules in Verilog-A to components. `simulation.take_messages()` gives what a program wrote. A design in [digital Verilog](../bindings.md#digital-verilog) has a run of its own:

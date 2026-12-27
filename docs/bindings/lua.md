@@ -327,6 +327,38 @@ end
 
 `model:stated_faults()` lists the faults of the parts. The table of a study also has `outputs()`, `to_csv(units)`, `to_json(units)` and `to_text(units)`. [bindings.md](../bindings.md#faults) has all options; a `progress` function needs one thread, which is then the default.
 
+## The best design
+
+`optimise` finds values that make a measure of a run as small or as large as possible while limits hold. This [load](../../bindings/scenario/lift.scape) should come to its place as early as possible, but never more than 5 cm too far:
+
+```lua
+local lift = rustscape.open("bindings/scenario/lift.scape")
+local best = lift:optimise(nil, {
+    parameters = {
+        { name = "damping", between = { 1, 40 } },
+        { name = "stiffness", list = { 50, 100, 200 } },
+    },
+    goals = { { smallest = { "reaches", "x", 0.9 } } },
+    limits = { { measure = { "largest", "x" }, upper = 1.05 } },
+}, { stop = 1 })
+local chosen = best.designs[1]
+print(string.format("%.2f %.0f", chosen.values.damping, chosen.values.stiffness)) --> 21.65 200
+print(chosen.limits[1].decides) --> true
+```
+
+`simulation:optimise(problem, options)` does the same with the adjustable parameters of a simulation.
+
+| Part of a problem | Written as |
+|---|---|
+| Parameters | `{ name = "R", between = { 1, 40 }, guess = 5 }`, `{ name = "teeth", whole = { 12, 40 } }`, `{ name = "R", list = { 1, 2.2, 4.7 } }` |
+| | `{ name = "motor", parts = { { name = "small", values = { price = 1 }, settings = { R = "2 Ohm" } }, ... } }` |
+| A measure | `{ "end", "x" }`, also with `largest`, `smallest`, `mean` or `integral`; `{ "reaches", "x", 0.9 }`, with `"rising"` or `"falling"` as a fourth item |
+| Goals, one or two | `{ smallest = measure }` or `{ largest = measure }`, with `over = "mean"` or `in_case = "heavy"` |
+| Limits | `{ measure = measure, lower = 0, upper = 1, tolerance = 0.01, only_in = "heavy" }` |
+| Cases | `{ name = "heavy", values = { load = 1.5 } }` |
+
+If no design keeps all limits, `kept` is false and nothing is raised. The option `progress` takes a function, which gets a table with `runs`, `failed`, `goal`, `kept` and `design`. The search then uses one thread. An error in it ends the search and is the `original` of the error that `optimise` raises. An object from `rustscape.stop()`, given as `stop` or, for a project, as `canceller`, ends it with the best design so far. [bindings.md](../bindings.md#the-best-design) describes the options and the answer.
+
 ## Verilog
 
 `rustscape.open` also opens programs in Verilog-A and digital Verilog, and `project:add_verilog(path)` adds modules in Verilog-A to components. `run:take_messages()` gives what a program wrote. A design in [digital Verilog](../bindings.md#digital-verilog) has a run of its own:

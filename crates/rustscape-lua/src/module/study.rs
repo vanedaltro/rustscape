@@ -117,9 +117,9 @@ fn distribution(given: &Given) -> Answer<(String, Distribution)> {
 
 // --- Sweeps
 
-/// Stops a sweep from a function that it calls.
+/// Stops a sweep or a search from a function that it calls.
 #[derive(Default)]
-pub struct StopHandle(Stop);
+pub struct StopHandle(pub Stop);
 
 impl Class for StopHandle {
     const NAME: &'static str = "stop handle";

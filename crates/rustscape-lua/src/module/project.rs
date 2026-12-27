@@ -83,6 +83,7 @@ impl Class for Project {
             create(lua, own.model_with_faults(component.as_deref(), &given, &faults)?)
         })?;
         methods.object("fault_study", 2, faults::study)?;
+        methods.object("optimise", 3, super::optimise::varied)?;
         methods.read("is_digital", 0, |_, own, _| Ok(own.is_digital()))?;
         methods.read("digital", 2, |lua, own, arguments| {
             let module = arguments.next_if("module").map(|own| own.text()).transpose()?;

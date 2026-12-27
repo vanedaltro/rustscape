@@ -640,6 +640,133 @@ do
     column("arm.shoulder.q", again:results():column("arm.shoulder.q"))
 end
 
+-- A number, or -1 if there is none.
+local function known(own)
+    return own or -1
+end
+
+local function readings(own)
+    local flat = {}
+    for _, reading in ipairs(own.readings) do
+        flat[#flat + 1] = known(reading.value)
+        flat[#flat + 1] = known(reading.time)
+    end
+    column("readings", flat)
+end
+
+local function word(kept)
+    return kept and "kept" or "missed"
+end
+
+-- Everything about the best design. Lua counts from one, and the file from zero.
+local function optimum(found, parts)
+    local function count(number)
+        return string.format("%d", number or 0)
+    end
+    text("found", table.concat({ found.ending, found.coverage, count(found.combinations),
+        count(found.starts), count(found.reached), count(found.runs), count(found.failed) }, " "))
+    for _, position in ipairs(found.conflict) do
+        text("conflict", count(position - 1))
+    end
+    for _, design in ipairs(found.designs) do
+        text("design", word(design.kept))
+        for _, own in ipairs(design.parameters) do
+            local unit = own.unit == "" and "-" or own.unit
+            text("parameter", table.concat({ own.name, unit, own.part or "-", own.at or "-" }, " "))
+            value("value", own.part and own.value - 1 or own.value)
+            column("slopes", own.slopes)
+            for _, other in ipairs(own.neighbours) do
+                text("neighbour", (other.part or "-") .. " " .. word(other.kept))
+                value("value", other.part and other.value - 1 or other.value)
+                column("goals", other.goals)
+            end
+        end
+        for _, own in ipairs(design.goals) do
+            text("goal", own.case and count(own.case - 1) or "mean")
+            value("value", known(own.value))
+            readings(own)
+        end
+        for _, own in ipairs(design.limits) do
+            text("limit", own.text)
+            local decides = own.decides and " decides " or " - "
+            text("state", word(own.kept) .. decides .. count(own.case - 1))
+            value("margin", known(own.margin))
+            value("price", known(own.price))
+            readings(own)
+        end
+    end
+    for _, own in ipairs(found.failures) do
+        text("failure", count(own.case - 1) .. " " .. (own.errors[1].code or "-"))
+        local values = {}
+        for _, parameter in ipairs(found.designs[1].parameters) do
+            local chosen = own.design[parameter.name]
+            values[#values + 1] = parts and parts[chosen] or chosen
+        end
+        column("values", values)
+    end
+    for _, own in ipairs(found.notes) do
+        text("note", own.code or "-")
+    end
+end
+
+-- Sections `design`, `design-curve` and `design-conflict`.
+do
+    local project = rustscape.open(directory .. "lift.scape")
+    local compiled = project:model():compile { adjustable = { "damping", "stiffness", "load" } }
+    local run = compiled:simulate { stop = 1, rtol = 1e-8, atol = 1e-10 }
+    local limits = {
+        { measure = { "largest", "x" }, upper = 1.05 },
+        { measure = { "end", "v" }, upper = 0.2, tolerance = 0.001, only_in = "heavy" },
+        { measure = { "integral", "v" }, lower = 0.9, upper = 1.1 },
+    }
+    local cases = {
+        { name = "light", values = { load = 1 } },
+        { name = "heavy", values = { load = 1.5 } },
+    }
+    local search = { starts = 2, seed = 3, threads = 2 }
+    section("design")
+    optimum(run:optimise({
+        parameters = {
+            { name = "damping", between = { 1, 40 }, guess = 10 },
+            { name = "stiffness", list = { 50, 100, 200 } },
+        },
+        goals = { { smallest = { "reaches", "x", 0.9 } } },
+        limits = limits,
+        cases = cases,
+    }, search))
+
+    section("design-curve")
+    optimum(project:optimise("lift", {
+        parameters = {
+            { name = "filters", whole = { 2, 3 } },
+            { name = "damping", list = { 10, 15, 25 } },
+            {
+                name = "motor",
+                parts = {
+                    { name = "broken", values = { price = -1 } },
+                    { name = "small", values = { price = 1 }, settings = { strength = "1" } },
+                    { name = "big", values = { price = 2 }, settings = { strength = "2.5" } },
+                },
+            },
+        },
+        goals = {
+            { smallest = { "end", "cost" } },
+            { smallest = { "reaches", "x", 0.9, "rising" } },
+        },
+        limits = { limits[1], { measure = { "end", "noise" }, upper = 1.5 } },
+    }, {
+        overrides = { lag = "4 ms" }, stop = 1, rtol = 1e-8, atol = 1e-10, points = 4, threads = 2,
+    }), { broken = 0, small = 1, big = 2 })
+
+    section("design-conflict")
+    optimum(run:optimise({
+        parameters = { { name = "damping", between = { 1, 3 } } },
+        goals = { { largest = { "mean", "x" }, over = "mean" } },
+        limits = limits,
+        cases = cases,
+    }, search))
+end
+
 line("end")
 local name = assert(arg[1], "name the file to write")
 local file = assert(io.open(name, "wb"))

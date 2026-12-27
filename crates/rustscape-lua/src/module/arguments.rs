@@ -131,6 +131,12 @@ impl Given {
         (1..=length).map(item).collect()
     }
 
+    /// The few items of a short list. Longer ones must not be kept; see
+    /// [`list`](Self::list).
+    pub fn items(&self) -> Answer<Vec<Self>> {
+        self.list(|item| Ok(Self::new(item.what.clone(), item.value.clone())))
+    }
+
     pub fn texts(&self) -> Answer<Vec<String>> {
         self.list(Self::text)
     }

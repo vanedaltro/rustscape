@@ -331,6 +331,7 @@ fn add_analyses(methods: &Methods<Running>) -> mlua::Result<()> {
     })?;
     methods.object("sweep", 3, study::sweep)?;
     methods.object("sweep_with", 3, study::sweep_with)?;
+    methods.object("optimise", 2, super::optimise::fixed)?;
     methods.read("sensitivities", 3, study::sensitivities)?;
     methods.read("fit", 3, study::fit)
 }
