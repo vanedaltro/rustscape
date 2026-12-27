@@ -138,6 +138,12 @@ impl<T: Copy> Items<T> {
     pub fn get(&self, count: usize, what: &str) -> Outcome<&[T]> {
         array(self.0, count, what)
     }
+
+    /// A pointer for a struct that this library fills. The entries must belong to
+    /// the object that the program asked.
+    pub fn of(list: &[T]) -> Self {
+        Self(list.as_ptr())
+    }
 }
 
 /// Room for one plain value that the library writes.
@@ -448,6 +454,15 @@ records! {
     crate::options::rustscape_compile_options { .. input_derivative_count .. rotating_count }
     crate::options::rustscape_options { .. memory_limit .. threads }
     crate::options::rustscape_unknowns { .. count }
+    crate::optimise::rustscape_design_goal { .. case_index }
+    crate::optimise::rustscape_design_limit { .. decides }
+    crate::optimise::rustscape_design_neighbour { .. reserved }
+    crate::optimise::rustscape_design_parameter { .. reserved }
+    crate::optimise::rustscape_failed_design { .. case_index }
+    crate::optimise::rustscape_measure { .. level }
+    crate::optimise::rustscape_optimise_options { .. user }
+    crate::optimise::rustscape_optimum_summary { .. coverage }
+    crate::optimise::rustscape_search_progress { .. kept }
     crate::output::rustscape_model_message { .. text }
     crate::point::rustscape_equation { .. relative_error }
     crate::point::rustscape_quantity { .. value }

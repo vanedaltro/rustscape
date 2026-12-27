@@ -1225,6 +1225,158 @@ static void views(void) {
   OK(rustscape_project_release(project));
 }
 
+/* What the function for progress of a search saw and does. */
+struct search {
+  size_t calls;
+  int32_t answer;
+  rustscape_canceller *canceller;
+};
+
+static int32_t follow(void *user, const rustscape_search_progress *progress) {
+  struct search *own = user;
+  ++own->calls;
+  CHECK(progress->size == sizeof *progress && progress->runs > 0);
+  CHECK(progress->design_count == (progress->is_found ? 1u : 0u));
+  CHECK(progress->is_found == !isnan(progress->goal));
+  if (own->canceller != NULL && progress->is_found) {
+    OK(rustscape_canceller_cancel(own->canceller));
+  }
+  if (own->answer != 0) {
+    OK(rustscape_callback_error("the reader left", user, NULL));
+  }
+  return own->answer;
+}
+
+static void best_designs(void) {
+  rustscape_simulation *run = tank(100.0);
+  rustscape_project *project = NULL;
+  rustscape_design_problem *problem = NULL;
+  rustscape_optimise_options options;
+  rustscape_optimum *optimum = NULL;
+  rustscape_optimum_summary summary = {.size = sizeof summary};
+  rustscape_design_parameter drain = {.size = sizeof drain};
+  rustscape_design_neighbour other = {.size = sizeof other};
+  rustscape_design_goal goal = {.size = sizeof goal};
+  rustscape_design_limit limit = {.size = sizeof limit};
+  rustscape_failed_design failure = {.size = sizeof failure};
+  rustscape_messages *messages = NULL;
+  rustscape_error *error = NULL;
+  rustscape_error_info info = {.size = sizeof info};
+  rustscape_measure size, level;
+  struct search seen = {0, 0, NULL};
+  const char *text = NULL, *inflow = "inflow";
+  const double given = 0.01, drains[] = {20.0, 40.0, 60.0};
+  int32_t kept = 0;
+  size_t count = 0;
+  OK(rustscape_simulation_set(run, "inflow", 0.01, NULL));
+  OK(rustscape_measure_init(&size, sizeof size, "drain", RUSTSCAPE_MEASURE_KIND_END));
+  OK(rustscape_measure_init(&level, sizeof level, "level", RUSTSCAPE_MEASURE_KIND_END));
+  OK(rustscape_optimise_options_init(&options, sizeof options));
+  CHECK(options.starts == 8 && options.seed == 1 && options.threads == 0);
+  options.starts = 2;
+  options.progress = follow;
+  options.user = &seen;
+  /* The smallest resistance that keeps 0.3 m. */
+  OK(rustscape_design_problem_new(&problem));
+  OK(rustscape_design_problem_between(problem, "drain", 10.0, 500.0));
+  OK(rustscape_design_problem_goal(problem, &size, 0, RUSTSCAPE_OVER_WORST, NULL));
+  OK(rustscape_design_problem_limit(problem, &level, 0.3, INFINITY, -1.0, NULL));
+  OK(rustscape_simulation_optimise(run, problem, &options, &optimum));
+  OK(rustscape_optimum_get(optimum, &summary));
+  CHECK(summary.design_count == 1 && summary.case_count == 1 && summary.conflict_count == 0);
+  CHECK(summary.ending == RUSTSCAPE_ENDING_SETTLED && summary.failed == 0);
+  CHECK(summary.coverage == RUSTSCAPE_COVERAGE_SEARCHED && seen.calls > 0);
+  OK(rustscape_optimum_is_kept(optimum, 0, &kept));
+  OK(rustscape_optimum_parameter(optimum, 0, 0, &drain));
+  CHECK(kept == 1 && strcmp(drain.name, "drain") == 0 && drain.part == NULL);
+  CHECK(drain.slope_count == 1 && drain.range_end == 0 && drain.neighbour_count == 0);
+  CLOSE(filled(0.0, drain.value, 100.0), 0.3, 1e-5);
+  OK(rustscape_optimum_goal(optimum, 0, 0, &goal));
+  CHECK(goal.value == drain.value && goal.case_index == 0 && isnan(goal.times[0]));
+  OK(rustscape_optimum_limit(optimum, 0, 0, &limit));
+  CHECK(limit.kept == 1 && limit.decides == 1 && limit.price > 0.0);
+  CHECK(strstr(limit.text, "`level` at the end >= 0.3") != NULL);
+  OK(rustscape_optimum_text(optimum, &text));
+  CHECK(strstr(text, "decides") != NULL);
+  OK(rustscape_optimum_notes(optimum, &messages));
+  OK(rustscape_messages_release(messages));
+  REFUSED(rustscape_optimum_parameter(optimum, 1, 0, &drain), "index 1");
+  REFUSED(rustscape_optimum_goal(optimum, 0, 1, &goal), "index 1");
+  REFUSED(rustscape_optimum_limit(optimum, 0, 1, &limit), "index 1");
+  REFUSED(rustscape_optimum_failure(optimum, 0, &failure, NULL), "index 0");
+  OK(rustscape_optimum_release(optimum));
+
+  /* A function that fails ends the search with its own error. */
+  seen.answer = 7;
+  seen.calls = 0;
+  WRONG_MODEL(rustscape_simulation_optimise(run, problem, &options, &optimum), "the reader left");
+  CHECK(optimum == NULL && seen.calls == 1);
+  OK(rustscape_last_error(&error));
+  OK(rustscape_error_get(error, &info));
+  CHECK(strcmp(info.code, "host-function-failed") == 0);
+  CHECK(info.original_status == 7 && info.original == &seen);
+  OK(rustscape_error_release(error));
+
+  /* One that cancels it gets the best design so far. */
+  seen.answer = 0;
+  OK(rustscape_canceller_new(&seen.canceller));
+  options.canceller = seen.canceller;
+  OK(rustscape_simulation_optimise(run, problem, &options, &optimum));
+  OK(rustscape_optimum_get(optimum, &summary));
+  CHECK(summary.ending == RUSTSCAPE_ENDING_STOPPED && summary.design_count == 1);
+  OK(rustscape_optimum_release(optimum));
+  OK(rustscape_canceller_release(seen.canceller));
+  OK(rustscape_design_problem_release(problem));
+
+  /* The same with a list, for which the project makes the adjustable parameter. */
+  OK(rustscape_project_from_text("tank.scape", TANK, &project));
+  OK(rustscape_design_problem_new(&problem));
+  OK(rustscape_design_problem_list(problem, "drain", drains, 3));
+  OK(rustscape_design_problem_goal(problem, &size, 0, RUSTSCAPE_OVER_CASE, "full"));
+  OK(rustscape_design_problem_limit(problem, &level, 0.25, INFINITY, 0.0, "full"));
+  OK(rustscape_design_problem_case(problem, "full", &inflow, &given, 1));
+  OK(rustscape_project_optimise(project, NULL, NULL, NULL, 0, problem, NULL, NULL, NULL,
+                                &optimum));
+  OK(rustscape_optimum_get(optimum, &summary));
+  CHECK(summary.coverage == RUSTSCAPE_COVERAGE_ALL && summary.combinations == 3);
+  /* After 10 s, the level is far below. */
+  OK(rustscape_optimum_is_kept(optimum, 0, &kept));
+  CHECK(kept == 0 && summary.conflict_count == 1 && summary.conflict[0] == 0);
+  OK(rustscape_optimum_parameter(optimum, 0, 0, &drain));
+  CHECK(drain.value == 60.0 && drain.slope_count == 0 && drain.neighbour_count == 1);
+  OK(rustscape_optimum_neighbour(optimum, 0, 0, 0, &other));
+  CHECK(other.value == 40.0 && other.goal_count == 1 && other.goals[0] == 40.0 && !other.kept);
+  REFUSED(rustscape_optimum_neighbour(optimum, 0, 0, 1, &other), "index 1");
+  OK(rustscape_optimum_release(optimum));
+
+  /* Mistakes. */
+  REFUSED(rustscape_design_problem_guess(problem, "x", 1.0), "`x`");
+  REFUSED(rustscape_design_problem_goal(problem, &size, 0, 5, NULL), "rustscape_over");
+  REFUSED(rustscape_design_problem_goal(problem, &size, 0, RUSTSCAPE_OVER_CASE, NULL),
+          "case_name");
+  size.kind = 17;
+  REFUSED(rustscape_design_problem_goal(problem, &size, 0, 0, NULL), "rustscape_measure_kind");
+  size.kind = 0;
+  size.way = 3;
+  REFUSED(rustscape_design_problem_goal(problem, &size, 0, 0, NULL), "rustscape_way");
+  REFUSED(rustscape_design_problem_list(problem, "area", NULL, 2), "values");
+  OK(rustscape_design_problem_case(problem, "full", NULL, NULL, 0));
+  WRONG_MODEL(rustscape_project_optimise(project, NULL, NULL, NULL, 0, problem, NULL, NULL, NULL,
+                                         &optimum),
+              "two cases");
+  REFUSED(rustscape_simulation_optimise(run, NULL, NULL, &optimum), "null");
+  OK(rustscape_simulation_canceller(run, &seen.canceller));
+  options.canceller = seen.canceller;
+  REFUSED(rustscape_simulation_optimise(run, problem, &options, &optimum),
+          "rustscape_canceller_new");
+  OK(rustscape_canceller_release(seen.canceller));
+  OK(rustscape_object_count(&count));
+  CHECK(count > 0);
+  OK(rustscape_design_problem_release(problem));
+  OK(rustscape_project_release(project));
+  OK(rustscape_simulation_release(run));
+}
+
 int main(void) {
   versions();
   projects();
@@ -1244,6 +1396,7 @@ int main(void) {
   watching();
   studies_of_faults();
   designs();
+  best_designs();
   slopes();
   fits();
   views();

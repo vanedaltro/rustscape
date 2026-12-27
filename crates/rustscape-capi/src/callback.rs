@@ -19,6 +19,7 @@ use rustscape::HostError;
 use rustscape::session::{HostFunction, InputFunction, Outcome};
 
 use crate::foreign::{RecordIn, RecordOut, Text, Use};
+use crate::optimise::rustscape_search_progress;
 use crate::simulation::rustscape_simulation;
 use crate::status::{call, invalid, rustscape_status};
 
@@ -40,6 +41,14 @@ pub type rustscape_equation_function = Option<
 /// The study stops if it returns something else than 0.
 pub type rustscape_progress_function =
     Option<unsafe extern "C" fn(user: *mut c_void, finished: usize, count: usize) -> i32>;
+
+/// Is told how far the search for the best design has come. The struct and its
+/// numbers exist only during the call. With something else than 0 the search
+/// ends and fails with the error of this function. To keep the best design so
+/// far, cancel the search instead.
+pub type rustscape_search_function = Option<
+    unsafe extern "C" fn(user: *mut c_void, progress: *const rustscape_search_progress) -> i32,
+>;
 
 /// Computes `count` numbers from the simulation of a sample, which has not
 /// started yet. The simulation belongs to the library and exists only during the
@@ -277,5 +286,21 @@ pub fn progress(
         // SAFETY: the study calls this only until it ends, and the program keeps
         // the pointer valid for so long.
         unsafe { function(user.pointer, finished, count) }
+    })
+}
+
+/// A function for the progress of a search with its pointer. The program keeps
+/// both alive during the search.
+pub fn search_progress(
+    function: rustscape_search_function,
+    user: *mut c_void,
+) -> Option<impl Fn(&rustscape_search_progress) -> Result<(), HostError> + Send + Sync + 'static> {
+    let function = function?;
+    let user = Owned { pointer: user, release: None };
+    Some(move |progress: &rustscape_search_progress| {
+        let user = &user;
+        // SAFETY: as for progress functions of studies; the struct stays during
+        // the call.
+        judge(|| unsafe { function(user.pointer, ptr::from_ref(progress)) })
     })
 }

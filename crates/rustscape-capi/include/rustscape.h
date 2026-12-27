@@ -249,6 +249,33 @@ typedef struct rustscape_fit_outcome rustscape_fit_outcome;
 
 typedef struct rustscape_residual rustscape_residual;
 
+typedef struct rustscape_measure rustscape_measure;
+
+/**
+ * A question about a design: what can be chosen, what it is for, and what must
+ * hold. One thread at a time may change it.
+ */
+typedef struct rustscape_design_problem rustscape_design_problem;
+
+typedef struct rustscape_search_progress rustscape_search_progress;
+
+typedef struct rustscape_optimise_options rustscape_optimise_options;
+
+/** The answer to a question about a design. */
+typedef struct rustscape_optimum rustscape_optimum;
+
+typedef struct rustscape_optimum_summary rustscape_optimum_summary;
+
+typedef struct rustscape_design_parameter rustscape_design_parameter;
+
+typedef struct rustscape_design_neighbour rustscape_design_neighbour;
+
+typedef struct rustscape_design_goal rustscape_design_goal;
+
+typedef struct rustscape_design_limit rustscape_design_limit;
+
+typedef struct rustscape_failed_design rustscape_failed_design;
+
 /** A design in digital Verilog with everything it contains. It never changes. */
 typedef struct rustscape_digital_model rustscape_digital_model;
 
@@ -628,6 +655,14 @@ typedef int32_t (*rustscape_equation_function)(void *user, const double *argumen
  * The study stops if it returns something else than 0.
  */
 typedef int32_t (*rustscape_progress_function)(void *user, size_t finished, size_t count);
+
+/**
+ * Is told how far the search for the best design has come. The struct and its
+ * numbers exist only during the call. With something else than 0 the search
+ * ends and fails with the error of this function. To keep the best design so
+ * far, cancel the search instead.
+ */
+typedef int32_t (*rustscape_search_function)(void *user, const rustscape_search_progress *progress);
 
 /**
  * Computes `count` numbers from the simulation of a sample, which has not
@@ -3548,6 +3583,567 @@ rustscape_status rustscape_fit_warnings(
 
 /** Releases a fit. */
 rustscape_status rustscape_fit_release(rustscape_fit *fit);
+
+/* --------------------------------------------------------------------------
+ * The best design: values of parameters and inputs that make a measure of a run
+ * as small or as large as possible while limits hold.
+ *
+ * A program first makes a question, `rustscape_design_problem`, and adds what
+ * can be chosen, one or two goals, limits and cases. The answer is the same for
+ * any number of threads and in every language.
+ * -------------------------------------------------------------------------- */
+
+/** What is taken of a variable. */
+typedef int32_t rustscape_measure_kind;
+enum {
+  /** Its value at the end of the run. */
+  RUSTSCAPE_MEASURE_KIND_END = 0,
+  /** Its largest value at any time, also between the steps. */
+  RUSTSCAPE_MEASURE_KIND_LARGEST = 1,
+  /** Its smallest value at any time. */
+  RUSTSCAPE_MEASURE_KIND_SMALLEST = 2,
+  /** Its mean over the time of the run. */
+  RUSTSCAPE_MEASURE_KIND_MEAN = 3,
+  /** Its integral over the time of the run. */
+  RUSTSCAPE_MEASURE_KIND_INTEGRAL = 4,
+  /** The time in seconds at which it first meets the value `level`. */
+  RUSTSCAPE_MEASURE_KIND_REACHES = 5
+};
+
+/** How a variable meets a value. */
+typedef int32_t rustscape_way;
+enum {
+  /** From below or from above. */
+  RUSTSCAPE_WAY_EITHER = 0,
+  /** From below. */
+  RUSTSCAPE_WAY_RISING = 1,
+  /** From above. */
+  RUSTSCAPE_WAY_FALLING = 2
+};
+
+/** What a goal means if there are several cases. */
+typedef int32_t rustscape_over;
+enum {
+  /** The case in which it is worst. */
+  RUSTSCAPE_OVER_WORST = 0,
+  /** The mean of all cases. */
+  RUSTSCAPE_OVER_MEAN = 1,
+  /** One case, which has a name. */
+  RUSTSCAPE_OVER_CASE = 2
+};
+
+/** Why a search ended. */
+typedef int32_t rustscape_ending;
+enum {
+  /** Every combination was computed. */
+  RUSTSCAPE_ENDING_COMPLETE = 0,
+  /** Nothing better was found near the design or by a population. */
+  RUSTSCAPE_ENDING_SETTLED = 1,
+  /** The number of runs was used up. There may be better designs nearby. */
+  RUSTSCAPE_ENDING_RUNS_USED = 2,
+  /** It was cancelled. */
+  RUSTSCAPE_ENDING_STOPPED = 3
+};
+
+/** How much of all possible designs was seen. */
+typedef int32_t rustscape_coverage;
+enum {
+  /** Only some designs were computed. A better one can exist. */
+  RUSTSCAPE_COVERAGE_SEARCHED = 0,
+  /**
+   * All combinations were computed, so no better one exists, unless it is
+   * among those whose runs failed.
+   */
+  RUSTSCAPE_COVERAGE_ALL = 1,
+  /**
+   * For each combination of whole numbers, lists and parts, the best
+   * continuous parameters were searched.
+   */
+  RUSTSCAPE_COVERAGE_EACH = 2
+};
+
+/** A number that sums up a run. `rustscape_measure_init` sets the defaults. */
+struct rustscape_measure {
+  /** The size of this struct. */
+  size_t size;
+  /** The variable or adjustable parameter. */
+  const char *name;
+  /** One of `rustscape_measure_kind`. */
+  int32_t kind;
+  /** One of `rustscape_way`, for `RUSTSCAPE_MEASURE_KIND_REACHES`. */
+  int32_t way;
+  /** The value to reach in SI units. */
+  double level;
+};
+
+/** How far a search has come. */
+struct rustscape_search_progress {
+  /** The size of this struct. */
+  size_t size;
+  /** How many runs have ended. */
+  size_t runs;
+  /** How many of them failed. */
+  size_t failed;
+  /**
+   * The first goal of the best design so far in SI units, or NaN if there is
+   * none yet.
+   */
+  double goal;
+  /**
+   * The parameters of this design in the order of the question, in SI units. For
+   * parts, it is their number.
+   */
+  const double *design;
+  /** How many there are: 0 if there is no design yet. */
+  size_t design_count;
+  /** 1 if there is a design. */
+  int32_t is_found;
+  /** 1 if this design keeps all limits. */
+  int32_t kept;
+};
+
+/**
+ * How to search. `threads`, `progress` and `canceller` do not change the answer,
+ * unless the search is cancelled.
+ */
+struct rustscape_optimise_options {
+  /** The size of this struct. */
+  size_t size;
+  /** From how many places the search with derivatives starts. Default: 8. */
+  size_t starts;
+  /** Chooses the random numbers. Default: 1. */
+  uint64_t seed;
+  /** About how many runs the search may take. Default: 20000. */
+  size_t runs;
+  /**
+   * Up to so many combinations of whole numbers, lists and parts are all
+   * computed. Default: 10000.
+   */
+  size_t combinations;
+  /** How many designs a curve for two goals has. Default: 11. */
+  size_t points;
+  /**
+   * A search ends when parameters change by less than this part of their
+   * range. Default: 1e-6.
+   */
+  double tolerance;
+  /** Number of threads, or 0 for one on each processor, the default. */
+  size_t threads;
+  /**
+   * Ends the search early from another thread or from `progress`, or null. The
+   * best design so far is then the answer. It must come from
+   * `rustscape_canceller_new`.
+   */
+  const rustscape_canceller *canceller;
+  /**
+   * Is told how far the search has come, or null. It is called by one thread at
+   * a time, which need not be the one that began the search.
+   */
+  rustscape_search_function progress;
+  /** Is passed to `progress`. */
+  void *user;
+};
+
+/**
+ * What an answer says about the whole search. Set `size` before asking for it.
+ * The numbers belong to the answer.
+ */
+struct rustscape_optimum_summary {
+  /** The size of this struct. */
+  size_t size;
+  /**
+   * How many designs there are: one, or those of a curve for two goals, in the
+   * order of the first goal, from good to bad.
+   */
+  size_t design_count;
+  /** How many parameters each design has. */
+  size_t parameter_count;
+  /** How many goals each has. */
+  size_t goal_count;
+  /** How many limits each has. */
+  size_t limit_count;
+  /** How many cases there are. Without any in the question, this is 1. */
+  size_t case_count;
+  /**
+   * How many combinations of whole numbers, lists and parts there are, or 0 for
+   * `RUSTSCAPE_COVERAGE_SEARCHED`.
+   */
+  size_t combinations;
+  /**
+   * How many searches were started. For a curve, this is about its first
+   * design.
+   */
+  size_t starts;
+  /** How many of them ended at a design as good as the answer. */
+  size_t reached;
+  /** How many runs were made. */
+  size_t runs;
+  /** How many of them failed. */
+  size_t failed;
+  /** How many failed designs are described. */
+  size_t failure_count;
+  /**
+   * The positions of limits that cannot all be kept together, if no design was
+   * found that does. If it is only one, it conflicts with the ranges of the
+   * parameters.
+   */
+  const size_t *conflict;
+  /** How many there are. */
+  size_t conflict_count;
+  /** One of `rustscape_ending`. */
+  int32_t ending;
+  /** One of `rustscape_coverage`. */
+  int32_t coverage;
+};
+
+/**
+ * A parameter of a design that was found. Set `size` before asking for it. The
+ * texts and numbers belong to the answer.
+ */
+struct rustscape_design_parameter {
+  /** The size of this struct. */
+  size_t size;
+  /** Its name. */
+  const char *name;
+  /** Its SI unit. Empty for a choice of parts. */
+  const char *unit;
+  /** The name of the part, or null. */
+  const char *part;
+  /** Its value in SI units, or the number of the part. */
+  double value;
+  /**
+   * How much each goal changes for each unit of the parameter if nothing else
+   * changes.
+   */
+  const double *slopes;
+  /** How many there are: 0 for whole numbers, lists and parts. */
+  size_t slope_count;
+  /**
+   * How many neighbours are known: the nearest other choices of a whole number or
+   * from a list, and all other parts, up to 20.
+   */
+  size_t neighbour_count;
+  /**
+   * -1 at the lowest value of its range, 1 at the highest one, so that a wider
+   * range may give a better design, and otherwise 0.
+   */
+  int32_t range_end;
+  /** Has no meaning yet, and is 0. */
+  int32_t reserved;
+};
+
+/**
+ * A design in which only one parameter differs. Set `size` before asking for it.
+ * The text and the numbers belong to the answer.
+ */
+struct rustscape_design_neighbour {
+  /** The size of this struct. */
+  size_t size;
+  /** The value of this parameter in SI units, or the number of the part. */
+  double value;
+  /** The name of the part, or null. */
+  const char *part;
+  /** All goals in SI units. */
+  const double *goals;
+  /** How many there are: 0 if a run failed or a time never came. */
+  size_t goal_count;
+  /** 1 if it keeps all limits, otherwise 0. */
+  int32_t kept;
+  /** Has no meaning yet, and is 0. */
+  int32_t reserved;
+};
+
+/**
+ * A goal of a design that was found, in SI units. Set `size` before asking for
+ * it. The numbers belong to the answer.
+ */
+struct rustscape_design_goal {
+  /** The size of this struct. */
+  size_t size;
+  /** Its value, or NaN for a time that never came. */
+  double value;
+  /** The measure in each case, or NaN. */
+  const double *values;
+  /** The time to which each belongs, for an extreme or a time, or NaN. */
+  const double *times;
+  /** How many cases there are. */
+  size_t case_count;
+  /** The position of the case that the value belongs to, or -1 for a mean. */
+  int64_t case_index;
+};
+
+/**
+ * A limit of a design that was found, in SI units. Set `size` before asking for
+ * it. The text and the numbers belong to the answer.
+ */
+struct rustscape_design_limit {
+  /** The size of this struct. */
+  size_t size;
+  /** The limit in words. */
+  const char *text;
+  /** The measure in each case, or NaN. */
+  const double *values;
+  /** The time to which each belongs, for an extreme or a time, or NaN. */
+  const double *times;
+  /** How many cases there are. */
+  size_t case_count;
+  /**
+   * The position of the case that decides: the one in which the measure is
+   * closest to a value that is not allowed, or farthest beyond it.
+   */
+  size_t case_index;
+  /**
+   * How far the measure is from there, or below zero if it is beyond. NaN for a
+   * time that never came.
+   */
+  double margin;
+  /**
+   * How much the first goal changes for each unit by which the value of the
+   * limit grows, or NaN if this is not known.
+   */
+  double price;
+  /** 1 if the limit holds, otherwise 0. */
+  int32_t kept;
+  /** 1 if the goal would be better without the limit, otherwise 0. */
+  int32_t decides;
+};
+
+/**
+ * A design that could not be computed. Set `size` before asking for it. The
+ * numbers belong to the answer.
+ */
+struct rustscape_failed_design {
+  /** The size of this struct. */
+  size_t size;
+  /**
+   * Its parameters in the order of the question, in SI units, or the numbers of
+   * parts.
+   */
+  const double *values;
+  /** How many there are. */
+  size_t value_count;
+  /** The position of the case. */
+  size_t case_index;
+};
+
+/**
+ * Prepares a measure of the variable `name` with a kind, one of
+ * `rustscape_measure_kind`. Pass the size of the struct. It keeps the pointer to
+ * the name.
+ */
+rustscape_status rustscape_measure_init(
+    rustscape_measure *measure,
+    size_t size,
+    const char *name,
+    int32_t kind);
+
+/** Makes a question without anything in it. */
+rustscape_status rustscape_design_problem_new(
+    rustscape_design_problem **problem);
+
+/**
+ * Adds a parameter or input that can have any value from `lower` to `upper`.
+ *
+ * If both are positive and one is at least 100 times the other, equal steps of
+ * the search are equal factors.
+ */
+rustscape_status rustscape_design_problem_between(
+    rustscape_design_problem *problem,
+    const char *name,
+    double lower,
+    double upper);
+
+/** Adds a parameter that is a whole number from `lower` to `upper`. */
+rustscape_status rustscape_design_problem_whole(
+    rustscape_design_problem *problem,
+    const char *name,
+    int64_t lower,
+    int64_t upper);
+
+/** Adds a parameter that has one of `count` values. */
+rustscape_status rustscape_design_problem_list(
+    rustscape_design_problem *problem,
+    const char *name,
+    const double *values,
+    size_t count);
+
+/**
+ * Adds a part, such as a motor from a catalogue, to the choice called `name`,
+ * which begins with its first part.
+ *
+ * The parameters and inputs `names` have the `values` in SI units. The parameters
+ * `setting_names` get the texts `settings`, such as `4.7 kOhm`; these need
+ * `rustscape_project_optimise`.
+ */
+rustscape_status rustscape_design_problem_part(
+    rustscape_design_problem *problem,
+    const char *name,
+    const char *part,
+    const char *const *names,
+    const double *values,
+    size_t count,
+    const char *const *setting_names,
+    const char *const *settings,
+    size_t setting_count);
+
+/**
+ * Says where the first start begins for a parameter that was added: a value in
+ * SI units, or the number of a part, the first of which is 0. Without it, this
+ * is the value that the parameter has.
+ */
+rustscape_status rustscape_design_problem_guess(
+    rustscape_design_problem *problem,
+    const char *name,
+    double value);
+
+/**
+ * Adds a goal. The measure shall be small, or large if `large` is not 0.
+ *
+ * `over`, one of `rustscape_over`, says what counts if there are several cases,
+ * and `case_name` names the one for `RUSTSCAPE_OVER_CASE`; otherwise it can be
+ * null. With a second goal, the answer is a curve of designs of which none is
+ * better than another in both.
+ */
+rustscape_status rustscape_design_problem_goal(
+    rustscape_design_problem *problem,
+    const rustscape_measure *measure,
+    int32_t large,
+    int32_t over,
+    const char *case_name);
+
+/**
+ * Adds a limit: the measure must be between two values in SI units.
+ *
+ * `lower` is `-INFINITY` and `upper` is `INFINITY` if there is no such value.
+ * `tolerance` says how far the measure may be beyond nevertheless, or is below
+ * zero for the default, a part of 1e-5 of the value. `case_name` names the only
+ * case for which the limit must hold, or is null for all.
+ */
+rustscape_status rustscape_design_problem_limit(
+    rustscape_design_problem *problem,
+    const rustscape_measure *measure,
+    double lower,
+    double upper,
+    double tolerance,
+    const char *case_name);
+
+/**
+ * Adds a situation in which the design has to work, with `count` parameters and
+ * inputs that have other values in SI units there.
+ */
+rustscape_status rustscape_design_problem_case(
+    rustscape_design_problem *problem,
+    const char *case_name,
+    const char *const *names,
+    const double *values,
+    size_t count);
+
+/** Releases a question. */
+rustscape_status rustscape_design_problem_release(
+    rustscape_design_problem *problem);
+
+/** Sets the defaults. Pass the size of the struct. */
+rustscape_status rustscape_optimise_options_init(
+    rustscape_optimise_options *options,
+    size_t size);
+
+/**
+ * Searches the best values of adjustable parameters and inputs of a simulation.
+ *
+ * The runs begin like this one, with its options, functions and present values;
+ * the simulation itself does not run. If no design keeps all limits, the answer
+ * has the one that comes closest, and this is no error. `options` can be null
+ * for the defaults.
+ */
+rustscape_status rustscape_simulation_optimise(
+    const rustscape_simulation *simulation,
+    const rustscape_design_problem *problem,
+    const rustscape_optimise_options *options,
+    rustscape_optimum **optimum);
+
+/**
+ * Searches the best design of a component like `rustscape_simulation_optimise`,
+ * and builds models again for what cannot change in one that is ready to run,
+ * such as the size of an array or a parameter with a text for its value.
+ *
+ * `component`, `names`, `values` and `count` are as for
+ * `rustscape_project_model`. What can be chosen becomes adjustable by itself. Each
+ * of the three kinds of options can be null.
+ */
+rustscape_status rustscape_project_optimise(
+    const rustscape_project *project,
+    const char *component,
+    const char *const *names,
+    const char *const *values,
+    size_t count,
+    const rustscape_design_problem *problem,
+    const rustscape_compile_options *compile,
+    const rustscape_options *run,
+    const rustscape_optimise_options *options,
+    rustscape_optimum **optimum);
+
+/** Tells how the search went. */
+rustscape_status rustscape_optimum_get(
+    const rustscape_optimum *optimum,
+    rustscape_optimum_summary *summary);
+
+/**
+ * Tells whether a design keeps all limits: 1 if so, 0 if not. If the best one,
+ * with the index 0, does not, no design was found that does.
+ */
+rustscape_status rustscape_optimum_is_kept(
+    const rustscape_optimum *optimum,
+    size_t design,
+    int32_t *kept);
+
+/** Gives a parameter of a design, in the order of the question. */
+rustscape_status rustscape_optimum_parameter(
+    const rustscape_optimum *optimum,
+    size_t design,
+    size_t index,
+    rustscape_design_parameter *parameter);
+
+/** Gives a neighbour of a design for one of its parameters. */
+rustscape_status rustscape_optimum_neighbour(
+    const rustscape_optimum *optimum,
+    size_t design,
+    size_t parameter,
+    size_t index,
+    rustscape_design_neighbour *neighbour);
+
+/** Gives a goal of a design. */
+rustscape_status rustscape_optimum_goal(
+    const rustscape_optimum *optimum,
+    size_t design,
+    size_t index,
+    rustscape_design_goal *goal);
+
+/** Gives a limit of a design, in the order of the question. */
+rustscape_status rustscape_optimum_limit(
+    const rustscape_optimum *optimum,
+    size_t design,
+    size_t index,
+    rustscape_design_limit *limit);
+
+/** Gives a failed design. `messages` gets why its run failed, and can be null. */
+rustscape_status rustscape_optimum_failure(
+    const rustscape_optimum *optimum,
+    size_t index,
+    rustscape_failed_design *failure,
+    rustscape_messages **messages);
+
+/** Gives what to know about the answer. */
+rustscape_status rustscape_optimum_notes(
+    const rustscape_optimum *optimum,
+    rustscape_messages **messages);
+
+/** Gives the answer as a text for people, in SI units, which belongs to it. */
+rustscape_status rustscape_optimum_text(
+    const rustscape_optimum *optimum,
+    const char **text);
+
+/** Releases an answer. Messages that were taken from it stay. */
+rustscape_status rustscape_optimum_release(rustscape_optimum *optimum);
 
 /* --------------------------------------------------------------------------
  * Designs in digital Verilog.
