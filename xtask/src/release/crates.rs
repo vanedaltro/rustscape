@@ -111,6 +111,11 @@ fn file_name(name: &str) -> String {
     format!("{name}-{VERSION}.crate")
 }
 
+/// The files of all crates that are published.
+pub fn file_names() -> Result<Vec<String>, String> {
+    Ok(packages()?.iter().map(|own| file_name(&own.name)).collect())
+}
+
 /// Packs all crates, and builds each from its file with the others taken from
 /// their files as well. Copies the files to those of the release.
 pub fn pack() -> Result<(), String> {

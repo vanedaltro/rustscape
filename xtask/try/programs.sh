@@ -10,7 +10,7 @@ set -eu
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
 archive=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
-place=$(mktemp -d)
+place=$(mktemp -d "${TMPDIR:-/tmp}/rustscape.XXXXXX")
 trap 'rm -rf "$place"' EXIT
 cd "$place"
 case $archive in
@@ -22,7 +22,7 @@ cd rustscape-*
 # Nothing of the computer that built it may help: no variables, and only the
 # directories of the system.
 clean() {
-    env -i PATH=/usr/bin:/bin HOME="$place" SYSTEMROOT="${SYSTEMROOT:-}" "$@"
+    env -i PATH=/usr/bin:/bin HOME="$place" TMPDIR="$place" TEMP="$place" SYSTEMROOT="${SYSTEMROOT:-}" "$@"
 }
 
 fail() {
@@ -41,7 +41,11 @@ command=$(printf '%s\n' "$page" | sed -n 's/^\$ rustscape run /run /p')
 wanted=$(printf '%s\n' "$page" | awk '/^\$ rustscape run /{on=1; next} /^```/{on=0} on')
 [ -n "$command" ] && [ -n "$wanted" ] || fail "docs/install.md has no example"
 found=$(eval "clean ./bin/rustscape $command" | tr -d '\r')
-[ "$found" = "$wanted" ] || fail "the first example gave
+# The last digits can differ between systems.
+short() {
+    printf '%s\n' "$1" | awk -F, 'NR == 1 {print; next} {printf "%.3f,%.3f\n", $1, $2}'
+}
+[ "$(short "$found")" = "$(short "$wanted")" ] || fail "the first example gave
 $found
 instead of
 $wanted"

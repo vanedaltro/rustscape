@@ -1,0 +1,145 @@
+name: Release
+
+# Builds, tests and collects all files of a release, with checksums and
+# licences. It publishes nothing: `publish.yml` does, after the owner has
+# confirmed it. docs/releasing.md has the steps. A start by hand is a trial.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  crates:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - if: github.ref_type == 'tag'
+        run: cargo xtask release check "$GITHUB_REF_NAME"
+      - if: github.ref_type != 'tag'
+        run: cargo xtask release check
+      - run: cargo xtask release crates
+      - run: cargo xtask release rockspec
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-crates
+          path: target/release-files
+          if-no-files-found: error
+
+  # The tests of the bindings from the source, and the package for LuaRocks.
+  c:
+    needs: crates
+    uses: ./.github/workflows/c.yml
+  lua:
+    needs: crates
+    uses: ./.github/workflows/lua.yml
+
+  programs:
+    needs: crates
+    uses: ./.github/workflows/programs.yml
+  python:
+    needs: crates
+    uses: ./.github/workflows/python.yml
+    with:
+      release: true
+  editor:
+    needs: crates
+    uses: ./.github/workflows/editor.yml
+
+  # All languages must give the same bits on each system, with the very files
+  # that people get.
+  languages:
+    name: languages (${{ matrix.platform }})
+    needs: [programs, python]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: linux-x86_64, runner: ubuntu-24.04 }
+          - { platform: linux-aarch64, runner: ubuntu-24.04-arm }
+          - { platform: macos-aarch64, runner: macos-latest }
+          - { platform: macos-x86_64, runner: macos-15-intel }
+          - { platform: windows-x86_64, runner: windows-latest }
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-programs-${{ matrix.platform }}
+          path: files
+      - uses: actions/download-artifact@v7
+        with:
+          name: wheels-${{ matrix.platform }}
+          path: dist
+      - run: cargo run --locked --release --package rustscape --example scenario -- target/scenario/rust.txt
+      - name: C and C++
+        run: |
+          mkdir library
+          case "$RUNNER_OS" in
+            Windows) unzip -q files/rustscape-c-*.zip -d library ;;
+            *) tar -xzf files/rustscape-c-*.tar.gz -C library ;;
+          esac
+          cargo xtask c test "$(echo library/rustscape-c-*)"
+      - uses: ./.github/actions/lua
+        with: { lua: lua }
+      - run: sh xtask/try/lua.sh files/rustscape-lua5.4-* lua target/scenario/lua.txt && rm -rf target/runtime
+      - uses: ./.github/actions/lua
+        with: { lua: luajit }
+      - run: sh xtask/try/lua.sh files/rustscape-luajit-* luajit target/scenario/luajit.txt
+      - run: python crates/rustscape-python/check.py --wheels dist
+      - name: Compare them
+        run: |
+          for own in rust c cpp lua luajit python; do test -s "target/scenario/$own.txt"; done
+          cargo xtask scenario
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: scenario-of-release-${{ matrix.platform }}
+          path: target/scenario
+          if-no-files-found: ignore
+
+  collect:
+    needs: [crates, c, lua, programs, python, editor, languages]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: target/release-files
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: wheels-*
+          merge-multiple: true
+          path: target/release-files
+      - run: cargo xtask release complete
+      - run: cargo xtask release checksums
+      - run: cargo xtask release verify
+      # `publish.yml` takes this one.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: files-of-release
+          path: target/release-files
+          if-no-files-found: error
+          retention-days: 90

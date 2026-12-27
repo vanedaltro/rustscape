@@ -1,0 +1,67 @@
+name: Lua from its source
+description: >-
+  Builds Lua 5.4 as `lua` or LuaJIT as `luajit` on every system, with a checked
+  source, and puts it into the path. On Windows with the compiler that Rust uses
+
+inputs:
+  lua:
+    description: lua or luajit
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Get the source of Lua
+      if: inputs.lua == 'lua'
+      shell: bash
+      run: |
+        mkdir -p target/runtime
+        curl --fail --silent --show-error --location --output lua.tar.gz "https://www.lua.org/ftp/lua-$LUA_VERSION.tar.gz"
+        if command -v sha256sum >/dev/null; then sum="sha256sum"; else sum="shasum -a 256"; fi
+        echo "$LUA_SHA256  lua.tar.gz" | $sum --check
+        tar -xzf lua.tar.gz -C target/runtime --strip-components 1
+        rm lua.tar.gz
+      env:
+        LUA_VERSION: 5.4.8
+        LUA_SHA256: 4f18ddae154e793e46eeab727c59ef1c0c0c2b744e7b94219710d76f530629ae
+    - name: Get the source of LuaJIT
+      if: inputs.lua == 'luajit'
+      shell: bash
+      run: |
+        git clone --quiet https://github.com/LuaJIT/LuaJIT target/runtime
+        git -C target/runtime checkout --quiet "$LUAJIT_COMMIT"
+      env:
+        # Version 2.1 has no numbered releases.
+        LUAJIT_COMMIT: b82d612fe6d4d9901e63cb9fb9d7ddd201b03180
+    - name: Build it
+      if: runner.os != 'Windows'
+      shell: bash
+      run: |
+        case "$LUA-$RUNNER_OS" in
+          luajit-macOS) MACOSX_DEPLOYMENT_TARGET=11.0 make -C target/runtime ;;
+          luajit-*) make -C target/runtime ;;
+          lua-macOS) make -C target/runtime macosx ;;
+          *) make -C target/runtime linux ;;
+        esac
+      env:
+        LUA: ${{ inputs.lua }}
+    - name: Build it with the compiler that Rust uses
+      if: runner.os == 'Windows'
+      shell: cmd
+      working-directory: target/runtime/src
+      run: |
+        for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+        if "${{ inputs.lua }}" == "luajit" (
+          call msvcbuild.bat || exit /b 1
+        ) else (
+          mkdir main
+          move lua.c main\ || exit /b 1
+          del luac.c
+          cl /nologo /O2 /MD /DLUA_BUILD_AS_DLL /LD *.c /Fe:lua54.dll || exit /b 1
+          cl /nologo /O2 /MD /DLUA_BUILD_AS_DLL /I. main\lua.c lua54.lib /Fe:lua.exe || exit /b 1
+        )
+    - shell: bash
+      run: |
+        place="$PWD/target/runtime/src"
+        if [ "$RUNNER_OS" = Windows ]; then place=$(cygpath --windows "$place"); fi
+        echo "$place" >> "$GITHUB_PATH"

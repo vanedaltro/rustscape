@@ -9,7 +9,7 @@ set -eu
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
 archive=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
-place=$(mktemp -d)
+place=$(mktemp -d "${TMPDIR:-/tmp}/rustscape.XXXXXX")
 trap 'rm -rf "$place"' EXIT
 cp -R "$root/bindings/c/sample" "$place/sample"
 cd "$place"

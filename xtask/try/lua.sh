@@ -9,7 +9,7 @@ set -eu
 archive=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 interpreter=$2
 root=$(cd "$(dirname "$0")/../.." && pwd)
-place=$(mktemp -d)
+place=$(mktemp -d "${TMPDIR:-/tmp}/rustscape.XXXXXX")
 trap 'rm -rf "$place"' EXIT
 case $archive in
 *.zip) unzip -q "$archive" -d "$place" ;;

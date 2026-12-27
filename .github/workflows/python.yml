@@ -6,12 +6,18 @@ on:
   # Starts the wheels for all platforms, including macOS. Nothing here publishes
   # them: download the artifact `wheels-*` and check it first.
   workflow_dispatch:
+  # The workflow of a release starts it for all platforms, too.
+  workflow_call:
+    inputs:
+      release:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: python-${{ github.workflow }}-${{ github.ref }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -29,6 +35,9 @@ jobs:
           - { platform: windows-x86_64, runner: windows-latest }
     steps:
       - uses: actions/checkout@v7
+      # The wheel takes the licences of its parts along.
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: cargo xtask release licences rustscape-python host crates/rustscape-python/LICENSE-parts.txt
       - uses: PyO3/maturin-action@v1
         with:
           maturin-version: v1.17.0
@@ -74,7 +83,7 @@ jobs:
   # hand.
   wheel-macos:
     name: wheel (${{ matrix.platform }})
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || inputs.release
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -84,6 +93,9 @@ jobs:
           - { platform: macos-x86_64, runner: macos-15-intel }
     steps:
       - uses: actions/checkout@v7
+      # The wheel takes the licences of its parts along.
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: cargo xtask release licences rustscape-python host crates/rustscape-python/LICENSE-parts.txt
       - uses: PyO3/maturin-action@v1
         with:
           maturin-version: v1.17.0

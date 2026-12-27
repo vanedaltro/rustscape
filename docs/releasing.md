@@ -6,7 +6,7 @@ For those who publish rustscape. The files of a release are built, tested and co
 
 Only the owner can do this:
 
-1. At GitHub, below Settings, Environments, make the environment `release`. Add yourself as a required reviewer, and allow only tags `v*`. **Without a reviewer GitHub would not ask anybody**, so the workflow looks for one first and stops if there is none.
+1. At GitHub, below Settings, Environments, make the environment `release`. Add yourself as a required reviewer, and allow only tags `v*`. **Without a reviewer GitHub would not ask anybody**, so the workflow looks for one first and stops if there is none. Do not put the secrets below at the level of the repository.
 2. Accounts, and what the environment needs of them:
 
 | Place | What to do there | In the environment `release` |
@@ -37,7 +37,8 @@ Look whether the names of the crates are still free: `cargo xtask release publis
 3. Commit, and wait until the checks have passed. The pages say now that files are there, so do the next steps soon, and push to `main` only together with the tag.
 4. Set the tag, which starts the workflow **Release**: `git tag v0.1.0`, then push it. The workflow refuses a tag that is not the version, texts that are not changed, and an old interface.
 5. Look at the run and its files. Try some of them on a computer of your own.
-6. Start the workflow **Publish** on the tag, with the version and the number of that run, which is in its address. Confirm it when GitHub asks. It verifies the checksums and uploads these files.
+6. Start the workflow **Publish** on the tag, with the version and the number of that run, which is in its address. Confirm it when GitHub asks: first for the crates, and when all of them are there, for the other places. It verifies the checksums and uploads these files.
+7. Read the draft of the release at GitHub, which has the files and `SHA256SUMS`, and publish it. From then on, the commands in [installing](install.md) work.
 
 For later releases there is nothing in the list of wordings, unless somebody makes a new one in `xtask/src/release/wording.toml`.
 

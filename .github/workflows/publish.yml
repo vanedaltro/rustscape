@@ -1,0 +1,190 @@
+name: Publish
+
+# Uploads the files of a run of `release.yml`. It starts only by hand, on the tag
+# of the release, and each job waits until the owner has confirmed it: the
+# environment `release` asks for that. Nothing that is published can be taken
+# back. docs/releasing.md has the steps.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The version, such as 0.1.0
+        required: true
+      run:
+        description: The number of the run of the workflow Release for this tag, from its address
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: publish
+
+env:
+  CARGO_TERM_COLOR: always
+  VERSION: ${{ inputs.version }}
+  RUN: ${{ inputs.run }}
+  GH_TOKEN: ${{ github.token }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # Without secrets, and before anybody is asked.
+  ready:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Compare the tag with the version
+        run: test "$GITHUB_REF" = "refs/tags/v$VERSION"
+      - name: See whether the environment asks for a confirmation
+        run: |
+          # GitHub makes an environment that is missing, without any protection.
+          count=$(gh api "repos/$GITHUB_REPOSITORY/environments/release" \
+            --jq '[.protection_rules[] | select(.type == "required_reviewers") | .reviewers[]] | length')
+          echo "$count people can confirm it"
+          test "$count" -gt 0
+      - name: See whether the run made the files of this tag
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" \
+            --jq '[(.path | split("@")[0]), .event, .conclusion, .head_sha] | join(" ")' | tee run.txt
+          test "$(cat run.txt)" = ".github/workflows/release.yml push success $GITHUB_SHA"
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/download-artifact@v7
+        with:
+          name: files-of-release
+          path: target/release-files
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
+      - run: cargo xtask release check "v$VERSION"
+      - run: cargo xtask release complete
+      - run: cargo xtask release verify
+      # A trial, which also says what is there already.
+      - run: cargo xtask release publish
+
+  crates:
+    needs: ready
+    runs-on: ubuntu-24.04
+    environment: release
+    # crates.io takes only a few new names at once.
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/download-artifact@v7
+        with:
+          name: files-of-release
+          path: target/release-files
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
+      - run: cargo xtask release verify
+      # It leaves out what is there already.
+      - run: cargo xtask release publish target/release-files --confirm "$VERSION"
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+
+  pypi:
+    needs: crates
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: read
+      actions: read
+      # PyPI knows this workflow and needs no secret.
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/download-artifact@v7
+        with:
+          name: files-of-release
+          path: target/release-files
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
+      - run: cargo xtask release verify
+      - run: mkdir wheels && cp target/release-files/*.whl wheels/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: wheels
+          skip-existing: true
+
+  luarocks:
+    needs: crates
+    runs-on: ubuntu-24.04
+    environment: release
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/download-artifact@v7
+        with:
+          name: files-of-release
+          path: target/release-files
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
+      - run: cargo xtask release verify
+      - run: sudo apt-get update && sudo apt-get install --yes luarocks lua-dkjson
+      - name: Upload the package description
+        run: |
+          if luarocks search --porcelain rustscape | cut -f 1,2 | grep -qx "rustscape	$VERSION-1"; then
+            echo "it is there already"
+          else
+            luarocks upload "target/release-files/rustscape-$VERSION-1.rockspec" --api-key="$KEY" --skip-pack
+          fi
+        env:
+          KEY: ${{ secrets.LUAROCKS_API_KEY }}
+
+  marketplace:
+    needs: crates
+    runs-on: ubuntu-24.04
+    environment: release
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/download-artifact@v7
+        with:
+          name: files-of-release
+          path: target/release-files
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
+      - run: cargo xtask release verify
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npx --yes @vscode/vsce@4.1.1 publish --skip-duplicate --packagePath target/release-files/*.vsix
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+
+  # A draft, which the owner reads and then publishes with a button.
+  page:
+    needs: crates
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/download-artifact@v7
+        with:
+          name: files-of-release
+          path: target/release-files
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
+      - run: cargo xtask release verify
+      - name: Make the draft or bring it up to date
+        run: |
+          tag="v$VERSION"
+          notes="The [release notes](https://github.com/$GITHUB_REPOSITORY/blob/$tag/docs/release-notes.md) say what works and which mistakes are known. [Installing](https://github.com/$GITHUB_REPOSITORY/blob/$tag/docs/install.md) has the commands."
+          if draft=$(gh release view "$tag" --json isDraft --jq .isDraft); then
+            # A page that people see stays as it is.
+            test "$draft" = true
+          else
+            gh release create "$tag" --verify-tag --draft --title "rustscape $VERSION" --notes "$notes"
+          fi
+          cd target/release-files
+          # The page has no folders, and the crates are at crates.io.
+          grep -v '  crates/' SHA256SUMS > ../SHA256SUMS
+          ls -p | grep -v / | grep -vx SHA256SUMS | xargs gh release upload "$tag" --repo "$GITHUB_REPOSITORY" --clobber ../SHA256SUMS

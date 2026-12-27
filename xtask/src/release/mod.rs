@@ -29,10 +29,12 @@ const USAGE: &str = "usage: cargo xtask release <command>
   lua INTERPRETER   the same for the module of this Lua 5.4 or LuaJIT
   extension [DIR]   pack the extension for Visual Studio Code, with the language
                     server from an unpacked archive of `programs` or a new one
-  licences PACKAGE TARGET FILE  write the licences of what a package contains
+  licences PACKAGE TARGET FILE  write the licences of what a package contains;
+                    the target `host` is this system
   rockspec          write the description for LuaRocks
   checksums [DIR]   write SHA256SUMS for all files of a directory
   verify [DIR]      compare the files with SHA256SUMS
+  complete [DIR]    fail if a file for some system is missing
   check [TAG]       see whether all parts have the same version, and with a tag
                     whether everything is ready for this release
   wording [DATE]    show what the texts say from the day of the release on, and
@@ -50,6 +52,8 @@ pub fn run(arguments: &[&str]) -> Result<(), String> {
         ["extension"] => programs::extension(None),
         ["extension", folder] => programs::extension(Some(folder)),
         ["licences", package, target, file] => {
+            let host = crate::editor::host()?;
+            let target = if *target == "host" { &host } else { *target };
             let text = site::tool_licences(package, &[(package, "")], target)?;
             site::write(Path::new(file), text.as_bytes())
         }
@@ -58,6 +62,8 @@ pub fn run(arguments: &[&str]) -> Result<(), String> {
         ["checksums", place] => files::write_checksums(Path::new(place)),
         ["verify"] => files::verify(Path::new(PLACE)),
         ["verify", place] => files::verify(Path::new(place)),
+        ["complete"] => files::complete(Path::new(PLACE)),
+        ["complete", place] => files::complete(Path::new(place)),
         ["check"] => files::check(None),
         ["check", tag] => files::check(Some(tag)),
         ["wording"] => wording::show(),

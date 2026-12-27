@@ -23,15 +23,15 @@ This works after each way to install the command line. In the folder that you un
 ```console
 $ rustscape run examples/motor.scape --stop "0.5 s" --interval "0.1 s" --record rotor.w
 time [s],rotor.w [rad/s]
-0.0,0.0
-0.1,218.398
-0.2,234.150
-0.3,235.217
-0.4,235.289
-0.5,235.294
+0.0,9.248569864543793e-44
+0.1,218.39785267009572
+0.2,234.14978179440791
+0.30000000000000004,235.2166137071637
+0.4,235.2888677694539
+0.5,235.29376182027463
 ```
 
-It is a motor that drives a fan. The theory agrees: the speed settles at 235.294 rad/s. The [tutorial](tutorial/README.md) goes on from here.
+It is a motor that drives a fan, and the first speed is zero but for rounding. The theory agrees: the speed settles at 235.294 rad/s. On another system the last digits can differ. The [tutorial](tutorial/README.md) goes on from here.
 
 ## From the source
 

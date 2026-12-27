@@ -83,6 +83,56 @@ pub fn verify(place: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// All files of a release, each by its beginning and its end: only the builder
+/// of wheels knows what is between them.
+fn wanted(crates: &[String]) -> Vec<(String, String)> {
+    let mut all = vec![(format!("rustscape-{VERSION}-1.rockspec"), String::new())];
+    all.extend(crates.iter().map(|name| (format!("crates/{name}"), String::new())));
+    for (host, editor, wheel) in [
+        ("x86_64-unknown-linux-gnu", "linux-x64", "manylinux_2_28_x86_64.whl"),
+        ("aarch64-unknown-linux-gnu", "linux-arm64", "manylinux_2_28_aarch64.whl"),
+        ("aarch64-apple-darwin", "darwin-arm64", "_arm64.whl"),
+        ("x86_64-apple-darwin", "darwin-x64", "_x86_64.whl"),
+        ("x86_64-pc-windows-msvc", "win32-x64", "win_amd64.whl"),
+    ] {
+        let ending = if host.contains("windows") { "zip" } else { "tar.gz" };
+        for part in ["", "-c", "-lua5.4", "-luajit", "-editor"] {
+            // There is no model editor for Macs with Intel processors.
+            if part != "-editor" || host != "x86_64-apple-darwin" {
+                all.push((format!("rustscape{part}-{VERSION}-{host}.{ending}"), String::new()));
+            }
+        }
+        all.push((format!("rustscape-{editor}-{VERSION}.vsix"), String::new()));
+        let system = if host.contains("darwin") { "macosx_" } else { "" };
+        all.push((format!("rustscape-{VERSION}-cp311-abi3-{system}"), wheel.to_owned()));
+    }
+    all
+}
+
+/// Fails if a release would lack a file, or have one that nobody expects.
+pub fn complete(place: &Path) -> Result<(), String> {
+    let found: Vec<String> = sums(place)?.into_iter().map(|own| own.0).collect();
+    let problems = differences(&found, &wanted(&super::crates::file_names()?));
+    if !problems.is_empty() {
+        return Err(at(place, &problems.join("; ")));
+    }
+    eprintln!("all {} files are there", found.len());
+    Ok(())
+}
+
+fn differences(found: &[String], wanted: &[(String, String)]) -> Vec<String> {
+    let fits = |name: &String, (begin, end): &(String, String)| {
+        if end.is_empty() { name == begin } else { name.starts_with(begin) && name.ends_with(end) }
+    };
+    let missing = wanted.iter().filter(|own| !found.iter().any(|name| fits(name, own)));
+    let unknown = found.iter().filter(|name| !wanted.iter().any(|own| fits(name, own)));
+    let missing = missing.map(|(begin, end)| {
+        let gap = if end.is_empty() { "" } else { "*" };
+        format!("{begin}{gap}{end} is missing")
+    });
+    missing.chain(unknown.map(|name| format!("nobody expects {name}"))).collect()
+}
+
 /// Writes the description of the package for `LuaRocks`, which builds it from the
 /// tag of the release.
 pub fn rockspec() -> Result<(), String> {
@@ -189,6 +239,22 @@ mod tests {
         for part in ["a.txt is another", "crates/b.crate is missing", "c.txt has no checksum"] {
             assert!(said.contains(part), "{said}");
         }
+    }
+
+    #[test]
+    fn a_missing_file_of_a_release_is_named() {
+        let wanted = wanted(&["rustscape-0.crate".to_owned()]);
+        // Two for all systems, and seven for each but one.
+        assert_eq!(wanted.len(), 2 + 5 * 7 - 1);
+        let name = |(begin, end): &(String, String)| {
+            if end.is_empty() { begin.clone() } else { format!("{begin}11_0{end}") }
+        };
+        let mut all: Vec<String> = wanted.iter().map(name).collect();
+        assert_eq!(differences(&all, &wanted), [""; 0]);
+        all.retain(|name| name != "crates/rustscape-0.crate");
+        all.push("core.dump".to_owned());
+        let said = differences(&all, &wanted);
+        assert_eq!(said, ["crates/rustscape-0.crate is missing", "nobody expects core.dump"]);
     }
 
     #[test]

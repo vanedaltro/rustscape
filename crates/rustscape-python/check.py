@@ -42,7 +42,9 @@ def build() -> Path:
     python = environment("build")
     manifest = CRATE / "Cargo.toml"
     # A wheel names the licences of all crates in it.
-    if not run(sys.executable, CRATE / "licences.py"):
+    licences = CRATE / "LICENSE-parts.txt"
+    command = ["cargo", "xtask", "release", "licences", "rustscape-python", "host", licences]
+    if not run(*command, cwd=CRATE.parents[1]):
         sys.exit("the licences were not collected")
     if not run(python, "-m", "pip", "install", "-q", MATURIN) or not run(
         python, "-m", "maturin", "build", "--release", "-m", manifest, "-i", python, "-o", wheels
