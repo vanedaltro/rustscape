@@ -86,6 +86,13 @@ impl Shapes {
         self.0.remove(path);
     }
 
+    /// A path that these files and others have for different contents. Whoever puts
+    /// both together would change what the model had, and nobody would see it.
+    pub fn differs(&self, others: &Self) -> Option<&str> {
+        let is_other = |own: &(&str, &Shape)| others.get(own.0).is_some_and(|new| new != own.1);
+        self.iter().find(is_other).map(|own| own.0)
+    }
+
     /// These files and others, which come in place of those with the same paths.
     pub fn with(&self, others: &Self) -> Self {
         let mut all = self.clone();
@@ -181,6 +188,8 @@ mod tests {
         assert_eq!(told, [("b.stl".into(), None), ("a.step".into(), Some(b"3".as_slice().into()))]);
         assert_eq!(new.changes(&some(&[("a.step", "3")])), []);
         assert_eq!(old.with(&new), some(&[("a.step", "3"), ("b.stl", "2")]));
+        assert_eq!(old.differs(&new), Some("a.step"));
+        assert_eq!(new.with(&old).differs(&old), None);
         assert_eq!((old.size(), &*old.names()), (2, "a.step, b.stl"));
         assert_ne!(Shape::new(vec![1, 2]).id(), Shape::new(vec![2, 1]).id());
     }

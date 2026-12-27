@@ -90,6 +90,9 @@ pub struct Runner {
     /// Whether the run can be seen while it goes on.
     live: bool,
     paused: bool,
+    /// The time of the model in the last picture. With a pace the solver is ahead
+    /// of it, and what somebody changes counts from what is seen.
+    shown: Option<f64>,
     /// Seconds of the clock that the run is behind its pace.
     behind: f64,
     /// The columns of the run that have a curve.
@@ -113,6 +116,7 @@ impl Default for Runner {
             done: 0.0,
             live: false,
             paused: false,
+            shown: None,
             behind: 0.0,
             curves: Vec::new(),
         }
@@ -205,6 +209,7 @@ impl Runner {
         self.run += 1;
         self.done = 0.0;
         (self.live, self.paused, self.behind) = (false, false, 0.0);
+        self.shown = None;
         self.curves.clear();
         self.state = State::Beginning;
         if let Some(engine) = &mut self.engine {
@@ -299,6 +304,7 @@ impl Runner {
                 }
             }
             Event::Progress { time, stop } => {
+                let time = self.shown.unwrap_or(time);
                 if self.state != State::Stopping {
                     self.state = State::Running;
                     self.said = going(time, stop, self.paused, self.behind).into();
@@ -314,6 +320,7 @@ impl Runner {
             Event::Picture(own) => {
                 if let Some(picture) = &own.picture {
                     self.behind = picture.behind;
+                    self.shown = Some(picture.time);
                     if let Some(engine) = &mut self.engine {
                         engine.wish(Wish::Seen(true));
                     }
@@ -348,10 +355,14 @@ impl Runner {
             Event::Answer { .. } => return,
             Event::Broken(trouble) => {
                 let ended = trouble.ended;
-                (self.state, self.live) = (State::Idle, false);
+                let was_live = std::mem::take(&mut self.live);
+                self.state = State::Idle;
                 self.said = trouble.said().into();
                 if ended {
                     self.end(self.said.clone(), cx);
+                } else if was_live {
+                    // What was shown of the run stays, and no more will come.
+                    cx.emit(Gave::Released);
                 }
             }
         }

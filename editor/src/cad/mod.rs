@@ -460,6 +460,16 @@ impl PartsView {
 
     /// Writes the mechanism: into a new model, or into a file of the present one.
     fn write(&mut self, adds: bool, cx: &mut Context<Self>) {
+        let has = self.document.read(cx).shapes();
+        if adds && let Some(path) = has.differs(&self.alone()) {
+            let text = format!(
+                "The model has another file with the name {path}, which would change with this. \
+                 Compare them, or give this one another name"
+            );
+            self.wrong = Some(text.into());
+            cx.notify();
+            return;
+        }
         let action = json!({"path": self.path, "matter": self.matter(cx)});
         let hear = move |own: &mut Self, answer: Result<Answer, String>, cx: &mut Context<Self>| {
             own.doing = None;

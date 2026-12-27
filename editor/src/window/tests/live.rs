@@ -116,6 +116,9 @@ fn a_paused_run_waits_and_shows_curves_that_are_chosen_then(cx: &mut TestAppCont
     let first = place(&mut desk);
     std::thread::sleep(Duration::from_millis(200));
     assert_eq!(place(&mut desk), first);
+    // The solver is ahead of what is seen, and nobody needs to know.
+    let place_in_words = format!("Paused at {} of 2 s", crate::results::number(first));
+    desk.wait(|own, cx| own.said(cx) == place_in_words);
     let results = desk.shell(|own, _, _| own.results.clone());
     desk.cx.update(|_, cx| results.update(cx, |own, cx| own.show("robot.hinge.w", true, cx)));
     desk.wait(|own, cx| own.results.read(cx).read().len() == 3);

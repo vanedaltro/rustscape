@@ -157,6 +157,11 @@ impl Shell {
         }
         // What belongs to an added file comes along.
         if !added.is_empty() && rest.parts().next().is_none() {
+            if let Some(path) = own.differs(&rest) {
+                let text = format!("Not added, since the model has another file {path}");
+                self.tell_somebody(text, cx);
+                return;
+            }
             added = added.with(&rest);
             rest = Shapes::default();
         }

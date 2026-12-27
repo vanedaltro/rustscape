@@ -317,4 +317,27 @@ fn triangles_become_a_body_too(cx: &mut TestAppContext) {
     desk.settle();
     assert_eq!(desk.read(|own, _| own.files().len()), 2);
     assert!(!desk.read(|own, _| own.has_errors()), "{}", desk.said());
+
+    // Another file with this name does not come in place of the first one unseen.
+    let document = desk.document.clone();
+    let renamed = desk.now().replace("mechanism corner", "mechanism block");
+    desk.cx.update(|_, cx| {
+        document.update(cx, |own, cx| {
+            let (number, shapes) = (own.naming("corner.obj"), own.shapes().clone());
+            own.take(number, own.now().to_owned(), renamed.clone(), shapes, cx);
+        });
+    });
+    desk.until(|own, _| own.now() == renamed);
+    desk.settle();
+    let small = String::from_utf8(CORNER.to_vec()).unwrap().replace("60", "30");
+    desk.give(given("corner.obj", small.as_bytes()));
+    desk.sees(|own| own.answer.is_some() && !own.is_own);
+    desk.view(|own, _, cx| own.write(true, cx));
+    desk.sees(|own| own.doing.is_none());
+    desk.settle();
+    let wrong = desk.view(|own, _, _| own.wrong.clone());
+    assert!(wrong.is_some_and(|own| own.contains("another file")));
+    let bytes = |own: &Document| own.shapes().get("corner.obj").unwrap().bytes().to_vec();
+    assert_eq!(desk.read(|own, _| bytes(own)), CORNER);
+    assert_eq!(desk.read(|own, _| own.files().len()), 2);
 }

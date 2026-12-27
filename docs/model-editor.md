@@ -40,7 +40,7 @@ Curves and bodies follow the run from its start. This does not change the result
 - **Speed** says how fast the run goes. **As fast as possible** is usual. `1 x` is real time, and with `0.1 x` one second of the model takes ten. It can be changed during a run, and is kept with the model. If the computer is too slow for it, the line at the top says how far the run is behind.
 - **Inputs:** if the model has inputs, each has a field below the buttons as long as the run goes on. Write a number in the unit beside it and press Enter. It counts from the moment that you see. The text stays as it is.
 
-After a run with such changes, the menu **CSV** also has **Changes of inputs, to repeat the run**. That is a small table with which the command line [repeats the run exactly](live-view.md#the-same-run-again). The next **Run** begins with the inputs of the text again.
+After a run with such changes, the menu **CSV** also has **Changes of inputs, to repeat the run**. That is a small table with which the command line [repeats the run](live-view.md#the-same-run-again), if it has the same end and settings. The next **Run** begins with the inputs of the text again.
 
 ## Parts from CAD files
 
@@ -60,7 +60,7 @@ Each change of the text is one step for undo. The view of the parts can be close
 
 Files with triangles, which are STL, OBJ and glTF, become one body each. Most of them do not say their unit, so choose it. Their faces give no frames and suggest no joints.
 
-The CAD files belong to the model. A `.zip` file has them, and the browser keeps them with your work as far as it has room; if it has none, the editor says so, and then only a saved file is safe. A link cannot carry them. If a text names a file that the model does not have, open the missing file too.
+The CAD files belong to the model. A `.zip` file has them, and the browser keeps them with your work as far as it has room; if it has none, the editor says so, and then only a saved file is safe. A link cannot carry them. A model has one file with each name: another file with the same name comes in place of the old one only after you have compared them. If a text names a file that the model does not have, open the missing file too.
 
 ## Keys
 
