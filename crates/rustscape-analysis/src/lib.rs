@@ -186,7 +186,9 @@ use rustscape_ir::{Diagnostic, Severity};
 
 pub use design::{Design, MOST_SAMPLES};
 pub use experiment::{Experiment, Prepare};
-pub use fit::{Estimate, Fit, FitOptions, Measurement, Residual, Trial, Unknown, fit};
+pub use fit::{
+    Estimate, Fit, FitOptions, FitProgress, Measurement, Residual, Trial, Unknown, fit, fit_with,
+};
 pub use linear::{DelayedTerms, Linear, linearise};
 pub use matrix::{Matrix, SparseMatrix};
 pub use measure::{Measure, MeasureKind, Measured, Reading, Way, measure};

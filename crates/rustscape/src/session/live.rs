@@ -1004,6 +1004,20 @@ impl Simulation {
         }
     }
 
+    /// Where all bodies are. This starts the run if nobody did.
+    pub(super) fn places_now(&mut self) -> Outcome<Vec<Pose>> {
+        self.check_scenes()?;
+        self.start()?;
+        let mut places = Vec::new();
+        for scene in &self.model().inner().model().scenes {
+            let names = scene.needed();
+            let values: Vec<f64> =
+                names.iter().map(|name| self.run.value(name).unwrap_or(0.0)).collect();
+            places.extend(scene.scenery.poses(&values)?);
+        }
+        Ok(places)
+    }
+
     /// The shapes of the bodies that [`Watch::bodies`] names, as JSON: the field
     /// `bodies` of [`motion`](Self::motion). What has no end, as the ground, is
     /// drawn as far as the run may need at its present place.
@@ -1013,16 +1027,8 @@ impl Simulation {
     /// Fails if the model has no mechanism, or its bodies have more than a
     /// million triangles.
     pub fn shapes(&mut self) -> Outcome<String> {
-        self.check_scenes()?;
-        self.start()?;
-        let mut reach = 0.0_f64;
-        for scene in &self.model().inner().model().scenes {
-            let names = scene.needed();
-            let values: Vec<f64> =
-                names.iter().map(|name| self.run.value(name).unwrap_or(0.0)).collect();
-            let places = scene.scenery.poses(&values)?;
-            reach = places.iter().map(|own| length(&own.position)).fold(reach, f64::max);
-        }
+        let places = self.places_now()?;
+        let reach = places.iter().map(|own| length(&own.position)).fold(0.0, f64::max);
         Ok(json!({ "bodies": self.bodies(2.0 * reach, &std::collections::BTreeSet::new()) })
             .to_string())
     }

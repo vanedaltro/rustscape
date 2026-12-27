@@ -196,7 +196,7 @@ mod view;
 pub use analysis::{
     Descriptor, EquationCheck, Estimate, Fit, FrequencyResponse, Linear, Matrix, NoiseSpectrum,
     NoiseTotal, OperatingPoint, Quantity, RunEnd, Sample, SampleOutcome, Sensitivities, StateSpace,
-    SweepOptions, analysis_kind, fit, logarithmic,
+    SweepOptions, analysis_kind, fit, fit_with, logarithmic,
 };
 pub use assembly::{
     Assembly, AssemblyBody, AssemblyChange, AssemblyJoint, AssemblyOptions, AssemblyPart,

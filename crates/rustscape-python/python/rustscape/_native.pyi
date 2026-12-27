@@ -26,6 +26,7 @@ from ._data import (
     FaultCase,
     FaultChange,
     Fit,
+    FitProgress,
     FrequencyResponse,
     InputChange,
     JointChoice,
@@ -47,6 +48,7 @@ from ._data import (
     Trace,
     Unknown,
 )
+from ._live import LiveRun
 from ._notebook import Figure, Motion
 
 __all__ = [
@@ -351,6 +353,16 @@ class Simulation:
         pace: float | None = None,
         paused: bool = False,
     ) -> Watch: ...
+    def live(
+        self,
+        variables: Sequence[str] | None = None,
+        *,
+        inputs: Mapping[str, tuple[float, float] | tuple[float, float, str]] | None = None,
+        pace: float | None = None,
+        paused: bool = False,
+        title: str | None = None,
+    ) -> LiveRun: ...
+    def _stage(self, limit: int) -> tuple[str, list[str]]: ...
     @property
     def changes(self) -> list[InputChange]: ...
     def repeat(self, changes: Sequence[InputChange]) -> None: ...
@@ -408,6 +420,7 @@ class Simulation:
         evaluations: int = 100,
         tolerance: float = 1e-8,
         confidence: float = 0.95,
+        progress: Callable[[FitProgress], object] | None = None,
     ) -> Fit: ...
 
 @final
@@ -800,6 +813,7 @@ def fit(
     evaluations: int = 100,
     tolerance: float = 1e-8,
     confidence: float = 0.95,
+    progress: Callable[[FitProgress], object] | None = None,
 ) -> Fit: ...
 def logarithmic(lowest: float, highest: float, per_decade: int) -> _Floats: ...
 def hertz(text: str) -> float: ...

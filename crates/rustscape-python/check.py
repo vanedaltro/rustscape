@@ -21,7 +21,7 @@ CRATE = Path(__file__).resolve().parent
 TARGET = CRATE.parents[1] / "target" / "python"
 MATURIN = "maturin==1.17.0"
 # Not all of these exist for the newest Python yet. Tests without them are skipped.
-OPTIONAL = ["mypy>=2.5,<3", "pandas>=2", "pandas-stubs"]
+OPTIONAL = ["mypy>=2.5,<3", "pandas>=2", "pandas-stubs", "anywidget>=0.9.13,<1"]
 
 
 def run(*command: object, **options: object) -> bool:

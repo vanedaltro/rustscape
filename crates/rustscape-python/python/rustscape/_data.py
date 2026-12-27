@@ -714,6 +714,16 @@ class Residual:
     computed: float
 
 
+@dataclass(frozen=True)
+class FitProgress:
+    """How far a fit has come: the best parameters so far, by name and in SI units,
+    their sum of squares, and how often all runs were computed."""
+
+    evaluations: int
+    sum_of_squares: float
+    values: dict[str, float]
+
+
 @dataclass(frozen=True, eq=False)
 class Fit:
     """The parameters that agree best with measurements."""

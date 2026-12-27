@@ -249,11 +249,11 @@ class _Axis:
 class _Decades(_Axis):
     """Positive numbers along a line on which each decade is equally long."""
 
-    def __init__(self, low: float, high: float) -> None:
+    def __init__(self, low: float, high: float, *, count: int = 8) -> None:
         first, last = math.log10(low), math.log10(high)
         super().__init__(first, last)
         steps = range(math.ceil(first - 1e-9), math.floor(last + 1e-9) + 1)
-        every = max(1, math.ceil(len(steps) / 8))
+        every = max(1, math.ceil(len(steps) / count))
         self.ticks = [
             (float(super(_Decades, self).places(np.array([k]))[0]), _number(10.0**k, 1))
             for k in steps[::every]
@@ -392,6 +392,17 @@ def _path(across: _Floats, down: _Floats) -> str:
     return f'<path class="curve" d="{"".join(line)}"/>{marks}'
 
 
+def _between(ends: tuple[float, float]) -> str:
+    """The smallest and the largest value, with as many digits as tell them apart."""
+    # What is this much smaller than the other end is a rounding error.
+    least = 1e-12 * max(map(abs, ends))
+    for digits in (5, 8, 11):
+        few = [_number(own if abs(own) > least else 0, digits) for own in ends]
+        if few[0] != few[1]:
+            break
+    return " … ".join(dict.fromkeys(few))
+
+
 def _drawn(
     title: str, base: tuple[str, _Floats, _Axis], curves: Sequence[_Curve], notes: list[str]
 ) -> Figure:
@@ -420,14 +431,7 @@ def _drawn(
             x, y = _outline(places[run], values[run], columns, all_drawn)
             pieces.append((x, scale.places(y)))
             thinned |= len(y) != run.stop - run.start
-        # What is this much smaller than the other end is a rounding error.
-        least = 1e-12 * max(map(abs, ends))
-        for digits in (5, 8, 11):
-            few = [_number(own if abs(own) > least else 0, digits) for own in ends]
-            if few[0] != few[1]:
-                break
-        shown = "" if curve.modes else " … ".join(dict.fromkeys(few))
-        panels.append((curve, scale, shown, pieces))
+        panels.append((curve, scale, "" if curve.modes else _between(ends), pieces))
     if len(runs) > RUNS:
         text = f"At most {RUNS} of {len(runs)} sweeps are drawn for each curve"
         notes.append(f"{text}, among them those with its smallest and its largest value.")
@@ -440,6 +444,42 @@ def _drawn(
         more = f" and {len(odd) - 5} more" if len(odd) > 5 else ""
         notes.append(f"Gaps are where {names}{more} is infinite or not a number.")
     return Figure(title, _svg(title, (label, axis), panels), tuple(notes))
+
+
+def trace(
+    title: str,
+    label: str,
+    curves: Sequence[tuple[_Curve, _Floats]],
+    notes: tuple[str, ...] = (),
+    *,
+    decades: bool = False,
+) -> Figure:
+    """Curves that have few points, each with its own places along the same axis.
+
+    With `decades`, a curve of positive numbers that differ much is drawn over
+    decades.
+    """
+    known = [along for _, along in curves if len(along)]
+    first = min((float(own[0]) for own in known), default=0.0)
+    last = max((float(own[-1]) for own in known), default=0.0)
+    axis = _Axis(first, last, count=min(7, max(int(last - first), 1)) if decades else 7)
+    panels: list[_Panel] = []
+    for curve, along in curves:
+        values = _finite(curve.values())[0]
+        ends = _ends(values)
+        if ends is None:
+            panels.append((curve, None, "there is no value", []))
+            continue
+        scale: _Axis
+        if curve.modes:
+            scale = _Modes(curve.modes)
+        elif decades and 0 < 20 * ends[0] < ends[1]:
+            scale = _Decades(*ends, count=3)
+        else:
+            scale = _Axis(*ends, room=0.06)
+        pieces = [(axis.places(along), scale.places(values))]
+        panels.append((curve, scale, "" if curve.modes else _between(ends), pieces))
+    return Figure(title, _svg(title, (label, axis), panels), notes)
 
 
 def _svg(

@@ -169,6 +169,45 @@ print(motion, motion.notes[1])
 - **Safety:** names and titles of a model are only text. Pictures are images, which run nothing, and the page with the motion has a frame of its own that cannot reach the notebook, the network or your files.
 - **Dark notebooks:** diagrams and curves follow the theme of JupyterLab in Chrome and Firefox. In Safari, in an exported page, and for the motion, the setting of the browser can count instead. Each has a background of its own, so it can be read on any page.
 
+## A run that a notebook shows while it goes on
+
+`live` starts a run and shows it while it goes on: curves that grow, a mechanism in motion, and controls to pause, choose the pace and stop. Each input that you name gets a slider between its limits. This needs `anywidget`, which the extra `notebook` installs:
+
+```sh
+pip install 'rustscape[notebook]'
+```
+
+```python
+run = compiled.simulate(stop=600)
+view = run.live(["T"], inputs={"heater": (0, 800), "room": (10, 30, "degC")}, pace=600)
+view
+```
+
+Limits are in SI units or in the unit that you name. Parameters that are `adjustable` can have sliders too. Without names of variables, the view chooses up to six of the outermost parts. Without `pace`, the run is as fast as it can be, and `paused=True` lets it wait for your first click.
+
+**Results:** the run stays in Python, in a thread of its own, and the page only looks at it. If nobody changes an input, the results are the same to the last bit as those of `run()`. `run.changes` has what was changed, and `repeat` lets it happen again without anybody.
+
+**Waiting:** the cell above ends at once, and the run goes on. So the controls work, and you can compute other cells meanwhile. The simulation itself is in use until the run has ended. A cell that needs the results waits for them:
+
+```python
+print(view.wait(), f"{run.results.values('T', 'degC').max():.1f} degC")
+```
+
+```text
+reached 20.0 degC
+```
+
+`wait` returns `"reached"`, or `"cancelled"` if somebody has stopped the run, and raises the error of a run that failed. `run.live().wait()` in one cell shows the run and waits for it. While a cell waits, the kernel does not hear the page in most notebooks: curves and motion go on, but the controls answer only after the cell. Stop the cell instead, with **Interrupt the kernel**. This ends the run, which keeps its results until then, and later cells do not start. If no cell waits, use **Stop** in the view or `view.stop()`. A run that was stopped can go on with `run.run()`.
+
+**After the end,** a picture takes the place of the view, with all recorded values of the curves and, for a mechanism, with its motion. It stays in the saved notebook and needs neither Python nor the extra.
+
+- **Closing the view or the page** does not disturb the run. If you load the page again, the view goes on with its curves. But a page that was loaded again before the end does not get the picture: compute a cell with `view` once more before you save the notebook.
+- **The same view twice:** a second cell with `view` shows the same run, and its controls do the same. A second `live` of a simulation whose run goes on is an error.
+- **A cell that you compute again** ends the run that it had started before. Restarting the kernel ends all runs, and the views say so.
+- **Long and fast runs:** a view gets at most 30 messages in a second, and about 400 kB. Its curves keep the smallest and largest values of what it was shown. Short peaks between two pictures are only in the picture at the end.
+- **Safety:** the package brings the script of the view, and it loads nothing from a network. Names and titles are only text, as in all pictures.
+- **Where Jupyter runs:** if JupyterLab is in another environment than your kernel, install `anywidget` there too.
+
 ## Functions
 
 A Python function can supply an input. Its argument is the time in seconds:
@@ -352,6 +391,20 @@ G = 2.00 W/K
 ```
 
 `sweep_with(design, function)` calls a function with a simulation for each sample, for example to linearise each of them. What it returns is the `value` of the sample. If it raises an exception, only its sample fails, which gets the exception as `error`. `rustscape.fit` fits several simulations at once.
+
+`progress` of a fit is a function that gets a `FitProgress` each time that all runs are computed: `evaluations`, the best `sum_of_squares` so far, and the `values` that belong to it. A `ProgressView` is such a function. It draws this in the cell and needs no extra:
+
+```python
+view = rustscape.ProgressView("Losses of the oven")
+fit = simulation.fit([measurement], ["G"], progress=view)
+print(fit.evaluations == view.state.evaluations)
+```
+
+```text
+True
+```
+
+Stopping the cell ends the fit with `KeyboardInterrupt`, and the picture keeps the best values so far. An exception in your own function ends the fit too, and comes back as it is.
 
 `noise(output, frequencies, input=None)`, `noise_total(output, lowest, highest)` and `stimulated(output, frequencies, analysis="ac")` look at small signals around the present point. Ask the `simulation` of `operating_point_for("noise")` or `operating_point_for("frequency")`.
 

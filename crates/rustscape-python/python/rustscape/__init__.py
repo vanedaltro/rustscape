@@ -33,6 +33,7 @@ from ._data import (
     FaultChange,
     FaultParameter,
     Fit,
+    FitProgress,
     FrequencyResponse,
     InputChange,
     JointChoice,
@@ -61,6 +62,7 @@ from ._data import (
     Unknown,
 )
 from ._error import Error
+from ._live import LiveRun, ProgressView
 from ._native import (
     Assembly,
     Canceller,
@@ -130,10 +132,12 @@ __all__ = [
     "FaultTable",
     "Figure",
     "Fit",
+    "FitProgress",
     "FrequencyResponse",
     "InputChange",
     "JointChoice",
     "Linear",
+    "LiveRun",
     "Measurement",
     "Message",
     "MixedModel",
@@ -152,6 +156,7 @@ __all__ = [
     "Picture",
     "Place",
     "Pose",
+    "ProgressView",
     "Project",
     "Quantity",
     "Residual",

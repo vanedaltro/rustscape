@@ -297,6 +297,42 @@ impl Simulation {
         self.with(py, |run| run.watch(&options)).map(Watch::new)
     }
 
+    /// Starts the run to the `stop` time in a thread of its own and shows it in a
+    /// notebook while it goes on, as a `LiveRun`. Whoever looks can let it wait,
+    /// choose its pace, end it, and change inputs. This needs
+    /// `rustscape[notebook]`.
+    ///
+    /// The results are those of `run` if nobody changes an input.
+    ///
+    /// Args:
+    ///     variables: Patterns of variables whose curves are shown, some of the
+    ///         outermost parts if not given.
+    ///     inputs: Inputs and adjustable parameters that get a slider, with their
+    ///         limits as `(0, 10)` in SI units or `(0, 10, "kW")`.
+    ///     pace: Seconds of the model in a second of the clock. Without it, the
+    ///         run is as fast as it can be.
+    ///     paused: Whether the run waits at its start until somebody lets it go on.
+    ///     title: The title. Without it, this is the name of the model.
+    #[pyo3(signature = (variables=None, *, inputs=None, pace=None, paused=false, title=None))]
+    fn live<'py>(
+        slf: &Bound<'py, Self>,
+        variables: Option<Vec<String>>,
+        inputs: Option<Bound<'py, PyAny>>,
+        pace: Option<f64>,
+        paused: bool,
+        title: Option<String>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        notebook::live(slf.py(), "start", (slf, variables, inputs, pace, paused, title))
+    }
+
+    /// For the live view: a page of at most `limit` bytes that draws the bodies, and
+    /// what was made simpler for it.
+    #[pyo3(name = "_stage")]
+    fn stage(&self, py: Python<'_>, limit: usize) -> PyResult<(String, Vec<String>)> {
+        let own = self.work(py, |run| run.stage_within(limit))?;
+        Ok((own.page, own.left_out))
+    }
+
     /// The changes of inputs and adjustable parameters since the start, as a list
     /// of `InputChange`, as far as they took place while somebody watched or came
     /// from `repeat`.
@@ -665,18 +701,20 @@ impl Simulation {
     /// Finds the parameters with which this simulation agrees best with
     /// measurements, as a `Fit`; see the function `fit`.
     #[pyo3(signature = (
-        measurements, unknowns, *, evaluations=100, tolerance=1e-8, confidence=0.95
+        measurements, unknowns, *, evaluations=100, tolerance=1e-8, confidence=0.95, progress=None
     ))]
-    fn fit(
-        slf: Bound<'_, Self>,
+    #[allow(clippy::too_many_arguments)]
+    fn fit<'py>(
+        slf: Bound<'py, Self>,
         measurements: Vec<Measurement>,
         unknowns: Vec<Wanted>,
         evaluations: usize,
         tolerance: f64,
         confidence: f64,
-    ) -> PyResult<Bound<'_, PyAny>> {
-        let py = slf.py();
-        fit(py, vec![(slf, measurements)], unknowns, evaluations, tolerance, confidence)
+        progress: Option<Bound<'py, PyAny>>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let (py, trials) = (slf.py(), vec![(slf, measurements)]);
+        fit(py, trials, unknowns, evaluations, tolerance, confidence, progress)
     }
 
     fn __repr__(&self) -> String {

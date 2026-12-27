@@ -1,11 +1,12 @@
 //! Analyses that begin from a simulation.
 
+use std::ops::ControlFlow;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use rustscape::analysis;
-use rustscape::analysis::{FitOptions, Unknown};
+use rustscape::analysis::{FitOptions, FitProgress, Unknown};
 use rustscape::session;
 use rustscape::session::{EquationCheck, Outcome, SweepOptions};
 
@@ -453,8 +454,12 @@ pub fn sample<'py>(
 ///     tolerance: The search ends when a step would improve the sum of squares,
 ///         or change every parameter, by less than this part.
 ///     confidence: The probability that an interval contains the true value.
+///     progress: Is called with a `FitProgress` each time that all runs are
+///         computed. An exception in it ends the fit and is raised here.
 #[pyfunction]
-#[pyo3(signature = (trials, unknowns, *, evaluations=100, tolerance=1e-8, confidence=0.95))]
+#[pyo3(signature = (
+    trials, unknowns, *, evaluations=100, tolerance=1e-8, confidence=0.95, progress=None
+))]
 pub fn fit<'py>(
     py: Python<'py>,
     trials: Vec<(Bound<'py, Simulation>, Vec<Measurement>)>,
@@ -462,7 +467,12 @@ pub fn fit<'py>(
     evaluations: usize,
     tolerance: f64,
     confidence: f64,
+    progress: Option<Bound<'py, PyAny>>,
 ) -> PyResult<Bound<'py, PyAny>> {
+    if let Some(function) = &progress {
+        check_callable("progress", function)?;
+    }
+    let progress = progress.map(Bound::unbind);
     let options = FitOptions { evaluations, tolerance, confidence };
     let unknown = |Wanted { name, guess, bounds }| Unknown { name, guess, bounds };
     let unknowns: Vec<Unknown> = unknowns.into_iter().map(unknown).collect();
@@ -478,15 +488,38 @@ pub fn fit<'py>(
     }
     let locks: Vec<_> = simulations.iter().map(Bound::get).collect();
     let (lists, unknowns, options) = (&lists, &unknowns, &options);
+    // What the function for progress raised.
+    let mut raised = None;
+    let mut report = |own: &FitProgress| {
+        let Some(function) = &progress else { return ControlFlow::Continue(()) };
+        let told = Python::attach(|py| {
+            let values = PyDict::new(py);
+            let mut pairs = unknowns.iter().zip(&own.values);
+            pairs.try_for_each(|(unknown, value)| values.set_item(&unknown.name, value))?;
+            let state = make(py, "FitProgress", (own.evaluations, own.sum_of_squares, values))?;
+            function.call1(py, (state,)).map(drop)
+        });
+        told.map_or_else(
+            |error| {
+                raised = Some(error);
+                ControlFlow::Break(())
+            },
+            ControlFlow::Continue,
+        )
+    };
     let compute = |runs: Vec<&mut session::Simulation>| {
         detached(py, move || {
             let trial = |(k, own): &(usize, Vec<Measurement>)| {
                 (&*runs[*k], own.iter().map(|own| own.0.clone()).collect())
             };
-            session::fit(&lists.iter().map(trial).collect::<Vec<_>>(), unknowns, options)
+            let trials: Vec<_> = lists.iter().map(trial).collect();
+            session::fit_with(&trials, unknowns, options, &mut report)
         })
     };
     let found = with_all(&locks, Vec::new(), compute);
+    if let Some(error) = raised {
+        return Err(error);
+    }
     let found = found.map_err(|refusal| unusable(py, "simulation", refusal))??;
     fitted(py, &done(py, found)?)
 }
