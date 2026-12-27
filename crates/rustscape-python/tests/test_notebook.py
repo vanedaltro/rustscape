@@ -97,7 +97,7 @@ def shown(own: object) -> str:
     """What a notebook gets from an object."""
     html = own._repr_html_()  # type: ignore[attr-defined]
     assert isinstance(html, str) and len(html) <= 2_000_000
-    allowed = {"img", "p", "span", "code", "iframe", "table", "thead", "tbody", "tr", "th", "td"}
+    allowed = {"div", "img", "p", "span", "code", "iframe", "table", "thead", "tbody", "tr", "th", "td"}
     for tag, attributes in Reader(html).elements:
         assert tag in allowed
         assert not any(name.startswith("on") for name in attributes)
@@ -259,6 +259,52 @@ def test_curves_that_are_not_ordinary() -> None:
     assert "no number is finite" in texts(picture(shown(drawn([math.nan, math.inf]))))
 
 
+def test_different_curves_are_not_called_repeated() -> None:
+    first, second, alike = np.zeros((3, 10_000))
+    first[1010:1060], second[5010:5060], alike[1010:1060] = 1, 1, 1 + 1e-9
+    missing = np.full(10_000, math.nan)
+    curves = [
+        _notebook._Curve(name, "V", lambda own=own: own)  # type: ignore[misc]
+        for name, own in [("a", first), ("b", second), ("c", alike), ("d", missing)]
+    ]
+    found, notes = _notebook._chosen(curves, "plot")
+    assert [own.name for own in found] == ["a", "b"]
+    assert notes[0].startswith("2 of 4 variables are shown.") and "never finite" in notes[0]
+
+
+@pytest.mark.parametrize("count", [40, 301])
+def test_sweeps_within_sweeps_say_what_is_missing(count: int) -> None:
+    along = np.tile(np.linspace(0, 1, 1000), count)
+    values = along * np.repeat(np.arange(count), 1000)
+    values[123_456 % len(values)], values[7_500] = 1000, -1000
+    axis = _notebook._Axis(0, 1)
+    curves = [_notebook._Curve(f"x{k}", "V", lambda: values) for k in range(40)]
+    figure = _notebook._drawn("test", ("v in V", along, axis), curves, [])
+    root = picture(shown(figure))
+    lines = heights(root)
+    assert len(lines) == 40 * min(count, 50)
+    (ends,) = heights(picture(shown(drawn([-1000, 1000]))))
+    own = [y for line in lines[: min(count, 50)] for y in line]
+    assert (max(own), min(own)) == (ends[0], ends[1])
+    assert ("At most 50 of 301 sweeps" in figure.notes[0]) == (count == 301)
+
+
+def test_long_pictures_can_be_scrolled_and_large_ones_saved() -> None:
+    def chain(count: int) -> str:
+        kind = "foundation.electrical.elements"
+        parts = "".join(f"r{k} = {kind}.resistor;\n" for k in range(count))
+        wires = "".join(f"connect(r{k}.n, r{k + 1}.p);\n" for k in range(count - 1))
+        text = f"component c\ncomponents\n{parts} g = {kind}.reference;\nend\n"
+        text += f"connections\n{wires} connect(r0.p, g.V);\nend\nend"
+        return shown(Project.from_text("c.scape", text).model())
+
+    image = Reader(chain(30)).only("img")
+    width = int(image["width"])
+    assert width > 3000 and f"min-width: {width * 7 // 10}px" in image["style"]
+    large = Reader(chain(3000)).text
+    assert "too much for a notebook" in large and "Figure" in large
+
+
 def test_jumps_at_events_are_upright() -> None:
     figure = drawn([0, 0, 5, 5], [0, 1, 1, 2])
     points = re.findall(r"[ML]([\d.]+) ([\d.]+)", figure.svg.split('class="curve"')[1])
@@ -338,6 +384,34 @@ def test_a_mechanism_shows_its_motion(pendulum: Simulation, tmp_path: Path) -> N
     assert caught.value.code == "too-large"
 
 
+def test_an_error_names_a_limit_that_is_enough(pendulum: Simulation) -> None:
+    for limit in (0, 10_000, 28_159, 33_000):
+        with pytest.raises(Error, match="does not fit into") as caught:
+            pendulum.view(limit=limit)
+        assert caught.value.message.startswith(f"the motion does not fit into {limit} bytes")
+        enough = int(re.findall(r"\d+", caught.value.message)[1])
+        assert len(shown(pendulum.view(limit=enough))) <= enough
+
+
+def test_names_do_not_make_a_motion_larger_than_its_limit(tmp_path: Path) -> None:
+    # Each of these signs needs six in an attribute.
+    name = "'" * 9000
+    inertial = '<inertial><mass value="1"/><inertia ixx="1" iyy="1" izz="1"/></inertial>'
+    (tmp_path / "brick.urdf").write_text(
+        f"""<robot name="brick"><link name="base"/><link name="{name}">{inertial}<visual>
+        <geometry><box size="1 1 1"/></geometry></visual></link>
+        <joint name="hinge" type="continuous"><parent link="base"/><child link="{name}"/></joint>
+        </robot>"""
+    )
+    project = Project.from_text("use.scape", "component use\n components\n  r = brick;\n end\nend")
+    project.add_robot(tmp_path / "brick.urdf")
+    run = project.model("use").compile().simulate(stop=10, interval=1e-3)
+    run.run()
+    own = run.view(limit=200_000)
+    assert "recorded moments are shown" in own.notes[0]
+    assert 150_000 < len(shown(own).encode()) <= 200_000
+
+
 def test_a_motion_that_cannot_be_shown_leaves_the_curves() -> None:
     model = Project.from_text("pendulum.scape", PENDULUM).model().compile()
     run = model.simulate(stop=1, record=["hinge.w"])
@@ -382,6 +456,33 @@ def test_studies_of_faults_show_a_table() -> None:
     table = Project.from_text("tank.scape", text).fault_study(outputs=["level"], stop=10)
     found = Reader(shown(table)).text
     assert "level [m]" in found and "none" in found and "blocked" in found and "0.7357" in found
+
+
+def test_wide_tables_of_faults_name_all_columns() -> None:
+    names = [f"y{k}" for k in range(10)]
+    text = f"""component wide
+      variables
+        level = {{value = {{2, 'm'}}, priority = priority.high}};
+        {" ".join(f"{own} = {{1, 'm'}};" for own in names)}
+      end
+      equations
+        law : der(level) == {{-0.1, '1/s'}}*level;
+        {" ".join(f"{own} == level;" for own in names)}
+      end
+      faults
+        fault blocked
+          equations
+            law : der(level) == {{0, 'm/s'}};
+          end
+        end
+      end
+    end"""
+    study = Project.from_text("wide.scape", text).fault_study(outputs=names, stop=1)
+    found = shown(study)
+    heads = re.findall(r"<th>(.*?)</th>", found)
+    assert heads == ["fault", "status", "reason", *(f"{own} [m]" for own in names[:9])]
+    # Ten outputs, and five columns about the faults.
+    assert "12 of 15 columns are shown." in found
 
 
 def test_a_run_of_another_thread_shows_its_text(lag: CompiledModel) -> None:

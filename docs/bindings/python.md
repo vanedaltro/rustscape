@@ -139,7 +139,7 @@ print(figure, model.diagram(levels=2))
 <rustscape.Figure of An oven> <rustscape.Figure of oven>
 ```
 
-The curves have the units of the model. If there are more values than the picture has columns, each column has the smallest and the largest of its values, so no peak is lost. A picture has at most 40 curves. They are for a quick look: for other pictures, use a package for plotting with the arrays of the results.
+The curves have the units of the model. If there are more values than the picture has columns, each column has the smallest and the largest of its values, so no peak is lost. A picture has at most 40 curves. If a netlist repeats a sweep for each value of a second source, at most 50 sweeps are drawn for each curve. Long pictures can be scrolled. They are for a quick look: for other pictures, use a package for plotting with the arrays of the results.
 
 `view` shows the motion of a mechanism with plots beside it:
 

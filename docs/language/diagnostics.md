@@ -264,6 +264,7 @@ These occur while a model is simulated, and name the time.
 | `not-recorded` | A page needs the position of a joint that was not recorded |
 | `nothing-to-record` | The patterns leave no variable to record |
 | `nothing-to-show` | A page was asked for, but the model has no mechanism or did not run |
+| `not-drawable` | A body is too far away for a page |
 | `too-large` | A page would have too many plots or triangles |
 | `unwritable` | Results cannot be written |
 

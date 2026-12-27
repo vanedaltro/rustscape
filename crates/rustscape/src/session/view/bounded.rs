@@ -152,6 +152,11 @@ impl Simulation {
                 names.dedup();
                 left_out.push(format!("Boxes stand for the shapes of {}.", listed(&names)));
             }
+            let rows = self.results().len();
+            if curves > 0 && points < rows.min(MOMENTS) {
+                let text = "values are plotted, among them the smallest and the largest.";
+                left_out.push(format!("At most {points} of {rows} {text}"));
+            }
             return Ok(BoundedView { page, left_out });
         }
         let text = format!("the motion needs {least} bytes, and {bytes} are allowed");

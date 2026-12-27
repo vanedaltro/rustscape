@@ -125,6 +125,31 @@ fn a_page_can_have_a_limit() {
     let own = run.view_within(&plots, 200_000).unwrap();
     assert!(own.page.len() <= 200_000 && own.page.contains("left.hinge.q"));
     assert!(run.view_within(&ViewOptions::plotting(&["nothing"]), 200_000).is_err());
+    // Two curves share a quarter of the page, with 22 bytes for each value.
+    let note = "At most 1136 of 2001 values are plotted, among them the smallest and the largest.";
+    let own = run.view_within(&ViewOptions::plotting(&["*.hinge.q"]), 200_000).unwrap();
+    assert_eq!(own.left_out.last().unwrap(), note);
+}
+
+#[test]
+fn a_body_that_is_too_far_away_is_named() {
+    let text = "mechanism far
+      bodies
+        ball = sphere({1, 'kg'}, {0.1, 'm'});
+      end
+      joints
+        rail = prismatic(ground, ball, [1 0 0], start = {1e31, 'm'});
+      end
+    end";
+    let model = Project::from_text("far.scape", text).model(None, &[]).unwrap();
+    let model = model.compile(&CompileOptions::default()).unwrap();
+    let mut run = model.simulate(&Options::until(0.1)).unwrap();
+    run.start().unwrap();
+    let error = run.view(&ViewOptions::default()).unwrap_err();
+    assert_eq!(
+        (error.code(), error.message()),
+        ("not-drawable", "a body is too far away for a picture")
+    );
 }
 
 #[test]

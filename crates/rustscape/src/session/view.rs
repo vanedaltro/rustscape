@@ -383,7 +383,7 @@ impl Simulation {
         let reach = poses.iter().flatten().flatten().map(|own| length(&own.position));
         let reach = reach.fold(0.0, f64::max);
         if reach > 1e30 {
-            return Err(wrong("nothing-to-show", "a body is too far away for a picture").into());
+            return Err(wrong("not-drawable", "a body is too far away for a picture").into());
         }
         let times: Vec<f64> = rows.iter().map(|row| times[*row]).collect();
         let places = (0..rows.len()).flat_map(|k| poses.iter().flat_map(move |own| &own[k]));

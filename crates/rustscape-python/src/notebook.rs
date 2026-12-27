@@ -3,9 +3,10 @@
 use pyo3::call::PyCallArgs;
 use pyo3::prelude::*;
 use pyo3::sync::PyOnceLock;
+use rustscape::Diagnostic;
 use rustscape::diagram::Diagram;
 use rustscape::results::Selection;
-use rustscape::session::{Channel, Outcome, Simulation, ViewOptions};
+use rustscape::session::{Channel, Error, Outcome, Simulation, ViewOptions};
 
 use crate::data::channels;
 use crate::error::raise;
@@ -65,17 +66,34 @@ pub fn chosen(
 /// How long a page is as an attribute.
 fn quoted(page: &str) -> usize {
     let more = |byte| match byte {
-        b'"' => 5,
-        b'&' | b'\'' => 4,
+        b'"' | b'\'' => 5,
+        b'&' => 4,
         b'<' | b'>' => 3,
         _ => 0,
     };
     page.len() + page.bytes().map(more).sum::<usize>()
 }
 
+/// The error for a motion that needs more than `limit` bytes, with a limit that is
+/// enough. `None` if no limit is, because something else is wrong.
+fn too_large(run: &Simulation, options: &ViewOptions, limit: usize) -> Option<Error> {
+    let mut enough = limit.max(1 << 14);
+    loop {
+        enough = enough.checked_mul(2)?;
+        match fitting(run, options, enough) {
+            Ok(_) => break,
+            Err(error) if error.code() == "too-large" => {}
+            Err(_) => return None,
+        }
+    }
+    let text = format!("the motion does not fit into {limit} bytes, but into {enough}");
+    let help = "allow more with `limit`, or plot fewer variables";
+    Some(Diagnostic::error("too-large", text).help(help).into())
+}
+
 /// The page with a motion and what was left out of it, so that its cell has at
 /// most `limit` bytes.
-pub fn page(
+fn fitting(
     run: &Simulation,
     options: &ViewOptions,
     limit: usize,
@@ -91,4 +109,18 @@ pub fn page(
         // is an error.
         room = room.min(own.page.len()).saturating_sub(excess);
     }
+}
+
+/// The page with a motion and what was left out of it, so that its cell has at
+/// most `limit` bytes. An error says which limit is enough.
+pub fn page(
+    run: &Simulation,
+    options: &ViewOptions,
+    limit: usize,
+) -> Outcome<(String, Vec<String>)> {
+    fitting(run, options, limit).map_err(|error| {
+        let advice =
+            if error.code() == "too-large" { too_large(run, options, limit) } else { None };
+        advice.unwrap_or(error)
+    })
 }

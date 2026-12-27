@@ -138,15 +138,19 @@ class Figure:
         picture = b64encode(self.svg.encode()).decode()
         size = re.match(r'<svg [^>]*?width="(\d+)" height="(\d+)"', self.svg)
         width = f' width="{size[1]}"' if size else ""
+        # A long picture can be scrolled, because nobody could read it in a cell.
+        least = f"; min-width: {min(int(size[1]) * 7 // 10, 8000)}px" if size else ""
         words = escape(_cut(self.name, 200))
         html = (
+            '<div style="overflow: auto">'
             f'<img src="data:image/svg+xml;base64,{picture}" alt="{words}"{width} '
-            f'style="max-width: 100%; height: auto">{_paragraphs(self.notes)}'
+            f'style="max-width: 100%{least}; height: auto"></div>{_paragraphs(self.notes)}'
         )
         if len(html) <= LIMIT:
             return html
         text = f"The picture has {len(html) / 1e6:.1f} MB, which is too much for a notebook."
-        return _paragraphs([text, "Its method `save` writes it to a file."])
+        help = "`diagram` and `plot` return it as a `Figure`, whose `save` writes it to a file."
+        return _paragraphs([text, help])
 
 
 @dataclass(frozen=True, repr=False)
@@ -279,6 +283,8 @@ WIDTH, RIGHT = 720, 706
 HEAD, PANEL, NAME = 26, 100, 24
 # Below these many values, all are drawn.
 FEW = 1300
+# The most times that a sweep which begins again and again is drawn.
+RUNS = 50
 
 # The colours are those of the page with the motion.
 STYLE = (
@@ -329,10 +335,25 @@ def _runs(along: _Floats) -> list[slice]:
     return [slice(start, end) for start, end in pairwise(bounds)]
 
 
-def _outline(places: _Floats, values: _Floats, columns: int) -> tuple[_Floats, _Floats]:
+def _some(runs: list[slice], values: _Floats) -> list[slice]:
+    """At most so many runs as a picture can show: spread over all of them, and
+    those with the smallest and the largest value."""
+    if len(runs) <= RUNS:
+        return runs
+    kept = set(np.linspace(0, len(runs) - 1, RUNS - 2).round().astype(int).tolist())
+    if not np.isnan(values).all():
+        starts = [own.start for own in runs]
+        ends = [np.nanargmin(values), np.nanargmax(values)]
+        kept.update((np.searchsorted(starts, ends, side="right") - 1).tolist())
+    return [runs[k] for k in sorted(kept)]
+
+
+def _outline(
+    places: _Floats, values: _Floats, columns: int, few: int = FEW
+) -> tuple[_Floats, _Floats]:
     """What of a curve can be seen: the smallest and the largest value in each
     column of the picture. Places are from 0 to 1 and do not turn back."""
-    if len(places) <= FEW:
+    if len(places) <= few:
         return places, values
     if places[0] > places[-1]:
         places, values = places[::-1], values[::-1]
@@ -376,7 +397,11 @@ def _drawn(
 ) -> Figure:
     """Curves below each other over the same axis."""
     label, along, axis = base
-    runs = _runs(along)[:200]
+    runs = _runs(along)
+    count = min(len(runs), RUNS)
+    # All pieces together have about as many points as a single one.
+    columns = max(640 // count, 24)
+    all_drawn = max(FEW // count, 2 * columns)
     places = axis.places(along)
     panels: list[_Panel] = []
     odd: list[str] = []
@@ -391,8 +416,8 @@ def _drawn(
             continue
         scale = _Modes(curve.modes) if curve.modes else _Axis(*ends, room=0.06)
         pieces = []
-        for run in runs:
-            x, y = _outline(places[run], values[run], max(640 // len(runs), 20))
+        for run in _some(runs, values):
+            x, y = _outline(places[run], values[run], columns, all_drawn)
             pieces.append((x, scale.places(y)))
             thinned |= len(y) != run.stop - run.start
         # What is this much smaller than the other end is a rounding error.
@@ -403,8 +428,12 @@ def _drawn(
                 break
         shown = "" if curve.modes else " … ".join(dict.fromkeys(few))
         panels.append((curve, scale, shown, pieces))
+    if len(runs) > RUNS:
+        text = f"At most {RUNS} of {len(runs)} sweeps are drawn for each curve"
+        notes.append(f"{text}, among them those with its smallest and its largest value.")
     if thinned:
-        text = f"{len(along)} values of each curve are drawn as the smallest and the largest"
+        whose = "The values of each sweep" if len(runs) > RUNS else f"{len(along)} values of each curve"
+        text = f"{whose} are drawn as the smallest and the largest"
         notes.append(f"{text} in each column of the picture.")
     if odd:
         names = ", ".join(_cut(name, 60) for name in odd[:5])
@@ -472,7 +501,18 @@ def _chosen(curves: Sequence[_Curve], how: str) -> tuple[list[_Curve], list[str]
         return "#" in name or name.startswith("der("), name.count("."), k
 
     found: list[int] = []
-    seen = set()
+    seen: list[tuple[str, tuple[float, float], _Floats]] = []
+
+    def is_new(unit: str, ends: tuple[float, float], values: _Floats) -> bool:
+        # Connected parts often have the same current.
+        for other, limits, known in seen:
+            if other == unit and np.allclose(limits, ends, rtol=1e-6, atol=0):
+                axis = _Axis(*ends)
+                own, same = axis.places(_finite(values)[0]), axis.places(_finite(known)[0])
+                if np.allclose(own, same, rtol=0, atol=1e-6, equal_nan=True):
+                    return False
+        return True
+
     for k in sorted(range(len(curves)), key=rank):
         if len(found) == USUAL:
             break
@@ -480,18 +520,14 @@ def _chosen(curves: Sequence[_Curve], how: str) -> tuple[list[_Curve], list[str]
         ends = _ends(values)
         if ends is None or _Axis(*ends).is_flat:
             continue
-        # Connected parts often have the same current.
-        few = np.nan_to_num(values[:: max(len(values) // 64, 1)], posinf=0, neginf=0)
-        few = np.round(_Axis(*ends).places(few), 6)
-        look = (curves[k].unit, f"{ends[0]:.6g} {ends[1]:.6g}", few.tobytes())
-        if look not in seen:
-            seen.add(look)
+        if is_new(curves[k].unit, ends, values):
+            seen.append((curves[k].unit, ends, values))
             found.append(k)
     full = len(found) == USUAL
     found = sorted(found) or list(range(min(3, len(curves))))
     if len(found) == len(curves):
         return [curves[k] for k in found], []
-    others = "" if full else " The others do not change, or repeat one of these."
+    others = "" if full else " The others do not change, repeat one of these, or are never finite."
     text = f"{len(found)} of {len(curves)} variables are shown.{others} Choose with `{how}`."
     return [curves[k] for k in found], [text]
 
@@ -635,8 +671,8 @@ def show_faults(table: FaultTable) -> str:
     # The reason is the last column and matters more than the last output.
     if len(head) > COLUMNS:
         head, rows = (
-            [head[0], *head[3:4], head[-1], *head[4:-1]],
-            [[row[0], *row[3:4], row[-1], *row[4:-1]] for row in rows],
+            [head[0], head[3], head[-1], *head[4:-1], *head[1:3]],
+            [[row[0], row[3], row[-1], *row[4:-1], *row[1:3]] for row in rows],
         )
     return _table(head, rows)
 
