@@ -1100,6 +1100,7 @@ def link(visit):
     visitor.picture("k2-opened")
     # The page that runs models takes the same link.
     visitor.page.goto(address.replace("/editor/", "/run/"))
+    visitor.until("document.querySelector('#state').textContent.includes('leaves out its other files')", seconds=10)
     visitor.until("document.body.innerText.includes('room') || [...document.querySelectorAll('textarea')].some((own) => own.value.includes('room'))")
     visit.trouble += visitor.trouble
     visit.requests += visitor.requests
@@ -1115,6 +1116,28 @@ def link(visit):
     visit.picture("k3-too-large")
     assert "#" not in page.url, page.url[:200]
     print(f"  a link with two files has {len(address)} letters")
+
+
+def storage(visit):
+    """What the browser keeps has little room. Changes that are in no file go last, and never for nothing."""
+    page = visit.page
+    enter(visit)
+    page.evaluate("""() => {
+      globalThis.work = (text, saved) => JSON.stringify({ files: [{ path: 'a.scape', text }], settings: {}, show: [], saved });
+      globalThis.keep = (title, ...own) => { editorPage.fresh(); return editorPage.keep(title, work(...own)); };
+      globalThis.titles = () => JSON.parse(editorPage.earlier()).map((own) => own.title);
+    }""")
+    assert page.evaluate("keep('mine', 'my text', false)")
+    page.wait_for_timeout(5)
+    # As if somebody looked at many examples, and opened the same work again and again.
+    assert page.evaluate("Array.from({ length: 25 }, (_, k) => keep(`example ${k}`, `text ${k}`, true)).every(Boolean)")
+    assert page.evaluate("Array.from({ length: 25 }, () => keep('again', 'the same', false)).every(Boolean)")
+    kept = page.evaluate("titles()")
+    assert "mine" in kept and len(kept) == 20, kept
+    assert page.evaluate("editorPage.safe")
+    assert not page.evaluate("keep('large', 'x'.repeat(2e7), false)"), "no browser has so much room"
+    assert not page.evaluate("editorPage.safe"), "the page does not promise what is not kept"
+    assert set(kept) <= set(page.evaluate("titles()")), "nothing had to go for it"
 
 
 def without_graphics(visit):
@@ -1157,7 +1180,7 @@ def main():
         for name in sys.argv[2:] or ["chromium", "webgpu", "firefox", "webkit"]:
             browser = launch(playwright, name)
             print(f"{name} {browser.version}")
-            works = (loading, parts, files, link, runs, motion, build, fields, lambda own: help_with_text(own, first), lambda own: check(own, first), without_graphics, with_failures)
+            works = (loading, parts, files, storage, link, runs, motion, build, fields, lambda own: help_with_text(own, first), lambda own: check(own, first), without_graphics, with_failures)
             for work in works:
                 visit = Visit(browser, address, folder, name)
                 try:

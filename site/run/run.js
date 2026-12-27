@@ -402,8 +402,12 @@ async function linked() {
   const packed = /^#m=(.+)$/.exec(location.hash)?.[1];
   if (!packed) return false;
   try {
-    open(await unpack(packed));
-    $('state').textContent = 'This model came with the link.';
+    const { files, more = {}, ...plan } = await unpack(packed);
+    open(plan);
+    // Accounts of energy do not change what a run gives.
+    const whole = !files && Object.keys(more).every((name) => name === 'energy');
+    $('state').textContent = whole ? 'This model came with the link.'
+      : `This link is from the model editor. This page leaves out its ${files ? 'other files' : `settings ${Object.keys(more).join(', ')}`}, so open it there.`;
     $('examples').selectedIndex = -1;
     return true;
   } catch {

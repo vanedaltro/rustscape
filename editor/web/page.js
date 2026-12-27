@@ -83,20 +83,45 @@ async function begin() {
   await hold(name());
 }
 
+/** Whether the storage has the work as it is now, and not an older state of it. */
+let current = true;
+
+/** Other works than the present one. Those that make room first are at the end:
+ * copies of a newer one, then what is in a file or never was changed, then the oldest. */
+function others() {
+  const seen = new Set();
+  const worth = ({ work }) => {
+    if (seen.has(work)) return 0;
+    seen.add(work);
+    try {
+      return JSON.parse(work).saved ? 1 : 2;
+    } catch {
+      return 0;
+    }
+  };
+  return all().filter((one) => one.id !== own).map((one) => ({ ...one, worth: worth(one) }))
+    .sort((a, b) => b.worth - a.worth || b.time - a.time);
+}
+
 function write(text) {
-  // The oldest ones make room.
-  const others = all().filter((one) => one.id !== own);
-  others.slice(MOST).forEach((one) => storage.removeItem(PLACE + one.id));
-  for (const rest = others.slice(0, MOST); ;) {
+  const rest = others(), gone = [];
+  rest.splice(MOST).forEach((one) => storage.removeItem(PLACE + one.id));
+  for (;;) {
     try {
       storage.setItem(PLACE + own, text);
+      current = true;
       return true;
     } catch {
       const last = rest.pop();
-      if (!last) return false;
+      if (!last) break;
+      gone.push([PLACE + last.id, storage.getItem(PLACE + last.id)]);
       storage.removeItem(PLACE + last.id);
     }
   }
+  // No room was enough, so nobody has to give up anything for this.
+  gone.reverse().forEach(([name, old]) => storage.setItem(name, old));
+  current = false;
+  return false;
 }
 
 const strip = () => { if (location.hash) history.replaceState(null, '', location.pathname + location.search); };
@@ -111,7 +136,7 @@ async function contents(files) {
 const page = {
   ready: begin().catch((error) => console.error(error)),
   /** Whether a model is safe when the program ends. */
-  get safe() { return Boolean(storage && own && read(own)); },
+  get safe() { return Boolean(storage && own && current && read(own)); },
 
   /** A file of the site, as a text. */
   async load(path) {
