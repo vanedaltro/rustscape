@@ -134,6 +134,16 @@ typedef struct rustscape_results rustscape_results;
 
 typedef struct rustscape_mode_change rustscape_mode_change;
 
+/** A complete run of a model in pieces. */
+typedef struct rustscape_split rustscape_split;
+
+typedef struct rustscape_coupler rustscape_coupler;
+
+/** Places where a model could be split. */
+typedef struct rustscape_split_places rustscape_split_places;
+
+typedef struct rustscape_split_place rustscape_split_place;
+
 /** The energy accounts of all components with ports. */
 typedef struct rustscape_energy rustscape_energy;
 
@@ -748,6 +758,12 @@ struct rustscape_options {
    * can only be copied, or 0 for no limit, the default.
    */
   uint64_t memory_limit;
+  /**
+   * How many threads compute the steps of a large network, or the pieces of one
+   * that is split. 0 stands for one thread, the default, and -1 for as many as
+   * there are processors. The results are the same for every number.
+   */
+  int64_t threads;
 };
 
 /** Inputs and adjustable parameters to find. All numbers are in SI units. */
@@ -1857,6 +1873,110 @@ rustscape_status rustscape_results_save(
 
 /** Releases results. Columns that were taken from them are not valid any more. */
 rustscape_status rustscape_results_release(rustscape_results *results);
+
+/* --------------------------------------------------------------------------
+ * Runs of models in pieces, and places where a model could be split.
+ * `docs/large-networks.md` explains both.
+ * -------------------------------------------------------------------------- */
+
+/** The largest error of a coupler during a run. Set `size` before asking for it. */
+struct rustscape_coupler {
+  /** The size of this struct. */
+  size_t size;
+  /** The name of the coupler, which belongs to the run. */
+  const char *name;
+  /** The largest value of its variables `gap`, in SI units. */
+  double error;
+  /** The largest value of the same kind at its ends. */
+  double largest;
+};
+
+/** A component that a coupler could replace. Set `size` before asking for it. */
+struct rustscape_split_place {
+  /** The size of this struct. */
+  size_t size;
+  /** The name of the component, which belongs to the places. */
+  const char *component;
+  /** The coupler that can stand for it, which belongs to the places. */
+  const char *coupler;
+  /** 1 if it is one of those that should be replaced together, otherwise 0. */
+  int32_t together;
+  /** A delay in seconds with which the error should be about one percent. */
+  double delay_time;
+  /** The error to expect from it, in the SI unit of the flow through the component. */
+  double error;
+  /** The largest flow through the component during the run. */
+  double largest;
+  /** How many times faster the run would be with this coupler alone. */
+  double gain;
+};
+
+/**
+ * Splits a model at the couplers in it and runs it. The options need an `interval`,
+ * because each piece has steps of its own, and `threads` is the number of pieces that are
+ * computed at the same time.
+ */
+rustscape_status rustscape_model_run_split(
+    const rustscape_model *model,
+    const rustscape_compile_options *compiling,
+    const rustscape_options *running,
+    rustscape_split **split);
+
+/** Gives everything that the pieces recorded, as if the model had run in one piece. */
+rustscape_status rustscape_split_results(
+    const rustscape_split *split,
+    rustscape_results **results);
+
+/** Gives the number of couplers between pieces. */
+rustscape_status rustscape_split_count(
+    const rustscape_split *split,
+    size_t *count);
+
+/** Gives the error of a coupler. They are sorted by name. */
+rustscape_status rustscape_split_get(
+    const rustscape_split *split,
+    size_t index,
+    rustscape_coupler *coupler);
+
+/** Gives a text for people about the pieces and the errors, which belongs to the run. */
+rustscape_status rustscape_split_text(
+    const rustscape_split *split,
+    const char **text);
+
+/** Releases a run in pieces. Results made from it stay. */
+rustscape_status rustscape_split_release(rustscape_split *split);
+
+/**
+ * Runs a model once in one piece and proposes components that a coupler could replace,
+ * with the gain and the error to expect. Splits nothing.
+ */
+rustscape_status rustscape_model_places_to_split(
+    const rustscape_model *model,
+    const rustscape_compile_options *compiling,
+    const rustscape_options *running,
+    rustscape_split_places **places);
+
+/** Gives the number of places. */
+rustscape_status rustscape_split_places_count(
+    const rustscape_split_places *places,
+    size_t *count);
+
+/** Gives a place. The best comes first. */
+rustscape_status rustscape_split_places_get(
+    const rustscape_split_places *places,
+    size_t index,
+    rustscape_split_place *place);
+
+/**
+ * Gives a text for people, which belongs to the places. If nothing is to be gained, it says
+ * why.
+ */
+rustscape_status rustscape_split_places_text(
+    const rustscape_split_places *places,
+    const char **text);
+
+/** Releases a list of places. */
+rustscape_status rustscape_split_places_release(rustscape_split_places *places);
 
 /* --------------------------------------------------------------------------
  * Energy accounts and the summary of a run.

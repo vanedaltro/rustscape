@@ -38,6 +38,8 @@ from ._data import (
     Sample,
     Sensitivities,
     Signature,
+    SplitPlaces,
+    SplitRun,
     StateSpace,
     Summary,
     Trace,
@@ -194,6 +196,31 @@ class Model:
         phasor: float | str | None = None,
         rotating: Sequence[str] = (),
     ) -> CompiledModel: ...
+    def run_split(
+        self,
+        *,
+        stop: float = 10.0,
+        rtol: float = 1e-6,
+        atol: float = 1e-9,
+        method: _Method = "bdf",
+        max_step: float | None = None,
+        record: Sequence[str] | None = None,
+        without: Sequence[str] = (),
+        interval: float | None = None,
+        conserve_impulses: bool = False,
+        memory_limit: int | None = None,
+        threads: int = 0,
+    ) -> SplitRun: ...
+    def places_to_split(
+        self,
+        *,
+        stop: float = 10.0,
+        rtol: float = 1e-6,
+        atol: float = 1e-9,
+        method: _Method = "bdf",
+        max_step: float | None = None,
+        threads: int = 0,
+    ) -> SplitPlaces: ...
     def coupled(
         self,
         digital: DigitalModel | None,
@@ -253,6 +280,7 @@ class CompiledModel:
         conserve_impulses: bool = False,
         energy: bool = False,
         memory_limit: int | None = None,
+        threads: int = 1,
     ) -> Simulation: ...
 
 # --- Runs
@@ -472,6 +500,7 @@ class MixedModel:
         conserve_impulses: bool = False,
         energy: bool = False,
         memory_limit: int | None = None,
+        threads: int = 1,
     ) -> MixedSimulation: ...
 
 @final
@@ -582,6 +611,7 @@ class Netlist:
         conserve_impulses: bool = False,
         energy: bool = False,
         memory_limit: int | None = None,
+        threads: int = 1,
     ) -> Simulation: ...
 
 @final

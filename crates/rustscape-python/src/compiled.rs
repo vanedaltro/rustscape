@@ -103,15 +103,17 @@ impl CompiledModel {
     ///     energy: Keep energy accounts.
     ///     memory_limit: Bytes that recorded values may use before older ones
     ///         move to a file and can only be copied.
+    ///     threads: How many threads compute the steps of a large network, 0 for one
+    ///         on each processor. The results are the same for every number.
     #[allow(clippy::too_many_arguments, clippy::fn_params_excessive_bools)]
     #[pyo3(signature = (
         *, stop=10.0, rtol=1e-6, atol=1e-9, method="bdf", max_step=None, record=None,
         without=Vec::new(), interval=None, events=false, conserve_impulses=false, energy=false,
-        memory_limit=None
+        memory_limit=None, threads=1
     ))]
     #[pyo3(text_signature = "($self, *, stop=10.0, rtol=1e-06, atol=1e-09, method='bdf', \
         max_step=None, record=None, without=(), interval=None, events=False, \
-        conserve_impulses=False, energy=False, memory_limit=None)")]
+        conserve_impulses=False, energy=False, memory_limit=None, threads=1)")]
     fn simulate(
         &self,
         py: Python<'_>,
@@ -127,6 +129,7 @@ impl CompiledModel {
         conserve_impulses: bool,
         energy: bool,
         memory_limit: Option<usize>,
+        threads: usize,
     ) -> PyResult<Simulation> {
         let options = Options {
             stop,
@@ -139,6 +142,7 @@ impl CompiledModel {
             conserve_impulses,
             energy,
             memory_limit,
+            threads,
             ..Choices { method, record }.read(py)?
         };
         let run = computed(py, || self.0.simulate(&options))?;

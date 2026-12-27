@@ -253,7 +253,7 @@ Example: [A motor that drives a brake through a gear box](#a-motor-that-drives-a
 
 **Assumptions:** it is a line in which waves travel, so that it also has a small moment of inertia 4\*spr\_rate\*delay\_time^2. That is the error of this coupler. It grows with the square of \`delay\_time\`, never adds energy, and shows as \`gap\`, the torque that is on its way: without the error, what enters at one end would leave at the other at once. If it exceeds \`limit\`, the run stops.
 
-**Equations:** w1 - z\*t1 = s1 and delay\_time\*der(s1) = w2(t - delay\_time) + z\*t2(t - delay\_time) - s1, and the same with 1 and 2 exchanged, where z = 1/(2\*spr\_rate\*delay\_time). The lag of s1 is half of the way of a wave, and smooths jumps so that they do not go to and fro.
+**Equations:** w1 - z\*t1 = s1 and delay\_time\*der(s1) = w2(t - delay\_time) + z\*t2(t - delay\_time) - s1, and the same with 1 and 2 exchanged, where z = 1/(2\*spr\_rate\*delay\_time). The lag of s1 is half of the way of a wave, and smooths jumps so that they do not go to and fro. Energy: what is under way in the waves. Energy accounts cannot tell how much of it is stored, and call it unresolved.
 
 | Port | Kind | Domain or unit |
 |---|---|---|
@@ -677,7 +677,7 @@ Example: [Two rods that are pulled at given velocities](#two-rods-that-are-pulle
 
 **Assumptions:** it is a line in which waves travel, so that it also has a small mass 4\*spr\_rate\*delay\_time^2. That is the error of this coupler. It grows with the square of \`delay\_time\`, never adds energy, and shows as \`gap\`, the force that is on its way: without the error, what enters at one end would leave at the other at once. If it exceeds \`limit\`, the run stops.
 
-**Equations:** v1 - z\*f1 = s1 and delay\_time\*der(s1) = v2(t - delay\_time) + z\*f2(t - delay\_time) - s1, and the same with 1 and 2 exchanged, where z = 1/(2\*spr\_rate\*delay\_time). The lag of s1 is half of the way of a wave, and smooths jumps so that they do not go to and fro.
+**Equations:** v1 - z\*f1 = s1 and delay\_time\*der(s1) = v2(t - delay\_time) + z\*f2(t - delay\_time) - s1, and the same with 1 and 2 exchanged, where z = 1/(2\*spr\_rate\*delay\_time). The lag of s1 is half of the way of a wave, and smooths jumps so that they do not go to and fro. Energy: what is under way in the waves. Energy accounts cannot tell how much of it is stored, and call it unresolved.
 
 | Port | Kind | Domain or unit |
 |---|---|---|
@@ -1052,35 +1052,32 @@ After 5 s, `stuck.v` is 0.0000 m/s and `sliding.v` is 3.00 m/s and `stop.x` is 0
 import foundation.mechanical.*;
 
 component split_drives
-    % Two drives with elastic parts that split them
-    % What is on both sides of the shaft and of the rod can also be computed apart:
-    % `rustscape run --split --interval 1e-3`. At the end the dampers alone hold the torque and the
-    % force: 2 N*m / 0.1 N*m*s/rad and 10 N / 20 N*s/m.
-        % Run: 5 s
-    % Expect: brake.w = 20.00 rad/s
-    % Expect: drag.v = 0.500 m/s
-    components
-        torque = sources.constant_torque(t0 = {2, 'N*m'});
-        rotor = rotational.inertia(inertia = {0.01, 'kg*m^2'});
-        shaft = rotational.split_spring(spr_rate = {100, 'N*m/rad'}, delay_time = {50, 'us'});
-        wheel = rotational.inertia(inertia = {0.02, 'kg*m^2'});
-        brake = rotational.damper(D = {0.1, 'N*m*s/rad'});
-        housing = rotational.reference;
-        force = sources.constant_force(f0 = {10, 'N'});
-        cart = translational.mass(mass = {1, 'kg'});
-        rod = translational.split_spring(spr_rate = {5000, 'N/m'}, delay_time = {50, 'us'});
-        wagon = translational.mass(mass = {2, 'kg'});
-        drag = translational.damper(D = {20, 'N*s/m'});
-        floor = translational.reference;
-    end
-    connections
-        connect(torque.R, rotor.I, shaft.R);
-        connect(shaft.C, wheel.I, brake.R);
-        connect(torque.C, brake.C, housing.W);
-        connect(force.R, cart.M, rod.R);
-        connect(rod.C, wagon.M, drag.R);
-        connect(force.C, drag.C, floor.V);
-    end
+% Two drives with elastic parts that split them
+% What is on both sides of the shaft and of the rod can also be computed apart:
+% `rustscape run --split --interval 1e-3`. At the end the dampers alone hold the
+% torque and the force: 2 N*m / 0.1 N*m*s/rad and 10 N / 20 N*s/m.
+  components
+    torque = sources.constant_torque(t0 = {2, 'N*m'});
+    rotor = rotational.inertia(inertia = {0.01, 'kg*m^2'});
+    shaft = rotational.split_spring(spr_rate = {100, 'N*m/rad'}, delay_time = {50, 'us'});
+    wheel = rotational.inertia(inertia = {0.02, 'kg*m^2'});
+    brake = rotational.damper(D = {0.1, 'N*m*s/rad'});
+    housing = rotational.reference;
+    force = sources.constant_force(f0 = {10, 'N'});
+    cart = translational.mass(mass = {1, 'kg'});
+    rod = translational.split_spring(spr_rate = {5000, 'N/m'}, delay_time = {50, 'us'});
+    wagon = translational.mass(mass = {2, 'kg'});
+    drag = translational.damper(D = {20, 'N*s/m'});
+    floor = translational.reference;
+  end
+  connections
+    connect(torque.R, rotor.I, shaft.R);
+    connect(shaft.C, wheel.I, brake.R);
+    connect(torque.C, brake.C, housing.W);
+    connect(force.R, cart.M, rod.R);
+    connect(rod.C, wagon.M, drag.R);
+    connect(force.C, drag.C, floor.V);
+  end
 end
 ```
 

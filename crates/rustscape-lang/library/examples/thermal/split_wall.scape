@@ -1,30 +1,30 @@
 import foundation.thermal.elements.*;
 
 component split_wall
-    % A heated wall that splits what is on its two sides
-    % The wall is a body between a heater and the air outside, and both sides can also be
-    % computed apart: `rustscape run --split --interval 60`. At the end all heat goes through the
-    % outer resistance: 280 K + 50 W * 0.4 K/W.
-    %
-    % Run: 20 h
-    % Expect: thermometer.S = 300.00 K
-    components
-        heater = foundation.thermal.sources.constant_heat_flow(Q0 = {50, 'W'});
-        inside = resistance(resistance = {0.1, 'K/W'});
-        wall = split_mass(mass = {20, 'kg'}, sp_heat = {800, 'J/(kg*K)'}, T_start = {285, 'K'}, ...
-            delay_time = {10, 's'});
-        outside = resistance(resistance = {0.4, 'K/W'});
-        air = foundation.thermal.sources.constant_temperature(T0 = {280, 'K'});
-        thermometer = foundation.thermal.sensors.temperature;
-        zero = reference;
-        zero_outside = reference;
-    end
-    connections
-        connect(heater.B, inside.A);
-        connect(inside.B, wall.A);
-        connect(wall.B, outside.A, thermometer.A);
-        connect(outside.B, air.B);
-        connect(heater.A, zero.H);
-        connect(air.A, thermometer.B, zero_outside.H);
-    end
+% A heated wall that splits what is on its two sides
+% The wall is a body between a heater and the air outside, and both sides can
+% also be computed apart: `rustscape run --split --interval 60`. At the end all
+% heat goes through the outer resistance: 280 K + 50 W * 0.4 K/W.
+%
+% Run: 20 h
+% Expect: thermometer.S = 300.00 K
+  components
+    heater = foundation.thermal.sources.constant_heat_flow(Q0 = {50, 'W'});
+    inside = resistance(resistance = {0.1, 'K/W'});
+    wall = split_mass(mass = {20, 'kg'}, sp_heat = {800, 'J/(kg*K)'}, T_start = {285, 'K'}, ...
+      delay_time = {10, 's'});
+    outside = resistance(resistance = {0.4, 'K/W'});
+    air = foundation.thermal.sources.constant_temperature(T0 = {280, 'K'});
+    thermometer = foundation.thermal.sensors.temperature;
+    zero = reference;
+    zero_outside = reference;
+  end
+  connections
+    connect(heater.B, inside.A);
+    connect(inside.B, wall.A);
+    connect(wall.B, outside.A, thermometer.A);
+    connect(outside.B, air.B);
+    connect(heater.A, zero.H);
+    connect(air.A, thermometer.B, zero_outside.H);
+  end
 end

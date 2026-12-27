@@ -10,6 +10,7 @@ mod motor;
 mod positions;
 mod ranges;
 mod rotation;
+mod split;
 mod stops;
 mod thermal;
 mod translation;

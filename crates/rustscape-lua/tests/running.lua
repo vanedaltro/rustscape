@@ -260,6 +260,52 @@ end
         close(x[4001], 4 * (1 - exp(-2)), 1e-7)
     end },
 
+    { "a network runs in pieces", function()
+        local rustscape = require "rustscape"
+        local function net(coupler)
+            local text = [[component net
+components
+    source = foundation.electrical.sources.ac_voltage(amp = {100, 'V'}, frequency = {50, 'Hz'});
+    r = foundation.electrical.elements.resistor(R = {1, 'Ohm'});
+    line = COUPLER;
+    c = foundation.electrical.elements.capacitor(c = {20, 'uF'}, r = {0.1, 'Ohm'});
+    load = foundation.electrical.elements.resistor(R = {20, 'Ohm'});
+    ground = foundation.electrical.elements.reference;
+end
+connections
+    connect(source.p, r.p);
+    connect(r.n, line.p);
+    connect(line.n, c.p, load.p);
+    connect(source.n, c.n, load.n, ground.V);
+end
+end
+]]
+            text = text:gsub("COUPLER", coupler)
+            return rustscape.from_text("net.scape", text):model()
+        end
+        local coupler = "foundation.electrical.couplers.split_inductor"
+        local model = net(coupler .. "(l = {10, 'mH'}, delay_time = {20, 'us'})")
+        local one = model:run_split { stop = 0.02, interval = 1e-4 }
+        local four = model:run_split { stop = 0.02, interval = 1e-4, threads = 4 }
+        local first, second = one.results:values("load.v"), four.results:values("load.v")
+        equal(#first, 201)
+        for k = 1, #first do
+            equal(first[k], second[k])
+        end
+        equal(#one.couplers, 1)
+        equal(one.couplers[1].name, "line")
+        assert(one.couplers[1].error > 0 and one.couplers[1].error < 0.03 * one.couplers[1].largest)
+        assert(one.text:find("2 pieces", 1, true))
+        fails("cannot-split", "interval", model.run_split, model, { stop = 0.02 })
+
+        local found = net("foundation.electrical.elements.inductor")
+            :places_to_split { stop = 0.02, threads = 2 }
+        equal(found.places[1].component, "line")
+        equal(found.places[1].coupler, coupler)
+        equal(#found.together, 0)
+        assert(found.text:find(found.reason, 1, true))
+    end },
+
     { "energy accounts balance", function()
         local rustscape = require "rustscape"
         local project = rustscape.open("docs/tutorial/circuit/rc.scape")

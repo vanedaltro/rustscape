@@ -1,76 +1,77 @@
 component split_volume
-    % Volume of liquid that splits a network
-    % A rigid vessel full of liquid between two pipes. It separates the parts of a network
-    % at its two ports: what one side does reaches the other a time `delay_time` later, so
-    % that both can be computed separately, each with its own steps.
-    %
-    % Assumptions: it is a line in which waves travel, so that it also has a small
-    % inertia of the liquid 4*delay_time^2*beta/(volume*rho). That is the error of this
-    % coupler. It grows with the square of `delay_time`, never adds energy, and shows as
-    % `gap`, the difference between the pressure of one port now and that of the other a
-    % time `delay_time` ago. Without the error, both would be equal. If it exceeds
-    % `limit`, the run stops.
-    % Equations: p1 - z*mdot1 = s1 and delay_time*der(s1) = p2(t - delay_time) +
-    % z*mdot2(t - delay_time) - s1, and the same with 1 and 2 exchanged, where z =
-    % 2*delay_time*beta/(volume*rho). The lag of s1 is half of the way of a wave, and
-    % smooths jumps so that they do not go to and fro. Density rho and bulk modulus beta
-    % are those at p_atm; gas in the liquid is neglected.
+% Volume of liquid that splits a network
+% A rigid vessel full of liquid between two pipes. It separates the parts of a
+% network at its two ports: what one side does reaches the other a time
+% `delay_time` later, so that both can be computed separately, each with its own
+% steps.
+%
+% Assumptions: it is a line in which waves travel, so that it also has a small
+% inertia of the liquid 4*delay_time^2*beta/(volume*rho). That is the error of
+% this coupler. It grows with the square of `delay_time`, never adds energy, and
+% shows as `gap`, the difference between the pressure of one port now and that
+% of the other a time `delay_time` ago. Without the error, both would be equal.
+% If it exceeds `limit`, the run stops.
+% Equations: p1 - z*mdot1 = s1 and delay_time*der(s1) = p2(t - delay_time) +
+% z*mdot2(t - delay_time) - s1, and the same with 1 and 2 exchanged, where z =
+% 2*delay_time*beta/(volume*rho). The lag of s1 is half of the way of a wave,
+% and smooths jumps so that they do not go to and fro. Density rho and bulk
+% modulus beta are those at p_atm; gas in the liquid is neglected.
 
-    nodes
-        A = foundation.isothermal_liquid.isothermal_liquid;  % A:left
-        B = foundation.isothermal_liquid.isothermal_liquid;  % B:right
-    end
+  nodes
+    A = foundation.isothermal_liquid.isothermal_liquid;   % A:left
+    B = foundation.isothermal_liquid.isothermal_liquid;   % B:right
+  end
 
-    parameters
-        volume = {1e-3, 'm^3'};    % Volume
-        delay_time = {1, 'us'};    % Time after which one side feels the other
-        limit = {inf, 'Pa'};       % Largest error that is permitted
-        p_start = {101325, 'Pa'};  % Pressure at the start
-    end
+  parameters
+    volume = {1e-3, 'm^3'};     % Volume
+    delay_time = {1, 'us'};     % Time after which one side feels the other
+    limit = {inf, 'Pa'};        % Largest error that is permitted
+    p_start = {101325, 'Pa'};   % Pressure at the start
+  end
 
-    variables
-        mdot_A = {value = {0, 'kg/s'}, nominal = {0.1, 'kg/s'}};  % Mass flow into A
-        mdot_B = {value = {0, 'kg/s'}, nominal = {0.1, 'kg/s'}};  % Mass flow into B
-        % The errors have a large nominal value, so that they do not make steps shorter.
-        gap_A = {value = {0, 'Pa'}, nominal = {1e12, 'Pa'}};  % Error as seen at A
-        gap_B = {value = {0, 'Pa'}, nominal = {1e12, 'Pa'}};  % Error as seen at B
-    end
+  variables
+    mdot_A = {value = {0, 'kg/s'}, nominal = {0.1, 'kg/s'}};   % Mass flow into A
+    mdot_B = {value = {0, 'kg/s'}, nominal = {0.1, 'kg/s'}};   % Mass flow into B
+    % A large nominal value keeps the errors from making steps shorter.
+    gap_A = {value = {0, 'Pa'}, nominal = {1e12, 'Pa'}};   % Error as seen at A
+    gap_B = {value = {0, 'Pa'}, nominal = {1e12, 'Pa'}};   % Error as seen at B
+  end
 
-    variables(Access = private)
-        to_A = {value = p_start, priority = priority.high, nominal = {1e5, 'Pa'}};  % What arrives at A, smoothed
-        came_A = {value = {101325, 'Pa'}, nominal = {1e5, 'Pa'}};                   % What arrives at A
-        to_B = {value = p_start, priority = priority.high, nominal = {1e5, 'Pa'}};  % What arrives at B, smoothed
-        came_B = {value = {101325, 'Pa'}, nominal = {1e5, 'Pa'}};                   % What arrives at B
-        late_A = {value = {101325, 'Pa'}, nominal = {1e5, 'Pa'}};                   % Pressure of A, as B knows it
-        late_B = {value = {101325, 'Pa'}, nominal = {1e5, 'Pa'}};                   % Pressure of B, as A knows it
-    end
+  variables (Access = private)
+    to_A = {value = p_start, priority = priority.high, nominal = {1e5, 'Pa'}};   % What arrives at A, smoothed
+    came_A = {value = {101325, 'Pa'}, nominal = {1e5, 'Pa'}};                    % What arrives at A
+    to_B = {value = p_start, priority = priority.high, nominal = {1e5, 'Pa'}};   % What arrives at B, smoothed
+    came_B = {value = {101325, 'Pa'}, nominal = {1e5, 'Pa'}};                    % What arrives at B
+    late_A = {value = {101325, 'Pa'}, nominal = {1e5, 'Pa'}};                    % Pressure of A, as B knows it
+    late_B = {value = {101325, 'Pa'}, nominal = {1e5, 'Pa'}};                    % Pressure of B, as A knows it
+  end
 
-    branches
-        mdot_A : A.mdot -> *;
-        mdot_B : B.mdot -> *;
-    end
+  branches
+    mdot_A : A.mdot -> *;
+    mdot_B : B.mdot -> *;
+  end
 
-    intermediates(Access = private)
-        z_A = 2 * delay_time * A.beta_L_atm / (volume * A.rho_L_atm);
-        z_B = 2 * delay_time * B.beta_L_atm / (volume * B.rho_L_atm);
-    end
+  intermediates (Access = private)
+    z_A = 2*delay_time*A.beta_L_atm/(volume*A.rho_L_atm);
+    z_B = 2*delay_time*B.beta_L_atm/(volume*B.rho_L_atm);
+  end
 
-    equations
-        assert(volume > {0, 'm^3'}, 'volume must be greater than 0 m^3');
-        assert(delay_time > {0, 's'}, 'delay_time must be greater than 0 s');
-        A.p == z_A * mdot_A + to_A;
-        B.p == z_B * mdot_B + to_B;
-        came_A == delay(B.p + z_B * mdot_B, delay_time, History = p_start);
-        delay_time * der(to_A) == came_A - to_A;
-        came_B == delay(A.p + z_A * mdot_A, delay_time, History = p_start);
-        delay_time * der(to_B) == came_B - to_B;
-        late_A == delay(A.p, delay_time, History = p_start);
-        late_B == delay(B.p, delay_time, History = p_start);
-        gap_A == A.p - late_B;
-        gap_B == B.p - late_A;
-        assert(limit > {1e300, 'Pa'} || abs(gap_A) <= limit, ...
-            'the error of this coupler exceeds its limit; a shorter delay_time makes it smaller');
-        assert(limit > {1e300, 'Pa'} || abs(gap_B) <= limit, ...
-            'the error of this coupler exceeds its limit; a shorter delay_time makes it smaller');
-    end
+  equations
+    assert(volume > {0, 'm^3'}, 'volume must be greater than 0 m^3');
+    assert(delay_time > {0, 's'}, 'delay_time must be greater than 0 s');
+    A.p == z_A*mdot_A + to_A;
+    B.p == z_B*mdot_B + to_B;
+    came_A == delay(B.p + z_B*mdot_B, delay_time, History = p_start);
+    delay_time*der(to_A) == came_A - to_A;
+    came_B == delay(A.p + z_A*mdot_A, delay_time, History = p_start);
+    delay_time*der(to_B) == came_B - to_B;
+    late_A == delay(A.p, delay_time, History = p_start);
+    late_B == delay(B.p, delay_time, History = p_start);
+    gap_A == A.p - late_B;
+    gap_B == B.p - late_A;
+    assert(limit > {1e300, 'Pa'} || abs(gap_A) <= limit, ...
+      'the error of this coupler exceeds its limit; a shorter delay_time makes it smaller');
+    assert(limit > {1e300, 'Pa'} || abs(gap_B) <= limit, ...
+      'the error of this coupler exceeds its limit; a shorter delay_time makes it smaller');
+  end
 end

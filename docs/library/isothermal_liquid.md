@@ -826,30 +826,28 @@ After 1 s, `gauge.S` is 0.5096 bar and `meter.M` is 0.4350 kg/s and `meter.V` is
 import foundation.isothermal_liquid.*;
 
 component split_circuit
-    % A vessel that splits a hydraulic circuit
-    % The parts on both sides of the vessel can also be computed apart:
-    % `rustscape run --split --interval 1e-3`. At the end the pump drives its whole flow through the
-    % outlet, which loses 0.1 bar at this flow.
-        % Run: 1 s
-    % Expect: gauge.S = 0.1000 bar
-    components
-        oil = utilities.properties;
-        tank = elements.reservoir;
-        pump = sources.constant_mass_flow(mdot0 = {0.1, 'kg/s'});
-        inlet = elements.constant_volume_chamber(volume = {1, 'l'});
-        way = elements.flow_resistance;
-        vessel = elements.split_volume(volume = {5, 'l'}, delay_time = {20, 'us'});
-        outlet = elements.flow_resistance;
-        drain = elements.reservoir;
-        gauge = sensors.pressure;
-    end
-    connections
-        connect(tank.A, pump.A, oil.A);
-        connect(pump.B, inlet.A, way.A);
-        connect(way.B, vessel.A);
-        connect(vessel.B, outlet.A, gauge.A);
-        connect(outlet.B, gauge.B, drain.A);
-    end
+% A vessel that splits a hydraulic circuit
+% The parts on both sides of the vessel can also be computed apart: `rustscape
+% run --split --interval 1e-3`. At the end the pump drives its whole flow
+% through the outlet, which loses 0.1 bar at this flow.
+  components
+    oil = utilities.properties;
+    tank = elements.reservoir;
+    pump = sources.constant_mass_flow(mdot0 = {0.1, 'kg/s'});
+    inlet = elements.constant_volume_chamber(volume = {1, 'l'});
+    way = elements.flow_resistance;
+    vessel = elements.split_volume(volume = {5, 'l'}, delay_time = {20, 'us'});
+    outlet = elements.flow_resistance;
+    drain = elements.reservoir;
+    gauge = sensors.pressure;
+  end
+  connections
+    connect(tank.A, pump.A, oil.A);
+    connect(pump.B, inlet.A, way.A);
+    connect(way.B, vessel.A);
+    connect(vessel.B, outlet.A, gauge.A);
+    connect(outlet.B, gauge.B, drain.A);
+  end
 end
 ```
 

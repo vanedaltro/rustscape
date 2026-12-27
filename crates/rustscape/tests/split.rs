@@ -187,7 +187,7 @@ fn couplers_never_add_energy() {
 }
 
 #[test]
-fn volumes_masses_and_springs_split_other_networks() {
+fn volumes_split_hydraulic_networks() {
     let compare = |parts: &str, plain: [&str; 2], own: [&str; 2], stop: f64, names: &[&str]| {
         let options = options(stop, stop / 100.0);
         let ideal = whole(&net(&format!("{parts}\n{}", plain[0]), plain[1]), &options);
@@ -218,65 +218,6 @@ fn volumes_masses_and_springs_split_other_networks() {
         ],
         0.05,
         &["way.B.p", "inlet.p"],
-    );
-    compare(
-        "heater = foundation.thermal.sources.constant_heat_flow(Q0 = {50, 'W'});
-         way = foundation.thermal.elements.resistance;
-         loss = foundation.thermal.elements.resistance;
-         zero = foundation.thermal.elements.reference;",
-        [
-            "body = foundation.thermal.elements.mass(mass = {0.5, 'kg'}, T.value = {300, 'K'});",
-            "connect(zero.H, heater.A, loss.B); connect(heater.B, way.A);
-             connect(way.B, body.M, loss.A);",
-        ],
-        [
-            "body = foundation.thermal.elements.split_mass(mass = {0.5, 'kg'}, T_start = {300, 'K'},
-                 delay_time = {0.5, 's'});",
-            "connect(zero.H, heater.A, loss.B); connect(heater.B, way.A);
-             connect(way.B, body.A); connect(body.B, loss.A);",
-        ],
-        500.0,
-        &["way.T", "loss.T"],
-    );
-    compare(
-        "force = foundation.mechanical.sources.constant_force(f0 = {10, 'N'});
-         a = foundation.mechanical.translational.mass(mass = {1, 'kg'});
-         b = foundation.mechanical.translational.mass(mass = {2, 'kg'});
-         drag = foundation.mechanical.translational.damper(D = {20, 'N*s/m'});
-         wall = foundation.mechanical.translational.reference;",
-        [
-            "rod = foundation.mechanical.translational.spring(spr_rate = {5000, 'N/m'});",
-            "connect(force.C, wall.V, drag.C); connect(force.R, a.M, rod.R);
-             connect(rod.C, b.M, drag.R);",
-        ],
-        [
-            "rod = foundation.mechanical.translational.split_spring(spr_rate = {5000, 'N/m'},
-                 delay_time = {50, 'us'});",
-            "connect(force.C, wall.V, drag.C); connect(force.R, a.M, rod.R);
-             connect(rod.C, b.M, drag.R);",
-        ],
-        1.0,
-        &["drag.f"],
-    );
-    compare(
-        "torque = foundation.mechanical.sources.constant_torque(t0 = {1, 'N*m'});
-         a = foundation.mechanical.rotational.inertia(inertia = {0.01, 'kg*m^2'});
-         b = foundation.mechanical.rotational.inertia(inertia = {0.02, 'kg*m^2'});
-         drag = foundation.mechanical.rotational.damper(D = {0.1, 'N*m*s/rad'});
-         wall = foundation.mechanical.rotational.reference;",
-        [
-            "shaft = foundation.mechanical.rotational.spring(spr_rate = {100, 'N*m/rad'});",
-            "connect(torque.C, wall.W, drag.C); connect(torque.R, a.I, shaft.R);
-             connect(shaft.C, b.I, drag.R);",
-        ],
-        [
-            "shaft = foundation.mechanical.rotational.split_spring(spr_rate = {100, 'N*m/rad'},
-                 delay_time = {50, 'us'});",
-            "connect(torque.C, wall.W, drag.C); connect(torque.R, a.I, shaft.R);
-             connect(shaft.C, b.I, drag.R);",
-        ],
-        1.0,
-        &["drag.t"],
     );
 }
 

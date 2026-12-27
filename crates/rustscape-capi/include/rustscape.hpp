@@ -560,6 +560,9 @@ struct Options {
   bool energy = false;
   /// Bytes that recorded values may use before older ones move to a file.
   std::optional<std::uint64_t> memory_limit;
+  /// How many threads compute the steps of a large network, or the pieces of one
+  /// that is split; 0 stands for one on each processor. The results are the same.
+  std::uint32_t threads = 1;
 };
 
 namespace detail {
@@ -583,6 +586,7 @@ class RunChoices {
     own_.events = options.events ? 1 : 0;
     own_.conserve_impulses = options.conserve_impulses ? 1 : 0;
     own_.energy = options.energy ? 1 : 0;
+    own_.threads = options.threads == 0 ? -1 : static_cast<std::int64_t>(options.threads);
     // No memory at all is as little as one byte.
     if (options.memory_limit) {
       own_.memory_limit = *options.memory_limit == 0 ? 1 : *options.memory_limit;
@@ -2532,6 +2536,43 @@ struct UnitOptions {
   std::optional<double> time_limit;
 };
 
+/// The largest error of a coupler during a run in pieces, in SI units.
+struct CouplerError {
+  std::string name;
+  double error = 0.0;
+  /// The largest value of the same kind at its ends.
+  double largest = 0.0;
+};
+
+/// A complete run of a model in pieces.
+struct SplitRun {
+  Results results;
+  std::vector<CouplerError> couplers;
+  /// A text for people about the pieces and the errors.
+  std::string text;
+};
+
+/// A component that a coupler could replace.
+struct SplitPlace {
+  std::string component;
+  std::string coupler;
+  /// A delay in seconds with which the error should be about one percent.
+  double delay_time = 0.0;
+  double error = 0.0;
+  double largest = 0.0;
+  /// How many times faster the run would be with this coupler alone.
+  double gain = 0.0;
+  /// Whether it is one of those that should be replaced together.
+  bool together = false;
+};
+
+/// Places where a model could be split.
+struct SplitPlaces {
+  std::vector<SplitPlace> places;
+  /// A text for people. If nothing is to be gained, it says why.
+  std::string text;
+};
+
 class DigitalModel;
 class MixedModel;
 class Link;
@@ -2582,6 +2623,50 @@ class Model {
     detail::check(rustscape_model_compile(native(), detail::CompileChoices(options).get(),
                                           compiled.handle_.out()));
     return compiled;
+  }
+
+  /// Splits the model at the couplers in it and runs it in pieces with steps of their
+  /// own. The options need an `interval`.
+  SplitRun run_split(const Options &options,
+                     const CompileOptions &compiling = CompileOptions()) const {
+    detail::Handle<rustscape_split, rustscape_split_release> handle;
+    detail::check(rustscape_model_run_split(native(), detail::CompileChoices(compiling).get(),
+                                            detail::RunChoices(options).get(), handle.out()));
+    detail::ResultsHandle results;
+    detail::check(rustscape_split_results(handle.get(), results.out()));
+    const char *text = nullptr;
+    detail::check(rustscape_split_text(handle.get(), &text));
+    SplitRun run{Results(std::move(results)), {}, text};
+    std::size_t count = 0;
+    detail::check(rustscape_split_count(handle.get(), &count));
+    for (std::size_t index = 0; index < count; ++index) {
+      auto own = detail::sized<rustscape_coupler>();
+      detail::check(rustscape_split_get(handle.get(), index, &own));
+      run.couplers.push_back({own.name, own.error, own.largest});
+    }
+    return run;
+  }
+
+  /// Runs the model once in one piece and proposes components that a coupler could
+  /// replace, with the gain and the error to expect. Splits nothing.
+  SplitPlaces places_to_split(const Options &options,
+                              const CompileOptions &compiling = CompileOptions()) const {
+    detail::Handle<rustscape_split_places, rustscape_split_places_release> handle;
+    detail::check(rustscape_model_places_to_split(native(),
+                                                  detail::CompileChoices(compiling).get(),
+                                                  detail::RunChoices(options).get(), handle.out()));
+    const char *text = nullptr;
+    detail::check(rustscape_split_places_text(handle.get(), &text));
+    SplitPlaces found{{}, text};
+    std::size_t count = 0;
+    detail::check(rustscape_split_places_count(handle.get(), &count));
+    for (std::size_t index = 0; index < count; ++index) {
+      auto own = detail::sized<rustscape_split_place>();
+      detail::check(rustscape_split_places_get(handle.get(), index, &own));
+      found.places.push_back({own.component, own.coupler, own.delay_time, own.error, own.largest,
+                              own.gain, own.together != 0});
+    }
+    return found;
   }
 
   /// Connects the model with a design in digital Verilog, unless it is null, and
