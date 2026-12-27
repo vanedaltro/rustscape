@@ -435,6 +435,37 @@ fn a_run_of_the_model_before_gives_no_curves_to_the_next_one(cx: &mut TestAppCon
     assert!(desk.shell(|own, _, cx| own.said(cx)).contains("R = 5 Ohm"));
 }
 
+#[gpui::test]
+fn a_name_that_is_still_written_belongs_to_the_part_where_it_began(cx: &mut TestAppContext) {
+    let mut desk = open(cx);
+    // Both files have a part with this name.
+    let room = MODEL.replace("supply", "lamp");
+    let files = given(&[("room.scape", &room), ("chamber.scape", CHAMBER)]);
+    desk.shell(|own, window, cx| own.take_files(Ok(files), window, cx));
+    desk.settle();
+    let document = desk.document.clone();
+    desk.cx.update(|_, cx| document.update(cx, |own, cx| own.enter("inside", cx)));
+    desk.settle();
+    let rename = |own: &mut Desk<'_>, name: &str| {
+        own.click("lamp", gpui::Modifiers::default());
+        own.cx.simulate_keystrokes("f2");
+        own.cx.simulate_input(name);
+    };
+    rename(&mut desk, "bulb");
+    desk.cx.update(|_, cx| document.update(cx, |own, cx| own.up(0, cx)));
+    desk.until(|own, _| own.is_model() && own.is_current() && !own.is_changing());
+    desk.settle();
+    assert_eq!(desk.now(), room);
+    let files = desk.read(|own, _| own.files());
+    assert!(files[1].text.contains("bulb = foundation"), "{files:?}");
+
+    // A run has the name too.
+    rename(&mut desk, "battery");
+    desk.write(&[("stop", "1 s")]);
+    assert!(desk.run().starts_with("Ended at 1 s"));
+    assert!(desk.shell(|own, _, _| own.ran().contains("battery = ")));
+}
+
 /// The columns of a file by their titles.
 fn columns(table: &str) -> BTreeMap<&str, Vec<&str>> {
     let mut lines = table.lines().map(|own| own.split(','));

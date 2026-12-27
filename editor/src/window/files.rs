@@ -8,7 +8,6 @@ use gpui_kit_assets::IconName;
 
 use super::{Kept, Runner, Shell, Wait};
 use crate::document::File;
-use crate::parameters::Parameters;
 use crate::save::{Given, Saved, choose, save};
 use crate::work::{Group, Work};
 
@@ -29,7 +28,7 @@ impl Shell {
     /// somebody is asked first.
     pub fn propose(&mut self, work: Work, window: &mut Window, cx: &mut Context<Self>) {
         // A value whose field was not left yet belongs to the model too.
-        self.parameters.update(cx, Parameters::commit_all);
+        self.commit(cx);
         let document = self.document.read(cx);
         if !document.is_changed() && !document.is_changing() {
             self.replace(work, cx);
@@ -124,7 +123,7 @@ impl Shell {
 
     /// Gives somebody the model as a file, after the last change.
     pub(super) fn save_model(&mut self, cx: &mut Context<Self>) {
-        self.parameters.update(cx, Parameters::commit_all);
+        self.commit(cx);
         let files: Vec<File> = self.document.read(cx).files();
         if self.document.read(cx).is_changing() {
             self.waits = Some(Wait::Save);
@@ -192,7 +191,7 @@ impl Shell {
     /// Puts the model into the address of the page.
     #[cfg(any(test, target_family = "wasm"))]
     pub(super) fn share(&mut self, cx: &mut Context<Self>) {
-        self.parameters.update(cx, Parameters::commit_all);
+        self.commit(cx);
         if self.document.read(cx).is_changing() {
             self.waits = Some(Wait::Share);
             self.tell_somebody("Waiting for the last change", cx);
@@ -376,7 +375,7 @@ impl Shell {
         let shell = cx.weak_entity();
         window.on_window_should_close(cx, move |window, cx| {
             let changed = shell.update(cx, |own, cx| {
-                own.parameters.update(cx, Parameters::commit_all);
+                own.commit(cx);
                 let document = own.document.read(cx);
                 document.is_changed() || document.is_changing()
             });

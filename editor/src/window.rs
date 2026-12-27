@@ -243,6 +243,12 @@ impl Shell {
         }
     }
 
+    /// Writes everything into the text that somebody has written elsewhere.
+    fn commit(&mut self, cx: &mut Context<Self>) {
+        self.parameters.update(cx, Parameters::commit_all);
+        self.diagram.update(cx, DiagramView::commit_name);
+    }
+
     /// Does what waits for the last change, if that is in the text now.
     fn go_on(&mut self, cx: &mut Context<Self>) {
         if self.document.read(cx).is_changing() {
@@ -378,7 +384,7 @@ impl Shell {
             return;
         }
         // A value whose field was not left yet belongs to the model too.
-        self.parameters.update(cx, Parameters::commit_all);
+        self.commit(cx);
         if self.document.read(cx).is_changing() {
             self.waits = Some(Wait::Run);
             self.said = Some("Waiting for the last change".into());

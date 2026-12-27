@@ -188,7 +188,8 @@ impl DiagramView {
                 cx.notify();
             }
             News::Find(part) => self.find(part, cx),
-            News::Messages | News::Leaving | News::Opened | News::Said(_) => {}
+            News::Leaving => self.commit_name(cx),
+            News::Messages | News::Opened | News::Said(_) => {}
         }
     }
 
@@ -209,6 +210,8 @@ impl DiagramView {
         } else {
             self.shown = shown;
             self.fitted = true;
+            // A part here can have the same name as the one that got another name there.
+            self.naming = None;
         }
         let name = |own: &Option<Rc<Sheet>>| own.as_ref().map(|own| own.name.clone());
         if name(&self.sheet) != name(&sheet) || new.blocks().is_empty() {
@@ -570,10 +573,19 @@ impl DiagramView {
     }
 
     fn name(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let written = |own: &Naming| own.input.read(cx).value().trim() == own.block;
+        if self.naming.as_ref().is_some_and(|own| own.number.is_none() && written(own)) {
+            self.end_naming(window, cx);
+            return;
+        }
+        self.commit_name(cx);
+    }
+
+    /// Writes a name into the text whose field was not left yet.
+    pub fn commit_name(&mut self, cx: &mut Context<Self>) {
         let Some(own) = self.naming.as_ref().filter(|own| own.number.is_none()) else { return };
         let (name, at) = (own.input.read(cx).value().trim().to_owned(), own.at);
         if name == own.block {
-            self.end_naming(window, cx);
             return;
         }
         let action = json!({"act": "rename", "block": own.block, "name": name});
