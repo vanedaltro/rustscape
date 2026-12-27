@@ -24,6 +24,7 @@ mod realtime;
 mod report;
 mod run;
 mod unit;
+mod watch;
 
 use std::ffi::OsString;
 use std::process::ExitCode;

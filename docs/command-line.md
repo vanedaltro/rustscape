@@ -46,7 +46,7 @@ With `--phasor "50 Hz"`, `run` and `export` compute [amplitudes](phasors.md) ins
 
 For all commands, the subcircuits of netlists below a directory, or of a netlist given with `--library`, are [components for models](spice.md#subcircuits-in-scape). `--dialect` counts for them too.
 
-Only `rustscape package install` and `update` use the network, and only if a package is on it; `--offline` prevents that. Programs can do the same with the same options from [several languages](bindings.md).
+`run --watch` serves its page [to this computer only](live-view.md#who-can-see-the-page). Only `rustscape package install` and `update` use the network, and only if a package is on it; `--offline` prevents that. Programs can do the same with the same options from [several languages](bindings.md).
 
 ## Mechanisms from STEP files
 
