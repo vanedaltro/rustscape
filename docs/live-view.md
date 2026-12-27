@@ -7,7 +7,7 @@ There are three ways: the [model editor](model-editor.md#while-a-run-goes-on), a
 ## From the command line
 
 ```sh
-rustscape run docs/examples/mechanisms/driven_arm.scape driven_arm --stop "20 s" \
+rustscape run docs/examples/mechanisms driven_arm --stop "20 s" \
     --watch --pace 1 --plot "robot.shoulder.w" --tunable battery.v0
 ```
 
@@ -51,7 +51,7 @@ time,value,name
 Given to a run of the same model with the same options, this list repeats the run exactly:
 
 ```sh
-rustscape run docs/examples/mechanisms/driven_arm.scape driven_arm --stop "20 s" \
+rustscape run docs/examples/mechanisms driven_arm --stop "20 s" \
     --tunable battery.v0 --changes changes.csv --output again.csv
 ```
 

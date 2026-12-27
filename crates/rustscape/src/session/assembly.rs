@@ -213,8 +213,8 @@ fn mass(part: &str, text: &str) -> Result<Mass, Diagnostic> {
     Ok(Mass::Given(own))
 }
 
-/// The mass of a part as [`AssemblyOptions::masses`] has it: a density, a total
-/// mass, or mass, centre and moments by hand.
+/// The mass of a part as [`AssemblyOptions::masses`](field@AssemblyOptions::masses)
+/// has it: a density, a total mass, or mass, centre and moments by hand.
 ///
 /// # Errors
 ///
