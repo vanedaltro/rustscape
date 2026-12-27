@@ -40,7 +40,9 @@ fn one(message: Diagnostic) -> Vec<Diagnostic> {
 pub struct Simulation {
     model: CompiledModel,
     options: Options,
-    pub(super) run: Simulator,
+    /// On the heap, since simulations are often on the stack, which nested runs
+    /// share.
+    pub(super) run: Box<Simulator>,
     recording: Recording,
     pub(super) results: Arc<Recorded>,
     pub(super) supplied: Supplied,
@@ -139,11 +141,8 @@ impl Simulation {
     }
 
     /// Records and measures what a simulator does that has not started.
-    pub(super) fn around(
-        model: CompiledModel,
-        options: Options,
-        mut run: Simulator,
-    ) -> Messages<Self> {
+    pub(super) fn around(model: CompiledModel, options: Options, run: Simulator) -> Messages<Self> {
+        let mut run = Box::new(run);
         let faults = model.source().faults().iter().map(|own| own.name.clone());
         let recording = options.recording(faults);
         let results = Arc::new(recording.attach(&mut run)?);

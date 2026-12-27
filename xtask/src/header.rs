@@ -14,7 +14,7 @@ const HEADER: &str = "crates/rustscape-capi/include/rustscape.h";
 const LISTING: &str = "docs/api/rustscape-c.txt";
 
 /// The modules in the order of the header.
-const MODULES: [&str; 27] = [
+const MODULES: [&str; 28] = [
     "status",
     "version",
     "message",
