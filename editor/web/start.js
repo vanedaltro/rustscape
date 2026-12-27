@@ -52,7 +52,17 @@ const ended = (reason) => {
 addEventListener('error', (event) => ended(event.error));
 addEventListener('unhandledrejection', (event) => ended(event.reason));
 // A browser can take WebGL away, such as after a fault of its driver. The program cannot draw again then.
-document.addEventListener('webglcontextlost', () => over('Your browser took the graphics away from it.'), true);
+const lost = () => over('Your browser took the graphics away from it.');
+document.addEventListener('webglcontextlost', lost, true);
+// WebGPU says the same through its device, which only the program has.
+if (globalThis.GPUAdapter) {
+  const own = GPUAdapter.prototype.requestDevice;
+  GPUAdapter.prototype.requestDevice = async function requestDevice(...all) {
+    const device = await own.apply(this, all);
+    device.lost.then(({ reason }) => { if (reason !== 'destroyed') lost(); });
+    return device;
+  };
+}
 
 /** Whether there is something to draw with. A browser may know WebGPU and have no device for it. */
 async function draws() {

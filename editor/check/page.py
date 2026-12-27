@@ -285,6 +285,13 @@ class Visit:
         wait.value.set_files([{"name": name, "mimeType": kind, "buffer": own} for name, own in files.items()])
         self.page.wait_for_timeout(400)
 
+    def lose(self):
+        """Takes the graphics away, if that is possible."""
+        if self.name == "webgpu":
+            self.page.context.browser.new_browser_cdp_session().send("Browser.crashGpuProcess")
+            return True
+        return self.page.evaluate(LOSE)
+
     def leave(self):
         """Lets go of a model with changes. The question glides into its place, where a click before that misses it."""
         self.shot()
@@ -402,7 +409,8 @@ def loading(visit):
     drawn = time.perf_counter()
     seen = []
     while time.perf_counter() < drawn + 6:
-        seen.append((time.perf_counter(), visit.shot(clip=LIST)))
+        picture = visit.shot(clip=LIST)
+        seen.append((time.perf_counter(), picture))
     # The first of the pictures that are as the last one.
     ready = next(at for number, (at, _) in enumerate(seen) if all(own == seen[-1][1] for _, own in seen[number:]))
     assert len(set(seen[-1][1])) > 50, "the list is empty"
@@ -1025,12 +1033,14 @@ def files(visit):
     visit.picture("w4-again")
     visit.write_at(1, 1, 0, "% and more\n")
     mine = visit.reads(("% and more\n" + mine).__eq__)
-    if page.evaluate(LOSE):
+    if visit.lose():
         page.wait_for_selector("#cover", timeout=5000)
         visit.picture("w5-lost")
         with page.expect_download() as wait:
             page.click("text=Save it as a file")
         assert Path(wait.value.path()).read_text() == mine
+        # What browsers and the library for graphics say about that is right.
+        visit.trouble = [own for own in visit.trouble if "wgpu" not in own]
         page.click("text=Start again")
         visit.drawn()
         assert visit.text() == mine
@@ -1127,12 +1137,12 @@ def with_failures(visit):
     visit.until("document.querySelector('#title').textContent === 'The editor has ended'")
     page.unroute("**/editor.js")
     page.route("**/editor_bg.wasm", lambda route: route.fulfill(status=404))
-    page.click("#again")
+    page.click("#actions button")
     visit.until("document.querySelector('#title').textContent === 'The editor did not load'")
     page.unroute("**/editor_bg.wasm")
-    page.click("#again")
+    page.click("#actions button")
     page.wait_for_selector("#cover", state="hidden", timeout=60_000)
-    if page.evaluate(LOSE):
+    if visit.lose():
         page.wait_for_selector("#cover", timeout=5000)
         visit.picture("lost")
     visit.trouble.clear()

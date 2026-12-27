@@ -218,6 +218,21 @@ fn a_run_that_fails_leads_to_the_part(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_network_without_a_reference_leads_to_a_part_of_it(cx: &mut TestAppContext) {
+    let mut desk = open(cx);
+    let wrong = desk.now().replace("ground.V", "machine.n");
+    desk.load(&wrong);
+    desk.run();
+    let (messages, part) = desk.shell(|own, _, cx| {
+        let messages = own.document.read(cx).messages();
+        let parts: Vec<String> = ["battery", "winding", "machine"].map(str::to_owned).to_vec();
+        let own = messages.iter().find(|own| own.text.contains("reference")).cloned();
+        (format!("{messages:?}"), crate::results::part_of(&own.unwrap(), &parts).cloned())
+    });
+    assert!(part.is_some(), "{messages}");
+}
+
+#[gpui::test]
 fn an_arm_moves_as_its_joints_say(cx: &mut TestAppContext) {
     let mut desk = open(cx);
     desk.load(include_str!("../../../docs/examples/mechanisms/arm.scape"));
