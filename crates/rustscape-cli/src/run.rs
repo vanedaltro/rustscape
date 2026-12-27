@@ -232,13 +232,21 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
     if !Netlist::is_netlist(path) && arguments.has("--analysis") {
         return refuse("`--analysis` has a meaning only for a SPICE netlist");
     }
-    let others = ["--view", "--plot", "--fault"];
+    let others = ["--view", "--plot", "--fault", "--split", "--places"];
     if let Some(name) = mixed::OWN.iter().chain(&others).find(|name| arguments.has(name))
         && Netlist::is_netlist(path)
     {
         return refuse(format!("`{name}` has no meaning for a SPICE netlist"));
     }
+    if arguments.has("--split") && arguments.has("--places") {
+        return refuse("`--places` runs the model in one piece; leave out `--split`");
+    }
     if files::is_mixed(path.as_ref()) || arguments.has("--digital") {
+        for name in ["--split", "--places"] {
+            if arguments.has(name) {
+                return refuse(format!("`{name}` has no meaning for a model with a digital part"));
+            }
+        }
         return mixed::work(arguments, path.as_ref(), component.as_deref());
     }
     if let Some(name) = mixed::OWN.iter().find(|name| arguments.has(name)) {
@@ -317,7 +325,7 @@ fn split(
     options: &Options,
     target: Option<&(PathBuf, Format)>,
 ) -> Outcome<Verdict> {
-    for name in ["--view", "--energy", "--profile", "--fault", "--events"] {
+    for name in ["--view", "--energy", "--profile", "--summary", "--fault", "--events"] {
         if arguments.has(name) {
             return refuse(format!("`{name}` cannot be used with `--split`"));
         }
@@ -328,12 +336,7 @@ fn split(
              agree on times that are given",
         );
     }
-    let made = model.split(compiling).and_then(|split| {
-        for name in split.idle() {
-            complain(&format!("note: `{name}` separates nothing"));
-        }
-        split.simulate(options)
-    });
+    let made = model.split(compiling).and_then(|split| split.simulate(options));
     let mut run = match made {
         Ok(run) => run,
         Err(error) => return Ok(fail(&error)),

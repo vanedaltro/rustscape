@@ -15,6 +15,8 @@ use rustscape_ir::Passage;
 #[derive(Debug, Clone)]
 pub struct SplitModel {
     pieces: Vec<CompiledModel>,
+    /// All variables in the order of the whole model.
+    order: Arc<Vec<String>>,
     passages: Vec<Passage>,
     bypassed: Vec<String>,
 }
@@ -45,6 +47,8 @@ pub struct SplitReport {
     pub window: f64,
     /// One entry for each coupler.
     pub couplers: Vec<CouplerError>,
+    /// Couplers and delays that separate nothing; see [`SplitModel::idle`].
+    pub idle: Vec<String>,
 }
 
 /// A run of a model in pieces.
@@ -55,7 +59,6 @@ pub struct SplitSimulation {
     recording: Recording,
     /// What each piece recorded, or nothing if nobody wants its variables.
     stores: Vec<Option<Recorded>>,
-    gauges: Vec<Gauge>,
     started: bool,
 }
 
@@ -65,18 +68,21 @@ struct Gauge {
     /// Piece and name of its variables.
     gaps: Vec<(usize, String)>,
     sizes: Vec<(usize, String)>,
-    error: f64,
-    largest: f64,
 }
 
 impl Gauge {
-    fn read(&mut self, runs: &[&mut Simulator]) {
+    /// What the pieces saw at the ends of all their steps. The times of the exchanges
+    /// alone would not do: a signal that repeats with them always looks the same there.
+    fn read(&self, runs: &[Simulator]) -> CouplerError {
         let most = |list: &[(usize, String)]| {
-            let values = list.iter().filter_map(|(piece, name)| runs[*piece].value(name));
-            values.fold(0.0_f64, |most, value| most.max(value.abs()))
+            let values = list.iter().filter_map(|(piece, name)| runs[*piece].peak(name));
+            values.fold(0.0, f64::max)
         };
-        self.error = self.error.max(most(&self.gaps));
-        self.largest = self.largest.max(most(&self.sizes));
+        CouplerError {
+            coupler: self.coupler.clone(),
+            error: most(&self.gaps),
+            largest: most(&self.sizes),
+        }
     }
 }
 
@@ -91,8 +97,16 @@ impl Model {
     /// # Errors
     ///
     /// Fails if there is no coupler, if the parts on both sides of all of them are also
-    /// connected in another way, or if a piece cannot be compiled.
+    /// connected in another way, or if a piece cannot be compiled. Phasors are refused,
+    /// because a piece alone cannot tell what alternates in the others, and so are chosen
+    /// faults, whose record would be lost.
     pub fn split(&self, options: &CompileOptions) -> Outcome<SplitModel> {
+        if options.phasor.is_some() {
+            return Err(refuse("a run with phasors cannot be split into pieces").into());
+        }
+        if !self.chosen_faults().is_empty() {
+            return Err(refuse("a model with chosen faults cannot be split into pieces").into());
+        }
         let division = self.equations().divide()?;
         if division.passages.is_empty() {
             let message = match division.bypassed.first() {
@@ -113,7 +127,13 @@ impl Model {
         for piece in division.pieces {
             pieces.push(Self::from_parts(piece, Arc::clone(&source)).compile(options)?);
         }
-        Ok(SplitModel { pieces, passages: division.passages, bypassed: division.bypassed })
+        let order = self.equations().variables.iter().map(|own| own.name.clone()).collect();
+        Ok(SplitModel {
+            pieces,
+            order: Arc::new(order),
+            passages: division.passages,
+            bypassed: division.bypassed,
+        })
     }
 }
 
@@ -161,10 +181,14 @@ impl SplitModel {
         let chosen = options.selection().choose(&all).map_err(|own| self.explain(own))?;
         let chosen: BTreeSet<&str> = chosen.into_iter().collect();
         let recording = options.recording(std::iter::empty());
+        let gauges = self.gauges();
         let (mut runs, mut stores) = (Vec::new(), Vec::new());
         for (piece, names) in self.pieces.iter().zip(&names) {
             let made = Simulator::new(Arc::clone(piece.inner()), options.settings());
             let mut run = made.map_err(|own| self.explain(own))?;
+            let peaks = gauges.iter().flat_map(|own| own.gaps.iter().chain(&own.sizes));
+            let peaks: Vec<&str> = peaks.map(|own| own.1.as_str()).collect();
+            run.follow_peaks(&peaks);
             let own: Vec<&str> =
                 names.iter().map(String::as_str).filter(|name| chosen.contains(name)).collect();
             let store = if own.is_empty() {
@@ -183,7 +207,6 @@ impl SplitModel {
             pieces,
             recording,
             stores,
-            gauges: self.gauges(),
             started: false,
         })
     }
@@ -197,7 +220,7 @@ impl SplitModel {
         for name in self.couplers() {
             let coupler = name.to_owned();
             let (gaps, sizes) = (Vec::new(), Vec::new());
-            gauges.insert(name, Gauge { coupler, gaps, sizes, error: 0.0, largest: 0.0 });
+            gauges.insert(name, Gauge { coupler, gaps, sizes });
         }
         for (k, piece) in self.pieces.iter().enumerate() {
             for name in shown(piece) {
@@ -261,7 +284,7 @@ impl SplitSimulation {
     }
 
     fn advance(&mut self, time: f64) -> Result<Progress, Vec<Diagnostic>> {
-        let Self { pieces, stores, gauges, .. } = self;
+        let Self { pieces, stores, .. } = self;
         let record = |run: &mut Simulator, store: &mut Option<Recorded>, to| match store {
             Some(store) => store.advance(run, to),
             None => run.advance(to),
@@ -274,9 +297,8 @@ impl SplitSimulation {
             }
             self.started = true;
         }
-        let threads = self.options.processors();
-        let look = |runs: &[&mut Simulator]| gauges.iter_mut().for_each(|own| own.read(runs));
-        pieces.advance_with(time, threads.min(stores.len()), stores, record, look)
+        let threads = self.options.processors().min(stores.len());
+        pieces.advance_with(time, threads, stores, record)
     }
 
     /// Advances to the `stop` time of the options.
@@ -298,7 +320,7 @@ impl SplitSimulation {
         for store in self.stores.iter().flatten() {
             own.push(store.duplicate()?);
         }
-        Ok(Results(Arc::new(Recorded::joined(&own, &self.recording)?)))
+        Ok(Results(Arc::new(Recorded::joined(&own, &self.recording, &self.model.order)?)))
     }
 
     /// Warnings of all pieces.
@@ -316,16 +338,12 @@ impl SplitSimulation {
     #[must_use]
     pub fn report(&self) -> SplitReport {
         let runs = self.pieces.runs();
-        let couplers = self.gauges.iter().map(|own| CouplerError {
-            coupler: own.coupler.clone(),
-            error: own.error,
-            largest: own.largest,
-        });
         SplitReport {
             steps: runs.iter().map(|run| run.statistics().steps).collect(),
             unknowns: self.model.pieces.iter().map(CompiledModel::unknowns).collect(),
             window: self.pieces.window(),
-            couplers: couplers.collect(),
+            couplers: self.model.gauges().iter().map(|own| own.read(runs)).collect(),
+            idle: self.model.bypassed.clone(),
         }
     }
 }
@@ -353,6 +371,9 @@ impl fmt::Display for SplitReport {
                 "  {}: {:.3e} of {:.3e} ({share:.3} %)",
                 own.coupler, own.error, own.largest
             )?;
+        }
+        if !self.idle.is_empty() {
+            writeln!(f, "delays that separate nothing: {}", self.idle.join(", "))?;
         }
         Ok(())
     }

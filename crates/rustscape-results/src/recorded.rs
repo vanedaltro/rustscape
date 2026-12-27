@@ -1,5 +1,6 @@
 //! Recording a run and reading what was recorded.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use rustscape_compile::{CompiledModel, PhasorKind, Phasors};
@@ -450,17 +451,30 @@ impl Results {
     }
 
     /// Puts the results of the pieces of one model together, which were recorded at
-    /// the same times.
+    /// the same times. The variables come in the order of `names`, and then all others.
     ///
     /// # Errors
     ///
     /// Fails if their times differ, or a temporary file cannot be read or written.
-    pub fn joined(pieces: &[Self], recording: &Recording) -> Result<Self, Diagnostic> {
+    pub fn joined(
+        pieces: &[Self],
+        recording: &Recording,
+        names: &[String],
+    ) -> Result<Self, Diagnostic> {
         let Some((first, others)) = pieces.split_first() else {
             return Err(error("there are no results to join"));
         };
         let rows = pieces.iter().map(Self::rows).min().unwrap_or(0);
-        let columns: Vec<Column> = pieces.iter().flat_map(|own| own.columns.clone()).collect();
+        let ranks: HashMap<&str, usize> =
+            names.iter().enumerate().map(|(rank, name)| (name.as_str(), rank)).collect();
+        // Each column by its piece and its place there.
+        let mut places: Vec<(usize, usize)> = Vec::new();
+        for (piece, own) in pieces.iter().enumerate() {
+            places.extend((0..own.columns.len()).map(|k| (piece, k)));
+        }
+        let column = |(piece, k): (usize, usize)| &pieces[piece].columns[k];
+        places.sort_by_key(|own| ranks.get(column(*own).name.as_str()).map_or(usize::MAX, |k| *k));
+        let columns: Vec<Column> = places.iter().map(|own| column(*own).clone()).collect();
         let Recording { memory_limit, directory, .. } = recording;
         let mut store = Store::new(columns.len() + 1, *memory_limit, directory.clone());
         let mut start = 0;
@@ -475,10 +489,8 @@ impl Results {
                 }
             }
             let mut parts = vec![times];
-            for own in pieces {
-                for k in 0..own.columns.len() {
-                    parts.push(own.read(k + 1, range.clone())?);
-                }
+            for (piece, k) in &places {
+                parts.push(pieces[*piece].read(k + 1, range.clone())?);
             }
             for row in 0..range.len() {
                 let values = parts.iter().map(|part| part[row]);
@@ -487,11 +499,9 @@ impl Results {
             start = range.end;
         }
         let mut changes = Vec::new();
-        let mut before = 0;
-        for own in pieces {
-            let moved = own.changes.iter();
-            changes.extend(moved.map(|own| Change { column: own.column + before, ..*own }));
-            before += own.columns.len();
+        for (column, (piece, k)) in places.iter().enumerate() {
+            let own = pieces[*piece].changes.iter().filter(|own| own.column == *k);
+            changes.extend(own.map(|own| Change { column, ..*own }));
         }
         changes.sort_by(|a, b| a.time.total_cmp(&b.time));
         Ok(Self {

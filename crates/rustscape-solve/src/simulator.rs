@@ -347,6 +347,8 @@ pub struct Simulator {
     series: Arc<()>,
     boost: Boost,
     crawl: Crawl,
+    /// The largest absolute values so far of some symbols.
+    peaks: Vec<(SymbolId, f64)>,
 }
 
 /// The result of a step that is not accepted yet.
@@ -486,6 +488,7 @@ impl Simulator {
             series: Arc::new(()),
             boost: Boost::default(),
             crawl: Crawl::default(),
+            peaks: Vec::new(),
             model,
         };
         let targets = simulator.targets();
@@ -606,6 +609,31 @@ impl Simulator {
     #[must_use]
     pub fn value_at(&self, symbol: SymbolId) -> f64 {
         self.state.values.get(symbol.index()).copied().unwrap_or(f64::NAN)
+    }
+
+    /// Follows the largest absolute values of some variables from now on, whatever is
+    /// recorded. Names that do not exist are left out.
+    pub fn follow_peaks(&mut self, names: &[&str]) {
+        let symbols = names.iter().filter_map(|name| self.symbol_named(name));
+        self.peaks = symbols.map(|symbol| (symbol, 0.0)).collect();
+        if self.state.started {
+            self.note_peaks();
+        }
+    }
+
+    /// The largest absolute value of a variable at the start and at the ends of all
+    /// steps, in SI units, or `None` if [`follow_peaks`](Self::follow_peaks) did not
+    /// get its name.
+    #[must_use]
+    pub fn peak(&self, name: &str) -> Option<f64> {
+        let symbol = self.symbol_named(name)?;
+        self.peaks.iter().find(|own| own.0 == symbol).map(|own| own.1)
+    }
+
+    fn note_peaks(&mut self) {
+        for (symbol, peak) in &mut self.peaks {
+            *peak = peak.max(self.state.values[symbol.index()].abs());
+        }
     }
 
     /// Chooses what to record, for all variables if `names` is empty. Earlier
@@ -1106,6 +1134,8 @@ impl Simulator {
             Sampling::Steps => self.record_row(),
             _ => self.record_samples()?,
         }
+        self.peaks.iter_mut().for_each(|own| own.1 = 0.0);
+        self.note_peaks();
         self.finish_point();
         self.companion_starts()?;
         self.end_start_phase();
@@ -1514,6 +1544,8 @@ impl Simulator {
             self.counts.steps = steps;
             // If this fails, the next attempt says so. The first error matters.
             let _ = self.companion_returns(place.as_ref());
+        } else {
+            self.note_peaks();
         }
         self.counts.elapsed += clock.elapsed();
         result
@@ -2132,6 +2164,8 @@ impl Simulator {
             self.state.time = time;
             self.state.values = values;
             self.tally_step(start);
+            // The event can change them.
+            self.note_peaks();
             self.begin_event()?;
             self.record_samples()?;
             self.record_before_event();

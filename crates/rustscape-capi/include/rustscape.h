@@ -1938,6 +1938,11 @@ rustscape_status rustscape_split_get(
     size_t index,
     rustscape_coupler *coupler);
 
+/** Gives problems that did not prevent the run, beside those of the model. */
+rustscape_status rustscape_split_warnings(
+    const rustscape_split *split,
+    rustscape_messages **messages);
+
 /** Gives a text for people about the pieces and the errors, which belongs to the run. */
 rustscape_status rustscape_split_text(
     const rustscape_split *split,

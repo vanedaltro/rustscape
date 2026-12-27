@@ -582,14 +582,15 @@ impl Model {
         let run = || {
             let mut run = self.0.split(&session::CompileOptions::default())?.simulate(&options)?;
             run.run()?;
-            Ok((run.results()?, run.report()))
+            Ok((run.results()?, run.report(), run.warnings()))
         };
-        let (results, report) = computed(py, run)?.map_err(|error| raise(py, &error))?;
+        let (results, report, warnings) = computed(py, run)?.map_err(|error| raise(py, &error))?;
         let error = |own: &session::CouplerError| {
             make(py, "CouplerError", (&own.coupler, own.error, own.largest))
         };
         let couplers: Vec<_> = report.couplers.iter().map(error).collect::<PyResult<_>>()?;
-        make(py, "SplitRun", (Bound::new(py, Results(results))?, couplers, report.to_string()))
+        let results = Bound::new(py, Results(results))?;
+        make(py, "SplitRun", (results, couplers, messages(py, &warnings)?, report.to_string()))
     }
 
     /// Runs the model once in one piece and proposes components that a coupler could

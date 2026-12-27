@@ -758,6 +758,9 @@ connections
   connect(line.n, c.p, load.p);
   connect(source.n, c.n, load.n, ground.V);
 end
+equations
+  assert(load.v < {50, 'V'}, 'too much', Action = simscape.enum.assert.action.warn);
+end
 end
 )")
       .model();
@@ -777,6 +780,7 @@ void pieces() {
   CHECK(one.couplers.size() == 1 && one.couplers[0].name == "line");
   CHECK(one.couplers[0].error > 0.0 && one.couplers[0].error < 0.03 * one.couplers[0].largest);
   CHECK(one.text.find("2 pieces") != std::string::npos);
+  CHECK(!one.warnings.empty() && one.warnings[0].text.find("too much") != std::string::npos);
   options.interval.reset();
   FAILS("cannot-split", model.run_split(options));
 

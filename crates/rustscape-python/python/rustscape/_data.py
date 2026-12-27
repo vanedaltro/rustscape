@@ -706,10 +706,14 @@ class CouplerError:
 
 @dataclass(frozen=True, eq=False)
 class SplitRun:
-    """A complete run of a model in pieces."""
+    """A complete run of a model in pieces.
+
+    `warnings` are problems that did not prevent the run, beside those of the model.
+    """
 
     results: Results
     couplers: list[CouplerError]
+    warnings: list[Message]
     text: str
 
     def __str__(self) -> str:

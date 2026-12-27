@@ -134,7 +134,7 @@ If two parts are also connected in another way than through couplers, they stay 
 
 ### What the error means
 
-The run reports for each coupler the largest difference between what it passes on and what the ordinary component would pass at the same moment: for an inductor a current, for a capacitor a voltage. It comes only from the delay, and shrinks with the square of `delay_time` as long as the network is slow compared with it. In the tests, the difference from the network without couplers is never larger for the variable that the coupler passes on. The error of the solver, which `--rtol` sets, comes on top. `wave_line` reports 0.
+The run reports for each coupler the largest difference between what it passes on and what the ordinary component would pass at the same moment: for an inductor a current, for a capacitor a voltage. Both sides are looked at after each of their steps. It comes only from the delay, and shrinks with the square of `delay_time` as long as the network is slow compared with it. In the tests, the difference from the network without couplers is never larger for the variable that the coupler passes on. The error of the solver, which `--rtol` sets, comes on top. `wave_line` reports 0.
 
 A coupler never supplies energy, so it cannot make a stable network unstable. But a delay that is too long bends the results. `limit` ends the run with a message that names the coupler as soon as the error becomes larger. By default there is no limit.
 
@@ -163,7 +163,7 @@ It does not pay for a uniform network, even a large one. Equal pieces gain only 
 
 ```console
 $ rustscape run net.scape --stop 0.02 --places
-splitting this model gains nothing: there is only one thread, and pieces gain by being computed at the same time
+splitting this model gains nothing: with one thread, pieces only gain if one of them needs much shorter steps than a large rest, which this estimate cannot see
 places, each with its gain and error if it is the only one:
   line: 0.03 times as fast, 45 % and 55 % of the network, error 4.7e-2 of 4.8e0 (1.0 %)
     foundation.electrical.couplers.split_inductor(delay_time = 1.8e-5)
@@ -187,4 +187,4 @@ These are estimates with limits:
 | Python | `model.run_split(stop=1, interval=1e-3)` | `model.places_to_split(stop=1)` |
 | Lua | `model:run_split { stop = 1, interval = 1e-3 }` | `model:places_to_split { stop = 1 }` |
 
-In a browser, and so in the editor on the site, everything has one thread. Faults, energy accounts, profiles and views of mechanisms are not available for a run in pieces.
+In a browser, and so in the editor on the site, everything has one thread. Faults, phasors, energy accounts, profiles and views of mechanisms are not available for a run in pieces, nor are digital parts and SPICE netlists.

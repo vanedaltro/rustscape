@@ -157,6 +157,10 @@ impl Model {
         options: &Options,
     ) -> Outcome<SplitPlaces> {
         let threads = options.processors();
+        if options.stop <= 0.0 {
+            let text = "places to split are found with a run, which must be longer than 0 s";
+            return Err(Diagnostic::error("invalid-setting", text).into());
+        }
         let found = self.replaceable();
         let names: Vec<&str> = found.iter().map(|(name, _)| name.as_str()).collect();
         let parts = self.equations().parts_between(&names);
@@ -304,7 +308,9 @@ fn choose(parts: &Parts, mut places: Vec<SplitPlace>, work: &Work) -> SplitPlace
 fn no_gain(best: &SplitPlace, work: &Work) -> String {
     let windows = work.length / best.delay_time;
     if work.threads < 2 {
-        "there is only one thread, and pieces gain by being computed at the same time".to_owned()
+        "with one thread, pieces only gain if one of them needs much shorter steps than a large \
+         rest, which this estimate cannot see"
+            .to_owned()
     } else if windows > work.steps {
         format!(
             "an error of one percent at the best place, `{}`, needs a delay of {:.1e} s, so that \

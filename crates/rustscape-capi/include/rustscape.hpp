@@ -2548,6 +2548,8 @@ struct CouplerError {
 struct SplitRun {
   Results results;
   std::vector<CouplerError> couplers;
+  /// Problems that did not prevent the run, beside those of the model.
+  std::vector<Message> warnings;
   /// A text for people about the pieces and the errors.
   std::string text;
 };
@@ -2636,7 +2638,11 @@ class Model {
     detail::check(rustscape_split_results(handle.get(), results.out()));
     const char *text = nullptr;
     detail::check(rustscape_split_text(handle.get(), &text));
-    SplitRun run{Results(std::move(results)), {}, text};
+    SplitRun run{
+        Results(std::move(results)),
+        {},
+        detail::ask<rustscape_messages, rustscape_split>(rustscape_split_warnings, handle.get()),
+        text};
     std::size_t count = 0;
     detail::check(rustscape_split_count(handle.get(), &count));
     for (std::size_t index = 0; index < count; ++index) {

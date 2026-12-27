@@ -85,6 +85,26 @@ fn inductor_differs_by_no_more_than_it_says() {
 }
 
 #[test]
+fn errors_between_the_exchanges_are_seen() {
+    // Half a period passes between two exchanges, so that each finds the same phase.
+    let text = SOURCE.replace("{50, 'Hz'}", "{1000, 'Hz'}");
+    let model = net(
+        &format!(
+            "{text}\nline = foundation.electrical.couplers.split_inductor(l = {{10, 'mH'}},
+                 delay_time = {{0.5, 'ms'}});"
+        ),
+        WIRES,
+    );
+    let (own, report) = split(&model, &options(0.05, 1e-5));
+    let most = |name: &str| {
+        own.column(name).unwrap().iter().fold(0.0_f64, |most, value| most.max(value.abs()))
+    };
+    let gap = most("line.gap_p").max(most("line.gap_n"));
+    let error = report.couplers[0].error;
+    assert!((error - gap).abs() < 0.02 * gap, "{gap}, but {error}");
+}
+
+#[test]
 fn threads_and_grounds_change_nothing() {
     let model = split_line(2e-5);
     let mut last: Option<Results> = None;
@@ -109,7 +129,12 @@ fn threads_and_grounds_change_nothing() {
     }
     // The same equations in one piece.
     let one = whole(&model, &options(0.02, 1e-4));
-    let far = difference(&one, &last.unwrap(), &["load.v", "source.i", "line.gap_p"]);
+    let last = last.unwrap();
+    let names = |own: &Results| -> Vec<String> {
+        own.columns().iter().map(|own| own.name.clone()).collect()
+    };
+    assert_eq!(names(&one), names(&last));
+    let far = difference(&one, &last, &["load.v", "source.i", "line.gap_p"]);
     assert!(far < 5e-3, "{far}");
 }
 
@@ -246,9 +271,44 @@ fn messages_name_the_coupler() {
     let error = failure(bridged.split(&CompileOptions::default()));
     assert!(error.contains("`line`") && error.contains("another way"), "{error}");
 
+    let error = failure(split_line(2e-5).split(&CompileOptions::phasor(50.0)));
+    assert!(error.contains("phasors"), "{error}");
+    let text = format!(
+        "component net\ncomponents\n{SOURCE}
+         line = foundation.electrical.couplers.split_inductor;\nend\nconnections\n{WIRES}\nend\nend\n"
+    );
+    let project = Project::from_text("net.scape", &text);
+    let faulty = project.model_with_faults(None, &[], &["open(load.p, from = 1 ms)"]).unwrap();
+    let error = failure(faulty.split(&CompileOptions::default()));
+    assert!(error.contains("faults"), "{error}");
+    let nothing = Options { stop: 0.0, ..Options::default() };
+    let error = failure(plain.places_to_split(&CompileOptions::default(), &nothing));
+    assert!(error.contains("longer than 0 s"), "{error}");
+
     let split = split_line(2e-5).split(&CompileOptions::default()).unwrap();
     let error = failure(split.simulate(&Options::default()));
     assert!(error.contains("interval"), "{error}");
+}
+
+#[test]
+fn warnings_and_idle_couplers_are_told() {
+    let text = format!(
+        "component net\ncomponents\n{SOURCE}
+         line = foundation.electrical.couplers.split_inductor;
+         idle = foundation.electrical.couplers.split_inductor;
+         back = foundation.electrical.elements.resistor;\nend\nequations
+         assert(load.v < {{10, 'V'}}, 'too much', Action = simscape.enum.assert.action.warn);\nend
+         connections\n{WIRES}\nconnect(idle.p, back.p, load.p); connect(idle.n, back.n);\nend\nend\n"
+    );
+    let model = Project::from_text("net.scape", &text).model(None, &[]).unwrap();
+    let split = model.split(&CompileOptions::default()).unwrap();
+    let mut run = split.simulate(&options(0.005, 1e-4)).unwrap();
+    run.run().unwrap();
+    let warnings = run.warnings();
+    assert!(warnings.iter().any(|own| own.message.contains("too much")), "{warnings:?}");
+    let report = run.report();
+    assert_eq!(report.idle, ["idle"]);
+    assert!(report.to_string().contains("separate nothing: idle"), "{report}");
 }
 
 /// A chain of sections with an inductor `tie` after some of them.

@@ -308,13 +308,17 @@ fn amplitudes_are_computed_around_a_frequency() {
 }
 
 /// Two networks with something between them.
-fn net(coupler: &str) -> Directory {
-    let text = format!(
+fn net(line: &str) -> Directory {
+    Directory::with(&[("net.scape", &net_text(line))])
+}
+
+fn net_text(line: &str) -> String {
+    format!(
         "component net
   components
     source = foundation.electrical.sources.ac_voltage(amp = {{100, 'V'}}, frequency = {{50, 'Hz'}});
     r = foundation.electrical.elements.resistor(R = {{1, 'Ohm'}});
-    line = {coupler};
+    line = {line};
     c = foundation.electrical.elements.capacitor(c = {{20, 'uF'}}, r = {{0.1, 'Ohm'}});
     load = foundation.electrical.elements.resistor(R = {{20, 'Ohm'}});
     ground = foundation.electrical.elements.reference;
@@ -327,8 +331,7 @@ fn net(coupler: &str) -> Directory {
   end
 end
 "
-    );
-    Directory::with(&[("net.scape", &text)])
+    )
 }
 
 const COUPLER: &str = "foundation.electrical.couplers.split_inductor(l = {10, 'mH'}, \
@@ -361,6 +364,29 @@ fn pieces_need_a_coupler_and_an_interval() {
     let whole = net("foundation.electrical.elements.inductor");
     let none = whole.run(&["run", "net.scape", "--split", "--interval", "1e-4"]).with(1);
     assert!(none.errors.contains("error[cannot-split]"), "{}", none.errors);
+}
+
+#[test]
+fn pieces_are_refused_where_they_would_be_ignored() {
+    let coil = "coil\nv1 1 0 dc 1\nr1 1 0 1k\n.tran 1u 10u\n.end\n";
+    let counter = "module counter; initial $finish; endmodule\n";
+    let text = net_text(COUPLER);
+    let here = Directory::with(&[("net.scape", &text), ("coil.cir", coil), ("counter.v", counter)]);
+    for name in ["--split", "--places"] {
+        for words in [
+            &["run", "coil.cir", name][..],
+            &["run", "counter.v", name],
+            &["run", "net.scape", "--digital", "counter.v", name],
+        ] {
+            let done = here.run(words).with(2);
+            assert!(done.errors.contains(&format!("`{name}`")), "{words:?}: {}", done.errors);
+        }
+    }
+    let both = ["run", "net.scape", "--interval", "1e-4", "--split"];
+    for name in ["--summary", "--places"] {
+        let done = here.run(&[&both[..], &[name]].concat()).with(2);
+        assert!(done.errors.contains(&format!("`{name}`")), "{}", done.errors);
+    }
 }
 
 #[test]

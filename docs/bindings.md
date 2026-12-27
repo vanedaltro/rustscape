@@ -52,7 +52,7 @@ Names are those of the model: `motor.i`, and `der(x)` for a derivative that the 
 | | `stated_faults` | The [faults](#faults) that its parts state |
 | | `compile(options)` | |
 | | `coupled(digital, links, options)` | Joins the model with a digital design or with pins; see [digital and analog parts](#digital-and-analog-parts) |
-| | `run_split(options)` | Runs the model in [pieces with steps of their own](large-networks.md#pieces), split at the couplers in it. Needs `interval`. Gives the results, the error of each coupler, and a text for people |
+| | `run_split(options)` | Runs the model in [pieces with steps of their own](large-networks.md#pieces), split at the couplers in it. Needs `interval`. Gives the results, the error of each coupler, warnings, and a text for people |
 | | `places_to_split(options)` | Runs the model once and [proposes couplers](large-networks.md#finding-places), each with the gain and error to expect, or says why none would help |
 | | `export_unit(path, options)` | Writes a [simulation unit](#simulation-units). Gives notes for the user |
 | Compiled model | `inputs`, `parameters`, `variables`, `functions` | Names with the declared and the SI unit |

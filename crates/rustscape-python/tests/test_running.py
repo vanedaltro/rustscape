@@ -303,6 +303,9 @@ connections
     connect(line.n, c.p, load.p);
     connect(source.n, c.n, load.n, ground.V);
 end
+equations
+    assert(load.v < {50, 'V'}, 'too much', Action = simscape.enum.assert.action.warn);
+end
 end
 """
 
@@ -319,6 +322,7 @@ def test_a_network_runs_in_pieces() -> None:
     assert "2 pieces" in str(first) and len(first.results["load.v"]) == 201
     (line,) = first.couplers
     assert line.name == "line" and 0 < line.error < 0.03 * line.largest
+    assert "too much" in str(first.warnings[0])
     for other in runs[1:]:
         assert np.array_equal(first.results["load.v"], other.results["load.v"])
     with pytest.raises(Error, match="interval"):

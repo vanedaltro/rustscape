@@ -3,10 +3,12 @@
 
 use std::ffi::CString;
 
+use rustscape::Diagnostic;
 use rustscape::session::{Results, SplitPlaces, SplitReport};
 
 use crate::foreign::{Give, In, Made, Out, OutText, RecordIn, RecordOut, Text};
 use crate::list::entry;
+use crate::message::{Messages, rustscape_messages};
 use crate::model::rustscape_model;
 use crate::object::Opaque;
 use crate::options::{compile_options, options, rustscape_compile_options, rustscape_options};
@@ -24,6 +26,7 @@ pub struct Split {
     results: Results,
     report: SplitReport,
     names: Vec<CString>,
+    warnings: Vec<Diagnostic>,
     text: CString,
 }
 
@@ -51,6 +54,7 @@ pub extern "C" fn rustscape_model_run_split(
         split.put(Split {
             results: run.results()?,
             names: report.couplers.iter().map(|own| c_text(&own.coupler)).collect(),
+            warnings: run.warnings(),
             text: c_text(&report.to_string()),
             report,
         });
@@ -107,6 +111,19 @@ pub extern "C" fn rustscape_split_get(
         let found = entry(&own.report.couplers, index, "coupler")?;
         let (error, largest) = (found.error, found.largest);
         coupler.put(&rustscape_coupler { size: 0, name, error, largest }, "coupler")
+    })
+}
+
+/// Gives problems that did not prevent the run, beside those of the model.
+#[unsafe(no_mangle)]
+pub extern "C" fn rustscape_split_warnings(
+    split: In<rustscape_split>,
+    messages: Made<rustscape_messages>,
+) -> rustscape_status {
+    call(|| {
+        messages.clear("messages")?;
+        messages.put(Messages::new(&split.get()?.warnings));
+        Ok(())
     })
 }
 

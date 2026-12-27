@@ -93,8 +93,7 @@ impl Pieces {
 
     /// Advances all pieces to a time after the start, on up to so many threads.
     /// `advance` advances one of them to a time and may use what belongs to it in
-    /// `own`; `look` sees all of them after each exchange. The number of threads has no
-    /// influence on the results.
+    /// `own`. The number of threads has no influence on the results.
     ///
     /// # Errors
     ///
@@ -109,7 +108,6 @@ impl Pieces {
         threads: usize,
         own: &mut [T],
         advance: impl Fn(&mut Simulator, &mut T, f64) -> Outcome<Progress> + Sync,
-        mut look: impl FnMut(&[&mut Simulator]),
     ) -> Outcome<Progress> {
         assert_eq!(own.len(), self.runs.len(), "something for each piece");
         let Self { runs, links, window, time } = self;
@@ -177,7 +175,6 @@ impl Pieces {
                 let mut runs: Vec<&mut Simulator> =
                     pieces.iter_mut().map(|piece| &mut *piece.0).collect();
                 exchange(&mut runs, links)?;
-                look(&runs);
             }
             Ok(Progress::Reached)
         })

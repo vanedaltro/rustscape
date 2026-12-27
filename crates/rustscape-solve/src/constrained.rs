@@ -1,7 +1,7 @@
 //! Nonlinear equations with wishes: values that satisfy equations exactly and
 //! come as close as possible to wanted ones.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
 use rustscape_compile::native::{Acceleration, Accelerator};
@@ -620,7 +620,13 @@ pub(crate) fn terms_with_symbols(graph: &Graph, root: ExprId) -> Vec<(usize, Exp
     }
     let mut owner: BTreeMap<usize, ExprId> = BTreeMap::new();
     let mut pending = vec![root];
+    let mut seen = HashSet::new();
     while let Some(id) = pending.pop() {
+        if !seen.insert(id) {
+            // Several sums share this one. To follow it each time could take for ever.
+            owner.extend(symbols_in(graph, id).into_iter().map(|symbol| (symbol, root)));
+            continue;
+        }
         if let Op::Binary(BinaryOp::Add, a, b) = graph.op(id) {
             pending.extend([*a, *b]);
             continue;
@@ -672,6 +678,29 @@ mod tests {
         let mut values = vec![1.0];
         equations.follow(&CONTEXT, &mut values, &goals, &bounds).unwrap();
         assert!((values[0] + 1.769_292_354_238_631).abs() < 1e-9, "{values:?}");
+    }
+
+    #[test]
+    fn sums_that_share_sums_are_followed_once() {
+        // Each sum adds the two before it, so that there are more ways through them
+        // than anybody could follow.
+        let mut graph = Graph::default();
+        let symbols: Vec<ExprId> = (0..30).map(|k| variable(&mut graph, k)).collect();
+        let sum = |graph: &mut Graph, list: &[ExprId]| {
+            list.iter().copied().reduce(|a, b| graph.binary(BinaryOp::Add, a, b)).unwrap()
+        };
+        let (mut before, mut last) = (sum(&mut graph, &symbols[..18]), symbols[18]);
+        for _ in 0..90 {
+            let next = graph.binary(BinaryOp::Add, before, last);
+            (before, last) = (last, next);
+        }
+        let square = graph.binary(BinaryOp::Multiply, symbols[20], symbols[20]);
+        let root = graph.binary(BinaryOp::Add, last, square);
+        let found = terms_with_symbols(&graph, root);
+        let whole = |k: &usize| *k <= 18;
+        let expected: Vec<_> = (0..19).chain([20]).map(|k| (k, whole(&k))).collect();
+        let found: Vec<_> = found.iter().map(|(k, term)| (*k, *term == root)).collect();
+        assert_eq!(found, expected);
     }
 
     #[test]

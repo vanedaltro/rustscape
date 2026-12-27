@@ -278,6 +278,9 @@ connections
     connect(line.n, c.p, load.p);
     connect(source.n, c.n, load.n, ground.V);
 end
+equations
+    assert(load.v < {50, 'V'}, 'too much', Action = simscape.enum.assert.action.warn);
+end
 end
 ]]
             text = text:gsub("COUPLER", coupler)
@@ -296,6 +299,7 @@ end
         equal(one.couplers[1].name, "line")
         assert(one.couplers[1].error > 0 and one.couplers[1].error < 0.03 * one.couplers[1].largest)
         assert(one.text:find("2 pieces", 1, true))
+        assert(tostring(one.warnings[1].message):find("too much", 1, true))
         fails("cannot-split", "interval", model.run_split, model, { stop = 0.02 })
 
         local found = net("foundation.electrical.elements.inductor")

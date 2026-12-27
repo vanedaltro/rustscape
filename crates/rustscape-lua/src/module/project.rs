@@ -186,8 +186,14 @@ impl Class for Model {
                 })
             })?;
             let results = create(lua, run.results()?)?;
+            let warnings = messages(lua, &run.warnings())?;
             let text = report.to_string();
-            Ok(record!(lua, { results: results, couplers: couplers, text: text })?)
+            Ok(record!(lua, {
+                results: results,
+                couplers: couplers,
+                warnings: warnings,
+                text: text,
+            })?)
         })?;
         methods.read("places_to_split", 1, |lua, own, arguments| {
             let found = own.places_to_split(&CompileOptions::default(), &options(arguments)?)?;
