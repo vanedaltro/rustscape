@@ -21,5 +21,5 @@
 ## 4. Release
 
 - [x] 4.1 Make the palette load in about a second, add examples of each field, files, saved work and links, and verify that no request leaves the site
-- [ ] 4.2 Add the checks of the editor to those of the project, publish it with the site, with a limit of its size, and verify the published page
+- [x] 4.2 Add the checks of the editor to those of the project, publish it with the site, with a limit of its size, and verify the published page
 - [ ] 4.3 Build the desktop program for Linux, macOS and Windows and verify it opens, runs and saves an example on each

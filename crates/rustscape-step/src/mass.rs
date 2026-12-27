@@ -373,10 +373,14 @@ fn together(body: &Body, sides: Vec<Side>) -> Sum {
         [-xy, trace - squares[1], -yz],
         [-zx, -yz, trace - squares[2]],
     ];
+    // `powi` may give another last digit in another build, and all languages
+    // shall give the same.
+    let cube = size * size * size;
+    let fifth = cube * size * size;
     Sum {
-        volume: volume * size.powi(3),
+        volume: volume * cube,
         centre: from_fn(|k| body.middle[k] + centre[k] * size),
-        inertia: own.map(|row| row.map(|x| x * size.powi(5))),
+        inertia: own.map(|row| row.map(|x| x * fifth)),
         error: (faces + spread + open) / volume.abs(),
         worst: worst.unwrap_or(0),
         apart: spread + open > faces,

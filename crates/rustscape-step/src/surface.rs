@@ -274,7 +274,8 @@ impl Surface {
     pub fn normal(&self, uv: [f64; 2]) -> Option<Vector> {
         let (_, u, v) = self.eval(uv);
         let own = cross(u, v);
-        (length(own) > 1e-9 * length(u).max(length(v)).powi(2)).then(|| unit(own))?
+        let longest = length(u).max(length(v));
+        (length(own) > 1e-9 * (longest * longest)).then(|| unit(own))?
     }
 
     /// The same, at a pole the mean of the directions around it. That of a ball
