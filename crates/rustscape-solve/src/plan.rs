@@ -9,6 +9,7 @@ use rustscape_compile::{CompiledModel, Host, Runtime, SymbolId, SymbolKind, Syst
 use rustscape_ir::{Diagnostic, ExprId, Graph, HostFunction, Model, Op, UnaryOp};
 
 use crate::constrained::{Constrained, symbols_in};
+use crate::crew::Crew;
 use crate::diagnose::largest;
 use crate::integrate::Past;
 use crate::limit::{self, LIMITED, Limits};
@@ -131,6 +132,15 @@ pub(crate) struct Factors {
 }
 
 impl Factors {
+    /// Lets a crew compute large lists of constraints. The factorisation stays on
+    /// one thread: it takes a few hundredths of a run, and the order that keeps the
+    /// factors small leaves a long feeder no branches to share out.
+    pub fn share(&mut self, crew: &Arc<Crew>) {
+        if let Some(projection) = &mut self.projection {
+            projection.share(crew);
+        }
+    }
+
     /// Replaces a right-hand side by the solution.
     fn solve(&mut self, right: &mut [f64]) {
         during(Activity::Solution, || self.solver.solve(right));
@@ -502,6 +512,16 @@ impl Plan {
         for tape in tapes.into_iter().chain(slopes) {
             tape.accelerate(accelerator, account);
         }
+    }
+
+    /// Lets a crew compute large lists of expressions.
+    pub fn share(&mut self, crew: &Arc<Crew>) {
+        let tapes = [&mut self.watch, &mut self.residual, &mut self.eliminated];
+        let slopes = match &mut self.slopes {
+            Slopes::Listed(tape) => Some(tape),
+            Slopes::Swept(_) => None,
+        };
+        tapes.into_iter().chain(slopes).for_each(|tape| tape.share(crew));
     }
 
     /// Every symbol that is solved for or integrated.

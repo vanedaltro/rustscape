@@ -13,6 +13,7 @@ mod companion;
 mod complex;
 mod constrained;
 mod count;
+mod crew;
 mod delay;
 mod diagnose;
 mod dual;

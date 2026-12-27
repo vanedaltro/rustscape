@@ -176,7 +176,7 @@ fn case(words: &[String]) {
     let _ = std::io::stdin().read(&mut [0]);
 }
 
-fn run(network: &Network, size: &str, _threads: &str) -> (String, f64, u64) {
+fn run(network: &Network, size: &str, threads: &str) -> (String, f64, u64) {
     let clock = Instant::now();
     let mut project = Project::new();
     if let Some(package) = network.package {
@@ -190,7 +190,8 @@ fn run(network: &Network, size: &str, _threads: &str) -> (String, f64, u64) {
     let clock = Instant::now();
     let compiled = model.compile(&CompileOptions::default()).expect("compiles");
     let compiling = clock.elapsed();
-    let options = Options { profile: true, ..Options::until(network.stop) };
+    let threads = threads.parse().expect("a number of threads");
+    let options = Options { profile: true, threads, ..Options::until(network.stop) };
     let mut run = compiled.simulate(&options).expect("valid options");
     let clock = Instant::now();
     run.run().expect("runs");

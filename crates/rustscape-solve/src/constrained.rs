@@ -2,12 +2,14 @@
 //! come as close as possible to wanted ones.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use rustscape_compile::native::{Acceleration, Accelerator};
 use rustscape_ir::{
     BinaryOp, DEFAULT_SIZE_LIMIT, Diagnostic, ExprId, Graph, HostFunction, Op, Shape, VariableId,
 };
 
+use crate::crew::Crew;
 use crate::diagnose::largest;
 use crate::limit::{LIMITED, Limits};
 use crate::linear::{LinearSolver, Pattern, solver};
@@ -229,6 +231,12 @@ impl Constrained {
     pub fn accelerate(&mut self, accelerator: &dyn Accelerator, account: &mut Acceleration) {
         self.residual.accelerate(accelerator, account);
         self.slopes.accelerate(accelerator, account);
+    }
+
+    /// Lets a crew compute equations and slopes.
+    pub fn share(&mut self, crew: &Arc<Crew>) {
+        self.residual.share(crew);
+        self.slopes.share(crew);
     }
 
     fn errors(&self, context: &Context, values: &[f64], shift: &[f64]) -> Option<Vec<f64>> {

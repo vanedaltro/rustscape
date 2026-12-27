@@ -6,12 +6,14 @@
 //! attempt to go on fails until an input or parameter changes.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use rustscape_compile::native::{Acceleration, Accelerator};
 use rustscape_compile::{Check, CompiledModel, Stage, Subject};
 use rustscape_ir::{Action, BinaryOp, Diagnostic, ExprId, Op, Severity, UnaryOp};
 
 use super::{Outcome, Simulator};
+use crate::crew::Crew;
 use crate::tape::Tape;
 
 /// How many warnings an assertion may give in one step.
@@ -52,6 +54,11 @@ impl Monitor {
 }
 
 impl Monitor {
+    /// Lets a crew compute the checks.
+    pub fn share(&mut self, crew: &Arc<Crew>) {
+        self.tape.share(crew);
+    }
+
     pub fn accelerate(&mut self, accelerator: &dyn Accelerator, account: &mut Acceleration) {
         self.tape.accelerate(accelerator, account);
     }
