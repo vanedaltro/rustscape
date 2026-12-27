@@ -156,11 +156,11 @@ end
 swing = rustscape.Project.from_text("pendulum.scape", PENDULUM).model().compile().simulate(stop=20)
 swing.run()
 motion = swing.view(["hinge.q"], title="A pendulum", limit=100_000, height=360)
-print(motion, len(motion.notes))
+print(motion, motion.notes[1])
 ```
 
 ```text
-<rustscape.Motion of A pendulum> 1
+<rustscape.Motion of A pendulum> Boxes stand for the shapes of bob.
 ```
 
 - **Size:** an object adds at most 2 MB to the notebook. For a motion, `limit` is another number of bytes: moments are left out until it fits, and shapes with many triangles become boxes if they need too much room. The cell says what was left out, and so does `motion.notes`. `save_view` writes [the page](../multibody.md#a-page-with-the-motion) without this limit.
