@@ -11,10 +11,7 @@ interpreter=$2
 root=$(cd "$(dirname "$0")/../.." && pwd)
 place=$(mktemp -d "${TMPDIR:-/tmp}/rustscape.XXXXXX")
 trap 'rm -rf "$place"' EXIT
-case $archive in
-*.zip) unzip -q "$archive" -d "$place" ;;
-*) tar -xzf "$archive" -C "$place" ;;
-esac
+sh "$root/xtask/try/unpack.sh" "$archive" "$place"
 folder=$(echo "$place"/*)
 test -s "$folder/licences.txt"
 test -s "$folder/LICENSE"

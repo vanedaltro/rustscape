@@ -51,7 +51,10 @@ def test_the_types_fit_the_programs(tmp_path: Path) -> None:
     config.write_text("[mypy]\nstrict = True\n")
     options = ["--config-file", str(config), "--cache-dir", str(tmp_path / "cache")]
     run("-m", "mypy", *options, "-p", "rustscape", cwd=tmp_path)
-    run("-m", "mypy", *options, str(HERE), str(HERE.parent / "examples"), cwd=tmp_path)
+    # A program for one system must not hide a mistake that another one shows.
+    for system in ("linux", "darwin", "win32"):
+        own = [*options, "--platform", system, str(HERE), str(HERE.parent / "examples")]
+        run("-m", "mypy", *own, cwd=tmp_path)
 
 
 def test_everything_has_a_description() -> None:

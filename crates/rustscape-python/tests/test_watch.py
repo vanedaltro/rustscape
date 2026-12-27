@@ -115,10 +115,9 @@ def test_mistakes(lag: CompiledModel) -> None:
         run.repeat([InputChange(1, "v", 2)])
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="needs a timer")
 def test_ctrl_c_ends_waiting_for_a_picture(lag: CompiledModel) -> None:
-    # The types of Windows have no timer.
-    assert sys.platform != "win32"
+    if sys.platform == "win32":
+        pytest.skip("Windows has no timer that sends a signal")
     run = lag.simulate()
     watch = run.watch()
 

@@ -102,7 +102,7 @@ jobs:
           - { platform: linux-x86_64, runner: ubuntu-24.04, system: linux-x64 }
           - { platform: linux-aarch64, runner: ubuntu-24.04-arm, system: linux-arm64 }
           - { platform: macos-aarch64, runner: macos-latest, system: darwin-arm64 }
-          - { platform: macos-x86_64, runner: macos-15-intel, system: darwin-x64 }
+          - { platform: macos-x86_64, runner: macos-15-intel, system: darwin-universal }
           - { platform: windows-x86_64, runner: windows-latest, system: win32-x64-archive }
     steps:
       - uses: actions/checkout@v7
@@ -118,29 +118,25 @@ jobs:
       - name: Pack it
         run: |
           mkdir programs
-          case "$RUNNER_OS" in
-            Windows) unzip -q files/rustscape-[0-9]*.zip -d programs ;;
-            *) tar -xzf files/rustscape-[0-9]*.tar.gz -C programs ;;
-          esac
+          sh xtask/try/unpack.sh files/rustscape-[0-9]* programs
           cargo xtask release extension "$(echo programs/rustscape-*)"
       - name: Get Visual Studio Code
         run: |
           mkdir code
+          case "$RUNNER_OS" in Linux) packed=code.tar.gz ;; *) packed=code.zip ;; esac
           address="https://update.code.visualstudio.com/latest/${{ matrix.system }}/stable"
-          curl --fail --silent --show-error --location --output code/packed "$address"
+          curl --fail --silent --show-error --location --output "$packed" "$address"
+          sh xtask/try/unpack.sh "$packed" code
           case "$RUNNER_OS" in
             Linux)
-              tar -xzf code/packed -C code
               sudo apt-get update
               sudo apt-get install --yes xvfb xauth libasound2t64 libgbm1 libgtk-3-0t64 libnss3 libxkbfile1
               # Ubuntu forbids programs that no package installed to make a sandbox.
               sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
               program=$(echo "$PWD"/code/VSCode-linux-*/code) ;;
             macOS)
-              unzip -q code/packed -d code
               program="$PWD/code/Visual Studio Code.app/Contents/MacOS/$(defaults read "$PWD/code/Visual Studio Code.app/Contents/Info" CFBundleExecutable)" ;;
             Windows)
-              unzip -q code/packed -d code
               program=$(cygpath --windows "$PWD/code/Code.exe") ;;
           esac
           echo "VSCODE=$program" >> "$GITHUB_ENV"

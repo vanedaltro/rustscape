@@ -22,7 +22,7 @@ Pictures SHALL stay visible in a saved notebook that is opened without a network
 
 #### Scenario: Notebook of somebody else
 - **WHEN** a saved notebook with motion is opened on a computer without the package
-- **THEN** the motion can be played
+- **THEN** its diagrams and curves are visible at once, and the motion can be played after the reader has trusted the notebook, or in an exported page
 
 ### Requirement: Bounded output
 The system SHALL limit the size of what it puts into a notebook, and SHALL say in the output what it left out.

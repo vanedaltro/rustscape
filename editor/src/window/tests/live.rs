@@ -105,7 +105,8 @@ fn a_run_with_a_pace_is_seen_and_gives_the_same_results(cx: &mut TestAppContext)
 #[gpui::test]
 fn a_paused_run_waits_and_shows_curves_that_are_chosen_then(cx: &mut TestAppContext) {
     let mut desk = driven(cx);
-    desk.pace("0.1");
+    // A computer with much to do needs time before it looks again.
+    desk.pace("0.01");
     desk.begin();
     desk.reach(0.05);
     desk.shell(|own, _, cx| own.wish(&Wish::Paused(true), cx));
@@ -135,7 +136,8 @@ fn a_paused_run_waits_and_shows_curves_that_are_chosen_then(cx: &mut TestAppCont
 #[gpui::test]
 fn inputs_that_change_during_a_run_are_noted(cx: &mut TestAppContext) {
     let mut desk = driven(cx);
-    desk.pace("0.1");
+    // A computer with much to do needs time before it looks again.
+    desk.pace("0.01");
     desk.begin();
     desk.reach(0.05);
     let write = |desk: &mut Desk<'_>, text: &str| {

@@ -50,7 +50,7 @@ impl Files {
     ///
     /// Fails if it is not there or has more than 100 MiB.
     pub fn read(&self, path: &Path) -> Result<Arc<[u8]>, Diagnostic> {
-        let found = path.to_str().and_then(|path| self.0.get(path));
+        let found = name(path).and_then(|path| self.0.get(&path));
         let found = found.ok_or_else(|| self.missing(path))?;
         if found.len() as u64 > LARGEST {
             return Err(unreadable(path, "it has more than 100 MiB"));
@@ -59,12 +59,11 @@ impl Files {
     }
 
     fn missing(&self, path: &Path) -> Diagnostic {
-        let text = format!("the project has no file `{}`", path.display());
+        let wanted = name(path).unwrap_or_else(|| path.display().to_string());
+        let text = format!("the project has no file `{wanted}`");
         let near = self.0.keys().find(|own| {
-            path.to_str().is_some_and(|path| {
-                let last = |own: &str| own.rsplit('/').next().unwrap_or(own).to_lowercase();
-                last(own) == last(path)
-            })
+            let last = |own: &str| own.rsplit('/').next().unwrap_or(own).to_lowercase();
+            last(own) == last(&wanted)
         });
         let help = match near {
             Some(near) => format!("there is `{near}`; write its path just so"),
@@ -105,6 +104,12 @@ fn plain(path: &Path) -> Option<PathBuf> {
         }
     }
     Some(own)
+}
+
+/// The path as texts write it. Windows puts other lines between its folders.
+fn name(path: &Path) -> Option<String> {
+    let path = path.to_str()?;
+    Some(if cfg!(windows) { path.replace('\\', "/") } else { path.to_owned() })
 }
 
 #[cfg(test)]

@@ -620,8 +620,7 @@ def fields(visit):
             mouse.click(*THEME)
         # Only those of the first cells do not move when others get larger.
         drag(visit, palette.part(name), canvas.cell(place % 2, place // 2))
-        text = visit.text()
-        assert name in text, (name, text)
+        text = visit.reads(lambda own, name=name: name in own)
         # Up to 32 letters are in a line, and the name of the part goes first.
         block = visit.answers("change")[-1][1]["names"][0]
         lines = 1 if len(f"{block} = {name}") <= 32 else 1 + -(-len(name) // 32)
@@ -691,8 +690,8 @@ def help_with_text(visit, first):
     visit.picture("t3-proposals")
     keys.press("ArrowDown")
     keys.press("Enter")
-    # The library puts the word into the text a moment later.
-    page.wait_for_timeout(100)
+    # The library puts the word into the text a moment later, and what is typed before that stands behind it.
+    visit.line(24, "other = foundation.electrical.elements.resistor")
     keys.type(";")
     visit.line(24, "other = foundation.electrical.elements.resistor;")
     keys.press("Enter")
@@ -701,7 +700,7 @@ def help_with_text(visit, first):
     page.mouse.move(*SECOND_PROPOSAL)
     visit.picture("t4-mouse")
     page.mouse.click(*SECOND_PROPOSAL)
-    page.wait_for_timeout(100)
+    visit.line(25, "third = foundation.electrical.elements.resistor")
     keys.type(";")
     visit.line(25, "third = foundation.electrical.elements.resistor;")
 
@@ -819,7 +818,7 @@ def check(visit, first):
         keys.type("% now\n")
         visit.reads(lambda own: own.startswith("% now\ncomponent"))
         visit.until(progress)
-        visit.picture("11-long")
+        # No picture here: on a busy computer the memory would be used up before the click.
         page.mouse.click(*STOP)
 
     results = visit.run("results", meanwhile)
@@ -829,7 +828,7 @@ def check(visit, first):
     visit.picture("12-stopped")
 
     begin = time.perf_counter()
-    results = visit.run("results", seconds=300)
+    results = visit.run("results", lambda: (visit.until(progress), visit.picture("11-long")), seconds=300)
     print(f"  the memory was used up after {time.perf_counter() - begin:.0f} s, with {results['rows']} rows")
     assert results["why"] == "memory", results["why"]
     visit.picture("12-memory")

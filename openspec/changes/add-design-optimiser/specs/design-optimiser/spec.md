@@ -7,7 +7,7 @@ Finds the parameters with which a model reaches a goal best and keeps the limits
 ## ADDED Requirements
 
 ### Requirement: Best design
-The system SHALL find values of chosen parameters, within their limits, that make a goal as small or as large as possible while all stated limits hold. Goals and limits SHALL be the end, the largest or smallest value, the mean or the integral of a variable, or the time when it reaches a value.
+The system SHALL find values of chosen parameters, within their limits, that make a goal as small or as large as possible while all stated limits hold. Goals and limits SHALL be the end, the largest or smallest value, the mean or the integral of a variable, or the time when it reaches a value. A time that never comes SHALL be reported as such and not as a number. If a model ends its run early, means and integrals SHALL go to that end.
 
 #### Scenario: Known optimum
 - **WHEN** a published test problem with limits is solved
@@ -18,10 +18,10 @@ The system SHALL find values of chosen parameters, within their limits, that mak
 - **THEN** it does so between the recorded times too
 
 ### Requirement: Whole numbers and lists
-The system SHALL accept parameters that are whole numbers and those chosen from a list of values or parts.
+The system SHALL accept parameters that are whole numbers and those chosen from a list of values or parts. It SHALL compute all combinations up to a number that the user can set, and SHALL say in the answer when it only searched among them.
 
 #### Scenario: Gears with whole teeth
-- **WHEN** the numbers of teeth of two gears are chosen for a ratio
+- **WHEN** the numbers of teeth of two gears are chosen for a ratio, with fewer combinations than that number
 - **THEN** the answer is the best of all combinations
 
 ### Requirement: Several cases
@@ -32,7 +32,7 @@ The system SHALL find one design that keeps the limits in every case that the us
 - **THEN** the design holds it with both, and the answer names the case that decides
 
 ### Requirement: Two goals
-The system SHALL compute designs of which none is better than another in both of two goals.
+The system SHALL compute designs of which none is better than another in both of two goals. The ends of the curve SHALL be the designs that are best for one goal and, among those, best for the other.
 
 #### Scenario: Known compromise
 - **WHEN** a problem with a known curve of compromises is solved

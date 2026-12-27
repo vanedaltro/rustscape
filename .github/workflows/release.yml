@@ -94,10 +94,7 @@ jobs:
       - name: C and C++
         run: |
           mkdir library
-          case "$RUNNER_OS" in
-            Windows) unzip -q files/rustscape-c-*.zip -d library ;;
-            *) tar -xzf files/rustscape-c-*.tar.gz -C library ;;
-          esac
+          sh xtask/try/unpack.sh files/rustscape-c-* library
           cargo xtask c test "$(echo library/rustscape-c-*)"
       - uses: ./.github/actions/lua
         with: { lua: lua }

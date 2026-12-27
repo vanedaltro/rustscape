@@ -13,10 +13,7 @@ archive=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 place=$(mktemp -d "${TMPDIR:-/tmp}/rustscape.XXXXXX")
 trap 'rm -rf "$place"' EXIT
 cd "$place"
-case $archive in
-*.zip) unzip -q "$archive" ;;
-*) tar -xzf "$archive" ;;
-esac
+sh "$root/xtask/try/unpack.sh" "$archive" .
 cd rustscape-*
 
 # Nothing of the computer that built it may help: no variables, and only the

@@ -13,10 +13,7 @@ place=$(mktemp -d "${TMPDIR:-/tmp}/rustscape.XXXXXX")
 trap 'rm -rf "$place"' EXIT
 cp -R "$root/bindings/c/sample" "$place/sample"
 cd "$place"
-case $archive in
-*.zip) unzip -q "$archive" ;;
-*) tar -xzf "$archive" ;;
-esac
+sh "$root/xtask/try/unpack.sh" "$archive" .
 library=$(echo "$place"/rustscape-c-*)
 [ -s "$library/share/doc/rustscape/licences.txt" ] || {
     echo "error: the licences of the parts are missing" >&2
