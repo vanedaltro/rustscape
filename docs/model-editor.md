@@ -102,7 +102,7 @@ sudo apt-get install pkg-config libfontconfig-dev libfreetype-dev \
 
 To run it, these are enough: `libfontconfig1`, `libfreetype6`, `libxcb1`, `libxkbcommon0`, `libxkbcommon-x11-0`, `libvulkan1`, and a driver for Vulkan, such as `mesa-vulkan-drivers`. It uses Wayland, with `libwayland-client0`, or X11. For an entry in your menu, copy `rustscape-editor.desktop` to `~/.local/share/applications`, `rustscape-editor.svg` to `~/.local/share/icons`, and the program to a folder in your `PATH`.
 
-Only macOS was tried by hand so far. A workflow of the project can build the program for Linux, macOS and Windows, and lets each one open a model, run it and save a copy.
+A workflow of the project builds the program for Linux, macOS and Windows, and lets each one open a model, run it and save a copy, with the same results. Nobody has used it by hand on Linux or Windows yet.
 
 ## Limits
 
