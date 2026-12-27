@@ -264,8 +264,8 @@ impl Simulation {
     ///     v = {value = {0, 'm/s'}, priority = priority.high};
     ///   end
     ///   equations
-    ///     x.der == v;
-    ///     {1, 'kg'}*v.der == {100, 'N/m'}*({1, 'm'} - x) - damping*v;
+    ///     der(x) == v;
+    ///     {1, 'kg'}*der(v) == {100, 'N/m'}*({1, 'm'} - x) - damping*v;
     ///   end
     /// end";
     /// let model = Project::from_text("positioner.scape", text).model(None, &[])?;
@@ -360,7 +360,7 @@ impl Project {
     ///     cost = 1;
     ///   end
     ///   equations
-    ///     {50, 'J/K'}*T.der == R*i^2 - {0.1, 'W/K'}*(T - {20, 'K'});
+    ///     {50, 'J/K'}*der(T) == R*i^2 - {0.1, 'W/K'}*(T - {20, 'K'});
     ///     cost == price + R/{10, 'Ohm'};
     ///   end
     /// end";
@@ -384,7 +384,7 @@ impl Project {
     /// };
     /// let found = Project::from_text("heater.scape", text).optimise(&study)?;
     ///
-    /// // Only 1 A with 10 Ohm or more is warm enough.
+    /// // With 500 mA, it would need the dear resistor of 47 Ohm.
     /// let best = found.best();
     /// assert_eq!(best.parameters[0].part.as_deref(), Some("B"));
     /// assert_eq!(best.value("R"), Some(10.0));
