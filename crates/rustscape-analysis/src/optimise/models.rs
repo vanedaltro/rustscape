@@ -363,6 +363,32 @@ impl<'a> Models<'a> {
         }
     }
 
+    /// The number that a goal is equal to, and its case.
+    pub fn deciding(&self, goal: usize, point: &Point) -> (Option<usize>, Row) {
+        let mut rows = self.goal_rows(goal);
+        let mut best = 0;
+        for k in 1..rows.len() {
+            if rows[k].1.value(point) > rows[best].1.value(point) {
+                best = k;
+            }
+        }
+        rows.swap_remove(best)
+    }
+
+    /// The case that a goal belongs to and its value, unless this is a time that
+    /// never came.
+    pub fn goal(&self, goal: usize, shown: &Shown) -> (Option<usize>, Option<f64>) {
+        let own = &self.problem.goals[goal];
+        let sign = if own.large { -1.0 } else { 1.0 };
+        let (case, row) = self.deciding(goal, &shown.point);
+        let is_known = |case: usize| self.reading(shown, case, &own.measure).value.is_some();
+        let known = match case {
+            Some(case) => is_known(case),
+            None => (0..self.cases.len()).all(is_known),
+        };
+        (case, known.then(|| sign * row.value(&shown.point)))
+    }
+
     fn set_limits(&mut self) {
         let stop = self.pattern.stop;
         let model = &self.pattern.model;
@@ -573,8 +599,7 @@ impl<'a> Models<'a> {
             let score = Score { violation, goal };
             if log.best.as_ref().is_none_or(|(best, _)| score.is_better(best)) {
                 log.best = Some((score, place.to_vec()));
-                let sign = if self.problem.goals[0].large { -1.0 } else { 1.0 };
-                log.progress.goal = Some(sign * goal);
+                log.progress.goal = self.goal(0, shown).1;
                 log.progress.kept = score.is_kept();
                 log.progress.design = self.values(place);
             }

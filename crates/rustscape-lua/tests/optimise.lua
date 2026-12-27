@@ -115,6 +115,17 @@ return {
         equal(found.conflict[1], 1)
     end },
 
+    { "a time that never comes is no number", function()
+        local problem = question()
+        problem.goals[1].smallest[3] = 5
+        local seen
+        local found = pattern():optimise(problem, { progress = function(own) seen = own end })
+        equal(found.kept, false)
+        equal(#found.designs[1].parameters[1].slopes, 0)
+        equal(seen.goal, nil)
+        assert(seen.design.damping >= 1)
+    end },
+
     { "a search can be stopped, and errors end it", function()
         local stop = rustscape.stop()
         local options = { stop = stop, runs = 1e9, starts = 1e6 }
@@ -164,6 +175,14 @@ return {
         end
         refused("needs `goals`", function(own) own.goals = nil end)
         refused("no measure `most`", function(own) own.goals[1].smallest[1] = "most" end)
+        refused("has too many items", function(own)
+            own.goals[1].smallest = { "reaches", "x", 0.9, "rising", 1 }
+        end)
+        refused("has too many items", function(own) own.limits[1].measure[3] = 1 end)
+        refused("has too many items", function(own)
+            -- LuaJIT could not keep them all.
+            for k = 1, 100000 do own.goals[1].smallest[k] = "end" end
+        end)
         refused("either `smallest` or `largest`", function(own) own.goals[1] = {} end)
         refused("no way `up`", function(own) own.goals[1].smallest[4] = "up" end)
         refused("needs one of", function(own) own.parameters[1].list = { 1 } end)

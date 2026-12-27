@@ -103,7 +103,7 @@ fn part(given: &Given) -> Answer<Part> {
 
 /// `{"largest", "x"}` or `{"reaches", "x", 0.9, "rising"}`
 fn measure(given: &Given) -> Answer<Measure> {
-    let mut items = given.items()?.into_iter();
+    let mut items = given.items(4)?.into_iter();
     let mut next = |what: &str| -> Answer<Given> {
         Ok(items.next().ok_or_else(|| given.refuse(&format!("a list with {what}")))?)
     };
@@ -233,7 +233,8 @@ impl Search {
 
 /// How far a search has come.
 fn news(lua: &Lua, parameters: &[DesignParameter], own: &SearchProgress) -> mlua::Result<Table> {
-    let best = own.goal.map(|_| design(lua, parameters, &own.design)).transpose()?;
+    let known = (!own.design.is_empty()).then_some(&own.design);
+    let best = known.map(|values| design(lua, parameters, values)).transpose()?;
     record!(lua, {
         runs: own.runs,
         failed: own.failed,

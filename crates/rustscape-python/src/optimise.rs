@@ -225,8 +225,13 @@ type Failed = Arc<Mutex<Option<PyErr>>>;
 
 /// Keeps an exception, which ends the search.
 fn fail(failed: &Failed, stop: &analysis::Stop, error: PyErr) {
-    failed.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert(error);
+    let mut first = failed.lock().unwrap_or_else(PoisonError::into_inner);
+    let spare = if first.is_none() { first.replace(error) } else { Some(error) };
+    drop(first);
     stop.stop();
+    // The end of an exception can run any code and let other threads go on, which
+    // may want the lock above.
+    drop(spare);
 }
 
 /// What the thread that searches tells the one that waits for it.
@@ -365,7 +370,8 @@ impl Search {
 
     fn tell(&self, py: Python<'_>, question: &Question, own: &SearchProgress) -> PyResult<()> {
         let Some(function) = &self.progress else { return Ok(()) };
-        let design = own.goal.map(|_| question.design(py, &own.design)).transpose()?;
+        let known = (!own.design.is_empty()).then_some(&own.design);
+        let design = known.map(|values| question.design(py, values)).transpose()?;
         let fields = (own.runs, own.failed, own.goal, own.kept, design);
         function.call1(py, (make(py, "SearchProgress", fields)?,)).map(drop)
     }

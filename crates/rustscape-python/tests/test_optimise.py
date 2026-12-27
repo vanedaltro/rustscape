@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import math
 import signal
+import subprocess
+import sys
 import threading
 import time
 from collections.abc import Iterator
@@ -168,6 +170,47 @@ def test_exceptions_of_functions_end_the_search(pattern: Simulation) -> None:
         pattern.optimise([DAMPING], Goal(lambda run: "much"))  # type: ignore[arg-type,return-value]
     # The simulation can still be used.
     pattern.run()
+
+
+SEVERAL = """
+import threading, time
+from rustscape import DesignParameter, Goal, Project
+
+class Slow(Exception):
+    def __del__(self):
+        # Other threads go on while an exception ends.
+        time.sleep(0.05)
+
+def wrong(run):
+    together.wait(60)
+    raise Slow
+
+together = threading.Barrier(4)
+compiled = Project.from_text("positioner.scape", MODEL).model().compile(adjustable=["damping"])
+pattern = compiled.simulate(stop=1)
+try:
+    pattern.optimise([DesignParameter.between("damping", 1, 40)], Goal(wrong), threads=4)
+except Slow:
+    print("raised")
+"""
+
+
+def test_exceptions_of_several_threads_do_not_block_each_other() -> None:
+    # If they do, the interpreter stands still, so this needs one of its own.
+    program = f"MODEL = {POSITIONER!r}\n{SEVERAL}"
+    done = subprocess.run(
+        [sys.executable, "-c", program], capture_output=True, text=True, timeout=120, check=False
+    )
+    assert done.stdout.strip() == "raised", done.stderr
+
+
+def test_a_time_that_never_comes_is_no_number(pattern: Simulation) -> None:
+    seen: list[SearchProgress] = []
+    found = pattern.optimise([DAMPING], Goal(Measure.reaches("x", 5)), progress=seen.append)
+    assert not found.kept and found.best.goals[0].value is None
+    assert found.best.parameters[0].slopes == []
+    assert seen[-1].goal is None and not seen[-1].kept
+    assert seen[-1].design is not None and set(seen[-1].design) == {"damping"}
 
 
 def test_a_search_can_be_stopped(pattern: Simulation) -> None:

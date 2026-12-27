@@ -376,9 +376,9 @@ A measure is the value of a variable at the `end` of a run, its `largest` or `sm
 | `tolerance` | 1e-6 | The search ends when parameters change by less than this part of their range |
 | `threads` | 0 | 0 for all cores |
 | `stop`, or `canceller` in C, C++ and for a project | none | Ends the search early, with the best design so far |
-| `progress` | none | A function that gets the number of runs and of those that failed, the first goal of the best design so far, whether this keeps all limits, and its parameters |
+| `progress` | none | A function that gets the number of runs and of those that failed, the first goal of the best design so far, whether this keeps all limits, and its parameters. A goal is missing if it is a time that never came |
 
-If `progress` fails, the search ends and the program gets this error. Rust, C and C++ call it from any thread, but only one at a time; Python and Lua from the thread that called `optimise`. If a function of the model fails, only that design counts as failed.
+If `progress` fails, the search ends and the program gets this error. A `stop` or `canceller` that was given is then used up, and would end another search at once. Rust, C and C++ call it from any thread, but only one at a time; Python and Lua from the thread that called `optimise`. If a function of the model fails, only that design counts as failed.
 
 The answer has:
 
@@ -394,7 +394,7 @@ The answer has:
 
 | Of a design | Fields |
 |---|---|
-| Parameter | `name`, `unit`, `value`, the name of the `part`, and whether it is `at` the lowest or highest end of its range. `slopes` says how much each goal changes for each unit. Whole numbers, lists and parts have `neighbours` instead: what the nearest other choices would give, except in a curve |
+| Parameter | `name`, `unit`, `value`, the name of the `part`, and whether it is `at` the lowest or highest end of its range. `slopes` says how much each goal changes for each unit, unless a goal is a time that never came. Whole numbers, lists and parts have `neighbours` instead: what the nearest other choices would give, except in a curve |
 | Goal | `value`, the case that it belongs to, and what was measured in each case |
 | Limit | `text`, what was measured in each case, `kept`, the case that is closest to its value with the `margin` to it, `decides` if the goal would be better without it, and `price`, how much the first goal changes for each unit by which the value of the limit grows |
 

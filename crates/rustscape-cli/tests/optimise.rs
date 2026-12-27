@@ -225,6 +225,8 @@ fn mistakes_are_explained() {
         (2, [&goal[..], &["--vary", "tau"]].concat(), "NAME = 1 .. 40 UNIT"),
         (2, [&goal[..], &["--vary", "tau = 1 .. 5"]].concat(), "needs a unit such as `s`"),
         (2, [&goal[..], &["--vary", "tau = whole 1 .. 2.5"]].concat(), "whole numbers"),
+        // They would be SI units, also of something in milliseconds.
+        (2, [&goal[..], &["--vary", "tau = whole 1 .. 2"]].concat(), "`tau = 1, 2, 3 s`"),
         (1, [&goal[..], &["--vary", "tau = 1 .. 5 V"]].concat(), "unit-mismatch"),
         (1, [&goal[..], &["--vary", "tua = 1 .. 5 s"]].concat(), "`tua`"),
         (1, [&goal[..], &["--vary", "tau = 5 .. 1 s"]].concat(), "`tau`"),
@@ -243,6 +245,12 @@ fn mistakes_are_explained() {
         let done = done.with(code);
         assert!(done.output.is_empty() && done.errors.contains(part), "{more:?}: {done:?}");
     }
+    // Names in cases can have commas.
+    let done = here.run(
+        &[&["optimise", "relax.scape", "--stop", "1 s"], &both[..], &["--case", "a: k(1,2) = 1"]]
+            .concat(),
+    );
+    assert!(done.with(1).errors.contains("`k(1,2)`"));
     // No design keeps the limit: this is an answer with a code of its own.
     let limit = ["--limit", "x >= 3.9 V"];
     let done =

@@ -131,9 +131,12 @@ impl Given {
         (1..=length).map(item).collect()
     }
 
-    /// The few items of a short list. Longer ones must not be kept; see
-    /// [`list`](Self::list).
-    pub fn items(&self) -> Answer<Vec<Self>> {
+    /// The items of a short list. Longer ones than `most` are refused, because
+    /// many must not be kept; see [`list`](Self::list).
+    pub fn items(&self, most: usize) -> Answer<Vec<Self>> {
+        if self.sequence()?.1 > most {
+            return Err(wrong(format!("{} has too many items", self.what)).into());
+        }
         self.list(|item| Ok(Self::new(item.what.clone(), item.value.clone())))
     }
 

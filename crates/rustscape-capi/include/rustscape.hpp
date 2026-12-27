@@ -2124,11 +2124,13 @@ struct SearchProgress {
   /// How many runs have ended, and how many of them failed.
   std::size_t runs = 0;
   std::size_t failed = 0;
-  /// The first goal of the best design so far, if there is one.
+  /// The first goal of the best design so far, if there is one and it is not a
+  /// time that never came.
   std::optional<double> goal;
   /// Whether this design keeps all limits.
   bool kept = false;
-  /// Its parameters in the order of the question, or the numbers of parts.
+  /// Its parameters in the order of the question, or the numbers of parts. Empty
+  /// before the first design.
   std::vector<double> design;
 };
 
@@ -2192,7 +2194,7 @@ struct FoundParameter {
   /// The end of its range at which it is.
   std::optional<RangeEnd> at;
   /// How much each goal changes for each unit of the parameter. Empty for whole
-  /// numbers, lists and parts.
+  /// numbers, lists and parts, and if a goal is a time that never came.
   std::vector<double> slopes;
   /// The nearest other choices, or all other parts.
   std::vector<Neighbour> neighbours;

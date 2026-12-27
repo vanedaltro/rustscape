@@ -119,7 +119,7 @@ A limit that decides is one without which the goal would be better. The answer i
 |---|---|
 | `--vary "R = 1 .. 40 kOhm"` | Any value in this range |
 | `--vary "R = 1, 2.2, 4.7 kOhm"` | One of these values |
-| `--vary "teeth = whole 12 .. 40"` | A whole number. It may decide the shape of the model, such as the size of an array |
+| `--vary "teeth = whole 12 .. 40"` | A whole number, for a parameter without a unit. It may decide the shape of the model, such as the size of an array |
 | `--vary "R = 1 .. 40 kOhm from 5 kOhm"` | Where the first search starts, instead of the value in the model |
 | `--goal "smallest MEASURE"`, `--goal "largest MEASURE"` | What the design is for. With two goals, the answer is a curve of designs of which none is better than another in both |
 | `--limit "MEASURE <= 3 m"`, with `>=`, `=` or `= 1 .. 3 m` | What must hold. ` within 1 mm` after it says how far a measure may be beyond |
@@ -202,7 +202,7 @@ If no design keeps all limits, the answer is the one that comes closest, with th
 |---|---|---|
 | `parameters` | `name`, `unit`, `value`, `part` | What was chosen. For a part, `value` is its position |
 | | `at` | `lowest` or `highest` if it is at an end of its range, or `null` |
-| | `slopes` | How much each goal changes for one unit more; empty for lists, whole numbers and parts |
+| | `slopes` | How much each goal changes for one unit more; empty for lists, whole numbers and parts, and if a goal is a time that never came |
 | | `neighbours` | What the nearest other choices, or all other parts, would give: `value`, `part`, `goals` (empty if there is no result) and `kept` |
 | `goals` | `goal`, `unit`, `value`, `case`, `readings` | The value, the case that it comes from, and the measure in each case with its `time`. `null` is a time that never came |
 | `limits` | `limit`, `unit`, `kept`, `readings` | As for goals |

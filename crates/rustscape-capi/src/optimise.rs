@@ -394,7 +394,7 @@ pub struct rustscape_search_progress {
     /// How many of them failed.
     pub failed: usize,
     /// The first goal of the best design so far in SI units, or NaN if there is
-    /// none yet.
+    /// none yet or this is a time that never came.
     pub goal: f64,
     /// The parameters of this design in the order of the question, in SI units. For
     /// parts, it is their number.
@@ -774,7 +774,8 @@ pub struct rustscape_design_parameter {
     /// How much each goal changes for each unit of the parameter if nothing else
     /// changes.
     pub slopes: Numbers,
-    /// How many there are: 0 for whole numbers, lists and parts.
+    /// How many there are: 0 for whole numbers, lists and parts, and if a goal is a
+    /// time that never came.
     pub slope_count: usize,
     /// How many neighbours are known: the nearest other choices of a whole number or
     /// from a list, and all other parts, up to 20.

@@ -3686,7 +3686,7 @@ struct rustscape_search_progress {
   size_t failed;
   /**
    * The first goal of the best design so far in SI units, or NaN if there is
-   * none yet.
+   * none yet or this is a time that never came.
    */
   double goal;
   /**
@@ -3816,7 +3816,10 @@ struct rustscape_design_parameter {
    * changes.
    */
   const double *slopes;
-  /** How many there are: 0 for whole numbers, lists and parts. */
+  /**
+   * How many there are: 0 for whole numbers, lists and parts, and if a goal is a
+   * time that never came.
+   */
   size_t slope_count;
   /**
    * How many neighbours are known: the nearest other choices of a whole number or

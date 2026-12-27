@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use common::{close, experiment, near, q, single, text};
 use rustscape_analysis::{
     Coverage, DesignCase, DesignParameter, DesignProblem, Ending, Experiment, Goal, Limit, Measure,
-    OptimiseOptions, Optimum, Over, Part, RangeEnd, Stop, optimise,
+    OptimiseOptions, Optimum, Over, Part, RangeEnd, SearchProgress, SearchReport, Stop, optimise,
 };
 use rustscape_ir::{Expr, HostError, Model, Priority};
 use rustscape_solve::interruptible;
@@ -168,6 +168,21 @@ fn a_time_that_must_come_early_is_kept() {
     let problem = DesignProblem::new(parameters, Goal::large(reached));
     let found = solve(&base, &problem);
     near(found.best().value("T").unwrap(), 4.0 / std::f64::consts::LN_2, 1e-4);
+
+    // A time that never comes is no number, neither in the progress nor for slopes.
+    let seen: Arc<Mutex<Vec<SearchProgress>>> = Arc::default();
+    let own = Arc::clone(&seen);
+    let progress: SearchReport = Arc::new(move |now| own.lock().unwrap().push(now.clone()));
+    let options = OptimiseOptions { progress: Some(progress), ..OptimiseOptions::default() };
+    let parameters = vec![DesignParameter::between("T", 10.0, 50.0)];
+    let problem = DesignProblem::new(parameters, Goal::small(Measure::reaches("x", 0.5)));
+    let found = with(&base, &problem, &options);
+    assert!(!found.kept() && found.best().goals[0].value.is_none(), "{found}");
+    assert!(found.best().parameters[0].slopes.is_empty(), "{found:?}");
+    let seen = seen.lock().unwrap();
+    assert!(!seen.is_empty());
+    let never = |now: &SearchProgress| now.goal.is_none() && !now.kept && now.design.len() == 1;
+    assert!(seen.iter().all(never), "{seen:?}");
 }
 
 /// Two gears with `a` and `b` teeth for a ratio of 0.377.

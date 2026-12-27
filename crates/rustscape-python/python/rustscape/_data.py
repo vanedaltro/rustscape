@@ -936,7 +936,7 @@ class SearchProgress:
     `runs` have ended, of which `failed` gave nothing. `goal` is the first goal of
     the best design so far, `kept` says whether this keeps all limits, and `design`
     has its parameters by name, with the names of parts. Both are `None` before the
-    first design.
+    first design, and `goal` also if it is a time that never came.
     """
 
     runs: int
@@ -979,7 +979,8 @@ class FoundParameter:
     `value` is in SI units; for a choice of parts, it is the number of the part from
     0 on, and `part` its name. `at` says that it is at an end of its range. `slopes`
     says how much each goal changes for each unit of the parameter; it is empty for
-    whole numbers, lists and parts, which have `neighbours` instead.
+    whole numbers, lists and parts, which have `neighbours` instead, and if a goal is
+    a time that never came.
     """
 
     name: str

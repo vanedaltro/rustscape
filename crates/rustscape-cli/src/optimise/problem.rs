@@ -230,8 +230,7 @@ impl Names {
             let unit = if unit.is_empty() { last } else { unit };
             if unit.is_empty() {
                 // Without a unit it is clear only for plain numbers.
-                let plain = own.dimension() == Unit::one().dimension() && own.scale() == 1.0;
-                return if plain {
+                return if is_plain(own) {
                     Ok(*value)
                 } else {
                     wrong(format!("`{value}` needs a unit such as `{own}` for {what}"))
@@ -279,6 +278,12 @@ impl Names {
             let Some((lower, upper)) = ends else {
                 return wrong(format!("`{text}` needs two whole numbers, as in `whole 2 .. 9`"));
             };
+            if !is_plain(own) {
+                return wrong(format!(
+                    "`{name}` is in `{own}` and no plain number; write a list for it, as in \
+                     `{name} = 1, 2, 3 {own}`"
+                ));
+            }
             DesignParameter::whole(name, lower, upper)
         } else if let Some((lower, upper)) = values.split_once("..") {
             unit = split(upper).map_or("", |(_, unit)| unit);
@@ -351,7 +356,7 @@ impl Names {
             return Err(form());
         }
         let mut found = DesignCase::new(name.trim(), &[]);
-        for own in values.split(',').filter(|own| !own.trim().is_empty()) {
+        for own in outside(values).into_iter().filter(|own| !own.trim().is_empty()) {
             let (name, value) = own.split_once('=').ok_or_else(form)?;
             let name = name.trim();
             found.values.push((name.to_owned(), self.value(name, value)?));
@@ -448,6 +453,29 @@ impl Names {
     }
 }
 
+/// Whether numbers in a unit need no unit after them.
+fn is_plain(unit: &Unit) -> bool {
+    unit.dimension() == Unit::one().dimension() && unit.scale() == 1.0
+}
+
+/// The parts of a text between commas, except those in names such as `k(1,2)`.
+fn outside(text: &str) -> Vec<&str> {
+    let (mut parts, mut start, mut depth) = (Vec::new(), 0, 0_i32);
+    for (place, letter) in text.char_indices() {
+        match letter {
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            ',' if depth <= 0 => {
+                parts.push(&text[start..place]);
+                start = place + 1;
+            }
+            _ => {}
+        }
+    }
+    parts.push(&text[start..]);
+    parts
+}
+
 /// Zero in the unit of a text.
 fn zero_like(text: &str) -> String {
     format!("0 {}", split(text).map_or("", |(_, unit)| unit))
@@ -484,7 +512,7 @@ fn tidy(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{DesignCase, in_case, split};
+    use super::{DesignCase, in_case, outside, split};
 
     #[test]
     fn numbers_end_where_units_begin() {
@@ -498,6 +526,12 @@ mod tests {
         ] {
             assert_eq!(split(text), expected, "{text}");
         }
+    }
+
+    #[test]
+    fn names_keep_their_commas() {
+        assert_eq!(outside(" k(1,2) = 5 N, u = 2 V"), [" k(1,2) = 5 N", " u = 2 V"]);
+        assert_eq!(outside(""), [""]);
     }
 
     #[test]
