@@ -25,11 +25,22 @@ The text has all of this too: each part has its line below `components`, and eac
 - **Runs:** curves grouped by unit, the last value of each variable, and messages that lead to their place. The wheel zooms the curves. Tolerances, method, fixed step and recording interval have fields of their own. A long run does not stop you from editing, and can be ended.
 - **Energy:** what each part stored, turned into heat and passed on.
 - **Motion:** the bodies of a mechanism, to play, turn and follow, joined with the time of the curves.
+- **While a run goes on:** its curves grow and its bodies move. You can [pause it, slow it down and change its inputs](#while-a-run-goes-on).
 - **Parts from CAD files:** a drawing becomes a mechanism, with masses, joints and its real shapes. [Below](#parts-from-cad-files) is how.
 - **Faults:** for the selected part, [how it fails](faults.md), when, and how strongly. The curve with the fault is drawn beside the healthy one. This belongs to the window and does not change the text.
 - **Parts inside parts:** a double click opens a part that consists of others, or a mechanism. Parts of the library are only to look at; **Make my own copy** turns one into a component of yours, which the model then uses.
 
 The text is the model. It is an ordinary [Scape](language/reference.md) file, and the command line, the libraries and [other editors](editors.md) read it. The place of a block is kept in the comment of its line, as in `% Load at(2, 1) turn(90)`; no other file belongs to it. A diagram also shows some things that can only be changed in the text, such as loops and parts under conditions. Bodies and joints of a mechanism can be moved, turned and set in the diagram, but added, removed and connected only in the text.
+
+## While a run goes on
+
+Curves and bodies follow the run from its start. This does not change the results, and the run does not wait for the window.
+
+- **Pause**, beside **Stop**, lets the run wait and go on again. You can turn the bodies and choose other curves meanwhile.
+- **Speed** says how fast the run goes. **As fast as possible** is usual. `1 x` is real time, and with `0.1 x` one second of the model takes ten. It can be changed during a run, and is kept with the model. If the computer is too slow for it, the line at the top says how far the run is behind.
+- **Inputs:** if the model has inputs, each has a field below the buttons as long as the run goes on. Write a number in the unit beside it and press Enter. It counts from the moment that you see. The text stays as it is.
+
+After a run with such changes, the menu **CSV** also has **Changes of inputs, to repeat the run**. That is a small table with which the command line [repeats the run exactly](live-view.md#the-same-run-again). The next **Run** begins with the inputs of the text again.
 
 ## Parts from CAD files
 
@@ -128,7 +139,8 @@ Only macOS was tried by hand so far. A workflow of the project can build the pro
 ## Limits
 
 - Faults cannot be written into the text of the model from here.
-- Motion is shown after a run, not during it.
+- While a run goes on, its motion cannot be played back; the accounts of energy and the messages come at its end.
+- Inputs cannot be changed during a run that is compared with one with faults.
 - One CAD file may have 32 MB, and all files that you open at once 48 MB. A file can also need more memory than the engine may have; a message says so, and the model stays as it is.
 - Shapes for contact cannot be chosen from parts of CAD files here, only in the text.
 - In a browser, a run ends early when it has used the memory that it may have, 512 MB with the engine.

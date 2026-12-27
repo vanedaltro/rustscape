@@ -571,6 +571,10 @@ pin 1 has 1 at 1.693 ms
 
 `rustscape_assembly_open` reads the assembly in a STEP file, and the other functions that begin with `rustscape_assembly_` make a mechanism from it. [cad.md](../cad.md#in-each-language) has a program. Numbers that are not known, such as the mass without a density, are NaN, and lists of them null.
 
+## While a run goes on
+
+`rustscape_simulation_watch` gives a `rustscape_watch`, which shows [a run while another thread computes it](../live-view.md). `rustscape_watch_wait` and `rustscape_watch_latest` give a picture, or null if there is no new one; release each. `rustscape_picture_places` has seven numbers for each body: its position in m, and a unit quaternion with the real part first. `rustscape_watch_pause`, `_resume`, `_set_pace` and `_set` steer the run from any thread. With one thread, call `rustscape_simulation_advance_for` until `done` is 1, and look in between. `rustscape_simulation_changes` has the inputs that were changed, and `rustscape_simulation_repeat` lets this happen in another run. [bindings.md](../bindings.md#looking-at-a-run) has all operations.
+
 ## What the library notices, and what it cannot
 
 | Mistake | Effect |

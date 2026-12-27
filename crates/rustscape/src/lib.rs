@@ -125,3 +125,8 @@ pub use rustscape_vams as verilog;
 #[cfg(doctest)]
 #[doc = include_str!("../../../docs/multibody.md")]
 struct Mechanisms;
+
+/// Tests the example of the page about looking at a run.
+#[cfg(doctest)]
+#[doc = include_str!("../../../docs/live-view.md")]
+struct LiveView;

@@ -31,6 +31,8 @@ A robot in URDF is given with `--robot FILE.urdf`, also several times. Component
 
 `run --view FILE.html` writes [a page that shows the motion](multibody.md#a-page-with-the-motion) of the mechanisms in a model, with plots of what `--plot PATTERN` names. The table is then written only if `--output` asks for it, where `-` is standard output.
 
+`run --watch` shows [the run while it goes on](live-view.md#from-the-command-line) in your browser, at the speed that `--pace` says. Inputs, and parameters that `--tunable` names, can be changed there. `--save-changes` writes when that happened, and `--changes` repeats it exactly.
+
 `check` and `run` also take programs in [digital Verilog](language/verilog.md), which end in `.v`. Further files of the program are given with `--verilog FILE.v`. A run goes on until the program ends it, nothing is left to do, or `--stop` is reached. `--output` ends in `.vcd` or `.fst` and gets the nets and variables that `--record` and `--without` choose; without it, the program itself can write such files below the current directory. Options about equations and tables are refused.
 
 Files in Verilog-AMS with a digital and an analog part end in `.vams`. `run` writes the analog variables as a table and, with `--waves FILE`, the digital ones as `.vcd` or `.fst`; `--converters` lists the inserted converters. With `--digital FILE.v` and `--link`, a model in Scape runs together with digital Verilog. [Mixed signals](language/mixed-signal.md) has the rules.
