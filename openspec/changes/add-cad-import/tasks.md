@@ -15,5 +15,5 @@
 
 ## 3. Use
 
-- [ ] 3.1 Offer parts and assemblies in the language of mechanisms, the command line and every language, and verify identical results
+- [x] 3.1 Offer parts and assemblies in the language of mechanisms, the command line and every language, and verify identical results
 - [ ] 3.2 Show parts in the model editor, choose faces for frames and accept joints, and verify by driving a browser from file to motion

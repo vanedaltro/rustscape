@@ -263,7 +263,7 @@ fn every_component_can_be_placed_and_changed(cx: &mut TestAppContext) {
     let (mut changed, mut wrong) = (0, Vec::new());
     for own in &all {
         let document = desk.document.clone();
-        desk.cx.update(|window, cx| document.update(cx, |own, cx| own.renew(window, cx)));
+        desk.cx.update(|_, cx| document.update(cx, crate::document::Document::renew));
         desk.until(|own, _| own.is_current());
         desk.add(&own.name);
         if let Some(why) = desk.trouble() {

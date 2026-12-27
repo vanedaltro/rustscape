@@ -11,18 +11,29 @@ mod desk;
 mod diagram;
 mod document;
 mod engine;
+#[cfg(not(target_family = "wasm"))]
+mod examples;
+mod faults;
 mod icons;
+mod motion;
+#[cfg(target_family = "wasm")]
+mod page;
 mod paint;
 mod palette;
 mod parameters;
 mod results;
+mod runner;
+mod save;
 mod scape;
+mod settings;
 mod theme;
 #[cfg(not(target_family = "wasm"))]
 mod trial;
 #[cfg(target_family = "wasm")]
 mod web;
 mod window;
+mod work;
+mod zip;
 
 use gpui::{
     App, AppContext as _, KeyBinding, Size, TitlebarOptions, WindowBounds, WindowOptions, px, size,

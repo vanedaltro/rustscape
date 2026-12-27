@@ -1,88 +1,231 @@
-//! The panel with the results of a run: curves, variables and messages.
+//! The panel with the results of a run: curves, energy, motion and messages.
+//!
+//! There can be two runs of the same model: one without faults and one with
+//! those that somebody has chosen. Curves show both, and the other pages one of
+//! them, see [`Which`].
 
+mod chart;
+mod curves;
+mod energy;
 mod kept;
+mod messages;
 mod plot;
+mod variables;
 
-pub use plot::number;
+#[cfg(test)]
+pub use messages::part_of;
+pub use plot::{number, precise as clock};
 
 use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Bounds, Context, EventEmitter, Hsla, MouseMoveEvent, PathBuilder, Pixels,
-    Render, Window, canvas, div, fill, point, prelude::*, px, size, uniform_list,
+    AnyElement, Bounds, Context, Entity, EventEmitter, Pixels, Render, SharedString, Subscription,
+    Window, div, prelude::*,
 };
-use gpui_component::checkbox::Checkbox;
-use gpui_component::scroll::ScrollableElement as _;
+use gpui_component::button::{Button, ButtonVariants as _};
+use gpui_component::input::InputState;
+use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_component::tab::TabBar;
-use gpui_component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
+use gpui_component::{
+    ActiveTheme as _, Disableable as _, Selectable as _, Sizable as _, h_flex, v_flex,
+};
+use gpui_kit_assets::IconName;
 
-use kept::{Kept, Values};
+use kept::Kept;
+use plot::Span;
 
-use crate::engine::{Message, Results};
-use crate::paint::{Place, label};
-use crate::theme;
+use crate::engine::{Message, Place, Results};
+use crate::motion::{MotionView, Moved, Scene};
+use crate::runner::Which;
 
-/// The most messages in the list. A text can have a mistake in every line.
-const MOST: usize = 100;
 /// How many curves a new run shows if none of the wanted ones is there.
 const FEW: usize = 2;
 
 /// What the panel asks of the window.
+#[derive(Clone, Debug, PartialEq)]
 pub enum Asked {
-    /// The values of a column, where 0 has the times.
-    Column(usize),
-    /// To show a place in the text, in bytes.
-    Place(usize),
+    /// The values of a column of a run, where 0 has the times.
+    Column(Which, usize),
+    /// How the mechanisms of a run move.
+    Scene(Which),
+    /// All results of a run as a file.
+    Table(Which),
+    /// To show a place in the text, in bytes, a place in another own file, or a
+    /// part in the diagram and in the text.
+    Show { place: Option<usize>, file: Option<Place>, part: Option<String> },
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Page {
     Curves,
+    Energy,
+    Motion,
     Messages,
 }
 
-/// The results of the last run.
+/// The results of the last runs.
 pub struct ResultsView {
-    kept: Kept,
+    healthy: Kept,
+    /// The run with faults, if some were chosen.
+    faulty: Option<Kept>,
+    /// The run that the pages for energy and motion show.
+    which: Which,
     /// What is wrong with the text, and what the last run said.
     messages: Vec<Message>,
+    /// The names of the parts in the diagram.
+    parts: Vec<String>,
     page: Page,
     /// The names of the variables with a curve. They stay for the next run.
     shown: Vec<String>,
+    /// The names that the selection of the diagram stands for.
+    about: Vec<String>,
+    /// Whether the list has all variables in spite of the selection.
+    all: bool,
+    search: Entity<InputState>,
+    /// The part of the time that is shown, if it is not all of it.
+    span: Option<Span>,
+    /// Where the mouse was pressed: the time, and the place in the window.
+    pressed: Option<(f64, Pixels)>,
     /// The time below the mouse.
     moment: Option<f64>,
     bounds: Rc<Cell<Bounds<Pixels>>>,
+    motion: Entity<MotionView>,
+    _heard: [Subscription; 2],
 }
 
 impl EventEmitter<Asked> for ResultsView {}
 
 impl ResultsView {
     /// An empty panel, which will show these variables.
-    pub fn new(shown: &[&str]) -> Self {
+    pub fn new(shown: Vec<String>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search variables"));
+        let motion = cx.new(MotionView::new);
+        let heard = [
+            cx.observe(&search, |_, _, cx| cx.notify()),
+            cx.subscribe(&motion, |_, _, Moved, cx| cx.notify()),
+        ];
         Self {
-            kept: Kept::default(),
+            healthy: Kept::default(),
+            faulty: None,
+            which: Which::Healthy,
             messages: Vec::new(),
+            parts: Vec::new(),
             page: Page::Curves,
-            shown: shown.iter().map(|own| (*own).to_owned()).collect(),
+            shown,
+            about: Vec::new(),
+            all: false,
+            search,
+            span: None,
+            pressed: None,
             moment: None,
             bounds: Rc::default(),
+            motion,
+            _heard: heard,
         }
     }
 
-    /// Shows the results of a run. Its messages come with those of the text.
-    pub fn set(&mut self, results: Results, cx: &mut Context<Self>) {
-        let there = |name: &String| results.columns.iter().any(|own| own.name == *name);
-        self.shown.retain(there);
-        if self.shown.is_empty() {
-            self.shown = results.columns.iter().take(FEW).map(|own| own.name.clone()).collect();
+    /// Forgets the runs of another model. The next one shows these variables.
+    pub fn begin(&mut self, shown: Vec<String>, cx: &mut Context<Self>) {
+        (self.healthy, self.faulty) = (Kept::default(), None);
+        self.which = Which::Healthy;
+        self.messages.clear();
+        self.shown = shown;
+        (self.span, self.moment) = (None, None);
+        self.page = Page::Curves;
+        cx.notify();
+    }
+
+    /// The names of the variables that are shown.
+    #[cfg(any(test, target_family = "wasm"))]
+    pub fn shown(&self) -> &[String] {
+        &self.shown
+    }
+
+    fn kept(&self, which: Which) -> Option<&Kept> {
+        match which {
+            Which::Healthy => Some(&self.healthy),
+            Which::Faulty => self.faulty.as_ref(),
         }
-        self.page = if results.failed { Page::Messages } else { Page::Curves };
-        self.kept = Kept::new(results);
+    }
+
+    fn kept_mut(&mut self, which: Which) -> Option<&mut Kept> {
+        match which {
+            Which::Healthy => Some(&mut self.healthy),
+            Which::Faulty => self.faulty.as_mut(),
+        }
+    }
+
+    /// The runs that there are, with the one that was asked for at the end.
+    fn runs(&self) -> impl Iterator<Item = (Which, &Kept)> {
+        let healthy = Some((Which::Healthy, &self.healthy)).filter(|own| !own.1.is_empty());
+        healthy.into_iter().chain(self.faulty.as_ref().map(|own| (Which::Faulty, own)))
+    }
+
+    /// The run that is shown where only one can be.
+    fn main(&self) -> &Kept {
+        self.kept(self.which).unwrap_or(&self.healthy)
+    }
+
+    /// Shows the results of a run. Its messages come with those of the text.
+    pub fn set(&mut self, which: Which, results: Results, cx: &mut Context<Self>) {
+        let (failed, moves) = (results.failed, results.moves);
+        let new = Kept::new(results);
+        match which {
+            Which::Healthy => self.healthy = new,
+            Which::Faulty => self.faulty = Some(new),
+        }
+        self.which = which;
+        let there = |name: &String| self.runs().any(|(_, own)| own.number(name).is_some());
+        let mut shown = self.shown.clone();
+        shown.retain(there);
+        if shown.is_empty() {
+            let columns = self.main().columns().iter();
+            shown = columns.take(FEW).map(|own| own.name.clone()).collect();
+        }
+        self.shown = shown;
+        if failed {
+            self.page = Page::Messages;
+        } else if self.page == Page::Messages
+            || self.page == Page::Motion && !moves
+            || self.page == Page::Energy && self.main().results().energy.is_none()
+        {
+            self.page = Page::Curves;
+        }
         self.moment = None;
-        cx.emit(Asked::Column(0));
-        for number in self.numbers() {
-            cx.emit(Asked::Column(number));
+        cx.emit(Asked::Column(which, 0));
+        for name in &self.shown {
+            if let Some(number) = self.main().number(name) {
+                cx.emit(Asked::Column(which, number));
+            }
+        }
+        if moves {
+            cx.emit(Asked::Scene(which));
+        }
+        // Either run can end first. The one with faults is what somebody asked for.
+        self.choose(if self.faulty.is_some() { Which::Faulty } else { which }, cx);
+    }
+
+    /// Chooses the run that the pages for energy and motion show.
+    fn choose(&mut self, which: Which, cx: &mut Context<Self>) {
+        self.which = which;
+        let scene = self.main().scene().cloned();
+        self.motion.update(cx, |own, cx| own.set(scene, cx));
+        cx.notify();
+    }
+
+    /// The next run has no faults, or others.
+    pub fn forget_faulty(&mut self, cx: &mut Context<Self>) {
+        if self.faulty.take().is_some() {
+            self.choose(Which::Healthy, cx);
+        }
+    }
+
+    /// Takes away what a run gave, since the other run is of another model now.
+    pub fn forget(&mut self, which: Which, cx: &mut Context<Self>) {
+        match which {
+            Which::Healthy => self.healthy = Kept::default(),
+            Which::Faulty => self.forget_faulty(cx),
         }
         cx.notify();
     }
@@ -90,12 +233,14 @@ impl ResultsView {
     /// The results of the last run, which are empty before the first one.
     #[cfg(not(target_family = "wasm"))]
     pub fn last(&self) -> &Results {
-        self.kept.results()
+        self.healthy.results()
     }
 
     /// The engine no longer has these results. Curves that are here stay.
-    pub fn release(&mut self, cx: &mut Context<Self>) {
-        self.kept.release();
+    pub fn release(&mut self, which: Which, cx: &mut Context<Self>) {
+        if let Some(own) = self.kept_mut(which) {
+            own.release();
+        }
         cx.notify();
     }
 
@@ -105,6 +250,22 @@ impl ResultsView {
         cx.notify();
     }
 
+    /// Takes the names of the parts in the diagram, which messages can lead to.
+    pub fn set_parts(&mut self, parts: Vec<String>, cx: &mut Context<Self>) {
+        self.parts = parts;
+        cx.notify();
+    }
+
+    /// Offers the variables of what is selected in the diagram: names of parts
+    /// and of ports.
+    pub fn follow(&mut self, about: Vec<String>, cx: &mut Context<Self>) {
+        if self.about != about {
+            self.about = about;
+            self.all = false;
+            cx.notify();
+        }
+    }
+
     /// Turns to the messages. The last curves stay.
     pub fn show_messages(&mut self, cx: &mut Context<Self>) {
         self.page = Page::Messages;
@@ -112,361 +273,184 @@ impl ResultsView {
     }
 
     /// Takes the values of a column.
-    pub fn arrived(&mut self, number: usize, values: Vec<f64>, cx: &mut Context<Self>) {
-        self.kept.take(number, values);
-        cx.notify();
-    }
-
-    /// The numbers of the columns with a curve, in the order in which they were chosen.
-    fn numbers(&self) -> Vec<usize> {
-        self.shown.iter().filter_map(|name| self.kept.number(name)).collect()
-    }
-
-    fn show(&mut self, name: &str, wanted: bool, cx: &mut Context<Self>) {
-        self.shown.retain(|own| own != name);
-        if wanted {
-            self.shown.push(name.to_owned());
-            if let Some(number) = self.kept.number(name)
-                && self.kept.values(number).is_none()
-            {
-                cx.emit(Asked::Column(number));
-            }
+    pub fn arrived(
+        &mut self,
+        which: Which,
+        number: usize,
+        values: Vec<f64>,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(own) = self.kept_mut(which) {
+            own.take(number, values);
+        }
+        if number == 0
+            && self
+                .whole()
+                .is_none_or(|(from, to)| self.span.is_some_and(|own| own.0 < from || own.1 > to))
+        {
+            // It was a part of a longer run.
+            self.span = None;
         }
         cx.notify();
     }
 
-    fn mouse_move(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
-        let moment = self.kept.values(0).and_then(|times| {
-            let (from, to) = (*times.first()?, *times.last()?);
-            let area = inner(self.bounds.get());
-            let part = f64::from((event.position.x - area.left()) / area.size.width);
-            (0.0..=1.0).contains(&part).then_some(from + part * (to - from))
-        });
-        if moment != self.moment {
-            self.moment = moment;
-            cx.notify();
+    /// Takes the motion of the mechanisms, or why there is none.
+    pub fn arrived_scene(
+        &mut self,
+        which: Which,
+        scene: Result<String, String>,
+        cx: &mut Context<Self>,
+    ) {
+        let scene = scene.and_then(|own| Scene::read(&own));
+        let scene = scene.map(Rc::new).map_err(SharedString::from);
+        if let Some(own) = self.kept_mut(which) {
+            own.take_scene(scene);
+        }
+        if which == self.which {
+            self.choose(which, cx);
         }
     }
 
-    /// Curves with the same unit share a chart.
-    fn charts(&self, cx: &App) -> Vec<Chart> {
-        let mut charts: Vec<Chart> = Vec::new();
-        for (order, number) in self.numbers().into_iter().enumerate() {
-            let column = &self.kept.columns()[number - 1];
-            let Some(values) = self.kept.values(number) else { continue };
-            let curve = Curve {
-                name: column.name.clone(),
-                values: values.clone(),
-                ink: theme::series(order, cx),
-            };
-            match charts.iter_mut().find(|own| own.unit == column.unit) {
-                Some(chart) => chart.curves.push(curve),
-                None => charts.push(Chart { unit: column.unit.clone(), curves: vec![curve] }),
-            }
-        }
-        charts
+    /// The runs whose results the engine can still write into a file.
+    fn saved(&self) -> Vec<Which> {
+        self.runs().filter(|(_, own)| own.is_there()).map(|(which, _)| which).collect()
     }
 
-    fn curves(&self, cx: &mut Context<Self>) -> AnyElement {
-        let theme = cx.theme();
-        if self.kept.columns().is_empty() {
-            return div()
-                .p_4()
-                .text_color(theme.muted_foreground)
-                .child("Run the model to see its curves.")
-                .into_any_element();
-        }
-        let picture = Picture {
-            charts: self.charts(cx),
-            times: self.kept.values(0).cloned().unwrap_or_default(),
-            moment: self.moment,
-            grid: theme.border,
-            soft: theme.muted_foreground,
-            line: theme.foreground,
+    /// The buttons at the right of the tabs.
+    fn tools(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let one = matches!(self.page, Page::Energy | Page::Motion);
+        let choice = |which: Which, cx: &mut Context<Self>| {
+            Button::new(which.title())
+                .ghost()
+                .xsmall()
+                .label(which.title())
+                .selected(self.which == which)
+                .on_click(cx.listener(move |own, _, _, cx| own.choose(which, cx)))
         };
-        let bounds = self.bounds.clone();
-        let drawing = canvas(
-            move |own, _, _| bounds.set(own),
-            move |own, (), window, cx| picture.paint(own, window, cx),
-        )
-        .size_full();
-        h_flex()
-            .size_full()
-            .items_start()
-            .child(self.variables(cx))
-            .child(
-                div()
-                    .id("curves")
-                    .flex_1()
-                    .min_w_0()
-                    .h_full()
-                    .on_mouse_move(cx.listener(Self::mouse_move))
-                    .on_hover(cx.listener(|own, inside, _, cx| {
-                        if !inside {
-                            own.moment = None;
-                            cx.notify();
-                        }
+        let both = self.runs().count() == 2;
+        let saved = self.saved();
+        let save = Button::new("csv")
+            .ghost()
+            .xsmall()
+            .icon(IconName::Download)
+            .label("CSV")
+            .tooltip("Save all recorded values as a table")
+            .disabled(saved.is_empty());
+        let save = if let [which] = saved[..] {
+            save.on_click(cx.listener(move |_, _, _, cx| cx.emit(Asked::Table(which))))
+                .into_any_element()
+        } else {
+            let view = cx.weak_entity();
+            save.dropdown_menu(move |menu, _, _| {
+                saved.iter().fold(menu, |menu, which| {
+                    let (view, which) = (view.clone(), *which);
+                    menu.item(PopupMenuItem::new(which.title()).on_click(move |_, _, cx| {
+                        let _ = view.update(cx, |_, cx| cx.emit(Asked::Table(which)));
                     }))
-                    .child(drawing),
-            )
-            .into_any_element()
-    }
-
-    fn variables(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let view = cx.weak_entity();
-        let columns = Rc::new(self.kept.columns().to_vec());
-        let offered: Vec<bool> = (1..=columns.len()).map(|own| self.kept.offers(own)).collect();
-        let few = offered.contains(&false);
-        let shown = self.shown.clone();
-        let soft = cx.theme().muted_foreground;
-        let list = uniform_list("variables", columns.len(), move |range, _, _| {
-            let row = |number: usize| {
-                let column = &columns[number];
-                let (view, name) = (view.clone(), column.name.clone());
-                let last = column.last.map_or_else(|| "none".to_owned(), plot::number);
-                h_flex()
-                    .w_full()
-                    .px_3()
-                    .h(px(26.0))
-                    .gap_2()
-                    .justify_between()
-                    .child(
-                        Checkbox::new(number)
-                            .small()
-                            .label(column.name.clone())
-                            .checked(shown.contains(&column.name))
-                            .disabled(!offered[number])
-                            .on_click(move |wanted, _, cx| {
-                                let _ = view.update(cx, |own, cx| own.show(&name, *wanted, cx));
-                            }),
-                    )
-                    .child(
-                        div()
-                            .flex_none()
-                            .text_xs()
-                            .text_color(soft)
-                            .child(format!("{last} {}", unit(&column.unit))),
-                    )
-            };
-            range.map(row).collect()
-        });
-        v_flex()
-            .w(px(270.0))
-            .flex_none()
-            .h_full()
-            .border_r_1()
-            .border_color(cx.theme().border)
-            .text_sm()
-            .when(few, |own| {
-                own.child(
-                    div()
-                        .px_3()
-                        .py_1()
-                        .text_xs()
-                        .text_color(soft)
-                        .child("These are from an earlier run. Run the model to see other curves."),
-                )
-            })
-            .child(list.flex_1().min_h_0())
-    }
-
-    fn list(&self, cx: &mut Context<Self>) -> AnyElement {
-        let theme = cx.theme();
-        let messages = self.messages.iter().take(MOST).enumerate().map(|(number, own)| {
-            let ink = if own.is_error() { theme.danger } else { theme.ring };
-            let place = own.range().map(|own| own.start);
-            let title = own.title();
-            let title = own.places.first().map_or_else(
-                || title.to_owned(),
-                |place| format!("{title} in {}, line {}", place.file, place.line),
-            );
-            v_flex()
-                .id(number)
-                .px_3()
-                .py_1()
-                .border_l_2()
-                .border_color(ink)
-                .child(div().text_color(ink).child(title))
-                .child(own.text.clone())
-                .children(
-                    own.help.clone().map(|own| div().text_color(theme.muted_foreground).child(own)),
-                )
-                .when_some(place, |own, place| {
-                    own.cursor_pointer()
-                        .hover(|own| own.bg(theme.list_hover))
-                        .on_click(cx.listener(move |_, _, _, cx| cx.emit(Asked::Place(place))))
                 })
-        });
-        let nothing = self.messages.is_empty();
-        let more = self.messages.len().saturating_sub(MOST);
-        v_flex()
-            .size_full()
-            .p_3()
-            .gap_2()
-            .text_sm()
-            .overflow_y_scrollbar()
-            .children(messages)
-            .when(more > 0, |own| own.child(format!("There are {more} more messages.")))
-            .when(nothing, |own| {
-                own.child(div().text_color(theme.muted_foreground).child("There are no messages."))
             })
             .into_any_element()
+        };
+        h_flex()
+            .gap_1()
+            .pr_2()
+            .when(one && both, |own| {
+                own.child(choice(Which::Healthy, cx)).child(choice(Which::Faulty, cx))
+            })
+            .child(save)
     }
-}
 
-/// A unit as it stands after a value.
-fn unit(own: &str) -> &str {
-    if own == "1" { "" } else { own }
-}
-
-impl Render for ResultsView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    /// The pages that there are something to see on.
+    fn pages(&self) -> Vec<(Page, String)> {
         let messages = match self.messages.len() {
             0 => "Messages".to_owned(),
             count => format!("Messages ({count})"),
         };
+        let results = self.main().results();
+        let energy = results.energy.is_some().then(|| (Page::Energy, "Energy".to_owned()));
+        let motion = results.moves.then(|| (Page::Motion, "Motion".to_owned()));
+        let first = [(Page::Curves, "Curves".to_owned()), (Page::Messages, messages)];
+        first.into_iter().chain(energy).chain(motion).collect()
+    }
+}
+
+/// A curve as times and values, for tests.
+#[cfg(test)]
+pub struct Shown {
+    pub name: String,
+    pub main: Vec<(f64, f64)>,
+    pub healthy: Option<Vec<(f64, f64)>>,
+}
+
+#[cfg(test)]
+impl ResultsView {
+    /// Whether everything has arrived that the curves need.
+    pub fn is_whole(&self) -> bool {
+        self.runs().all(|(_, own)| {
+            let mut shown = self.shown.iter().filter_map(|name| own.number(name));
+            own.times().is_some() && shown.all(|number| own.values(number).is_some())
+        })
+    }
+
+    /// The curves that are shown.
+    pub fn read(&self) -> Vec<Shown> {
+        let points = |own: &Kept, name: &str| -> Option<Vec<(f64, f64)>> {
+            let values = own.values(own.number(name)?)?;
+            Some(own.times()?.iter().copied().zip(values.iter().copied()).collect())
+        };
+        let shown = |name: &String| {
+            let healthy = points(&self.healthy, name);
+            let (main, healthy) = match &self.faulty {
+                Some(own) => (points(own, name), healthy),
+                None => (healthy, None),
+            };
+            Some(Shown { name: name.clone(), main: main?, healthy })
+        };
+        self.shown.iter().filter_map(shown).collect()
+    }
+
+    pub fn scene(&self) -> Option<Rc<Scene>> {
+        self.main().scene()?.as_ref().ok().cloned()
+    }
+}
+
+impl Render for ResultsView {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let pages = self.pages();
+        let kinds: Vec<Page> = pages.iter().map(|own| own.0).collect();
         let tabs = TabBar::new("results")
             .underline()
             .small()
             .px_2()
-            .selected_index(usize::from(self.page == Page::Messages))
-            .child("Curves")
-            .child(messages)
-            .on_click(cx.listener(|own, number, _, cx| {
-                own.page = if *number == 0 { Page::Curves } else { Page::Messages };
+            .selected_index(kinds.iter().position(|own| *own == self.page).unwrap_or(0))
+            .children(pages.into_iter().map(|own| own.1))
+            .on_click(cx.listener(move |own, number: &usize, _, cx| {
+                own.page = kinds.get(*number).copied().unwrap_or(Page::Curves);
                 cx.notify();
             }));
-        let page = match self.page {
+        let page: AnyElement = match self.page {
             Page::Curves => self.curves(cx),
+            Page::Energy => self.energy(cx),
+            Page::Motion => self.moving(cx),
             Page::Messages => self.list(cx),
         };
+        let theme = cx.theme();
+        let (ground, line) = (theme.background, theme.border);
         v_flex()
             .size_full()
-            .bg(cx.theme().background)
-            .child(tabs)
+            .bg(ground)
+            .child(
+                h_flex()
+                    .flex_none()
+                    .w_full()
+                    .border_b_1()
+                    .border_color(line)
+                    .child(div().flex_1().min_w_0().child(tabs))
+                    .child(self.tools(cx)),
+            )
             .child(div().flex_1().min_h_0().w_full().child(page))
     }
 }
 
-struct Curve {
-    name: String,
-    values: Rc<Values>,
-    ink: Hsla,
-}
-
-struct Chart {
-    unit: String,
-    curves: Vec<Curve>,
-}
-
-struct Picture {
-    charts: Vec<Chart>,
-    times: Rc<Values>,
-    moment: Option<f64>,
-    grid: Hsla,
-    soft: Hsla,
-    line: Hsla,
-}
-
-/// Where curves are drawn, without the numbers at the left and below.
-fn inner(bounds: Bounds<Pixels>) -> Bounds<Pixels> {
-    let (left, below, right) = (px(64.0), px(20.0), px(24.0));
-    let wide = (bounds.size.width - left - right).max(px(1.0));
-    let high = (bounds.size.height - below).max(px(1.0));
-    Bounds::new(bounds.origin + point(left, px(0.0)), size(wide, high))
-}
-
-#[expect(clippy::cast_possible_truncation, reason = "pixels")]
-fn pixels(value: f64) -> Pixels {
-    px(value as f32)
-}
-
-impl Picture {
-    fn paint(&self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
-        let (Some(from), Some(to)) = (self.times.first().copied(), self.times.last().copied())
-        else {
-            return;
-        };
-        let area = inner(bounds);
-        let wide = f64::from(area.size.width);
-        let x = |time: f64| {
-            area.left() + pixels((time - from) / (to - from).max(f64::MIN_POSITIVE) * wide)
-        };
-        for time in plot::ticks(from, to, wide / 110.0) {
-            let line = Bounds::new(point(x(time), area.top()), size(px(1.0), area.size.height));
-            window.paint_quad(fill(line, self.grid));
-            let at = point(x(time), area.bottom() + px(10.0));
-            label(
-                &format!("{} s", plot::number(time)),
-                at,
-                Place::Middle,
-                11.0,
-                self.soft,
-                window,
-                cx,
-            );
-        }
-        #[expect(clippy::cast_precision_loss, reason = "a small count")]
-        let high = area.size.height / self.charts.len().max(1) as f32;
-        let mut top = area.top();
-        for chart in &self.charts {
-            let own = Bounds::new(point(area.left(), top), size(area.size.width, high));
-            self.chart(chart, own, &x, window, cx);
-            top += high;
-        }
-        if let Some(moment) = self.moment {
-            let line = Bounds::new(point(x(moment), area.top()), size(px(1.0), area.size.height));
-            window.paint_quad(fill(line, self.soft));
-        }
-    }
-
-    fn chart(
-        &self,
-        chart: &Chart,
-        area: Bounds<Pixels>,
-        x: &dyn Fn(f64) -> Pixels,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        const HEAD: Pixels = px(24.0);
-        let row = self.moment.map(|moment| plot::row(&self.times, moment));
-        let mut left = area.left();
-        for own in &chart.curves {
-            let value = row.map_or_else(|| own.values.last(), |row| own.values.get(row));
-            let value = value.map_or_else(String::new, |own| plot::number(*own));
-            let text = format!("{}  {value} {}", own.name, unit(&chart.unit));
-            let mark = Bounds::new(point(left, area.top() + px(11.0)), size(px(14.0), px(3.0)));
-            window.paint_quad(fill(mark, own.ink));
-            let at = point(left + px(20.0), area.top() + px(12.0));
-            left += label(&text, at, Place::Left, 12.0, self.line, window, cx) + px(40.0);
-        }
-        let area = Bounds::from_corners(point(area.left(), area.top() + HEAD), area.bottom_right());
-        let values = chart.curves.iter().flat_map(|own| own.values.ends());
-        let Some((low, high)) = plot::range(values) else { return };
-        let tall = f64::from(area.size.height);
-        if tall < 10.0 {
-            return;
-        }
-        let y = |value: f64| area.bottom() - pixels((value - low) / (high - low) * tall);
-        for value in plot::ticks(low, high, tall / 32.0) {
-            let line = Bounds::new(point(area.left(), y(value)), size(area.size.width, px(1.0)));
-            window.paint_quad(fill(line, self.grid));
-            let at = point(area.left() - px(8.0), y(value));
-            label(&plot::number(value), at, Place::Right, 11.0, self.soft, window, cx);
-        }
-        for own in &chart.curves {
-            for piece in own.values.pieces(&self.times, f64::from(area.size.width)).iter() {
-                let mut path = PathBuilder::stroke(px(1.75));
-                for (number, (time, value)) in piece.iter().enumerate() {
-                    let at = point(x(*time), y(*value));
-                    if number == 0 { path.move_to(at) } else { path.line_to(at) }
-                }
-                if piece.len() > 1
-                    && let Ok(path) = path.build()
-                {
-                    window.paint_path(path, own.ink);
-                }
-            }
-        }
-    }
-}
+#[cfg(test)]
+mod tests;

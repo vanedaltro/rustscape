@@ -5,13 +5,13 @@
 //!
 //! ```text
 //! index.html, style.css, fonts/
-//! editor/    index.html, start.js, cover.css, editor.js, editor_bg.wasm, licences.txt
+//! editor/    index.html, start.js, cover.css, editor.js, editor_bg.wasm, catalogue.json, ...
 //! run/       index.html, worker.js, engine.js, engine.wasm, packages/, ...
 //! ```
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use flate2::{Compression, write::GzEncoder};
 
@@ -37,7 +37,7 @@ pub fn build() -> Result<(), String> {
     copy(Path::new(SOURCE), place)?;
     write(&place.join("licences.txt"), licences::text()?.as_bytes())?;
     run_page(&place.join("run"), &packages()?)?;
-    page(&place.join(EDITOR), &tool()?)?;
+    page(place, &tool()?)?;
     let mut sizes = Vec::new();
     collect(place, place, &mut sizes)?;
     sizes.sort();
@@ -51,19 +51,24 @@ pub fn build() -> Result<(), String> {
 
 /// Adds the page to the site, or without the tool a page that says why it is
 /// not there. Then the reason comes back.
-pub fn add(place: &Path, tool: Result<PathBuf, String>) -> Result<Option<String>, String> {
+pub fn add(site: &Path, tool: Result<PathBuf, String>) -> Result<Option<String>, String> {
     match tool {
-        Ok(tool) => page(place, &tool).map(|()| None),
+        Ok(tool) => page(site, &tool).map(|()| None),
         Err(hint) => {
-            write(&place.join("index.html"), read(Path::new(MISSING))?.as_bytes())?;
+            let page = site.join(EDITOR).join("index.html");
+            write(&page, read(Path::new(MISSING))?.as_bytes())?;
             Ok(Some(hint))
         }
     }
 }
 
-/// Writes the page of the editor and its program.
-fn page(place: &Path, tool: &Path) -> Result<(), String> {
+/// Writes the page of the editor, its program and the list of all components
+/// into a site that has the page that runs models.
+fn page(site: &Path, tool: &Path) -> Result<(), String> {
+    let place = &site.join(EDITOR);
     copy(&Path::new(EDITOR).join("web"), place)?;
+    let catalogue = catalogue(&site.join("run/packages"))?;
+    write(&place.join("catalogue.json"), &catalogue)?;
     let module = compile()?;
     let mut command = Command::new(tool);
     command.args(["--target", "web", "--no-typescript", "--out-name", "editor"]);
@@ -86,6 +91,21 @@ fn page(place: &Path, tool: &Path) -> Result<(), String> {
     }
     write(&start, text.replace("__SIZE__", &bytes.len().to_string()).as_bytes())?;
     write(&place.join("licences.txt"), licences::editor()?.as_bytes())
+}
+
+/// What the engine says about all components. The page loads this file, since
+/// the engine needs seconds for the answer in a browser.
+fn catalogue(packages: &Path) -> Result<Vec<u8>, String> {
+    // Optimised as for tests, it takes less than a second.
+    let mut command = Command::new(env!("CARGO"));
+    command.args(["run", "--locked", "--quiet", "--profile", "test"]);
+    command.args(["--package", "rustscape-web", "--example", "catalogue", "--"]);
+    let output = command.arg(packages).stderr(Stdio::inherit()).output();
+    let output = output.map_err(|problem| format!("cannot run cargo: {problem}"))?;
+    if output.status.success() && output.stdout.starts_with(b"{") {
+        return Ok(output.stdout);
+    }
+    Err(format!("the catalogue was not written ({})", output.status))
 }
 
 /// Finds `wasm-bindgen`, whose version has to be that of the library.

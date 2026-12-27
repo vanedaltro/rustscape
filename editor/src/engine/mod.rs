@@ -23,19 +23,40 @@ use serde::{Deserialize, Serialize};
 
 pub use helper::Helper;
 pub use question::{
-    About, BlockKind, Changed, Check, Drawing, Edit, Entry, Field, Message, Page, Place, Proposals,
-    Question, Sheet, SheetBlock, SheetPort, Subject, read as read_answer,
+    About, BlockKind, Changed, Check, Drawing, Edit, Entry, Fault, Faults, Field, Message, Model,
+    Own, Page, Place, Proposals, Question, Sheet, SheetBlock, SheetPort, Subject,
+    read as read_answer,
 };
 #[cfg(test)]
 pub use question::{Cell, SheetWire};
 
-/// What to run.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+/// What to run, in the form of a request of `rustscape-web`. What is not given
+/// is as on the command line.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Plan {
-    /// The text of the model.
-    pub text: String,
+    #[serde(flatten)]
+    pub model: Model,
     /// When the run ends, such as `20 ms`, or in seconds.
     pub stop: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rtol: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub atol: Option<f64>,
+    /// The method, by its name on the command line.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub method: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_step: Option<String>,
+    /// The length of all steps, whose errors are then not checked.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fixed_step: Option<String>,
+    /// The time between two records, instead of one after each step.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub interval: Option<String>,
+    /// Whether to keep accounts of energy.
+    pub energy: bool,
+    /// Faults of parts, such as `lamp.open(from = 2 ms)`.
+    pub faults: Vec<String>,
 }
 
 /// Something that runs models beside the window. Without it nothing runs any
@@ -49,6 +70,12 @@ pub trait Engine {
 
     /// Asks for the values of a column of the last results. Column 0 has the times.
     fn column(&mut self, index: usize);
+
+    /// Asks for all of the last results as a file of comma-separated values.
+    fn table(&mut self);
+
+    /// Asks how the mechanisms of the last results move.
+    fn scene(&mut self);
 
     /// Asks something about a text, with the request of a [`Question`]. The
     /// answer comes as [`Event::Answer`] with the same number. The first
@@ -71,6 +98,13 @@ pub enum Event {
     /// The values of a column of the results.
     #[serde(skip)]
     Column { index: usize, values: Vec<f64> },
+    /// The results as a file, or nothing if the engine has none.
+    #[serde(skip)]
+    Table(Vec<u8>),
+    /// How the mechanisms move, in JSON, or why this cannot be shown. See
+    /// `Simulation::motion` of the crate `rustscape`.
+    #[serde(skip)]
+    Scene(Result<String, String>),
     /// The answer to a question, in JSON. See [`read_answer`].
     #[serde(skip)]
     Answer { number: u64, text: String },
@@ -105,6 +139,12 @@ impl Trouble {
     }
 }
 
+/// Why something was not done, in the words of the engine.
+fn reason(messages: Vec<Message>) -> String {
+    let first = messages.into_iter().next().map(|own| own.text);
+    first.unwrap_or_else(|| "The engine gave no reason".to_owned())
+}
+
 /// Reads an answer of the worker. Those that the window does not use are left
 /// out. One that it needs and cannot read ends the engine, since the window
 /// would wait for it without an end.
@@ -134,6 +174,15 @@ pub struct Results {
     /// The recorded variables, without the times.
     pub columns: Vec<Column>,
     pub messages: Vec<Message>,
+    /// The accounts of energy, if there are any.
+    #[serde(default)]
+    pub energy: Option<Energy>,
+    /// When faults began and ended.
+    #[serde(default)]
+    pub changes: Vec<FaultChange>,
+    /// Whether the model has mechanisms whose motion can be shown.
+    #[serde(default)]
+    pub moves: bool,
     /// Whether the solver gave up.
     #[serde(default)]
     pub failed: bool,
@@ -154,6 +203,38 @@ impl Results {
     pub fn is_heavy(&self) -> bool {
         self.memory > f64::from(64 << 20)
     }
+}
+
+/// What the parts of a model did with energy.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+pub struct Energy {
+    /// One for each part, and their sum as the last one.
+    pub accounts: Vec<Account>,
+    /// What is in none of them, in words.
+    pub left_out: Vec<String>,
+}
+
+/// What a part did with energy during the run, in joules.
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+pub struct Account {
+    pub name: String,
+    pub supplied: f64,
+    pub stored: f64,
+    pub dissipated: f64,
+    /// What it received if nobody knows how much of it is stored.
+    pub unresolved: f64,
+    /// What it gave away as heat, if it has a thermal port.
+    pub heat: Option<f64>,
+}
+
+/// The begin or the end of a fault.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct FaultChange {
+    pub fault: String,
+    /// In seconds.
+    pub time: f64,
+    /// Whether it began, or else ended.
+    pub began: bool,
 }
 
 /// A recorded variable.
@@ -191,14 +272,17 @@ mod tests {
         );
         let Event::Failed { messages } = failed else { panic!("{failed:?}") };
         assert!(messages[0].is_error());
-        assert_eq!(messages[0].place().map(|own| (own.line, own.column)), Some((3, 4)));
+        assert_eq!(messages[0].places.first().map(|own| (own.line, own.column)), Some((3, 4)));
         let results = read(
             r#"{"kind":"results","ok":true,"rows":3,"time":1,"why":null,"took":0.1,"failed":false,"memory":268435456,
-            "columns":[{"name":"a.v","unit":"V","last":null}],"messages":[],"energy":null}"#,
+            "columns":[{"name":"a.v","unit":"V","last":null}],"messages":[],"moves":true,
+            "changes":[{"fault":"a.open","time":0.5,"began":true}],"energy":{"accounts":[
+            {"name":"a","supplied":0,"stored":1,"dissipated":2,"unresolved":0,"heat":null}],"left_out":[]}}"#,
         );
-        assert!(
-            matches!(results, Event::Results(own) if own.rows == 3 && own.columns.len() == 1 && own.is_heavy())
-        );
+        let Event::Results(own) = results else { panic!("{results:?}") };
+        assert!(own.rows == 3 && own.columns.len() == 1 && own.moves && own.is_heavy());
+        assert_eq!(own.energy.unwrap().accounts[0].stored, 1.0);
+        assert!(own.changes[0].began && own.changes[0].time == 0.5);
     }
 
     #[test]

@@ -179,7 +179,7 @@ impl Simulation {
         let model = self.model().inner().model();
         self.check_view(options)?;
         let title = options.title.as_deref().unwrap_or(&model.name);
-        let mut data = self.motion()?;
+        let mut data = self.scene()?;
         data["plots"] = Value::Array(self.plots(&options.plots)?);
         // Nothing in a text can end the element with the data.
         let data = data.to_string().replace('<', "\\u003c");
@@ -194,6 +194,28 @@ impl Simulation {
         }
         page.push_str(rest);
         Ok(page)
+    }
+
+    /// What a program needs to draw the motion itself, as JSON: the page of
+    /// [`view`](Self::view) has the same data.
+    ///
+    /// Lists of numbers are bytes in base 64, with the lowest byte first.
+    ///
+    /// - `times`: the moments in seconds, as `f64`.
+    /// - `poses`: for each moment and each body seven numbers as `f32`, the
+    ///   position `x`, `y`, `z` in metres and the turn as a quaternion `i`, `j`,
+    ///   `k`, `w`.
+    /// - `bodies`: for each body its `name`, its `radius` around its origin and
+    ///   its `facets`. Those have `points` and `normals` as `f32`, `triangles` as
+    ///   `u32`, a `color` of red, green, blue and opacity from 0 to 1, and
+    ///   whether they are `endless`, as the ground is.
+    ///
+    /// # Errors
+    ///
+    /// Fails like [`view`](Self::view).
+    pub fn motion(&self) -> Outcome<String> {
+        self.check_view(&ViewOptions::default())?;
+        Ok(self.scene()?.to_string())
     }
 
     /// Writes the page of [`view`](Self::view) to a file, which usually ends in
@@ -247,7 +269,7 @@ impl Simulation {
     }
 
     /// Where all bodies are at the chosen moments, and what they look like.
-    fn motion(&self) -> Outcome<Value> {
+    fn scene(&self) -> Outcome<Value> {
         let scenes = &self.model().inner().model().scenes;
         let results = &self.results;
         let times = results.times()?;

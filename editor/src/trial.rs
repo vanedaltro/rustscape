@@ -1,7 +1,7 @@
 //! A trial of the desktop program that needs nobody at the screen.
 //!
 //! `rustscape-editor --trial MODEL COPY [TIME]` opens a model in the real
-//! window, runs it, saves the text as `COPY`, says what came out, and ends with
+//! window, runs it, saves it as `COPY`, says what came out, and ends with
 //! a code: 0 if all of it worked, 1 if not, and 2 if the command is wrong. The
 //! workflow that builds the program uses it on each system.
 
@@ -12,7 +12,9 @@ use std::time::{Duration, Instant};
 use gpui::{App, AsyncWindowContext, Entity, Window};
 
 use crate::engine::Results;
-use crate::window::{STOP, Shell};
+use crate::save;
+use crate::window::Shell;
+use crate::work::{STOP, Work};
 
 /// How long a trial may take. Drawing without graphics hardware is slow.
 const LONGEST: Duration = Duration::from_secs(180);
@@ -90,17 +92,17 @@ impl Trial {
         shell: &Entity<Shell>,
         cx: &mut AsyncWindowContext,
     ) -> Result<String, String> {
-        let text = std::fs::read_to_string(&self.model)
-            .map_err(|own| format!("{}: {own}", self.model.display()))?;
+        let work = Work::given(save::read(std::slice::from_ref(&self.model))?)?;
+        let files = work.files.clone();
         let begin = Instant::now();
-        cx.update(|window, cx| {
-            let document = shell.read(cx).document().clone();
-            document.update(cx, |own, cx| own.open(&text, window, cx));
-        })
-        .map_err(said)?;
+        cx.update(|_, cx| shell.update(cx, |own, cx| own.replace(work, cx))).map_err(said)?;
         // The engine has read the text, and its diagram is there or cannot be drawn.
         let undrawn = until(cx, |_, cx| {
             let document = shell.read(cx).document().read(cx);
+            // Opening waits until nothing else is on its way.
+            if document.files() != files {
+                return None;
+            }
             let undrawn = document.undrawn().cloned();
             let known = document.is_checked() && (document.is_current() || undrawn.is_some());
             known.then_some(undrawn)
@@ -116,7 +118,7 @@ impl Trial {
         // command line.
         let mut report = until(cx, |window, cx| {
             let (said, results) = shell.read(cx).ended(cx)?;
-            let mut lines = vec![said.to_owned()];
+            let mut lines = vec![said.to_string()];
             if !whole(results) {
                 let messages = shell.read(cx).document().read(cx).messages();
                 lines.extend(messages.into_iter().map(|own| own.text));
@@ -132,11 +134,11 @@ impl Trial {
             Some(Ok(lines))
         })
         .await??;
-        let now =
-            cx.update(|_, cx| shell.read(cx).document().read(cx).now().to_owned()).map_err(said)?;
-        if now != text {
-            return Err("the window has another text than the file".to_owned());
+        let now = cx.update(|_, cx| shell.read(cx).document().read(cx).files()).map_err(said)?;
+        if now != files {
+            return Err("the window has another model than the file".to_owned());
         }
+        let (_, _, now) = Work::packed(&now).ok_or("the model is too large for a file")?;
         let place = |own: std::io::Error| format!("{}: {own}", self.copy.display());
         std::fs::write(&self.copy, now).map_err(place)?;
         report.push(format!("tried in {:.1} s", begin.elapsed().as_secs_f64()));
@@ -175,7 +177,7 @@ mod tests {
 
     use super::*;
     use crate::desk;
-    use crate::window::FIRST;
+    use crate::work::FIRST;
 
     /// Tries a text in a window without a screen, and gives what came out and
     /// the copy, if there is one.
@@ -208,11 +210,12 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_copy_is_the_same_byte_by_byte(cx: &mut TestAppContext) {
+    fn a_copy_has_the_same_text(cx: &mut TestAppContext) {
         let text = FIRST.replace('\n', "\r\n");
         let (done, copy) = tried(cx, "ends", &text, "0.5 s");
         assert!(done.unwrap().contains("\nrotor.w = 235.29"));
-        assert_eq!(copy.as_deref(), Some(text.as_str()));
+        // Files are saved with the ends of lines that the editor uses.
+        assert_eq!(copy.as_deref(), Some(FIRST));
     }
 
     #[gpui::test]

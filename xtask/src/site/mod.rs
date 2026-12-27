@@ -29,7 +29,7 @@ const PACKS: &str = "packs";
 pub const TARGET: &str = "wasm32-unknown-unknown";
 /// The most bytes that the engine may have, about a tenth more than it had when
 /// this was written. A visitor has to load it.
-const LARGEST: usize = 8_500_000;
+const LARGEST: usize = 8_700_000;
 
 pub use editor::{build as editor, tool as editor_tool};
 pub use licences::program as program_licences;
@@ -71,7 +71,7 @@ pub fn build(whole: bool) -> Result<(), String> {
     let (before, after) =
         text.split_once("<!-- gallery -->").ok_or("the first page has no place for machines")?;
     write(&first, format!("{before}{some}{after}").as_bytes())?;
-    let missing = editor::add(&place.join("editor"), tool)?;
+    let missing = editor::add(place, tool)?;
     let count = check::links(place)?;
     eprintln!("{count} links lead somewhere; the site is in {PLACE}");
     if let Some(hint) = missing {

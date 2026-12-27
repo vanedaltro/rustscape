@@ -17,12 +17,20 @@
 //! writes that into the text editor as one step of its history. Who asked gets a
 //! number and hears [`News::Done`] or [`News::Refused`] with it. Actions name
 //! blocks and no places in the text, so they can wait until the diagram has
-//! caught up with somebody who types.
+//! caught up with somebody who types. A change that somebody's typing overtakes
+//! is asked for once more.
+//!
+//! # Several files
+//!
+//! A model can have own components in files of their own. [`Document::enter`] and
+//! [`Document::up`] lead to them and to those of the library, which can only be
+//! looked at until [`Document::copy_own`] makes an own one of them.
 
+mod files;
 mod help;
 mod span;
 
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -36,18 +44,19 @@ use lsp_types::{Range as Lines, TextEdit};
 use serde_json::Value;
 
 use crate::engine::{
-    Changed, Check, Drawing, Edit, Helper, Message, Question, Sheet, Subject, read_answer,
+    Changed, Check, Drawing, Edit, Entry, Helper, Message, Model, Own, Place, Question, Sheet,
+    Subject, read_answer,
 };
 use crate::scape;
+pub use files::File;
+pub use files::twice;
+use files::{Jumps, Level, Stand, defining, innermost};
 use span::Step;
 
 /// How long nobody may have typed before the text is looked at.
 const PAUSE: Duration = Duration::from_millis(300);
-/// The path of a text that does not say what it defines.
-const UNNAMED: &str = "model.scape";
-
 /// The text of a new model.
-const EMPTY: &str = "component model\nend\n";
+pub const EMPTY: &str = "component model\nend\n";
 
 /// What has changed. The document has the news.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -61,12 +70,22 @@ pub enum News {
     Done { number: u64, names: Vec<String> },
     /// The change with this number was not made, for this reason.
     Refused { number: u64, why: SharedString },
+    /// Another file or another model is about to be opened. Who has something
+    /// that is not in the text yet can still ask for a change.
+    Leaving,
+    /// Another model is opened now. Its text and its messages come next.
+    Opened,
+    /// This part is to be selected in the diagram, which is there now.
+    Find(String),
+    /// Something that somebody wanted was not done, or what was done.
+    Said(SharedString),
 }
 
 /// Makes an action from the names of new parts.
-type Later = Box<dyn FnOnce(&[String]) -> Value>;
+type Later = Rc<dyn Fn(&[String]) -> Value>;
 
 /// An action of the crate `rustscape-diagram` in JSON.
+#[derive(Clone)]
 pub enum Act {
     Now(Value),
     /// One that needs the names that the actions before it gave to new parts.
@@ -74,8 +93,8 @@ pub enum Act {
 }
 
 impl Act {
-    pub fn with(make: impl FnOnce(&[String]) -> Value + 'static) -> Self {
-        Self::Later(Box::new(make))
+    pub fn with(make: impl Fn(&[String]) -> Value + 'static) -> Self {
+        Self::Later(Rc::new(make))
     }
 
     /// The action, now that these names are known.
@@ -97,7 +116,14 @@ impl From<Value> for Act {
 struct Change {
     number: u64,
     actions: Vec<Act>,
+    /// Whether somebody's typing has already overtaken it.
+    again: bool,
+    /// The file that it is for, see [`Document::visit`].
+    visit: u64,
 }
+
+/// Something that waits until no change is on its way.
+type Wish = Box<dyn FnOnce(&mut Document, &mut Window, &mut Context<Document>)>;
 
 /// What some actions lead to.
 struct Outcome {
@@ -122,13 +148,23 @@ pub struct Document {
     now: String,
     version: u64,
     path: String,
+    /// All files of the model. That of the one in the text editor is `now`.
+    files: Vec<File>,
+    open: usize,
+    levels: Vec<Level>,
+    jumps: Jumps,
+    /// How often another file was opened.
+    visit: u64,
+    /// The files as they were opened or saved.
+    clean: Vec<File>,
     /// The component whose diagram is shown, or nothing for the text itself.
     component: Option<String>,
     /// What is wrong with the text, and the version that it is from.
     messages: Vec<Message>,
     checked: Option<u64>,
-    /// What the last run said.
+    /// What the last run said, and the files that it ran.
     run: Vec<Message>,
+    ran: Vec<File>,
     /// The last good diagram of the text.
     own: Option<Drawn>,
     /// The diagram of `component`.
@@ -137,6 +173,10 @@ pub struct Document {
     undrawn: Option<(u64, SharedString)>,
     /// Changes through the diagram that wait for the one before.
     changes: VecDeque<Change>,
+    /// What comes after them.
+    wishes: Vec<Wish>,
+    /// A part that is shown as soon as there is a diagram.
+    wanted: Option<(usize, String)>,
     /// The number of the last change.
     last: u64,
     window: AnyWindowHandle,
@@ -146,14 +186,14 @@ pub struct Document {
     checking: Task<()>,
     drawing: Task<()>,
     changing: Option<Task<()>>,
-    _heard: Subscription,
+    _heard: [Subscription; 2],
 }
 
 impl EventEmitter<News> for Document {}
 
 impl Document {
-    /// Opens a text.
-    pub fn new(text: &str, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    /// Opens a model. The first file is the one that runs.
+    pub fn new(files: Vec<File>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let own = cx.weak_entity();
         let editor = cx.new(|cx| {
             let mut editor = EditorState::new(window, cx)
@@ -162,7 +202,7 @@ impl Document {
                 .soft_wrap(false)
                 .folding(false)
                 .tab_size(TabSize { tab_size: 4, hard_tabs: false })
-                .default_value(text.to_owned());
+                .default_value(files[0].text.clone());
             editor.set_highlighter_factory(scape::factory(), cx);
             help::attach(&mut editor, &own);
             editor
@@ -172,21 +212,38 @@ impl Document {
                 own.changed(cx);
             }
         });
+        // A click on a proposal takes the keyboard to the menu, and the text gets it
+        // back only with the word. What is typed at once must not go to the menu.
+        let handle = editor.focus_handle(cx);
+        let left = cx.on_blur(&handle, window, |own: &mut Self, window, cx| {
+            if own.text.read(cx).completion_menu_state().open {
+                own.text.update(cx, |own, cx| own.focus(window, cx));
+            }
+        });
         let now = editor.read(cx).value().to_string();
         let mut own = Self {
             text: editor,
             helper: cx.new(|_| Helper::default()),
-            path: path_of(&now).unwrap_or_else(|| UNNAMED.to_owned()),
+            path: files[0].path.clone(),
             now,
+            clean: files.clone(),
+            files,
+            open: 0,
+            levels: Vec::new(),
+            jumps: Jumps::default(),
+            visit: 0,
             version: 0,
             component: None,
             messages: Vec::new(),
             checked: None,
             run: Vec::new(),
+            ran: Vec::new(),
             own: None,
             other: None,
             undrawn: None,
             changes: VecDeque::new(),
+            wishes: Vec::new(),
+            wanted: None,
             last: 0,
             window: window.window_handle(),
             trouble: None,
@@ -194,7 +251,7 @@ impl Document {
             checking: Task::ready(()),
             drawing: Task::ready(()),
             changing: None,
-            _heard: heard,
+            _heard: [heard, left],
         };
         own.look(cx);
         own
@@ -216,7 +273,37 @@ impl Document {
     }
 
     fn subject(&self) -> Subject {
-        Subject { text: self.now.clone(), path: self.path.clone() }
+        let files = self.others_than(self.open);
+        Subject { text: self.now.clone(), path: self.path.clone(), files }
+    }
+
+    /// The texts of all files but one, by their paths.
+    fn others_than(&self, number: usize) -> BTreeMap<String, String> {
+        let others = self.files().into_iter().enumerate().filter(|own| own.0 != number);
+        others.map(|(_, own)| (own.path, own.text)).collect()
+    }
+
+    /// All files of the model. The first one runs.
+    pub fn files(&self) -> Vec<File> {
+        let mut files = self.files.clone();
+        files[self.open] = File { path: self.path.clone(), text: self.now.clone() };
+        files
+    }
+
+    /// What runs.
+    pub fn model(&self) -> Model {
+        let text = if self.open == 0 { &self.now } else { &self.files[0].text };
+        Model { text: text.clone(), files: self.others_than(0) }
+    }
+
+    /// Whether somebody has changed the model since it was opened or saved.
+    pub fn is_changed(&self) -> bool {
+        self.files() != self.clean
+    }
+
+    /// The model is in a file now, or somewhere else where it is safe.
+    pub fn set_clean(&mut self, files: Vec<File>) {
+        self.clean = files;
     }
 
     /// The text has perhaps changed. Everything that somebody did to it comes
@@ -224,6 +311,11 @@ impl Document {
     fn changed(&mut self, cx: &mut Context<Self>) {
         let new = self.text.read(cx).value();
         if self.now == new.as_ref() {
+            return;
+        }
+        // Undo and redo can lead to another file.
+        if let Some(stand) = self.jumps.crossed(&self.now, &new) {
+            self.adopt(stand, cx);
             return;
         }
         let step = Step::between(&self.now, &new);
@@ -234,7 +326,13 @@ impl Document {
         self.run.retain(|own| own.span.is_none());
         self.now = new.to_string();
         self.version += 1;
-        if let Some(path) = path_of(&self.now) {
+        if let Some(path) = self.files[self.open].path_with(&self.now) {
+            // Its name is also that of the level that is shown.
+            let old = self.files[self.open].name();
+            for own in self.levels.iter_mut().filter(|own| own.component == old) {
+                own.component = files::name(&path);
+            }
+            self.files[self.open].path.clone_from(&path);
             self.path = path;
         }
         // Nobody waits any more for answers about the old text.
@@ -288,6 +386,7 @@ impl Document {
                 if own.version != version {
                     return;
                 }
+                let window = own.window;
                 match own.read::<Drawing>(answer, cx) {
                     Ok(Drawing { sheet: Some(sheet), .. }) => own.set_sheet(sheet),
                     Ok(Drawing { messages, .. }) => {
@@ -297,6 +396,14 @@ impl Document {
                 }
                 cx.emit(News::Diagram);
                 own.go_on(cx);
+                if own.wanted.is_some() {
+                    let own = cx.weak_entity();
+                    cx.defer(move |cx| {
+                        let _ = window.update(cx, |_, window, cx| {
+                            let _ = own.update(cx, |own, cx| own.show_wanted(window, cx));
+                        });
+                    });
+                }
             });
         });
     }
@@ -347,27 +454,160 @@ impl Document {
         self.component.as_deref()
     }
 
-    /// The name of what the text defines.
-    pub fn name(&self) -> &str {
-        self.path.strip_suffix(".scape").unwrap_or(&self.path)
+    /// The name of the model that runs.
+    pub fn name(&self) -> String {
+        self.files[0].name()
     }
 
-    /// The components whose diagrams can be shown besides that of the text:
-    /// those of its parts, and those within the one that is shown.
+    /// Whether the diagram shows the model itself, and nothing in it.
+    pub fn is_model(&self) -> bool {
+        self.levels.is_empty()
+    }
+
+    /// The names on the way to what the diagram shows, beginning with the model.
+    pub fn way(&self) -> Vec<String> {
+        let below = self.levels.iter().map(|own| own.component.clone());
+        std::iter::once(self.name()).chain(below).collect()
+    }
+
+    /// What stands before the names of the parts that are shown, in the names of
+    /// the results. Nothing is known if somebody has chosen a component by its name.
+    pub fn prefix(&self) -> Option<String> {
+        self.levels.iter().map(|own| Some(format!("{}.", own.part.as_ref()?))).collect()
+    }
+
+    /// What the engine has said about an own component in the diagram. The
+    /// catalogue does not know those.
+    pub fn entry(&self, component: &str) -> Option<&Rc<Entry>> {
+        self.sheet()?.own.iter().find(|own| own.name == component)
+    }
+
+    /// The names of the own components beside the model.
+    pub fn own(&self) -> Vec<String> {
+        self.files().iter().skip(1).map(File::name).collect()
+    }
+
+    /// The components whose diagrams can be shown besides the own ones: those of
+    /// the parts of the text, and those within the one that is shown.
     pub fn others(&self) -> BTreeSet<String> {
         let sheets = [&self.own, &self.other].into_iter().flatten();
         let blocks = sheets.flat_map(|own| own.sheet.blocks.iter().map(|own| &own.component));
-        let names = blocks.chain(&self.component).filter(|own| !own.is_empty());
-        names.cloned().collect()
+        let is_other = |own: &&String| !own.is_empty() && defining(&self.files, own).is_none();
+        blocks.chain(&self.component).filter(is_other).cloned().collect()
     }
 
-    /// Shows the diagram of a component that the text can use, or that of the
-    /// text. A file has only one definition, so the others are for reading.
+    /// Shows the model that runs, or another component that it can use.
     pub fn show(&mut self, component: Option<String>, cx: &mut Context<Self>) {
-        if self.component == component {
+        let Some(component) = component else { return self.up(0, cx) };
+        // The way there is known if a part of what is shown has it.
+        let block = self.sheet().and_then(|own| {
+            let mut blocks = own.blocks.iter();
+            blocks.find(|own| own.component == component).map(|own| own.name.clone())
+        });
+        match block {
+            Some(part) => self.enter(&part, cx),
+            None => self.travel(vec![Level { component, part: None }], cx),
+        }
+    }
+
+    /// Shows what is in a part of the diagram.
+    pub fn enter(&mut self, part: &str, cx: &mut Context<Self>) {
+        let blocks = self.sheet().into_iter().flat_map(|own| &own.blocks);
+        let Some(component) = blocks
+            .filter(|own| own.name == part && !own.component.is_empty())
+            .map(|own| own.component.clone())
+            .next()
+        else {
+            return;
+        };
+        let mut levels = self.levels.clone();
+        levels.push(Level { component, part: Some(part.to_owned()) });
+        self.travel(levels, cx);
+    }
+
+    /// Goes back until so many levels below the model are left.
+    pub fn up(&mut self, count: usize, cx: &mut Context<Self>) {
+        self.travel(self.levels.iter().take(count).cloned().collect(), cx);
+    }
+
+    /// Selects a part of the model in its diagram, and puts the cursor at its
+    /// declaration. A part of an own component is shown in the diagram of that.
+    pub fn find(&mut self, part: &str, cx: &mut Context<Self>) {
+        self.wanted = Some((0, part.to_owned()));
+        self.up(0, cx);
+    }
+
+    /// Opens an own file, if there is one with this path, at a place that the
+    /// engine has named.
+    pub fn open_file(&mut self, place: &Place, cx: &mut Context<Self>) {
+        let Some(number) = self.files.iter().position(|own| own.path == place.file) else {
+            return;
+        };
+        if number != self.open {
+            let component = self.files[number].name();
+            let level = Level { component, part: None };
+            self.travel(if number == 0 { Vec::new() } else { vec![level] }, cx);
+        }
+        let place = place.clone();
+        self.soon(cx, move |own, window, cx| {
+            if let Some((start, _)) =
+                span::word(&own.now, &place).filter(|_| own.path == place.file)
+            {
+                own.go(start, window, cx);
+            }
+        });
+    }
+
+    /// Does something when no change is on its way any more. If the last one is
+    /// refused, it is not done.
+    fn soon(
+        &mut self,
+        cx: &mut Context<Self>,
+        wish: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) {
+        cx.emit(News::Leaving);
+        self.wishes.push(Box::new(wish));
+        self.fulfil(cx);
+    }
+
+    fn fulfil(&self, cx: &mut Context<Self>) {
+        let (own, window) = (cx.weak_entity(), self.window);
+        // Who hears the news may ask for a change before.
+        cx.defer(move |cx| {
+            let _ = window.update(cx, |_, window, cx| {
+                let _ = own.update(cx, |own, cx| {
+                    while !own.is_changing() && !own.wishes.is_empty() {
+                        own.wishes.remove(0)(own, window, cx);
+                    }
+                });
+            });
+        });
+    }
+
+    /// Goes to a component on this way from the model.
+    fn travel(&mut self, levels: Vec<Level>, cx: &mut Context<Self>) {
+        self.soon(cx, move |own, window, cx| {
+            let files = own.files();
+            let open = innermost(&files, &levels);
+            if open == own.open {
+                own.look_at(levels, cx);
+            } else if let Some(name) = twice(&files) {
+                let text = format!("Two files define {name}. Give one of them another name first");
+                cx.emit(News::Said(text.into()));
+            } else {
+                own.jump(Stand { files, open, levels }, window, cx);
+            }
+            own.show_wanted(window, cx);
+        });
+    }
+
+    /// Shows another diagram beside the same text.
+    fn look_at(&mut self, levels: Vec<Level>, cx: &mut Context<Self>) {
+        if self.levels == levels {
             return;
         }
-        self.component = component;
+        self.levels = levels;
+        self.component = self.library();
         self.other = None;
         self.undrawn = None;
         if self.is_current() {
@@ -376,6 +616,144 @@ impl Document {
             self.draw(cx);
         }
         cx.emit(News::Diagram);
+    }
+
+    /// The component that is shown, if it is none of the own ones.
+    fn library(&self) -> Option<String> {
+        let last = &self.levels.last()?.component;
+        defining(&self.files, last).is_none().then(|| last.clone())
+    }
+
+    /// Goes to another file or another model, as one step for undo.
+    fn jump(&mut self, after: Stand, window: &mut Window, cx: &mut Context<Self>) {
+        let before = Stand { files: self.files(), open: self.open, levels: self.levels.clone() };
+        if before.text() != after.text() {
+            self.text.update(cx, |text, cx| {
+                text.begin_undo_group();
+                text.replace_all(after.text().to_owned(), window, cx);
+                text.end_undo_group();
+            });
+            self.jumps.add(before, after.clone());
+        }
+        self.adopt(after, cx);
+    }
+
+    /// Takes over where somebody is by now. The text editor has the text.
+    fn adopt(&mut self, stand: Stand, cx: &mut Context<Self>) {
+        stand.text().clone_into(&mut self.now);
+        self.path.clone_from(&stand.files[stand.open].path);
+        Stand { files: self.files, open: self.open, levels: self.levels } = stand;
+        self.component = self.library();
+        self.version += 1;
+        self.visit += 1;
+        (self.own, self.other, self.undrawn) = (None, None, None);
+        self.messages.clear();
+        self.checked = None;
+        self.pausing = Task::ready(());
+        self.place_run();
+        self.mark(cx);
+        cx.emit(News::Diagram);
+        cx.emit(News::Messages);
+        self.look(cx);
+    }
+
+    /// Selects the part that somebody wants to see, once there is its diagram.
+    fn show_wanted(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let depth = self.levels.len();
+        if !self.is_current() || self.wanted.as_ref().is_none_or(|own| own.0 != depth) {
+            return;
+        }
+        let Some((_, wanted)) = self.wanted.take() else { return };
+        let found = |name: &str| {
+            let block = self.sheet()?.blocks.iter().find(|own| own.name == name)?;
+            Some((block.span, block.component.clone()))
+        };
+        let (name, rest) = wanted.split_once('.').unwrap_or((&wanted, ""));
+        let (name, rest) = if found(&wanted).is_some() { (&*wanted, "") } else { (name, rest) };
+        let Some((span, component)) = found(name) else { return };
+        if !rest.is_empty() && self.files.iter().any(|own| own.name() == component) {
+            self.wanted = Some((depth + 1, rest.to_owned()));
+            self.enter(name, cx);
+            return;
+        }
+        if let Some((start, _)) = span {
+            self.go(start, window, cx);
+        }
+        cx.emit(News::Find(name.to_owned()));
+    }
+
+    /// Makes an own component of the one that is shown, and uses it in the model.
+    /// So it does with those on the way there, since a component of the library
+    /// goes on using that of the library.
+    pub fn copy_own(&mut self, cx: &mut Context<Self>) {
+        self.soon(cx, |own, _, cx| {
+            let depth = own
+                .levels
+                .iter()
+                .rposition(|own_level| defining(&own.files, &own_level.component).is_some());
+            let depth = depth.map_or(0, |own| own + 1);
+            let way: Option<Vec<String>> =
+                own.levels[depth..].iter().map(|own| own.part.clone()).collect();
+            let Some(way) = way.filter(|own| !own.is_empty()) else {
+                let text = "Open it from a part of your model, so that the part can use the copy";
+                cx.emit(News::Said(text.into()));
+                return;
+            };
+            let question = Question::Own { subject: own.subject(), way };
+            let wanted = own.helper.update(cx, |own, cx| own.ask(question, cx));
+            let (version, window) = (own.version, own.window);
+            // Changes wait for this as for one of them.
+            own.changing = Some(cx.spawn(async move |own, cx| {
+                let answer = wanted.await.ok();
+                let _ = cx.update_window(window, |_, window, cx| {
+                    own.update(cx, |own, cx| {
+                        own.changing = None;
+                        let said = match own.read::<Own>(answer, cx) {
+                            _ if own.version != version => {
+                                "Not copied, since the text was changed at that time".into()
+                            }
+                            Ok(Own { files, .. }) if !files.is_empty() => {
+                                own.take_copies(depth, files, window, cx)
+                            }
+                            Ok(Own { messages, .. }) => {
+                                format!("Not copied. {}", reason(&messages)).into()
+                            }
+                            Err(trouble) => trouble,
+                        };
+                        own.go_on(cx);
+                        // Who waits for the last change hears first if that is refused.
+                        cx.emit(News::Said(said));
+                        own.fulfil(cx);
+                    })
+                });
+            }));
+        });
+    }
+
+    /// Adds the files of own copies. The first one is that of the text, and the
+    /// others are the levels below `depth`. The result is what was done, in words.
+    fn take_copies(
+        &mut self,
+        depth: usize,
+        new: Vec<(String, String)>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> SharedString {
+        let (mut files, mut levels) = (self.files(), self.levels.clone());
+        let copies = new.iter().filter(|(path, _)| *path != self.path);
+        for (level, (path, _)) in levels[depth..].iter_mut().zip(copies) {
+            level.component = files::name(path);
+        }
+        for (path, text) in new {
+            match files.iter_mut().find(|own| own.path == path) {
+                Some(own) => own.text = text,
+                None => files.push(File { path, text }),
+            }
+        }
+        let open = innermost(&files, &levels);
+        let name = files[open].name();
+        self.jump(Stand { files, open, levels }, window, cx);
+        format!("{name} is your own component now").into()
     }
 
     /// Whether the diagram can be changed, at the latest in a moment.
@@ -389,7 +767,8 @@ impl Document {
     /// number of this one.
     pub fn change(&mut self, actions: Vec<Act>, cx: &mut Context<Self>) -> u64 {
         self.last += 1;
-        self.changes.push_back(Change { number: self.last, actions });
+        let visit = self.visit;
+        self.changes.push_back(Change { number: self.last, actions, again: false, visit });
         self.go_on(cx);
         self.last
     }
@@ -402,7 +781,9 @@ impl Document {
     /// Why the diagram cannot be changed, also not a moment later.
     fn unchangeable(&self) -> Option<SharedString> {
         if self.component.is_some() {
-            return Some("This component is shown only to look at".into());
+            return Some(
+                "This component is only to look at. Make your own copy to change it".into(),
+            );
         }
         if let Some((version, why)) = &self.undrawn
             && *version == self.version
@@ -428,7 +809,13 @@ impl Document {
         if !self.is_current() {
             return;
         }
-        let Some(Change { number, actions }) = self.changes.pop_front() else { return };
+        let Some(change) = self.changes.pop_front() else { return };
+        if change.visit != self.visit {
+            self.changes.push_front(change);
+            self.refuse(&"Another text was opened before".into(), cx);
+            return;
+        }
+        let actions = change.actions.clone();
         let (version, window) = (self.version, self.window);
         let mut subject = self.subject();
         self.changing = Some(cx.spawn(async move |own, cx| {
@@ -462,13 +849,20 @@ impl Document {
                 own.update(cx, |own, cx| {
                     own.changing = None;
                     if own.version != version {
+                        // Its actions name parts and no places, so they fit the new
+                        // text too. Somebody who goes on typing comes first.
+                        if !change.again {
+                            own.changes.push_front(Change { again: true, ..change });
+                            own.go_on(cx);
+                            return;
+                        }
                         refused = Some("The text was changed at the same time".into());
                     }
                     if let Some(why) = refused {
-                        own.changes.push_front(Change { number, actions: Vec::new() });
+                        own.changes.push_front(change);
                         own.refuse(&why, cx);
                     } else {
-                        own.finish(number, done, window, cx);
+                        own.finish(change.number, done, window, cx);
                     }
                 })
             });
@@ -484,12 +878,20 @@ impl Document {
         }
         cx.emit(News::Done { number, names: done.names });
         self.go_on(cx);
+        if !self.wishes.is_empty() {
+            self.fulfil(cx);
+        }
     }
 
     /// Gives up the changes that wait, since they build on each other.
     fn refuse(&mut self, why: &SharedString, cx: &mut Context<Self>) {
         for own in self.changes.drain(..) {
             cx.emit(News::Refused { number: own.number, why: why.clone() });
+        }
+        if !self.wishes.is_empty() {
+            self.wishes.clear();
+            self.wanted = None;
+            cx.emit(News::Said("Not opened, since the last change was refused".into()));
         }
     }
 
@@ -505,23 +907,23 @@ impl Document {
         text.dispatch_action(&Redo, window, cx);
     }
 
-    /// Begins a new model. This is one step for undo, so nothing is lost.
-    pub fn renew(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.open(EMPTY, window, cx);
+    /// Begins a new model. This is one step for undo.
+    #[cfg(test)]
+    pub fn renew(&mut self, cx: &mut Context<Self>) {
+        self.load(vec![File::new(EMPTY)], cx);
     }
 
-    /// Takes another text in place of the present one, also as one step for undo.
-    pub fn open(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
-        // Its own diagram is what somebody wants to begin with.
-        self.show(None, cx);
-        self.text.update(cx, |own, cx| {
-            own.begin_undo_group();
-            own.replace_all(text.to_owned(), window, cx);
-            own.end_undo_group();
+    /// Opens another model, whose first file runs. This is one step for undo.
+    pub fn load(&mut self, files: Vec<File>, cx: &mut Context<Self>) {
+        if files.is_empty() {
+            return;
+        }
+        self.soon(cx, move |own, window, cx| {
+            cx.emit(News::Opened);
+            own.clean.clone_from(&files);
+            own.run.clear();
+            own.jump(Stand { files, open: 0, levels: Vec::new() }, window, cx);
         });
-        self.changed(cx);
-        self.pausing = Task::ready(());
-        self.look(cx);
     }
 
     /// Writes edits into the text as one step for undo.
@@ -555,23 +957,40 @@ impl Document {
         self.changed(cx);
     }
 
-    /// Takes what a run of the text `ran` said, in place of what the last one did.
-    pub fn set_run(&mut self, messages: Vec<Message>, ran: &str, cx: &mut Context<Self>) {
+    /// Takes what a run of the files `ran` said, in place of what the last one did.
+    pub fn set_run(&mut self, messages: Vec<Message>, ran: &[File], cx: &mut Context<Self>) {
         self.run = messages;
-        for own in &mut self.run {
-            own.span = own.place().and_then(|place| span::word(ran, place));
-        }
-        if self.now != ran {
-            self.run.retain(|own| own.span.is_none());
+        self.ran = ran.to_vec();
+        self.place_run();
+        if self.ran.iter().all(|own| own.path != self.path || own.text != self.now) {
+            // What it said about a place was about another text.
+            self.run.retain(|own| own.places.first().is_none_or(|own| own.file != self.path));
         }
         self.mark(cx);
         cx.emit(News::Messages);
     }
 
+    /// Finds the places of what the run said, in the file that is open.
+    fn place_run(&mut self) {
+        let is_open = |own: &&File| own.path == self.path && own.text == self.now;
+        let text = self.ran.iter().find(is_open).map(|own| own.text.as_str());
+        for own in &mut self.run {
+            let place = own.places.first().filter(|own| own.file == self.path);
+            own.span = place.zip(text).and_then(|(place, text)| span::word(text, place));
+        }
+    }
+
     /// What is wrong with the text, and then what else the last run said.
     pub fn messages(&self) -> Vec<Message> {
         let known = |own: &&Message| self.messages.iter().all(|other| other.text != own.text);
-        self.messages.iter().chain(self.run.iter().filter(known)).cloned().collect()
+        let mut all: Vec<Message> =
+            self.messages.iter().chain(self.run.iter().filter(known)).cloned().collect();
+        for own in all.iter_mut().filter(|own| own.span.is_none()) {
+            let place = own.places.first().filter(|own| own.file != self.path);
+            let is_own = |place: &&Place| self.files.iter().any(|own| own.path == place.file);
+            own.elsewhere = place.filter(is_own).cloned();
+        }
+        all
     }
 
     /// How the text is, in words.

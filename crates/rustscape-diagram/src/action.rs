@@ -94,6 +94,14 @@ pub enum Action {
         #[serde(default)]
         unit: Option<String>,
     },
+    /// Makes a part one of another component, with the same values and
+    /// connections. The other one has to have the same ports.
+    Replace {
+        /// The part.
+        block: String,
+        /// The full name of the other component.
+        component: String,
+    },
     /// Adds copies of parts, with the connections among them.
     Copy {
         /// The parts.

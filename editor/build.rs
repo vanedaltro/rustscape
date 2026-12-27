@@ -1,6 +1,6 @@
-//! Puts the packages of the project into the desktop program. The browser loads
-//! them from the site when a model needs them. A program for Windows also gets
-//! its icon here.
+//! Puts the packages of the project and the examples into the desktop program.
+//! The browser loads them from the site when somebody needs them. A program for
+//! Windows also gets its icon here.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -33,7 +33,36 @@ fn main() -> io::Result<()> {
     }
     code.push_str("];\n");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap_or_default());
-    fs::write(out.join("packages.rs"), code)
+    fs::write(out.join("packages.rs"), code)?;
+    fs::write(out.join("examples.rs"), examples(&here.join(".."))?)
+}
+
+/// The examples of the site with their texts, as a list in Rust.
+fn examples(root: &Path) -> io::Result<String> {
+    let list = root.join("site/run/examples.txt");
+    println!("cargo::rerun-if-changed={}", list.display());
+    let mut code = String::from(
+        "/// All examples by their fields.\nstatic EXAMPLES: &[(&str, &[Model])] = &[",
+    );
+    let mut open = false;
+    for line in fs::read_to_string(list)?.lines().map(str::trim) {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if !line.contains(".scape") {
+            let _ = write!(code, "{}({line:?}, &[", if open { "])," } else { "" });
+            open = true;
+            continue;
+        }
+        let mut fields = line.split('|').map(str::trim).chain(["", ""]);
+        let mut next = || fields.next().unwrap_or_default();
+        let (path, stop, show) = (next(), next(), next());
+        let path = root.join(path).canonicalize()?;
+        let _ =
+            writeln!(code, "({stop:?}, {show:?}, include_str!({:?})),", path.display().to_string());
+    }
+    code.push_str("])];\n");
+    Ok(code)
 }
 
 fn inside(place: &Path) -> io::Result<Vec<PathBuf>> {

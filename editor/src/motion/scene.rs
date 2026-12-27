@@ -1,0 +1,351 @@
+//! What the engine says about the motion of mechanisms: the bodies as triangles,
+//! and where they are at each moment.
+
+use serde::Deserialize;
+
+/// Three numbers: a place in metres or a direction.
+pub type Vector = [f32; 3];
+/// A turn as a quaternion `i`, `j`, `k`, `w`.
+pub type Turn = [f32; 4];
+
+pub fn dot(a: Vector, b: Vector) -> f32 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+pub fn cross(a: Vector, b: Vector) -> Vector {
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+
+pub fn plus(a: Vector, b: Vector, share: f32) -> Vector {
+    [a[0] + share * b[0], a[1] + share * b[1], a[2] + share * b[2]]
+}
+
+pub fn minus(a: Vector, b: Vector) -> Vector {
+    plus(a, b, -1.0)
+}
+
+/// Where a body is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pose {
+    pub place: Vector,
+    pub turn: Turn,
+}
+
+impl Pose {
+    /// A direction of the body, seen from outside.
+    pub fn turned(&self, own: Vector) -> Vector {
+        let [i, j, k, w] = self.turn;
+        let axis = [i, j, k];
+        let inner = plus(cross(axis, own), own, w);
+        plus(own, cross(axis, inner), 2.0)
+    }
+
+    /// A place outside, seen from the body.
+    #[cfg(test)]
+    pub fn seen(&self, place: Vector) -> Vector {
+        let [i, j, k, w] = self.turn;
+        Self { turn: [-i, -j, -k, w], ..*self }.turned(minus(place, self.place))
+    }
+
+    /// The pose between two others, where `share` goes from 0 to 1.
+    fn between(self, next: Self, share: f32) -> Self {
+        let mix = |a: f32, b: f32| a + share * (b - a);
+        // The same turn has two quaternions. The nearer one is meant.
+        let same: f32 = self.turn.iter().zip(next.turn).map(|(a, b)| a * b).sum();
+        let sign = if same < 0.0 { -1.0 } else { 1.0 };
+        let mut turn = [0.0; 4];
+        for (own, (a, b)) in turn.iter_mut().zip(self.turn.into_iter().zip(next.turn)) {
+            *own = mix(a, sign * b);
+        }
+        let size = turn.iter().map(|own| own * own).sum::<f32>().sqrt();
+        if size > 0.0 {
+            turn = turn.map(|own| own / size);
+        }
+        let mut place = [0.0; 3];
+        for (own, (a, b)) in place.iter_mut().zip(self.place.into_iter().zip(next.place)) {
+            *own = mix(a, b);
+        }
+        Self { place, turn }
+    }
+}
+
+/// A part of the surface of a body with one colour.
+#[derive(Clone, Debug, Default)]
+pub struct Facets {
+    pub points: Vec<Vector>,
+    pub normals: Vec<Vector>,
+    pub triangles: Vec<[u32; 3]>,
+    /// Red, green, blue and opacity, from 0 to 1.
+    pub color: [f32; 4],
+    /// Whether it goes on for ever, as the ground does. It gets lines then.
+    pub endless: bool,
+}
+
+/// A body of a mechanism.
+#[derive(Clone, Debug, Default)]
+pub struct Body {
+    pub name: String,
+    /// How far it reaches from its origin, without endless surfaces.
+    pub radius: f32,
+    pub facets: Vec<Facets>,
+}
+
+/// The lowest and the highest corner of a box that has nothing in it.
+const NOTHING: (Vector, Vector) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
+
+/// Makes a box larger, so that a place is in it.
+fn widen(low: &mut Vector, high: &mut Vector, place: Vector) {
+    for (axis, at) in place.into_iter().enumerate() {
+        low[axis] = low[axis].min(at);
+        high[axis] = high[axis].max(at);
+    }
+}
+
+impl Body {
+    /// The corners of a box around the body, without endless surfaces.
+    fn corners(&self) -> Vec<Vector> {
+        let (mut low, mut high) = NOTHING;
+        for own in self.facets.iter().filter(|own| !own.endless).flat_map(|own| &own.points) {
+            widen(&mut low, &mut high, *own);
+        }
+        if low[0] > high[0] {
+            return Vec::new();
+        }
+        let end =
+            |corner: usize, axis: usize| if corner >> axis & 1 == 0 { low } else { high }[axis];
+        (0..8).map(|own| [0, 1, 2].map(|axis| end(own, axis))).collect()
+    }
+}
+
+/// The motion of all bodies.
+#[derive(Clone, Debug, Default)]
+pub struct Scene {
+    pub times: Vec<f64>,
+    /// For each moment those of all bodies.
+    poses: Vec<Pose>,
+    pub bodies: Vec<Body>,
+}
+
+/// Bytes from a text in base 64.
+fn bytes(text: &str) -> Option<Vec<u8>> {
+    let digit = |own: u8| {
+        Some(match own {
+            b'A'..=b'Z' => own - b'A',
+            b'a'..=b'z' => own - b'a' + 26,
+            b'0'..=b'9' => own - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return None,
+        })
+    };
+    let text = text.trim_end_matches('=');
+    let mut all = Vec::with_capacity(text.len() * 3 / 4);
+    for group in text.as_bytes().chunks(4) {
+        let mut whole = 0;
+        for own in group {
+            whole = whole << 6 | u32::from(digit(*own)?);
+        }
+        whole <<= 6 * (4 - group.len());
+        all.extend(&whole.to_be_bytes()[1..group.len()]);
+    }
+    Some(all)
+}
+
+/// Numbers of `N` bytes each, with the lowest byte first.
+fn numbers<const N: usize, T>(text: &str, read: fn([u8; N]) -> T) -> Option<Vec<T>> {
+    let bytes = bytes(text)?;
+    let (all, rest) = bytes.as_chunks::<N>();
+    rest.is_empty().then(|| all.iter().map(|own| read(*own)).collect())
+}
+
+/// Numbers in groups of three.
+fn triples<T: Copy>(text: &str, read: fn([u8; 4]) -> T) -> Option<Vec<[T; 3]>> {
+    let all = numbers(text, read)?;
+    let (all, rest) = all.as_chunks::<3>();
+    rest.is_empty().then(|| all.to_vec())
+}
+
+#[derive(Deserialize)]
+struct RawFacets {
+    points: String,
+    normals: String,
+    triangles: String,
+    color: [f32; 4],
+    endless: bool,
+}
+
+#[derive(Deserialize)]
+struct RawBody {
+    name: String,
+    radius: f32,
+    facets: Vec<RawFacets>,
+}
+
+#[derive(Deserialize)]
+struct Raw {
+    times: String,
+    poses: String,
+    bodies: Vec<RawBody>,
+}
+
+impl Facets {
+    fn read(own: &RawFacets) -> Option<Self> {
+        let points = triples(&own.points, f32::from_le_bytes)?;
+        let normals = triples(&own.normals, f32::from_le_bytes)?;
+        let triangles = triples(&own.triangles, u32::from_le_bytes)?;
+        let is_there = |corner: &u32| (*corner as usize) < points.len();
+        let whole = points.len() == normals.len() && triangles.iter().flatten().all(is_there);
+        let own = Self { points, normals, triangles, color: own.color, endless: own.endless };
+        whole.then_some(own)
+    }
+}
+
+impl Scene {
+    /// Reads what `Simulation::motion` of the engine gives.
+    pub fn read(text: &str) -> Result<Self, String> {
+        let raw: Raw = serde_json::from_str(text)
+            .map_err(|problem| format!("The motion could not be read: {problem}"))?;
+        Self::made(&raw).ok_or_else(|| "The motion could not be read".to_owned())
+    }
+
+    fn made(raw: &Raw) -> Option<Self> {
+        let times = numbers(&raw.times, f64::from_le_bytes)?;
+        let all = numbers(&raw.poses, f32::from_le_bytes)?;
+        let (all, _) = all.as_chunks::<7>();
+        let pose =
+            |[x, y, z, i, j, k, w]: &[f32; 7]| Pose { place: [*x, *y, *z], turn: [*i, *j, *k, *w] };
+        let poses: Vec<Pose> = all.iter().map(pose).collect();
+        let body = |own: &RawBody| {
+            let facets = own.facets.iter().map(Facets::read).collect::<Option<_>>()?;
+            Some(Body { name: own.name.clone(), radius: own.radius, facets })
+        };
+        let bodies = raw.bodies.iter().map(body).collect::<Option<Vec<_>>>()?;
+        let whole = !times.is_empty() && poses.len() == times.len() * bodies.len();
+        whole.then_some(Self { times, poses, bodies })
+    }
+
+    /// Bodies that do not move.
+    #[cfg(test)]
+    pub fn still(bodies: Vec<Body>, poses: Vec<Pose>) -> Self {
+        Self { times: vec![0.0], poses, bodies }
+    }
+
+    /// The first and the last moment.
+    pub fn ends(&self) -> (f64, f64) {
+        (self.times.first().copied().unwrap_or(0.0), self.times.last().copied().unwrap_or(0.0))
+    }
+
+    fn poses_of(&self, moment: usize) -> &[Pose] {
+        let count = self.bodies.len();
+        self.poses.get(moment * count..(moment + 1) * count).unwrap_or_default()
+    }
+
+    /// Where all bodies are at a time.
+    pub fn poses_at(&self, time: f64) -> Vec<Pose> {
+        let row = self.times.partition_point(|own| *own <= time).saturating_sub(1);
+        let own = self.poses_of(row);
+        let Some(next) = self.times.get(row + 1) else { return own.to_vec() };
+        #[expect(clippy::cast_possible_truncation, reason = "a share")]
+        let share = ((time - self.times[row]) / (next - self.times[row])).clamp(0.0, 1.0) as f32;
+        let mix = |(a, b): (&Pose, &Pose)| a.between(*b, share);
+        own.iter().zip(self.poses_of(row + 1)).map(mix).collect()
+    }
+
+    /// The middle and the size of everything that moves, over the whole time.
+    pub fn room(&self) -> (Vector, f32) {
+        const LOOKS: usize = 200;
+        let corners: Vec<Vec<Vector>> = self.bodies.iter().map(Body::corners).collect();
+        let (mut low, mut high) = NOTHING;
+        for moment in (0..self.times.len()).step_by((self.times.len() / LOOKS).max(1)) {
+            for (corners, pose) in corners.iter().zip(self.poses_of(moment)) {
+                for corner in corners {
+                    widen(&mut low, &mut high, plus(pose.turned(*corner), pose.place, 1.0));
+                }
+            }
+        }
+        if low[0] > high[0] {
+            return ([0.0; 3], 1.0);
+        }
+        let across = minus(high, low);
+        let size = dot(across, across).sqrt();
+        (plus(low, across, 0.5), if size > 0.0 { size } else { 1.0 })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn packed(bytes: &[u8]) -> String {
+        const LETTERS: &[u8; 64] =
+            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut text = String::new();
+        for group in bytes.chunks(3) {
+            let at = |k: usize| u32::from(group.get(k).copied().unwrap_or(0));
+            let all = at(0) << 16 | at(1) << 8 | at(2);
+            for k in 0..=group.len() {
+                text.push(char::from(LETTERS[(all >> (18 - 6 * k) & 63) as usize]));
+            }
+        }
+        text
+    }
+
+    /// Two bodies at two moments, of which the second one moves and turns.
+    pub fn example() -> Scene {
+        let half = std::f32::consts::FRAC_1_SQRT_2;
+        let still = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0];
+        // The other quaternion of a quarter around z.
+        let turned = [2.0, 0.0, 0.0, 0.0, 0.0, -half, -half];
+        let poses = [still, still, still, turned].concat();
+        let triangle = [[0.0_f32, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]].concat();
+        let up = [[0.0_f32, 0.0, 1.0]; 3].concat();
+        let singles =
+            |own: &[f32]| packed(&own.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<_>>());
+        let times: Vec<u8> = [0.0_f64, 1.0].iter().flat_map(|x| x.to_le_bytes()).collect();
+        let corners: Vec<u8> = [0_u32, 1, 2].iter().flat_map(|x| x.to_le_bytes()).collect();
+        let facets = serde_json::json!([{"points": singles(&triangle), "normals": singles(&up),
+            "triangles": packed(&corners), "color": [1.0, 0.0, 0.0, 1.0], "endless": false}]);
+        let text = serde_json::json!({"times": packed(&times), "poses": singles(&poses), "bodies": [
+            {"name": "a", "radius": 1.0, "facets": facets}, {"name": "b", "radius": 1.0, "facets": facets}]});
+        Scene::read(&text.to_string()).unwrap()
+    }
+
+    #[test]
+    fn base_64_follows_its_standard() {
+        // The examples of RFC 4648, section 10.
+        let known = ["", "Zg==", "Zm8=", "Zm9v", "Zm9vYg==", "Zm9vYmE=", "Zm9vYmFy"];
+        for (length, text) in known.iter().enumerate() {
+            assert_eq!(bytes(text).unwrap(), &b"foobar"[..length]);
+        }
+        assert_eq!(bytes("a b"), None);
+    }
+
+    #[test]
+    fn bodies_are_between_their_places_at_other_times() {
+        let own = example();
+        assert_eq!((own.ends(), own.bodies[0].facets[0].triangles[0]), ((0.0, 1.0), [0, 1, 2]));
+        let half = own.poses_at(0.5)[1];
+        assert_eq!(half.place, [1.0, 0.0, 0.0]);
+        let x = half.turned([1.0, 0.0, 0.0]);
+        let slope = std::f32::consts::FRAC_1_SQRT_2;
+        assert!((x[0] - slope).abs() < 1e-6 && (x[1] - slope).abs() < 1e-6, "{x:?}");
+        for (time, x) in [(-1.0, 0.0), (9.0, 2.0)] {
+            assert_eq!(own.poses_at(time)[1].place[0], x);
+        }
+        let (middle, size) = own.room();
+        let near = |a: f32, b: f32| (a - b).abs() < 1e-6;
+        assert!(middle.iter().zip([1.0, 0.5, 0.0]).all(|(a, b)| near(*a, b)), "{middle:?}");
+        assert!(near(size, 5.0_f32.sqrt()), "{size}");
+    }
+
+    #[test]
+    fn data_that_do_not_fit_are_refused() {
+        for own in [
+            "{}",
+            r#"{"times":"","poses":"","bodies":[]}"#,
+            r#"{"times":"!","poses":"","bodies":[]}"#,
+        ] {
+            assert!(Scene::read(own).is_err(), "{own}");
+        }
+    }
+}

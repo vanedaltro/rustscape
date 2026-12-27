@@ -31,7 +31,11 @@ export async function pack(plan) {
 export async function unpack(text) {
   const bytes = Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/')), (own) => own.charCodeAt(0));
   const plan = JSON.parse(new TextDecoder().decode(await through(bytes, new DecompressionStream('deflate-raw'), LARGEST)));
-  const { text: model, stop, rtol = '1e-6', every = '', set = '', show = [] } = plan;
+  const { text: model, stop, rtol = '1e-6', every = '', set = '', show = [], files, more } = plan;
   if ([model, stop, rtol, every, set].some((own) => typeof own !== 'string')) throw new Error('not a model');
-  return { text: model, stop, rtol, every, set, show: (Array.isArray(show) ? show : []).filter((own) => typeof own === 'string') };
+  // Only the model editor has these: more files of the model, and more settings.
+  const texts = (own) => own && typeof own === 'object' && !Array.isArray(own) && Object.values(own).every((one) => typeof one === 'string');
+  if ([files, more].some((own) => own !== undefined && !texts(own))) throw new Error('not a model');
+  const extra = { ...(files && { files }), ...(more && { more }) };
+  return { text: model, stop, rtol, every, set, show: (Array.isArray(show) ? show : []).filter((own) => typeof own === 'string'), ...extra };
 }

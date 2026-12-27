@@ -5,7 +5,9 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 
-use rustscape_ir::{ComponentId, Diagnostic, Guest, Mechanics, Model, Order, Origin, Severity};
+use rustscape_ir::{
+    ComponentId, Diagnostic, Guest, Mechanics, Model, Order, Origin, Severity, Word,
+};
 
 use super::choice::{Choice, ChosenFault};
 use super::elaborate::DEPTH_LIMIT;
@@ -119,6 +121,12 @@ impl Project {
         self.mechanics = Some(mechanics);
         self.index = OnceLock::new();
         self
+    }
+
+    /// The words that files can use for mechanisms, see [`Project::mechanics`].
+    #[must_use]
+    pub fn words(&self) -> &[Word] {
+        self.mechanics.as_deref().map_or(&[], Mechanics::words)
     }
 
     /// Adds a component that a program describes by a text in Scape, whose

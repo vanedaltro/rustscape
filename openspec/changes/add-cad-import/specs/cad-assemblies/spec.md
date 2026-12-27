@@ -41,3 +41,7 @@ The system SHALL offer parts and assemblies in the command line, in Rust, C, C++
 #### Scenario: Arm from an assembly
 - **WHEN** an arm is read from an assembly and driven by a motor in each of them
 - **THEN** all results are identical
+
+#### Scenario: Text in the way
+- **WHEN** the command line would write over an existing text
+- **THEN** it does so only if asked, and shows what changes

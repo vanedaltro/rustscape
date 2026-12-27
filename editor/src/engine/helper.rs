@@ -124,7 +124,7 @@ mod tests {
     use gpui::{AppContext as _, TestAppContext};
 
     fn subject(text: &str) -> Subject {
-        Subject { text: text.to_owned(), path: "a.scape".to_owned() }
+        Subject { text: text.to_owned(), path: "a.scape".to_owned(), ..Subject::default() }
     }
 
     #[test]

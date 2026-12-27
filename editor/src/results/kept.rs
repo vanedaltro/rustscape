@@ -6,36 +6,34 @@ use std::collections::BTreeMap;
 use std::ops::Deref;
 use std::rc::Rc;
 
-use super::plot::{self, Piece};
+use super::plot::{self, Piece, Span};
+use gpui::SharedString;
+
 use crate::engine::{Column, Results};
+use crate::motion::Scene;
+
+/// The points for a span of time and a drawing that is so many pixels wide.
+type Drawn = ((Span, f64), Rc<Vec<Piece>>);
 
 /// The values of a column. The window is drawn again with each letter that
 /// somebody writes, and millions of values cannot be read each time.
 #[derive(Debug, Default)]
 pub struct Values {
     all: Vec<f64>,
-    /// The least and the greatest finite value.
-    ends: Vec<f64>,
-    /// The points for a drawing that is so many pixels wide.
-    drawn: RefCell<(f64, Rc<Vec<Piece>>)>,
+    /// The points that were drawn last.
+    drawn: RefCell<Drawn>,
 }
 
 impl Values {
     fn new(all: Vec<f64>) -> Self {
-        let ends = plot::ends(&all).map_or_else(Vec::new, |(low, high)| vec![low, high]);
-        Self { all, ends, drawn: RefCell::default() }
+        Self { all, drawn: RefCell::default() }
     }
 
-    /// Two values between which all others are, or nothing if none is finite.
-    pub fn ends(&self) -> &[f64] {
-        &self.ends
-    }
-
-    /// The pieces of the curve for a drawing that is `wide`.
-    pub fn pieces(&self, times: &[f64], wide: f64) -> Rc<Vec<Piece>> {
+    /// The pieces of the curve in a span of time, for a drawing that is `wide`.
+    pub fn pieces(&self, times: &[f64], span: Span, wide: f64) -> Rc<Vec<Piece>> {
         let mut drawn = self.drawn.borrow_mut();
-        if drawn.0 != wide {
-            *drawn = (wide, Rc::new(plot::thinned(times, &self.all, wide)));
+        if drawn.0 != (span, wide) {
+            *drawn = ((span, wide), Rc::new(plot::thinned(times, &self.all, span, wide)));
         }
         drawn.1.clone()
     }
@@ -55,14 +53,19 @@ pub struct Kept {
     results: Results,
     /// Columns by their numbers, where 0 has the times.
     values: BTreeMap<usize, Rc<Values>>,
+    /// How the mechanisms move, or why this cannot be shown.
+    scene: Option<Moving>,
     /// Whether the engine still has the others.
     there: bool,
 }
 
+/// How mechanisms move, or why this cannot be shown.
+pub type Moving = Result<Rc<Scene>, SharedString>;
+
 impl Kept {
     /// Results that the engine has just given.
     pub fn new(results: Results) -> Self {
-        Self { results, values: BTreeMap::new(), there: true }
+        Self { results, values: BTreeMap::new(), scene: None, there: true }
     }
 
     /// Says that the engine has these results no longer.
@@ -70,10 +73,33 @@ impl Kept {
         self.there = false;
     }
 
-    /// All of the results.
-    #[cfg(not(target_family = "wasm"))]
+    /// Whether there was no run yet.
+    pub fn is_empty(&self) -> bool {
+        self.columns().is_empty()
+    }
+
+    /// How the mechanisms move, if this has arrived.
+    pub fn scene(&self) -> Option<&Moving> {
+        self.scene.as_ref()
+    }
+
+    pub fn take_scene(&mut self, scene: Moving) {
+        self.scene = Some(scene);
+    }
+
+    /// What the run gave beside the curves.
     pub fn results(&self) -> &Results {
         &self.results
+    }
+
+    /// Whether the engine still has these results.
+    pub fn is_there(&self) -> bool {
+        self.there
+    }
+
+    /// The recorded times, if they have arrived.
+    pub fn times(&self) -> Option<&Rc<Values>> {
+        self.values(0).filter(|own| !own.is_empty())
     }
 
     /// The recorded variables, without the times.
@@ -109,14 +135,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_drawing_is_kept_until_its_width_changes() {
+    fn a_drawing_is_kept_until_it_shows_something_else() {
         let own = Values::new(vec![1.0, f64::NAN, 3.0]);
-        assert_eq!(own.ends(), [1.0, 3.0]);
         let times = [0.0, 1.0, 2.0];
-        let first = own.pieces(&times, 100.0);
+        let pieces = |span, wide| own.pieces(&times, span, wide);
+        let first = pieces((0.0, 2.0), 100.0);
         assert_eq!(*first, [[(0.0, 1.0)], [(2.0, 3.0)]]);
-        assert!(Rc::ptr_eq(&first, &own.pieces(&times, 100.0)));
-        assert!(!Rc::ptr_eq(&first, &own.pieces(&times, 50.0)));
+        assert!(Rc::ptr_eq(&first, &pieces((0.0, 2.0), 100.0)));
+        assert!(!Rc::ptr_eq(&first, &pieces((0.0, 2.0), 50.0)));
+        assert_eq!(*pieces((0.0, 0.5), 50.0), [[(0.0, 1.0)]]);
     }
 
     #[test]

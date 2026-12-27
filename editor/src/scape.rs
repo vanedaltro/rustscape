@@ -15,7 +15,7 @@ use gpui_component::input::{
 pub const NAME: &str = "scape";
 
 /// Words that begin a definition or a section, at the beginning of a line.
-const SECTIONS: &[&str] = &[
+pub const SECTIONS: &[&str] = &[
     "annotations",
     "bodies",
     "branches",
@@ -120,6 +120,18 @@ pub fn without_comments(text: &str) -> String {
 
 /// Words that begin what a text defines.
 const DEFINITIONS: [&str; 5] = ["component", "domain", "enumeration", "function", "mechanism"];
+
+/// Whether a text defines something that can run, and no function or the like.
+pub fn runs(text: &str) -> bool {
+    let text = without_comments(text);
+    let mut words = text.lines().filter_map(|line| {
+        let line = line.trim_start();
+        DEFINITIONS
+            .into_iter()
+            .find(|own| line.strip_prefix(own).is_some_and(|rest| !rest.starts_with(is_word)))
+    });
+    matches!(words.next(), Some("component" | "mechanism"))
+}
 
 /// The name of what a text defines, also if there are mistakes behind it.
 pub fn defined(text: &str) -> Option<&str> {
