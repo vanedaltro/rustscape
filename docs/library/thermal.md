@@ -429,4 +429,4 @@ component split_wall
 end
 ```
 
-After 20 h, `thermometer.S` is 300.00 K.
+After 72000 s, `thermometer.S` is 300.00 K.

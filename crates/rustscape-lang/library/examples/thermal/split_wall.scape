@@ -6,7 +6,7 @@ component split_wall
 % also be computed apart: `rustscape run --split --interval 60`. At the end all
 % heat goes through the outer resistance: 280 K + 50 W * 0.4 K/W.
 %
-% Run: 20 h
+% Run: 72000 s
 % Expect: thermometer.S = 300.00 K
   components
     heater = foundation.thermal.sources.constant_heat_flow(Q0 = {50, 'W'});
