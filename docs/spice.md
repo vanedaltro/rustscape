@@ -110,7 +110,7 @@ All four also take `m` for devices in parallel, `temp` or `dtemp` for the temper
 
 A level that is not in the table is an error, because its equations are others. A parameter that is not read is ignored with a warning that names it, whether or not it is in the last column. Values that are impossible, such as a negative capacitance, are errors.
 
-The parameters of noise, `kf`, `af` and `nlev`, are read without a warning, but nothing uses them yet: the analysis of noise is planned for release 0.4.
+The parameters of noise, `kf`, `af` and `nlev`, are read without a warning, but nothing uses them: parts of a netlist have no noise in the [analysis of noise](bindings.md#analyses).
 
 Equations are smooth, or limited far outside the region in which a device can work, so that an operating point is found from a cold start. If there is none at the first attempt, junctions get a conductance that is then taken away in steps.
 

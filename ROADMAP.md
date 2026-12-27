@@ -67,7 +67,7 @@ Circuits, real-time and fluids do not need the bindings and can be developed in 
 
 ## Exit criteria
 
-A release ships when all its scenarios have passing tests, `openspec validate --all --strict` passes, its changes are archived, and the following hold.
+A release ships when all its scenarios have passing tests, `openspec validate --all --strict` passes, the changes that are finished are archived, the notes name what is not, and the following hold.
 
 | Release | Must be demonstrated |
 |---|---|

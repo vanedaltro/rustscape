@@ -7,7 +7,7 @@ Lets people install and use rustscape without building it.
 ## ADDED Requirements
 
 ### Requirement: Installation without a compiler
-The project SHALL offer programs and packages for Linux, macOS and Windows that work without a compiler, except for the crates of Rust.
+The project SHALL offer programs and packages for Linux, macOS and Windows that work without a compiler, except for the crates of Rust and the package for LuaRocks, beside which finished modules SHALL be offered.
 
 #### Scenario: Clean computer
 - **WHEN** a program or package is installed on a clean computer and runs the first example
@@ -20,8 +20,12 @@ A release SHALL consist of the files that the tests of the release have used, wi
 - **WHEN** a published file is compared with the checksums of the release
 - **THEN** they agree
 
+#### Scenario: Private paths
+- **WHEN** a file of the release names a directory of whoever built it
+- **THEN** the build refuses it
+
 ### Requirement: Confirmation
-Nothing SHALL be published to a registry without a confirmation of the owner for this version.
+Nothing SHALL be published to a registry without a confirmation of the owner for this version, in an environment `release` that asks reviewers.
 
 #### Scenario: Only a tag
 - **WHEN** a tag is set and nobody confirms

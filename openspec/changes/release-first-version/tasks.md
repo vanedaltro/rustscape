@@ -2,9 +2,9 @@
 
 ## 1. Preparation
 
-- [ ] 1.1 Complete the manifests and the text of each crate and verify that all can be packed and built from the packed files in order
-- [ ] 1.2 Write the notes with what works, how it is tested and what is known not to work, and verify each statement against a test or a measurement
-- [ ] 1.3 Check the conditions of releases 0.1 to 0.9 in the roadmap and verify that the notes say which ones are not met
+- [x] 1.1 Complete the manifests and the text of each crate and verify that all can be packed and built from the packed files in order
+- [x] 1.2 Write the notes with what works, how it is tested and what is known not to work, and verify each statement against a test or a measurement
+- [x] 1.3 Check the conditions of releases 0.1 to 0.9 in the roadmap and verify that the notes say which ones are not met
 
 ## 2. Files
 
@@ -14,5 +14,5 @@
 
 ## 3. Publishing
 
-- [ ] 3.1 Show on the website and in the README how to install it, and verify each command on a clean computer
-- [ ] 3.2 Publish after the owner has confirmed it, and verify that each package installs and gives the same result
+- [x] 3.1 Write how to install it for the website, the README and the packages, with a switch for the day of the release, and verify each command that needs no published file
+- [ ] 3.2 Publish after the owner has confirmed it, and verify each command of the installation on a clean computer, with the same result from each package

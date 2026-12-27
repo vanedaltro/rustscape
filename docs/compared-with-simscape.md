@@ -15,7 +15,7 @@ In short: Simscape has far more ready parts, a graphical environment and many ye
 | Real products | Collections of parts with the data of manufacturers, for electrical and fluids | A few typical examples | Not planned: such data may often not be copied |
 | Parameters from data sheets | Several ways, also from curves and SPICE models | Functions for motors, solar cells, fuel cells, pumps, propellers and more, and fits to measurements | More parts later |
 | Hardware | C code, FPGAs through HDL Coder, ready workflows for test benches | C99 for boards | FPGA: backlog |
-| Large networks | Couplers that split a network | One network, one solver | Planned |
+| Large networks | Couplers that split a network | [Couplers](large-networks.md) for electrical, thermal, liquid and mechanical networks, with their error, and proposals where to place them. Several threads help few networks | Proposals for capacitors, three phases and rings |
 | Harmonics | Functions for distortion and limits | Results can be analysed in Python or another program | Backlog |
 
 ### Electrical
