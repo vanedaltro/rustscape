@@ -148,7 +148,7 @@ const FEWEST_TRIALS: usize = 30;
 const USUAL_TRIALS: usize = 50;
 
 /// How many other places are tried if a search cannot begin where it should.
-const RETRIES: usize = 8;
+const RETRIES: usize = 20;
 
 impl Plan<'_> {
     /// The number of combinations of all parameters without a range.
