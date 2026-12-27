@@ -1,6 +1,6 @@
 # The command line
 
-`rustscape` checks, runs, explains, exports and formats models, shows simulation units, recommends settings for steps with a fixed cost, and installs and describes packages of models. The [tutorial](tutorial/README.md) introduces it; `rustscape --help` and `rustscape COMMAND --help` list all options. This page describes what scripts can rely on.
+`rustscape` checks, runs, explains, exports and formats models, shows simulation units, recommends settings for steps with a fixed cost, makes mechanisms from CAD files, and installs and describes packages of models. The [tutorial](tutorial/README.md) introduces it; `rustscape --help` and `rustscape COMMAND --help` list all options. This page describes what scripts can rely on.
 
 | Command | Does |
 |---|---|
@@ -13,6 +13,7 @@
 | `rustscape export PATH [COMPONENT]` | Writes an [FMI 3.0 unit](fmi.md) for other simulation tools |
 | `rustscape unit FILE` | Shows the inputs, outputs and parameters of an [FMI unit](fmi.md#import) |
 | `rustscape osdi FILE` | Loads a library of [compiled compact models](osdi.md) and shows its models |
+| `rustscape cad parts\|write\|joints\|update FILE` | Lists the parts of a STEP file, and makes [a mechanism](#mechanisms-from-step-files) from them or brings it up to date |
 | `rustscape fmt [PATH ...]` | Writes files in the standard style |
 | `rustscape package install\|update\|list` | Installs and lists the [packages](packages.md) that a project uses |
 | `rustscape doc [DIRECTORY]` | Writes [reference pages](packages.md#reference-pages) for a package |
@@ -47,13 +48,29 @@ For all commands, the subcircuits of netlists below a directory, or of a netlist
 
 Only `rustscape package install` and `update` use the network, and only if a package is on it; `--offline` prevents that. Programs can do the same with the same options from [several languages](bindings.md).
 
+## Mechanisms from STEP files
+
+`rustscape cad` makes a [mechanism from an assembly](cad.md#on-the-command-line) in a file that ends in `.step` or `.stp`.
+
+| Command | Does |
+|---|---|
+| `cad parts FILE [PART ...]` | Lists parts with volume, mass, centre, inertia and features |
+| `cad write FILE` | Makes a text in which every part keeps its place |
+| `cad joints FILE` | Lists the joints that the shapes suggest, with numbers from 1 |
+| `cad joints FILE TEXT --accept NUMBER[:KIND][=NAME]` | Puts joints into the text; `--accept-clear` takes all that are clear |
+| `cad update FILE TEXT` | Brings the text up to date with a file that has changed |
+
+A new text goes to standard output. `--output TEXT` writes it into a file that must not exist yet, and `--overwrite` replaces one: that of `--output`, or without it the old text. What changed and what needs a look goes to standard error before anything is written. If an update finds nothing to change, `--overwrite` leaves the file alone.
+
+The text names the STEP file by its path from the folder of the text, which it cannot leave. If the file is elsewhere, the command refuses, unless `--file` says where it will be.
+
 ## Exit codes
 
 | Code | Meaning |
 |---|---|
 | 0 | Success. Warnings and notes do not change this |
-| 1 | A model has errors, a component, parameter or variable that was named does not exist or cannot have the value, a run failed, `realtime` found no step with the accuracy, `generate` found something without a fixed cost, `explain` found a reason, a run of `faults` failed, `export` cannot make the wanted kind of unit or use a library named by `--runtime`, packages do not fit together or are not what they were, `doc` found a broken link, a failing example or, with `--check`, a page that is not up to date, or `fmt` found a file with syntax errors or, with `--check`, one to be formatted |
-| 2 | The command could not do its work: wrong arguments, a missing file, no installed library for `export`, or an output that cannot be written |
+| 1 | A model has errors, a component, parameter or variable that was named does not exist or cannot have the value, a run failed, `realtime` found no step with the accuracy, `generate` found something without a fixed cost, `explain` found a reason, a run of `faults` failed, `export` cannot make the wanted kind of unit or use a library named by `--runtime`, packages do not fit together or are not what they were, `doc` found a broken link, a failing example or, with `--check`, a page that is not up to date, `cad` got a damaged file, a part that cannot be computed, or the name of a part or body that is not there, or `fmt` found a file with syntax errors or, with `--check`, one to be formatted |
+| 2 | The command could not do its work: wrong arguments, a missing file, no installed library for `export`, no density for a part in `cad`, or an output that cannot be written |
 
 With code 2, the reason is on standard error.
 
@@ -72,6 +89,7 @@ With code 2, the reason is on standard error.
 | `generate` | The files that were written | Errors and warnings |
 | `export` | The file that was written, what it is for, the platforms on which it runs, and the states for Model Exchange | Errors, warnings and notes |
 | `unit` | What the unit offers, or its component with `--source` | Errors and warnings |
+| `cad` | The list, or the new text, or the name of the file that was written | Errors, warnings and notes; what changed in the file |
 | `fmt` | The files that were changed, or would be with `--check` | Errors |
 | `package` | The packages with versions and sources | Errors; packages with native code |
 | `doc` | The number of files, or with `--check` those not up to date | Errors, warnings and links to the web |
@@ -139,3 +157,13 @@ A value is a number with a unit or a constant expression, such as `{[1, 2], 'V'}
 | `help` | Advice, or `null` |
 
 With exit code 2, nothing is written to standard output.
+
+`rustscape cad ... --format json` writes an object with `version`, `diagnostics` as above, and one of these. All numbers are in SI units, and what is not known is `null`.
+
+| Command | Fields |
+|---|---|
+| `parts` | `parts`, a list with `name`, `bodies`, `solids`, `volume`, `volume_error`, `mass`, `centre`, `inertia` (a matrix about the centre), `features` (each with `kind`, `position`, `axis`, `radius`, `length` and `area`) and `problem`, one of the diagnostics or `null` |
+| `joints` | `joints`, a list with `number`, `kind`, `others`, `confidence`, `clear`, `bodies`, `position`, `axis` and `reason` |
+| those that make a text | `text`, `changed` (whether it differs from the old text), `changes` (each with `kind`, `bodies` and `text`), and `written`, the name of the file or `null` |
+
+If a file cannot be read at all, `cad` writes the errors to standard error in both formats, and nothing to standard output.

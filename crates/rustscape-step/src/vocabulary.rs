@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use rustscape_ir::{Assembly, Description, Diagnostic, Mechanics, Word};
 use rustscape_multibody::{Drawn, Mechanism, Solids};
 
+use crate::text::{Mark, same_shape, shape};
 use crate::{Limits, Model};
 
 /// How many files are kept in memory.
@@ -60,6 +61,44 @@ impl Solids for Vocabulary {
         let model = self.model(path)?;
         let part = &model.parts()[model.find(part)?];
         Ok(Drawn { mesh: part.mesh(None)?, mass: part.mass_properties(1.0) })
+    }
+
+    fn doubt(&self, path: &Path, part: Option<&str>, comment: &str) -> Option<Diagnostic> {
+        let name = part?;
+        let Some((Ok(Mark::Body { shape: Some(then), .. }), _)) = Mark::find(comment) else {
+            return None;
+        };
+        let model = self.model(path).ok()?;
+        let found = model.find(part).ok()?;
+        // A name alone means the same part after every export.
+        if clean(model.parts()[found].name()) == clean(name) {
+            return None;
+        }
+        let is_it = |place: usize| {
+            let own = model.parts()[place].mass_properties(1.0);
+            own.is_ok_and(|own| same_shape(&shape(&own), &then))
+        };
+        if is_it(found) {
+            return None;
+        }
+        let text = format!(
+            "`{name}` has another shape than when this text was made; the number may mean another \
+             part now"
+        );
+        let references = model.references();
+        let same = references.iter().enumerate().filter(|own| own.1.is_some());
+        let same: Vec<String> = same
+            .filter(|own| is_it(own.0))
+            .take(3)
+            .filter_map(|(_, own)| Some(format!("`{}`", own.as_deref()?)))
+            .collect();
+        let help = "bring the text up to date with the file";
+        let help = if same.is_empty() {
+            help.to_owned()
+        } else {
+            format!("{help}; the old shape has {}", same.join(", "))
+        };
+        Some(Diagnostic::warning("other-part", text).help(help))
     }
 }
 
@@ -155,8 +194,11 @@ impl Model {
         })
     }
 
-    /// How texts name each part, if it has a solid.
-    pub(crate) fn references(&self) -> Vec<Option<String>> {
+    /// How texts name each part, as [`find`](Self::find) takes it. Parts
+    /// without a solid cannot be named, and hardly ever others that share an odd
+    /// name.
+    #[must_use]
+    pub fn references(&self) -> Vec<Option<String>> {
         let named = self.named();
         let mut found = vec![None; self.parts().len()];
         let mut all: Vec<usize> = named.values().flatten().copied().collect();

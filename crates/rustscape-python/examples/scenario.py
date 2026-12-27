@@ -12,12 +12,14 @@ from typing import Any
 
 import rustscape
 from rustscape import (
+    Assembly,
     CompiledModel,
     Design,
     Distribution,
     Edge,
     End,
     Error,
+    JointChoice,
     Measurement,
     ModelMessage,
     Netlist,
@@ -463,6 +465,56 @@ def faults(record: Record, directory: Path) -> None:
         record.text("csv", line)
 
 
+def drive(record: Record, folder: Path, text: str) -> None:
+    """Runs the motor with a text of the arm."""
+    project = Project(folder)
+    project.add_text(str(folder / "arm.scape"), text)
+    run = project.model("drive").compile().simulate(stop=0.3, record=["arm.shoulder.w"])
+    run.run()
+    record.column("time", run.results.times)
+    record.column("arm.shoulder.w", run.results["arm.shoulder.w"])
+
+
+def assembly(record: Record, directory: Path) -> None:
+    folder = directory / "robot"
+    own = Assembly(folder / "arm.step")
+    masses = {"weight#1": "5 g"}
+    record.section("assembly")
+    for part in own.parts(density=2700, masses=masses):
+        assert part.volume and part.mass and part.centre and part.inertia is not None
+        record.text("part", part.name)
+        record.value("volume", part.volume)
+        record.value("mass", part.mass)
+        record.column("centre", part.centre)
+        record.column("inertia", part.inertia.ravel())
+    for feature in own.features("arm"):
+        record.text("feature", feature.kind)
+        record.column("position", feature.position)
+    for joint in own.joints:
+        facts = f"{joint.kind} {joint.confidence} {int(joint.clear)}"
+        record.text("joint", f"{facts} {' '.join(joint.bodies)}")
+        record.column("position", joint.position)
+        record.column("axis", joint.axis)
+    text = own.write(density=2700, masses=masses, name="arm").text
+    joints = [
+        JointChoice(0, "shoulder"),
+        JointChoice(1, kind="fixed"),
+        JointChoice(2, "far_seat", "fixed"),
+    ]
+    text = own.accept(text, joints, base="stand").text
+    for line in text.splitlines():
+        record.text("line", line)
+    drive(record, folder, text)
+
+    found = Assembly(folder / "arm_new.step").update(text, file="arm_new.step")
+    record.section("assembly-update")
+    for change in found.changes:
+        record.text("change", " ".join([change.kind, *change.bodies]))
+    for line in found.text.splitlines():
+        record.text("line", line)
+    drive(record, folder, found.text)
+
+
 def compute(directory: Path) -> str:
     """Computes everything and returns the text of the file."""
     model = Project(directory / "boiler.scape").model(overrides={"C": "8 kJ/K"})
@@ -485,6 +537,7 @@ def compute(directory: Path) -> str:
     feeder(record, directory)
     reach(record, directory)
     faults(record, directory)
+    assembly(record, directory)
     record.lines.append("end")
     return "\n".join(record.lines) + "\n"
 

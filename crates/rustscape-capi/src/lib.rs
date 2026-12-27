@@ -24,6 +24,7 @@
 #[cfg(panic = "abort")]
 compile_error!("the C interface must be built with `panic = \"unwind\"`, or it cannot stop panics");
 
+mod assembly;
 mod callback;
 mod design;
 mod digital;

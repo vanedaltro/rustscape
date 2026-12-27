@@ -127,6 +127,9 @@ pub struct Item {
     pub name: String,
     /// The settings that were given, by name, with their places.
     pub settings: BTreeMap<String, (Given, Origin)>,
+    /// The comment after it on the same line, or nothing. It has no meaning in
+    /// the language, but tools leave marks there.
+    pub comment: String,
     /// Where it is.
     pub origin: Origin,
 }

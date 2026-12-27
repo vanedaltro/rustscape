@@ -10,6 +10,12 @@ Numbers are in SI units and times in seconds unless a unit is named.
 from importlib.metadata import version as _version
 
 from ._data import (
+    AssemblyBody,
+    AssemblyChange,
+    AssemblyFeature,
+    AssemblyJoint,
+    AssemblyPart,
+    AssemblyText,
     Channel,
     Converter,
     Descriptor,
@@ -27,6 +33,7 @@ from ._data import (
     FaultParameter,
     Fit,
     FrequencyResponse,
+    JointChoice,
     Measurement,
     Message,
     ModeChange,
@@ -48,6 +55,7 @@ from ._data import (
 )
 from ._error import Error
 from ._native import (
+    Assembly,
     Canceller,
     CompiledModel,
     Design,
@@ -77,6 +85,13 @@ from ._native import (
 __version__ = _version("rustscape")
 
 __all__ = [
+    "Assembly",
+    "AssemblyBody",
+    "AssemblyChange",
+    "AssemblyFeature",
+    "AssemblyJoint",
+    "AssemblyPart",
+    "AssemblyText",
     "Canceller",
     "Channel",
     "CompiledModel",
@@ -103,6 +118,7 @@ __all__ = [
     "FaultTable",
     "Fit",
     "FrequencyResponse",
+    "JointChoice",
     "Linear",
     "Measurement",
     "Message",

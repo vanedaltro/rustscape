@@ -65,13 +65,21 @@ pub enum Confidence {
     High,
 }
 
-impl fmt::Display for Confidence {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
+impl Confidence {
+    /// The word for it.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
             Self::Low => "low",
             Self::Medium => "medium",
             Self::High => "high",
-        })
+        }
+    }
+}
+
+impl fmt::Display for Confidence {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.word())
     }
 }
 
@@ -103,6 +111,10 @@ pub struct Proposal {
     pub reason: String,
     /// The two bodies, in the order of the file.
     pub sides: [Side; 2],
+    /// Whether nothing speaks against accepting it without a look: the
+    /// confidence is high, no other joint is proposed for the two bodies, and it
+    /// is not a pin that turns in several parts.
+    pub clear: bool,
 }
 
 /// What the geometry of an assembly suggests.
@@ -444,7 +456,15 @@ impl Assembly {
             unclear.push(format!("{more} more pairs of parts suggest no joint"));
         }
         found.notes.extend(unclear.into_iter().map(|own| Diagnostic::note("no-joint", own)));
-        self.note_single(&mut found);
+        let unsure = self.note_single(&mut found);
+        let pairs: Vec<[usize; 2]> =
+            found.proposals.iter().map(|own| own.sides.each_ref().map(|own| own.body)).collect();
+        for (own, pair) in found.proposals.iter_mut().zip(&pairs) {
+            let single = pairs.iter().filter(|other| *other == pair).count() == 1;
+            let turns = own.kind == JointKind::Revolute;
+            let unsure = turns && pair.iter().any(|body| unsure.contains(body));
+            own.clear &= single && !unsure;
+        }
         found
     }
 
@@ -466,12 +486,13 @@ impl Assembly {
             Ok(Side { body, features, frame })
         };
         let sides = [side(bodies[0], first)?, side(bodies[1], second)?];
-        Ok(Proposal { kind, others, confidence, reason, sides })
+        let clear = confidence == Confidence::High;
+        Ok(Proposal { kind, others, confidence, reason, sides, clear })
     }
 
     /// Says which bodies have no proposal, and which pins turn in several
-    /// parts.
-    fn note_single(&self, found: &mut Proposals) {
+    /// parts. Returns the bodies with these pins.
+    fn note_single(&self, found: &mut Proposals) -> Vec<usize> {
         let mut partners: Vec<Vec<&Proposal>> = vec![Vec::new(); self.bodies().len()];
         for own in &found.proposals {
             for side in &own.sides {
@@ -479,7 +500,7 @@ impl Assembly {
             }
         }
         let name = |k: usize| format!("`{}`", self.bodies()[k].name);
-        let mut notes = Vec::new();
+        let (mut notes, mut unsure) = (Vec::new(), Vec::new());
         for (k, own) in partners.iter().enumerate() {
             // A pin on its own that several parts turn on.
             let axis = |own: &Proposal| {
@@ -497,6 +518,7 @@ impl Assembly {
                     && distance(way, scale(z, dot(way, z))) < 1e-3 * self.part(k).solids()[0].size()
             });
             if same {
+                unsure.push(k);
                 let others: Vec<String> = turning
                     .iter()
                     .map(|own| name(own.sides[usize::from(own.sides[0].body == k)].body))
@@ -523,5 +545,6 @@ impl Assembly {
             notes.push(Diagnostic::note("no-joint", text).help("state their joints yourself"));
         }
         found.notes.extend(notes);
+        unsure
     }
 }

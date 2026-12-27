@@ -35,6 +35,7 @@ struct Part<'p> {
     class: PartClass,
     name: &'p ast::Name,
     value: Option<&'p ast::Expr>,
+    comment: &'p str,
     layer: usize,
     scope: Scope<'p>,
 }
@@ -144,8 +145,14 @@ impl<'p> Elaborator<'_, 'p> {
             };
             self.check_free(section.class, name);
             let (layer, scope) = (self.layer, self.scope.clone());
-            let part =
-                Part { class: section.class, name, value: member.value.as_ref(), layer, scope };
+            let part = Part {
+                class: section.class,
+                name,
+                value: member.value.as_ref(),
+                comment: member.comment.as_ref().map_or("", |own| &own.text),
+                layer,
+                scope,
+            };
             if let Some(mechanism) = &mut self.mechanism {
                 mechanism.parts.push(part);
             }
@@ -319,6 +326,7 @@ impl<'p> Elaborator<'_, 'p> {
         };
         let mut item = self.worded(mechanics, class, value)?;
         item.name.clone_from(&name.text);
+        part.comment.clone_into(&mut item.comment);
         item.origin = self.origin(name.span);
         Ok(item)
     }
@@ -351,7 +359,8 @@ impl<'p> Elaborator<'_, 'p> {
         };
         let settings = self.item_settings(mechanics, word, arguments, callee.span)?;
         let origin = self.origin(value.span);
-        Ok(rustscape_ir::Item { class, kind: kind.clone(), name: String::new(), settings, origin })
+        let (name, comment) = (String::new(), String::new());
+        Ok(rustscape_ir::Item { class, kind: kind.clone(), name, settings, comment, origin })
     }
 
     fn item_settings(

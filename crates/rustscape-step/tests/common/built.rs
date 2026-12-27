@@ -65,6 +65,20 @@ pub fn try_compile(folder: &str, step: &str, text: &str) -> Result<Mechanism, Ve
     Ok(last.unwrap())
 }
 
+/// The messages with a code, and their advice, for a text that compiles.
+#[track_caller]
+#[allow(dead_code)]
+pub fn try_warned(folder: &str, step: &str, text: &str, code: &str) -> Vec<String> {
+    let folder = Folder::new(folder);
+    let folder = &folder.0;
+    std::fs::write(folder.join("own.step"), step).unwrap();
+    std::fs::write(folder.join("own.scape"), text).unwrap();
+    let project = Project::new().mechanics(Arc::new(Vocabulary::default())).root(folder);
+    project.model("own", &[]).unwrap_or_else(|errors| panic!("{errors:?}\n{text}"));
+    let found = project.check().into_iter().filter(|own| own.code.as_deref() == Some(code));
+    found.map(|own| format!("{}; {}", own.message, own.help.unwrap_or_default())).collect()
+}
+
 #[track_caller]
 pub fn compile(folder: &str, step: &str, text: &str) -> Mechanism {
     try_compile(folder, step, text).unwrap_or_else(|errors| panic!("{errors:?}\n{text}"))

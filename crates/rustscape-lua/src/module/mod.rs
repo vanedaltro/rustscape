@@ -1,6 +1,7 @@
 //! The module for Lua.
 
 mod arguments;
+mod assembly;
 mod call;
 mod digital;
 mod failure;
@@ -56,6 +57,8 @@ fn open(lua: &Lua) -> mlua::Result<Table> {
     })?;
     add(lua, &module, "netlist", 2, netlist::open)?;
     add(lua, &module, "netlist_from_text", 3, netlist::from_text)?;
+    add(lua, &module, "assembly", 1, assembly::open)?;
+    add(lua, &module, "assembly_from_text", 2, assembly::from_text)?;
     add(lua, &module, "hertz", 1, |_, arguments| Ok(hertz(&arguments.next("text").text()?)?))?;
     add(lua, &module, "seconds", 1, |_, arguments| Ok(seconds(&arguments.next("text").text()?)?))?;
     add(lua, &module, "stop", 0, |lua, _| create(lua, StopHandle::default()))?;

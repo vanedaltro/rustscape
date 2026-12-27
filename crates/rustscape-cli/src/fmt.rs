@@ -82,7 +82,7 @@ fn formatted(name: &str, bytes: &[u8], path: &Path) -> Result<String, Vec<Diagno
 
 /// Replaces the contents of a file in one step: a complete new file takes its
 /// place. A link stays a link.
-fn replace(path: &Path, text: &str) -> std::io::Result<()> {
+pub fn replace(path: &Path, text: &str) -> std::io::Result<()> {
     let path = std::fs::canonicalize(path)?;
     let permissions = std::fs::metadata(&path)?.permissions();
     if permissions.readonly() {

@@ -1,0 +1,19 @@
+component drive
+    % A battery drives the arm of a STEP file through a motor
+
+    components
+        arm = driven;
+        battery = foundation.electrical.sources.dc_voltage(v0 = {12, 'V'});
+        winding = foundation.electrical.elements.resistor(R = {2, 'Ohm'});
+        machine = foundation.electrical.elements.rotational_converter(K = {0.1, 'V*s/rad'});
+        ground = foundation.electrical.elements.reference;
+        frame = foundation.mechanical.rotational.reference;
+    end
+    connections
+        connect(battery.p, winding.p);
+        connect(winding.n, machine.p);
+        connect(machine.n, battery.n, ground.V);
+        connect(machine.R, arm.shaft);
+        connect(machine.C, frame.W);
+    end
+end

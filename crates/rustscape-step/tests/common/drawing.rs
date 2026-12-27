@@ -449,3 +449,38 @@ pub fn nested(inch: bool) -> Drawing {
     own.assembly("table", &all);
     own
 }
+
+/// A stand, an arm that turns on it, and two weights that turn below the arm.
+/// Both parts of the weights have the name `weight`. In the changed file, the
+/// first weight is higher, and the file has the second one before it.
+pub fn arm(changed: bool) -> Drawing {
+    let mut own = Drawing::new(false);
+    let stand = Block::from_to([0.0, 0.0], [60.0, 40.0], 10.0).hole([20.0, 20.0], 5.0);
+    let stand = own.part("stand", &stand);
+    let arm = Block::from_to([-10.0, -10.0], [150.0, 10.0], 5.0)
+        .hole([100.0, 0.0], 3.0)
+        .hole([140.0, 0.0], 3.0)
+        .stud([0.0, 0.0], &[(4.95, 10.0), (8.0, 3.0)]);
+    let arm = own.part("arm", &arm);
+    let mut weight = |half: f64, height: f64| {
+        let own_shape = Block::from_to([-half, -half], [half, half], height);
+        own.part("weight", &own_shape.stud([0.0, 0.0], &[(2.95, 5.0), (5.0, 2.0)]))
+    };
+    let (near, far);
+    if changed {
+        far = weight(9.0, 8.0);
+        near = weight(6.0, 9.0);
+    } else {
+        near = weight(6.0, 6.0);
+        far = weight(9.0, 8.0);
+    }
+    let high = if changed { 9.0 } else { 6.0 };
+    let parts = [
+        (stand, "stand", Place::at(0.0, 0.0, 0.0).into()),
+        (arm, "arm", Place::at(20.0, 20.0, -5.0).into()),
+        (near, "near", Place::at(120.0, 20.0, -5.0 - high).into()),
+        (far, "far", Place::at(160.0, 20.0, -13.0).into()),
+    ];
+    own.assembly("robot", &parts);
+    own
+}

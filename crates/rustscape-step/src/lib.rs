@@ -38,7 +38,7 @@ mod write;
 
 pub use accept::Chosen;
 pub use assembly::{Assembly, Placement};
-pub use features::{Feature, FeatureKind};
+pub use features::{Feature, FeatureKind, Site, SiteKind};
 pub use model::{Limits, Model, Part, Placed};
 pub use propose::{Confidence, JointKind, Proposal, Proposals, Side};
 pub use solid::{Face, Solid};

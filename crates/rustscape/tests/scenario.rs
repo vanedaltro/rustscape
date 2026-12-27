@@ -119,6 +119,7 @@ fn the_numbers_are_right_and_repeat() {
     relay(&found);
     filter(&found);
     outside(&found);
+    assembly(&found);
     assert_eq!(found.texts["function-error=code"], "host-function-failed");
     assert_eq!(found.texts["function-error=original"], "42");
     found.near("function-error=time", &[30.0], 0.0);
@@ -358,6 +359,59 @@ fn filter(found: &Scenario) {
     };
     let expected: Vec<f64> = found.numbers["netlist/tran.time"].iter().map(voltage).collect();
     found.near("netlist/tran.out.v", &expected, 1e-4);
+}
+
+/// The volume and the second moment about z through the origin of a plate from
+/// `from` to `to`, `height` high, in mm.
+fn plate(from: [f64; 2], to: [f64; 2], height: f64) -> [f64; 2] {
+    let volume = (to[0] - from[0]) * (to[1] - from[1]) * height;
+    let squares = |k: usize| (from[k].powi(2) + from[k] * to[k] + to[k].powi(2)) / 3.0;
+    [volume, volume * (squares(0) + squares(1))]
+}
+
+/// The same of a round pin at a distance from the origin.
+fn pin(distance: f64, radius: f64, height: f64) -> [f64; 2] {
+    let volume = std::f64::consts::PI * radius * radius * height;
+    [volume, volume * (radius * radius / 2.0 + distance * distance)]
+}
+
+fn sum(shapes: &[[f64; 2]]) -> [f64; 2] {
+    shapes.iter().fold([0.0; 2], |all, own| [all[0] + own[0], all[1] + own[1]])
+}
+
+/// A motor with 0.1 V*s/rad at 12 V through 2 Ohm turns the arm and both weights
+/// about the shoulder. One weight weighs 5 g, and the rest is 2700 kg/m^3.
+fn assembly(found: &Scenario) {
+    let hole = |distance| pin(distance, 3.0, 5.0).map(|own| -own);
+    let plate_of_arm = plate([-10.0, -10.0], [150.0, 10.0], 5.0);
+    let studs = [pin(0.0, 4.95, 10.0), pin(0.0, 8.0, 3.0)];
+    let arm = sum(&[plate_of_arm, hole(100.0), hole(140.0), studs[0], studs[1]]);
+    let weight = |half: f64, height| {
+        let block = plate([-half, -half], [half, half], height);
+        sum(&[block, pin(0.0, 2.95, 5.0), pin(0.0, 5.0, 2.0)])
+    };
+    let (near, higher, far) = (weight(6.0, 6.0), weight(6.0, 9.0), weight(9.0, 8.0));
+    let density = 2700.0;
+    assert_eq!(found.lists["assembly=part"], ["stand", "arm", "weight#1", "weight#2"]);
+    found.near("assembly=volume", &[1e-9 * far[0]], 1e-15);
+    found.near("assembly=mass", &[1e-9 * density * far[0]], 1e-12);
+    let joints = ["1 stand arm", "1 arm near", "1 arm far"];
+    let joints = joints.map(|own| format!("revolute high {own}"));
+    assert_eq!(found.lists["assembly=joint"], joints);
+    assert_eq!(found.lists["assembly=feature"][..4], ["hole", "hole", "pin", "pin"]);
+    assert_eq!(found.lists["assembly-update=change"], ["moved near", "reshaped near"]);
+    for (section, near) in [("assembly", near), ("assembly-update", higher)] {
+        // In kg*mm^2, with the volumes in mm^3.
+        let near = 5e-3 * (near[1] / near[0] + 100.0 * 100.0);
+        let far = 1e-9 * density * (far[1] + far[0] * 140.0 * 140.0);
+        let inertia = 1e-6 * (1e-9 * density * arm[1] + near + far);
+        let time = 2.0 * inertia / 0.01;
+        let speed = |t: &f64| 120.0 * (1.0 - (-t / time).exp());
+        let speeds: Vec<f64> =
+            found.numbers[&format!("{section}/time")].iter().map(speed).collect();
+        assert_eq!(found.numbers[&format!("{section}/time")].last(), Some(&0.3));
+        found.near(&format!("{section}/arm.shoulder.w"), &speeds, 1e-4);
+    }
 }
 
 /// 1 N*m turns 0.2 + 1.2 * 0.5^2 kg*m^2, and 1 mS takes 2 mA from 2 V.

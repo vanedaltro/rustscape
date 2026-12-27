@@ -169,6 +169,22 @@ pub(super) fn place(path: &str) -> (Vec<String>, Profile) {
     (parts, Profile::of_file(&last).unwrap_or(Profile::Native))
 }
 
+/// The part of the path of a text that names it. Below a directory of the
+/// project it counts from there. Elsewhere all of a relative path counts, but only
+/// the file of an absolute one.
+fn below<'a>(roots: &[PathBuf], path: &'a str) -> &'a str {
+    // `./robots` and `robots` are one directory.
+    let own = Path::new(path);
+    let own = own.strip_prefix(".").unwrap_or(own);
+    let inner = roots.iter().filter_map(|root| {
+        let root = root.strip_prefix(".").unwrap_or(root);
+        own.strip_prefix(root).ok()
+    });
+    let inner = inner.filter(|inner| !inner.as_os_str().is_empty());
+    let name = own.file_name().filter(|_| own.is_absolute()).map(Path::new);
+    inner.chain(name).find_map(Path::to_str).unwrap_or(path)
+}
+
 /// All files of a project.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Index {
@@ -226,7 +242,7 @@ impl Index {
             index.root(root);
         }
         for (name, text) in texts {
-            let (parts, profile) = place(name);
+            let (parts, profile) = place(below(roots, name));
             if let Some(supplier) = index.supplier_of(Path::new(name)) {
                 index.supply(name, &parts, supplier.parse(name, text));
             } else {

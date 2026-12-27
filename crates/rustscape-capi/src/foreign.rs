@@ -116,6 +116,11 @@ impl Numbers {
         if self.0.is_null() { Ok(None) } else { self.get(count, what).map(Some) }
     }
 
+    /// Like [`of`](Self::of), with a null pointer for no numbers.
+    pub fn of_optional(numbers: Option<&[f64]>) -> Self {
+        numbers.map_or(Self::NONE, Self::of)
+    }
+
     /// A pointer for a struct that this library fills. The numbers must belong
     /// to the object that the program asked.
     pub fn of(numbers: &[f64]) -> Self {
@@ -408,6 +413,12 @@ macro_rules! records {
 pub(crate) use records;
 
 records! {
+    crate::assembly::rustscape_assembly_options { .. mass_count }
+    crate::assembly::rustscape_assembly_part { .. inertia }
+    crate::assembly::rustscape_assembly_feature { .. area }
+    crate::assembly::rustscape_assembly_body { .. rotation }
+    crate::assembly::rustscape_assembly_joint { .. other_count }
+    crate::assembly::rustscape_assembly_change { .. body_count }
     crate::callback::rustscape_input_function { .. unit }
     crate::digital::rustscape_digital_options { .. without_count }
     crate::digital::rustscape_digital_signal { .. last_element }

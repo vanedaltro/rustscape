@@ -7,8 +7,10 @@ use rustscape_ir::Diagnostic;
 use rustscape_multibody::Frame;
 
 use crate::features::{Flat, Rod, pieces};
+use crate::shapes;
+use crate::vector::across as beside;
 use crate::vector::{Axes, Vector, Work, add, distance, dot, scale, sub};
-use crate::{Assembly, Part};
+use crate::{Assembly, Feature, Part, Site, SiteKind};
 
 /// The cosine up to which two directions are the same, one thousandth of a rad.
 const SAME: f64 = 1.0 - 5e-7;
@@ -63,6 +65,54 @@ impl Pieces {
 
     fn size(&self) -> f64 {
         distance(self.low, self.high)
+    }
+}
+
+impl Part {
+    /// Its holes, pins and flat faces, in an order that does not depend on the
+    /// file: holes, then pins, then flat faces, the largest first. Round faces
+    /// that go less than about half way round, such as fillets, are left out.
+    ///
+    /// # Errors
+    ///
+    /// Fails as [`Solid::mesh`](crate::Solid::mesh) does.
+    pub fn sites(&self) -> Result<Vec<Site>, Diagnostic> {
+        let pieces = Pieces::new(self)?;
+        let frame = |origin, z| shapes::frame(&Axes::new(origin, Some(z), Some(beside(z))));
+        let round = pieces.rods.iter().map(|own| Site {
+            kind: if own.hole { SiteKind::Hole } else { SiteKind::Pin },
+            frame: frame(own.middle, own.along),
+            radius: Some(own.radius),
+            length: Some(2.0 * own.half),
+            area: None,
+            feature: Feature::axis(own.middle).radius(own.radius),
+        });
+        let flat = pieces.flats.iter().map(|own| Site {
+            kind: SiteKind::Flat,
+            frame: frame(own.centre, own.normal),
+            radius: None,
+            length: None,
+            area: Some(own.area),
+            // The centre can be in a hole of the face.
+            feature: Feature::face(own.point),
+        });
+        let mut found: Vec<Site> = round.chain(flat).collect();
+        // Rounded, so that another export with other last digits has the same
+        // order.
+        let small = 1e-6 * pieces.size().max(f64::MIN_POSITIVE);
+        let steps = |x: f64, size: f64| (x / size).round() + 0.0;
+        let key = |own: &Site| {
+            let radius = own.radius.map_or(0.0, |x| steps(x, small));
+            let area = own.area.map_or(0.0, |x| steps(x, small * pieces.size()));
+            let [x, y, z] = own.frame.position.map(|x| steps(x, small));
+            let along = own.frame.rotation.map(|row| steps(row[2], 1e-6));
+            [-radius, -area, x, y, z, along[0], along[1], along[2]]
+        };
+        found.sort_by(|a, b| {
+            let numbers = key(a).into_iter().zip(key(b)).map(|(a, b)| a.total_cmp(&b));
+            a.kind.cmp(&b.kind).then(numbers.fold(Ordering::Equal, Ordering::then))
+        });
+        Ok(found)
     }
 }
 

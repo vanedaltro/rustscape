@@ -990,6 +990,45 @@ void faults() {
   CHECK(thrown == 2);
 }
 
+// The mass of the stand is 2700 kg/m^3 times 60 x 40 x 10 mm less a round hole.
+void assemblies() {
+  const Assembly own = Assembly::open(SCENARIO "/robot/arm.step");
+  CHECK(own.warnings().empty() && own.notes().empty());
+  AssemblyOptions options;
+  std::vector<AssemblyPart> parts = own.parts();
+  CHECK(parts.size() == 4 && !parts[0].mass && !parts[0].inertia && parts[0].volume);
+  options.density = 2700.0;
+  options.masses = {{"arm", "0.8 kg; [20 0 0] mm; [2 3 4] kg*cm^2"}};
+  parts = own.parts(options);
+  CLOSE(parts[0].mass.value(), 2.7e-6 * (24000.0 - 250.0 * std::acos(-1.0)), 1e-12);
+  CLOSE(parts[1].centre->at(0), 0.02, 1e-17);
+  CLOSE(parts[1].inertia.value()(2, 2), 4e-4, 1e-18);
+  CHECK(!parts[1].problem && parts[3].bodies == std::vector<std::string>{"far"});
+  const std::vector<AssemblyFeature> features = own.features("stand");
+  CHECK(features[0].kind == "hole" && features[0].radius && !features[0].area);
+  CHECK(features[1].kind == "flat" && !features[1].radius && features[1].area);
+  const std::vector<AssemblyBody> bodies = own.bodies();
+  CHECK(bodies[2].name == "near" && bodies[2].part == "weight#1");
+  CLOSE(bodies[2].position[0], 0.12, 1e-15);
+  CLOSE(bodies[2].rotation(1, 1), 1.0, 0.0);
+  const AssemblyText text = own.accept_clear(own.write(options).text, "stand");
+  CHECK(text.changes.empty() && text.text.find("revolute(stand, arm") != std::string::npos);
+
+  FAILS("unreadable-file", Assembly::open("missing.step"));
+  FAILS("invalid-step", Assembly::from_text("bad.step", "solid cube"));
+  FAILS("unknown-part", own.features("bolt"));
+  FAILS("unknown-density", own.write(AssemblyOptions()));
+  options.masses = {{"bolt", "1 kg"}};
+  FAILS("unknown-part", own.parts(options));
+  options.masses = {{"arm", "1 second"}};
+  FAILS("invalid-value", own.parts(options));
+  FAILS("invalid-argument", own.accept(text.text, {9}));
+  Assembly moved = Assembly::open(SCENARIO "/robot/arm.step");
+  const Assembly taken = std::move(moved);
+  CHECK(taken.bodies().size() == 4);
+  FAILS("invalid-argument", moved.bodies());
+}
+
 }  // namespace
 
 int main() {
@@ -1021,6 +1060,7 @@ int main() {
     threads();
     views();
     faults();
+    assemblies();
   } catch (const std::exception &error) {
     ++failures;
     std::printf("an exception was not expected: %s\n", error.what());

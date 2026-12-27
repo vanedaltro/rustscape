@@ -7,9 +7,9 @@ use std::path::Path;
 use rustscape_ir::Diagnostic;
 use rustscape_multibody::{Frame, MassProperties};
 
-use crate::Assembly;
 use crate::assembly::{Names, is_name};
 use crate::text::{Mark, Text, exact, quoted, refused, seat_settings, shape, six};
+use crate::{Assembly, Part};
 
 /// How the mass of a part is known.
 #[derive(Debug, Clone, PartialEq)]
@@ -22,6 +22,26 @@ pub enum Mass {
     /// not used for this part then, so it has no shape either. This is for
     /// parts that cannot be computed.
     Given(MassProperties),
+}
+
+impl Mass {
+    /// Mass, centre and inertia of a part with this mass.
+    ///
+    /// # Errors
+    ///
+    /// Fails if a number is not above zero, or if the part cannot be computed
+    /// and nothing is given by hand.
+    pub fn of(&self, part: &Part) -> Result<MassProperties, Diagnostic> {
+        check_mass(self, part.name())?;
+        match self {
+            Self::Density(own) => part.mass_properties(*own),
+            Self::Total(own) => {
+                let one = part.mass_properties(1.0)?;
+                part.mass_properties(own / one.mass)
+            }
+            Self::Given(own) => Ok(*own),
+        }
+    }
 }
 
 /// How an assembly is written.
@@ -45,6 +65,13 @@ impl Writing {
     #[must_use]
     pub fn new(name: &str, file: &str, density: f64) -> Self {
         Self { name: name.into(), file: file.into(), density, masses: BTreeMap::new() }
+    }
+
+    /// The same for a file, with a name that is made from that of the file.
+    #[must_use]
+    pub fn of_file(file: &str, density: f64) -> Self {
+        let stem = Path::new(file).file_stem().and_then(|own| own.to_str()).unwrap_or_default();
+        Self::new(&Names::new([]).make(stem, "mechanism"), file, density)
     }
 
     /// The same with the mass of a part.
@@ -116,14 +143,10 @@ impl Assembly {
         }
         errors.extend(check_file(file).err());
         errors.extend(check_mass(&Mass::Density(*density), "all parts").err());
-        let mut own: BTreeMap<usize, &Mass> = BTreeMap::new();
-        for (part, mass) in masses {
-            match self.model().find(Some(part)) {
-                Ok(place) => drop(own.insert(place, mass)),
-                Err(error) => errors.push(error),
-            }
-            errors.extend(check_mass(mass, part).err());
-        }
+        let own = self.masses(masses).unwrap_or_else(|more| {
+            errors.extend(more);
+            BTreeMap::new()
+        });
         if !errors.is_empty() {
             return Err(errors);
         }
@@ -183,6 +206,29 @@ impl Assembly {
         let mut messages = self.model().warnings().to_vec();
         messages.extend(without_joint(&Text::new(&text)?));
         Ok(Written { text, messages })
+    }
+
+    /// The masses of parts by their places in the model. A part can have several
+    /// names, such as `bolt` and `#2`, but only one mass.
+    pub(crate) fn masses<'m>(
+        &self,
+        masses: &'m BTreeMap<String, Mass>,
+    ) -> Result<BTreeMap<usize, &'m Mass>, Vec<Diagnostic>> {
+        let (mut found, mut errors) = (BTreeMap::new(), Vec::new());
+        for (part, mass) in masses {
+            match self.model().find(Some(part)) {
+                Ok(place) => {
+                    if found.insert(place, mass).is_some() {
+                        let text = format!("the part `{part}` has two masses");
+                        let help = "it is also given with another name";
+                        errors.push(Diagnostic::error("invalid-argument", text).help(help));
+                    }
+                }
+                Err(error) => errors.push(error),
+            }
+            errors.extend(check_mass(mass, part).err());
+        }
+        if errors.is_empty() { Ok(found) } else { Err(errors) }
     }
 
     /// The declaration of a part and what tells whether it is still the same.

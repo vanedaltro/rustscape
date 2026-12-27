@@ -105,6 +105,20 @@ pub fn hertz(text: &str) -> Outcome<f64> {
     Ok(found.ok_or_else(wrong)?)
 }
 
+/// A density such as `7.85 g/cm^3`, or in kg/m^3 such as `7850`, as on the
+/// command line.
+///
+/// # Errors
+///
+/// Fails if the text is not a number with a unit of density.
+pub fn density(text: &str) -> Outcome<f64> {
+    let wrong = || {
+        let message = format!("`{text}` is not a density such as `7850 kg/m^3` or `7.85 g/cm^3`");
+        Diagnostic::error("invalid-value", message)
+    };
+    Ok(like(text, "kg/m^3").ok_or_else(wrong)?)
+}
+
 fn read_frequency(text: &str) -> Option<f64> {
     let second = Dimension::base(Base::Second);
     read(text, second.power(Ratio::MINUS_ONE)?)
@@ -127,6 +141,21 @@ fn read(text: &str, dimension: Dimension) -> Option<f64> {
     }
     let unit = registry().parse(unit).ok()?;
     (unit.dimension() == dimension).then(|| unit.to_si(number, Temperature::Difference))
+}
+
+/// A number with a unit like `like`. The last digit, which conversion spoils, is
+/// rounded, so that `7.85 g/cm^3` is 7850 kg/m^3.
+pub(super) fn like(text: &str, like: &str) -> Option<f64> {
+    let own = read(text, registry().parse(like).ok()?.dimension())?;
+    format!("{own:.14e}").parse().ok()
+}
+
+/// Numbers in one unit like `like`, such as `[20 0 0] mm`. Without a unit they
+/// are in SI units.
+pub(super) fn list(text: &str, like: &str) -> Option<Vec<f64>> {
+    let (numbers, unit) = text.trim().strip_prefix('[')?.split_once(']')?;
+    let words = numbers.split(|c: char| c.is_whitespace() || c == ',').filter(|x| !x.is_empty());
+    words.map(|x| self::like(&format!("{x} {unit}"), like)).collect()
 }
 
 #[cfg(test)]

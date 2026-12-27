@@ -87,9 +87,10 @@ def test_the_examples_of_the_documentation(page: Path, tmp_path: Path) -> None:
     assert run(str(file), cwd=tmp_path) == expected
 
 
-def test_the_example_of_the_front_page(tmp_path: Path) -> None:
-    text = (ROOT / "README.md").read_text(encoding="utf-8")
-    found = re.findall(r"```python\n(.*?)```\s*```text\n(.*?)```", text, re.DOTALL)
+@pytest.mark.parametrize("page", ["README.md", "docs/cad.md"])
+def test_the_only_example_of_a_page(page: str, tmp_path: Path) -> None:
+    text = (ROOT / page).read_text(encoding="utf-8")
+    found = re.findall(r"```python\n([^`]*)```\s*```text\n(.*?)```", text, re.DOTALL)
     assert len(found) == 1
     file = tmp_path / "example.py"
     file.write_text(found[0][0], encoding="utf-8")

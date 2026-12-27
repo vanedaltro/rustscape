@@ -76,6 +76,36 @@ typedef struct rustscape_unknowns rustscape_unknowns;
 /** Files, directories and texts with models. */
 typedef struct rustscape_project rustscape_project;
 
+/** The parts of a STEP file in their places, which become a mechanism. */
+typedef struct rustscape_assembly rustscape_assembly;
+
+typedef struct rustscape_assembly_options rustscape_assembly_options;
+
+/** The parts of an assembly that have solids. */
+typedef struct rustscape_assembly_parts rustscape_assembly_parts;
+
+typedef struct rustscape_assembly_part rustscape_assembly_part;
+
+/** The holes, pins and flat faces of a part. */
+typedef struct rustscape_assembly_features rustscape_assembly_features;
+
+typedef struct rustscape_assembly_feature rustscape_assembly_feature;
+
+/** The uses of parts in an assembly, each of which is a body. */
+typedef struct rustscape_assembly_bodies rustscape_assembly_bodies;
+
+typedef struct rustscape_assembly_body rustscape_assembly_body;
+
+/** The joints that the shapes of an assembly suggest. */
+typedef struct rustscape_assembly_joints rustscape_assembly_joints;
+
+typedef struct rustscape_assembly_joint rustscape_assembly_joint;
+
+/** A mechanism as text, with what there is to say about it. */
+typedef struct rustscape_assembly_text rustscape_assembly_text;
+
+typedef struct rustscape_assembly_change rustscape_assembly_change;
+
 /** A component with everything it contains. */
 typedef struct rustscape_model rustscape_model;
 
@@ -904,6 +934,379 @@ rustscape_status rustscape_project_model(
 
 /** Releases a project. Models made from it stay. */
 rustscape_status rustscape_project_release(rustscape_project *project);
+
+/* --------------------------------------------------------------------------
+ * Mechanisms from the assemblies of CAD files.
+ * -------------------------------------------------------------------------- */
+
+/** What a text needs that a STEP file does not say. */
+struct rustscape_assembly_options {
+  /** The size of this struct. */
+  size_t size;
+  /**
+   * The name of a new mechanism, or null for one that is made from the name of
+   * the file.
+   */
+  const char *name;
+  /**
+   * The path of the STEP file from the folder of the text, with `/`. If it is
+   * null, a new text names the file as if both were in one folder, and an old
+   * one keeps its path.
+   */
+  const char *file;
+  /**
+   * The density in kg/m^3 of all parts that are not in `parts`, or 0 if it is
+   * not known.
+   */
+  double density;
+  /** Parts with a mass of their own, such as `bolt#2`. */
+  const char *const *parts;
+  /**
+   * Their masses: a density such as `2700 kg/m^3`, a mass such as `0.8 kg`, or
+   * mass, centre and principal moments about the centre by hand, such as
+   * `0.8 kg; [20 0 0] mm; [2 3 4] kg*cm^2`.
+   */
+  const char *const *masses;
+  /** How many there are. */
+  size_t mass_count;
+};
+
+/**
+ * A part of the file. Set `size` before asking for it. What it points to belongs
+ * to the list. Numbers that are not known are NaN, or a null pointer for lists.
+ */
+struct rustscape_assembly_part {
+  /** The size of this struct. */
+  size_t size;
+  /** How texts and options name it, such as `bolt#2`. */
+  const char *name;
+  /** Why it cannot be computed, or null. */
+  const char *problem;
+  /** How many bodies are this part. */
+  size_t body_count;
+  /** How many solids it has. */
+  size_t solid_count;
+  /** Its volume in m^3. */
+  double volume;
+  /** How much of the volume may be wrong, in m^3. */
+  double volume_error;
+  /** Its mass in kg, if the options say its density or mass. */
+  double mass;
+  /** The three coordinates of its centre of mass in m. */
+  const double *centre;
+  /**
+   * Its inertia about the centre in kg*m^2: a symmetric matrix of three rows,
+   * with nine numbers in all, and the products of inertia as they are in it.
+   */
+  const double *inertia;
+};
+
+/**
+ * A hole, a pin or a flat face, as the part sees it. Set `size` before asking
+ * for it. What it points to belongs to the list. Numbers that it does not have
+ * are NaN.
+ */
+struct rustscape_assembly_feature {
+  /** The size of this struct. */
+  size_t size;
+  /** `hole`, `pin` or `flat`. */
+  const char *kind;
+  /** The three coordinates of its middle in m. */
+  const double *position;
+  /** The direction of its axis, or out of a flat face: three numbers. */
+  const double *axis;
+  /** The radius of a hole or pin in m. */
+  double radius;
+  /** The length of a hole or pin in m. */
+  double length;
+  /** The area of a flat face in m^2. */
+  double area;
+};
+
+/**
+ * One use of a part. Set `size` before asking for it. What it points to belongs
+ * to the list.
+ */
+struct rustscape_assembly_body {
+  /** The size of this struct. */
+  size_t size;
+  /** Its name in the text. */
+  const char *name;
+  /**
+   * The names in the file of the assemblies around it and its own, with `/`
+   * between them.
+   */
+  const char *path;
+  /** Its part, as texts and options name it. */
+  const char *part;
+  /** Where it is in the whole file: three coordinates in m. */
+  const double *position;
+  /**
+   * How it is turned: a matrix of three rows, with nine numbers in all. Its
+   * columns are the axes of the part.
+   */
+  const double *rotation;
+};
+
+/**
+ * A joint that the shapes of two bodies suggest. Set `size` before asking for
+ * it. What it points to belongs to the list.
+ */
+struct rustscape_assembly_joint {
+  /** The size of this struct. */
+  size_t size;
+  /** The word for it in texts, such as `revolute`. */
+  const char *kind;
+  /** `high`, `medium` or `low`. */
+  const char *confidence;
+  /** Why it is proposed. */
+  const char *reason;
+  /** The name of the first of the two bodies, in the order of the file. */
+  const char *first;
+  /** The name of the second one. */
+  const char *second;
+  /** 1 if nothing speaks against accepting it without a look, otherwise 0. */
+  int32_t clear;
+  /** Has no meaning yet, and is 0. */
+  int32_t reserved;
+  /** A place on its axis in the whole file: three coordinates in m. */
+  const double *position;
+  /** The direction of its axis in the whole file: three numbers. */
+  const double *axis;
+  /** How many other kinds the shapes permit too. */
+  size_t other_count;
+};
+
+/**
+ * One difference between a file and the text that was made from it. Set `size`
+ * before asking for it. The texts belong to the object that was asked.
+ */
+struct rustscape_assembly_change {
+  /** The size of this struct. */
+  size_t size;
+  /** `added`, `removed`, `reshaped`, `moved` or `renamed`. */
+  const char *kind;
+  /** The change in words. */
+  const char *text;
+  /** How many bodies it is about. */
+  size_t body_count;
+};
+
+/**
+ * Reads a STEP file, which ends in `.step` or `.stp`. `docs/cad.md` describes
+ * what can be read.
+ */
+rustscape_status rustscape_assembly_open(
+    const char *path,
+    rustscape_assembly **assembly);
+
+/**
+ * Reads a STEP file whose content the program has already. Texts name it by
+ * `name`.
+ */
+rustscape_status rustscape_assembly_from_text(
+    const char *name,
+    const char *text,
+    rustscape_assembly **assembly);
+
+/** Gives what was left out of the file or is not known. */
+rustscape_status rustscape_assembly_warnings(
+    const rustscape_assembly *assembly,
+    rustscape_messages **messages);
+
+/** Releases an assembly. */
+rustscape_status rustscape_assembly_release(rustscape_assembly *assembly);
+
+/** Sets the defaults. Pass the size of the struct. */
+rustscape_status rustscape_assembly_options_init(
+    rustscape_assembly_options *options,
+    size_t size);
+
+/**
+ * Gives the parts with their masses. The options can be null; then no mass is
+ * known. A part that cannot be computed has a problem, and the others are there.
+ */
+rustscape_status rustscape_assembly_list_parts(
+    const rustscape_assembly *assembly,
+    const rustscape_assembly_options *options,
+    rustscape_assembly_parts **parts);
+
+/** Gives the number of parts. */
+rustscape_status rustscape_assembly_parts_count(
+    const rustscape_assembly_parts *parts,
+    size_t *count);
+
+/** Gives a part. The first has the index 0. */
+rustscape_status rustscape_assembly_parts_get(
+    const rustscape_assembly_parts *parts,
+    size_t index,
+    rustscape_assembly_part *part);
+
+/** Gives the name of a body that is this part. It belongs to the list. */
+rustscape_status rustscape_assembly_parts_body(
+    const rustscape_assembly_parts *parts,
+    size_t index,
+    size_t body,
+    const char **name);
+
+/** Releases a list of parts. */
+rustscape_status rustscape_assembly_parts_release(
+    rustscape_assembly_parts *parts);
+
+/**
+ * Gives the features of a part, which can be null if it is the only one. Holes
+ * come first, then pins, then flat faces, the largest first.
+ */
+rustscape_status rustscape_assembly_list_features(
+    const rustscape_assembly *assembly,
+    const char *part,
+    rustscape_assembly_features **features);
+
+/** Gives the number of features. */
+rustscape_status rustscape_assembly_features_count(
+    const rustscape_assembly_features *features,
+    size_t *count);
+
+/** Gives a feature. The first has the index 0. */
+rustscape_status rustscape_assembly_features_get(
+    const rustscape_assembly_features *features,
+    size_t index,
+    rustscape_assembly_feature *feature);
+
+/** Releases a list of features. */
+rustscape_status rustscape_assembly_features_release(
+    rustscape_assembly_features *features);
+
+/** Gives the bodies in the order of the file. */
+rustscape_status rustscape_assembly_list_bodies(
+    const rustscape_assembly *assembly,
+    rustscape_assembly_bodies **bodies);
+
+/** Gives the number of bodies. */
+rustscape_status rustscape_assembly_bodies_count(
+    const rustscape_assembly_bodies *bodies,
+    size_t *count);
+
+/** Gives a body. The first has the index 0. */
+rustscape_status rustscape_assembly_bodies_get(
+    const rustscape_assembly_bodies *bodies,
+    size_t index,
+    rustscape_assembly_body *body);
+
+/** Releases a list of bodies. */
+rustscape_status rustscape_assembly_bodies_release(
+    rustscape_assembly_bodies *bodies);
+
+/**
+ * Gives the joints that the shapes suggest, those with the highest confidence
+ * first. `notes` gets what is not certain or not possible, and can be null.
+ */
+rustscape_status rustscape_assembly_list_joints(
+    const rustscape_assembly *assembly,
+    rustscape_assembly_joints **joints,
+    rustscape_messages **notes);
+
+/** Gives the number of joints. */
+rustscape_status rustscape_assembly_joints_count(
+    const rustscape_assembly_joints *joints,
+    size_t *count);
+
+/** Gives a joint. The first has the index 0. */
+rustscape_status rustscape_assembly_joints_get(
+    const rustscape_assembly_joints *joints,
+    size_t index,
+    rustscape_assembly_joint *joint);
+
+/** Gives another kind that the shapes permit for a joint. It belongs to the list. */
+rustscape_status rustscape_assembly_joints_other(
+    const rustscape_assembly_joints *joints,
+    size_t index,
+    size_t other,
+    const char **kind);
+
+/** Releases a list of joints. */
+rustscape_status rustscape_assembly_joints_release(
+    rustscape_assembly_joints *joints);
+
+/**
+ * Makes a mechanism in which every use of a part is a body that keeps its place
+ * in the file. The options must have a density. No file is written.
+ */
+rustscape_status rustscape_assembly_write(
+    const rustscape_assembly *assembly,
+    const rustscape_assembly_options *options,
+    rustscape_assembly_text **text);
+
+/**
+ * Puts joints into a text in place of those that keep the bodies at their places.
+ *
+ * `joints` has `count` places in the list of `rustscape_assembly_list_joints`.
+ * `kinds` has another kind for each of them, or an empty text for the one that is
+ * proposed; `names` has its name, or an empty text for one that is made. Both can
+ * be null. `base` is the body from which the others are reached; it can be null
+ * if the text already says which of two bodies hangs on the other.
+ */
+rustscape_status rustscape_assembly_accept(
+    const rustscape_assembly *assembly,
+    const char *old,
+    const size_t *joints,
+    const char *const *kinds,
+    const char *const *names,
+    size_t count,
+    const char *base,
+    rustscape_assembly_text **text);
+
+/**
+ * Puts all joints into a text that are clear and that it does not have yet, as
+ * `rustscape_assembly_accept` does.
+ */
+rustscape_status rustscape_assembly_accept_clear(
+    const rustscape_assembly *assembly,
+    const char *old,
+    const char *base,
+    rustscape_assembly_text **text);
+
+/**
+ * Brings a text up to date with a newer state of the file that it was made from.
+ * Joints, names and comments of the user stay. The options are about new parts,
+ * and can be null.
+ */
+rustscape_status rustscape_assembly_update(
+    const rustscape_assembly *assembly,
+    const char *old,
+    const rustscape_assembly_options *options,
+    rustscape_assembly_text **text);
+
+/** Gives the mechanism in Scape. The text belongs to the object. */
+rustscape_status rustscape_assembly_text_get(
+    const rustscape_assembly_text *text,
+    const char **own);
+
+/** Gives warnings and notes, such as which bodies have no joint yet. */
+rustscape_status rustscape_assembly_text_messages(
+    const rustscape_assembly_text *text,
+    rustscape_messages **messages);
+
+/** Gives the number of changes that an update found. */
+rustscape_status rustscape_assembly_text_change_count(
+    const rustscape_assembly_text *text,
+    size_t *count);
+
+/** Gives a change. The first has the index 0. */
+rustscape_status rustscape_assembly_text_change(
+    const rustscape_assembly_text *text,
+    size_t index,
+    rustscape_assembly_change *change);
+
+/** Gives the name of a body that a change is about. It belongs to the object. */
+rustscape_status rustscape_assembly_text_change_body(
+    const rustscape_assembly_text *text,
+    size_t index,
+    size_t body,
+    const char **name);
+
+/** Releases a text. */
+rustscape_status rustscape_assembly_text_release(rustscape_assembly_text *text);
 
 /* --------------------------------------------------------------------------
  * Models, and models that are compiled.
