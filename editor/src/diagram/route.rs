@@ -4,6 +4,8 @@ use super::{Area, Side, Spot};
 
 /// How far a wire goes straight away from a port.
 const STUB: f32 = 2.0;
+/// Other distances, if a wire would lie upon another one, as beside ports in a row.
+const STUBS: [f32; 4] = [STUB, STUB + 1.0, STUB + 2.0, STUB - 1.0];
 /// How far around the two ports a way can lead.
 const NEAR: f32 = 6.0;
 
@@ -42,11 +44,7 @@ pub fn between(
     blocks: &[Area],
     taken: &[[Spot; 2]],
 ) -> Vec<Spot> {
-    let away = |(spot, side): (Spot, Side)| {
-        let out = side.out();
-        (spot.0 + out.0 * STUB, spot.1 + out.1 * STUB)
-    };
-    let (a, b) = (away(from), away(to));
+    let (a, b) = (away(from, STUB), away(to, STUB));
     // Only what is near can be in the way.
     let near = Area {
         left: a.0.min(b.0) - NEAR,
@@ -76,12 +74,39 @@ pub fn between(
     let lanes_y = middle(a.1, b.1).chain(bounds(|own| [own.top - STUB, own.bottom + STUB]));
     let upright = lanes_x.map(|x| [(x, a.1), (x, b.1)]);
     let level = lanes_y.map(|y| [(a.0, y), (b.0, y)]);
-    let ways = upright.chain(level).map(|[c, d]| {
-        let way = [from.0, a, c, d, b, to.0];
-        (cost(&way, &blocks, &taken), way)
-    });
-    let best = ways.min_by(|one, other| one.0.total_cmp(&other.0));
+    let inner: Vec<_> = upright.chain(level).collect();
+    let cheapest = |[one, other]: [f32; 2]| {
+        let (near, far) = (away(from, one), away(to, other));
+        // Corners at the usual distance move along with it.
+        let moved = |spot: Spot| {
+            let by = |was: f32, a: f32, b: f32, near: f32, far: f32| match was {
+                _ if was == a => near,
+                _ if was == b => far,
+                _ => was,
+            };
+            (by(spot.0, a.0, b.0, near.0, far.0), by(spot.1, a.1, b.1, near.1, far.1))
+        };
+        let ways = inner.iter().map(|[c, d]| {
+            let way = [from.0, near, moved(*c), moved(*d), far, to.0];
+            (cost(&way, &blocks, &taken), way)
+        });
+        ways.min_by(|one, other| one.0.total_cmp(&other.0))
+    };
+    let mut best = cheapest([STUB; 2]);
+    let is_upon = |way: &[Spot]| {
+        way.windows(2).any(|own| taken.iter().any(|other| covers([own[0], own[1]], *other)))
+    };
+    if best.as_ref().is_some_and(|own| is_upon(&own.1)) {
+        let pairs = STUBS.iter().flat_map(|one| STUBS.map(|other| [*one, other]));
+        best = pairs.filter_map(cheapest).min_by(|one, other| one.0.total_cmp(&other.0));
+    }
     best.map_or_else(|| vec![from.0, to.0], |(_, way)| tidy(&way))
+}
+
+/// The place at a distance from a port, straight away from its block.
+fn away((spot, side): (Spot, Side), far: f32) -> Spot {
+    let out = side.out();
+    (spot.0 + out.0 * far, spot.1 + out.1 * far)
 }
 
 fn cost(way: &[Spot], blocks: &[Area], taken: &[[Spot; 2]]) -> f32 {
@@ -233,6 +258,29 @@ mod tests {
         let second = between(((0.0, 2.0), Side::Right), ((20.0, 12.0), Side::Left), &[], &taken);
         let upon = |own: &[Spot]| taken.iter().any(|other| covers([own[0], own[1]], *other));
         assert!(!second.windows(2).any(upon), "{first:?} {second:?}");
+    }
+
+    /// As from a robot to its motors, which stand beside it below each other.
+    #[test]
+    fn wires_from_ports_in_a_row_have_lines_of_their_own() {
+        let robot = Area { left: -8.0, top: 0.0, right: 0.0, bottom: 8.0 };
+        let motors = (1..4_u8).map(|own| {
+            let top = f32::from(own) * 12.0 - 10.0;
+            Area { left: 24.0, top, right: 32.0, bottom: top + 4.0 }
+        });
+        let blocks: Vec<Area> = std::iter::once(robot).chain(motors).collect();
+        let mut taken: Vec<[Spot; 2]> = Vec::new();
+        for own in 0..3_u8 {
+            let own = f32::from(own);
+            let port = ((0.0, 2.0 + 2.0 * own), Side::Right);
+            let way = between(port, ((32.0, 4.0 + 12.0 * own), Side::Right), &blocks, &taken);
+            let lines: Vec<_> = way.windows(2).map(|own| [own[0], own[1]]).collect();
+            for line in &lines {
+                assert!(line[0].0 == line[1].0 || line[0].1 == line[1].1, "{way:?}");
+                assert!(!taken.iter().any(|other| covers(*line, *other)), "{way:?} {taken:?}");
+            }
+            taken.extend(lines);
+        }
     }
 
     #[test]

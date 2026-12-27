@@ -17,7 +17,8 @@ runs:
       run: |
         mkdir -p target/runtime
         curl --fail --silent --show-error --location --output lua.tar.gz "https://www.lua.org/ftp/lua-$LUA_VERSION.tar.gz"
-        if command -v sha256sum >/dev/null; then sum="sha256sum"; else sum="shasum -a 256"; fi
+        # The `sha256sum` of macOS reads no list from its input.
+        if [ "$RUNNER_OS" = macOS ]; then sum="shasum -a 256"; else sum="sha256sum"; fi
         echo "$LUA_SHA256  lua.tar.gz" | $sum --check
         tar -xzf lua.tar.gz -C target/runtime --strip-components 1
         rm lua.tar.gz

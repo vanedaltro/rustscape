@@ -520,3 +520,45 @@ pub fn clock(changed: bool) -> Drawing {
     own.assembly("clock", &parts);
     own
 }
+
+/// A robot of a base, two links and a gripper, each on a pin of the one before
+/// or in its hole. The axes are level. It is an example of the documentation.
+pub fn robot() -> Drawing {
+    let mut own = Drawing::new(false);
+    let foot = [[0.0, 0.0], [160.0, 0.0], [160.0, 20.0], [115.0, 20.0]];
+    let head = [[105.0, 260.0], [55.0, 260.0], [45.0, 20.0], [0.0, 20.0]];
+    let base = Block::new(&[foot, head].concat(), 40.0).hole([80.0, 230.0], 12.0);
+    let base = own.part("base", &base);
+    let upper = Block::from_to([-25.0, -25.0], [325.0, 25.0], 20.0)
+        .stud([0.0, 0.0], &[(11.9, 40.0), (18.0, 5.0)])
+        .stud([300.0, 0.0], &[(9.9, 25.0), (15.0, 5.0)]);
+    let upper = own.part("upper_arm", &upper);
+    let fore = Block::from_to([-20.0, -20.0], [270.0, 20.0], 25.0)
+        .hole([0.0, 0.0], 10.0)
+        .hole([250.0, 0.0], 8.0);
+    let fore = own.part("forearm", &fore);
+    let below = [[-20.0, -20.0], [20.0, -20.0], [35.0, -35.0], [90.0, -35.0], [90.0, -22.0]];
+    let above = [[90.0, 22.0], [90.0, 35.0], [35.0, 35.0], [20.0, 20.0], [-20.0, 20.0]];
+    let jaws = [&below[..], &[[40.0, -22.0], [40.0, 22.0]], &above].concat();
+    let jaws = Block::new(&jaws, 20.0).stud([0.0, 0.0], &[(7.9, 25.0), (12.0, 4.0)]);
+    let jaws = own.part("gripper", &jaws);
+
+    let out = [0.0, -1.0, 0.0];
+    let along = |degrees: f64| {
+        let angle = degrees.to_radians();
+        [angle.cos(), 0.0, angle.sin()]
+    };
+    let after = |[x, y, z]: [f64; 3], [a, _, c]: [f64; 3], far: f64| [x + far * a, y, z + far * c];
+    let (first, second, third) = (along(60.0), along(-30.0), along(-75.0));
+    let shoulder = [80.0, 20.0, 230.0];
+    let elbow = after(shoulder, first, 300.0);
+    let wrist = after(elbow, second, 250.0);
+    let parts = [
+        (base, "base", Place([0.0; 3], out, [1.0, 0.0, 0.0]).into()),
+        (upper, "upper_arm", Place(shoulder, out, first).into()),
+        (fore, "forearm", Place([elbow[0], 0.0, elbow[2]], out, second).into()),
+        (jaws, "gripper", Place(wrist, out, third).into()),
+    ];
+    own.assembly("robot_arm", &parts);
+    own
+}

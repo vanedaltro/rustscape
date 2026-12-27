@@ -15,7 +15,7 @@ use std::sync::Arc;
 use rustscape_diagram::{Action, BlockKind, Carrier, Diagram, Role, Sheet, apply};
 use rustscape_lang::model::Project;
 use rustscape_lang::syntax::ast::{Definition, MemberClass, Section, Target};
-use rustscape_multibody::Vocabulary;
+use rustscape_step::Vocabulary;
 
 fn repository() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -26,7 +26,7 @@ const PACKS: [&str; 7] =
 
 fn packs() -> Project {
     let packs = repository().join("packs");
-    let project = Project::new().mechanics(Arc::new(Vocabulary));
+    let project = Project::new().mechanics(Arc::new(Vocabulary::default()));
     PACKS.iter().fold(project, |project, pack| project.root(packs.join(pack).join("models")))
 }
 
@@ -572,13 +572,15 @@ fn series_on_the_examples() {
     let mut all = Counts::default();
     let packs = repository().join("packs");
     let own = repository().join("docs/examples");
-    let mut folders = vec![own.clone(), own.join("mechanisms")];
+    let mut folders = vec![own.clone(), own.join("mechanisms"), own.join("robot")];
     folders.extend(PACKS.map(|pack| packs.join(pack).join("examples")));
     let known: BTreeSet<String> = self::packs().components().into_iter().collect();
     for folder in folders {
         let project = self::packs().root(&folder);
-        // The mechanisms are a package of their own.
-        let is_ours = |name: &str| !known.contains(name) && !name.starts_with("mechanisms.");
+        // The mechanisms and the robot are folders of their own.
+        let is_other =
+            |name: &str| ["mechanisms.", "robot."].iter().any(|own| name.starts_with(own));
+        let is_ours = |name: &str| !known.contains(name) && !is_other(name);
         let counts = text_series(project, is_ours, times(16));
         for (kind, (done, refused)) in counts.0 {
             let own = all.0.entry(kind).or_default();

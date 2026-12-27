@@ -1,5 +1,7 @@
 # The examples of the page. Each line has a model file of this repository and,
 # where the file does not say it, how long to run and which variables to show.
+# Last are other files of the same folder that the model needs. Only the model
+# editor has a place for them.
 
 Circuits and motors
 docs/examples/motor.scape | 0.5 s | rotor.w, winding.i
@@ -17,6 +19,7 @@ packs/driveline/examples/gear_shift.scape
 packs/driveline/examples/hoist_with_worm_gear.scape
 
 Mechanisms in space
+docs/examples/robot/moving_robot.scape | 8 s | robot.shoulder.q, robot.elbow.q, robot.wrist.q | robot_arm.scape, joint_drive.scape, robot_arm.step
 docs/examples/mechanisms/hoist.scape | 1 s | left.q, right.q
 docs/examples/mechanisms/arm.scape | 5 s | shoulder.q, elbow.q
 docs/examples/mechanisms/lift.scape | 1 s | raised, work

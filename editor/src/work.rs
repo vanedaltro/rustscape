@@ -362,6 +362,26 @@ pub struct Example {
     pub stop: String,
     pub show: Vec<String>,
     pub text: String,
+    /// Other models and CAD files that it needs, by their names.
+    #[serde(default)]
+    pub files: BTreeMap<String, String>,
+}
+
+impl Example {
+    /// The model with all its files, or why there is none, in words.
+    pub fn work(&self) -> Result<Work, String> {
+        let one = Work::one(&self.text, &self.stop, &self.show);
+        if self.files.is_empty() {
+            return Ok(one);
+        }
+        let bytes = |own: &String| own.clone().into_bytes();
+        let mut given = vec![("model.scape".to_owned(), bytes(&self.text))];
+        given.extend(self.files.iter().map(|(name, own)| (name.clone(), bytes(own))));
+        match Work::given(given)? {
+            Opened::Work(own) => Ok(Work { settings: one.settings, show: one.show, ..own }),
+            Opened::Shapes(_) => Err("This example has no model".to_owned()),
+        }
+    }
 }
 
 /// Examples of one field.

@@ -30,6 +30,8 @@ SIZE = {"width": 1440, "height": 900}
 FILE, EXAMPLES, RUN, STOP, STOP_AFTER, THEME = (132, 22), (228, 22), (316, 22), (382, 22), (565, 22), (1416, 22)
 # In the menus. The third example of the second field is a clutch.
 NEW, OPEN, SAVE, LINK, EARLIER, CLUTCH = (122, 53), (138, 79), (147, 105), (184, 131), (184, 188), (271, 289)
+# The first example among the mechanisms.
+ROBOT = (289, 389)
 # The buttons of the question about a model with changes.
 KEEP, LEAVE = (822, 203), (895, 203)
 SMALLER, REMOVE, UNDO = (1137, 63), (1106, 63), (974, 63)
@@ -1130,6 +1132,39 @@ def parts(visit):
     visit.picture("p6-mechanism")
 
 
+def robot(visit):
+    """The example that has a CAD file and other models with it."""
+    page, mouse = visit.page, visit.page.mouse
+    enter(visit)
+    mouse.click(*EXAMPLES)
+    page.wait_for_timeout(300)
+    mouse.click(*ROBOT)
+    folder = ROOT / "docs/examples/robot"
+    visit.reads((folder / "moving_robot.scape").read_text().__eq__)
+    visit.settle()
+    visit.picture("b1-robot")
+    results = visit.run("results")
+    assert results["why"] is None and results["time"] == 8, results
+    page.wait_for_timeout(300)
+    visit.picture("b2-curves")
+    mouse.click(*MOTION)
+    visit.until("seen.heard.some((own) => own.kind === 'scene')")
+    page.wait_for_timeout(300)
+    seen = []
+    for at in (850, 1000, 1150):
+        mouse.click(at, CURVE[1])
+        page.wait_for_timeout(300)
+        seen.append(visit.shot(clip=STAGE))
+        visit.picture(f"b3-motion-{at}")
+    assert len(set(seen)) == 3, "the robot moves"
+    name, file = visit.saved()
+    assert name == "moving_robot.zip", name
+    with zipfile.ZipFile(io.BytesIO(file)) as packed:
+        assert set(packed.namelist()) == {own.name for own in folder.iterdir() if own.suffix in (".scape", ".step")}
+        assert packed.read("robot_arm.step") == (folder / "robot_arm.step").read_bytes()
+    print("  the robot with its CAD file runs, moves and is saved")
+
+
 def files(visit):
     """Examples, a question before changes are left, dropped files, and the work after an end of the program."""
     page, mouse, keys = visit.page, visit.page.mouse, visit.page.keyboard
@@ -1485,7 +1520,7 @@ def main():
         for name in sys.argv[2:] or ["chromium", "webgpu", "firefox", "webkit"]:
             browser = launch(playwright, name)
             print(f"{name} {browser.version}")
-            works = (loading, parts, files, storage, link, cad, runs, motion, live, build, fields, lambda own: help_with_text(own, first), lambda own: check(own, first), without_graphics, with_failures)
+            works = (loading, parts, files, storage, link, cad, robot, runs, motion, live, build, fields, lambda own: help_with_text(own, first), lambda own: check(own, first), without_graphics, with_failures)
             for work in works:
                 visit = Visit(browser, address, folder, name)
                 try:

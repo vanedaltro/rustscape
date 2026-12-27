@@ -24,6 +24,16 @@ let mesh = lever.mesh(Some(1e-4))?;
 
 All results are in SI units, whatever the file uses. `Model::read` takes the content of a file instead of its name, for example in a browser.
 
+## A robot to begin with
+
+The folder [`docs/examples/robot`](examples/robot) has a robot arm from a STEP file: a base, two links and a gripper. `robot_arm.scape` is what [`rustscape cad`](#on-the-command-line) wrote from `robot_arm.step`, with the three joints that it proposed and a port for each of them. `joint_drive.scape` is a motor of 24 V with gears and a controller, and `moving_robot.scape` connects three of them with the arm:
+
+```sh
+rustscape run docs/examples/robot moving_robot --stop "8 s" --view robot.html
+```
+
+The [model editor](model-editor.md) has it under **Examples**, as *Robot arm from a CAD file, moved by motors*. It shows the diagram, the parts and the motion.
+
 ## What is read
 
 - Files of AP203, AP214 and AP242 as text (`.step`, `.stp`). Compressed files (`.stpZ`), files with several parts in one archive, and STEP as XML are not read.

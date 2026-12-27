@@ -386,8 +386,19 @@ fn examples(source: &str, packages: &[Package]) -> Result<String, String> {
         let title = title.ok_or_else(|| format!("{path} has no title"))?.trim();
         let stop = fields.next().unwrap_or_default();
         let show = fields.next().unwrap_or_default().split(',').map(|name| name.trim().to_owned());
+        let mut files = Vec::new();
+        for name in fields.next().unwrap_or_default().split(',').map(str::trim) {
+            if !name.is_empty() {
+                let text = read(&Path::new(path).with_file_name(name))?;
+                files.push(format!("{}:{}", quoted(name), quoted(&text)));
+            }
+        }
+        let files = match files.len() {
+            0 => String::new(),
+            _ => format!(",\"files\":{{{}}}", files.join(",")),
+        };
         let example = format!(
-            "{{\"path\":{},\"title\":{},\"stop\":{},\"show\":{},\"text\":{}}}",
+            "{{\"path\":{},\"title\":{},\"stop\":{},\"show\":{},\"text\":{}{files}}}",
             quoted(path),
             quoted(title),
             quoted(stop),

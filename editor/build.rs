@@ -54,12 +54,17 @@ fn examples(root: &Path) -> io::Result<String> {
             open = true;
             continue;
         }
-        let mut fields = line.split('|').map(str::trim).chain(["", ""]);
+        let mut fields = line.split('|').map(str::trim).chain(["", "", ""]);
         let mut next = || fields.next().unwrap_or_default();
-        let (path, stop, show) = (next(), next(), next());
+        let (path, stop, show, others) = (next(), next(), next(), next());
         let path = root.join(path).canonicalize()?;
-        let _ =
-            writeln!(code, "({stop:?}, {show:?}, include_str!({:?})),", path.display().to_string());
+        let mut files = String::new();
+        for name in others.split(',').map(str::trim).filter(|own| !own.is_empty()) {
+            let path = path.with_file_name(name).display().to_string();
+            let _ = write!(files, "({name:?}, include_str!({path:?})),");
+        }
+        let path = path.display().to_string();
+        let _ = writeln!(code, "({stop:?}, {show:?}, include_str!({path:?}), &[{files}]),");
     }
     code.push_str("])];\n");
     Ok(code)

@@ -87,7 +87,7 @@ In the diagram, the wheel moves the view, and with Ctrl it zooms. Dragging with 
 
 ## Files
 
-The menu **File** opens and saves models. A model of one component is a file that ends in `.scape`. One with components of your own, such as copies of parts, or with CAD files is a `.zip` with all of them. You can also drop files on the page. **Examples** has models of each field. Results can be saved as comma-separated values.
+The menu **File** opens and saves models. A model of one component is a file that ends in `.scape`. One with components of your own, such as copies of parts, or with CAD files is a `.zip` with all of them. You can also drop files on the page. **Examples** has models of each field, among them a [robot arm from a CAD file](cad.md#a-robot-to-begin-with). Results can be saved as comma-separated values.
 
 A browser keeps the last work of each tab by itself, so it is there again after a reload or a crash; the menu **File** lists earlier work. This is no replacement for a file: when the storage of the browser is full, the oldest work goes first, and deleting the data of the site deletes all of it. The program for the desktop does not keep anything by itself, but asks before it closes.
 

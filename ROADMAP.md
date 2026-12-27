@@ -22,6 +22,8 @@ Each step is an OpenSpec change in `openspec/changes/`, holding its requirements
 
 The motion of mechanisms while a model runs, `add-live-view`, and large networks in pieces, `split-large-networks`, are built. Only the setting for pieces in the model editor is missing.
 
+**After 0.1.0 comes the search for the best design,** `add-design-optimiser` (L), and the view of models, results and runs in notebooks, `add-notebook-view` (M). Neither holds up 0.1.0. Both come before the rest of the parts and the mechanics.
+
 ## Dependencies
 
 ```mermaid
@@ -59,6 +61,11 @@ graph TD
   mb2 --> live
   packs --> split[split-large-networks]
   rt --> split
+  ana --> best[add-design-optimiser]
+  edit --> best
+  ana --> note[add-notebook-view]
+  live --> note
+  best --> note
 ```
 
 Bindings come before Verilog-A by decision, so every host language is served early.
@@ -80,6 +87,7 @@ A release ships when all its scenarios have passing tests, `openspec validate --
 | 0.7 | A digitally controlled buck converter and a SAR converter run end to end |
 | 0.8 | Mass and energy close for a hydraulic, a cooling, a pneumatic and a refrigeration system |
 | 0.9 | Median editor feedback under 100 ms on 1,000 files |
+| After 0.1 | Published design problems reach their known optimum with the same answer in every language; a saved notebook shows diagram, curves and motion without a network |
 | 1.0 | Two consecutive minor releases without a breaking change; compatibility report published |
 
 ## Largest risks

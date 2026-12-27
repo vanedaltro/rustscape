@@ -1029,6 +1029,14 @@ void watching() {
   CHECK(failed);
   { const Simulation gone = std::move(run); }
   CHECK(watch.is_over());
+
+  Simulation unseen = compiled.simulate(options);
+  Watch late = unseen.watch({});
+  unseen.run();
+  { const Simulation gone = std::move(unseen); }
+  CHECK(!late.is_over());
+  const std::optional<Picture> end = late.latest();
+  CHECK(end && end->time == 200.0 && late.is_over());
 }
 
 void faults() {

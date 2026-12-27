@@ -475,8 +475,10 @@ impl Shell {
                         let (view, example) = (view.clone(), own.clone());
                         menu.item(PopupMenuItem::new(own.title.clone()).on_click(
                             move |_, window, cx| {
-                                let work = Work::one(&example.text, &example.stop, &example.show);
-                                let _ = view.update(cx, |own, cx| own.propose(work, window, cx));
+                                let _ = view.update(cx, |own, cx| match example.work() {
+                                    Ok(work) => own.propose(work, window, cx),
+                                    Err(why) => own.tell_somebody(why, cx),
+                                });
                             },
                         ))
                     })

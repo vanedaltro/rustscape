@@ -165,12 +165,36 @@ fn inputs_that_change_during_a_run_are_noted(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_example_of_a_robot_has_its_cad_file_and_moves(cx: &mut TestAppContext) {
+    let mut all = crate::examples::all().into_iter().flat_map(|own| own.examples);
+    let example = all.find(|own| own.title.contains("CAD")).unwrap();
+    let mut desk = open(cx);
+    let work = example.work().unwrap();
+    assert_eq!((work.files.len(), &*work.shapes.names()), (3, "robot_arm.step"));
+    desk.shell(|own, window, cx| own.propose(work, window, cx));
+    desk.settle();
+    let said = desk.run();
+    assert!(said.starts_with("Ended at 8 s"), "{said}");
+    // The joints follow waves of 30, 45 and 40 degrees.
+    let curves = desk.curves();
+    for (name, wave) in example.show.iter().zip([0.524, 0.785, 0.698]) {
+        let own = curves.iter().find(|own| own.name == *name).unwrap();
+        let most = own.main.iter().map(|own| own.1.abs()).fold(0.0, f64::max);
+        assert!((most - wave).abs() < 0.08, "{name}: {most}");
+    }
+    desk.shell(|own, _, cx| assert!(own.results.read(cx).scene().is_some()));
+}
+
+#[gpui::test]
 fn a_paused_run_can_be_stopped(cx: &mut TestAppContext) {
     let mut desk = driven(cx);
     desk.pace("0.1");
-    desk.begin();
-    // A wish that comes before the run has begun counts too.
-    desk.shell(|own, _, cx| own.wish(&Wish::Paused(true), cx));
+    // A wish that comes before the run has begun counts too. The engine does not
+    // wait for it, so nothing may come between the two.
+    desk.shell(|own, window, cx| {
+        own.begin(&Run, window, cx);
+        own.wish(&Wish::Paused(true), cx);
+    });
     desk.wait(|own, cx| own.results.read(cx).is_live(Which::Healthy));
     assert!(desk.runner(Runner::is_paused));
     desk.shell(|own, _, cx| own.halt(cx));

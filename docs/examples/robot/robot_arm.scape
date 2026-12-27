@@ -1,0 +1,35 @@
+mechanism robot_arm
+    % From the STEP file 'robot_arm.step'. The marks @(...) say where in it things come from.
+    % They are needed to read it again after a change, so keep them.
+    parameters
+        density = {2700, 'kg/m^3'};  % Of all parts with nothing else @(density)
+    end
+    nodes
+        shoulder_motor = foundation.mechanical.rotational.rotational;  % shoulder:right
+        elbow_motor = foundation.mechanical.rotational.rotational;     % elbow:right
+        wrist_motor = foundation.mechanical.rotational.rotational;     % wrist:right
+    end
+    bodies
+        base = mesh('robot_arm.step#base', density = density);            % @(in 'base' at [0 0 0 90 0 0] is [6.85904426e-4 0.08 0.107767227 0.02 4.16387347e-6 5.4146915e-7 4.52243477e-6 0 0 0])
+        upper_arm = mesh('robot_arm.step#upper_arm', density = density);  % @(in 'upper_arm' at [80 20 230 90 -60 0] is [3.84116597e-4 0.14544957 0 0.0128813738 1.24525884e-7 4.38419563e-6 4.40836238e-6 0 0 6.92610097e-8])
+        forearm = mesh('robot_arm.step#forearm', density = density);      % @(in 'forearm' at [230 0 489.8076211353 90 30 0] is [2.7711947e-4 0.126275368 0 0.0125 5.28231981e-8 1.84486417e-6 1.86882075e-6 0 0 0])
+        gripper = mesh('robot_arm.step#gripper', density = density);      % @(in 'gripper' at [446.5063509461 20 364.8076211353 90 75 0] is [8.82112273e-5 0.0274058085 0 0.0120092816 4.07970407e-8 8.42629988e-8 1.09906036e-7 0 0 4.85743828e-9])
+    end
+    joints
+        base_place = fixed(ground, base, turn_parent = {[90 0 0], 'deg'});  % @(place 2777368358)
+        shoulder = revolute(base, upper_arm, [0 0 1], ...
+            on_parent = {[80 230 20], 'mm'}, ...
+            on_child = {[0 0 40], 'mm'}, turn_child = {[0 0 -60], 'deg'});  % @(parent axis [80 230 20 12] child axis [0 0 40 11.9] place 3339285035)
+        elbow = revolute(upper_arm, forearm, [0 0 1], ...
+            on_parent = {[300 0 32.5], 'mm'}, ...
+            on_child = {[0 0 12.5], 'mm'}, turn_child = {[0 0 90], 'deg'});  % @(parent axis [300 0 32.5 9.9] child axis [0 0 12.5 10] place 4282436411)
+        wrist = revolute(forearm, gripper, [0 0 1], ...
+            on_parent = {[250 0 12.5], 'mm'}, ...
+            on_child = {[0 0 32.5], 'mm'}, turn_child = {[0 0 45], 'deg'});  % @(parent axis [250 0 12.5 8] child axis [0 0 32.5 7.9] place 164572379)
+    end
+    ports
+        shoulder_motor = joint(shoulder);
+        elbow_motor = joint(elbow);
+        wrist_motor = joint(wrist);
+    end
+end

@@ -5,7 +5,7 @@
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { Engine, needed } from '../run/engine.js';
 
 const RUN = new URL('../../target/site/run/', import.meta.url);
@@ -23,23 +23,30 @@ const seconds = (text) => {
   return number * { '': 1, s: 1, ms: 1e-3, us: 1e-6, min: 60, hr: 3600 }[unit];
 };
 
-function inBrowser(engine, { text }, stop, interval) {
-  for (const name of needed(text, known.packages)) {
+function inBrowser(engine, { text, files: others = {} }, stop, interval) {
+  const texts = {};
+  for (const [name, own] of Object.entries(others)) {
+    if (name.endsWith('.scape')) texts[name] = own;
+    else engine.file(name, new TextEncoder().encode(own));
+  }
+  for (const name of needed([text, ...Object.values(texts)].join('\n'), known.packages)) {
     const files = JSON.parse(readFileSync(new URL(`packages/${name}.json`, RUN)));
     engine.ask({ do: 'package', name, files });
   }
   const begin = performance.now();
-  let answer = engine.ask({ do: 'start', text, stop, interval, rtol: RTOL, atol: ATOL });
+  let answer = engine.ask({ do: 'start', text, files: texts, stop, interval, rtol: RTOL, atol: ATOL });
   while (answer.ok && !answer.done) answer = engine.ask({ do: 'advance', steps: 1000 });
   const took = performance.now() - begin;
   if (!answer.ok) throw new Error(answer.messages.map((own) => own.full).join('\n'));
   return { table: new TextDecoder().decode(engine.table()), took };
 }
 
-function onCommandLine({ path }, stop, interval, share = 1) {
+function onCommandLine({ path, files }, stop, interval, share = 1) {
   const file = join(place, 'run.csv');
   const options = ['--stop', stop, '--interval', interval, '--rtol', `${RTOL * share}`, '--atol', `${ATOL * share}`, '-o', file];
-  const ended = spawnSync(COMMAND, ['run', path, ...options], { encoding: 'utf8' });
+  // The other files of a model are beside it.
+  const model = files ? [dirname(path), basename(path, '.scape')] : [path];
+  const ended = spawnSync(COMMAND, ['run', ...model, ...options], { encoding: 'utf8' });
   if (ended.status !== 0) throw new Error(ended.stderr || String(ended.error));
   return readFileSync(file, 'utf8');
 }

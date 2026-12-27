@@ -3,14 +3,15 @@
 
 use crate::work::{Example, Group};
 
-/// A model: how long it runs, what it shows, and its text.
-type Model = (&'static str, &'static str, &'static str);
+/// A model: how long it runs, what it shows, its text, and its other files with
+/// their names.
+type Model = (&'static str, &'static str, &'static str, &'static [(&'static str, &'static str)]);
 
 include!(concat!(env!("OUT_DIR"), "/examples.rs"));
 
 /// All of them, as they are listed in `site/run/examples.txt`.
 pub fn all() -> Vec<Group> {
-    let example = |(stop, show, text): &Model| {
+    let example = |(stop, show, text, files): &Model| {
         let title = text.lines().find_map(|own| own.trim_start().strip_prefix('%'));
         let show = show.split(',').map(str::trim).filter(|own| !own.is_empty());
         Example {
@@ -18,6 +19,7 @@ pub fn all() -> Vec<Group> {
             stop: (*stop).to_owned(),
             show: show.map(str::to_owned).collect(),
             text: (*text).to_owned(),
+            files: files.iter().map(|own| (own.0.to_owned(), own.1.to_owned())).collect(),
         }
     };
     let group = |(name, all): &(&str, &[Model])| Group {

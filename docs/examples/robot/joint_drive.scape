@@ -1,0 +1,48 @@
+component joint_drive
+    % Motor, gears and controller of a joint
+    % The controller compares the angle of the joint with the wanted one and sets the
+    % voltage of a motor of 24 V, which turns the joint through gears.
+
+    parameters
+        ratio = 100;               % Turns of the motor for one of the joint
+        Kp = {150, 'V/rad'};       % Gain of the controller
+        K = {0.03, 'V*s/rad'};     % Constant of the motor
+        R = {1, 'Ohm'};            % Resistance of its winding
+        rotor = {1e-5, 'kg*m^2'};  % Inertia of its rotor
+    end
+
+    inputs
+        wanted = {0, 'rad'};  % wanted:left
+    end
+
+    nodes
+        J = foundation.mechanical.rotational.rotational;  % J:right
+    end
+
+    components
+        error = foundation.signal.arithmetic.subtract;
+        control = foundation.signal.continuous.pid_controller(Kp = Kp, Ti = {0.3, 's'}, ...
+            Td = {0.05, 's'}, Tf = {5, 'ms'}, lower = {-24, 'V'}, upper = {24, 'V'});
+        bridge = foundation.electrical.sources.controlled_voltage;
+        winding = foundation.electrical.elements.resistor(R = R);
+        motor = foundation.electrical.elements.rotational_converter(K = K);
+        inertia = foundation.mechanical.rotational.inertia(inertia = rotor);
+        gears = foundation.mechanical.mechanisms.gear_box(ratio = ratio);
+        angle = foundation.mechanical.sensors.rotational_motion;
+        ground = foundation.electrical.elements.reference;
+        housing = foundation.mechanical.rotational.reference;
+    end
+
+    connections
+        connect(wanted, error.u1);
+        connect(angle.A, error.u2);
+        connect(error.y, control.u);
+        connect(control.y, bridge.vT);
+        connect(bridge.p, winding.p);
+        connect(winding.n, motor.p);
+        connect(motor.n, bridge.n, ground.V);
+        connect(motor.R, inertia.I, gears.S);
+        connect(gears.O, angle.R, J);
+        connect(motor.C, angle.C, housing.W);
+    end
+end

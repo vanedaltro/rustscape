@@ -119,7 +119,7 @@ check.failed = 0
 
 def examples(page):
     texts = page.evaluate("fetch('examples.json').then((own) => own.json())")
-    known = [own for group in texts["groups"] for own in group["examples"]]
+    known = [own for group in texts["groups"] for own in group["examples"] if "files" not in own]
     for name in EXAMPLES:
         k = next(k for k, own in enumerate(known) if name in own["path"])
         page.select_option("#examples", str(k))
@@ -300,7 +300,7 @@ def visitor(own, browser):
 
 def motion(own):
     page = own.page
-    number = page.evaluate("fetch('examples.json').then((own) => own.json()).then((own) => own.groups.flatMap((group) => group.examples).findIndex((own) => own.path.endsWith('mechanisms/arm.scape')))")
+    number = page.evaluate("fetch('examples.json').then((own) => own.json()).then((own) => own.groups.flatMap((group) => group.examples).filter((own) => !own.files).findIndex((own) => own.path.endsWith('mechanisms/arm.scape')))")
     page.select_option("#examples", str(number))
     own.run()
     page.click("#tab-motion")

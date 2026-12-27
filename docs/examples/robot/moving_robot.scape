@@ -1,0 +1,27 @@
+component moving_robot
+    % Robot arm from a CAD file, moved by motors
+    % The base, the links and the gripper are parts of robot_arm.step. Their masses
+    % come from their shapes, and the joints from their pins and holes. Each joint
+    % has a motor with gears, whose controller follows a wave.
+    %
+    % Run: 8 s
+
+    components
+        robot = robot_arm;
+        shoulder = joint_drive;
+        elbow = joint_drive;
+        wrist = joint_drive;
+        swing = foundation.signal.sources.sine(amp = {30, 'deg'}, frequency = {0.25, 'Hz'});
+        reach = foundation.signal.sources.sine(amp = {45, 'deg'}, frequency = {0.25, 'Hz'});
+        nod = foundation.signal.sources.sine(amp = {40, 'deg'}, frequency = {0.5, 'Hz'});
+    end
+
+    connections
+        connect(swing.y, shoulder.wanted);
+        connect(reach.y, elbow.wanted);
+        connect(nod.y, wrist.wanted);
+        connect(shoulder.J, robot.shoulder_motor);
+        connect(elbow.J, robot.elbow_motor);
+        connect(wrist.J, robot.wrist_motor);
+    end
+end

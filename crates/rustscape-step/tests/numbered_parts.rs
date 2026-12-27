@@ -9,7 +9,7 @@ mod built;
 mod drawing;
 
 use built::try_warned;
-use drawing::arm;
+use drawing::{arm, robot};
 use rustscape_step::{Assembly, Model, SiteKind, Updating, Writing};
 
 fn assembly(text: &str) -> Assembly {
@@ -24,6 +24,16 @@ fn the_scenario_has_these_files() {
         let found = std::fs::read_to_string(format!("{folder}/{name}")).unwrap();
         assert!(found == arm(changed).text(), "{name} is another one");
     }
+}
+
+/// The robot of the examples. With `WRITE_ROBOT` set, the file is written.
+#[test]
+fn the_example_has_this_robot() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/examples/robot/robot_arm.step");
+    if std::env::var_os("WRITE_ROBOT").is_some() {
+        std::fs::write(path, robot().text()).unwrap();
+    }
+    assert!(std::fs::read_to_string(path).unwrap() == robot().text(), "write it again");
 }
 
 #[test]

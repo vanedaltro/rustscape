@@ -3175,7 +3175,8 @@ rustscape_status rustscape_watch_wait(
 
 /**
  * Gives 1 if there will be no more pictures, since the simulation was released
- * or has another watch, otherwise 0.
+ * or has another watch and its last picture was taken, otherwise 0. While
+ * another thread takes a picture, this is 0.
  */
 rustscape_status rustscape_watch_is_over(
     const rustscape_watch *watch,

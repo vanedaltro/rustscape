@@ -103,7 +103,7 @@ So far only Rust and the command line [install and describe packages](packages.m
 | | `latest`, `wait(seconds)` | The newest picture that was not taken yet, if there is one. `wait` needs another thread that runs the simulation, so Lua does not have it |
 | | `pause`, `resume`, `is_paused`, `pace`, `set_pace` | From any thread. In Python, `pace` is a property |
 | | `set(name, value, unit)` | Changes an input or adjustable parameter from the moment on that is shown |
-| | `is_over` | There will be no more pictures |
+| | `is_over` | The run is gone and its last picture was taken, so there will be no more |
 | Picture | `time`, `behind`, `state`, `number` | The time in the model; seconds behind the pace; `running`, `paused` or `resting`; which picture it is |
 | | `places` | For each body its `position` in m and its `turn`, a unit quaternion with the real part first. In C seven numbers in this order |
 | | `values` | In SI units |

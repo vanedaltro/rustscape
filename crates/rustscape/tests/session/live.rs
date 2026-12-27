@@ -497,6 +497,19 @@ fn a_program_can_look_between_parts_of_an_advance() {
     assert!((0.04..2.0).contains(&long), "{long}");
 }
 
+/// Somebody who looks for the first time when the run is gone.
+#[test]
+fn the_last_picture_can_be_taken_after_the_end() {
+    let mut run = relax().simulate(&Options::until(1.0)).unwrap();
+    let mut watch = run.watch(&WatchOptions::default()).unwrap();
+    run.run().unwrap();
+    drop(run);
+    assert!(!watch.is_over());
+    fails(watch.set("u", 1.0, None), "invalid-request", "over");
+    assert_eq!(watch.wait(1e9).unwrap().time, 1.0);
+    assert!(watch.is_over() && watch.wait(1e9).is_none());
+}
+
 /// Run by hand with `--ignored` and optimisations.
 #[test]
 #[ignore = "measures time"]

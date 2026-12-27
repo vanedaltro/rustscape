@@ -302,10 +302,12 @@ impl Watch {
         Some(picture)
     }
 
-    /// Whether the simulation is gone, so that no new picture will come.
+    /// Whether the simulation is gone and its last picture was taken, so that no
+    /// new picture will come.
     #[must_use]
     pub fn is_over(&self) -> bool {
-        self.shared.desk().over
+        let desk = self.shared.desk();
+        desk.over && desk.picture.as_ref().is_none_or(|own| own.number <= self.seen)
     }
 
     fn ask(&self, change: impl FnOnce(&mut Desk)) {
@@ -363,7 +365,7 @@ impl Watch {
         let own = self.subject.model.changeable(name)?;
         let value = to_si(name, &own, value, unit)?;
         check_finite(name, value)?;
-        if self.is_over() {
+        if self.shared.desk().over {
             return Err(Diagnostic::error("invalid-request", "this run is over").into());
         }
         self.ask(|desk| {

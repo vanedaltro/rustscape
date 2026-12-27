@@ -383,7 +383,9 @@ function open({ text, stop: until, rtol = '1e-6', every = '', set = '', show: na
 
 async function examples() {
   const answer = await fetch('examples.json');
-  const { groups } = await answer.json();
+  const found = await answer.json();
+  // Models with files of CAD programs are for the model editor.
+  const groups = found.groups.map((group) => ({ ...group, examples: group.examples.filter((own) => !own.files) }));
   const all = groups.flatMap((group) => group.examples);
   let k = 0;
   $('examples').append(...groups.map((group) => {

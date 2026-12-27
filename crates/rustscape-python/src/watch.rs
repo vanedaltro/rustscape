@@ -8,7 +8,7 @@ use rustscape::session::{self, Picture, RunState};
 
 use crate::data::{array, channels, make};
 use crate::error::{raise, unusable};
-use crate::exclusive::Exclusive;
+use crate::exclusive::{Exclusive, Refusal};
 
 /// How long waiting goes on before it asks whether a signal has arrived.
 const PAUSE: Duration = Duration::from_millis(50);
@@ -124,10 +124,14 @@ impl Watch {
     }
 
     /// Whether there will be no more pictures, since the simulation is gone or
-    /// has another watch.
+    /// has another watch, and its last picture was taken. While another thread
+    /// takes a picture, this is false.
     #[getter]
-    fn is_over(&self) -> bool {
-        self.own.is_over()
+    fn is_over(&self, py: Python<'_>) -> PyResult<bool> {
+        match self.taker.with(|own| own.is_over()) {
+            Err(Refusal::Busy) => Ok(false),
+            other => other.map_err(|refusal| unusable(py, "watch", refusal)),
+        }
     }
 
     /// Lets the run wait after its present step. The clock of its pace waits

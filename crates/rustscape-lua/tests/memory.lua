@@ -113,6 +113,16 @@ return {
             end
             return own
         end
+        -- LuaJIT can keep an object for one more round in a place of the stack that
+        -- nobody uses any more. What really leaks stays for good.
+        local function expect(wanted)
+            for _ = 1, 5 do
+                if count() == wanted then
+                    return
+                end
+            end
+            equal(count(), wanted)
+        end
         local function make(keep)
             local mark = {}
             alive[mark] = true
@@ -127,7 +137,7 @@ return {
             return keep and run or nil
         end
         make(false)
-        equal(count(), 0)
+        expect(0)
         local run = make(true)
         equal(count(), 1)
         run:run()
@@ -135,7 +145,7 @@ return {
         -- A value replaces the function, but the snapshot still has it.
         run:set("u", 1)
         run = nil -- luacheck: ignore
-        equal(count(), 0)
+        expect(0)
     end },
 
     { "replaced functions are released", function()

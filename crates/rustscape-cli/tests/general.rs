@@ -144,7 +144,8 @@ fn no_dependency_uses_the_network() {
                 let text = String::from_utf8_lossy(&std::fs::read(&path).unwrap()).into_owned();
                 let code = text.lines().filter(|line| !line.trim_start().starts_with("//"));
                 for line in code.filter(|line| words.iter().any(|name| line.contains(name))) {
-                    found.push(format!("{}: {line}", path.display()));
+                    let path = path.display().to_string().replace('\\', "/");
+                    found.push(format!("{path}: {line}"));
                 }
             }
         }

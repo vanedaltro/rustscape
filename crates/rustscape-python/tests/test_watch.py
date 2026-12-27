@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import signal
+import sys
 import threading
 import time
 from pathlib import Path
@@ -51,6 +52,17 @@ def test_a_thread_sees_bodies_move_and_changes_nothing() -> None:
     for name in ("time", "arm.shoulder.q"):
         assert np.array_equal(run.results.values(name), alone.results.values(name))
     del run
+    assert watch.is_over and watch.wait(10) is None
+
+
+def test_the_last_picture_can_be_taken_after_the_end(lag: CompiledModel) -> None:
+    run = lag.simulate(stop=1)
+    watch = run.watch(["x"])
+    run.run()
+    del run
+    assert not watch.is_over
+    last = watch.wait(10)
+    assert last is not None and last.time == 1
     assert watch.is_over and watch.wait(10) is None
 
 
@@ -103,8 +115,10 @@ def test_mistakes(lag: CompiledModel) -> None:
         run.repeat([InputChange(1, "v", 2)])
 
 
-@pytest.mark.skipif(not hasattr(signal, "setitimer"), reason="needs a timer")
+@pytest.mark.skipif(sys.platform == "win32", reason="needs a timer")
 def test_ctrl_c_ends_waiting_for_a_picture(lag: CompiledModel) -> None:
+    # The types of Windows have no timer.
+    assert sys.platform != "win32"
     run = lag.simulate()
     watch = run.watch()
 
