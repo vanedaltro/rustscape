@@ -16,7 +16,7 @@ use crate::delay::REPEATS;
 use crate::impulse::{Balance, Landing, Passage, reach};
 use crate::integrate::as_float;
 use crate::plan::same_held;
-use crate::simulator::{Outcome, ROUNDS, Simulator, State};
+use crate::simulator::{Glance, Outcome, ROUNDS, Simulator, State};
 use crate::start::{Rules, Saved, Wish};
 use crate::times::{Activity, during};
 use crate::trace::ModeChange;
@@ -418,6 +418,7 @@ impl Simulator {
                 self.follow_event()?;
             } else {
                 self.split_past(level)?;
+                self.show(Glance::After);
                 self.end_event()?;
                 self.restart();
                 if self.sampling.has_events() {

@@ -118,6 +118,7 @@ mod fit;
 mod gradient;
 mod linear;
 mod matrix;
+mod measure;
 mod names;
 mod noise;
 mod normal;
@@ -139,6 +140,7 @@ pub use experiment::{Experiment, Prepare};
 pub use fit::{Estimate, Fit, FitOptions, Measurement, Residual, Trial, Unknown, fit};
 pub use linear::{DelayedTerms, Linear, linearise};
 pub use matrix::{Matrix, SparseMatrix};
+pub use measure::{Measure, MeasureKind, Measured, Reading, Way, measure};
 pub use names::{Channel, si_unit};
 pub use noise::{NoiseSource, NoiseSpectrum, NoiseTotal, noise, noise_total, stimulated};
 pub use point::{

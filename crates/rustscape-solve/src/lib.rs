@@ -53,8 +53,8 @@ pub use pieces::Pieces;
 pub use point::ModelMessage;
 pub use profile::{ComponentProfile, RunProfile, Work};
 pub use simulator::{
-    Cancel, EventOutcome, Exchange, Layout, Method, Progress, Receive, SavedExchange, Settings,
-    Simulator, Snapshot,
+    Cancel, EventOutcome, Exchange, Glance, Layout, Method, Progress, Receive, SavedExchange,
+    Settings, Simulator, Snapshot, Watcher,
 };
 pub use start::{OperatingPoint, Start};
 pub use tally::{Sample, Tally};

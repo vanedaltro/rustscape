@@ -495,8 +495,15 @@ impl Simulator {
     /// Takes the slopes at a time within the last step, where the values are
     /// the current ones.
     pub(super) fn interpolate_slopes(&mut self, time: f64) {
+        if !self.variations.is_empty() {
+            self.state.slopes = self.slopes_at(time, &self.state.values);
+        }
+    }
+
+    /// The slopes at a time within the last step with the `values` there.
+    pub(super) fn slopes_at(&self, time: f64, values: &[f64]) -> Vec<Vec<f64>> {
         if self.variations.is_empty() {
-            return;
+            return Vec::new();
         }
         let weights = self.interpolation_weights(time);
         let plan = std::sync::Arc::clone(&self.plans[self.current()].0);
@@ -511,11 +518,11 @@ impl Simulator {
                 let own = context(&self.state, self.host.as_ref(), time);
                 let outside = (0.0, &self.parameter_slopes(k)[..]);
                 let hosts = &self.model.model().hosts;
-                plan.complete_slopes(&own, &self.state.values, &mut slopes, outside, hosts);
+                plan.complete_slopes(&own, values, &mut slopes, outside, hosts);
             }
             all.push(slopes);
         }
-        self.state.slopes = all;
+        all
     }
 
     // --- Events

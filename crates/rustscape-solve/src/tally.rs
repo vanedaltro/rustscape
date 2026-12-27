@@ -5,7 +5,7 @@ use std::sync::Arc;
 use rustscape_compile::Host;
 
 use crate::impulse::{Landing, Passage};
-use crate::simulator::Simulator;
+use crate::simulator::{Glance, Simulator};
 
 /// Values at one moment of a step.
 #[derive(Clone, Copy)]
@@ -85,9 +85,10 @@ impl Simulator {
         self.state.totals = totals;
     }
 
-    /// Adds the last step, which ends at the current time. It must still be in
-    /// the history.
+    /// Shows the last step to a watcher and adds it. It ends at the current time
+    /// and must still be in the history.
     pub(crate) fn tally_step(&mut self, start: f64) {
+        self.show(Glance::Step { start });
         let Some(tally) = self.tally.clone() else { return };
         let end = self.state.time;
         let count = self.model.symbol_count();
