@@ -45,7 +45,7 @@ bin/rustscape --version
 
 On Windows, in PowerShell:
 
-```powershell
+```text
 $file = "rustscape-0.1.0-x86_64-pc-windows-msvc"
 curl.exe -LO "https://github.com/vanedaltro/rustscape/releases/download/v0.1.0/$file.zip"
 Expand-Archive "$file.zip" .
