@@ -87,7 +87,9 @@ impl Names {
 /// Compiles the library. Returns what a program needs of the system if it
 /// contains the static library, one argument of the linker in each entry.
 fn build() -> Outcome<Vec<String>> {
-    let output = Command::new(env!("CARGO"))
+    let mut command = Command::new(env!("CARGO"));
+    crate::site::without_home(&mut command);
+    let output = command
         .args(["rustc", "--release", "--locked", "--package", "rustscape-capi", "--lib"])
         .args(["--", "--print", "native-static-libs"])
         // Colours would become part of the names of libraries.
@@ -140,15 +142,22 @@ fn replace(template: &str, names: &Names, system: &[String]) -> String {
     text
 }
 
-/// Installs into the output directory and tests everything there.
-pub fn test() -> Outcome<()> {
+/// Installs into the output directory, or takes the folder of an unpacked
+/// library, and tests everything there.
+pub fn test(packed: Option<&str>) -> Outcome<()> {
     let output = absolute(OUTPUT)?;
     let prefix = output.join("prefix");
     if output.exists() {
         std::fs::remove_dir_all(&output)
             .map_err(|error| format!("{}: {error}", output.display()))?;
     }
-    install(&prefix.to_string_lossy())?;
+    let prefix = match packed {
+        Some(packed) => absolute(packed)?,
+        None => prefix,
+    };
+    if packed.is_none() {
+        install(&prefix.to_string_lossy())?;
+    }
     let world = World { path: path(&prefix)?, prefix, output };
     let examples = examples(&world.output.join("docs"))?;
     world.programs("build", false)?;

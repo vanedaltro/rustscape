@@ -6,7 +6,7 @@ resolver = "3"
 [package]
 name = "rustscape-editor"
 description = "An editor for rustscape models as text and as block diagrams, for browser and desktop"
-version = "0.0.0"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.101"
 license = "MIT"

@@ -1,11 +1,15 @@
 [package]
 name = "rustscape-docs"
-description = "Reference pages and network diagrams of model packages"
+description = "Reference pages and network diagrams of model packages (an internal part of rustscape)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+exclude.workspace = true
 
 [dependencies]
 rustscape-compile.workspace = true

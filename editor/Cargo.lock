@@ -5706,7 +5706,7 @@ dependencies = [
 
 [[package]]
 name = "rustscape"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "rustscape-analysis",
  "rustscape-codegen-c",
@@ -5732,7 +5732,7 @@ dependencies = [
 
 [[package]]
 name = "rustscape-analysis"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "rustscape-compile",
  "rustscape-ir",
@@ -5742,7 +5742,7 @@ dependencies = [
 
 [[package]]
 name = "rustscape-codegen-c"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "rustscape-compile",
  "rustscape-ir",
@@ -5751,7 +5751,7 @@ dependencies = [
 
 [[package]]
 name = "rustscape-compile"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "rustscape-ir",
  "rustscape-units",
@@ -5759,7 +5759,7 @@ dependencies = [
 
 [[package]]
 name = "rustscape-diagram"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "rustscape-ir",
  "rustscape-lang",
@@ -5768,7 +5768,7 @@ dependencies = [
 
 [[package]]
 name = "rustscape-digital"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "fst-writer",
  "rustscape-ir",
@@ -5776,7 +5776,7 @@ dependencies = [
 
 [[package]]
 name = "rustscape-docs"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "rustscape-compile",
  "rustscape-diagram",
@@ -5788,7 +5788,7 @@ dependencies = [
 
 [[package]]
 name = "rustscape-editor"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "embed-resource",
  "futures",
@@ -5810,7 +5810,7 @@ dependencies = [
 
 [[package]]
 name = "rustscape-fmi"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "flate2",
  "libloading 0.9.1",
@@ -5829,7 +5829,7 @@ dependencies = [
 
 [[package]]
 name = "rustscape-ir"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "libm",
  "rustscape-units",
@@ -5838,7 +5838,7 @@ dependencies = [
 
 [[package]]
 name = "rustscape-lang"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "rustscape-ir",
  "rustscape-units",
@@ -5846,7 +5846,7 @@ dependencies = [
 
 [[package]]
 name = "rustscape-lsp"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "rustscape",
  "serde_json",
@@ -5854,7 +5854,7 @@ dependencies = [
 
 [[package]]
 name = "rustscape-multibody"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "roxmltree",
  "rustscape-ir",
@@ -5864,7 +5864,7 @@ dependencies = [
 
 [[package]]
 name = "rustscape-osdi"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "libloading 0.9.1",
  "rustscape-ir",
@@ -5874,7 +5874,7 @@ dependencies = [
 
 [[package]]
 name = "rustscape-pkg"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "flate2",
  "rustscape-ir",
@@ -5887,7 +5887,7 @@ dependencies = [
 
 [[package]]
 name = "rustscape-realtime"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "rustscape-compile",
  "rustscape-ir",
@@ -5896,7 +5896,7 @@ dependencies = [
 
 [[package]]
 name = "rustscape-results"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "rustscape-compile",
  "rustscape-ir",
@@ -5906,7 +5906,7 @@ dependencies = [
 
 [[package]]
 name = "rustscape-solve"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "amd",
  "rustscape-compile",
@@ -5916,14 +5916,14 @@ dependencies = [
 
 [[package]]
 name = "rustscape-spice"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "rustscape-ir",
 ]
 
 [[package]]
 name = "rustscape-step"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "libm",
  "rustscape-ir",
@@ -5934,14 +5934,14 @@ dependencies = [
 
 [[package]]
 name = "rustscape-units"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "rustscape-vams"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "rustscape-digital",
  "rustscape-ir",
@@ -5950,7 +5950,7 @@ dependencies = [
 
 [[package]]
 name = "rustscape-web"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "rustscape",
  "rustscape-lsp",

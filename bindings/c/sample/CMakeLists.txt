@@ -5,7 +5,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(heater LANGUAGES C CXX)
 
-find_package(rustscape 0.0 REQUIRED)
+find_package(rustscape 0.1 REQUIRED)
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_BINARY_DIR}>")
 add_compile_definitions(MODELS="${CMAKE_CURRENT_SOURCE_DIR}")

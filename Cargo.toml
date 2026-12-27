@@ -4,12 +4,18 @@ members = ["crates/*", "xtask"]
 exclude = ["editor"]
 
 [workspace.package]
-version = "0.0.0"
+version = "0.1.0"
 edition = "2024"
 # Latest stable minus two; raise it when a new stable release ships.
 rust-version = "1.98"
 license = "MIT"
 repository = "https://github.com/vanedaltro/rustscape"
+homepage = "https://vanedaltro.github.io/rustscape/"
+keywords = ["simulation", "physics", "modelling", "circuit", "dae"]
+categories = ["simulation", "science"]
+# Tests and examples use files of the whole repository, which a package at
+# crates.io does not have.
+exclude = ["/benches", "/examples", "/tests"]
 
 [workspace.dependencies]
 amd = "0.2.2"
@@ -25,28 +31,28 @@ libloading = "0.9"
 libm = "0.2.16"
 proptest = { version = "1", default-features = false, features = ["std"] }
 roxmltree = { version = "0.21.3", default-features = false, features = ["positions", "std"] }
-rustscape = { version = "0.0.0", path = "crates/rustscape", default-features = false }
-rustscape-analysis = { version = "0.0.0", path = "crates/rustscape-analysis" }
-rustscape-codegen-c = { version = "0.0.0", path = "crates/rustscape-codegen-c" }
-rustscape-compile = { version = "0.0.0", path = "crates/rustscape-compile" }
-rustscape-diagram = { version = "0.0.0", path = "crates/rustscape-diagram" }
-rustscape-digital = { version = "0.0.0", path = "crates/rustscape-digital" }
-rustscape-docs = { version = "0.0.0", path = "crates/rustscape-docs" }
-rustscape-fmi = { version = "0.0.0", path = "crates/rustscape-fmi" }
-rustscape-ir = { version = "0.0.0", path = "crates/rustscape-ir" }
-rustscape-jit = { version = "0.0.0", path = "crates/rustscape-jit" }
-rustscape-lang = { version = "0.0.0", path = "crates/rustscape-lang" }
-rustscape-lsp = { version = "0.0.0", path = "crates/rustscape-lsp" }
-rustscape-multibody = { version = "0.0.0", path = "crates/rustscape-multibody" }
-rustscape-osdi = { version = "0.0.0", path = "crates/rustscape-osdi" }
-rustscape-pkg = { version = "0.0.0", path = "crates/rustscape-pkg" }
-rustscape-realtime = { version = "0.0.0", path = "crates/rustscape-realtime" }
-rustscape-results = { version = "0.0.0", path = "crates/rustscape-results", default-features = false }
-rustscape-step = { version = "0.0.0", path = "crates/rustscape-step" }
-rustscape-spice = { version = "0.0.0", path = "crates/rustscape-spice" }
-rustscape-solve = { version = "0.0.0", path = "crates/rustscape-solve" }
-rustscape-units = { version = "0.0.0", path = "crates/rustscape-units" }
-rustscape-vams = { version = "0.0.0", path = "crates/rustscape-vams" }
+rustscape = { version = "0.1.0", path = "crates/rustscape", default-features = false }
+rustscape-analysis = { version = "0.1.0", path = "crates/rustscape-analysis" }
+rustscape-codegen-c = { version = "0.1.0", path = "crates/rustscape-codegen-c" }
+rustscape-compile = { version = "0.1.0", path = "crates/rustscape-compile" }
+rustscape-diagram = { version = "0.1.0", path = "crates/rustscape-diagram" }
+rustscape-digital = { version = "0.1.0", path = "crates/rustscape-digital" }
+rustscape-docs = { version = "0.1.0", path = "crates/rustscape-docs" }
+rustscape-fmi = { version = "0.1.0", path = "crates/rustscape-fmi" }
+rustscape-ir = { version = "0.1.0", path = "crates/rustscape-ir" }
+rustscape-jit = { version = "0.1.0", path = "crates/rustscape-jit" }
+rustscape-lang = { version = "0.1.0", path = "crates/rustscape-lang" }
+rustscape-lsp = { version = "0.1.0", path = "crates/rustscape-lsp" }
+rustscape-multibody = { version = "0.1.0", path = "crates/rustscape-multibody" }
+rustscape-osdi = { version = "0.1.0", path = "crates/rustscape-osdi" }
+rustscape-pkg = { version = "0.1.0", path = "crates/rustscape-pkg" }
+rustscape-realtime = { version = "0.1.0", path = "crates/rustscape-realtime" }
+rustscape-results = { version = "0.1.0", path = "crates/rustscape-results", default-features = false }
+rustscape-step = { version = "0.1.0", path = "crates/rustscape-step" }
+rustscape-spice = { version = "0.1.0", path = "crates/rustscape-spice" }
+rustscape-solve = { version = "0.1.0", path = "crates/rustscape-solve" }
+rustscape-units = { version = "0.1.0", path = "crates/rustscape-units" }
+rustscape-vams = { version = "0.1.0", path = "crates/rustscape-vams" }
 semver = { version = "1.0", features = ["serde"] }
 rustix = { version = "1.1", default-features = false, features = ["process", "std"] }
 serde = { version = "1.0", features = ["derive", "rc"] }

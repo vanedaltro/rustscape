@@ -1,11 +1,15 @@
 [package]
 name = "rustscape-jit"
-description = "Native code at run time for rustscape models"
+description = "Native code at run time for rustscape models (an internal part of rustscape)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+exclude.workspace = true
 
 [dependencies]
 cranelift-codegen = { version = "0.139", default-features = false, features = ["std", "host-arch"] }

@@ -41,6 +41,9 @@ def build() -> Path:
     shutil.rmtree(wheels, ignore_errors=True)
     python = environment("build")
     manifest = CRATE / "Cargo.toml"
+    # A wheel names the licences of all crates in it.
+    if not run(sys.executable, CRATE / "licences.py"):
+        sys.exit("the licences were not collected")
     if not run(python, "-m", "pip", "install", "-q", MATURIN) or not run(
         python, "-m", "maturin", "build", "--release", "-m", manifest, "-i", python, "-o", wheels
     ):

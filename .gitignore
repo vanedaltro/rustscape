@@ -3,3 +3,4 @@
 __pycache__/
 .pytest_cache/
 /packs/*/.rustscape/
+/crates/rustscape-python/LICENSE-parts.txt

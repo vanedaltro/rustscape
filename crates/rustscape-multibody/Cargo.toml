@@ -1,11 +1,15 @@
 [package]
 name = "rustscape-multibody"
-description = "Three-dimensional mechanics of rigid bodies and beams as equations with one-dimensional ports"
+description = "Three-dimensional mechanics of rigid bodies and beams as equations with one-dimensional ports (an internal part of rustscape)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+exclude.workspace = true
 
 [dependencies]
 roxmltree.workspace = true

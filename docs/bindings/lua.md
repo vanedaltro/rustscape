@@ -4,7 +4,7 @@ The module `rustscape` runs models from Lua 5.4 and LuaJIT 2.1. Names, options a
 
 ## Install
 
-The module is built from source. You need the current stable [Rust](https://rustup.rs) and, on Linux, a C compiler as linker. At the root of the repository, with [LuaRocks](https://luarocks.org):
+There is no release yet, so the module is built from source. You need the current stable [Rust](https://rustup.rs) and, on Linux, a C compiler as linker. At the root of the repository, with [LuaRocks](https://luarocks.org):
 
 ```sh
 luarocks make crates/rustscape-lua/rustscape-dev-1.rockspec

@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::site;
+use crate::{release, site};
 
 const MANIFEST: &str = "editor/Cargo.toml";
 const NAME: &str = "rustscape-editor";
@@ -78,7 +78,7 @@ fn libraries() -> Result<(), String> {
 }
 
 /// The name of this system for the compiler, such as `aarch64-apple-darwin`.
-fn host() -> Result<String, String> {
+pub fn host() -> Result<String, String> {
     let output = Command::new("rustc").arg("-vV").output();
     let output = output.map_err(|problem| format!("cannot run `rustc`: {problem}"))?;
     let text = String::from_utf8_lossy(&output.stdout);
@@ -88,7 +88,7 @@ fn host() -> Result<String, String> {
 
 /// The folder with the program for this system.
 fn folder(host: &str) -> PathBuf {
-    Path::new(PLACE).join(format!("{NAME}-{host}"))
+    Path::new(PLACE).join(format!("{NAME}-{}-{host}", release::VERSION))
 }
 
 /// The program in its folder.
@@ -107,7 +107,7 @@ pub fn pack() -> Result<(), String> {
     let host = host()?;
     let mut command = Command::new(env!("CARGO"));
     command.args(["build", "--locked", "--release", "--manifest-path", MANIFEST]);
-    site::without_home(&mut command);
+    site::for_strangers(&mut command);
     crate::execute(&mut command, "")?;
     let target =
         std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| "editor/target".into(), PathBuf::from);
@@ -134,16 +134,8 @@ pub fn pack() -> Result<(), String> {
         copy(&icons.join("icon.svg"), &folder.join(format!("{NAME}.svg")))?;
         site::write(&folder.join(format!("{NAME}.desktop")), DESKTOP.as_bytes())?;
     }
-    // The program for Windows has its icon inside. An archive keeps the right to
-    // run a program, which Windows does not know.
-    if !cfg!(windows) {
-        let name = folder.file_name().unwrap_or_default();
-        let mut tar = Command::new("tar");
-        // Else macOS adds files of its own for each file.
-        tar.env("COPYFILE_DISABLE", "1");
-        tar.arg("-czf").arg(folder.with_extension("tar.gz")).args(["-C", PLACE]).arg(name);
-        crate::execute(&mut tar, "")?;
-    }
+    // The program for Windows has its icon inside.
+    release::archive(&folder)?;
     let size = std::fs::metadata(&own).map_err(|problem| site::at(&own, &problem))?.len();
     eprintln!("the program is in {}, with {size} bytes", folder.display());
     Ok(())

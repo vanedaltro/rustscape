@@ -42,7 +42,7 @@ Without `--runtime`, the library is the one installed beside `rustscape` or in `
 rustscape export motor.scape --runtime linux/librustscape_fmu.so --runtime windows/rustscape_fmu.dll
 ```
 
-`cargo xtask fmu install DIRECTORY` builds the library for the present system and puts it into `DIRECTORY/lib`. Use this and not `cargo build`, because a compiler writes the paths of its files into a library, and they would become part of every unit. The export refuses a library that contains the path of your home directory. It reads only the header of a library and never loads it.
+`cargo xtask fmu install DIRECTORY` builds the library for the present system and puts it into `DIRECTORY/lib`. Use this and not `cargo build`, because a compiler writes the paths of its files into a library, and they would become part of every unit. The export refuses a library that contains the path of your home directory. It reads only the header of a library and never loads it. Beside the library it writes a file that ends in `.licences.txt`, with the licences of what the library contains; if it is there, `export` puts it into the unit.
 
 ## Variables
 

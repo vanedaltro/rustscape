@@ -5,6 +5,7 @@
 name = "Start"
 about = "Install the command, build three models, and find out what a model does."
 pages = [
+    "docs/install.md",
     "docs/tutorial/README.md",
     "docs/tutorial/verilog-a.md",
     "docs/command-line.md",
@@ -78,5 +79,7 @@ pages = [
     "docs/compatibility.md",
     "docs/api-stability.md",
     "docs/api/breaking.md",
+    "docs/release-notes.md",
+    "docs/releasing.md",
     "docs/references.md",
 ]

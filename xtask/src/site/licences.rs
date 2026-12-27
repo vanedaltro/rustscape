@@ -1,5 +1,5 @@
-//! The licences of what the site serves. Visitors receive a compiled engine
-//! that contains the work of others, whose notices have to come with it.
+//! The licences of what the site serves and of the programs of a release. They
+//! contain the work of others, whose notices have to come with it.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -11,6 +11,14 @@ use serde::Deserialize;
 use super::{TARGET, inside, name_of, read};
 
 const FONTS: &str = "site/fonts";
+/// The standard texts for crates that name their licence but come without it.
+const MIT: &str = include_str!("terms/mit.txt");
+const APACHE: &str = include_str!("terms/apache-2.0.txt");
+/// How the notice of such a crate begins.
+const WITHOUT: &str = "These crates come without a file with their licence.";
+/// A file of Accellera inside of the front end for Verilog, which begins with
+/// its terms. They are the same in the others.
+const STANDARD: &str = "crates/rustscape-vams/include/disciplines.vams";
 
 #[derive(Deserialize)]
 struct Metadata {
@@ -23,6 +31,8 @@ struct Crate {
     version: String,
     manifest_path: PathBuf,
     license: Option<String>,
+    authors: Vec<String>,
+    repository: Option<String>,
 }
 
 /// What cargo answers.
@@ -65,15 +75,63 @@ fn chosen(names: &[String]) -> Vec<&String> {
     if others.iter().any(|name| !name.to_uppercase().starts_with("NOTICE")) { others } else { all }
 }
 
+/// The standard text of the licence that a crate names, with its authors from
+/// the manifest. The text says that it was made here. Where one can choose, it
+/// is the MIT licence.
+fn standard(own: &Crate) -> Result<String, String> {
+    let named = own.license.as_deref().unwrap_or("nothing");
+    let choice = named.split(" OR ").flat_map(|part| part.split('/'));
+    let choice: Vec<&str> = choice.map(str::trim).collect();
+    let (name, text) = if choice.contains(&"MIT") {
+        ("MIT licence", MIT)
+    } else if choice.contains(&"Apache-2.0") {
+        ("Apache licence, version 2.0", APACHE)
+    } else {
+        return Err(format!(
+            "{} {} comes without a file with its licence and names {named}; add its standard text \
+             to xtask/src/site/terms",
+            own.name, own.version
+        ));
+    };
+    // Addresses for mail are not needed to name somebody.
+    let authors: Vec<&str> =
+        own.authors.iter().map(|own| own.split('<').next().unwrap_or(own).trim()).collect();
+    let place = own.repository.as_deref().unwrap_or("https://crates.io");
+    let (says, holders) = if authors.is_empty() {
+        ("no authors", format!("The authors of {place}"))
+    } else {
+        ("these authors", authors.join(", "))
+    };
+    Ok(format!(
+        "{WITHOUT} Their manifests name the licence `{named}` and {says}, so what follows is the \
+         standard text of the {name}, put here by rustscape. Their source is at {place}.\n\n\
+         Copyright (c) {holders}\n\n{}",
+        text.trim_matches('\n')
+    ))
+}
+
 /// The notices of all crates of others that a package contains when it is
-/// compiled for a system, each with the names of its crates.
-fn notices(manifest: &str, package: &str, target: &str) -> Result<Vec<(String, String)>, String> {
+/// compiled for a system with some `features`, each with the names of its crates.
+fn notices(
+    manifest: &str,
+    package: &str,
+    features: &str,
+    target: &str,
+) -> Result<Vec<(String, String)>, String> {
     let options = ["--locked", "--manifest-path", manifest];
-    let own = ["tree", "--package", package, "--target", target];
+    let own = ["tree", "--package", package, "--target", target, "--features", features];
     let tree = [&own[..], &options, &["-e", "normal,no-proc-macro", "--prefix", "none"]];
     let tree = ask(&tree.concat())?;
+    // Without the features, cargo leaves out the crates that only they need.
+    let of_package: Vec<String> = features
+        .split([',', ' '])
+        .filter(|feature| !feature.is_empty())
+        .map(|feature| format!("{package}/{feature}"))
+        .collect();
+    let of_package = of_package.join(",");
     let own = ["metadata", "--format-version", "1", "--filter-platform", target];
-    let known = ask(&[&own[..], &options].concat())?;
+    let own = [&own[..], &["--features", &of_package], &options].concat();
+    let known = ask(&own)?;
     let known: Metadata =
         serde_json::from_str(&known).map_err(|problem| format!("cargo metadata: {problem}"))?;
     // Many crates share the same text.
@@ -85,11 +143,7 @@ fn notices(manifest: &str, package: &str, target: &str) -> Result<Vec<(String, S
         let names: Vec<String> = inside(place)?.iter().map(|path| name_of(path)).collect();
         let files = chosen(&names);
         if files.is_empty() {
-            let terms = own.license.as_deref().ok_or_else(|| {
-                format!("{name} {version} is in the program but says nothing about its licence")
-            })?;
-            let terms = format!("These crates have no file with a licence, but name it: {terms}");
-            texts.entry(terms).or_default().push(format!("{name} {version}"));
+            texts.entry(standard(own)?).or_default().push(format!("{name} {version}"));
         }
         for file in files {
             let terms = read(&place.join(file))?.replace("\r\n", "\n").trim().to_owned();
@@ -107,13 +161,11 @@ pub fn text() -> Result<String, String> {
     let begin = "Licences of what this site serves\n\nThe pages, the engine and the models are part of \
                  rustscape, whose licence comes first. The engine also contains the crates and the \
                  page uses the fonts that follow.\n";
-    let parts = notices("Cargo.toml", "rustscape-web", TARGET)?;
-    if let Some((names, _)) =
-        parts.iter().find(|own| own.1.starts_with("These crates have no file"))
-    {
+    let parts = notices("Cargo.toml", "rustscape-web", "", TARGET)?;
+    if let Some((names, _)) = parts.iter().find(|own| own.1.starts_with(WITHOUT)) {
         return Err(format!("{names}: in the engine but without a file with a licence"));
     }
-    whole(begin, &parts)
+    whole(begin, &parts, true)
 }
 
 /// The licences of the model editor as one text.
@@ -121,7 +173,7 @@ pub fn editor() -> Result<String, String> {
     let begin = "Licences of the model editor\n\nThe editor is part of rustscape, whose licence comes \
                  first. It also contains the crates and the fonts that follow. The engine that it \
                  uses has a list of its own, licences.txt of the site.\n";
-    whole(begin, &notices("editor/Cargo.toml", "rustscape-editor", TARGET)?)
+    whole(begin, &notices("editor/Cargo.toml", "rustscape-editor", "", TARGET)?, true)
 }
 
 /// The licences of the editor for the desktop, on the system `target`.
@@ -130,10 +182,41 @@ pub fn program(target: &str) -> Result<String, String> {
                  licence comes first. It also contains the crates and the fonts that follow. None of \
                  the crates was changed. The source of each one, also of those under the Mozilla Public \
                  License 2.0, is at https://crates.io/crates/NAME/VERSION.\n";
-    whole(begin, &notices("editor/Cargo.toml", "rustscape-editor", target)?)
+    whole(begin, &notices("editor/Cargo.toml", "rustscape-editor", "", target)?, true)
 }
 
-fn whole(begin: &str, parts: &[(String, String)]) -> Result<String, String> {
+/// The licences of packages of the main workspace, such as the command line and
+/// the language server, on the system `target`. `what` names them together, and
+/// each has a list of features, which can be empty.
+pub fn tools(what: &str, packages: &[(&str, &str)], target: &str) -> Result<String, String> {
+    let begin = format!(
+        "Licences of {what}\n\nThis is part of rustscape, whose licence comes first. It also \
+         contains the crates that follow. None of them was changed. The source of each one is at \
+         https://crates.io/crates/NAME/VERSION.\n"
+    );
+    let mut texts: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (package, features) in packages {
+        for (names, terms) in notices("Cargo.toml", package, features, target)? {
+            let all = texts.entry(terms).or_default();
+            all.extend(names.split(", ").map(str::to_owned));
+            all.sort();
+            all.dedup();
+        }
+    }
+    let mut parts: Vec<(String, String)> =
+        texts.into_iter().map(|(terms, names)| (names.join(", "), terms)).collect();
+    parts.sort();
+    whole(&begin, &parts, false)
+}
+
+/// The terms at the beginning of a definition file of the Verilog-AMS standard.
+fn definitions() -> Result<String, String> {
+    let text = read(Path::new(STANDARD))?;
+    let lines = text.lines().map_while(|line| line.strip_prefix("//")).map(str::trim);
+    Ok(lines.collect::<Vec<_>>().join("\n").trim().to_owned())
+}
+
+fn whole(begin: &str, parts: &[(String, String)], fonts: bool) -> Result<String, String> {
     let own = read(Path::new("LICENSE"))?.trim().to_owned();
     let mut all = begin.to_owned();
     let mut add = |name: &str, terms: &str| {
@@ -149,8 +232,12 @@ fn whole(begin: &str, parts: &[(String, String)]) -> Result<String, String> {
         }
     });
     add("The standard library of Rust", &standard.collect::<Vec<_>>().join("\n"));
+    add("The standard definition files of Verilog-AMS, unchanged", &definitions()?);
     for (names, terms) in parts {
         add(names, terms);
+    }
+    if !fonts {
+        return Ok(all);
     }
     for path in inside(Path::new(FONTS))? {
         if path.extension().is_some_and(|own| own == "txt") {
@@ -182,6 +269,47 @@ mod tests {
         assert_eq!(own(&["LICENSE-APACHE", "NOTICE"]), ["LICENSE-APACHE", "NOTICE"]);
         assert_eq!(own(&["Licence.txt", "README.md"]), ["Licence.txt"]);
         assert_eq!(own(&["README.md"]), [""; 0]);
+    }
+
+    fn without_file(license: &str, authors: &[&str]) -> Result<String, String> {
+        standard(&Crate {
+            name: "own".to_owned(),
+            version: "1.0.0".to_owned(),
+            manifest_path: PathBuf::new(),
+            license: Some(license.to_owned()),
+            authors: authors.iter().map(|&own| own.to_owned()).collect(),
+            repository: Some("https://example.org/own".to_owned()),
+        })
+    }
+
+    #[test]
+    fn a_crate_without_a_file_gets_the_standard_text_with_its_authors() {
+        let mit = without_file("Zlib OR Apache-2.0 OR MIT", &["A. One <a@example.org>", "B. Two"]);
+        let mit = mit.unwrap();
+        assert!(mit.contains("Copyright (c) A. One, B. Two\n\nPermission is hereby"), "{mit}");
+        assert!(mit.contains("put here by rustscape") && !mit.contains('@'), "{mit}");
+        assert!(without_file("MIT/Apache-2.0", &[]).unwrap().contains("Permission is hereby"));
+        let apache = without_file("Apache-2.0", &[]).unwrap();
+        assert!(apache.contains("name the licence `Apache-2.0` and no authors"), "{apache}");
+        assert!(apache.contains("(c) The authors of https://example.org/own"), "{apache}");
+        assert!(apache.contains("END OF TERMS AND CONDITIONS"));
+        // Such a crate needs all of them, or a text that is not here.
+        for license in ["MIT AND BSD-3-Clause", "(MIT OR Apache-2.0) AND Zlib", "MPL-2.0"] {
+            assert!(without_file(license, &[]).is_err(), "{license}");
+        }
+    }
+
+    #[test]
+    fn notices_of_tools_have_the_terms_of_every_part() {
+        crate::at_root();
+        let packages = [("rustscape-cli", ""), ("rustscape-lsp", "")];
+        let text = tools("the tools", &packages, "x86_64-unknown-linux-gnu").unwrap();
+        for part in ["\nflatbuffers ", "Verbatim copies of", "Redistributions in binary form"] {
+            assert!(text.contains(part), "{part}");
+        }
+        assert!(!text.contains("fonts/"));
+        let lua = [("rustscape-lua", "lua54")];
+        assert!(tools("it", &lua, "x86_64-unknown-linux-gnu").unwrap().contains("\nmlua "));
     }
 
     #[test]

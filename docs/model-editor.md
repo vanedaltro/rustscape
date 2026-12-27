@@ -83,7 +83,7 @@ There is no release yet. In a copy of the repository, with [Rust](https://rustup
 just model-editor
 ```
 
-This builds it with optimisations, its icon and the licences of its parts into `target/editor-program`:
+This builds it with optimisations, its icon and the licences of its parts into `target/editor-program`, and packs it into `target/release-files`:
 
 ```sh
 cargo xtask editor program
