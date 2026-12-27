@@ -363,9 +363,6 @@ fn together(body: &Body, sides: Vec<Side>) -> Sum {
     let faces: f64 = sides.iter().map(|side| side.error).sum();
     let worst = (0..sides.len()).max_by(|a, b| sides[*a].error.total_cmp(&sides[*b].error));
     let size = body.size;
-    // Written out, because `powi` calls the system on Windows unless the
-    // compiler optimises, and its last digit is another one.
-    let square = size * size;
     let centre: Vector = from_fn(|k| all[3 + k] / volume);
     let squares: Vector = from_fn(|k| all[6 + k] - volume * centre[k] * centre[k]);
     let products = from_fn(|k| all[9 + k] - volume * centre[k] * centre[(k + 1) % 3]);
@@ -376,10 +373,14 @@ fn together(body: &Body, sides: Vec<Side>) -> Sum {
         [-xy, trace - squares[1], -yz],
         [-zx, -yz, trace - squares[2]],
     ];
+    // `powi` may give another last digit in another build, and all languages
+    // shall give the same.
+    let cube = size * size * size;
+    let fifth = cube * size * size;
     Sum {
-        volume: volume * (square * size),
+        volume: volume * cube,
         centre: from_fn(|k| body.middle[k] + centre[k] * size),
-        inertia: own.map(|row| row.map(|x| x * (square * square * size))),
+        inertia: own.map(|row| row.map(|x| x * fifth)),
         error: (faces + spread + open) / volume.abs(),
         worst: worst.unwrap_or(0),
         apart: spread + open > faces,

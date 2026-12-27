@@ -111,7 +111,8 @@ impl Belt<'_> {
         for (i, start) in from.iter().enumerate().filter(|(i, _)| Some(*i) != not) {
             let ways = to.iter().enumerate().map(|(k, end)| {
                 let end = [lifted(end.at[0], start.at[0], self.period), end.at[1]];
-                let length = (end[0] - start.at[0]).powi(2) + (end[1] - start.at[1]).powi(2);
+                let (across, along) = (end[0] - start.at[0], end[1] - start.at[1]);
+                let length = across * across + along * along;
                 Bridge { loops: [a, b], corners: [i, k], ends: [start.at, end], length }
             });
             found.extend(ways.min_by(|a, b| a.length.total_cmp(&b.length)));
