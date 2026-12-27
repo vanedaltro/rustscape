@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::document::File;
+use crate::document::{File, LARGEST, Shape, Shapes, end, is_shape, plain};
 use crate::save::Given;
 use crate::scape;
 use crate::zip;
@@ -29,6 +29,34 @@ pub struct Work {
     pub show: Vec<String>,
     /// Whether nothing was changed since it was opened or saved.
     pub saved: bool,
+    /// The CAD files that the texts name. They are kept apart from the rest.
+    #[serde(skip)]
+    pub shapes: Shapes,
+    /// Those that the browser had no longer, with what would find them.
+    #[serde(skip)]
+    pub lost: Ids,
+}
+
+/// What somebody has given to be opened.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Opened {
+    Work(Work),
+    /// Nothing but CAD files, which no text names yet.
+    Shapes(Shapes),
+}
+
+/// Names of CAD files with what finds their contents in the storage of a browser.
+pub type Ids = BTreeMap<String, String>;
+
+/// How a model is kept: with all its texts, and with the names of its CAD files.
+#[cfg(any(test, target_family = "wasm"))]
+#[derive(Default, Serialize, Deserialize)]
+struct Stored {
+    #[serde(flatten)]
+    work: Work,
+    /// The page reads this too, see `web/page.js`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    shapes: Ids,
 }
 
 impl Default for File {
@@ -43,7 +71,14 @@ impl Work {
         let mut settings = Settings::new();
         let stop = if stop.is_empty() { stop_of(text) } else { stop };
         settings.insert("stop".to_owned(), stop.to_owned());
-        Self { files: vec![File::new(text)], settings, show: show.to_vec(), saved: true }
+        Self {
+            files: vec![File::new(text)],
+            settings,
+            show: show.to_vec(),
+            saved: true,
+            shapes: Shapes::default(),
+            lost: Ids::new(),
+        }
     }
 
     /// The model that a visitor sees first.
@@ -51,18 +86,38 @@ impl Work {
         Self::one(FIRST, STOP, &SHOWN.map(str::to_owned))
     }
 
-    /// Reads what [`Self::text`] made. Something else is no work.
-    pub fn read(text: &str) -> Option<Self> {
-        serde_json::from_str::<Self>(text).ok().filter(|own| !own.files.is_empty())
+    /// Reads what [`Self::text`] made. Something else is no work. `find` gets the
+    /// content of a CAD file.
+    #[cfg(any(test, target_family = "wasm"))]
+    pub fn read(text: &str, mut find: impl FnMut(&str) -> Option<Vec<u8>>) -> Option<Self> {
+        let Stored { mut work, shapes } = serde_json::from_str(text).ok()?;
+        for (path, id) in shapes {
+            match find(&id).map(Shape::new).filter(|own| own.id() == id) {
+                Some(own) => work.shapes.insert(path, own),
+                None => drop(work.lost.insert(path, id)),
+            }
+        }
+        (!work.files.is_empty()).then_some(work)
+    }
+
+    /// What finds the CAD files of a work that is kept.
+    #[cfg(any(test, target_family = "wasm"))]
+    pub fn ids(text: &str) -> Vec<String> {
+        let own = serde_json::from_str::<Stored>(text).unwrap_or_default();
+        own.shapes.into_values().collect()
     }
 
     /// The form in which it is kept.
     #[cfg(any(test, target_family = "wasm"))]
     pub fn text(&self) -> String {
-        serde_json::to_string(self).unwrap_or_default()
+        let ids = self.shapes.iter().map(|(path, own)| (path.to_owned(), own.id().to_owned()));
+        // One that is lost may be there again, such as after an error of the storage.
+        let shapes = self.lost.clone().into_iter().chain(ids).collect();
+        let own = Stored { work: self.clone(), shapes };
+        serde_json::to_string(&own).unwrap_or_default()
     }
 
-    /// What a link has. The page that runs models reads the same links.
+    /// What a link has. It cannot carry CAD files. The page that runs models reads the same links.
     #[cfg(any(test, target_family = "wasm"))]
     pub fn plan(&self) -> String {
         let (model, others) = (&self.files[0], &self.files[1..]);
@@ -97,41 +152,68 @@ impl Work {
         settings.extend(given.map(|(name, own)| (name.to_owned(), own)));
         let mut all = vec![File::new(text)];
         all.extend(files.into_iter().map(|(path, text)| File { path, text }));
-        Some(Self { files: all, settings, show, saved: true })
+        Some(Self {
+            files: all,
+            settings,
+            show,
+            saved: true,
+            shapes: Shapes::default(),
+            lost: Ids::new(),
+        })
     }
 
     /// The name and the contents of a file with all of it.
-    pub fn packed(files: &[File]) -> Option<(String, &'static str, Vec<u8>)> {
+    pub fn packed(files: &[File], shapes: &Shapes) -> Option<(String, &'static str, Vec<u8>)> {
         let name = files[0].name();
         let last = name.rsplit('.').next().unwrap_or("model");
-        if let [one] = files {
+        if let [one] = files
+            && shapes.is_empty()
+        {
             return Some((format!("{last}.scape"), "text/plain", one.text.clone().into_bytes()));
         }
-        let all = files.iter().map(|own| (&*own.path, own.text.as_bytes()));
-        Some((format!("{last}.zip"), "application/zip", zip::write(all)?))
+        let texts = files.iter().map(|own| (&*own.path, own.text.as_bytes()));
+        let shapes = shapes.iter().map(|(path, own)| (path, &**own.bytes()));
+        Some((format!("{last}.zip"), "application/zip", zip::write(texts.chain(shapes))?))
     }
 
-    /// Reads files that somebody has given: models, and zip files with models.
+    /// Reads files that somebody has given: models, CAD files, and zip files with
+    /// both.
     ///
     /// The error is why this is not possible, in words.
-    pub fn given(given: Given) -> Result<Self, String> {
+    pub fn given(given: Given) -> Result<Opened, String> {
         let mut files: Vec<File> = Vec::new();
+        let mut shapes = Shapes::default();
         for (name, bytes) in given {
             let is_zip = bytes.starts_with(b"PK");
             let inside = if is_zip {
-                let is_model = |own: &str| is_model(own) && !own.starts_with("__MACOSX/");
-                zip::read(&bytes, is_model)
+                let is_wanted =
+                    |own: &str| (is_model(own) || is_shape(own)) && !own.starts_with("__MACOSX/");
+                zip::read(&bytes, is_wanted)
                     .ok_or_else(|| format!("{name} is damaged, or has more than a model"))?
             } else if is_model(&name) {
                 vec![(String::new(), bytes)]
+            } else if is_shape(&name) {
+                vec![(plain(&name), bytes)]
             } else {
-                return Err(format!("{name} is no model. Its name should end in .scape or .zip"));
+                return Err(format!(
+                    "{name} is no model and no CAD file. The editor reads .scape, .zip, .step, \
+                     .stp, .stl, .obj, .gltf and .glb"
+                ));
             };
             let inside = without_folder(inside);
             if inside.is_empty() {
-                return Err(format!("{name} has no file whose name ends in .scape"));
+                return Err(format!(
+                    "{name} has no file whose name ends in .scape, and no CAD file"
+                ));
             }
             for (path, bytes) in inside {
+                if is_shape(&path) {
+                    if shapes.get(&path).is_some() {
+                        return Err(format!("Two of these files have the name {path}"));
+                    }
+                    shapes.insert(path, Shape::new(bytes));
+                    continue;
+                }
                 let text = String::from_utf8(bytes).map_err(|_| format!("{name} is no text"))?;
                 // Some programs begin a text with a mark that nobody sees.
                 let text = text.trim_start_matches('\u{feff}').replace("\r\n", "\n");
@@ -146,6 +228,15 @@ impl Work {
                 files.push(file);
             }
         }
+        if shapes.size() > LARGEST {
+            return Err(too_large(&shapes));
+        }
+        if files.is_empty() {
+            // No text names them yet, so they can have names that a text can have.
+            let mut named = Shapes::default();
+            shapes.iter().for_each(|(path, own)| named.insert(plain(path), own.clone()));
+            return Ok(Opened::Shapes(named));
+        }
         // The model that runs is the one that no other one uses.
         let is_used = |own: &File| {
             let others = files.iter().filter(|other| other.path != own.path);
@@ -157,12 +248,25 @@ impl Work {
         let first = files.remove(first);
         files.insert(0, first);
         let settings = Self::one(&files[0].text, "", &[]).settings;
-        Ok(Self { files, settings, saved: true, show: Vec::new() })
+        Ok(Opened::Work(Self {
+            files,
+            settings,
+            saved: true,
+            show: Vec::new(),
+            shapes,
+            lost: Ids::new(),
+        }))
     }
 }
 
+/// Why the editor does not take so many bytes.
+pub fn too_large(shapes: &Shapes) -> String {
+    let (size, most) = (shapes.size().div_ceil(1 << 20), LARGEST >> 20);
+    format!("The CAD files have {size} MB, and the editor takes {most} MB for a model")
+}
+
 fn is_model(name: &str) -> bool {
-    std::path::Path::new(name).extension().is_some_and(|own| own == "scape")
+    end(name) == "scape"
 }
 
 /// When a run of a text ends, if its comment says that, or as on the command line.
@@ -214,7 +318,7 @@ fn without_folder(mut files: Vec<(String, Vec<u8>)>) -> Vec<(String, Vec<u8>)> {
         };
         if !files.iter().all(|own| own.0.starts_with(&folder))
             || folder.starts_with('+')
-            || files.iter().any(|own| is_name(&own.1))
+            || files.iter().any(|own| is_model(&own.0) && is_name(&own.1))
         {
             break;
         }
@@ -291,9 +395,47 @@ mod tests {
         "component motor\n components\n  g = gear;\n end\nend\n",
     ];
 
+    fn work(given: Given) -> Result<Work, String> {
+        match Work::given(given)? {
+            Opened::Work(own) => Ok(own),
+            Opened::Shapes(own) => panic!("{own:?}"),
+        }
+    }
+
     fn given(all: &[(&str, &str)]) -> Result<Work, String> {
         let own = all.iter().map(|(name, text)| ((*name).to_owned(), text.as_bytes().to_vec()));
-        Work::given(own.collect())
+        work(own.collect())
+    }
+
+    fn read(text: &str) -> Option<Work> {
+        Work::read(text, |_| None)
+    }
+
+    #[test]
+    fn cad_files_belong_to_a_model() {
+        let text = "mechanism a\n bodies\n  b = mesh('cad/b.stl', mass = {1, 'kg'});\n end\nend\n";
+        let zip = zip::write([("x/a.scape", text.as_bytes()), ("x/cad/b.stl", b"solid")]).unwrap();
+        let own = work(vec![("x.zip".into(), zip)]).unwrap();
+        assert_eq!((own.files.len(), &*own.shapes.names()), (1, "cad/b.stl"));
+        let (name, _, bytes) = Work::packed(&own.files, &own.shapes).unwrap();
+        assert_eq!((&*name, work(vec![(name.clone(), bytes)]).unwrap()), ("a.zip", own.clone()));
+        // What is kept has only their names, and says which ones are lost.
+        let kept = own.text();
+        assert!(kept.len() < 1000);
+        let id = Work::ids(&kept).pop().unwrap();
+        let found = Work::read(&kept, |own| (own == id).then(|| b"solid".to_vec())).unwrap();
+        assert_eq!(found, own);
+        for other in [None, Some(b"other".to_vec())] {
+            let found = Work::read(&kept, |_| other.clone()).unwrap();
+            assert!(found.shapes.is_empty() && found.files == own.files);
+            assert_eq!((found.lost["cad/b.stl"] == id, found.text()), (true, kept.clone()));
+        }
+        // Without a model they are only looked at.
+        let alone = |name: &str| Work::given(vec![(name.into(), b"solid".to_vec())]).unwrap();
+        let Opened::Shapes(own) = alone("it's #1.STL") else { panic!() };
+        assert_eq!(own.names(), "it_s _1.STL");
+        let large = vec![("a.stl".to_owned(), vec![0; LARGEST + 1])];
+        assert!(Work::given(large).unwrap_err().contains("33 MB"));
     }
 
     #[test]
@@ -304,16 +446,16 @@ mod tests {
         assert_eq!(stop_of("component a\n  % Run: 2 ms\nend\n"), "2 ms");
         let paths: Vec<&str> = own.files.iter().map(|own| &*own.path).collect();
         assert_eq!(paths, ["motor.scape", "gear.scape"]);
-        let (name, _, bytes) = Work::packed(&own.files).unwrap();
+        let (name, _, bytes) = Work::packed(&own.files, &own.shapes).unwrap();
         assert_eq!(name, "motor.zip");
-        assert_eq!(Work::given(vec![(name, bytes)]).unwrap(), own);
-        let (name, _, bytes) = Work::packed(&own.files[1..]).unwrap();
+        assert_eq!(work(vec![(name, bytes)]).unwrap(), own);
+        let (name, _, bytes) = Work::packed(&own.files[1..], &own.shapes).unwrap();
         assert_eq!((&*name, &*bytes), ("gear.scape", TWO[0].as_bytes()));
         // Folders stay a part of the names.
         let mut own = own;
         own.files[1].path = "parts/gear.scape".to_owned();
-        let (name, _, bytes) = Work::packed(&own.files).unwrap();
-        assert_eq!(Work::given(vec![(name, bytes)]).unwrap().files[1].name(), "parts.gear");
+        let (name, _, bytes) = Work::packed(&own.files, &own.shapes).unwrap();
+        assert_eq!(work(vec![(name, bytes)]).unwrap().files[1].name(), "parts.gear");
     }
 
     #[test]
@@ -349,7 +491,7 @@ mod tests {
     fn the_folder_around_a_project_is_no_part_of_its_names() {
         let names = |files: &[(&str, &str)]| {
             let zip = zip::write(files.iter().map(|own| (own.0, own.1.as_bytes()))).unwrap();
-            let own = Work::given(vec![("a.zip".into(), zip)]).unwrap();
+            let own = work(vec![("a.zip".into(), zip)]).unwrap();
             own.files.iter().map(File::name).collect::<Vec<_>>()
         };
         let both = [("drive/gear.scape", TWO[0]), ("drive/motor.scape", TWO[1])];
@@ -376,10 +518,10 @@ mod tests {
             own.settings.insert(name.to_owned(), value.to_owned());
         }
         own.show = vec!["g.w".to_owned()];
-        assert_eq!(Work::read(&own.text()).as_ref(), Some(&own));
+        assert_eq!(read(&own.text()).as_ref(), Some(&own));
         assert_eq!(Work::linked(&own.plan()).as_ref(), Some(&own));
-        assert_eq!(Work::read("{}"), None);
-        assert_eq!(Work::read(r#"{"files":[],"settings":{},"show":[],"saved":true}"#), None);
+        assert_eq!(read("{}"), None);
+        assert_eq!(read(r#"{"files":[],"settings":{},"show":[],"saved":true}"#), None);
         // A link of the page that runs models.
         let plan = r#"{"text":"component a\nend\n","stop":"10 s","rtol":"1e-6","every":"","set":"","show":[]}"#;
         assert_eq!(Work::linked(plan).unwrap(), Work::one("component a\nend\n", "", &[]));

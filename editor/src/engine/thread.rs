@@ -26,11 +26,13 @@ const STACK: usize = 64 << 20;
 const MEMORY: usize = 1 << 30;
 
 enum Task {
+    File(String, Option<Arc<[u8]>>),
     Run(Plan),
     Column(usize),
     Table,
     Scene,
-    Ask(u64, String),
+    /// The number of a question, its request, and whether it needs packages.
+    Ask(u64, String, bool),
 }
 
 /// A thread with the engine.
@@ -158,8 +160,13 @@ impl Desk {
         Ok(Event::Results(results))
     }
 
-    fn work(&mut self, task: &Task) -> Event {
-        match task {
+    /// Does a task. Only a file has no answer.
+    fn work(&mut self, task: &Task) -> Option<Event> {
+        Some(match task {
+            Task::File(path, bytes) => {
+                self.core.file(path, bytes.as_ref().map(|own| own.to_vec()));
+                return None;
+            }
             Task::Run(plan) => self
                 .run(plan)
                 .unwrap_or_else(|text| Event::Broken(Trouble { text, ..Trouble::default() })),
@@ -177,16 +184,18 @@ impl Desk {
                 let answer: Scene = serde_json::from_slice(&answer).unwrap_or_default();
                 Event::Scene(answer.motion.ok_or_else(|| reason(answer.messages)))
             }
-            Task::Ask(number, request) => {
+            Task::Ask(number, request, packages) => {
                 // Somebody who writes wants to see also what the text does not use yet.
-                self.load(PACKAGES);
+                if *packages {
+                    self.load(PACKAGES);
+                }
                 let answer = self.core.answer(request.as_bytes());
                 Event::Answer {
                     number: *number,
                     text: String::from_utf8_lossy(&answer).into_owned(),
                 }
             }
-        }
+        })
     }
 
     fn serve(mut self, tasks: &Receiver<Task>) {
@@ -195,8 +204,9 @@ impl Desk {
             let broken = event.is_err();
             let event = event.unwrap_or_else(|panic| {
                 let text = format!("The engine has ended: {}", said(&*panic));
-                Event::Broken(Trouble { ended: true, text, ..Trouble::default() })
+                Some(Event::Broken(Trouble { ended: true, text, ..Trouble::default() }))
             });
+            let Some(event) = event else { continue };
             if self.events.unbounded_send(event).is_err() || broken {
                 return;
             }
@@ -236,6 +246,10 @@ impl Thread {
 }
 
 impl Engine for Thread {
+    fn file(&mut self, path: String, bytes: Option<Arc<[u8]>>) {
+        let _ = self.tasks.send(Task::File(path, bytes));
+    }
+
     fn run(&mut self, plan: Plan) {
         self.stopped.store(false, Ordering::Relaxed);
         let _ = self.tasks.send(Task::Run(plan));
@@ -257,8 +271,8 @@ impl Engine for Thread {
         let _ = self.tasks.send(Task::Scene);
     }
 
-    fn ask(&mut self, number: u64, request: String) {
-        let _ = self.tasks.send(Task::Ask(number, request));
+    fn ask(&mut self, number: u64, request: String, packages: bool) {
+        let _ = self.tasks.send(Task::Ask(number, request, packages));
     }
 }
 

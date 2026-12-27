@@ -18,6 +18,8 @@ mod thread;
 #[cfg(target_family = "wasm")]
 mod worker;
 
+use std::sync::Arc;
+
 use futures::channel::mpsc::UnboundedReceiver;
 use serde::{Deserialize, Serialize};
 
@@ -62,6 +64,10 @@ pub struct Plan {
 /// Something that runs models beside the window. Without it nothing runs any
 /// more: dropping an engine ends it.
 pub trait Engine {
+    /// Gives the engine a CAD file that texts name by this path, or takes it
+    /// away. The engine has it until it ends.
+    fn file(&mut self, path: String, bytes: Option<Arc<[u8]>>);
+
     /// Begins a run. What it gives arrives as events.
     fn run(&mut self, plan: Plan);
 
@@ -79,8 +85,8 @@ pub trait Engine {
 
     /// Asks something about a text, with the request of a [`Question`]. The
     /// answer comes as [`Event::Answer`] with the same number. The first
-    /// question also loads all packages.
-    fn ask(&mut self, number: u64, request: String);
+    /// question that needs them also loads all packages.
+    fn ask(&mut self, number: u64, request: String, packages: bool);
 }
 
 /// What an engine says.
@@ -130,7 +136,7 @@ impl Trouble {
     /// The reason in words.
     pub fn said(self) -> String {
         if self.full {
-            "The run needed more memory than it may have".to_owned()
+            "This needs more memory than the engine may have".to_owned()
         } else if self.deep {
             "The model is nested too deeply for a browser. The command line can run it.".to_owned()
         } else {

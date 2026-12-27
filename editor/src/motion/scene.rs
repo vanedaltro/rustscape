@@ -41,7 +41,6 @@ impl Pose {
     }
 
     /// A place outside, seen from the body.
-    #[cfg(test)]
     pub fn seen(&self, place: Vector) -> Vector {
         let [i, j, k, w] = self.turn;
         Self { turn: [-i, -j, -k, w], ..*self }.turned(minus(place, self.place))
@@ -88,6 +87,9 @@ pub struct Body {
     /// How far it reaches from its origin, without endless surfaces.
     pub radius: f32,
     pub facets: Vec<Facets>,
+    /// How many of its triangles each face has, one after the other, if the
+    /// engine says that.
+    pub faces: Vec<u32>,
 }
 
 /// The lowest and the highest corner of a box that has nothing in it.
@@ -102,6 +104,19 @@ fn widen(low: &mut Vector, high: &mut Vector, place: Vector) {
 }
 
 impl Body {
+    /// The triangles of the face to which this one belongs: the first and the one
+    /// after the last.
+    pub fn face(&self, triangle: u32) -> (u32, u32) {
+        let mut first = 0;
+        for count in &self.faces {
+            if triangle < first + count {
+                return (first, first + count);
+            }
+            first += count;
+        }
+        (triangle, triangle + 1)
+    }
+
     /// The corners of a box around the body, without endless surfaces.
     fn corners(&self) -> Vec<Vector> {
         let (mut low, mut high) = NOTHING;
@@ -115,6 +130,32 @@ impl Body {
             |corner: usize, axis: usize| if corner >> axis & 1 == 0 { low } else { high }[axis];
         (0..8).map(|own| [0, 1, 2].map(|axis| end(own, axis))).collect()
     }
+}
+
+/// A place on a body.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hit {
+    /// The number of the body.
+    pub body: usize,
+    /// The number of the triangle among all of the body.
+    pub triangle: u32,
+    pub place: Vector,
+}
+
+/// How many times `to` it is from a place to a triangle, if it is in the way.
+fn crossed(from: Vector, to: Vector, [a, b, c]: [Vector; 3]) -> Option<f32> {
+    let (side, other) = (minus(b, a), minus(c, a));
+    let across = cross(to, other);
+    let area = dot(side, across);
+    if area == 0.0 {
+        return None;
+    }
+    let first = minus(from, a);
+    let share = dot(first, across) / area;
+    let turned = cross(first, side);
+    let second = dot(to, turned) / area;
+    let far = dot(other, turned) / area;
+    (share >= 0.0 && second >= 0.0 && share + second <= 1.0 && far > 0.0).then_some(far)
 }
 
 /// The motion of all bodies.
@@ -179,6 +220,8 @@ struct RawBody {
     name: String,
     radius: f32,
     facets: Vec<RawFacets>,
+    #[serde(default)]
+    faces: Vec<u32>,
 }
 
 #[derive(Deserialize)]
@@ -217,7 +260,12 @@ impl Scene {
         let poses: Vec<Pose> = all.iter().map(pose).collect();
         let body = |own: &RawBody| {
             let facets = own.facets.iter().map(Facets::read).collect::<Option<_>>()?;
-            Some(Body { name: own.name.clone(), radius: own.radius, facets })
+            Some(Body {
+                name: own.name.clone(),
+                radius: own.radius,
+                facets,
+                faces: own.faces.clone(),
+            })
         };
         let bodies = raw.bodies.iter().map(body).collect::<Option<Vec<_>>>()?;
         let whole = !times.is_empty() && poses.len() == times.len() * bodies.len();
@@ -228,6 +276,31 @@ impl Scene {
     #[cfg(test)]
     pub fn still(bodies: Vec<Body>, poses: Vec<Pose>) -> Self {
         Self { times: vec![0.0], poses, bodies }
+    }
+
+    /// The first thing that somebody sees who looks from a place in a direction.
+    pub fn hit(&self, time: f64, from: Vector, to: Vector) -> Option<Hit> {
+        let mut nearest: Option<(f32, Hit)> = None;
+        for (number, (body, pose)) in self.bodies.iter().zip(self.poses_at(time)).enumerate() {
+            // The body stays at its place and the look is turned instead.
+            let from = pose.seen(from);
+            let to = Pose { place: [0.0; 3], ..pose }.seen(to);
+            let mut triangle = 0;
+            for facets in &body.facets {
+                for corners in &facets.triangles {
+                    let corners = corners.map(|own| facets.points[own as usize]);
+                    if let Some(far) = crossed(from, to, corners)
+                        && nearest.as_ref().is_none_or(|own| far < own.0)
+                    {
+                        let inside = plus(from, to, far);
+                        let place = plus(pose.turned(inside), pose.place, 1.0);
+                        nearest = Some((far, Hit { body: number, triangle, place }));
+                    }
+                    triangle += 1;
+                }
+            }
+        }
+        nearest.map(|own| own.1)
     }
 
     /// The first and the last moment.
@@ -336,6 +409,24 @@ mod tests {
         let near = |a: f32, b: f32| (a - b).abs() < 1e-6;
         assert!(middle.iter().zip([1.0, 0.5, 0.0]).all(|(a, b)| near(*a, b)), "{middle:?}");
         assert!(near(size, 5.0_f32.sqrt()), "{size}");
+    }
+
+    #[test]
+    fn a_look_meets_the_nearest_triangle() {
+        let own = example();
+        let down = |at: f64, x: f32, y: f32| own.hit(at, [x, y, 5.0], [0.0, 0.0, -1.0]);
+        let first = down(1.0, 0.25, 0.25).unwrap();
+        assert_eq!((first.body, first.triangle, first.place), (0, 0, [0.25, 0.25, 0.0]));
+        // The second one is turned by a quarter and reaches from 2 to 1.
+        let place = down(1.0, 1.75, 0.25).unwrap();
+        assert!(place.body == 1 && (place.place[0] - 1.75).abs() < 1e-6, "{place:?}");
+        assert_eq!((down(1.0, 2.25, 0.25), down(0.0, 0.75, 0.75)), (None, None));
+        assert_eq!(own.hit(0.0, [0.2, 0.2, 5.0], [0.0, 0.0, 1.0]), None);
+        let body = Body { faces: vec![2, 1, 3], ..Body::default() };
+        assert_eq!(
+            [0, 1, 2, 5, 9].map(|own| body.face(own)),
+            [(0, 2), (0, 2), (2, 3), (3, 6), (9, 10)]
+        );
     }
 
     #[test]

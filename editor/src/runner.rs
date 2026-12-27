@@ -9,6 +9,7 @@ use std::time::Duration;
 use futures::StreamExt as _;
 use gpui::{Context, EventEmitter, SharedString, Task};
 
+use crate::document::Shapes;
 use crate::engine::{self, Engine, Event, Message, Plan, Results};
 use crate::results::number;
 
@@ -66,6 +67,8 @@ enum State {
 pub struct Runner {
     /// It starts with the first run and again after it had to be ended.
     engine: Option<Box<dyn Engine>>,
+    /// The CAD files that it has.
+    given: Shapes,
     listening: Task<()>,
     state: State,
     /// Whether the next run needs a new engine.
@@ -86,6 +89,7 @@ impl Default for Runner {
     fn default() -> Self {
         Self {
             engine: None,
+            given: Shapes::default(),
             listening: Task::ready(()),
             state: State::Idle,
             heavy: false,
@@ -140,6 +144,7 @@ impl Runner {
         }
         if self.engine.is_none() {
             let (engine, mut events) = engine::start();
+            self.given = Shapes::default();
             self.engine = Some(engine);
             self.listening = cx.spawn(async move |own, cx| {
                 while let Some(event) = events.next().await {
@@ -159,6 +164,10 @@ impl Runner {
         self.done = 0.0;
         self.state = State::Beginning;
         if let Some(engine) = &mut self.engine {
+            for (path, bytes) in self.given.changes(&plan.model.shapes) {
+                engine.file(path, bytes);
+            }
+            self.given.clone_from(&plan.model.shapes);
             engine.run(plan);
         }
         cx.notify();

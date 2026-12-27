@@ -9,6 +9,7 @@ use futures::channel::oneshot;
 use gpui::{Context, Task};
 
 use super::{Engine, Event, Question};
+use crate::document::Shapes;
 
 /// A question on its way to the engine.
 struct Waiting {
@@ -36,7 +37,7 @@ impl Queue {
 
     /// Takes the next question if the engine has nothing to do. Those that
     /// nobody waits for are dropped.
-    fn next(&mut self) -> Option<(u64, String)> {
+    fn next(&mut self) -> Option<(u64, &Question)> {
         self.waiting.retain(|own| !own.answer.is_canceled());
         if self.busy.is_some() {
             return None;
@@ -44,9 +45,8 @@ impl Queue {
         let order = |own: &(usize, &Waiting)| (own.1.question.rank(), own.1.number);
         let (index, _) = self.waiting.iter().enumerate().min_by_key(order)?;
         let own = self.waiting.remove(index);
-        let next = (own.number, own.question.request());
-        self.busy = Some(own);
-        Some(next)
+        let own = self.busy.insert(own);
+        Some((own.number, &own.question))
     }
 
     fn answered(&mut self, number: u64, text: String) {
@@ -65,9 +65,25 @@ pub struct Helper {
     listening: Option<Task<()>>,
     queue: Queue,
     trouble: Option<String>,
+    /// The CAD files that the engine has.
+    given: Shapes,
+    /// Those with which the last engine ended. The next ones do without them, so
+    /// that there is help for the text at least.
+    refused: Option<Shapes>,
 }
 
 impl Helper {
+    /// One whose questions have numbers from here on, so that nobody who looks at
+    /// all engines takes them for those of another one.
+    pub fn from(last: u64) -> Self {
+        Self { queue: Queue { last, ..Queue::default() }, ..Self::default() }
+    }
+
+    /// Whether the answers leave out the CAD files of the model.
+    pub fn is_without_shapes(&self) -> bool {
+        self.refused.is_some()
+    }
+
     /// Asks something. The answer is JSON for [`read_answer`](super::read_answer);
     /// there is none if the engine gives up. Who drops the receiver takes the
     /// question back.
@@ -83,7 +99,17 @@ impl Helper {
     }
 
     fn go_on(&mut self, cx: &mut Context<Self>) {
-        let Some((number, request)) = self.queue.next() else { return };
+        let Some((number, question)) = self.queue.next() else { return };
+        if self.engine.is_none() {
+            self.given = Shapes::default();
+        }
+        let wanted = question.shapes().map(|own| {
+            if self.refused.as_ref() != Some(own) {
+                self.refused = None;
+                return own.clone();
+            }
+            Shapes::default()
+        });
         let engine = self.engine.get_or_insert_with(|| {
             let (engine, mut events) = super::start();
             self.listening = Some(cx.spawn(async move |own, cx| {
@@ -95,7 +121,13 @@ impl Helper {
             }));
             engine
         });
-        engine.ask(number, request);
+        if let Some(wanted) = wanted {
+            for (path, bytes) in self.given.changes(&wanted) {
+                engine.file(path, bytes);
+            }
+            self.given = wanted;
+        }
+        engine.ask(number, question.request(), question.needs_packages());
     }
 
     fn hear(&mut self, event: Event, cx: &mut Context<Self>) {
@@ -107,6 +139,9 @@ impl Helper {
             Event::Broken(trouble) => {
                 if trouble.ended {
                     self.engine = None;
+                    if !self.given.is_empty() {
+                        self.refused = Some(self.given.clone());
+                    }
                 }
                 self.trouble = Some(trouble.said());
                 self.queue.busy = None;

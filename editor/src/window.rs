@@ -13,9 +13,10 @@ use gpui_component::{
 };
 use gpui_kit_assets::IconName;
 
+use crate::cad::{self, PartsView};
 use crate::catalogue::Catalogue;
 use crate::diagram::{Chosen, DiagramView};
-use crate::document::{Document, File, News};
+use crate::document::{Document, File, News, Shapes};
 use crate::engine::{Message, Plan};
 use crate::faults::{Faults, part};
 use crate::palette::{Palette, Picked};
@@ -24,7 +25,7 @@ use crate::results::{Asked, ResultsView};
 use crate::runner::{Gave, Runner, Which};
 use crate::save::{Saved, save};
 use crate::settings::Settings;
-use crate::work::{Group, Work};
+use crate::work::{Group, Ids, Work};
 
 mod files;
 
@@ -103,6 +104,13 @@ pub struct Shell {
     /// Whether the curves of the last run are gone, since the model is another one.
     emptied: bool,
     kept: Kept,
+    /// The CAD files that the storage of the browser has.
+    #[cfg(target_family = "wasm")]
+    stored: std::collections::BTreeSet<String>,
+    /// The CAD files of the model that the browser had no longer.
+    lost: Ids,
+    /// The parts of a CAD file, in place of the diagram while somebody looks at them.
+    parts: Entity<PartsView>,
     _heard: Vec<Subscription>,
 }
 
@@ -119,6 +127,18 @@ impl Shell {
         (&self.diagram, &self.palette, &self.parameters)
     }
 
+    /// The view of CAD files.
+    #[cfg(test)]
+    pub fn parts(&self) -> &Entity<PartsView> {
+        &self.parts
+    }
+
+    /// What is said in the line of buttons.
+    #[cfg(test)]
+    pub fn told(&self, cx: &App) -> SharedString {
+        self.said(cx)
+    }
+
     /// The text of the last run.
     #[cfg(test)]
     pub fn ran(&self) -> &str {
@@ -128,18 +148,20 @@ impl Shell {
     /// The window with its first model.
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         #[cfg(target_family = "wasm")]
-        let kept = match crate::page::kept().filter(|own| Work::read(own).is_some()) {
-            Some(own) => Kept::Text(own),
-            None => Kept::Nothing,
+        let (kept, work) = {
+            // The page has loaded the CAD files before the program.
+            let text = crate::page::kept();
+            let work = text.as_deref().and_then(|own| Work::read(own, crate::page::loaded));
+            (work.as_ref().and(text).map_or(Kept::Nothing, Kept::Text), work)
         };
         #[cfg(not(target_family = "wasm"))]
-        let kept = Kept::Nothing;
-        let work = if let Kept::Text(own) = &kept { Work::read(own) } else { None };
+        let (kept, work) = (Kept::Nothing, None);
         let work = work.unwrap_or_else(Work::first);
+        let lost = work.lost.clone();
         let document = cx.new(|cx| {
-            let mut own = Document::new(work.files, window, cx);
+            let mut own = Document::new(work.files, work.shapes, window, cx);
             if !work.saved {
-                own.set_clean(Vec::new());
+                own.set_clean(Vec::new(), Shapes::default());
             }
             own
         });
@@ -162,6 +184,7 @@ impl Shell {
             let (document, diagram) = (document.clone(), diagram.clone());
             Parameters::new(document, diagram, catalogue, faults.clone(), window, cx)
         });
+        let parts = cx.new(|cx| PartsView::new(document.clone(), window, cx));
         let sides = Which::BOTH
             .map(|_| Side { runner: cx.new(|_| Runner::default()), messages: Vec::new() });
         let mut heard = vec![
@@ -182,6 +205,10 @@ impl Shell {
                 own.asked(asked, window, cx);
             }),
             cx.observe(&faults, |_, _, cx| cx.notify()),
+            cx.observe(&parts, |_, _, cx| cx.notify()),
+            cx.subscribe_in(&parts, window, |own, _, wish, window, cx| {
+                own.wished(wish, window, cx);
+            }),
             cx.observe(&settings, |own, _, cx| {
                 own.keep(cx);
                 cx.notify();
@@ -204,14 +231,71 @@ impl Shell {
             sides,
             compares: false,
             waits: None,
-            said: matches!(kept, Kept::Text(_)).then(|| "Your last model is open again".into()),
+            said: match kept {
+                Kept::Text(_) if !lost.is_empty() => Some(files::missing(&lost).into()),
+                Kept::Text(_) => Some("Your last model is open again".into()),
+                _ => None,
+            },
             ran: Vec::new(),
             examples: Vec::new(),
             opening: None,
             emptied: false,
             kept,
+            #[cfg(target_family = "wasm")]
+            stored: std::collections::BTreeSet::new(),
+            lost,
+            parts,
             _heard: heard,
         }
+    }
+
+    /// Does what somebody wants who looks at the parts of a CAD file.
+    fn wished(&mut self, wish: &cad::Wish, window: &mut Window, cx: &mut Context<Self>) {
+        match wish {
+            cad::Wish::Say(said) => self.said = Some(said.clone()),
+            cad::Wish::Open(work) => self.propose((**work).clone(), window, cx),
+        }
+        cx.notify();
+    }
+
+    /// Shows the parts of a CAD file of the model.
+    fn look_at(&mut self, path: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.parts.update(cx, |own, cx| own.open(path, window, cx));
+    }
+
+    /// A way to the parts of the CAD files, if the model has some.
+    fn shapes(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let document = self.document.read(cx);
+        let all: Vec<String> = document.shapes().parts().map(str::to_owned).collect();
+        let looks = self.parts.read(cx).is_open();
+        if all.is_empty() && !looks {
+            return None;
+        }
+        let view = cx.weak_entity();
+        let button = Button::new("parts")
+            .small()
+            .icon(IconName::Box)
+            .label("Parts")
+            .selected(looks)
+            .dropdown_caret(true)
+            .tooltip("The CAD files of the model, with their parts and joints")
+            .dropdown_menu(move |menu, _, _| {
+                let menu = all.iter().fold(menu, |menu, own| {
+                    let (view, path) = (view.clone(), own.clone());
+                    menu.item(PopupMenuItem::new(own.clone()).on_click(move |_, window, cx| {
+                        let _ = view.update(cx, |own, cx| own.look_at(&path, window, cx));
+                    }))
+                });
+                let view = view.clone();
+                menu.separator().item(PopupMenuItem::new("Show the diagram").on_click(
+                    move |_, _, cx| {
+                        let _ = view.update(cx, |own, cx| {
+                            own.parts.update(cx, PartsView::close);
+                        });
+                    },
+                ))
+            });
+        Some(button.into_any_element())
     }
 
     fn follow(&mut self, news: &News, window: &mut Window, cx: &mut Context<Self>) {
@@ -590,6 +674,7 @@ impl Shell {
                         cx.notify();
                     })),
             )
+            .children(self.shapes(cx))
             .children(self.chosen(cx))
             .child(div().ml_2().flex_1().min_w_0().truncate().text_sm().child(self.said(cx)))
             .child(
@@ -623,28 +708,29 @@ impl Render for Shell {
             .child(state);
         // The text is at the left, since a menu of proposals opens at the right of
         // the cursor and needs room there. Parts go from the palette to the diagram.
-        let upper = h_resizable("upper")
-            .child(resizable_panel().size(px(420.0)).size_range(px(220.0)..px(4000.0)).child(text))
-            .child(
-                resizable_panel()
-                    .size(px(220.0))
-                    .size_range(px(150.0)..px(420.0))
-                    .fixed()
-                    .child(self.palette.clone()),
-            )
-            .child(
-                resizable_panel()
-                    .size(px(560.0))
-                    .size_range(px(220.0)..px(4000.0))
-                    .child(self.diagram.clone()),
-            )
-            .child(
-                resizable_panel()
-                    .size(px(240.0))
-                    .size_range(px(170.0)..px(520.0))
-                    .fixed()
-                    .child(self.parameters.clone()),
-            );
+        let left = resizable_panel().size(px(420.0)).size_range(px(220.0)..px(4000.0)).child(text);
+        let middle = resizable_panel().size(px(560.0)).size_range(px(220.0)..px(4000.0));
+        let upper = if self.parts.read(cx).is_open() {
+            h_resizable("upper-parts").child(left).child(middle.child(self.parts.clone()))
+        } else {
+            h_resizable("upper")
+                .child(left)
+                .child(
+                    resizable_panel()
+                        .size(px(220.0))
+                        .size_range(px(150.0)..px(420.0))
+                        .fixed()
+                        .child(self.palette.clone()),
+                )
+                .child(middle.child(self.diagram.clone()))
+                .child(
+                    resizable_panel()
+                        .size(px(240.0))
+                        .size_range(px(170.0)..px(520.0))
+                        .fixed()
+                        .child(self.parameters.clone()),
+                )
+        };
         let panels = v_resizable("panels")
             .child(resizable_panel().size(px(520.0)).size_range(px(160.0)..px(4000.0)).child(upper))
             .child(

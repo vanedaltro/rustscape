@@ -5,6 +5,7 @@
 // it for messages.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod cad;
 mod catalogue;
 #[cfg(test)]
 mod desk;

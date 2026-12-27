@@ -14,7 +14,7 @@ use gpui::{App, AsyncWindowContext, Entity, Window};
 use crate::engine::Results;
 use crate::save;
 use crate::window::Shell;
-use crate::work::{STOP, Work};
+use crate::work::{Opened, STOP, Work};
 
 /// How long a trial may take. Drawing without graphics hardware is slow.
 const LONGEST: Duration = Duration::from_secs(180);
@@ -92,7 +92,10 @@ impl Trial {
         shell: &Entity<Shell>,
         cx: &mut AsyncWindowContext,
     ) -> Result<String, String> {
-        let work = Work::given(save::read(std::slice::from_ref(&self.model))?)?;
+        let given = Work::given(save::read(std::slice::from_ref(&self.model))?)?;
+        let Opened::Work(work) = given else {
+            return Err(format!("{} is no model", self.model.display()));
+        };
         let files = work.files.clone();
         let begin = Instant::now();
         cx.update(|_, cx| shell.update(cx, |own, cx| own.replace(work, cx))).map_err(said)?;
@@ -134,11 +137,16 @@ impl Trial {
             Some(Ok(lines))
         })
         .await??;
-        let now = cx.update(|_, cx| shell.read(cx).document().read(cx).files()).map_err(said)?;
+        let (now, shapes) = cx
+            .update(|_, cx| {
+                let document = shell.read(cx).document().read(cx);
+                (document.files(), document.shapes().clone())
+            })
+            .map_err(said)?;
         if now != files {
             return Err("the window has another model than the file".to_owned());
         }
-        let (_, _, now) = Work::packed(&now).ok_or("the model is too large for a file")?;
+        let (_, _, now) = Work::packed(&now, &shapes).ok_or("the model is too large for a file")?;
         let place = |own: std::io::Error| format!("{}: {own}", self.copy.display());
         std::fs::write(&self.copy, now).map_err(place)?;
         report.push(format!("tried in {:.1} s", begin.elapsed().as_secs_f64()));

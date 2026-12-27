@@ -422,7 +422,7 @@ fn a_run_of_the_model_before_gives_no_curves_to_the_next_one(cx: &mut TestAppCon
     desk.shell(|own, window, cx| own.begin(&Run, window, cx));
     desk.wait(|own, cx| own.sides[0].runner.read(cx).done() > 0.0);
     let files = given(&[("room.scape", MODEL), ("chamber.scape", CHAMBER)]);
-    desk.shell(|own, window, cx| own.propose(Work::given(files).unwrap(), window, cx));
+    desk.shell(|own, window, cx| own.take_files(Ok(files), window, cx));
     desk.settle();
     desk.shell(|own, _, cx| {
         assert!(own.is_idle(cx) && own.results.read(cx).read().is_empty());

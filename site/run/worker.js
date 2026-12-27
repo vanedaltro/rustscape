@@ -71,9 +71,14 @@ const TASKS = {
     postMessage({ kind: 'checking' });
     return { kind: 'checked', ...engine.ask({ do: 'check', text }) };
   },
+  /** A CAD file of the model editor, which has no answer. */
+  file: async ({ path, bytes }) => {
+    await prepare('');
+    engine.file(path, bytes);
+  },
   /** A question of the model editor about a text, in JSON as its answer. */
-  ask: async ({ request }) => {
-    await prepare();
+  ask: async ({ request, packages }) => {
+    await prepare(packages ? undefined : '');
     return { kind: 'answer', text: engine.words(request) };
   },
   column: ({ index }) => ({ kind: 'column', index, values: engine.column(index) }),
@@ -92,7 +97,8 @@ onmessage = ({ data }) => {
   }
   queue = queue.then(async () => {
     try {
-      postMessage({ ...(await TASKS[data.do](data)), id: data.id });
+      const answer = await TASKS[data.do](data);
+      if (answer) postMessage({ ...answer, id: data.id });
     } catch (error) {
       // After this, the page begins with a new worker.
       // Firefox has a name of its own for a stack that is used up.

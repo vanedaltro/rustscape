@@ -13,6 +13,8 @@ use lsp_types::CompletionItem;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
+use crate::document::Shapes;
+
 /// What the window can ask about a text.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "do", rename_all = "lowercase")]
@@ -58,6 +60,14 @@ pub enum Question {
     /// Describes some of the components that there are, from the one with a
     /// number on. The answer is a [`Page`].
     Catalogue { from: usize, count: usize },
+    /// Does something with a CAD file. `action` is one of `rustscape-web`, and
+    /// the module [`cad`](crate::cad) reads the answers. It needs no packages.
+    Cad {
+        path: String,
+        action: serde_json::Value,
+        #[serde(skip)]
+        shapes: Shapes,
+    },
 }
 
 impl Question {
@@ -70,7 +80,7 @@ impl Question {
     /// the first ones with the mouse or a key.
     pub fn rank(&self) -> u8 {
         match self {
-            Self::Change { .. } | Self::Own { .. } => 0,
+            Self::Change { .. } | Self::Own { .. } | Self::Cad { .. } => 0,
             Self::Complete { .. } => 1,
             Self::Describe { .. } => 2,
             Self::Sheet { .. } => 3,
@@ -78,6 +88,27 @@ impl Question {
             Self::Faults(_) => 5,
             Self::Catalogue { .. } => 6,
         }
+    }
+
+    /// The CAD files that the engine needs for the answer. A question about the
+    /// library needs none, and those that the engine has can stay there.
+    pub fn shapes(&self) -> Option<&Shapes> {
+        match self {
+            Self::Messages(own) => Some(&own.shapes),
+            Self::Complete { subject, .. }
+            | Self::Describe { subject, .. }
+            | Self::Sheet { subject, .. }
+            | Self::Change { subject, .. }
+            | Self::Own { subject, .. } => Some(&subject.shapes),
+            Self::Faults(own) => Some(&own.shapes),
+            Self::Catalogue { .. } => None,
+            Self::Cad { shapes, .. } => Some(shapes),
+        }
+    }
+
+    /// Whether the engine needs all packages for the answer.
+    pub fn needs_packages(&self) -> bool {
+        !matches!(self, Self::Cad { .. })
     }
 }
 
@@ -90,6 +121,9 @@ pub struct Subject {
     /// The other own files of the model, by their paths.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub files: BTreeMap<String, String>,
+    /// The CAD files of the model. The engine gets them apart from requests.
+    #[serde(skip)]
+    pub shapes: Shapes,
 }
 
 /// The text of the model that runs, with its other files by their paths.
@@ -98,6 +132,9 @@ pub struct Model {
     pub text: String,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub files: BTreeMap<String, String>,
+    /// The CAD files of the model. The engine gets them apart from requests.
+    #[serde(skip)]
+    pub shapes: Shapes,
 }
 
 /// Reads an answer. The error is what somebody can be told about it.
@@ -416,7 +453,7 @@ mod tests {
         let sheet = Question::Sheet { subject, component: None };
         assert_eq!(json(&sheet), serde_json::json!({"do":"sheet","path":"a.scape","text":"a\n"}));
         let files = BTreeMap::from([("b.scape".to_owned(), "b".to_owned())]);
-        let faults = Question::Faults(Model { text: "a".to_owned(), files });
+        let faults = Question::Faults(Model { text: "a".to_owned(), files, ..Model::default() });
         assert_eq!(
             json(&faults),
             serde_json::json!({"do":"faults","text":"a","files":{"b.scape":"b"}})

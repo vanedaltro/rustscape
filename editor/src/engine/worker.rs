@@ -1,5 +1,7 @@
 //! The engine in the worker of the page that runs models, `site/run/worker.js`.
 
+use std::sync::Arc;
+
 use futures::channel::mpsc::UnboundedSender;
 use js_sys::{Float64Array, JSON, Object, Reflect, Uint8Array};
 use wasm_bindgen::{JsCast as _, JsValue, closure::Closure};
@@ -106,6 +108,11 @@ impl Worker {
 }
 
 impl Engine for Worker {
+    fn file(&mut self, path: String, bytes: Option<Arc<[u8]>>) {
+        let bytes = bytes.map_or(JsValue::NULL, |own| Uint8Array::from(&*own).into());
+        self.send(&[("do", "file".into()), ("path", path.into()), ("bytes", bytes)]);
+    }
+
     fn run(&mut self, plan: Plan) {
         let own = serde_json::to_string(&plan).unwrap_or_default();
         let own = JSON::parse(&own).unwrap_or(JsValue::NULL);
@@ -129,10 +136,15 @@ impl Engine for Worker {
         self.send(&[("do", "scene".into())]);
     }
 
-    fn ask(&mut self, number: u64, request: String) {
+    fn ask(&mut self, number: u64, request: String, packages: bool) {
         #[expect(clippy::cast_precision_loss, reason = "nobody asks so often")]
         let id = JsValue::from(number as f64);
-        self.send(&[("do", "ask".into()), ("id", id), ("request", request.into())]);
+        self.send(&[
+            ("do", "ask".into()),
+            ("id", id),
+            ("request", request.into()),
+            ("packages", packages.into()),
+        ]);
     }
 }
 

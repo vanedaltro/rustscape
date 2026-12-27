@@ -7,9 +7,27 @@ use gpui_component::{Sizable as _, WindowExt as _};
 use gpui_kit_assets::IconName;
 
 use super::{Kept, Runner, Shell, Wait};
-use crate::document::File;
+use crate::document::{File, Shapes, named};
 use crate::save::{Given, Saved, choose, save};
-use crate::work::{Group, Work};
+use crate::work::{Group, Ids, Opened, Work};
+
+/// What is said about CAD files that the storage of a browser had no longer.
+pub(super) fn missing(lost: &Ids) -> String {
+    let names: Vec<&str> = lost.keys().map(String::as_str).collect();
+    format!("The browser has {} no longer. Open the file once more", names.join(", "))
+}
+
+/// Work that is kept, with its CAD files.
+#[cfg(target_family = "wasm")]
+async fn found(work: &str) -> Option<Work> {
+    let mut all = std::collections::BTreeMap::new();
+    for id in Work::ids(work) {
+        if let Some(own) = crate::page::stored(&id).await {
+            all.insert(id, own);
+        }
+    }
+    Work::read(work, |id| all.get(id).cloned())
+}
 
 impl Shell {
     /// The model as it is now, with its settings.
@@ -21,6 +39,8 @@ impl Shell {
             settings: self.settings.read(cx).given(cx),
             show: self.results.read(cx).shown().to_vec(),
             saved: !document.is_changed(),
+            shapes: document.shapes().clone(),
+            lost: self.lost.clone(),
         }
     }
 
@@ -57,9 +77,9 @@ impl Shell {
 
     /// Opens another model without a question.
     pub fn replace(&mut self, work: Work, cx: &mut Context<Self>) {
-        let files = work.files.clone();
+        let (files, shapes, saved) = (work.files.clone(), work.shapes.clone(), work.saved);
         self.opening = Some(work);
-        self.document.update(cx, |own, cx| own.load(files, cx));
+        self.document.update(cx, |own, cx| own.load(files, shapes, saved, cx));
     }
 
     /// Takes what belongs to the model that is opened now.
@@ -71,13 +91,16 @@ impl Shell {
         self.settings.update(cx, |own, cx| own.take(&work.settings, window, cx));
         self.results.update(cx, |own, cx| own.begin(work.show, cx));
         self.faults.update(cx, crate::faults::Faults::clear);
+        self.parts.update(cx, |own, cx| own.opened(&work.shapes, cx));
         // A run that still goes on would show its curves as those of this model.
         for own in &mut self.sides {
             own.messages.clear();
             own.runner.update(cx, Runner::abandon);
         }
         self.emptied = true;
+        self.lost = work.lost;
         let said = match work.settings.get(crate::work::SET) {
+            _ if !self.lost.is_empty() => missing(&self.lost),
             Some(set) => format!("The editor left out values of the link: {set}"),
             None => format!("Opened {}", work.files[0].name()),
         };
@@ -107,9 +130,51 @@ impl Shell {
         match given
             .and_then(|own| if own.is_empty() { Ok(None) } else { Work::given(own).map(Some) })
         {
-            Ok(Some(work)) => self.propose(work, window, cx),
+            Ok(Some(Opened::Work(work))) => self.propose(work, window, cx),
+            Ok(Some(Opened::Shapes(shapes))) => self.take_shapes(&shapes, window, cx),
             Ok(None) => {}
             Err(why) => self.tell_somebody(why, cx),
+        }
+    }
+
+    /// Takes CAD files. The model gets those at once that its texts name and that
+    /// it has not. Others are shown, and somebody decides what becomes of them.
+    fn take_shapes(&mut self, shapes: &Shapes, window: &mut Window, cx: &mut Context<Self>) {
+        let document = self.document.read(cx);
+        let own = document.shapes();
+        let mut wanted: Vec<String> =
+            document.files().iter().flat_map(|own| named(&own.text)).collect();
+        // The data of a file of glTF are named by that file and by no text.
+        wanted.extend(self.lost.keys().cloned());
+        wanted.retain(|path| own.get(path).is_none());
+        let (mut all, mut added, mut rest) = (own.clone(), Shapes::default(), Shapes::default());
+        for (name, shape) in shapes.iter() {
+            let is_it = |path: &&String| path.rsplit('/').next() == Some(name);
+            match wanted.iter().find(is_it) {
+                Some(path) => added.insert(path.clone(), shape.clone()),
+                None => rest.insert(name.to_owned(), shape.clone()),
+            }
+        }
+        // What belongs to an added file comes along.
+        if !added.is_empty() && rest.parts().next().is_none() {
+            added = added.with(&rest);
+            rest = Shapes::default();
+        }
+        if !added.is_empty() {
+            all = all.with(&added);
+            if all.size() > crate::document::LARGEST {
+                self.tell_somebody(crate::work::too_large(&all), cx);
+                return;
+            }
+            self.lost.retain(|own, _| added.get(own).is_none());
+            self.document.update(cx, |own, cx| own.set_shapes(all, cx));
+            self.tell_somebody(format!("The model has {} now", added.names()), cx);
+        }
+        if rest.parts().next().is_some() {
+            self.parts.update(cx, |own, cx| own.take(rest, window, cx));
+        } else if !rest.is_empty() {
+            let text = format!("{} belongs to a file of glTF. Open both together", rest.names());
+            self.tell_somebody(text, cx);
         }
     }
 
@@ -126,6 +191,7 @@ impl Shell {
     pub(super) fn save_model(&mut self, cx: &mut Context<Self>) {
         self.commit(cx);
         let files: Vec<File> = self.document.read(cx).files();
+        let shapes = self.document.read(cx).shapes().clone();
         if self.document.read(cx).is_changing() {
             self.waits = Some(Wait::Save);
             self.tell_somebody("Waiting for the last change", cx);
@@ -136,7 +202,7 @@ impl Shell {
             self.tell_somebody(format!("Not saved, since two files define {name}"), cx);
             return;
         }
-        let Some((name, kind, bytes)) = Work::packed(&files) else {
+        let Some((name, kind, bytes)) = Work::packed(&files, &shapes) else {
             self.tell_somebody("The model is too large for a file", cx);
             return;
         };
@@ -147,7 +213,7 @@ impl Shell {
                 let said = match saved {
                     Ok(Saved::Not) => return,
                     Ok(Saved::As(name)) => {
-                        own.document.update(cx, |own, _| own.set_clean(files));
+                        own.document.update(cx, |own, _| own.set_clean(files, shapes));
                         own.keep(cx);
                         format!("Saved {name}")
                     }
@@ -175,13 +241,40 @@ impl Shell {
         if matches!(&self.kept, Kept::Text(own) if *own == text) {
             return;
         }
+        // The texts first: they are small, and only they were typed by somebody.
         if crate::page::keep(&work.files[0].name(), &text) {
             self.kept = Kept::Text(text);
+            self.store(&work.shapes, cx);
         } else if self.kept != Kept::Refused {
             self.kept = Kept::Refused;
             let text = "This browser cannot keep the model. Save it as a file before you leave";
             self.tell_somebody(text, cx);
         }
+    }
+
+    /// Keeps the CAD files that the storage of the browser has not yet.
+    #[cfg(target_family = "wasm")]
+    fn store(&mut self, shapes: &Shapes, cx: &mut Context<Self>) {
+        let new: Vec<_> = shapes.iter().map(|own| own.1.clone()).collect();
+        let new: Vec<_> =
+            new.into_iter().filter(|own| self.stored.insert(own.id().to_owned())).collect();
+        // One that is no longer used can leave the storage, and is new after undo.
+        self.stored.retain(|id| shapes.iter().any(|own| own.1.id() == id));
+        if new.is_empty() {
+            return;
+        }
+        cx.spawn(async move |own, cx| {
+            let mut is_kept = true;
+            for own in new {
+                is_kept &= crate::page::store(own.id(), own.bytes()).await;
+            }
+            if !is_kept {
+                let text = "This browser cannot keep the CAD files. Save the model as a file \
+                            before you leave";
+                let _ = own.update(cx, |own, cx| own.tell_somebody(text, cx));
+            }
+        })
+        .detach();
     }
 
     /// The desktop asks when the window is closed.
@@ -191,7 +284,7 @@ impl Shell {
 
     /// Puts the model into the address of the page.
     #[cfg(any(test, target_family = "wasm"))]
-    pub(super) fn share(&mut self, cx: &mut Context<Self>) {
+    pub fn share(&mut self, cx: &mut Context<Self>) {
         self.commit(cx);
         if self.document.read(cx).is_changing() {
             self.waits = Some(Wait::Share);
@@ -199,7 +292,14 @@ impl Shell {
             return;
         }
         self.waits = None;
-        let plan = self.work(cx).plan();
+        let work = self.work(cx);
+        if !work.shapes.is_empty() {
+            let names = work.shapes.names();
+            let text = format!("A link cannot carry CAD files ({names}). Save as a file instead");
+            self.tell_somebody(text, cx);
+            return;
+        }
+        let plan = work.plan();
         // A test has no address and reads what would be there.
         #[cfg(not(target_family = "wasm"))]
         self.tell_somebody(plan, cx);
@@ -332,10 +432,19 @@ impl Shell {
             let view = view.clone();
             let item = PopupMenuItem::new(format!("{}, {}", own.title, own.time));
             menu.item(item.on_click(move |_, window, cx| {
-                let work = crate::page::take(&own.id).and_then(|own| Work::read(&own));
-                let _ = view.update(cx, |shell, cx| match work {
-                    Some(work) => shell.propose(work, window, cx),
-                    None => shell.tell_somebody("This work is not there any more", cx),
+                let work = crate::page::take(&own.id);
+                let _ = view.update(cx, |_, cx| {
+                    cx.spawn_in(window, async move |shell, cx| {
+                        let work = match work {
+                            Some(own) => found(&own).await,
+                            None => None,
+                        };
+                        let _ = shell.update_in(cx, |shell, window, cx| match work {
+                            Some(work) => shell.propose(work, window, cx),
+                            None => shell.tell_somebody("This work is not there any more", cx),
+                        });
+                    })
+                    .detach();
                 });
             }))
         })

@@ -38,7 +38,8 @@ globalThis.editorOpened = (trouble) => {
 function over(why) {
   const again = ['Start again', reload];
   if (!page.safe) return say('The editor has ended', `${why} The browser does not keep the model, so changes of it are lost.`, again);
-  return say('The editor has ended', `${why} The browser has kept your model.`, again,
+  const kept = page.whole ? 'your model' : 'the text of your model, and not all of its CAD files';
+  return say('The editor has ended', `${why} The browser has kept ${kept}.`, again,
     ['Save it as a file', () => page.rescue()],
     ['Start without it', () => { page.leave(); reload(); }]);
 }

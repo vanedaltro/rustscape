@@ -1,9 +1,9 @@
-//! Zip files, as far as a model needs them: a few texts in one file.
+//! Zip files, as far as a model needs them: a few texts and CAD files in one file.
 
 use miniz_oxide::inflate::decompress_to_vec_with_limit;
 
 /// The most bytes of all contents, and the most files.
-const LARGEST: usize = 16 << 20;
+const LARGEST: usize = 48 << 20;
 const MOST: usize = 1000;
 
 /// The checksum of the format.
