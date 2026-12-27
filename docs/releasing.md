@@ -21,8 +21,8 @@ Look whether the names of the crates are still free: `cargo xtask release publis
 ## Before each release
 
 1. Set the version in `Cargo.toml`, also for the crates below `[workspace.dependencies]`, in `editor/Cargo.toml`, and in `package.json` and `package-lock.json` of `editors/vscode`. Run `cargo update --workspace --offline` here and in `editor`. `cargo xtask release check` says what was forgotten.
-2. Bring [the notes](release-notes.md) up to date, first of all the known mistakes.
-3. Try the files. In the page of the workflow **Release** at GitHub, choose "Run workflow". It takes the place of a tag and publishes nothing. The artifact `release-files` has all files with `SHA256SUMS`.
+2. Bring [the notes](release-notes.md) up to date, first of all the known mistakes. After a trial that passed on all systems, correct what they say about workflows that have not run, and what [editors](editors.md#visual-studio-code) says about systems that were not tried.
+3. Try the files. In the page of the workflow **Release** at GitHub, choose "Run workflow". It takes the place of a tag and publishes nothing. The artifact `files-of-release` has all files with `SHA256SUMS`.
 
 ## On the day
 

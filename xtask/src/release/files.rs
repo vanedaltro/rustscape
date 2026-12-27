@@ -265,6 +265,19 @@ mod tests {
     }
 
     #[test]
+    fn the_guide_names_the_files_that_the_workflow_makes() {
+        crate::at_root();
+        let workflow = read(Path::new(".github/workflows/release.yml")).unwrap();
+        let after = workflow.split("takes this one.").nth(1).unwrap();
+        let name = after.split("name: ").nth(1).and_then(|own| own.lines().next()).unwrap();
+        let guide = read(Path::new("docs/releasing.md")).unwrap();
+        assert!(guide.contains(&format!("The artifact `{name}`")), "{name}");
+        let publish = read(Path::new(".github/workflows/publish.yml")).unwrap();
+        let fetched = publish.matches("uses: actions/download-artifact").count();
+        assert_eq!(publish.matches(&format!("name: {name}\n")).count(), fetched);
+    }
+
+    #[test]
     fn the_rockspec_of_a_release_uses_its_tag() {
         crate::at_root();
         let text = release_rockspec(&read(Path::new(ROCKSPEC)).unwrap()).unwrap();

@@ -311,7 +311,7 @@ A simulation is also the pattern for analyses. They make runs of their own, from
 | `linearise(inputs, outputs)` | `state_space` (matrices row by row), `descriptor` (the same with all variables of the equations), `poles`, `zeros`, `frequency_response` (in Hz) |
 | `sweep(design, outputs, options)` | The outputs at the end of a run for each sample of a grid, a list or random numbers. Options: `threads` (0 for all), `keep` for the whole results, `stop`, `progress` |
 | `sweep_with(design, function, options)` | What a function of the program returns for each sample. It gets a simulation with the values of the sample, which has not started |
-| `noise(output, frequencies, input)` | At the present point: the density of the noise at an output, the part of each source and, with an input, the density there that would cause it |
+| `noise(output, frequencies, input)` | At the present point: the density of the noise at an output, the part of each source and, with an input, the density there that would cause it. Only programs in Verilog-A and compiled compact models have sources; parts of the library and of SPICE netlists have none, not even resistors |
 | `noise_total(output, lowest, highest)` | The noise between two frequencies: root of the mean square, and the part of each source |
 | `stimulated(output, analysis, frequencies)` | The oscillation that sources such as `ac_stim("ac", 1)` in Verilog-A cause together; `analysis` is `ac` if it is not given |
 | `logarithmic(lowest, highest, per_decade)` | A free function: frequencies in Hz that grow by a constant factor |
