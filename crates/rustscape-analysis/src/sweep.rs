@@ -53,7 +53,7 @@ impl Stop {
         result
     }
 
-    fn enter(&self, thread: usize, run: Cancel) {
+    pub(crate) fn enter(&self, thread: usize, run: Cancel) {
         let mut runs = lock(&self.0.runs);
         if self.is_stopped() {
             run.cancel();
@@ -61,7 +61,7 @@ impl Stop {
         runs.push((thread, run));
     }
 
-    fn leave(&self, thread: usize) {
+    pub(crate) fn leave(&self, thread: usize) {
         lock(&self.0.runs).retain(|(own, _)| *own != thread);
     }
 }

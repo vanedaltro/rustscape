@@ -122,6 +122,7 @@ mod measure;
 mod names;
 mod noise;
 mod normal;
+mod optimise;
 mod point;
 mod precise;
 mod random;
@@ -143,6 +144,12 @@ pub use matrix::{Matrix, SparseMatrix};
 pub use measure::{Measure, MeasureKind, Measured, Reading, Way, measure};
 pub use names::{Channel, si_unit};
 pub use noise::{NoiseSource, NoiseSpectrum, NoiseTotal, noise, noise_total, stimulated};
+pub use optimise::{
+    Coverage, DesignCase, DesignParameter, DesignProblem, DesignValues, Ending, FailedDesign,
+    FoundDesign, FoundGoal, FoundLimit, FoundParameter, Goal, Limit, MOST_FAILURES,
+    MOST_NEIGHBOURS, Neighbour, OptimiseOptions, Optimum, Over, Part, RangeEnd, SearchProgress,
+    SearchReport, Workshop, optimise,
+};
 pub use point::{
     EquationReport, OperatingPoint, PointReport, RateReport, operating_point, report,
     small_signal_point, trim,

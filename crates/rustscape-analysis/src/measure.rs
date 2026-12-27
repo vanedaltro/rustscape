@@ -121,7 +121,7 @@ impl Measure {
         Self::new(name, MeasureKind::Function)
     }
 
-    fn check(&self, experiment: &Experiment) -> Result<(), Diagnostic> {
+    pub(crate) fn check(&self, experiment: &Experiment) -> Result<(), Diagnostic> {
         if let MeasureKind::Reaches { level, .. } = self.kind
             && !level.is_finite()
         {
@@ -629,16 +629,16 @@ fn summit(
     let height = |k: usize| sign * samples[k].1;
     let last = samples.len() - 1;
     let mut top = 0;
-    let mut least = height(0);
+    let mut lowest = height(0);
     for k in 1..=last {
         // Of equal ones the later one, which an event at the end can belong to.
         if height(k) >= height(top) {
             top = k;
         }
-        least = least.min(height(k));
+        lowest = lowest.min(height(k));
     }
     let known = (samples[top].0, height(top));
-    if height(top) + (height(top) - least) <= best || height(top) <= least {
+    if height(top) + (height(top) - lowest) <= best || height(top) <= lowest {
         return (None, known);
     }
     let length = samples[last].0 - samples[0].0;
