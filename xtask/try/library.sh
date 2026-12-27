@@ -35,7 +35,8 @@ if command -v cmake >/dev/null; then
     done
     tried="CMake"
 fi
-if command -v make >/dev/null && command -v pkg-config >/dev/null; then
+# Some computers have a `pkg-config` that does not start.
+if command -v make >/dev/null && pkg-config --version >/dev/null 2>&1; then
     PKG_CONFIG_PATH="$library/lib/pkgconfig" make -C sample check BUILD="$place/with-make"
     tried="$tried make"
 fi

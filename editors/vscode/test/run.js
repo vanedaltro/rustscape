@@ -34,9 +34,13 @@ if (extension) {
   // A package is a ZIP file with the extension in one directory.
   const unpacked = path.join(place, "unpacked");
   fs.mkdirSync(unpacked);
-  const done = spawnSync("unzip", ["-q", path.resolve(extension), "-d", unpacked], {
-    stdio: "inherit",
-  });
+  const file = path.resolve(extension);
+  // Windows has no `unzip`, but its own `tar` reads such files.
+  const [program, args] =
+    process.platform === "win32"
+      ? [path.join(process.env.SystemRoot, "System32", "tar.exe"), ["-xf", file, "-C", unpacked]]
+      : ["unzip", ["-q", file, "-d", unpacked]];
+  const done = spawnSync(program, args, { stdio: "inherit" });
   if (done.status !== 0) {
     process.exit(2);
   }

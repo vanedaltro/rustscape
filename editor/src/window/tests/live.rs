@@ -81,8 +81,9 @@ fn a_run_with_a_pace_is_seen_and_gives_the_same_results(cx: &mut TestAppContext)
     let alone = desk.table(Which::Healthy);
 
     desk.pace("0.1");
-    desk.begin();
+    // Before the run, since it goes on while a slow computer is still about to look.
     let begin = Instant::now();
+    desk.begin();
     desk.reach(0.1);
     // The curves reach as far as the bodies and not beyond them.
     desk.wait(|own, cx| own.results.read(cx).read().len() == 2);
