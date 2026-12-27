@@ -213,5 +213,7 @@ pub use crate::fmi::{Export, Kinds};
 pub use crate::language::model::ChosenFault;
 pub use crate::osdi::Library as CompiledModels;
 pub use crate::packages::{Change, Install, Package, Report as InstallReport, Update};
-pub use crate::solver::{ModelMessage, RunProfile, StartCause, StartProblem, interruptible};
+pub use crate::solver::{
+    Activity, ModelMessage, RunProfile, RunTimes, StartCause, StartProblem, interruptible,
+};
 pub use crate::spice::{Analysis as NetlistAnalysis, Dialect, Options as NetlistOptions};

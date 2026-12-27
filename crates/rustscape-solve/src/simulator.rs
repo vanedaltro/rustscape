@@ -43,6 +43,7 @@ use crate::signals::Signals;
 use crate::start::{OperatingPoint, Rules, Saved, Start, Wish};
 use crate::tally::Tally;
 use crate::tape::Tape;
+use crate::times::{Activity, RunTimes, during};
 use crate::trace::{Sampling, Trace};
 use crate::trim::{Trimming, states_behind};
 
@@ -332,6 +333,7 @@ pub struct Simulator {
     pub(crate) trace: Trace,
     pub(crate) tally: Option<Tally>,
     pub(crate) counts: Counts,
+    pub(crate) times: Option<RunTimes>,
     /// The operating point being solved for.
     pub(crate) trimming: Option<Trimming>,
     /// Parameters and inputs whose influence is followed.
@@ -476,6 +478,7 @@ impl Simulator {
             trace: Trace::new(titles),
             tally: None,
             counts: Counts::default(),
+            times: None,
             trimming: None,
             variations: Vec::new(),
             trial_slopes: Vec::new(),
@@ -809,7 +812,9 @@ impl Simulator {
         }
         let parameters = self.state.parameters.len();
         let (runtime, read) = (self.model.runtime(), &self.signals.read);
-        let made = Plan::new(system, self.model.model(), parameters, runtime, read);
+        let model = self.model.model();
+        let made =
+            during(Activity::Analysis, || Plan::new(system, model, parameters, runtime, read));
         let (mut plan, mut factors) = made.map_err(|error| vec![error])?;
         self.boost.plan(&mut plan, &mut factors);
         factors.blame = self.counts.shared.as_ref().map(|_| vec![0; plan.unknowns.len()]);
@@ -902,7 +907,8 @@ impl Simulator {
         let mode = self.model.mode(|_, id| truth[position[&id]]);
         let mut changed = false;
         if self.state.mode.as_ref() != Some(&mode) {
-            let system = self.model.system(&mode).map_err(|errors| {
+            let system = during(Activity::Analysis, || self.model.system(&mode));
+            let system = system.map_err(|errors| {
                 let time = self.state.time;
                 let dated = |mut error: Diagnostic| {
                     let advice = error.help.take().map_or_else(String::new, |help| help + "; ");
@@ -1008,7 +1014,7 @@ impl Simulator {
     fn start_with(&mut self, start: &Start, near: bool) -> Outcome<()> {
         poll(self.state.time)?;
         self.faults.clear();
-        let result = self.start_from(start, near);
+        let result = self.noted(Activity::Start, |run| run.start_from(start, near));
         // This explains everything that went wrong afterwards.
         self.faults.check().inspect_err(|_| self.state.started = false)?;
         result
@@ -1273,7 +1279,8 @@ impl Simulator {
 
     pub(crate) fn record_row(&mut self) {
         let values = &self.state.values;
-        self.trace.push(self.state.time, self.columns.iter().map(|k| values[*k]));
+        let row = self.columns.iter().map(|k| values[*k]);
+        during(Activity::Recording, || self.trace.push(self.state.time, row));
     }
 
     /// Records the values just before an event at the current time, unless they
@@ -1289,6 +1296,10 @@ impl Simulator {
     /// Records the samples due up to the current time. One step can have so many
     /// that the work must be able to end in between.
     fn record_samples(&mut self) -> Outcome<()> {
+        during(Activity::Recording, || self.take_due_samples())
+    }
+
+    fn take_due_samples(&mut self) -> Outcome<()> {
         let Some(interval) = self.sampling.interval() else { return Ok(()) };
         for count in 1_usize.. {
             let time = self.state.begin + self.state.samples * interval;
@@ -1456,6 +1467,11 @@ impl Simulator {
         }
         poll(self.state.time)?;
         self.check_progress(limit)?;
+        self.noted(Activity::Control, |run| run.whole_step(limit))
+    }
+
+    /// Makes a step, or goes back to where it began if it fails.
+    fn whole_step(&mut self, limit: f64) -> Outcome<f64> {
         let clock = Stopwatch::start();
         self.tidy_past();
         let saved = self.state.clone();
@@ -1489,7 +1505,7 @@ impl Simulator {
     /// Lets someone take recorded results.
     fn hand_over(&mut self, receive: &mut Receive) -> Outcome<()> {
         let before = (self.trace.times.len(), self.trace.changes.len());
-        let result = receive(&mut self.trace);
+        let result = self.noted(Activity::Recording, |run| receive(&mut run.trace));
         if (self.trace.times.len(), self.trace.changes.len()) != before {
             // Numbers of rows in earlier snapshots mean nothing any more.
             self.recording = Arc::new(());
@@ -1691,7 +1707,8 @@ impl Simulator {
                     }
                     self.accept_slopes(end);
                     self.plan_next(length, (wished, bound.min(self.longest(limit))), errors, fixed);
-                    match self.find_event(start, &mut hunt) {
+                    let event = during(Activity::Events, || self.find_event(start, &mut hunt));
+                    match event {
                         Ok(found) => return self.count_step(start, found, culprit),
                         Err(Sooner(end)) => length = end - start,
                     }
@@ -1948,13 +1965,9 @@ impl Simulator {
         time: f64,
         values: &[f64],
     ) -> Outcome<Option<Arc<System>>> {
-        let context = context(&self.state, self.host.as_ref(), time);
-        system.reselect(&Point {
-            time,
-            symbols: values,
-            parameters: context.parameters,
-            host: context.host,
-        })
+        let Context { parameters, host, .. } = context(&self.state, self.host.as_ref(), time);
+        let point = Point { time, symbols: values, parameters, host };
+        during(Activity::States, || system.reselect(&point))
     }
 
     /// The states cannot be moved onto the constraints between them.
@@ -2079,7 +2092,8 @@ impl Simulator {
     /// Handles the event `found` in the step just made, if any.
     fn finish_step(&mut self, start: f64, found: Option<Found>) -> Outcome<f64> {
         let end = self.state.time;
-        if self.check_step(start, found.as_ref().map(|(time, _)| *time))? {
+        let event = found.as_ref().map(|(time, _)| *time);
+        if during(Activity::Events, || self.check_step(start, event))? {
             return Ok(self.state.time);
         }
         if let Some((time, values)) = found {

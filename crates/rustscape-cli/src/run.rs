@@ -70,7 +70,10 @@ pub const COMMAND: Command = Command {
         Flag::switch("--si", "write values in SI units, not in those of the declarations"),
         Flag::switch("--energy", "show which components supplied, stored and lost energy"),
         Flag::switch("--summary", "show steps, iterations, events and elapsed time"),
-        Flag::switch("--profile", "show which components caused steps, iterations and events"),
+        Flag::switch(
+            "--profile",
+            "show which components caused steps, iterations and events, and what took how long",
+        ),
         Flag::with(
             "--rtol",
             "NUMBER",
@@ -369,6 +372,9 @@ pub fn tables(arguments: &Arguments, run: &Simulation, verdict: &mut Verdict) ->
         match run.profile() {
             Ok(profile) => tables.push(profile.to_string()),
             Err(error) => *verdict = fail(&error),
+        }
+        if let Ok(times) = run.times() {
+            tables.push(times.to_string());
         }
     }
     tables

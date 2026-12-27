@@ -1,0 +1,27 @@
+component feeder
+    parameters
+        lines = 10;
+    end
+    components
+        source = foundation.electrical.sources.three_phase_voltage(amp = {90, 'kV'}, frequency = {50, 'Hz'});
+        ground = foundation.electrical.elements.reference;
+    end
+    for k = 1:lines
+        components
+            line(k) = electrical.networks.line(len = {1, 'km'}, B = {0, '1/(Ohm*km)'});
+            load(k) = electrical.networks.impedance_load(P = {1, 'MW'} * 10 / lines, Q = {0.3, 'Mvar'} * 10 / lines, V_n = {110, 'kV'});
+        end
+        connections
+            connect(line(k).n, load(k).p);
+        end
+    end
+    for k = 2:lines
+        connections
+            connect(line(k - 1).n, line(k).p);
+        end
+    end
+    connections
+        connect(source.p, line(1).p);
+        connect(source.n, ground.V);
+    end
+end

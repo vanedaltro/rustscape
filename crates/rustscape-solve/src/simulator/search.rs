@@ -121,6 +121,9 @@ fn same(a: &[f64], b: &[f64], credit: &[u32]) -> bool {
     a.iter().zip(b).zip(credit).all(|((a, b), credit)| a.to_bits() == b.to_bits() || *credit == 0)
 }
 
+/// A time and the values there, if they are known.
+type Place = (f64, Option<Vec<f64>>);
+
 /// An event: its time and the values there.
 pub(super) type Found = (f64, Vec<f64>);
 
@@ -208,8 +211,8 @@ impl Simulator {
     }
 
     /// Where the last step is searched for violations of checks, from its start
-    /// to `end`.
-    pub(super) fn places_to_check(&mut self, start: f64, end: f64, tolerance: f64) -> Vec<f64> {
+    /// to `end`, with the values there if they are known.
+    pub(super) fn places_to_check(&mut self, start: f64, end: f64, tolerance: f64) -> Vec<Place> {
         let mut credit = std::mem::take(&mut self.state.credit.checks);
         let places = self.checked_places((start, end), tolerance, &mut credit);
         regain(&mut credit);
@@ -222,12 +225,12 @@ impl Simulator {
         (start, end): (f64, f64),
         tolerance: f64,
         credit: &mut [u32],
-    ) -> Vec<f64> {
+    ) -> Vec<Place> {
         let place = |probe: f64| if probe < 1.0 { start + probe * (end - start) } else { end };
         let probes = self.probes().map(place).filter(|time| *time > start);
         let tape = &self.parts.checks;
         if tape.is_empty() {
-            return probes.collect();
+            return probes.map(|time| (time, None)).collect();
         }
         let mut places = Vec::new();
         let mut left = start;
@@ -235,8 +238,9 @@ impl Simulator {
         for time in probes {
             let found = (&mut parts, &mut *credit);
             let last = self.interpolate(time);
-            places.extend(self.changes_between(tape, (left, (time, &last)), found, tolerance));
-            places.push(time);
+            let changes = self.changes_between(tape, (left, (time, &last)), found, tolerance);
+            places.extend(changes.into_iter().map(|time| (time, None)));
+            places.push((time, Some(last)));
             left = time;
         }
         places

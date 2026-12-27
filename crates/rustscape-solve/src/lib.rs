@@ -35,6 +35,7 @@ mod simulator;
 mod start;
 mod tally;
 pub mod tape;
+mod times;
 mod trace;
 mod trim;
 
@@ -54,5 +55,6 @@ pub use simulator::{
 };
 pub use start::{OperatingPoint, Start};
 pub use tally::{Sample, Tally};
+pub use times::{Activity, RunTimes};
 pub use trace::{ModeChange, Sampling, Trace};
 pub use trim::{Free, Trim};

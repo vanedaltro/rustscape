@@ -16,7 +16,13 @@ pub(crate) fn largest(sizes: impl IntoIterator<Item = f64>) -> Vec<usize> {
         .enumerate()
         .filter(|(_, size)| *size > 0.0)
         .collect();
-    list.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+    let order = |a: &(usize, f64), b: &(usize, f64)| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0));
+    // Large models have many thousands, of which hardly any matter.
+    if list.len() > NAMED {
+        list.select_nth_unstable_by(NAMED, order);
+        list.truncate(NAMED);
+    }
+    list.sort_by(order);
     list.into_iter().take(NAMED).map(|(position, _)| position).collect()
 }
 

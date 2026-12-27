@@ -10,12 +10,19 @@ use super::{CompiledModel, Error, HostFunction, InputFunction, Options, Outcome,
 use crate::analysis::Experiment;
 use crate::results::{EnergyReport, Mark, Recording, Results as Recorded, Summary, summary};
 use crate::solver::{
-    Cancel, ModelMessage, OperatingPoint, Progress, RunProfile, Simulator, Snapshot as State, Start,
+    Cancel, ModelMessage, OperatingPoint, Progress, RunProfile, RunTimes, Simulator,
+    Snapshot as State, Start,
 };
 use crate::units::Unit;
 use crate::{Diagnostic, HostError};
 
 type Messages<T> = Result<T, Vec<Diagnostic>>;
+
+fn no_profile() -> Error {
+    Diagnostic::error("invalid-request", "this simulation keeps no profile")
+        .help("choose the option `profile`")
+        .into()
+}
 
 fn one(message: Diagnostic) -> Vec<Diagnostic> {
     vec![message]
@@ -139,6 +146,7 @@ impl Simulation {
         }
         if options.profile {
             run.enable_profile();
+            run.enable_times();
         }
         let units = model.source().units();
         let units = (!units.is_empty()).then(|| units.attach(&mut run, None));
@@ -563,17 +571,22 @@ impl Simulation {
         Ok(self.model.meter().report(&self.run)?)
     }
 
+    /// How long the run has spent on each kind of work so far.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the option `profile` was not chosen.
+    pub fn times(&self) -> Outcome<RunTimes> {
+        self.run.times().ok_or_else(no_profile)
+    }
+
     /// Which components the steps, iterations and events so far belong to.
     ///
     /// # Errors
     ///
     /// Fails if the option `profile` was not chosen.
     pub fn profile(&self) -> Outcome<RunProfile> {
-        self.run.profile().ok_or_else(|| {
-            Diagnostic::error("invalid-request", "this simulation keeps no profile")
-                .help("choose the option `profile`")
-                .into()
-        })
+        self.run.profile().ok_or_else(no_profile)
     }
 
     // --- Copies for analyses

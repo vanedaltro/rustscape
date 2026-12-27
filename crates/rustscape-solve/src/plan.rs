@@ -15,6 +15,7 @@ use crate::limit::{self, LIMITED, Limits};
 use crate::linear::{LinearSolver, Pattern, solver};
 use crate::signals::operands;
 use crate::tape::{Direction, Inputs, Slopes, Tape};
+use crate::times::{Activity, during};
 
 thread_local! {
     /// Scratch space of the tapes. Asking for it each time would make threads
@@ -34,7 +35,8 @@ pub(crate) struct Context<'a> {
 
 impl Context<'_> {
     pub fn run(&self, tape: &Tape, values: &[f64]) -> Vec<f64> {
-        self.compute(values, |inputs, work, results| tape.run(inputs, work, results))
+        let run = |inputs: &Inputs, work: &mut _, results: &mut _| tape.run(inputs, work, results);
+        during(Activity::Equations, || self.compute(values, run))
     }
 
     pub fn derive(&self, slopes: &Slopes, values: &[f64]) -> Vec<f64> {
@@ -128,6 +130,13 @@ pub(crate) struct Factors {
     pub projection: Option<Constrained>,
 }
 
+impl Factors {
+    /// Replaces a right-hand side by the solution.
+    fn solve(&mut self, right: &mut [f64]) {
+        during(Activity::Solution, || self.solver.solve(right));
+    }
+}
+
 /// Newton's method did not converge.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Diverged {
@@ -141,6 +150,7 @@ pub(crate) struct Diverged {
 /// marked quiet: the conditions of conditionals, signs and whole numbers.
 pub(crate) fn conditions(graph: &Graph, roots: &[ExprId]) -> Vec<ExprId> {
     let mut seen = HashSet::new();
+    let mut listed = HashSet::new();
     let mut found = Vec::new();
     let mut pending: Vec<ExprId> = roots.iter().rev().copied().collect();
     while let Some(id) = pending.pop() {
@@ -149,12 +159,12 @@ pub(crate) fn conditions(graph: &Graph, roots: &[ExprId]) -> Vec<ExprId> {
         }
         if let Op::Select(condition, ..) = graph.op(id)
             && !is_quiet(graph, *condition)
-            && !found.contains(condition)
+            && listed.insert(*condition)
         {
             found.push(*condition);
         }
         if matches!(graph.op(id), Op::Unary(UnaryOp::Sign | UnaryOp::Floor | UnaryOp::Ceil, _))
-            && !found.contains(&id)
+            && listed.insert(id)
         {
             found.push(id);
         }
@@ -508,13 +518,8 @@ impl Plan {
         }
     }
 
-    pub fn factor(
-        &self,
-        context: &Context,
-        values: &[f64],
-        coefficient: f64,
-        factors: &mut Factors,
-    ) -> Result<(), Diverged> {
+    /// The entries of the matrix.
+    fn matrix(&self, context: &Context, values: &[f64], coefficient: f64) -> Vec<f64> {
         let slopes = context.derive(&self.slopes, values);
         let mut matrix = vec![0.0; self.pattern.entries()];
         for part in &self.parts {
@@ -524,9 +529,21 @@ impl Plan {
                 matrix[part.entry] += slopes[part.slope] * weight;
             }
         }
+        matrix
+    }
+
+    pub fn factor(
+        &self,
+        context: &Context,
+        values: &[f64],
+        coefficient: f64,
+        factors: &mut Factors,
+    ) -> Result<(), Diverged> {
+        let matrix = during(Activity::Slopes, || self.matrix(context, values, coefficient));
         factors.coefficient = None;
         factors.work.1 += 1;
-        factors.solver.factor(&matrix).map_err(|singular| Diverged {
+        let factored = during(Activity::Factorisation, || factors.solver.factor(&matrix));
+        factored.map_err(|singular| Diverged {
             unknowns: vec![self.unknowns[singular.column]],
             equations: Vec::new(),
         })?;
@@ -555,7 +572,7 @@ impl Plan {
         let (time, parameters) = outside;
         let direction = Direction { time, symbols: slopes, parameters };
         let mut change = context.slopes(&self.residual, values, &direction, hosts);
-        factors.solver.solve(&mut change);
+        factors.solve(&mut change);
         if !change.iter().all(|slope| slope.is_finite()) {
             let unknowns = largest(change).into_iter().map(|k| self.unknowns[k]).collect();
             return Err(Diverged { unknowns, equations: Vec::new() });
@@ -615,7 +632,7 @@ impl Plan {
         let damping = 2.0 / (1.0 + coefficient / former);
         for _ in 0..REFINEMENTS {
             let mut change = context.run(&self.residual, &moved);
-            factors.solver.solve(&mut change);
+            factors.solve(&mut change);
             if !change.iter().all(|change| change.is_finite()) {
                 return None;
             }
@@ -709,7 +726,7 @@ impl Plan {
             if !error.iter().all(|error| error.is_finite()) {
                 return None;
             }
-            factors.solver.solve(&mut error);
+            factors.solve(&mut error);
             for (reach, error) in reach.iter_mut().zip(&error) {
                 *reach = reach.max(error.abs());
             }
@@ -795,7 +812,7 @@ impl Plan {
                 // An equation between tiny values can miss them by more than
                 // their rounding, which still means nothing to the unknowns.
                 let mut left = self.beyond_rounding(context, values, coefficient, &change);
-                factors.solver.solve(&mut left);
+                factors.solve(&mut left);
                 let mut left = self.unknowns.iter().zip(&left);
                 if left.all(|(id, change)| {
                     change.abs() <= tolerance * weights(id.index(), values[id.index()])
@@ -803,7 +820,7 @@ impl Plan {
                     return Ok(());
                 }
             }
-            factors.solver.solve(&mut change);
+            factors.solve(&mut change);
             if let Some(part) = self.allowed(context, values, &change, (coefficient, offsets)) {
                 limited += 1;
                 if limited > LIMITED {

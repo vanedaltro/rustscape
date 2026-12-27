@@ -1,0 +1,36 @@
+component battery_pack
+    parameters
+        count = 10;
+    end
+    components
+        load = foundation.electrical.sources.pulse_current(i_low = {0, 'A'}, i_high = {5, 'A'}, t_delay = {5, 's'}, t_rise = {0.1, 's'}, t_fall = {0.1, 's'}, t_width = {30, 's'}, t_period = {60, 's'});
+        air = foundation.thermal.sources.constant_temperature(T0 = {298.15, 'K'});
+        zero = foundation.thermal.elements.reference;
+        ground = foundation.electrical.elements.reference;
+    end
+    for k = 1:count
+        components
+            cell(k) = battery.cells.cell(thermal_port = true, soc.value = 0.9 - 0.2 * mod(7 * k, 10) / 10);
+            cooling(k) = foundation.thermal.elements.resistance(resistance = {3, 'K/W'});
+        end
+        connections
+            connect(cell(k).H, cooling(k).A);
+            connect(cooling(k).B, air.B);
+        end
+    end
+    for k = 2:count
+        components
+            neighbour(k - 1) = foundation.thermal.elements.resistance(resistance = {10, 'K/W'});
+        end
+        connections
+            connect(cell(k).n, cell(k - 1).p);
+            connect(cell(k - 1).H, neighbour(k - 1).A);
+            connect(cell(k).H, neighbour(k - 1).B);
+        end
+    end
+    connections
+        connect(cell(count).p, load.p);
+        connect(cell(1).n, load.n, ground.V);
+        connect(air.A, zero.H);
+    end
+end

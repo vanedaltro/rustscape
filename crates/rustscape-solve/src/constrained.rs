@@ -1,9 +1,11 @@
 //! Nonlinear equations with wishes: values that satisfy equations exactly and
 //! come as close as possible to wanted ones.
 
+use std::collections::BTreeMap;
+
 use rustscape_compile::native::{Acceleration, Accelerator};
 use rustscape_ir::{
-    DEFAULT_SIZE_LIMIT, Diagnostic, ExprId, Graph, HostFunction, Shape, VariableId,
+    BinaryOp, DEFAULT_SIZE_LIMIT, Diagnostic, ExprId, Graph, HostFunction, Op, Shape, VariableId,
 };
 
 use crate::diagnose::largest;
@@ -139,12 +141,12 @@ impl Constrained {
         }
         let (mut slopes, mut places) = (Vec::new(), Vec::new());
         for (row, &residual) in residuals.iter().enumerate() {
-            for symbol in symbols_in(graph, residual) {
+            for (symbol, term) in terms_with_symbols(graph, residual) {
                 if position[symbol] == usize::MAX {
                     continue;
                 }
                 let atom = variable(graph, symbol);
-                let slope = graph.differentiate(residual, atom, hosts, DEFAULT_SIZE_LIMIT)?;
+                let slope = graph.differentiate(term, atom, hosts, DEFAULT_SIZE_LIMIT)?;
                 if let Some(slope) = slope.expression {
                     slopes.push(slope);
                     places.push((row, position[symbol]));
@@ -586,7 +588,7 @@ pub(crate) fn symbols_in(graph: &Graph, root: ExprId) -> Vec<usize> {
         .reachable(&[root])
         .into_iter()
         .filter_map(|id| match graph.op(id) {
-            rustscape_ir::Op::Variable(id) => Some(id.index()),
+            Op::Variable(id) => Some(id.index()),
             _ => None,
         })
         .collect();
@@ -594,9 +596,38 @@ pub(crate) fn symbols_in(graph: &Graph, root: ExprId) -> Vec<usize> {
     found
 }
 
+/// Sums of fewer symbols than this are differentiated as a whole.
+const LONG_SUM: usize = 16;
+
+/// The symbols in an expression, sorted, each with the part of the expression
+/// that has the same slope by it.
+///
+/// Where many parts of a network meet, one equation is a sum of as many flows. To
+/// go through all of it for each symbol would take a time that grows with the
+/// square of the network, although most symbols are in only one of its terms.
+pub(crate) fn terms_with_symbols(graph: &Graph, root: ExprId) -> Vec<(usize, ExprId)> {
+    let symbols = symbols_in(graph, root);
+    if symbols.len() < LONG_SUM {
+        return symbols.into_iter().map(|symbol| (symbol, root)).collect();
+    }
+    let mut owner: BTreeMap<usize, ExprId> = BTreeMap::new();
+    let mut pending = vec![root];
+    while let Some(id) = pending.pop() {
+        if let Op::Binary(BinaryOp::Add, a, b) = graph.op(id) {
+            pending.extend([*a, *b]);
+            continue;
+        }
+        for symbol in symbols_in(graph, id) {
+            // Symbols of several terms need the whole.
+            owner.entry(symbol).and_modify(|own| *own = root).or_insert(id);
+        }
+    }
+    owner.into_iter().collect()
+}
+
 #[cfg(test)]
 mod tests {
-    use rustscape_ir::{BinaryOp, UnaryOp};
+    use rustscape_ir::UnaryOp;
 
     use super::*;
 

@@ -1,0 +1,29 @@
+component pipes
+    parameters
+        pipes = 10;
+    end
+    components
+        oil = foundation.isothermal_liquid.utilities.properties(rho_L_atm = {870, 'kg/m^3'}, beta_L_atm = {1.5e9, 'Pa'}, nu_atm = {46, 'mm^2/s'});
+        tank = foundation.isothermal_liquid.elements.reservoir;
+        pump = foundation.isothermal_liquid.sources.constant_volume_flow(q0 = {0.5, 'l/s'});
+    end
+    for k = 1:pipes
+        components
+            pipe(k) = foundation.isothermal_liquid.elements.pipe(length = {2, 'm'}, diameter = {20, 'mm'});
+            leak(k) = foundation.isothermal_liquid.elements.local_restriction(area = {0.05, 'mm^2'});
+        end
+        connections
+            connect(pipe(k).B, leak(k).A);
+            connect(leak(k).B, tank.A);
+        end
+    end
+    for k = 2:pipes
+        connections
+            connect(pipe(k - 1).B, pipe(k).A);
+        end
+    end
+    connections
+        connect(tank.A, pump.A, oil.A, pipe(pipes).B);
+        connect(pump.B, pipe(1).A);
+    end
+end
