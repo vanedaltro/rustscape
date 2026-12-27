@@ -14,7 +14,7 @@ Each of these can happen in a run that ends without an error. "Warns" says wheth
 
 | When | What is wrong | Warns | What to do |
 |---|---|---|---|
-| A signal has a peak that is shorter than a step of the solver, such as one of 1 ms in a run of 10 s | The run can step over it. An [event](language/events.md#events) that waits for it does not happen, and the results do not show it | no | Set the longest step (`--max-step`) below the length of the peak. Sources of the library with pulses name their edges, and are not concerned |
+| A signal has a peak that is shorter than a step of the solver, such as one of 1 ms in a run of 10 s | The run can step over it. An [event](language/events.md) that waits for it does not happen, and the results do not show it | no | Set the longest step (`--max-step`) below the length of the peak. Sources of the library with pulses name their edges, and are not concerned |
 | [Phasors](phasors.md) with a synchronous machine in a network that is not balanced | Currents. In a test with a fault of one phase at the machine they were wrong by as much as their own size | mostly: `phasor-pulsation` | Simulate such cases without `--phasor` |
 | Two solids that [touch](multibody.md#contact), neither of them a plane, with little `braking` | The energy after a bounce. Soft bodies gained up to 45 % or lost up to 35 % in 1.5 s | `little-braking` | Use a larger `braking`; from 0.2 for `braking` times the speed of the impact, none gained anything |
 | Two solids of which one is a hull with many edges | A contact can begin too early, by up to 5 cm for solids of 1 m. This was so for 2 of 40,000 random pairs of hulls, and up to 8 of 20,000 pairs of a block and a hull | no | Use simple shapes, or look at `gap` in the results |
