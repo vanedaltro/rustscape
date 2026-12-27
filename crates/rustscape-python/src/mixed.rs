@@ -6,6 +6,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use pyo3::PyTraverseError;
 use pyo3::gc::PyVisit;
 use pyo3::prelude::*;
+use pyo3::types::PyTuple;
 use rustscape::session::{self, Link, Options, Outcome, ViewOptions};
 use rustscape::solver::{Cancel, Progress};
 use rustscape::verilog::{Flow, InsertedConverter};
@@ -16,6 +17,7 @@ use crate::digital::{DigitalModel, signals};
 use crate::error::{check_callable, messages, raise, refuse, unusable};
 use crate::exclusive::Exclusive;
 use crate::functions::{Input, Manner, Owned, equation};
+use crate::notebook;
 use crate::report::{energy, summary};
 use crate::results::Results;
 use crate::running::{computed, detached};
@@ -149,6 +151,12 @@ impl MixedModel {
         let cancel = run.canceller();
         let (run, owned) = (Exclusive::new(run), Mutex::default());
         Ok(MixedSimulation { run, owned, cancel, model: self.0.clone() })
+    }
+
+    /// What a notebook shows: the analog part.
+    #[pyo3(name = "_repr_html_")]
+    fn shown<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.analog().shown(py)
     }
 
     fn __repr__(&self) -> String {
@@ -430,6 +438,38 @@ impl MixedSimulation {
         let mut options = ViewOptions::default();
         (options.plots, options.title) = (plots, title);
         self.work(py, |run| run.analog().save_view(path, &options))
+    }
+
+    /// The mechanisms of the analog part in motion, as a `Motion` that a notebook shows.
+    ///
+    /// Args:
+    ///     plots: Patterns of recorded variables to be plotted beside the motion.
+    ///     title: The title. Without it, this is the name of the model.
+    ///     limit: The most bytes that it may add to a notebook. Moments are left out
+    ///         and large shapes become boxes until it fits; `notes` says so.
+    ///     height: The height of the frame in pixels.
+    #[pyo3(signature = (plots=Vec::new(), title=None, *, limit=notebook::LIMIT, height=480))]
+    #[pyo3(text_signature = "($self, plots=(), title=None, *, limit=2000000, height=480)")]
+    fn view<'py>(
+        &self,
+        py: Python<'py>,
+        plots: Vec<String>,
+        title: Option<String>,
+        limit: usize,
+        height: u32,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let mut options = ViewOptions::default();
+        (options.plots, options.title) = (plots, title);
+        let (page, notes) = self.work(py, |run| notebook::page(run.analog(), &options, limit))?;
+        let name = options.title.unwrap_or_else(|| self.model.analog().name().to_owned());
+        notebook::call(py, "Motion", (name, page, PyTuple::new(py, notes)?, height))
+    }
+
+    /// What a notebook shows.
+    #[pyo3(name = "_repr_html_")]
+    fn shown<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, PyAny>> {
+        let model = slf.getattr("model")?.getattr("analog")?.getattr("_repr_html_")?;
+        notebook::call(slf.py(), "show_simulation", (slf, model))
     }
 
     /// The results of the analog part so far.

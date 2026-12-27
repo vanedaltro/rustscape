@@ -9,6 +9,7 @@ use super::netlist::Netlist;
 use super::outside::{Outside, is_library, not_loaded};
 use super::parts::{Circuits, Netlists};
 use super::{CompileOptions, Error, Outcome};
+use crate::diagram::Diagram;
 use crate::fmi::import::{Imported, UnitOptions};
 use crate::language::model::{ChosenFault, Project as Files};
 use crate::language::syntax::Profile;
@@ -726,7 +727,9 @@ pub(super) struct Source {
 enum Text {
     Scape(Arc<Files>),
     Verilog(Arc<verilog::Program>),
-    /// The model was built in Rust.
+    /// The model was built by a program, from this component.
+    Built(Box<crate::Library>, crate::ComponentId),
+    /// Nothing but the equations is known.
     None,
 }
 
@@ -772,7 +775,7 @@ impl Source {
         let mut message = match &self.text {
             Text::Scape(files) => files.with_line(message),
             Text::Verilog(program) => program.with_line(message),
-            Text::None => message,
+            Text::Built(..) | Text::None => message,
         };
         if let (None, Some((Origin::Source { file, .. }, _))) =
             (&message.excerpt, message.labels.first())
@@ -794,6 +797,22 @@ impl Source {
         blame(errors, self.faults.iter().map(|own| (own.name.clone(), CHOSEN.to_owned())))
     }
 
+    /// The parts and connections of the component with this name.
+    pub fn diagram(&self, name: &str, levels: usize) -> Outcome<Diagram> {
+        match &self.text {
+            Text::Scape(files) => {
+                let given = self.given.iter();
+                let given: Vec<(&str, &str)> = given.map(|(own, text)| (&**own, &**text)).collect();
+                Diagram::new(files, name, &given, levels).map_err(|errors| self.explain(errors))
+            }
+            Text::Built(library, component) => Ok(Diagram::of(library, *component, levels)?),
+            Text::Verilog(_) | Text::None => {
+                let text = format!("`{name}` was not made from components, so it has no diagram");
+                Err(Diagnostic::error("not-drawable", text).into())
+            }
+        }
+    }
+
     pub fn explain(&self, errors: impl Into<Error>) -> Error {
         errors.into().explained(|message| self.with_line(message))
     }
@@ -801,8 +820,9 @@ impl Source {
 
 /// A model: the equations of a component with everything it contains.
 ///
-/// It comes from a [`Project`], or from one that was built in Rust:
-/// `Model::from(library.flatten(component)?)`.
+/// It comes from a [`Project`], or from a component that was built in Rust:
+/// `Model::built(&library, component)?`, or `Model::from(library.flatten(component)?)`
+/// if nobody asks for its diagram.
 #[derive(Debug, Clone)]
 pub struct Model {
     model: Arc<crate::Model>,
@@ -822,6 +842,30 @@ impl Model {
 
     pub(super) fn parts(&self) -> (&crate::Model, Arc<Source>) {
         (&self.model, Arc::clone(&self.source))
+    }
+
+    /// The model of a component that was built in Rust. It keeps a copy of the
+    /// library for [`diagram`](Self::diagram).
+    ///
+    /// # Errors
+    ///
+    /// Fails like [`Library::flatten`](crate::Library::flatten).
+    pub fn built(library: &crate::Library, component: crate::ComponentId) -> Outcome<Self> {
+        let model = library.flatten(component)?;
+        let text = Text::Built(Box::new(library.clone()), component);
+        let source = Source { text, ..Source::default() };
+        Ok(Self { model: Arc::new(model), source: Arc::new(source) })
+    }
+
+    /// The parts of the model and the connections between them, as
+    /// [`Project::diagram`] draws them. Chosen faults are not in it.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the model does not come from a component, as programs in Verilog-A
+    /// and netlists do not, or so many levels have too many parts.
+    pub fn diagram(&self, levels: usize) -> Outcome<Diagram> {
+        self.source.diagram(self.name(), levels)
     }
 
     /// The name of the component.

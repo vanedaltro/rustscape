@@ -8,6 +8,7 @@ use rustscape::session::{Options, method};
 use crate::data::{channels, make};
 use crate::error::{messages, raise};
 use crate::functions::Owned;
+use crate::notebook;
 use crate::running::computed;
 use crate::simulation::Simulation;
 
@@ -65,6 +66,29 @@ impl CompiledModel {
             make(py, "Signature", (&own.name, PyTuple::new(py, &own.arguments)?, &own.result))
         };
         self.0.functions().iter().map(signature).collect()
+    }
+
+    /// The parts of the model and the connections between them, as a `Figure`.
+    /// Chosen faults are not in it.
+    ///
+    /// Args:
+    ///     levels: How many levels of parts within parts to show.
+    #[pyo3(signature = (levels=1))]
+    fn diagram<'py>(&self, py: Python<'py>, levels: usize) -> PyResult<Bound<'py, PyAny>> {
+        let diagram = computed(py, || self.0.diagram(levels))?;
+        notebook::figure(py, self.0.name(), diagram)
+    }
+
+    /// What a notebook shows.
+    #[pyo3(name = "_repr_html_")]
+    pub fn shown<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        let diagram = computed(py, || self.0.diagram(1))?;
+        let groups = [
+            ("input", self.0.inputs()),
+            ("adjustable parameter", self.0.parameters()),
+            ("variable", self.0.variables()),
+        ];
+        notebook::model(py, self.0.name(), diagram, &groups, &[])
     }
 
     /// Solves for the start of a run, which finds missing equations. Returns

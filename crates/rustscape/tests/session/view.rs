@@ -95,6 +95,91 @@ fn too_many_triangles_are_found_before_the_run() {
     assert!(error.contains("1100000 triangles"), "{error}");
 }
 
+/// The number of moments in a page.
+fn moments(page: &str) -> usize {
+    let times = page.split("\"times\":\"").last().unwrap();
+    // Eight bytes in base 64.
+    times[..times.find('"').unwrap()].trim_end_matches('=').len() * 6 / 64
+}
+
+#[test]
+fn a_page_can_have_a_limit() {
+    let run = run(&Options { interval: Some(1e-4), ..Options::until(0.2) });
+    let options = ViewOptions::default();
+    let whole = run.view(&options).unwrap();
+    assert_eq!(moments(&whole), 2001);
+    let same = run.view_within(&options, 10_000_000).unwrap();
+    assert!(same.page == whole && same.left_out.is_empty());
+
+    for limit in [60_000, 100_000, 200_000] {
+        let own = run.view_within(&options, limit).unwrap();
+        assert!(own.page.len() <= limit && own.page.len() > limit * 9 / 10, "{}", own.page.len());
+        let shown = moments(&own.page);
+        assert_eq!(own.left_out, [format!("{shown} of 2001 recorded moments are shown.")]);
+        assert!(shown > 20);
+    }
+    let error = run.view_within(&options, 20_000).unwrap_err();
+    assert_eq!(error.code(), "too-large");
+    // Curves leave room for the motion.
+    let plots = ViewOptions::plotting(&["*.hinge.*"]);
+    let own = run.view_within(&plots, 200_000).unwrap();
+    assert!(own.page.len() <= 200_000 && own.page.contains("left.hinge.q"));
+    assert!(run.view_within(&ViewOptions::plotting(&["nothing"]), 200_000).is_err());
+    // Two curves share a quarter of the page, with 22 bytes for each value.
+    let note = "At most 1136 of 2001 values are plotted, among them the smallest and the largest.";
+    let own = run.view_within(&ViewOptions::plotting(&["*.hinge.q"]), 200_000).unwrap();
+    assert_eq!(own.left_out.last().unwrap(), note);
+}
+
+#[test]
+fn a_body_that_is_too_far_away_is_named() {
+    let text = "mechanism far
+      bodies
+        ball = sphere({1, 'kg'}, {0.1, 'm'});
+      end
+      joints
+        rail = prismatic(ground, ball, [1 0 0], start = {1e31, 'm'});
+      end
+    end";
+    let model = Project::from_text("far.scape", text).model(None, &[]).unwrap();
+    let model = model.compile(&CompileOptions::default()).unwrap();
+    let mut run = model.simulate(&Options::until(0.1)).unwrap();
+    run.start().unwrap();
+    let error = run.view(&ViewOptions::default()).unwrap_err();
+    assert_eq!(
+        (error.code(), error.message()),
+        ("not-drawable", "a body is too far away for a picture")
+    );
+}
+
+#[test]
+fn large_shapes_become_boxes_where_there_is_a_limit() {
+    use rustscape::multibody::{BodyId, Joint, MassProperties, Mechanism, Mesh, Shape};
+    // A strip of 20 000 triangles.
+    let place = |k: usize| f64::from(u32::try_from(k).unwrap()) * 1e-4;
+    let corners = (0..20_002).map(|k| [place(k), place(k % 2), 0.0]).collect();
+    let triangles = (0..20_000).map(|k| [k, k + 1, k + 2]).collect();
+    let mesh = Mesh::new("strip", corners, triangles).unwrap();
+    let mut own = Mechanism::new("strips");
+    for (name, shape) in [("large", Shape::Mesh(mesh)), ("small", Shape::Block { size: [0.1; 3] })]
+    {
+        let body = own.body(name, MassProperties::sphere(1.0, 1.0));
+        own.joint(&format!("{name}_rail"), BodyId::GROUND, body, Joint::prismatic([0.0, 0.0, 1.0]));
+        own.show(body, shape, [1.0; 4]);
+    }
+    let mut project = Project::new();
+    project.add_mechanism(own);
+    let model = project.model(Some("strips"), &[]).unwrap();
+    let model = model.compile(&CompileOptions::default()).unwrap();
+    let mut run = model.simulate(&Options::until(0.1)).unwrap();
+    run.run().unwrap();
+    let own = run.view_within(&ViewOptions::default(), 500_000).unwrap();
+    assert!(own.page.len() < 100_000, "{}", own.page.len());
+    assert_eq!(own.left_out, ["Boxes stand for the shapes of large."]);
+    let whole = run.view_within(&ViewOptions::default(), 5_000_000).unwrap();
+    assert_eq!(whole.left_out, [] as [String; 0]);
+}
+
 /// Old values move to a file if the memory has a limit.
 #[test]
 fn a_page_needs_no_values_in_memory() {

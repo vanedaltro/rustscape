@@ -7,6 +7,7 @@ use rustscape::session;
 
 use crate::data::{channels, make};
 use crate::error::raise;
+use crate::notebook;
 use crate::results::{Results, export_units};
 
 /// The faults that parts state as a list of `Fault`.
@@ -64,6 +65,12 @@ impl FaultTable {
     #[pyo3(signature = (units="declared"))]
     fn to_text(&self, py: Python<'_>, units: &str) -> PyResult<String> {
         Ok(self.0.to_text(export_units(py, units)?))
+    }
+
+    /// What a notebook shows.
+    #[pyo3(name = "_repr_html_")]
+    fn shown<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, PyAny>> {
+        notebook::call(slf.py(), "show_faults", (slf,))
     }
 
     fn __len__(&self) -> usize {

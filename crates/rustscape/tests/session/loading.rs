@@ -124,6 +124,31 @@ fn a_model_can_be_built_in_rust() {
 }
 
 #[test]
+fn models_know_their_diagrams() {
+    let mut project = Project::from_text("pair.scape", PAIR);
+    project.add_text("parts/relax.scape", RELAX);
+    let model = project.model(Some("pair"), &[("second.tau", "{3, 's'}")]).unwrap();
+    let drawn = model.diagram(1).unwrap();
+    assert_eq!(drawn, project.diagram(Some("pair"), &[], 1).unwrap());
+    assert_eq!(drawn.blocks.len(), 2);
+    let compiled = model.compile(&CompileOptions::default()).unwrap();
+    assert_eq!(compiled.diagram(1).unwrap(), drawn);
+
+    let mut library = Library::new();
+    let mut inner = ComponentBuilder::new(&library, "inner");
+    let x = inner.variable("x", "1").unwrap();
+    inner.equation(x, Expr::quantity(1.0, "1")).unwrap();
+    let inner = library.add(inner.finish().unwrap());
+    let mut outer = ComponentBuilder::new(&library, "outer");
+    outer.child("a", inner).unwrap();
+    let outer = library.add(outer.finish().unwrap());
+    let built = Model::built(&library, outer).unwrap().diagram(1).unwrap();
+    assert_eq!((built.name.as_str(), built.blocks[0].name.as_str()), ("outer", "a"));
+    let model = Model::from(library.flatten(outer).unwrap());
+    fails(model.diagram(1), "not-drawable", "`outer` was not made from components");
+}
+
+#[test]
 fn names_of_methods_and_derivatives_are_those_of_the_command_line() {
     assert_eq!(method("bdf").unwrap(), Method::Bdf { max_order: 5 });
     assert_eq!(method("bdf2").unwrap(), Method::Bdf { max_order: 2 });

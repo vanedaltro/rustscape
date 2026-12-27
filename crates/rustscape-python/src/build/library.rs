@@ -4,6 +4,7 @@ use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard};
 
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
+use rustscape::session;
 use rustscape::{
     DomainBuilder, DomainId, ExprKind, Extrapolation, HostId, Interpolation, Library as Inner,
     Table as Data,
@@ -242,8 +243,8 @@ impl Library {
     fn model(&self, py: Python<'_>, component: &Bound<'_, Definition>) -> PyResult<Model> {
         let component = component.get();
         self.0.check(py, component.library, "component")?;
-        let model = computed(py, || self.0.read().flatten(component.id))?;
-        model.map(Model::from).map_err(|errors| raise(py, &errors.into()))
+        let model = computed(py, || session::Model::built(&self.0.read(), component.id))?;
+        model.map(Model::new).map_err(|error| raise(py, &error))
     }
 
     fn __repr__(&self) -> &'static str {

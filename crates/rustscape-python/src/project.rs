@@ -21,6 +21,7 @@ use crate::digital::DigitalModel;
 use crate::error::{messages, panicked, raise, refuse};
 use crate::faults::{FaultTable, stated};
 use crate::mixed::{self, End, MixedModel};
+use crate::notebook;
 use crate::results::Results;
 use crate::running::computed;
 
@@ -472,12 +473,6 @@ impl Model {
     }
 }
 
-impl From<rustscape::Model> for Model {
-    fn from(model: rustscape::Model) -> Self {
-        Self(model.into())
-    }
-}
-
 #[pymethods]
 impl Model {
     /// The name of the component.
@@ -496,6 +491,25 @@ impl Model {
     #[getter]
     fn parameters<'py>(&self, py: Python<'py>) -> PyResult<Vec<Bound<'py, PyAny>>> {
         channels(py, &self.0.parameters())
+    }
+
+    /// The parts of the model and the connections between them, as a `Figure`.
+    /// Chosen faults are not in it.
+    ///
+    /// Args:
+    ///     levels: How many levels of parts within parts to show.
+    #[pyo3(signature = (levels=1))]
+    fn diagram<'py>(&self, py: Python<'py>, levels: usize) -> PyResult<Bound<'py, PyAny>> {
+        let diagram = computed(py, || self.0.diagram(levels))?;
+        notebook::figure(py, self.0.name(), diagram)
+    }
+
+    /// What a notebook shows.
+    #[pyo3(name = "_repr_html_")]
+    fn shown<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        let diagram = computed(py, || self.0.diagram(1))?;
+        let groups = [("parameter", self.0.parameters())];
+        notebook::model(py, self.0.name(), diagram, &groups, &[])
     }
 
     /// The faults that its parts state, as a list of `Fault`. Any wire can open

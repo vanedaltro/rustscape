@@ -109,6 +109,66 @@ print(frame.attrs["units"]["T"], frame.index.name)
 K time
 ```
 
+## In a notebook
+
+In Jupyter, the last line of a cell is enough to see something. This needs no other package:
+
+| Last line of a cell | What it shows |
+|---|---|
+| A model or a compiled model | Its block diagram, and what can be set. A component without parts has a list of its inputs, parameters and variables instead |
+| `Results`, or a simulation | Curves over the time |
+| A simulation with a mechanism | The motion, which can be played, turned and zoomed |
+| A `NetlistTable` | A table for `op`, and curves for `dc` and `ac` |
+| A `FaultTable` | A table |
+
+`print` and `repr` give the same text as elsewhere.
+
+Of many variables, a cell shows six that change, those of the outermost parts first. Below them, it says how many there are. `plot` chooses others by their names, and `diagram` opens the parts of a model:
+
+```python
+simulation = compiled.simulate(stop=600)
+simulation.set("heater", 400)
+simulation.run()
+
+figure = simulation.results.plot(["heater", "T"], title="An oven")
+figure.save("oven.svg")
+print(figure, model.diagram(levels=2))
+```
+
+```text
+<rustscape.Figure of An oven> <rustscape.Figure of oven>
+```
+
+The curves have the units of the model. If there are more values than the picture has columns, each column has the smallest and the largest of its values, so no peak is lost. A picture has at most 40 curves. If a netlist repeats a sweep for each value of a second source, at most 50 sweeps are drawn for each curve. Long pictures can be scrolled. They are for a quick look: for other pictures, use a package for plotting with the arrays of the results.
+
+`view` shows the motion of a mechanism with plots beside it:
+
+```python
+PENDULUM = """mechanism pendulum
+  bodies
+    bob = sphere({1, 'kg'}, {0.1, 'm'}, at = {[0.5 0 0], 'm'});
+  end
+  joints
+    hinge = revolute(ground, bob, [0 -1 0]);
+  end
+end
+"""
+swing = rustscape.Project.from_text("pendulum.scape", PENDULUM).model().compile().simulate(stop=20)
+swing.run()
+motion = swing.view(["hinge.q"], title="A pendulum", limit=100_000, height=360)
+print(motion, motion.notes[1])
+```
+
+```text
+<rustscape.Motion of A pendulum> Boxes stand for the shapes of bob.
+```
+
+- **Size:** an object adds at most 2 MB to the notebook. For a motion, `limit` is another number of bytes: moments are left out until it fits, and shapes with many triangles become boxes if they need too much room. The cell says what was left out, and so does `motion.notes`. `save_view` writes [the page](../multibody.md#a-page-with-the-motion) without this limit.
+- **Saved notebooks:** diagrams, curves and motions stay in the file. They need no network, no Python and not this package.
+- **Trust:** JupyterLab does not trust a notebook that somebody else ran, and then removes the frame with the motion. Its place says so. Diagrams and curves are there in any case. **Trust Notebook** in the command palette shows the motion, and so does a page from `jupyter nbconvert --to html`. As with any notebook, look at its cells before trusting it.
+- **Safety:** names and titles of a model are only text. Pictures are images, which run nothing, and the page with the motion has a frame of its own that cannot reach the notebook, the network or your files.
+- **Dark notebooks:** diagrams and curves follow the theme of JupyterLab in Chrome and Firefox. In Safari, in an exported page, and for the motion, the setting of the browser can count instead. Each has a background of its own, so it can be read on any page.
+
 ## Functions
 
 A Python function can supply an input. Its argument is the time in seconds:

@@ -87,7 +87,7 @@ Results never change once they were given out. If the simulation goes on, it con
 
 After `restore`, results that were recorded later are dropped. If the snapshot belongs to another simulation or to a branch that was left, the results begin anew at the snapshot. Functions in equations are not part of a snapshot; those of the simulation stay.
 
-So far only Rust and the command line [install and describe packages](packages.md), draw diagrams, [explain a start and profile a run](debugging.md) (`explain_start`, `profile`).
+So far only Rust and the command line [install and describe packages](packages.md) and [explain a start and profile a run](debugging.md) (`explain_start`, `profile`). [Diagrams](packages.md#diagrams) are there in Rust, on the command line and in Python, which also [shows models, results and motions in notebooks](bindings/python.md#in-a-notebook).
 
 ### Looking at a run
 

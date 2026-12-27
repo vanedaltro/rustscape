@@ -27,6 +27,7 @@ mod faults;
 mod functions;
 mod mixed;
 mod netlist;
+mod notebook;
 mod project;
 mod report;
 mod results;

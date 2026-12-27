@@ -91,6 +91,7 @@ from ._native import (
     seconds,
     write_changes,
 )
+from ._notebook import Figure, Motion
 
 __version__ = _version("rustscape")
 
@@ -127,6 +128,7 @@ __all__ = [
     "FaultChange",
     "FaultParameter",
     "FaultTable",
+    "Figure",
     "Fit",
     "FrequencyResponse",
     "InputChange",
@@ -140,6 +142,7 @@ __all__ = [
     "ModeChange",
     "Model",
     "ModelMessage",
+    "Motion",
     "Netlist",
     "NetlistTable",
     "NoiseSource",

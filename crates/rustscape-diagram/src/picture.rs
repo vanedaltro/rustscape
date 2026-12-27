@@ -1,6 +1,6 @@
 //! Pictures of what is connected to what.
 
-use rustscape_ir::Diagnostic;
+use rustscape_ir::{ComponentId, Diagnostic, Library};
 use rustscape_lang::model::Project;
 use serde::Serialize;
 
@@ -156,10 +156,34 @@ impl Diagram {
         levels: usize,
     ) -> Result<Self, Vec<Diagnostic>> {
         let built = project.build(name, overrides)?.ok_or_else(|| vec![open_type(name)])?;
+        Self::draw(project, &built.library, built.component, levels)
+    }
+
+    /// Like [`new`](Self::new) for a component that a program built without a
+    /// file, so that no comment says where its parts stand.
+    ///
+    /// # Errors
+    ///
+    /// Fails if a picture with so many levels would have too many parts.
+    pub fn of(
+        library: &Library,
+        component: ComponentId,
+        levels: usize,
+    ) -> Result<Self, Vec<Diagnostic>> {
+        Self::draw(&Project::new(), library, component, levels)
+    }
+
+    fn draw(
+        project: &Project,
+        library: &Library,
+        component: ComponentId,
+        levels: usize,
+    ) -> Result<Self, Vec<Diagnostic>> {
         if levels > 1 {
             // A few components within each other can stand for billions of parts.
-            let count = network::count(&built.library, built.component, levels);
+            let count = network::count(library, component, levels);
             if count > MOST_PARTS {
+                let name = &library.component(component).name;
                 let text = format!("a picture of `{name}` would show {count} parts");
                 let help = format!(
                     "show fewer levels, or draw one of its parts; {MOST_PARTS} parts are possible"
@@ -167,7 +191,7 @@ impl Diagram {
                 return Err(vec![Diagnostic::error("not-drawable", text).help(help)]);
             }
         }
-        Ok(network::diagram(project, &built.library, built.component, levels.max(1), false))
+        Ok(network::diagram(project, library, component, levels.max(1), false))
     }
 
     /// Where each block stands: where a comment asks for, or else where its
@@ -193,6 +217,14 @@ impl Diagram {
     /// The picture as SVG. The same diagram always gives the same text.
     #[must_use]
     pub fn svg(&self) -> String {
-        svg::draw(self)
+        svg::draw(self, false)
+    }
+
+    /// The picture as SVG with two sets of colours: the reader gets a dark
+    /// background where dark pages are preferred, and that of [`svg`](Self::svg)
+    /// elsewhere.
+    #[must_use]
+    pub fn adaptive_svg(&self) -> String {
+        svg::draw(self, true)
     }
 }
