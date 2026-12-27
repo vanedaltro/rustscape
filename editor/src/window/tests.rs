@@ -373,6 +373,68 @@ fn somebody_is_asked_before_changes_are_left(cx: &mut TestAppContext) {
     assert_eq!(desk.now(), first);
 }
 
+#[gpui::test]
+fn what_is_done_during_a_change_waits_for_it(cx: &mut TestAppContext) {
+    let mut desk = open(cx);
+    let files = given(&[("room.scape", MODEL), ("chamber.scape", CHAMBER)]);
+    desk.shell(|own, window, cx| own.take_files(Ok(files), window, cx));
+    desk.settle();
+    let set = |own: &mut Desk<'_>, unit: &str| {
+        own.change(serde_json::json!({"act": "set", "block": "supply", "parameter": "v0",
+            "value": "20", "unit": unit}));
+    };
+    // A link has the change that the engine still works on.
+    set(&mut desk, "V");
+    desk.shell(|own, _, cx| own.share(cx));
+    desk.wait(|own, _| own.waits.is_none());
+    let said = desk.shell(|own, _, cx| own.said(cx).to_string());
+    assert!(Work::linked(&said).unwrap().files[0].text.contains("{20, 'V'}"), "{said}");
+
+    // An own copy is such a change too, and a run waits for it.
+    let document = desk.document.clone();
+    desk.cx.update(|_, cx| {
+        let part = "foundation.electrical.sources.dc_voltage".to_owned();
+        document.update(cx, |own, cx| own.show(Some(part), cx));
+    });
+    desk.until(|own, _| own.shown().is_some() && own.is_current());
+    desk.cx.update(|_, cx| document.update(cx, Document::copy_own));
+    assert!(desk.read(|own, _| own.is_changing()));
+    desk.write(&[("stop", "1 s")]);
+    assert!(desk.run().starts_with("Ended at 1 s"));
+    assert_eq!(desk.read(|own, _| own.files().len()), 3);
+
+    // No other model is opened if the last change is refused. The window goes on
+    // with this one, and does not wait for the other one.
+    desk.cx.update(|_, cx| document.update(cx, |own, cx| own.up(0, cx)));
+    desk.until(|own, _| own.is_model() && own.is_current());
+    let now = desk.now();
+    set(&mut desk, "kg");
+    desk.shell(|own, _, cx| own.replace(Work::first(), cx));
+    desk.until(|own, _| !own.is_changing());
+    desk.shell(|own, _, _| assert!(own.opening.is_none()));
+    assert_eq!(desk.now(), now);
+}
+
+#[gpui::test]
+fn a_run_of_the_model_before_gives_no_curves_to_the_next_one(cx: &mut TestAppContext) {
+    let mut desk = open(cx);
+    desk.write(&[("stop", "1e5 s"), ("max-step", "1 ms")]);
+    desk.shell(|own, window, cx| own.begin(&Run, window, cx));
+    desk.wait(|own, cx| own.sides[0].runner.read(cx).done() > 0.0);
+    let files = given(&[("room.scape", MODEL), ("chamber.scape", CHAMBER)]);
+    desk.shell(|own, window, cx| own.propose(Work::given(files).unwrap(), window, cx));
+    desk.settle();
+    desk.shell(|own, _, cx| {
+        assert!(own.is_idle(cx) && own.results.read(cx).read().is_empty());
+        assert_eq!(own.said(cx), "Opened room");
+    });
+    // Values that only the link has are named.
+    let plan = r#"{"text":"component a\nend\n","set":"R = 5 Ohm"}"#;
+    desk.shell(|own, window, cx| own.propose(Work::linked(plan).unwrap(), window, cx));
+    desk.settle();
+    assert!(desk.shell(|own, _, cx| own.said(cx)).contains("R = 5 Ohm"));
+}
+
 /// The columns of a file by their titles.
 fn columns(table: &str) -> BTreeMap<&str, Vec<&str>> {
     let mut lines = table.lines().map(|own| own.split(','));

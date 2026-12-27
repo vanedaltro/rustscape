@@ -6,7 +6,7 @@ use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_component::{Sizable as _, WindowExt as _};
 use gpui_kit_assets::IconName;
 
-use super::{Kept, Shell, Wait};
+use super::{Kept, Runner, Shell, Wait};
 use crate::document::File;
 use crate::parameters::Parameters;
 use crate::save::{Given, Saved, choose, save};
@@ -56,7 +56,7 @@ impl Shell {
         });
     }
 
-    fn replace(&mut self, work: Work, cx: &mut Context<Self>) {
+    pub(super) fn replace(&mut self, work: Work, cx: &mut Context<Self>) {
         let files = work.files.clone();
         self.opening = Some(work);
         self.document.update(cx, |own, cx| own.load(files, cx));
@@ -71,8 +71,17 @@ impl Shell {
         self.settings.update(cx, |own, cx| own.take(&work.settings, window, cx));
         self.results.update(cx, |own, cx| own.begin(work.show, cx));
         self.faults.update(cx, crate::faults::Faults::clear);
+        // A run that still goes on would show its curves as those of this model.
+        for own in &mut self.sides {
+            own.messages.clear();
+            own.runner.update(cx, Runner::abandon);
+        }
         self.emptied = true;
-        self.said = Some(format!("Opened {}", work.files[0].name()).into());
+        let said = match work.settings.get(crate::work::SET) {
+            Some(set) => format!("The editor left out values of the link: {set}"),
+            None => format!("Opened {}", work.files[0].name()),
+        };
+        self.said = Some(said.into());
         cx.notify();
     }
 
@@ -181,10 +190,20 @@ impl Shell {
     pub(super) fn keep(&mut self, _: &mut Context<Self>) {}
 
     /// Puts the model into the address of the page.
-    #[cfg(target_family = "wasm")]
-    fn share(&mut self, cx: &mut Context<Self>) {
+    #[cfg(any(test, target_family = "wasm"))]
+    pub(super) fn share(&mut self, cx: &mut Context<Self>) {
         self.parameters.update(cx, Parameters::commit_all);
+        if self.document.read(cx).is_changing() {
+            self.waits = Some(Wait::Share);
+            self.tell_somebody("Waiting for the last change", cx);
+            return;
+        }
+        self.waits = None;
         let plan = self.work(cx).plan();
+        // A test has no address and reads what would be there.
+        #[cfg(not(target_family = "wasm"))]
+        self.tell_somebody(plan, cx);
+        #[cfg(target_family = "wasm")]
         cx.spawn(async move |own, cx| {
             let said = match crate::page::share(&plan).await {
                 Ok(true) => "The link with the model is copied".to_owned(),
@@ -230,7 +249,9 @@ impl Shell {
         });
         match work {
             // The address of this tab can have the model that is open anyway.
-            Ok(work) if work.files == self.document.read(cx).files() => {}
+            Ok(work)
+                if work.files == self.document.read(cx).files()
+                    && work.settings == self.settings.read(cx).given(cx) => {}
             Ok(work) => self.propose(work, window, cx),
             Err(why) => self.tell_somebody(why, cx),
         }

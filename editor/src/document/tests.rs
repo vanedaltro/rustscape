@@ -471,3 +471,25 @@ fn bodies_of_a_mechanism_are_set_and_moved_but_not_removed(cx: &mut TestAppConte
     });
     assert_eq!(desk.now(), before);
 }
+
+#[gpui::test]
+fn letters_typed_right_after_another_file_was_opened_are_a_step_of_their_own(
+    cx: &mut TestAppContext,
+) {
+    let mut desk = open(cx);
+    desk.load_files(&[MODEL, CHAMBER]);
+    desk.after("component room");
+    desk.cx.simulate_input("s");
+    desk.act(|own, cx| own.enter("inside", cx));
+    desk.after("component chamber");
+    desk.cx.simulate_input("x");
+    desk.act(|own, cx| own.up(0, cx));
+    for wanted in
+        ["component chamberx", "component chamber\n", "component rooms", "component room\n"]
+    {
+        desk.undo();
+        assert!(desk.now().starts_with(wanted), "{wanted}: {}", desk.now());
+        assert_eq!(desk.read(|own, _| own.files().len()), 2);
+    }
+    assert!(desk.read(|own, _| !own.is_changed()));
+}

@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::document::File;
 use crate::save::Given;
+use crate::scape;
 use crate::zip;
 
 /// The model that a visitor sees first, how long it runs and what it shows.
@@ -84,9 +85,13 @@ impl Work {
     /// The model of a link.
     #[cfg(any(test, target_family = "wasm"))]
     pub fn linked(plan: &str) -> Option<Self> {
-        let Plan { text, stop, rtol, every, show, files, more } =
+        let Plan { text, stop, rtol, every, set, show, files, more } =
             serde_json::from_str(plan).ok()?;
         let mut settings = more;
+        let stop = if stop.is_empty() { stop_of(&text).to_owned() } else { stop };
+        // The editor has no place for values besides the text. Its window says so.
+        settings
+            .extend(Some(set).filter(|own| !own.trim().is_empty()).map(|own| (SET.into(), own)));
         let given = [("stop", stop), ("rtol", rtol), ("interval", every)];
         let given = given.into_iter().filter(|(_, own)| !own.is_empty() && own != USUAL);
         settings.extend(given.map(|(name, own)| (name.to_owned(), own)));
@@ -122,12 +127,15 @@ impl Work {
             } else {
                 return Err(format!("{name} is no model. Its name should end in .scape or .zip"));
             };
+            let inside = without_folder(inside);
             if inside.is_empty() {
                 return Err(format!("{name} has no file whose name ends in .scape"));
             }
             for (path, bytes) in inside {
                 let text = String::from_utf8(bytes).map_err(|_| format!("{name} is no text"))?;
-                let mut file = File::new(text.replace("\r\n", "\n"));
+                // Some programs begin a text with a mark that nobody sees.
+                let text = text.trim_start_matches('\u{feff}').replace("\r\n", "\n");
+                let mut file = File::new(text);
                 // Folders belong to the names of components.
                 if let Some((folder, _)) = path.rsplit_once('/') {
                     file.path = format!("{folder}/{}", file.path);
@@ -141,9 +149,11 @@ impl Work {
         // The model that runs is the one that no other one uses.
         let is_used = |own: &File| {
             let others = files.iter().filter(|other| other.path != own.path);
-            others.into_iter().any(|other| mentions(&other.text, &own.name()))
+            others.into_iter().any(|other| uses(&other.text, &own.name()))
         };
-        let first = files.iter().position(|own| !is_used(own)).unwrap_or(0);
+        let runs = |own: &File| scape::runs(&own.text);
+        let first = files.iter().position(|own| runs(own) && !is_used(own));
+        let first = first.or_else(|| files.iter().position(runs)).unwrap_or(0);
         let first = files.remove(first);
         files.insert(0, first);
         let settings = Self::one(&files[0].text, "", &[]).settings;
@@ -161,16 +171,63 @@ fn stop_of(text: &str) -> &str {
     said.map_or("10 s", str::trim)
 }
 
-/// Whether a text has a name outside of comments.
-fn mentions(text: &str, name: &str) -> bool {
-    let is_part = |letter: char| letter.is_alphanumeric() || letter == '_';
-    let code = text.lines().map(|line| line.split('%').next().unwrap_or_default());
-    code.into_iter().any(|line| {
-        line.match_indices(name).any(|(at, _)| {
-            !line[..at].ends_with(is_part) && !line[at + name.len()..].starts_with(is_part)
-        })
+/// Whether a text has parts of a component, or extends it. The same name can also
+/// be that of a variable, which says nothing about files.
+fn uses(text: &str, name: &str) -> bool {
+    let mut is_inside = false;
+    scape::without_comments(text).lines().map(str::trim_start).any(|line| {
+        let word = line.split(|own: char| !is_part(own)).next().unwrap_or_default();
+        if scape::SECTIONS.contains(&word) {
+            is_inside = word == "components";
+        }
+        match line.split_once('<') {
+            Some((_, base)) if word == "component" => has(base, name),
+            _ => is_inside && line.split_once('=').is_some_and(|(_, own)| has(own, name)),
+        }
     })
 }
+
+/// Whether a letter can be in a name.
+fn is_part(letter: char) -> bool {
+    letter.is_alphanumeric() || letter == '_'
+}
+
+/// Whether a full name stands somewhere in a line.
+fn has(line: &str, name: &str) -> bool {
+    line.match_indices(name).any(|(at, _)| {
+        let before = |own: char| is_part(own) || own == '.';
+        !line[..at].ends_with(before) && !line[at + name.len()..].starts_with(is_part)
+    })
+}
+
+/// Files without the folder that all of them are in. Many programs put the folder
+/// of a project around its files, and it is no part of the names then.
+fn without_folder(mut files: Vec<(String, Vec<u8>)>) -> Vec<(String, Vec<u8>)> {
+    loop {
+        let Some(folder) = files.first().and_then(|own| own.0.split_once('/')) else { break };
+        let folder = format!("{}/", folder.0);
+        // The files say so if it is a part of their names.
+        let name = format!("{}.", folder.trim_start_matches('+').trim_end_matches('/'));
+        let is_name = |text: &[u8]| {
+            let text = scape::without_comments(&String::from_utf8_lossy(text));
+            let begins = |own: (&str, &str)| own.1.trim_start().starts_with(&name);
+            text.lines().any(|own| own.split_once(['=', '<']).is_some_and(begins))
+        };
+        if !files.iter().all(|own| own.0.starts_with(&folder))
+            || folder.starts_with('+')
+            || files.iter().any(|own| is_name(&own.1))
+        {
+            break;
+        }
+        for own in &mut files {
+            own.0.drain(..folder.len());
+        }
+    }
+    files
+}
+
+/// The name among the settings of values that a link has beside its text.
+pub const SET: &str = "set";
 
 /// The usual tolerance, which the page that runs models writes into its links.
 #[cfg(any(test, target_family = "wasm"))]
@@ -185,6 +242,9 @@ struct Plan {
     stop: String,
     rtol: String,
     every: String,
+    /// Values of parameters, which only the page that runs models has.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    set: String,
     show: Vec<String>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     files: BTreeMap<String, String>,
@@ -266,6 +326,48 @@ mod tests {
         let empty = zip::write([("readme", &b"x"[..])]).unwrap();
         assert!(Work::given(vec![("a.zip".into(), empty)]).unwrap_err().contains("no file"));
         assert!(Work::given(vec![("a.scape".into(), vec![0xff])]).unwrap_err().contains("text"));
+    }
+
+    #[test]
+    fn the_model_that_runs_is_found_by_its_parts() {
+        // Both others have a variable with the name of the model.
+        let copy = "component my_gear\n variables\n  motor = 1;\n end\n equations\n  \
+                    motor == motor;\n end\nend\n";
+        let left = "component old\n variables\n  motor = 1;\n end\nend\n";
+        let model = "component motor\n components\n  g(1) = my_gear(a = 1);\n end\nend\n";
+        let helper = "function y = double(x)\n y = 2*x;\nend\n";
+        let all = [("h.scape", helper), ("a.scape", copy), ("b.scape", model), ("c.scape", left)];
+        assert_eq!(given(&all).unwrap().files[0].name(), "motor");
+        let base = [("a.scape", "component a\nend\n"), ("b.scape", "component b < a\nend\n")];
+        assert_eq!(given(&base).unwrap().files[0].name(), "b");
+        assert_eq!(given(&all[..1]).unwrap().files[0].name(), "double");
+        // Some programs for Windows begin a text with a mark.
+        let marked = given(&[("a.scape", "\u{feff}component a\r\nend\r\n")]).unwrap();
+        assert_eq!((&*marked.files[0].path, &*marked.files[0].text), ("a.scape", base[0].1));
+    }
+
+    #[test]
+    fn the_folder_around_a_project_is_no_part_of_its_names() {
+        let names = |files: &[(&str, &str)]| {
+            let zip = zip::write(files.iter().map(|own| (own.0, own.1.as_bytes()))).unwrap();
+            let own = Work::given(vec![("a.zip".into(), zip)]).unwrap();
+            own.files.iter().map(File::name).collect::<Vec<_>>()
+        };
+        let both = [("drive/gear.scape", TWO[0]), ("drive/motor.scape", TWO[1])];
+        assert_eq!(names(&both), ["motor", "gear"]);
+        let part = TWO[1].replace("= gear", "= parts.gear");
+        let inner = [("drive/parts/gear.scape", TWO[0]), ("drive/motor.scape", &part)];
+        assert_eq!(names(&inner), ["motor", "parts.gear"]);
+        let full = TWO[1].replace("= gear", "= drive.gear");
+        assert_eq!(names(&[both[0], ("drive/motor.scape", &full)]), ["drive.motor", "drive.gear"]);
+        assert_eq!(names(&[("+drive/gear.scape", TWO[0])]), ["drive.gear"]);
+    }
+
+    #[test]
+    fn values_beside_the_text_of_a_link_are_not_forgotten() {
+        let own = Work::linked(r#"{"text":"component a\n% Run: 3 s\nend\n","set":"R = 5 Ohm"}"#);
+        let own = own.unwrap();
+        assert_eq!((&*own.settings[SET], &*own.settings["stop"]), ("R = 5 Ohm", "3 s"));
     }
 
     #[test]

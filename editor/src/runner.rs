@@ -187,6 +187,13 @@ impl Runner {
         cx.notify();
     }
 
+    /// Ends a run whose results nobody wants, since another model is open.
+    pub fn abandon(&mut self, cx: &mut Context<Self>) {
+        if !self.is_idle() {
+            self.end("Ready".into(), cx);
+        }
+    }
+
     /// Asks for the values of a column of the last results.
     pub fn column(&mut self, index: usize) {
         if let Some(engine) = &mut self.engine {

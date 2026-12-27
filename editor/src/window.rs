@@ -48,6 +48,20 @@ struct Side {
 enum Wait {
     Run,
     Save,
+    #[cfg(any(test, target_family = "wasm"))]
+    Share,
+}
+
+impl Wait {
+    /// What is not done if the change is refused.
+    fn said(self) -> &'static str {
+        match self {
+            Self::Run => "run",
+            Self::Save => "saved",
+            #[cfg(any(test, target_family = "wasm"))]
+            Self::Share => "linked",
+        }
+    }
 }
 
 /// What the storage of the browser has of the model.
@@ -203,27 +217,43 @@ impl Shell {
     fn follow(&mut self, news: &News, window: &mut Window, cx: &mut Context<Self>) {
         match news {
             News::Opened => self.opened(window, cx),
-            News::Said(said) => self.tell_somebody(said.clone(), cx),
+            News::Said(said) => {
+                self.tell_somebody(said.clone(), cx);
+                // Making an own copy ends with this.
+                self.go_on(cx);
+            }
             News::Messages => {
                 self.keep(cx);
                 let messages = self.document.read(cx).messages();
                 self.results.update(cx, |own, cx| own.set_messages(messages, cx));
                 cx.notify();
             }
-            News::Done { .. } if !self.document.read(cx).is_changing() => match self.waits {
-                Some(Wait::Run) => self.start(cx),
-                Some(Wait::Save) => self.save_model(cx),
-                None => {}
-            },
+            News::Done { .. } => self.go_on(cx),
             News::Refused { .. } => {
+                // No other model is opened then, and the present one is kept as before.
+                self.opening = None;
+                self.keep(cx);
                 if let Some(own) = self.waits.take() {
-                    let what = if own == Wait::Run { "run" } else { "saved" };
-                    let text = format!("Not {what}, since the last change was refused");
+                    let text = format!("Not {}, since the last change was refused", own.said());
                     self.tell_somebody(text, cx);
                 }
             }
             // The panels hear these themselves.
-            News::Diagram | News::Done { .. } | News::Leaving | News::Find(_) => {}
+            News::Diagram | News::Leaving | News::Find(_) => {}
+        }
+    }
+
+    /// Does what waits for the last change, if that is in the text now.
+    fn go_on(&mut self, cx: &mut Context<Self>) {
+        if self.document.read(cx).is_changing() {
+            return;
+        }
+        match self.waits {
+            Some(Wait::Run) => self.start(cx),
+            Some(Wait::Save) => self.save_model(cx),
+            #[cfg(any(test, target_family = "wasm"))]
+            Some(Wait::Share) => self.share(cx),
+            None => {}
         }
     }
 

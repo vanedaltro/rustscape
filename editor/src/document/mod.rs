@@ -708,21 +708,21 @@ impl Document {
                 let _ = cx.update_window(window, |_, window, cx| {
                     own.update(cx, |own, cx| {
                         own.changing = None;
-                        match own.read::<Own>(answer, cx) {
+                        let said = match own.read::<Own>(answer, cx) {
                             _ if own.version != version => {
-                                let text = "Not copied, since the text was changed at that time";
-                                cx.emit(News::Said(text.into()));
+                                "Not copied, since the text was changed at that time".into()
                             }
                             Ok(Own { files, .. }) if !files.is_empty() => {
-                                own.take_copies(depth, files, window, cx);
+                                own.take_copies(depth, files, window, cx)
                             }
                             Ok(Own { messages, .. }) => {
-                                let text = format!("Not copied. {}", reason(&messages));
-                                cx.emit(News::Said(text.into()));
+                                format!("Not copied. {}", reason(&messages)).into()
                             }
-                            Err(trouble) => cx.emit(News::Said(trouble)),
-                        }
+                            Err(trouble) => trouble,
+                        };
                         own.go_on(cx);
+                        // Who waits for the last change hears first if that is refused.
+                        cx.emit(News::Said(said));
                         own.fulfil(cx);
                     })
                 });
@@ -731,14 +731,14 @@ impl Document {
     }
 
     /// Adds the files of own copies. The first one is that of the text, and the
-    /// others are the levels below `depth`.
+    /// others are the levels below `depth`. The result is what was done, in words.
     fn take_copies(
         &mut self,
         depth: usize,
         new: Vec<(String, String)>,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
+    ) -> SharedString {
         let (mut files, mut levels) = (self.files(), self.levels.clone());
         let copies = new.iter().filter(|(path, _)| *path != self.path);
         for (level, (path, _)) in levels[depth..].iter_mut().zip(copies) {
@@ -753,7 +753,7 @@ impl Document {
         let open = innermost(&files, &levels);
         let name = files[open].name();
         self.jump(Stand { files, open, levels }, window, cx);
-        cx.emit(News::Said(format!("{name} is your own component now").into()));
+        format!("{name} is your own component now").into()
     }
 
     /// Whether the diagram can be changed, at the latest in a moment.
