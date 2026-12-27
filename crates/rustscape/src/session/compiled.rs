@@ -5,6 +5,7 @@ use std::sync::{Arc, OnceLock};
 use super::project::Source;
 use super::{Error, Options, Outcome, Simulation, quantity};
 use crate::analysis::si_unit;
+use crate::diagram::Diagram;
 use crate::results::EnergyMeter;
 use crate::solver::{Settings, Simulator, Start};
 use crate::units::Unit;
@@ -103,6 +104,16 @@ impl CompiledModel {
     #[must_use]
     pub fn name(&self) -> &str {
         &self.0.compiled.model().name
+    }
+
+    /// The parts of the model and the connections between them, like
+    /// [`Model::diagram`](super::Model::diagram).
+    ///
+    /// # Errors
+    ///
+    /// Fails like [`Model::diagram`](super::Model::diagram).
+    pub fn diagram(&self, levels: usize) -> Outcome<Diagram> {
+        self.source().diagram(self.name(), levels)
     }
 
     /// The inputs, which a run or a function supplies.

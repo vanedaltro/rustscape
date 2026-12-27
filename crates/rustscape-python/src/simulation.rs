@@ -6,7 +6,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use pyo3::PyTraverseError;
 use pyo3::gc::PyVisit;
 use pyo3::prelude::*;
-use pyo3::types::PyDict;
+use pyo3::types::{PyDict, PyTuple};
 use rustscape::analysis::{Free, Trim};
 use rustscape::session;
 use rustscape::session::{Outcome, RunEnd, SampleOutcome, ViewOptions};
@@ -23,6 +23,7 @@ use crate::error::{check_callable, messages, raise, unusable};
 use crate::exclusive::Exclusive;
 use crate::faults;
 use crate::functions::{Input, Manner, Owned, equation, failure};
+use crate::notebook;
 use crate::report::{energy, method_name, summary};
 use crate::results::Results;
 use crate::running::detached;
@@ -394,6 +395,38 @@ impl Simulation {
         let mut options = ViewOptions::default();
         (options.plots, options.title) = (plots, title);
         self.work(py, |run| run.save_view(path, &options))
+    }
+
+    /// The mechanisms of the model in motion, as a `Motion` that a notebook shows.
+    ///
+    /// Args:
+    ///     plots: Patterns of recorded variables to be plotted beside the motion.
+    ///     title: The title. Without it, this is the name of the model.
+    ///     limit: The most bytes that it may add to a notebook. Moments are left out
+    ///         and large shapes become boxes until it fits; `notes` says so.
+    ///     height: The height of the frame in pixels.
+    #[pyo3(signature = (plots=Vec::new(), title=None, *, limit=notebook::LIMIT, height=480))]
+    #[pyo3(text_signature = "($self, plots=(), title=None, *, limit=2000000, height=480)")]
+    fn view<'py>(
+        &self,
+        py: Python<'py>,
+        plots: Vec<String>,
+        title: Option<String>,
+        limit: usize,
+        height: u32,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let mut options = ViewOptions::default();
+        (options.plots, options.title) = (plots, title);
+        let (page, notes) = self.work(py, |run| notebook::page(run, &options, limit))?;
+        let name = options.title.unwrap_or_else(|| self.model.name().to_owned());
+        notebook::call(py, "Motion", (name, page, PyTuple::new(py, notes)?, height))
+    }
+
+    /// What a notebook shows.
+    #[pyo3(name = "_repr_html_")]
+    fn shown<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, PyAny>> {
+        let model = slf.getattr("model")?.getattr("_repr_html_")?;
+        notebook::call(slf.py(), "show_simulation", (slf, model))
     }
 
     /// Problems that did not prevent the run, as a list of `Message`.

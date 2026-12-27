@@ -1023,7 +1023,8 @@ impl Simulation {
             let places = scene.scenery.poses(&values)?;
             reach = places.iter().map(|own| length(&own.position)).fold(reach, f64::max);
         }
-        Ok(json!({ "bodies": self.bodies(2.0 * reach) }).to_string())
+        Ok(json!({ "bodies": self.bodies(2.0 * reach, &std::collections::BTreeSet::new()) })
+            .to_string())
     }
 }
 

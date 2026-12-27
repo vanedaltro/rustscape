@@ -1,5 +1,6 @@
 //! A page that shows how a mechanism moves.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use serde_json::{Value, json};
@@ -7,6 +8,10 @@ use serde_json::{Value, json};
 use super::{Channel, Outcome, Simulation};
 use crate::results::Selection;
 use crate::{Diagnostic, Facets, Figure, Pose};
+
+mod bounded;
+
+pub use bounded::BoundedView;
 
 /// The page, with places for its title and data.
 const PAGE: &str = include_str!("view/page.html");
@@ -82,12 +87,16 @@ fn escaped(text: &str) -> String {
     own
 }
 
+/// The last row of each time.
+fn distinct(times: &[f64]) -> impl Iterator<Item = usize> + '_ {
+    (0..times.len()).filter(|row| times.get(row + 1).is_none_or(|next| *next > times[*row]))
+}
+
 /// Rows at increasing times, at most `most`, that are spread over the whole
 /// time. Of several rows with the same time, the last counts.
 fn moments(times: &[f64], most: usize) -> Vec<usize> {
     let (Some(first), Some(last)) = (times.first(), times.last()) else { return Vec::new() };
-    let distinct = |row: &usize| times.get(row + 1).is_none_or(|next| *next > times[*row]);
-    let rows: Vec<usize> = (0..times.len()).filter(distinct).collect();
+    let rows: Vec<usize> = distinct(times).collect();
     if rows.len() <= most {
         return rows;
     }
@@ -207,8 +216,8 @@ impl Simulation {
         let model = self.model().inner().model();
         self.check_view(options)?;
         let title = options.title.as_deref().unwrap_or(&model.name);
-        let mut data = self.scene()?;
-        data["plots"] = Value::Array(self.plots(&options.plots)?);
+        let (mut data, _) = self.scene(MOMENTS, &BTreeSet::new())?;
+        data["plots"] = Value::Array(self.plots(&options.plots, MOMENTS)?);
         Ok(page(title, "", &data))
     }
 
@@ -285,7 +294,7 @@ impl Simulation {
     /// Fails like [`view`](Self::view).
     pub fn motion(&self) -> Outcome<String> {
         self.check_view(&ViewOptions::default())?;
-        Ok(self.scene()?.to_string())
+        Ok(self.scene(MOMENTS, &BTreeSet::new())?.0.to_string())
     }
 
     /// Writes the page of [`view`](Self::view) to a file, which usually ends in
@@ -345,8 +354,10 @@ impl Simulation {
         Ok(())
     }
 
-    /// Where all bodies are at the chosen moments, and what they look like.
-    fn scene(&self) -> Outcome<Value> {
+    /// Where all bodies are at the chosen moments, at most `most` of them, and what
+    /// they look like. Also returns how many moments there are. `boxes` are the
+    /// facets, counted through all bodies, for which a box is enough.
+    fn scene(&self, most: usize, boxes: &BTreeSet<usize>) -> Outcome<(Value, usize)> {
         let scenes = &self.model().inner().model().scenes;
         let results = &self.results;
         let times = results.times()?;
@@ -356,7 +367,7 @@ impl Simulation {
         }
         let names: Vec<Vec<String>> = scenes.iter().map(crate::Scene::needed).collect();
         let count: usize = scenes.iter().map(|own| own.scenery.figures(1.0).len()).sum();
-        let rows = moments(&times, MOMENTS.min(PLACES / count.max(1)).max(2));
+        let rows = moments(&times, most.min(PLACES / count.max(1)).max(2));
         // For each scene the places of its bodies at each moment.
         let mut poses: Vec<Vec<Vec<Pose>>> = Vec::new();
         for (scene, names) in scenes.iter().zip(&names) {
@@ -376,15 +387,20 @@ impl Simulation {
         }
         let times: Vec<f64> = rows.iter().map(|row| times[*row]).collect();
         let places = (0..rows.len()).flat_map(|k| poses.iter().flat_map(move |own| &own[k]));
-        Ok(json!({
+        let scene = json!({
             "times": doubles(&times),
             "poses": singles(numbers(places)),
-            "bodies": self.bodies(reach)
-        }))
+            "bodies": self.bodies(reach, boxes)
+        });
+        Ok((scene, times.len()))
     }
 
-    pub(super) fn bodies(&self, reach: f64) -> Vec<Value> {
-        let mut bodies = Vec::new();
+    pub(super) fn bodies(&self, reach: f64, boxes: &BTreeSet<usize>) -> Vec<Value> {
+        let (mut bodies, mut count) = (Vec::new(), 0);
+        let mut shape = |own: &Facets| {
+            count += 1;
+            if boxes.contains(&(count - 1)) { facet(&bounded::boxed(own)) } else { facet(own) }
+        };
         for scene in &self.model().inner().model().scenes {
             let size = scene.scenery.figures(1.0).iter().map(radius).fold(0.0, f64::max);
             let far = if reach + size > 0.0 { 1.5 * (reach + size) } else { 1.0 };
@@ -393,7 +409,7 @@ impl Simulation {
                 bodies.push(json!({
                     "name": name,
                     "radius": radius(&figure),
-                    "facets": figure.facets.iter().map(facet).collect::<Vec<_>>()
+                    "facets": figure.facets.iter().map(&mut shape).collect::<Vec<_>>()
                 }));
             }
         }
@@ -419,11 +435,12 @@ impl Simulation {
         Ok(columns)
     }
 
-    fn plots(&self, patterns: &[String]) -> Outcome<Vec<Value>> {
+    /// The plots with at most `most` points each.
+    fn plots(&self, patterns: &[String], most: usize) -> Outcome<Vec<Value>> {
         let (results, times) = (self.results(), self.results.times()?);
         let plot = |own: &Channel| -> Outcome<Value> {
             let values = results.values(&own.name, Some(&own.unit))?;
-            let rows = outline(&values, MOMENTS);
+            let rows = outline(&values, most);
             let pick = |list: &[f64]| rows.iter().map(|row| list[*row]).collect::<Vec<f64>>();
             Ok(json!({
                 "name": own.name,

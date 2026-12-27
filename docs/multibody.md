@@ -372,6 +372,8 @@ run.save_view(&path, &ViewOptions::plotting(&["hinge.q"]))?;
 # Ok::<(), rustscape::session::Error>(())
 ```
 
+In Rust, `view_within` makes a page of at most so many bytes and says what it left out. Python [shows the page in a notebook](bindings/python.md#in-a-notebook).
+
 To see the motion while the run goes on, use [`--watch`](live-view.md) instead.
 
 Bodies look as in films. Several mechanisms of a model are drawn in the same space, each from its own ground. The positions of the joints must be recorded, as they are by default. A page keeps up to 3000 moments, fewer with more than 200 bodies, and has up to 40 plots and a million triangles.

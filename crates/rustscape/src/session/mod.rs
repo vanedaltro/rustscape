@@ -218,7 +218,7 @@ pub use quantity::{density, hertz, seconds};
 pub use results::{Format, Results};
 pub use simulation::{Simulation, Snapshot};
 pub use split::{CouplerError, SplitModel, SplitReport, SplitSimulation};
-pub use view::ViewOptions;
+pub use view::{BoundedView, ViewOptions};
 
 pub use crate::analysis::{Analysis, NoiseSource};
 pub use crate::compiler::Phasor;

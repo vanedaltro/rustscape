@@ -145,4 +145,4 @@ They work behind parts, behind the nodes, inputs and outputs of the component it
 
 ## In Rust
 
-`rustscape::session` has the same: `install_packages`, `installed_packages`, `Project::open_package`, `package_pages` and `Project::diagram`. The network is used only if `Install::network` is true, which it is not by default.
+`rustscape::session` has the same: `install_packages`, `installed_packages`, `Project::open_package`, `package_pages` and `Project::diagram`. `Model::diagram` draws a model that is there already, also one that was built in Rust with `Model::built`. The network is used only if `Install::network` is true, which it is not by default.

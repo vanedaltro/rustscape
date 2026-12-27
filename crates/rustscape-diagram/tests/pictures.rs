@@ -348,3 +348,23 @@ fn mistakes_and_missing_names_are_errors() {
     let wrong = project.source("bad.scape", "component bad\n components\n  a = none;\n end\nend");
     assert!(Diagram::new(&wrong, "bad", &[], 1).is_err());
 }
+
+/// Every colour of the picture has another one for dark pages.
+#[test]
+fn a_picture_for_dark_pages_differs_only_in_its_style() {
+    let diagram = Diagram::new(&plant(), "plant", &[], 2).unwrap();
+    let (usual, adaptive) = (diagram.svg(), diagram.adaptive_svg());
+    let without_style = |svg: &str| {
+        let (start, rest) = svg.split_once("<style>").unwrap();
+        let (style, end) = rest.split_once("</style>").unwrap();
+        (style.to_owned(), format!("{start}{end}"))
+    };
+    let ((usual, body), (adaptive, same)) = (without_style(&usual), without_style(&adaptive));
+    assert_eq!(body, same);
+    let dark = adaptive.strip_prefix(&usual).unwrap();
+    assert!(dark.starts_with("@media (prefers-color-scheme:dark){"));
+    for part in body.split("stroke=\"").skip(1) {
+        let colour = &part[..part.find('"').unwrap()];
+        assert!(colour == "#999" || dark.contains(&format!("[stroke=\"{colour}\"]")), "{colour}");
+    }
+}

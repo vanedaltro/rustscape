@@ -12,6 +12,7 @@ use rustscape::session::Outcome;
 
 use crate::data::{Floats, array, channels, make, view};
 use crate::error::{raise, refuse};
+use crate::notebook;
 use crate::running::computed;
 
 /// Where the numbers of an array are.
@@ -211,6 +212,31 @@ impl Results {
     #[getter]
     fn events(&self) -> Vec<(usize, usize)> {
         self.0.events()
+    }
+
+    /// Curves of recorded variables over the time, as a `Figure`, in the units of
+    /// the model.
+    ///
+    /// Args:
+    ///     variables: Patterns such as `motor.*`, for at most 40 variables. Without
+    ///         any, a few that change are chosen.
+    ///     title: The title. Without it, this is the name of the model.
+    #[pyo3(signature = (variables=None, title=None))]
+    fn plot<'py>(
+        slf: &Bound<'py, Self>,
+        variables: Option<Vec<String>>,
+        title: Option<&str>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let columns = slf.get().0.columns();
+        let names: Vec<&str> = columns.iter().map(|own| &*own.name).collect();
+        let chosen = notebook::chosen(slf.py(), variables.as_deref(), &names)?;
+        notebook::call(slf.py(), "plot", (slf, chosen, title))
+    }
+
+    /// What a notebook shows.
+    #[pyo3(name = "_repr_html_")]
+    fn shown<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, PyAny>> {
+        Self::plot(slf, None, None)?.call_method0("_repr_html_")
     }
 
     /// Writes the results to a file that ends in `.csv`, `.parquet` or

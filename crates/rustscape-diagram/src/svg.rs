@@ -11,6 +11,13 @@ use crate::picture::{Block, BlockKind, Carrier, Diagram, End, Side};
 const COLOURS: [&str; 8] =
     ["#0b5fa5", "#a8430a", "#0a7a5c", "#a3306b", "#6b4fb3", "#7a5c00", "#1b7f93", "#8c2f2f"];
 
+/// The same colours for a dark background, in the same order.
+const DARK_COLOURS: [&str; 8] =
+    ["#4f9fe6", "#e5824a", "#35b08a", "#d877ab", "#a08fe8", "#b89a2e", "#45aebf", "#e07272"];
+
+/// The colour of signals, on white and on a dark background.
+const SIGNAL: (&str, &str) = ("#444444", "#b5b4ad");
+
 /// The colours of the usual domains.
 const KNOWN: [(&str, usize); 7] = [
     ("electrical", 0),
@@ -23,7 +30,7 @@ const KNOWN: [(&str, usize); 7] = [
 ];
 
 fn colour(carrier: &Carrier) -> &'static str {
-    let Carrier::Domain(name) = carrier else { return "#444444" };
+    let Carrier::Domain(name) = carrier else { return SIGNAL.0 };
     let own = short(name);
     let known = KNOWN.iter().find(|(other, _)| *other == own).map(|(_, k)| *k);
     // The same name always has the same colour.
@@ -74,8 +81,26 @@ text{font:12px sans-serif;fill:#1a1a1a}\
 .block{fill:#fff;stroke:#333;stroke-width:1.2}\
 .wire{fill:none;stroke-width:1.6;stroke-linecap:round}";
 
-/// Draws a diagram as a whole file.
-pub fn draw(diagram: &Diagram) -> String {
+/// Rules that replace the colours where the reader prefers a dark background.
+fn dark() -> String {
+    let mut style = "@media (prefers-color-scheme:dark){\
+        text{fill:#f2f1ed}\
+        .kind,.label{fill:#b5b4ad}\
+        .block{fill:#262625;stroke:#a9a8a2}\
+        rect[fill=\"#fff\"]{fill:#1a1a19}"
+        .to_owned();
+    for (light, dark) in COLOURS.into_iter().zip(DARK_COLOURS).chain([SIGNAL]) {
+        let _ =
+            write!(style, "[stroke=\"{light}\"]{{stroke:{dark}}}[fill=\"{light}\"]{{fill:{dark}}}");
+    }
+    style.push('}');
+    style
+}
+
+/// Draws a diagram as a whole file, which is `adaptive` if it also has colours
+/// for a dark background.
+pub fn draw(diagram: &Diagram, adaptive: bool) -> String {
+    let style = if adaptive { STYLE.to_owned() + &dark() } else { STYLE.to_owned() };
     let layout = arrange(diagram);
     let mut carriers = BTreeSet::new();
     collect(diagram, &mut carriers);
@@ -87,7 +112,7 @@ pub fn draw(diagram: &Diagram) -> String {
     let mut text = format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {width} {height}\" \
          width=\"{width}\" height=\"{height}\" role=\"img\">\n<title>{}</title>\n\
-         <style>{STYLE}</style>\n<rect width=\"{width}\" height=\"{height}\" fill=\"#fff\"/>\n",
+         <style>{style}</style>\n<rect width=\"{width}\" height=\"{height}\" fill=\"#fff\"/>\n",
         escape(&diagram.name)
     );
     body(&mut text, diagram, &layout);
@@ -241,6 +266,7 @@ fn kind(block: &Block) -> &'static str {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 
@@ -257,5 +283,22 @@ mod tests {
             .map(|(name, _)| colour(&Carrier::Domain(format!("foundation.x.{name}"))))
             .collect();
         assert_eq!(colours.len(), KNOWN.len());
+    }
+
+    #[test]
+    fn dark_colours_can_be_seen_and_told_apart() {
+        // The contrast of WCAG 2 with the dark background; pictures need 3.
+        let brightness = |colour: &str| {
+            let part = |k: usize| {
+                let own = f64::from(u8::from_str_radix(&colour[k..k + 2], 16).unwrap()) / 255.0;
+                if own <= 0.040_45 { own / 12.92 } else { ((own + 0.055) / 1.055).powf(2.4) }
+            };
+            0.2126 * part(1) + 0.7152 * part(3) + 0.0722 * part(5)
+        };
+        let page = brightness("#1a1a19");
+        for own in DARK_COLOURS.into_iter().chain([SIGNAL.1]) {
+            assert!((brightness(own) + 0.05) / (page + 0.05) > 4.5, "{own}");
+        }
+        assert_eq!(BTreeSet::from(DARK_COLOURS).len(), COLOURS.len());
     }
 }

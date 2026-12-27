@@ -10,6 +10,7 @@ use crate::compiled::Choices;
 use crate::data::array;
 use crate::error::{messages, raise, refuse};
 use crate::functions::Owned;
+use crate::notebook;
 use crate::project::{Model, pairs};
 use crate::results::Results;
 use crate::running::computed;
@@ -230,6 +231,31 @@ impl NetlistTable {
     #[getter]
     fn warnings<'py>(&self, py: Python<'py>) -> PyResult<Vec<Bound<'py, PyAny>>> {
         messages(py, &self.0.warnings)
+    }
+
+    /// Curves over the first column, as a `Figure`. A complex value is shown with its
+    /// size and its angle.
+    ///
+    /// Args:
+    ///     variables: Patterns such as `out.*`, for at most 40 curves. Without any, a few
+    ///         that change are chosen.
+    ///     title: The title.
+    #[pyo3(signature = (variables=None, title=None))]
+    fn plot<'py>(
+        slf: &Bound<'py, Self>,
+        variables: Option<Vec<String>>,
+        title: Option<&str>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let columns = &slf.get().0.columns;
+        let names: Vec<&str> = columns.iter().map(|own| &*own.name).collect();
+        let chosen = notebook::chosen(slf.py(), variables.as_deref(), &names)?;
+        notebook::call(slf.py(), "plot_table", (slf, chosen, title))
+    }
+
+    /// What a notebook shows.
+    #[pyo3(name = "_repr_html_")]
+    fn shown<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, PyAny>> {
+        notebook::call(slf.py(), "show_table", (slf,))
     }
 
     /// Writes the table to a file, whose name ends in `.csv`.
