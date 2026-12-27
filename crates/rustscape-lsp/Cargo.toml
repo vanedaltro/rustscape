@@ -6,6 +6,10 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories = ["development-tools", "simulation"]
+exclude.workspace = true
 
 [dependencies]
 rustscape.workspace = true

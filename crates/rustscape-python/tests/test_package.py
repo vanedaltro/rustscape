@@ -114,3 +114,10 @@ def test_the_shared_scenario(tmp_path: Path) -> None:
         assert "RUSTSCAPE_SCENARIO" not in os.environ, "`just scenario` did not run"
         pytest.skip("run `just scenario` first")
     assert file.read_text() == other.read_text()
+
+
+def test_the_licences_of_all_parts_are_there() -> None:
+    files = metadata.files("rustscape") or []
+    texts = {file.name: file.read_text() for file in files if "LICENSE" in file.name}
+    assert "Permission is hereby granted" in texts["LICENSE"]
+    assert "\nflatbuffers " in texts["LICENSE-parts.txt"]

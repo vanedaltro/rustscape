@@ -1,11 +1,15 @@
 [package]
 name = "rustscape-realtime"
-description = "Steps with a fixed cost for real-time simulation with rustscape"
+description = "Steps with a fixed cost for real-time simulation with rustscape (an internal part of rustscape)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+exclude.workspace = true
 
 [dependencies]
 rustscape-compile.workspace = true

@@ -30,7 +30,7 @@ flowchart LR
   engine --> deploy
 ```
 
-> **Status: early.** What this page shows works and is tested. Interfaces may still change, and nothing is on crates.io, PyPI or LuaRocks yet, so you build it from source. [What comes next](#what-comes-next) lists what is missing.
+> **Status: early.** What this page shows works and is tested. Interfaces may still change. Version 0.1.0 is being prepared: nothing is on crates.io, PyPI or LuaRocks yet, so you build it from source. The [release notes](docs/release-notes.md) name the known mistakes, and [what comes next](#what-comes-next) lists what is missing.
 
 ## One model, several kinds of physics
 
@@ -90,11 +90,13 @@ No equation is solved for anything by hand, and `{12, 'V'}` is a voltage, not on
 
 ### Run it
 
-You need [Rust](https://rustup.rs). In a copy of this repository:
+There is no release to download yet. With [Rust](https://rustup.rs), in a copy of this repository:
 
 ```sh
 cargo install --locked --path crates/rustscape-cli
 ```
+
+[Installing](docs/install.md) has the other parts and what they need. Then:
 
 ```console
 $ rustscape run docs/examples/motor.scape --stop "0.5 s" --interval "0.1 s" --record rotor.w
@@ -143,7 +145,7 @@ for sample in motor.simulate(stop=0.5).sweep(Design.grid({"supply": [6, 12, 24]}
 24 V: 470.6 rad/s
 ```
 
-Build and install the package with [maturin](https://www.maturin.rs), then read the [Python guide](docs/bindings/python.md):
+Until there is a release, build and install the package with [maturin](https://www.maturin.rs), then read the [Python guide](docs/bindings/python.md):
 
 ```sh
 maturin build --release --manifest-path crates/rustscape-python/Cargo.toml --out dist
@@ -335,9 +337,9 @@ The [roadmap](ROADMAP.md) has the order and what each release must show.
 
 ## Documentation
 
-- **Start here:** the [tutorial](docs/tutorial/README.md) goes from a circuit to a domain of your own
+- **Start here:** [install](docs/install.md) it, then the [tutorial](docs/tutorial/README.md) goes from a circuit to a domain of your own
 - **Look it up:** [command line](docs/command-line.md), [model editor](docs/model-editor.md), [language](docs/language/reference.md), [library](docs/library/README.md), [mechanisms and robots](docs/multibody.md), [parts from CAD files](docs/cad.md), [SPICE](docs/spice.md), [FMI](docs/fmi.md), [compiled compact models](docs/osdi.md), [editors](docs/editors.md), [packages](docs/packages.md), [debugging](docs/debugging.md), [amplitudes of alternating networks](docs/phasors.md), [faults](docs/faults.md) and [two studies of them](docs/fault-studies.md), and [what all languages share](docs/bindings.md)
-- **Before you depend on it:** [stability of the interface](docs/api-stability.md), [compatibility](docs/compatibility.md) with the Simscape language and Verilog-AMS, a [comparison with Simscape](docs/compared-with-simscape.md), and [references](docs/references.md)
+- **Before you depend on it:** [release notes](docs/release-notes.md) with the known mistakes, [stability of the interface](docs/api-stability.md), [compatibility](docs/compatibility.md) with the Simscape language and Verilog-AMS, a [comparison with Simscape](docs/compared-with-simscape.md), and [references](docs/references.md)
 - **Take part:** [contributing](CONTRIBUTING.md) has the setup, checks and independence rules; `openspec/specs/` has the requirements that are met, and `openspec/changes/` the design and tasks of the steps that are not finished
 
 ## Licence

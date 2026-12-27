@@ -1,17 +1,17 @@
 name: Model editor
 
 # Builds the programs for the desktop and lets each one open, run and save a
-# model. Nothing here publishes them: download the artifact `editor-*`.
+# model. Nothing here publishes them: download the artifact `release-editor-*`.
 on:
   workflow_dispatch:
-  push:
-    tags: ["editor-v*"]
+  # The workflow of a release starts it, too.
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: editor-${{ github.workflow }}-${{ github.ref }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -46,10 +46,7 @@ jobs:
         run: cargo xtask editor try
       - uses: actions/upload-artifact@v7
         with:
-          name: editor-${{ matrix.platform }}
-          # The archives keep the right to run the program. Windows has none, and
-          # its folder needs no other archive than that of the artifact.
-          path: |
-            target/editor-program/*.tar.gz
-            ${{ runner.os == 'Windows' && 'target/editor-program/rustscape-editor-*/' || '' }}
+          name: release-editor-${{ matrix.platform }}
+          # An archive keeps the right to run the program, which an artifact loses.
+          path: target/release-files
           if-no-files-found: error

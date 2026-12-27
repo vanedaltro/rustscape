@@ -253,6 +253,9 @@ pub fn export(model: &Model, options: &ExportOptions) -> Outcome<Export> {
             let path = format!("binaries/{platform}/{name}.{}", library.extension);
             files.push((path, &library.contents));
             platforms.push(platform.clone());
+            if let Some(licences) = &library.licences {
+                files.push((format!("documentation/licenses/{platform}.txt"), licences));
+            }
         }
     }
     files.sort_by(|(a, _), (b, _)| (a != DESCRIPTION, a).cmp(&(b != DESCRIPTION, b)));

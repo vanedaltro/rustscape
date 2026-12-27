@@ -6,6 +6,8 @@ It needs a C11 compiler. Rust is needed only to build the library.
 
 ## Install
 
+There is no release yet, so build it in a copy of the repository:
+
 ```sh
 just c-install /opt/rustscape
 ```

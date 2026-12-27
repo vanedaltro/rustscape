@@ -109,7 +109,13 @@ A model can have several files, each with one component of the user, and the fir
 
 `just check-editor` runs the lints for both targets and the tests, and builds the page. It is a part of `just check`, which leaves out what this computer has no tools or libraries for, and says so; with `RUSTSCAPE_REQUIRE_EDITOR=1`, as on GitHub, that is a failure. The first time takes several minutes and about 4 GB.
 
-`just editor-program` packs the program for this system with its icon and licences into `target/editor-program`, and lets it open a model, run it, save a copy and end: `rustscape-editor --trial MODEL COPY [TIME]` does this in the real window, and ends with 0 if all of it worked. The workflow `editor.yml` does the same on Linux, macOS and Windows; it starts by hand and for tags that begin with `editor-v`, and publishes nothing. `editor/assets/icon/make.py` makes the icons from `icon.svg`.
+`just editor-program` packs the program for this system with its icon and licences into `target/editor-program`, and lets it open a model, run it, save a copy and end: `rustscape-editor --trial MODEL COPY [TIME]` does this in the real window, and ends with 0 if all of it worked. The workflow `editor.yml` does the same on Linux, macOS and Windows; it starts by hand and for each release, and publishes nothing. `editor/assets/icon/make.py` makes the icons from `icon.svg`.
+
+## Files of a release
+
+`cargo xtask release` packs the crates, programs and libraries with their licences and checksums, and `.github/workflows/release.yml` does so for all systems. A tag or a person starts it, and it publishes nothing. [docs/releasing.md](docs/releasing.md) has the steps.
+
+Until 0.1.0 is out, the pages say that there is no release. If you change such a sentence, change it in `xtask/src/release/wording.toml` as well, which also has the words for the day of the release; a test compares them.
 
 ## Dependencies
 

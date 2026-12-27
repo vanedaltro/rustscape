@@ -1,0 +1,290 @@
+# What the texts say before the release of 0.1.0, and from that day on.
+# `cargo xtask release wording 2027-01-31` changes all of them, with that day in
+# the place of {date}. A test fails if a text is there in neither form.
+
+[[change]]
+file = "docs/install.md"
+before = '''
+> **Version 0.1.0 is not released yet.** Its files are built and tested, but no page offers them, and nothing is on crates.io, PyPI, LuaRocks or the marketplace of Visual Studio Code. Until then, [build rustscape from its source](#from-the-source), or use it [in your browser](https://vanedaltro.github.io/rustscape/run/) without installing anything.
+
+What a release will have, for Linux and macOS on x86-64 and Arm, and for Windows on x86-64:
+
+| For | What | Needs a compiler |
+|---|---|---|
+| The command line and editors | A folder with `rustscape` and `rustscape-lsp` | no |
+| Drawing models | The [model editor](model-editor.md) for the desktop, on macOS only for Arm | no |
+| Python 3.11 or later | A wheel | no |
+| C and C++ | A folder with the library, headers, a CMake package and a file for `pkg-config` | only your own |
+| Lua 5.4 and LuaJIT | A folder with the module, or a package of LuaRocks that builds it | no; the package needs Rust |
+| Rust | Crates | Rust |
+| Visual Studio Code | An extension with the language server | no |'''
+after = '''
+> **Version 0.1.0** was released on {date}. The [release notes](release-notes.md) say what works and what is known not to work. All files are on the [page of the release](https://github.com/vanedaltro/rustscape/releases/tag/v0.1.0). You can also use rustscape [in your browser](https://vanedaltro.github.io/rustscape/run/) without installing anything.
+
+| For | Files at the release |
+|---|---|
+| Linux, x86-64 | `rustscape-0.1.0-x86_64-unknown-linux-gnu.tar.gz` |
+| Linux, Arm | `rustscape-0.1.0-aarch64-unknown-linux-gnu.tar.gz` |
+| macOS, Apple processors | `rustscape-0.1.0-aarch64-apple-darwin.tar.gz` |
+| macOS, Intel processors | `rustscape-0.1.0-x86_64-apple-darwin.tar.gz` |
+| Windows, x86-64 | `rustscape-0.1.0-x86_64-pc-windows-msvc.zip` |
+
+Other files end in the same names of systems: `rustscape-editor-` is the [model editor](model-editor.md#on-the-desktop), `rustscape-c-` the library for C and C++, and `rustscape-lua5.4-` and `rustscape-luajit-` the module for Lua. The files that end in `.whl` are for Python, and those that end in `.vsix` for Visual Studio Code.
+
+## The command line and the language server
+
+On Linux and macOS, with the name of the file for your system:
+
+```sh
+file=rustscape-0.1.0-x86_64-unknown-linux-gnu
+curl -LO https://github.com/vanedaltro/rustscape/releases/download/v0.1.0/$file.tar.gz
+tar -xzf $file.tar.gz
+cd $file
+bin/rustscape --version
+```
+
+On Windows, in PowerShell:
+
+```text
+$file = "rustscape-0.1.0-x86_64-pc-windows-msvc"
+curl.exe -LO "https://github.com/vanedaltro/rustscape/releases/download/v0.1.0/$file.zip"
+Expand-Archive "$file.zip" .
+cd $file
+bin\rustscape.exe --version
+```
+
+The folder can lie anywhere. Keep `bin` and `lib` beside each other, and add `bin` to your `PATH` to call `rustscape` without its folder.
+
+To see whether a file is the one that was tested, put `SHA256SUMS` from the release beside it:
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS         # Linux
+shasum -a 256 --check --ignore-missing SHA256SUMS     # macOS
+```
+
+In PowerShell, `Get-FileHash FILE` shows the number to compare.
+
+The programs have no signature of Apple or Microsoft. If a browser loaded the file, macOS refuses to start the programs until you allow it: `xattr -d com.apple.quarantine bin/* lib/*`. Files that `curl` loaded start at once. Windows may show a warning, where "More info" leads to "Run anyway".
+
+## Languages and editors
+
+| For | Install |
+|---|---|
+| Python | `pip install rustscape`; see [Python](bindings/python.md) |
+| Rust | `cargo add rustscape` in your project |
+| The command line from crates.io, with Rust | `cargo install --locked rustscape-cli` |
+| C and C++ | Unpack the file `rustscape-c-`; see [C](bindings/c.md#install) |
+| Lua, without a compiler | Unpack the file for your Lua, and put its folder into `LUA_CPATH`; see [Lua](bindings/lua.md#install) |
+| Lua, with Rust | `luarocks install rustscape` |
+| Visual Studio Code | `code --install-extension FILE.vsix` with the file for your system; see [editors](editors.md#visual-studio-code) |
+| Other editors | `rustscape-lsp` is in `bin` beside `rustscape` |'''
+
+[[change]]
+file = "README.md"
+before = '''
+> **Status: early.** What this page shows works and is tested. Interfaces may still change. Version 0.1.0 is being prepared: nothing is on crates.io, PyPI or LuaRocks yet, so you build it from source. The [release notes](docs/release-notes.md) name the known mistakes, and [what comes next](#what-comes-next) lists what is missing.'''
+after = '''
+> **Status: early.** What this page shows works and is tested. Interfaces may still change. Version 0.1.0 was released on {date}; its [release notes](docs/release-notes.md) name the known mistakes, and [what comes next](#what-comes-next) lists what is missing.'''
+
+[[change]]
+file = "README.md"
+before = '''
+There is no release to download yet. With [Rust](https://rustup.rs), in a copy of this repository:
+
+```sh
+cargo install --locked --path crates/rustscape-cli
+```
+
+[Installing](docs/install.md) has the other parts and what they need. Then:
+'''
+after = '''
+[Download it](docs/install.md) for Linux, macOS or Windows. It needs no compiler. Or build it with [Rust](https://rustup.rs):
+
+```sh
+cargo install --locked rustscape-cli
+```
+
+Then, in a copy of this repository:
+'''
+
+[[change]]
+file = "README.md"
+before = '''
+Until there is a release, build and install the package with [maturin](https://www.maturin.rs), then read the [Python guide](docs/bindings/python.md):
+
+```sh
+maturin build --release --manifest-path crates/rustscape-python/Cargo.toml --out dist
+pip install --find-links dist rustscape
+```'''
+after = '''
+Install the package, then read the [Python guide](docs/bindings/python.md):
+
+```sh
+pip install rustscape
+```'''
+
+[[change]]
+file = "README.md"
+before = '''
+Add `rustscape = { git = "https://github.com/vanedaltro/rustscape" }` to your dependencies.'''
+after = '''
+Add the library with `cargo add rustscape`.'''
+
+[[change]]
+file = "README.md"
+before = '''
+`just c-install DIRECTORY` builds the library with a CMake package and a `pkg-config` file for both languages.'''
+after = '''
+The [release](docs/install.md) has the library with a CMake package and a `pkg-config` file for both languages.'''
+
+[[change]]
+file = "site/index.html"
+before = '''
+To build the command line, you need <a href="https://rustup.rs">Rust</a>.'''
+after = '''
+The <a href="docs/install.html">command line</a> needs no compiler.'''
+
+[[change]]
+file = "site/index.html"
+before = '''
+Version 0.1.0 is being prepared, and nothing is on crates.io, PyPI or LuaRocks yet, so you <a href="docs/install.html">build it from source</a>. The <a href="docs/release-notes.html">release notes</a> name the known mistakes.</p>'''
+after = '''
+Version 0.1.0 was released on {date}, and <a href="docs/install.html">installing</a> has the files for each system. The <a href="docs/release-notes.html">release notes</a> name the known mistakes.</p>'''
+
+[[change]]
+file = "site/index.html"
+before = '''
+git clone https://github.com/vanedaltro/rustscape
+cd rustscape
+cargo install --locked --path crates/rustscape-cli
+rustscape run docs/examples/motor.scape \'''
+after = '''
+# in the folder that you downloaded
+bin/rustscape run examples/motor.scape \'''
+
+[[change]]
+file = "site/index.html"
+before = '''
+<td data-l="rustscape">Early, no release yet</td>'''
+after = '''
+<td data-l="rustscape">Early, first release</td>'''
+
+[[change]]
+file = "docs/bindings/python.md"
+before = '''
+The package is not published yet, so [build it](#build-it) first.
+'''
+after = '''
+```sh
+pip install rustscape
+```
+'''
+
+[[change]]
+file = "docs/bindings/lua.md"
+before = '''
+There is no release yet, so the module is built from source. You need the current stable [Rust]'''
+after = '''
+Files of the [release](../install.md) have the finished module for Lua 5.4 (`rustscape-lua5.4-`) and for LuaJIT (`rustscape-luajit-`). Unpack the one for your system, and tell Lua where it is, on Windows with `?.dll`:
+
+```sh
+LUA_CPATH="$PWD/rustscape-lua5.4-0.1.0-x86_64-unknown-linux-gnu/?.so;;" lua my_script.lua
+```
+
+With Rust, `luarocks install rustscape` builds it. To build the module from a copy of the repository, you need the current stable [Rust]'''
+
+[[change]]
+file = "docs/bindings/c.md"
+before = '''
+## Install
+
+There is no release yet, so build it in a copy of the repository:
+
+```sh'''
+after = '''
+## Install
+
+Unpack the file `rustscape-c-` of the [release](../install.md) for your system. Or build it in a copy of the repository:
+
+```sh'''
+
+[[change]]
+file = "docs/bindings/c.md"
+before = '''
+This builds the library and writes headers, a shared and a static library, a CMake package and a file for `pkg-config` below the given directory, which can be moved later. With CMake:'''
+after = '''
+Both give a directory with headers, a shared and a static library, a CMake package and a file for `pkg-config`, which can be moved. It is called `/opt/rustscape` here. With CMake:'''
+
+[[change]]
+file = "docs/editors.md"
+before = '''
+The extension is in `editors/vscode`. There is no release and it is not in a marketplace yet. This makes a package for your computer that contains the server, and installs it:
+'''
+after = '''
+The [release](install.md) has a file that ends in `.vsix` for each system, with the server inside. `code --install-extension FILE` installs it.
+
+This makes such a package for your computer from a copy of the repository:
+'''
+
+[[change]]
+file = "docs/editors.md"
+before = '''
+Install it with `just install rustscape-lsp`, and let the editor'''
+after = '''
+It is in the folder of the [command line](install.md). Let the editor'''
+
+[[change]]
+file = "docs/model-editor.md"
+before = '''
+There is no release yet. In a copy of the repository,'''
+after = '''
+The [release](install.md) has the program for Linux, for Windows and for Macs with Apple processors, in files that begin with `rustscape-editor-`. Unpack yours and open the program. To build it in a copy of the repository,'''
+
+[[change]]
+file = "crates/rustscape/README.md"
+before = '''
+**This crate is not at crates.io yet.** Until then, build it from the repository.'''
+after = '''
+Each version has its [release notes](https://github.com/vanedaltro/rustscape/blob/main/docs/release-notes.md).'''
+
+[[change]]
+file = "crates/rustscape-cli/README.md"
+before = '''
+**This crate is not at crates.io yet.** Until then, build it from the repository.'''
+after = '''
+Each version has its [release notes](https://github.com/vanedaltro/rustscape/blob/main/docs/release-notes.md).'''
+
+[[change]]
+file = "crates/rustscape-lsp/README.md"
+before = '''
+**This crate is not at crates.io yet.** Until then, build it from the repository.'''
+after = '''
+Each version has its [release notes](https://github.com/vanedaltro/rustscape/blob/main/docs/release-notes.md).'''
+
+[[change]]
+file = "crates/rustscape-python/README.md"
+before = '''
+**The package is not at PyPI yet**, so build it from the repository. Wheels work with CPython 3.11 and later. `pip install'''
+after = '''
+`pip install rustscape` installs it. Wheels work with CPython 3.11 and later. `pip install'''
+
+[[change]]
+file = "editors/vscode/README.md"
+before = '''
+A package that was made with `just editor` contains it. Otherwise,'''
+after = '''
+The packages of a release contain it, as does one that was made with `just editor`. Otherwise,'''
+
+[[change]]
+file = "docs/tutorial/README.md"
+before = '''
+Install the `rustscape` command first, from its [source](../install.md#from-the-source),'''
+after = '''
+[Install](../install.md) the `rustscape` command first,'''
+
+[[change]]
+file = "docs/release-notes.md"
+before = '''
+## 0.1.0 (not released yet)'''
+after = '''
+## 0.1.0, {date}'''

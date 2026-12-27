@@ -29,6 +29,8 @@ pub struct Library {
     /// `so`, `dylib` or `dll`.
     pub extension: &'static str,
     pub(crate) contents: Vec<u8>,
+    /// The licences of what the library contains, for the unit.
+    pub(crate) licences: Option<Vec<u8>>,
 }
 
 /// The name of the runtime library as compiled for this system.
@@ -39,7 +41,8 @@ pub fn runtime_name() -> String {
 }
 
 impl Library {
-    /// Reads a library that somebody named, without loading it.
+    /// Reads a library that somebody named, without loading it. If a file with
+    /// its name and the ending `licences.txt` lies beside it, units get that too.
     ///
     /// # Errors
     ///
@@ -50,10 +53,12 @@ impl Library {
             let text = format!("cannot read `{}`: {problem}", path.display());
             Diagnostic::error("unreadable", text)
         })?;
-        Self::new(contents).map_err(|reason| {
+        let mut library = Self::new(contents).map_err(|reason| {
             let text = format!("`{}` cannot be the runtime of a unit: {reason}", path.display());
             Diagnostic::error("unsuitable-runtime", text)
-        })
+        })?;
+        library.licences = std::fs::read(path.with_extension("licences.txt")).ok();
+        Ok(library)
     }
 
     fn new(contents: Vec<u8>) -> Result<Self, String> {
@@ -73,7 +78,7 @@ impl Library {
                  of the unit; build it with `cargo xtask fmu install DIRECTORY`"
                 .to_owned());
         }
-        Ok(Self { platforms, extension, contents })
+        Ok(Self { platforms, extension, contents, licences: None })
     }
 }
 

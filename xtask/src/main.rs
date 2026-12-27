@@ -12,6 +12,7 @@ mod gases;
 mod header;
 mod packs;
 mod provenance;
+mod release;
 mod scenario;
 mod site;
 
@@ -63,12 +64,14 @@ fn main() -> ExitCode {
         ["library", "update"] => finish("library", library("update")),
         ["packs", "update"] => finish("packs", packs::update()),
         ["c", "install", prefix] => finish("c", c::install(prefix)),
-        ["c", "test"] => finish("c", c::test()),
+        ["c", "test"] => finish("c", c::test(None)),
+        ["c", "test", packed] => finish("c", c::test(Some(packed))),
         ["editor", "program"] => finish("editor", editor::pack()),
         ["editor", "try"] => finish("editor", editor::try_out()),
         ["fmu", "install", prefix] => finish("fmu", fmu::install(prefix)),
         ["header", "update"] => finish("header", header::update()),
         ["api", "release"] => finish("api", api::release().and_then(|()| header::release())),
+        ["release", arguments @ ..] => finish("release", release::run(arguments)),
         ["scenario", files @ ..] => finish("scenario", scenario::compare(files)),
         ["site"] => finish("site", site::build(false)),
         ["site", "whole"] => finish("site", site::build(true)),
@@ -89,6 +92,7 @@ fn main() -> ExitCode {
             eprintln!("  api release     make the present interface that of a release");
             eprintln!("  c install DIR   build and install the C and C++ interface");
             eprintln!("  c test          install it below target/c and test it with CMake");
+            eprintln!("  c test DIR      test an unpacked library of a release the same way");
             eprintln!("  battery-data DIR  fetch measured discharges for the battery pack");
             eprintln!("  drive-cycle DIR  fetch the urban drive cycle for the vehicle pack");
             eprintln!(
@@ -102,6 +106,9 @@ fn main() -> ExitCode {
             eprintln!("  library update  write the reference pages again");
             eprintln!(
                 "  packs update    format the model packages and write their reference pages"
+            );
+            eprintln!(
+                "  release         make and check the files of a release; lists its commands"
             );
             eprintln!("  scenario [FILE ...]  compare what several languages computed");
             eprintln!(

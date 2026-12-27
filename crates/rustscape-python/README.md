@@ -32,4 +32,4 @@ times, temperatures = results.times, results["T"]  # NumPy arrays in SI units
 158.3 degC
 ```
 
-Wheels work with CPython 3.11 and later. `pip install rustscape[pandas]` adds what `Results.to_pandas` needs. The [guide](https://github.com/vanedaltro/rustscape/blob/main/docs/bindings/python.md) describes the package.
+**The package is not at PyPI yet**, so build it from the repository. Wheels work with CPython 3.11 and later. `pip install rustscape[pandas]` adds what `Results.to_pandas` needs. The [guide](https://github.com/vanedaltro/rustscape/blob/main/docs/bindings/python.md) describes the package.

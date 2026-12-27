@@ -4,14 +4,18 @@ The package `rustscape` loads or builds models, runs them, and gives the results
 
 It needs CPython 3.11 or later and NumPy. One wheel for each platform serves all versions, because it uses the stable interface of Python. The build of Python without a global lock is not supported yet.
 
-The package is not published yet. Build a wheel with [maturin](https://www.maturin.rs) and install it:
+The package is not published yet, so [build it](#build-it) first.
+
+The examples on this page belong together, and a test runs them.
+
+## Build it
+
+This needs [Rust](https://rustup.rs) and [maturin](https://www.maturin.rs). In a copy of the repository:
 
 ```sh
 maturin build --release --manifest-path crates/rustscape-python/Cargo.toml --out dist
 pip install --find-links dist rustscape
 ```
-
-The examples on this page belong together, and a test runs them.
 
 ## A run
 

@@ -130,6 +130,12 @@ fn units_are_the_same_again_and_tell_nothing_about_their_author() {
         "resources/model.json",
     ];
     assert_eq!(names, expected);
+    // What a library contains comes with it.
+    let licences = one.0.with_extension("licences.txt");
+    std::fs::write(&licences, "terms").unwrap();
+    let with_licences = export(&relax(), &options).unwrap();
+    std::fs::remove_file(&licences).unwrap();
+    assert_eq!(file(&with_licences, "documentation/licenses/x86_64-linux.txt"), "terms");
     // This file is the source of the model.
     let stored = file(&unit, "resources/model.json");
     assert!(stored.contains("\"file\":\"export.rs\""), "{stored}");

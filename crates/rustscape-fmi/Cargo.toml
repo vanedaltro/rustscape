@@ -1,11 +1,15 @@
 [package]
 name = "rustscape-fmi"
-description = "Exchange of models with other tools as FMI units"
+description = "Exchange of models with other tools as FMI units (an internal part of rustscape)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+exclude.workspace = true
 
 [features]
 # Loading units of other tools. The runtime inside exported units has no use for

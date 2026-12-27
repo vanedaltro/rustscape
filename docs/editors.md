@@ -16,11 +16,11 @@ Names are followed across both languages: if a parameter of a module gets a new 
 
 ## Visual Studio Code
 
-The extension is in `editors/vscode`. It is not in a marketplace yet. This makes a package for your computer that contains the server, and installs it:
+The extension is in `editors/vscode`. There is no release and it is not in a marketplace yet. This makes a package for your computer that contains the server, and installs it:
 
 ```sh
 just editor
-code --install-extension target/rustscape.vsix
+code --install-extension target/release-files/rustscape-*.vsix
 ```
 
 This needs Node.js with `npm`, which fetches the packages that the extension uses. The extension was tested on macOS; Linux and Windows have not been tried.

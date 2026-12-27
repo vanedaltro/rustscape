@@ -1,0 +1,86 @@
+# Release notes
+
+All crates, packages and programs of a release have the same version. What a later version may change is in [stability of the interface](api-stability.md).
+
+## 0.1.0 (not released yet)
+
+The first version. It has everything that is built so far, which is more than the [roadmap](../ROADMAP.md) planned for its first release. How well each part is tested differs, so the notes say it for each.
+
+**Check results against measurements or a second method before a decision depends on them, above all where people could be hurt.**
+
+### Known mistakes that can give a wrong result
+
+Each of these can happen in a run that ends without an error. "Warns" says whether the run tells you.
+
+| When | What is wrong | Warns | What to do |
+|---|---|---|---|
+| A signal has a peak that is shorter than a step of the solver, such as one of 1 ms in a run of 10 s | The run can step over it. An [event](language/events.md) that waits for it does not happen, and the results do not show it | no | Set the longest step (`--max-step`) below the length of the peak. Sources of the library with pulses name their edges, and are not concerned |
+| [Phasors](phasors.md) with a synchronous machine in a network that is not balanced | Currents. In a test with a fault of one phase at the machine they were wrong by as much as their own size | mostly: `phasor-pulsation` | Simulate such cases without `--phasor` |
+| Two solids that [touch](multibody.md#contact), neither of them a plane, with little `braking` | The energy after a bounce. Soft bodies gained up to 45 % or lost up to 35 % in 1.5 s | `little-braking` | Use a larger `braking`; from 0.2 for `braking` times the speed of the impact, none gained anything |
+| Two solids of which one is a hull with many edges | A contact can begin too early, by up to 5 cm for solids of 1 m. This was so for 2 of 40,000 random pairs of hulls, up to 8 of 20,000 pairs of a block and a hull, and 3 of 6,000 pairs of a cylinder and a prism | no | Use simple shapes, or look at `gap` in the results |
+| A [cable](multibody.md) that would hang loose | It pushes instead | no | Look for a `tension` below zero |
+| Moving bodies are joined, or an input jumps across capacitors in series, without `--conserve-impulses` | Speeds and voltages after the jump, and the account of energy | `unbalanced-impulse` or a similar warning | Set [`--conserve-impulses`](language/events.md) |
+| [Steps with a fixed cost](realtime.md) and generated C, for liquids and for fluids that boil or condense | The few iterations of a step may not be enough, and values are then far off | the status of each step | Check the status; use variable steps for such models |
+| The same, in a [model that was split](realtime.md#splitting-a-model) and goes far away from its start | It can slowly become inaccurate | only for fast changes: `PARTS_DIFFER` | `compare` a run that is as long and goes as far as the real one |
+| The same, with a constraint that limits positions, as in a pendulum | Forces in the first two steps after the start and after a jump | no | Leave these steps out |
+| [Accounts of energy](language/reference.md#energy) of a component of your own with a state and signal inputs, or with several losses | The split between stored and lost | no | State both in the component, as the page describes |
+| An imported [FMI unit](fmi.md) whose description leaves out what a value depends on | Whatever follows from that value | no | Compare with a run of the unit alone |
+| An analysis of [noise](bindings.md#analyses) of a circuit with parts of the library or of a SPICE netlist | Their noise is missing, also that of resistors, and `kf`, `af` and `nlev` do nothing. Without other sources the result is zero. Only sources in Verilog-A and in compiled compact models count | no | Write the parts whose noise matters in Verilog-A, and look at the list of sources in the result |
+| The mass of a [mesh](multibody.md) with a density, if its surface cuts through itself | Mass, centre and inertia | no | Repair the mesh, or give the mass as numbers |
+| Sensitivities after an event | They may be wrong | `uncertain-sensitivity` | Compare with two runs |
+
+These differences are intended, but can surprise:
+
+- **Names depend on the folder that you open.** The folder is the root of all names. A component in `models/parts/heater.scape` is `parts.heater` if you open `models`, and `heater` if you open `models/parts`; a model that uses `parts.heater` is found only in the first case, and is an error in the second. The same holds for `add_text` with a path such as `parts/heater.scape` in all languages, and for a model with several files that the editor saved. Always open the folder at the top.
+- Contacts of a [mesh](multibody.md) use its convex hull, so a hole or a hook does not catch anything.
+- Generated C calls functions such as `exp` of your system, whose last digits can differ from those of the engine. On macOS, 3 of 205 models differed by more than 1e-9, the worst by 2e-6. [The page](realtime.md) says how.
+- An oscillation about as small as the tolerance can die out with the default method. Larger ones keep their amplitude. Use narrower tolerances if a tiny one matters.
+- Where the public guides of the Simscape language leave a behaviour open, rustscape has a rule of its own. [Compatibility](compatibility.md) marks these places "unverified".
+- [SPICE](spice.md#differences-from-ngspice) lists the points at which transistors differ from ngspice on purpose.
+
+### What works, and how it is tested
+
+"Conformance" means the [cases](../conformance/README.md) with references that rustscape did not produce: closed forms, documented rules and published solutions.
+
+| Part | Tested against | Not tested, or missing |
+|---|---|---|
+| [Scape](language/reference.md) and the Simscape language | Conformance, for each feature of [the list](compatibility.md) | MathWorks products: no result was ever compared with theirs |
+| Solver and events | Closed forms, and published stiff problems: Robertson, HIRES, a transistor amplifier and a ring modulator | |
+| [Library](library/README.md): electrical, magnetic, mechanical, thermal, signals | Closed forms, and accounts of energy for the components | |
+| Fluids: liquids, gas, moist air, fluids that boil | Closed forms, published equations of state, and accounts of mass and energy | Mixtures of gases, heat exchangers between different fluids |
+| [Packages](packages.md) for electrical networks, drivelines, batteries, electronics, energy, fluid power and vehicles | Theory, energy, and measured discharges of one battery cell. The electrical package also solves a published network of 14 buses | Many relays, sensors and converters are still planned. Parameters are examples, not those of products |
+| [Mechanisms](multibody.md), beams, contact | Closed forms, energy and momentum | Gears between crossing axes, tyres from measurements, plates |
+| [Parts from STEP files](cad.md) | Closed forms, and volumes of public files from another program | The model editor cannot use them in a browser |
+| [Verilog-A](language/verilog-a.md) | Conformance for each clause. A diode, a bipolar transistor, PSP and BSIM4 agree with ngspice 47 within 0.1 percent, at 27 degrees Celsius and for one set of parameters each | Other parameters and temperatures of these large models |
+| [SPICE netlists](spice.md) | ngspice 47, within 0.1 percent except for the listed differences | BSIM and other large models in netlists |
+| [Digital Verilog](language/verilog.md) and [mixed signals](language/mixed-signal.md) | Programs whose results were worked out from the rules | Switches between nets and timing checks. The waveform files were not opened in GTKWave as a part of the tests |
+| [Compiled compact models](osdi.md) | A library that the tests build, and by hand those of OpenVAF | A library that a compiler wrote in version 0.4 or 0.5. The comparison with the same models in Verilog-A is not finished |
+| [FMI](fmi.md) | Export and import again in the tests; by hand, the reference units of the Modelica Association | See 0.6 below |
+| [Analyses](bindings.md): operating points, linear models, sweeps, sensitivities, fits, noise | Closed forms | Noise of the parts of the library and of SPICE netlists, see above |
+| [Fixed steps and C code](realtime.md) | The engine itself on all conformance cases that allow it, and [an ESP32](realtime-boards.md) | Other boards. Two of six models are too slow for real time there |
+| [C, C++, Python and Lua](bindings.md) | One scenario that must give the same bits as in Rust | See 0.3 below |
+| [Language server](editors.md) | Tests of the protocol; an answer after 2.5 ms in a project of 1,000 files | The extension was tried by hand only on macOS |
+| [Model editor](model-editor.md) | Tests with a simulated mouse and keyboard, and the page in Chromium, Firefox and WebKit | Touch and screen readers. It is the youngest part |
+
+### Conditions of the roadmap that are not met
+
+The [roadmap](../ROADMAP.md#exit-criteria) has conditions for the releases 0.1 to 0.9. A release also needs its changes to be finished and archived. This version comes before all of that is so:
+
+| Release | Condition | State |
+|---|---|---|
+| 0.1 | Closed forms on Linux, macOS and Windows; stiff test problems | Met. Linux and Windows are tested by the workflows, macOS by hand before each change |
+| 0.2 | Energy audit of the library; a motor drive across four domains | Met |
+| 0.3 | The same bits from all five languages on each platform; wheels install without a compiler | **Not met on all systems.** The bits are the same in all languages on Linux with x86-64 and on Windows (by the workflows) and on macOS with an Apple processor (by hand). On Linux with Arm only Python was compared with Rust, and on Macs with Intel processors nothing was. The wheels install and run on all of these but the last. The workflow of a release compares all languages on all five systems, but has not run yet |
+| 0.4 | Four compact models within 0.1 percent of ngspice | Met, for the parameters in [the table](language/verilog-a.md#comparison-with-ngspice) |
+| 0.5 | C code agrees with the engine; step times for one board | Met |
+| 0.6 | Exported units pass the FMI checker and run in two other tools | **Not shown.** The repository has no record of the tools and their versions, and no test repeats it. The work on compiled compact models is not finished either |
+| 0.7 | A buck converter with a digital controller, and a converter with successive approximation | Both run in the tests. **Not finished:** waveform files in GTKWave |
+| 0.8 | Mass and energy of four systems with fluids | Met in the tests. **Not finished:** the service for properties of fluids |
+| 0.9 | Feedback under 100 ms in 1,000 files | Met. **Not finished:** the extension on three systems |
+
+### What to know before you install it
+
+- The programs have no signature, so macOS and Windows warn. [Installing](install.md) says what to do.
+- On Linux, the model editor needs a newer system than the other programs, and it has no program for Macs with Intel processors.
+- The package for LuaRocks builds the module with Rust. The finished modules are files of the release.
+- Crates whose description says that they are internal can change in every release.

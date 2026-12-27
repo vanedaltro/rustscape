@@ -32,7 +32,7 @@ pub const TARGET: &str = "wasm32-unknown-unknown";
 const LARGEST: usize = 9_000_000;
 
 pub use editor::{build as editor, tool as editor_tool};
-pub use licences::program as program_licences;
+pub use licences::{program as program_licences, tools as tool_licences};
 
 /// Builds everything below `target/site`. The model editor needs a tool that
 /// not everybody has. Without it, and unless the site has to be `whole`, a page
@@ -177,7 +177,7 @@ pub fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
 }
 
 /// What is in a directory, in the order of names and without hidden files.
-fn inside(path: &Path) -> Result<Vec<PathBuf>, String> {
+pub fn inside(path: &Path) -> Result<Vec<PathBuf>, String> {
     let mut list = Vec::new();
     for entry in fs::read_dir(path).map_err(|problem| at(path, &problem))? {
         let entry = entry.map_err(|problem| at(path, &problem))?;
@@ -211,6 +211,18 @@ pub fn without_home(command: &mut Command) {
     if let Some(home) = std::env::home_dir() {
         let flag = format!("--remap-path-prefix={}=~", home.display());
         command.env("CARGO_ENCODED_RUSTFLAGS", flag);
+    }
+}
+
+/// As [`without_home`], for programs that people run without a compiler. On
+/// Windows, they would need a library that is not on every computer.
+pub fn for_strangers(command: &mut Command) {
+    without_home(command);
+    if cfg!(target_env = "msvc") {
+        let home = std::env::home_dir().unwrap_or_default();
+        let flags =
+            format!("--remap-path-prefix={}=~\x1f-Ctarget-feature=+crt-static", home.display());
+        command.env("CARGO_ENCODED_RUSTFLAGS", flags);
     }
 }
 

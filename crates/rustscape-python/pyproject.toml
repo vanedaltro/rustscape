@@ -8,7 +8,8 @@ description = "Open multi-domain physical simulation engine"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
-license-files = ["LICENSE"]
+# `check.py` and the workflow write LICENSE-parts.txt, about the crates inside.
+license-files = ["LICENSE*"]
 dynamic = ["version"]
 dependencies = ["numpy>=1.23.2"]
 keywords = ["simulation", "modelling", "physics", "differential-algebraic equations"]
@@ -35,6 +36,10 @@ module-name = "rustscape._native"
 python-source = "python"
 locked = true
 strip = true
+
+# It would name the directory of the build. LICENSE-parts.txt lists the crates.
+[tool.maturin.sbom]
+rust = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

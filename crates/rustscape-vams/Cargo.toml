@@ -1,11 +1,15 @@
 [package]
 name = "rustscape-vams"
-description = "Front end for Verilog-A and the grammar of Verilog-AMS"
+description = "Front end for Verilog-A and the grammar of Verilog-AMS (an internal part of rustscape)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+exclude.workspace = true
 
 [dependencies]
 rustscape-digital.workspace = true

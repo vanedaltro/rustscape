@@ -25,10 +25,14 @@ pub fn install(prefix: &str) -> Result<(), String> {
     }
     let real = root.canonicalize().map_err(|error| error.to_string())?;
     places.extend([(root, "/rustscape"), (real, "/rustscape")]);
-    let flags: Vec<String> = places
+    let mut flags: Vec<String> = places
         .iter()
         .map(|(from, to)| format!("--remap-path-prefix={}={to}", from.display()))
         .collect();
+    if cfg!(target_env = "msvc") {
+        // Else a unit needs a library that is not on every computer.
+        flags.push("-Ctarget-feature=+crt-static".to_owned());
+    }
     let mut build = Command::new(env!("CARGO"));
     build
         .args(["build", "--release", "--locked", "--package", "rustscape-fmu"])
@@ -43,6 +47,13 @@ pub fn install(prefix: &str) -> Result<(), String> {
     std::fs::create_dir_all(&directory)
         .and_then(|()| std::fs::copy(Path::new(OUTPUT).join("release").join(&name), &to))
         .map_err(|error| format!("{}: {error}", to.display()))?;
+    let host = crate::editor::host()?;
+    let text = crate::site::tool_licences(
+        "the library inside of exported units",
+        &[("rustscape-fmu", "")],
+        &host,
+    )?;
+    crate::site::write(&to.with_extension("licences.txt"), text.as_bytes())?;
     eprintln!("installed {}", to.display());
     Ok(())
 }
