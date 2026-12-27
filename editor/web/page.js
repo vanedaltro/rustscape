@@ -44,21 +44,29 @@ const all = () => (storage ? Object.keys(storage) : [])
 let own;
 let free = () => {};
 
-/** Takes a name for this tab, unless another tab has it. */
-async function hold(id) {
-  if (navigator.locks) {
-    const got = await new Promise((go) => {
-      navigator.locks.request(PLACE + id, { ifAvailable: true }, (lock) => {
-        go(Boolean(lock));
-        return lock ? new Promise((end) => { free = end; }) : undefined;
-      }).catch(() => go(false));
-    });
-    if (!got) return false;
-  }
+/** Writes under this name from now on, also after a reload. */
+function use(id) {
   own = id;
   try {
     sessionStorage.setItem(PLACE, id);
   } catch { /* A reload then finds the newest work. */ }
+}
+
+/** Whether no other tab has a name. Then this one has it as long as `wanted` says so. */
+async function lock(id, wanted) {
+  if (!navigator.locks) return true;
+  return new Promise((go) => {
+    navigator.locks.request(PLACE + id, { ifAvailable: true }, (got) => {
+      go(Boolean(got));
+      return got && wanted() ? new Promise((end) => { free = end; }) : undefined;
+    }).catch(() => go(false));
+  });
+}
+
+/** Takes a name for this tab, unless another tab has it. */
+async function hold(id) {
+  if (!await lock(id, () => true)) return false;
+  use(id);
   return true;
 }
 
@@ -162,8 +170,9 @@ const page = {
   fresh() {
     free();
     const id = name();
-    own = id;
-    hold(id);
+    use(id);
+    // The answer can come after somebody has opened yet another model.
+    lock(id, () => own === id);
   },
   /** Forgets which work this tab had, so that a reload begins without it. */
   leave() {

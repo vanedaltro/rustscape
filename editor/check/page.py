@@ -1127,6 +1127,18 @@ def storage(visit):
       globalThis.keep = (title, ...own) => { editorPage.fresh(); return editorPage.keep(title, work(...own)); };
       globalThis.titles = () => JSON.parse(editorPage.earlier()).map((own) => own.title);
     }""")
+    # A busy browser gives locks late, and here in the other order. That must not lead back to an earlier name.
+    assert page.evaluate("""async () => {
+      const own = navigator.locks.request.bind(navigator.locks);
+      let late = 200;
+      navigator.locks.request = (...all) => new Promise((go) => setTimeout(go, late -= 100)).then(() => own(...all));
+      keep('one', '1', false);
+      keep('two', '2', false);
+      await new Promise((go) => setTimeout(go, 400));
+      delete navigator.locks.request;
+      editorPage.keep('two', work('changed', false));
+      return titles().includes('one') && !titles().includes('two');
+    }""")
     assert page.evaluate("keep('mine', 'my text', false)")
     page.wait_for_timeout(5)
     # As if somebody looked at many examples, and opened the same work again and again.
