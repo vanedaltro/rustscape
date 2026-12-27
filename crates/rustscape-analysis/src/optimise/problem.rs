@@ -180,7 +180,9 @@ impl Limit {
         Self::new(measure, Some(lower), None)
     }
 
-    /// A measure must be between two values. They can be equal.
+    /// A measure must be between two values. They can be equal, but a search
+    /// without derivatives hardly finds such designs; [`within`](Self::within)
+    /// helps there.
     #[must_use]
     pub fn between(measure: Measure, lower: f64, upper: f64) -> Self {
         Self::new(measure, Some(lower), Some(upper))
@@ -286,7 +288,7 @@ impl DesignProblem {
 #[derive(Debug, Clone, PartialEq, Default)]
 #[non_exhaustive]
 pub struct SearchProgress {
-    /// How many runs have ended, and how many of them failed.
+    /// How many runs have ended.
     pub runs: usize,
     /// How many runs failed.
     pub failed: usize,

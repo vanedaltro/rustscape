@@ -17,7 +17,7 @@ pub(crate) enum Axis {
 }
 
 impl Axis {
-    fn count(self) -> usize {
+    pub fn count(self) -> usize {
         match self {
             Self::Range => 1,
             Self::Steps(count) | Self::Kinds(count) => count,

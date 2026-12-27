@@ -6,7 +6,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use rustscape_compile::CompiledModel;
 use rustscape_ir::{BinaryOp, Diagnostic, Number as _, UnaryOp};
-use rustscape_solve::Simulator;
+use rustscape_solve::{Simulator, poll};
 
 use super::answer::{FailedDesign, MOST_FAILURES};
 use super::descent::{Point, Row, Task, Trial};
@@ -16,7 +16,7 @@ use super::problem::{
 use super::search::{Axis, Bench, Score};
 use crate::experiment::check_name;
 use crate::measure::{Found, Measure, MeasureKind, Meter, Reading, advance, measure_near};
-use crate::sensitivity::current;
+use crate::sensitivity::{current, input_channel};
 use crate::sweep::{Stop, SweepOptions, in_parallel};
 use crate::{Experiment, Outcome, error};
 
@@ -28,6 +28,12 @@ pub trait Workshop: Sync {
     /// model. They must not have a range.
     fn built(&self) -> &[usize] {
         &[]
+    }
+
+    /// The SI unit of a parameter that the experiment does not know because it is
+    /// part of the model.
+    fn unit(&self, _name: &str) -> Option<String> {
+        None
     }
 
     /// The experiment for a choice of these parameters. `choice` has the number of
@@ -235,6 +241,15 @@ fn nominal(model: &CompiledModel, measure: &Measure, stop: f64) -> f64 {
 }
 
 impl<'a> Models<'a> {
+    /// The SI unit of a parameter or input, or nothing if it is not known.
+    pub fn unit(&self, name: &str) -> String {
+        let model = &self.pattern.model;
+        if check_name(model, name).is_ok() {
+            return input_channel(model, name).unit.to_string();
+        }
+        self.workshop.unit(name).unwrap_or_default()
+    }
+
     pub fn new(
         workshop: &'a dyn Workshop,
         problem: &'a DesignProblem,
@@ -256,8 +271,7 @@ impl<'a> Models<'a> {
             return Err(errors);
         }
         let built = workshop.built();
-        // Any choice will do for names and sizes.
-        let pattern = workshop.experiment(&vec![0; built.len()])?;
+        let pattern = first_that_works(workshop, &axes)?;
         pattern.check_stop()?;
         let mut cases = problem.cases.clone();
         if cases.is_empty() {
@@ -452,7 +466,7 @@ impl<'a> Models<'a> {
             let meter = Meter::attach(&mut run, &self.measures);
             let mut found = Vec::new();
             let mut look = |run: &Simulator| {
-                found = meter.finish(run, experiment.stop)?;
+                found = meter.finish(run, experiment.stop, &[])?;
                 Ok(())
             };
             let own = self.workshop.drive(&experiment, &choice, run, &self.functions, &mut look)?;
@@ -584,6 +598,35 @@ impl Bench for Models<'_> {
             }
         }
     }
+}
+
+/// How many models are tried until one can be built.
+const FIRST_MODELS: usize = 100;
+
+/// An experiment for names and sizes, for which any choice will do.
+fn first_that_works(workshop: &dyn Workshop, axes: &[Axis]) -> Outcome<Experiment> {
+    let counts: Vec<usize> = workshop.built().iter().map(|k| axes[*k].count()).collect();
+    let all = counts.iter().fold(1_usize, |all, count| all.saturating_mul(*count));
+    let mut errors = Vec::new();
+    for mut number in 0..all.min(FIRST_MODELS) {
+        // The first parameter changes fastest, unlike in the search, so that all
+        // of them have changed soon.
+        let choice: Vec<usize> = counts
+            .iter()
+            .map(|count| {
+                let own = number % count;
+                number /= count;
+                own
+            })
+            .collect();
+        match workshop.experiment(&choice) {
+            Ok(experiment) => return Ok(experiment),
+            Err(own) if errors.is_empty() => errors = own,
+            Err(_) => {}
+        }
+        poll(0.0)?;
+    }
+    Err(errors)
 }
 
 /// How the values of a parameter become places.

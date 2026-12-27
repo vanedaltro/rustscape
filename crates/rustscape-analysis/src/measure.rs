@@ -12,12 +12,15 @@
 use std::fmt;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use rustscape_compile::CompiledModel;
 use rustscape_ir::Diagnostic;
 use rustscape_solve::{Glance, Progress, Simulator};
 
 use crate::experiment::check_name;
 use crate::matrix::Matrix;
-use crate::sensitivity::{from_pairs, output_channel, precise, remembers, shift, small_change};
+use crate::sensitivity::{
+    current, from_pairs, output_channel, precise, remembers, shift, small_change,
+};
 use crate::{Experiment, Outcome, error};
 
 /// How a variable meets a value.
@@ -62,7 +65,8 @@ pub enum MeasureKind {
 /// A number that sums up a run.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Measure {
-    /// The variable, or the name of a function of the program.
+    /// The variable, an adjustable parameter, or the name of a function of the
+    /// program.
     pub variable: String,
     /// What is taken of it.
     pub kind: MeasureKind,
@@ -128,6 +132,13 @@ impl Measure {
             return Err(error(format!("`{}` cannot reach {level}", self.variable)));
         }
         if self.kind == MeasureKind::Function {
+            return Ok(());
+        }
+        if is_constant(&experiment.model, &self.variable) {
+            if matches!(self.kind, MeasureKind::Reaches { .. }) {
+                let text = format!("the parameter `{}` does not change in a run", self.variable);
+                return Err(error(text));
+            }
             return Ok(());
         }
         output_channel(experiment, &self.variable).map(|_| ())
@@ -237,25 +248,25 @@ pub(crate) fn measure_near(
     begin: &dyn Fn(&Simulator),
 ) -> Outcome<(Vec<Found>, Vec<Diagnostic>)> {
     let until = Some(experiment.stop);
-    let observe = |mut run: Simulator| {
+    let observe = |mut run: Simulator, followed: &[&str]| {
         begin(&run);
         let meter = Meter::attach(&mut run, measures);
         run.start(&experiment.start)?;
         advance(&mut run, experiment.stop)?;
-        Ok((meter.finish(&run, experiment.stop)?, run.warnings().to_vec()))
+        Ok((meter.finish(&run, experiment.stop, followed)?, run.warnings().to_vec()))
     };
     let precise_own = precise(experiment, own, until);
     if !remembers(experiment) {
         let mut run = precise_own.simulator()?;
         run.follow_sensitivities(parameters)?;
-        return observe(run);
+        return observe(run, parameters);
     }
-    let (mut found, mut warnings) = observe(precise_own.simulator()?)?;
+    let (mut found, mut warnings) = observe(precise_own.simulator()?, &[])?;
     let pattern = precise(experiment, pairs * PAIRED, until);
     let moved = |name: &str, step: f64| -> Outcome<Vec<Found>> {
         let mut run = pattern.simulator()?;
         shift(&mut run, name, step).map_err(|error| vec![error])?;
-        Ok(observe(run)?.0)
+        Ok(observe(run, &[])?.0)
     };
     let still = pattern.simulator()?;
     for name in parameters {
@@ -263,8 +274,8 @@ pub(crate) fn measure_near(
         // A value just beyond a limit can be impossible. One side is then enough.
         let (above, below) = match (moved(name, step), moved(name, -step)) {
             (Ok(above), Ok(below)) => ((above, step), (below, -step)),
-            (Ok(above), Err(_)) => ((above, step), (observe(pattern.simulator()?)?.0, 0.0)),
-            (Err(_), Ok(below)) => ((observe(pattern.simulator()?)?.0, 0.0), (below, -step)),
+            (Ok(above), Err(_)) => ((above, step), (observe(pattern.simulator()?, &[])?.0, 0.0)),
+            (Err(_), Ok(below)) => ((observe(pattern.simulator()?, &[])?.0, 0.0), (below, -step)),
             (Err(errors), Err(_)) => return Err(errors),
         };
         let width = above.1 - below.1;
@@ -324,8 +335,17 @@ struct Track {
 }
 
 /// Follows measures during a run.
-#[derive(Clone)]
-pub(crate) struct Meter(Arc<Mutex<Vec<Track>>>);
+pub(crate) struct Meter {
+    tracks: Arc<Mutex<Vec<Track>>>,
+    /// For each measure the name of a parameter, which needs no track, and
+    /// whether it is integrated.
+    constants: Vec<Option<(String, bool)>>,
+}
+
+/// Whether a name is that of a parameter, which keeps its value during a run.
+fn is_constant(model: &CompiledModel, name: &str) -> bool {
+    model.adjustable().iter().any(|(own, _)| own == name)
+}
 
 impl Meter {
     /// Watches a run that has not started. Functions of the program are left out.
@@ -348,51 +368,73 @@ impl Meter {
                 size,
             })
         };
-        let known = measures.iter().filter(|own| own.kind != MeasureKind::Function);
-        let meter = Self(Arc::new(Mutex::new(known.filter_map(track).collect())));
-        let own = meter.clone();
-        run.set_watcher(Some(Box::new(move |run, glance| own.see(run, glance))));
-        meter
-    }
-
-    fn see(&self, run: &Simulator, glance: Glance) {
-        let mut tracks = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if tracks.is_empty() {
-            return;
+        let known: Vec<&Measure> =
+            measures.iter().filter(|own| own.kind != MeasureKind::Function).collect();
+        let constant = |own: &&Measure| {
+            let integrated = own.kind == MeasureKind::Integral;
+            is_constant(run.model(), &own.variable).then(|| (own.variable.clone(), integrated))
+        };
+        let constants: Vec<Option<(String, bool)>> = known.iter().map(constant).collect();
+        let changing = known.iter().zip(&constants).filter(|(_, constant)| constant.is_none());
+        let list: Vec<Track> = changing.filter_map(|(own, _)| track(own)).collect();
+        let changes = !list.is_empty();
+        let tracks = Arc::new(Mutex::new(list));
+        if changes {
+            let own = Arc::clone(&tracks);
+            let watcher = move |run: &Simulator, glance| {
+                see(&mut own.lock().unwrap_or_else(PoisonError::into_inner), run, glance);
+            };
+            run.set_watcher(Some(Box::new(watcher)));
         }
-        match glance {
-            Glance::Step { start } => step(&mut tracks, run, start),
-            Glance::Before | Glance::After => {
-                let (values, slopes) = (run.values_during(run.time()), run.present_slopes());
-                for own in tracks.iter_mut() {
-                    let value = values[own.symbol];
-                    let slopes: Vec<f64> = slopes.iter().map(|list| list[own.symbol]).collect();
-                    let mark = Mark { time: run.time(), value, slopes };
-                    own.event(mark, run.event_shift(), glance == Glance::Before);
-                }
-            }
-            _ => {}
-        }
+        Self { tracks, constants }
     }
 
     /// The measures of a run that has ended, in the order in which they were
-    /// asked for, without functions of the program.
-    pub fn finish(&self, run: &Simulator, stop: f64) -> Outcome<Vec<Found>> {
-        let mut tracks = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+    /// asked for, without functions of the program. `followed` names the
+    /// parameters by which the run has derivatives.
+    pub fn finish(&self, run: &Simulator, stop: f64, followed: &[&str]) -> Outcome<Vec<Found>> {
+        let mut tracks = self.tracks.lock().unwrap_or_else(PoisonError::into_inner);
         let values = run.values_during(run.time());
-        let found: Vec<Found> = tracks
-            .iter_mut()
-            .map(|own| {
-                let slopes = run.present_slopes().iter().map(|list| list[own.symbol]).collect();
-                own.finish(Mark { time: run.time(), value: values[own.symbol], slopes }, stop)
-            })
-            .collect();
+        let mut tracks = tracks.iter_mut();
+        let changing = |own: &mut Track| {
+            let slopes = run.present_slopes().iter().map(|list| list[own.symbol]).collect();
+            own.finish(Mark { time: run.time(), value: values[own.symbol], slopes }, stop)
+        };
+        let constant = |name: &str, integrated: bool| {
+            let factor = if integrated { stop } else { 1.0 };
+            let value = factor * current(run, name);
+            let slopes = followed.iter().map(|own| if *own == name { factor } else { 0.0 });
+            let reading = Reading { value: Some(value), time: None };
+            Found { reading, extended: value, slopes: slopes.collect() }
+        };
+        let found = self.constants.iter().filter_map(|own| match own {
+            Some((name, integrated)) => Some(constant(name, *integrated)),
+            None => tracks.next().map(changing),
+        });
+        let found: Vec<Found> = found.collect();
         let finite =
             |own: &Found| own.extended.is_finite() && own.slopes.iter().all(|s| s.is_finite());
         if found.iter().all(finite) {
             return Ok(found);
         }
         Err(vec![error("a measured value or its derivative is not finite")])
+    }
+}
+
+/// Shows a step or an event to all tracks.
+fn see(tracks: &mut [Track], run: &Simulator, glance: Glance) {
+    match glance {
+        Glance::Step { start } => step(tracks, run, start),
+        Glance::Before | Glance::After => {
+            let (values, slopes) = (run.values_during(run.time()), run.present_slopes());
+            for own in tracks.iter_mut() {
+                let value = values[own.symbol];
+                let slopes: Vec<f64> = slopes.iter().map(|list| list[own.symbol]).collect();
+                let mark = Mark { time: run.time(), value, slopes };
+                own.event(mark, run.event_shift(), glance == Glance::Before);
+            }
+        }
+        _ => {}
     }
 }
 

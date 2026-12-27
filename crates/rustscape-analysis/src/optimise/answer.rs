@@ -170,10 +170,9 @@ pub struct Optimum {
     pub ending: Ending,
     /// How much of all possible designs was seen.
     pub coverage: Coverage,
-    /// How many searches were started, and how many of them ended at a design as
-    /// good as the answer. For a curve, this is about its first design.
+    /// How many searches were started. For a curve, this is about its first design.
     pub starts: usize,
-    /// How many of them reached the answer.
+    /// How many of them ended at a design as good as the answer.
     pub reached: usize,
     /// How many runs were made for the search and the answer.
     pub runs: usize,

@@ -330,3 +330,17 @@ fn a_wrong_request_says_why() {
     let message = text(&measure(&base.until(-1.0), &wrong[..0], &[]).unwrap_err());
     assert!(message.contains("cannot end"), "{message}");
 }
+
+#[test]
+fn a_parameter_can_be_measured_too() {
+    let base = experiment(&hill(), &["a", "T"]).until(3.0);
+    let measures = [Measure::end("T"), Measure::integral("a"), Measure::end("x")];
+    let found = measured(&base, &measures, &["a", "T"]);
+    assert_eq!(found.readings[0].value, Some(0.37));
+    assert_eq!(found.readings[1].value, Some(6.0));
+    let slopes = |row: usize| [found.slopes[(row, 0)], found.slopes[(row, 1)]];
+    assert_eq!((slopes(0), slopes(1)), ([0.0, 1.0], [3.0, 0.0]));
+    assert!(slopes(2)[0] > 0.0);
+    let errors = measure(&base, &[Measure::reaches("T", 1.0)], &[]).unwrap_err();
+    assert!(text(&errors).contains("does not change"), "{}", text(&errors));
+}

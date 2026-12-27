@@ -205,6 +205,11 @@ fn whole_teeth_are_the_best_of_all_combinations() {
     assert_eq!(searched.best().parameters, own.parameters);
     assert_eq!(searched.coverage, Coverage::Searched);
     assert!(searched.runs < 49 * 69, "{searched}");
+
+    // Too few runs for a search are no reason to say nothing.
+    let options = OptimiseOptions { runs: 100, ..options };
+    let short = with(&gears(), &problem, &options);
+    assert_eq!((short.ending, short.kept()), (Ending::RunsUsed, true), "{short}");
 }
 
 #[test]

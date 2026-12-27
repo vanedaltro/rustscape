@@ -1,5 +1,7 @@
 //! From a question about a design to its answer.
 
+use rustscape_solve::poll;
+
 use super::answer::{
     Coverage, Ending, FoundDesign, FoundGoal, FoundLimit, FoundParameter, MOST_NEIGHBOURS,
     Neighbour, Optimum, RangeEnd,
@@ -10,7 +12,7 @@ use super::population::as_float;
 use super::problem::{DesignProblem, DesignValues, OptimiseOptions};
 use super::search::{Axis, Candidate, Plan, Record, Score, Seen, Solution, decisive};
 use crate::measure::Reading;
-use crate::sensitivity::{from_pairs, input_channel, remembers};
+use crate::sensitivity::{from_pairs, remembers};
 use crate::sweep::{Stop, SweepOptions};
 use crate::{Outcome, error, warning};
 
@@ -52,8 +54,9 @@ const CLEARLY: f64 = 1e-6;
 ///
 /// # Errors
 ///
-/// Fails if the question makes no sense, if no design at all could be computed, or
-/// if the search was stopped before the first design was.
+/// Fails if the question makes no sense, if no design at all could be computed, if
+/// the search was stopped before the first design was, or if this thread was
+/// interrupted, as by [`interruptible`](rustscape_solve::interruptible).
 pub fn optimise(
     workshop: &dyn Workshop,
     problem: &DesignProblem,
@@ -61,7 +64,10 @@ pub fn optimise(
 ) -> Outcome<Optimum> {
     let models = Models::new(workshop, problem, options)?;
     let asked = Asked { models: &models, options };
-    if problem.goals.len() == 2 { asked.curve() } else { asked.single() }
+    let found = if problem.goals.len() == 2 { asked.curve() } else { asked.single() };
+    // This is no early end that somebody wants a design from.
+    poll(0.0)?;
+    found
 }
 
 struct Asked<'a> {
@@ -609,7 +615,7 @@ impl Asked<'_> {
             });
             let unit = match own.values {
                 DesignValues::Parts(_) => String::new(),
-                _ => self.unit(&own.name),
+                _ => models.unit(&own.name),
             };
             found.push(FoundParameter {
                 name: own.name.clone(),
@@ -622,16 +628,6 @@ impl Asked<'_> {
             });
         }
         found
-    }
-
-    /// The SI unit of a parameter or input, or nothing for one that is built into
-    /// the model.
-    fn unit(&self, name: &str) -> String {
-        let model = &self.models.pattern.model;
-        if crate::experiment::check_name(model, name).is_err() {
-            return String::new();
-        }
-        input_channel(model, name).unit.to_string()
     }
 
     /// The end of a range at which a parameter is.
