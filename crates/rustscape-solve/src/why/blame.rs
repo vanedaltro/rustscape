@@ -226,10 +226,8 @@ impl Simulator {
         if !others.is_empty() {
             let more = others.len().saturating_sub(NAMED);
             let shown = others[..others.len() - more].join(" and ");
-            text += &format!(", together with {shown}");
-            if more > 0 {
-                text += &format!(" and {more} more");
-            }
+            let rest = if more > 0 { format!(" and {more} more") } else { String::new() };
+            text = format!("{text}, together with {shown}{rest}");
         }
         Some((text, component, origin))
     }

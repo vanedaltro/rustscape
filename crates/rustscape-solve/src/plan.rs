@@ -479,8 +479,7 @@ impl Plan {
             None
         } else {
             let columns = states.iter().map(|s| (s.symbol, sizes[s.symbol])).collect();
-            let counts = (symbols, parameters);
-            let rows = system.constraints();
+            let (rows, counts) = (system.constraints(), (symbols, parameters));
             Some(Constrained::new(&mut graph, rows, columns, &model.hosts, counts, &held)?)
         };
         let delays = Tape::new(&graph, delays, symbols, parameters, &held).narrow();

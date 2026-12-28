@@ -50,7 +50,7 @@ fn duration(text: &str) -> f64 {
         "ms" => 1e-3,
         "us" => 1e-6,
         "min" => 60.0,
-        "h" => 3600.0,
+        "h" | "hr" => 3600.0,
         _ => 1.0,
     };
     number.parse::<f64>().unwrap() * factor

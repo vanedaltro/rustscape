@@ -63,7 +63,7 @@ pub(super) struct Whole {
 struct Values<'a> {
     whole: &'a Whole,
     time: f64,
-    values: &'a [f64],
+    symbols: &'a [f64],
     host: Option<rustscape_compile::Host<'a>>,
 }
 
@@ -75,7 +75,7 @@ impl Environment<f64> for Values<'_> {
             Op::Parameter(id) => whole.parameters[id.index()],
             Op::Previous(of) => self.atom(graph, graph.op(*of), element),
             _ => match whole.symbol_of(graph, atom, element) {
-                Some(symbol) => self.values[symbol],
+                Some(symbol) => self.symbols[symbol],
                 // The derivative of something that only changes in jumps.
                 None => 0.0,
             },
@@ -138,10 +138,10 @@ impl Whole {
     /// The values of scalar expressions of the model.
     pub fn evaluate(&self, roots: &[ExprId], host: Option<rustscape_compile::Host>) -> Vec<f64> {
         let graph = &self.model.graph;
-        let live = Values { whole: self, time: self.time, values: &self.values, host };
+        let live = Values { whole: self, time: self.time, symbols: &self.values, host };
         let Some((time, values)) = &self.held else { return graph.evaluate_all(roots, &live) };
         let jumps = jumps_in(graph, roots);
-        let before = graph.evaluate_all(&jumps, &Values { time: *time, values, ..live });
+        let before = graph.evaluate_all(&jumps, &Values { time: *time, symbols: values, ..live });
         let known: HashMap<ExprId, f64> = jumps.into_iter().zip(before).collect();
         let mut fixed = Graph::default();
         let roots = fixed.rewrite_from(graph, roots, |own, _, id| {
@@ -154,7 +154,8 @@ impl Whole {
     pub fn condition(&self, root: ExprId, host: Option<rustscape_compile::Host>) -> f64 {
         let (time, values) =
             self.held.as_ref().map_or((self.time, &self.values), |own| (own.0, &own.1));
-        self.model.graph.evaluate_all(&[root], &Values { whole: self, time, values, host })[0]
+        self.model.graph.evaluate_all(&[root], &Values { whole: self, time, symbols: values, host })
+            [0]
     }
 
     /// Takes conditions, signs and whole numbers from another moment of the same
