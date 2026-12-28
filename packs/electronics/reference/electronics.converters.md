@@ -753,7 +753,8 @@ The integrals follow dz/dt = (i\_ref - z)/T\_v and dy/dt = (duty - y)/T\_i, so t
 I is the smaller one of I\_most and the input limit. While enable is 0.5 or less, duty is 0 and both integrals go back to 0.
 Energy: exchanges none.
 Limits: with pulses, the ripple of the current also reaches duty, which costs a little accuracy of the current and not of the voltage.
-If the current of the coil ends in each period, the inner control becomes slow and the output swings; a converter with synchronous = true avoids this.
+If the current of the coil ends in each period, the inner control becomes slow, and the output swings and rises too high at the start. For a converter without synchronous = true, give I\_light about 0.1 I\_most:
+the share is then at most d\_most i\_ref/I\_light. The voltage stays exact, but i\_ref is more than the current that flows.
 electronics.data\_sheets.converter\_control finds K\_v, T\_v, K\_i and T\_i for a coil and a capacitor.
 The default values suit a converter from 12 V with 22 uH, 100 uF and 200 kHz.
 
@@ -779,6 +780,7 @@ The default values suit a converter from 12 V with 22 uH, 100 uF and 200 kHz.
 | `T_v` | `0.2` | `ms` | Its integral time |
 | `K_i` | `0.15` | `1/A` | Gain of the control of the current |
 | `T_i` | `36` | `us` | Its integral time |
+| `I_light` | `0` | `A` | Wanted current below which duty is limited, or 0 A for no such limit |
 
 | Variable | Start | Unit | Meaning |
 | --- | --- | --- | --- |
@@ -792,6 +794,7 @@ intermediates(Access = private)
     most = min(I_most, limit);
     i_free = K_v * (V_set * nozc(min((time - t_on) / t_soft, 1)) - v) + z;
     d_free = K_i * (i_ref - i) + y;
+    d_now = d_most * (if I_light > {0, 'A'}, nozc(min(i_ref / I_light, 1)) else 1 end);
 end
 
 events
@@ -804,9 +807,10 @@ equations
     assert(V_set > {0, 'V'} && I_most > {0, 'A'} && t_soft > {0, 's'}, 'V_set, I_most and t_soft must be greater than 0');
     assert(d_most > 0 && d_most <= 1, 'd_most must be greater than 0 and at most 1');
     assert(K_v > {0, 'A/V'} && K_i > {0, '1/A'} && T_v > {0, 's'} && T_i > {0, 's'}, 'K_v, K_i, T_v and T_i must be greater than 0');
+    assert(I_light >= {0, 'A'}, 'I_light must be 0 A or more');
     i_ref == nozc(min(max(i_free, {0, 'A'}), max(most, {0, 'A'})));
     if enable > 0.5
-        duty == nozc(min(max(d_free, 0), d_most));
+        duty == nozc(min(max(d_free, 0), d_now));
         der(z) == (i_ref - z) / T_v;
         der(y) == (duty - y) / T_i;
     else

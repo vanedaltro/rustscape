@@ -89,8 +89,8 @@ The default values are typical of a part whose gain is set by one resistor. cmrr
 | `I_own` | `0.5` | `mA` | Current that it needs itself |
 | `V_min` | `2` | `V` | Smallest supply with which it works |
 | `G_off` | `1e-9` | `1/Ohm` | Conductance of the open output to n |
-| `R_0` | `49.4` | `kOhm` | Constant of the gain |
-| `R_g` | `499` | `Ohm` | Resistor that sets the gain |
+| `R_0` | `50` | `kOhm` | Constant of the gain |
+| `R_g` | `500` | `Ohm` | Resistor that sets the gain |
 | `V_os` | `50` | `uV` | Error of the input |
 | `cmrr` | `1e5` |  | Suppression of what both inputs have in common |
 | `gbw` | `12` | `MHz` | Gain times bandwidth |

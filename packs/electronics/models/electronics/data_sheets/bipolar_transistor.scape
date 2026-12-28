@@ -13,7 +13,7 @@ function [I_s, beta_F, R_c] = bipolar_transistor(V_be, I_c, h_FE, V_ce, V_A, V_s
         I_s = checked(I_c, positive, 'all voltages, currents and gains must be greater than 0') / early / (exp(V_be / v_t) - 1);
         beta_F = h_FE / early;
         i_F = (I_csat + (beta_R + 1) * I_bsat) / (1 + (beta_R + 1) / beta_F);
-        i_R = checked(beta_R * (I_bsat - i_F / beta_F), I_csat < beta_F * I_bsat, 'I_csat must be less than h_FE*I_bsat, or the transistor is not saturated');
+        i_R = checked(beta_R * (I_bsat - i_F / beta_F), I_csat < beta_F * I_bsat, 'I_csat must be less than I_bsat*h_FE/(1 + V_ce/V_A), or the transistor is not saturated');
         rest = V_sat - v_t * log(i_F / i_R);
         R_c = checked(rest, rest >= 0 * V_sat, 'V_sat is less than the junctions of the transistor allow') / I_csat;
     end

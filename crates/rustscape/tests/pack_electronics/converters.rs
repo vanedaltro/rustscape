@@ -231,6 +231,19 @@ fn a_switching_regulator_holds_its_voltage_and_limits_its_current() {
     // With a diode it needs d with d 12 V - (1 - d) 0.4 V - 1 A (0.05 + 0.08 d + 0.05 (1 - d)) Ohm = 5 V.
     let mut run = bench(&regulator(&format!("{AVERAGES}, synchronous = false"), 12.0, "R 5"));
     run.to(30e-3).is("r.v", 5.0, 1e-5).is("x.control.duty", 5.5 / 12.37, 1e-6);
+    // A small load, for which the current of the coil ends in each period. The output must neither rise
+    // far too high at the start nor swing.
+    for load in ["R 50", "R 500"] {
+        let mut run = bench(&regulator(&format!("{AVERAGES}, synchronous = false"), 12.0, load));
+        let mut most = 0.0_f64;
+        for k in 1..=600 {
+            most = most.max(run.to(f64::from(k) * 1e-5).value("r.v"));
+        }
+        assert!(most < 5.0 * 1.04, "{most} with {load}");
+        for k in 0..100 {
+            run.to(50e-3 + f64::from(k) * 1e-5).is("r.v", 5.0, 1e-3);
+        }
+    }
     // Nearly nothing to supply, which a control must also survive.
     let mut run = bench(&regulator(AVERAGES, 8.0, "R 2000"));
     run.to(50e-3).is("r.v", 5.0, 1e-4);
@@ -345,4 +358,26 @@ fn the_logic_of_a_charger_goes_through_its_steps() {
     run.to(5.7).is("x.limit", 0.0, 0.0);
     // 4.05 V come back after 5.75 s.
     run.to(5.76).is("x.enable", 1.0, 0.0).is("x.limit", 1.25, 0.0);
+}
+
+#[test]
+fn a_charger_is_careful_again_with_a_battery_that_was_emptied() {
+    // At 2.85 V, 5 % below 3 V, the current falls back to that for an empty battery.
+    let mut run = bench(&circuit(
+        &[
+            ("x", "electronics.supplies.charge_logic"),
+            (
+                "v",
+                "foundation.signal.sources.time_table(t_table = {[0, 1, 2, 3], 's'}, y_table = {[3.5, 3.5, 2.5, 3.5], 'V'})",
+            ),
+            ("i", "foundation.signal.sources.constant(c = {1, 'A'})"),
+            ("s", "V 1"),
+            ("r", "R 1"),
+        ],
+        "v.y x.v; i.y x.i; s.p r.p; s.n r.n 0",
+    ));
+    run.to(1.64).is("x.limit", 1.25, 0.0);
+    run.to(1.66).is("x.limit", 0.125, 0.0);
+    run.to(2.49).is("x.limit", 0.125, 0.0);
+    run.to(2.51).is("x.limit", 1.25, 0.0);
 }

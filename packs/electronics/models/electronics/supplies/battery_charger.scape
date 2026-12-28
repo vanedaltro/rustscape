@@ -5,7 +5,8 @@ component battery_charger
     % Assumptions: those of electronics.converters.step_down, electronics.converters.voltage_control and electronics.supplies.charge_logic.
     % Equations: those of its parts. The mean current of the coil is that into the battery.
     % Energy: that of its parts: coil and capacitor store some, resistances and diode make heat.
-    % Limits: averages charge a battery for hours in a few steps, whereas pulses are made for some milliseconds. It may stay connected to the battery without a supply; the battery then gives it only the leakage R_leak.
+    % Limits: averages charge a battery for hours in a few steps, whereas pulses are made for some milliseconds. It may stay connected to the battery without a supply; the battery then gives it only the leakage R_leak. It is not a supply: without a battery, its output swings between
+    % about V_again and 1.15 V_full, which takes very many steps.
     % The default values are typical of a charger for one cell from 5 V to 12 V.
 
     parameters

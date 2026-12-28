@@ -3,9 +3,9 @@ component switching_regulator
     % A converter that steps down, with its control and its capacitor: it holds o at V_set above n and loses much less than a linear regulator.
     %
     % Assumptions: those of electronics.converters.step_down and electronics.converters.voltage_control.
-    % Equations: those of its parts. It works while the voltage of p is above V_on, and stops 5 % below.
+    % Equations: those of its parts. With synchronous = false, the share of the pulses is limited while less than 0.1 I_most is asked for. It works while the voltage of p is above V_on, and stops 5 % below.
     % Energy: that of its parts: coil and capacitor store some, resistances and diode make heat, and I_own flows from p to n.
-    % Limits: the output cannot be higher than about 0.95 of the input. It does not protect itself against heat. With synchronous = false the current of the coil ends in each period under a small load. The control is not made for this: the output then swings by up to 2 % around V_set, which takes many steps.
+    % Limits: the output cannot be higher than about 0.95 of the input. It does not protect itself against heat. The output rises some 3 % too high at the start, and only the load takes this charge away again.
     % The default values are typical of a small converter from 12 V to 5 V for 2 A.
 
     parameters
@@ -36,13 +36,13 @@ component switching_regulator
     end
 
     components
-        stage = electronics.converters.step_down(model = model, f = f, L = L, R_L = R_L, R_on = R_on, synchronous = synchronous);                                      % at(2, 1)
-        store = foundation.electrical.elements.capacitor(c = C, r = ESR);                                                                                              % at(3, 1)
-        output = foundation.electrical.sensors.voltage;                                                                                                                % at(4, 1)
-        input = foundation.electrical.sensors.voltage;                                                                                                                 % at(1, 2)
-        own = foundation.electrical.elements.resistor(R = V_in / I_own);                                                                                               % at(1, 1)
-        watch = electronics.analog.decision(V_hys = 0.05 * V_on, V_os = -0.975 * V_on);                                                                                % at(2, 2)
-        control = electronics.converters.voltage_control(V_set = V_set, I_most = I_most, d_most = 0.95, t_soft = t_soft, K_v = K_v, T_v = T_v, K_i = K_i, T_i = T_i);  % at(3, 2)
+        stage = electronics.converters.step_down(model = model, f = f, L = L, R_L = R_L, R_on = R_on, synchronous = synchronous);                                                                                                  % at(2, 1)
+        store = foundation.electrical.elements.capacitor(c = C, r = ESR);                                                                                                                                                          % at(3, 1)
+        output = foundation.electrical.sensors.voltage;                                                                                                                                                                            % at(4, 1)
+        input = foundation.electrical.sensors.voltage;                                                                                                                                                                             % at(1, 2)
+        own = foundation.electrical.elements.resistor(R = V_in / I_own);                                                                                                                                                           % at(1, 1)
+        watch = electronics.analog.decision(V_hys = 0.05 * V_on, V_os = -0.975 * V_on);                                                                                                                                            % at(2, 2)
+        control = electronics.converters.voltage_control(V_set = V_set, I_most = I_most, d_most = 0.95, t_soft = t_soft, K_v = K_v, T_v = T_v, K_i = K_i, T_i = T_i, I_light = (if synchronous, {0, 'A'} else 0.1 * I_most end));  % at(3, 2)
     end
 
     connections

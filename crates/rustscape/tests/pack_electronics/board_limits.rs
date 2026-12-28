@@ -38,6 +38,7 @@ const CASES: &[Case] = &[
             ("T_j = {0, 'K'}", "T_j must be"),
             ("R_s = {200, 'Ohm'}", "V_f greater"),
             ("V_k = {2, 'V'}", "V_z must be"),
+            ("C = {0, 'F'}", "T_j and C"),
         ],
     ),
     (
@@ -52,6 +53,7 @@ const CASES: &[Case] = &[
             ("r_T = {0, 'Ohm'}", "V_T0 and r_T"),
             ("I_gt = {0, 'A'}", "I_gt, V_gt"),
             ("I_L = {1, 'mA'}", "I_L I_h or more"),
+            ("t_stay = {0, 's'}", "t_stay must be"),
             ("G_off = {1, '1/Ohm'}", "less than I_h/V_T0"),
         ],
     ),
@@ -62,6 +64,7 @@ const CASES: &[Case] = &[
             ("V_T0 = {0, 'V'}", "V_T0 and r_T"),
             ("R_g = {0, 'Ohm'}", "I_gt, V_gt"),
             ("I_h = {0, 'A'}", "I_h must be"),
+            ("t_stay = {0, 's'}", "t_stay must be"),
             ("G_off = {1, '1/Ohm'}", "less than I_h/V_T0"),
         ],
     ),
@@ -71,7 +74,8 @@ const CASES: &[Case] = &[
         &[
             ("CTR = 0", "CTR, I_f"),
             ("I_sat = {6, 'mA'}", "I_sat between"),
-            ("t_r = {0, 's'}", "t_r and G_off"),
+            ("t_r = {0, 's'}", "t_r, G_off"),
+            ("C_in = {0, 'F'}", "G_off and C_in"),
         ],
     ),
     (
@@ -188,7 +192,11 @@ const CASES: &[Case] = &[
     (
         "digital.logic_gate",
         "a b y p n",
-        &[("low = 0", "low must be"), ("t_delay = {0, 's'}", "t_rise and t_fall")],
+        &[
+            ("low = 0", "low must be"),
+            ("t_delay = {0, 's'}", "t_rise and t_fall"),
+            ("start = 2", "start must be"),
+        ],
     ),
     (
         "digital.flip_flop",
@@ -238,6 +246,7 @@ const CASES: &[Case] = &[
             ("t_soft = {0, 's'}", "t_soft must be"),
             ("d_most = 1.1", "d_most must be"),
             ("T_i = {0, 's'}", "K_v, K_i"),
+            ("I_light = {-1, 'A'}", "I_light must be"),
         ],
     ),
     (

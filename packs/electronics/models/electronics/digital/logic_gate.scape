@@ -5,7 +5,8 @@ component logic_gate
     % Assumptions: those of electronics.digital.input_pin and electronics.digital.output_pin.
     % Equations: y shows what kind makes of the levels of a and b, after t_delay. A buffer and an inverter use only a; b may stay open, and an open input is low.
     % Energy: that of its parts, which make heat.
-    % Limits: the charge of the inputs is left out, so the delay does not grow with the number of inputs at an output.
+    % Limits: the charge of the inputs is left out, so the delay does not grow with the number of inputs at an output. Two equal gates that hold each other, as in a latch, both change at the same moment and never
+    % settle if nothing decides; give one of them start = 1, or a slightly longer delay if both are also released at once.
     % The default values are typical of CMOS logic at 5 V. high and low are the thresholds of a data sheet divided by the supply; give 0.5 and more distance for an input of Schmitt.
 
     parameters
@@ -16,6 +17,7 @@ component logic_gate
         R_high = {40, 'Ohm'};                            % Resistance of the output while high
         R_low = {30, 'Ohm'};                             % Resistance of the output while low
         open_drain = false;                              % Is the output open instead of high?
+        start = 0;                                       % Level of the output at the start, 0 or 1
     end
 
     nodes
@@ -27,10 +29,10 @@ component logic_gate
     end
 
     components
-        first = electronics.digital.input_pin(high = high, low = low);                                                                        % at(1, 1)
-        second = electronics.digital.input_pin(high = high, low = low);                                                                       % at(1, 2)
-        logic = electronics.digital.gate_table(kind = kind);                                                                                  % at(2, 1)
-        stage = electronics.digital.output_pin(R_high = R_high, R_low = R_low, t_rise = t_delay, t_fall = t_delay, open_drain = open_drain);  % at(3, 1)
+        first = electronics.digital.input_pin(high = high, low = low);                                                                                       % at(1, 1)
+        second = electronics.digital.input_pin(high = high, low = low);                                                                                      % at(1, 2)
+        logic = electronics.digital.gate_table(kind = kind);                                                                                                 % at(2, 1)
+        stage = electronics.digital.output_pin(R_high = R_high, R_low = R_low, t_rise = t_delay, t_fall = t_delay, open_drain = open_drain, start = start);  % at(3, 1)
     end
 
     connections

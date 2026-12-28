@@ -11,7 +11,8 @@ Charges a battery between o and n from a higher voltage at p, first with a const
 
 **Equations:** those of its parts. The mean current of the coil is that into the battery.
 Energy: that of its parts: coil and capacitor store some, resistances and diode make heat.
-Limits: averages charge a battery for hours in a few steps, whereas pulses are made for some milliseconds. It may stay connected to the battery without a supply; the battery then gives it only the leakage R\_leak.
+Limits: averages charge a battery for hours in a few steps, whereas pulses are made for some milliseconds. It may stay connected to the battery without a supply; the battery then gives it only the leakage R\_leak. It is not a supply: without a battery, its output swings between
+about V\_again and 1.15 V\_full, which takes very many steps.
 The default values are typical of a charger for one cell from 5 V to 12 V.
 
 ![Parts and connections of `battery_charger`](diagrams/electronics.supplies.battery_charger.svg)
@@ -125,6 +126,7 @@ Tells a converter how much current a battery may get: little while it is nearly 
 
 **Equations:** in the mode CAREFUL the limit is I\_pre, until v reaches V\_pre. In the mode CHARGES it is I\_charge, and the control of the converter holds V\_full. It ends when i has been below I\_end for t\_check while v is
 above 0.98 V\_full. In the mode DONE nothing flows, until v falls below V\_again.
+If v falls below 0.95 V\_pre in the mode CHARGES, because the battery was emptied or exchanged, it is careful again.
 Energy: exchanges none.
 Limits: it knows neither the temperature nor a time after which something must be wrong.
 The default values are typical of a cell with 2.5 A\*hr.
@@ -188,6 +190,7 @@ modecharts(ExternalAccess = observe)
         end
         transitions
             CAREFUL -> CHARGES : v > V_pre;
+            CHARGES -> CAREFUL : v < 0.95 * V_pre;
             CHARGES -> DONE : time >= t_end;
             DONE -> CHARGES : v < V_again;
         end
@@ -208,9 +211,9 @@ A converter that steps down, with its control and its capacitor: it holds o at V
 
 **Assumptions:** those of electronics.converters.step\_down and electronics.converters.voltage\_control.
 
-**Equations:** those of its parts. It works while the voltage of p is above V\_on, and stops 5 % below.
+**Equations:** those of its parts. With synchronous = false, the share of the pulses is limited while less than 0.1 I\_most is asked for. It works while the voltage of p is above V\_on, and stops 5 % below.
 Energy: that of its parts: coil and capacitor store some, resistances and diode make heat, and I\_own flows from p to n.
-Limits: the output cannot be higher than about 0.95 of the input. It does not protect itself against heat. With synchronous = false the current of the coil ends in each period under a small load. The control is not made for this: the output then swings by up to 2 % around V\_set, which takes many steps.
+Limits: the output cannot be higher than about 0.95 of the input. It does not protect itself against heat. The output rises some 3 % too high at the start, and only the load takes this charge away again.
 The default values are typical of a small converter from 12 V to 5 V for 2 A.
 
 ![Parts and connections of `switching_regulator`](diagrams/electronics.supplies.switching_regulator.svg)

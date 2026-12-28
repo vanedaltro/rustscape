@@ -321,7 +321,8 @@ fn gate(delay: f64, period: f64) -> String {
 
 #[test]
 fn a_thyristor_controls_the_phase_and_stops_by_itself() {
-    // Fired at 60 degrees, with 100 Ohm at 230 V. It stops when the current falls below 6 mA.
+    // Fired at 60 degrees, with 100 Ohm at 230 V. The last 6 mA are gone sooner than the charge that
+    // keeps it conducting for 20 us, so it stops without a current.
     let start = 0.01 / 3.0;
     let mut run = bench(&circuit_with(
         &integrals(&[("q", "A*s", "t.i")]),
@@ -337,7 +338,7 @@ fn a_thyristor_controls_the_phase_and_stops_by_itself() {
     let w = 100.0 * PI;
     let current = |t: f64| (325.0 * f64::sin(w * t) - 0.85) / 100.04;
     // The gate needs half of its rising edge of 1 us.
-    let stops = 0.01 - f64::asin((0.85 + 100.04 * 6e-3) / 325.0) / w;
+    let stops = 0.01 - f64::asin(0.85 / 325.0) / w;
     let expected = area(start, stops, current);
     run.to(0.02);
     near(run.value("q"), expected, 2e-4);
@@ -367,7 +368,7 @@ fn a_thyristor_needs_its_latching_current_and_holds_until_it_is_nearly_gone() {
     };
     assert!(fired(60e-6) < 1e-4, "it holds without its latching current");
     near(fired(150e-6), (12.0 - 0.85) / 100.04, 1e-3);
-    // The current is lowered by 1 A/s from 20 mA. It stops at 6 mA and stays so when the current is asked for again.
+    // The current is lowered by 1 A/s from 20 mA. It stops 20 us after 6 mA and stays so when the current is asked for again.
     let mut run = bench(&circuit(
         &[
             ("t", &part("thyristor", "")),
@@ -383,9 +384,9 @@ fn a_thyristor_needs_its_latching_current_and_holds_until_it_is_nearly_gone() {
         "wave.y s.vT; s.p r.p; r.n t.a; g.p rg.p; rg.n t.g; s.n t.k g.n 0",
     ));
     // (V - 0.85 V)/1000.04 Ohm = 6 mA at 6.85 V, 13.15 ms after the fall begins.
-    run.to(0.023_14);
+    run.to(0.023_165);
     assert!(run.value("t.i") > 5.9e-3, "{}", run.value("t.i"));
-    run.to(0.023_16);
+    run.to(0.023_175);
     assert!(run.value("t.i") < 1e-5, "{}", run.value("t.i"));
     run.to(0.05);
     assert!(run.value("t.i") < 1e-5, "{}", run.value("t.i"));
@@ -406,7 +407,8 @@ fn a_triac_dims_a_lamp() {
         "s.p r.p; r.n t.a; g.p rg.p; rg.n t.g; s.n t.k g.n 0",
     ));
     let w = 100.0 * PI;
-    let stops = 0.01 - f64::asin((0.9 + 500.05 * 15e-3) / 325.0) / w;
+    // It conducts for 20 us after the current has fallen to 15 mA.
+    let stops = 0.01 - f64::asin((0.9 + 500.05 * 15e-3) / 325.0) / w + 20e-6;
     let half = area(0.005, stops, |t| 500.0 * ((325.0 * f64::sin(w * t) - 0.9) / 500.05).powi(2));
     run.to(0.04);
     near(run.value("q"), 4.0 * half, 5e-4);
@@ -450,4 +452,80 @@ fn an_optocoupler_meets_its_data_sheet() {
         "i.n o.p; c.n o.c; i.p o.n c.p o.e 0",
     ));
     run.to(1e-3).is("o.c.v", 0.15, 1e-6);
+}
+
+#[test]
+fn a_gate_that_is_fed_from_the_anode_does_not_make_endless_events() {
+    // The usual switch for mains: firing takes away the current of the gate, and the coil lets the
+    // current of the load grow slowly. It must still pass nearly the whole wave.
+    let mut run = bench(&circuit_with(
+        &integrals(&[("q", "J", "r.v*r.i")]),
+        &[("t", &part("triac", "")), ("s", MAINS), ("r", "R 100"), ("l", "L 0.1"), ("rg", "R 330")],
+        "s.p r.p; r.n l.p; l.n t.a rg.p; rg.n t.g; s.n t.k 0",
+    ));
+    let before = run.to(0.2).value("q");
+    let heat = run.to(0.22).value("q") - before;
+    let ohms = f64::hypot(100.0, 100.0 * PI * 0.1);
+    // 0.9 V of 325 V are lost, and a gap of some degrees at each change of the direction.
+    near(heat, (325.0 / ohms).powi(2) / 2.0 * 100.0 * 0.02, 0.02);
+    run.audit(&["s"]);
+    // 8 mA are less than the thyristor needs to hold without its gate, so it fires again and again.
+    let mut run = bench(&circuit(
+        &[("t", &part("thyristor", "")), ("s", "V 12"), ("r", "R 1500"), ("rg", "R 330")],
+        "s.p r.p; r.n t.a rg.p; rg.n t.g; s.n t.k 0",
+    ));
+    run.to(5.01e-3);
+    near(run.value("r.i"), (12.0 - 0.85) / 1500.0, 0.01);
+    run.audit(&["s"]);
+}
+
+#[test]
+fn junctions_follow_steep_edges_at_any_tolerance() {
+    // Two Zener diodes against each other limit pulses of 12 V with edges of 10 ns, as at a gate.
+    // An optocoupler switches a transistor.
+    let pulses = |volts: f64| {
+        format!(
+            "foundation.electrical.sources.pulse_voltage(v_high = {{{volts}, 'V'}}, t_delay = {{10, 'us'}}, t_width = {{100, 'us'}}, t_rise = {{10, 'ns'}}, t_fall = {{10, 'ns'}}, t_period = {{200, 'us'}})"
+        )
+    };
+    let z = part("zener_diode", "");
+    let clamp = circuit(
+        &[("g", &pulses(12.0)), ("r", "R 330"), ("a", &z), ("b", &z)],
+        "g.p r.p; r.n a.n; a.p b.p; b.n g.n 0",
+    );
+    let coupled = circuit(
+        &[
+            ("g", &pulses(5.0)),
+            ("ri", "R 330"),
+            ("o", &part("optocoupler", "")),
+            ("v", "V 5"),
+            ("up", "R 1000"),
+            ("t", &part("field_effect_transistor", "")),
+            ("r", "R 10"),
+        ],
+        "g.p ri.p; ri.n o.p; v.p up.p r.p; up.n o.c t.g; r.n t.d; v.n o.e o.n g.n t.s 0",
+    );
+    // Forward 0.7 V at 5 mA and the knee of 5.1 V, with 10 Ohm each.
+    let v_t = K_Q * 298.15;
+    let volts =
+        |i: f64| 5.1 + 0.09 * f64::ln(i / 5e-3) + 0.7 + v_t * f64::ln(i / 5e-3) + 20.0 * (i - 5e-3);
+    let mut current = 10e-3;
+    for _ in 0..50 {
+        current = (12.0 - volts(current)) / 330.0;
+    }
+    for step in 0..12 {
+        let relative_tolerance = 10_f64.powf(-3.0 - 0.5 * f64::from(step));
+        let settings = rustscape::solver::Settings {
+            relative_tolerance,
+            absolute_tolerance: relative_tolerance * 1e-3,
+            ..crate::usual()
+        };
+        let mut run = crate::board::run_with(settings.clone(), &clamp);
+        run.to(0.9e-4);
+        near(run.value("r.i"), current, 2e-3);
+        run.to(1e-3);
+        let mut run = crate::board::run_with(settings, &coupled);
+        run.to(1e-3);
+        near(run.value("r.i"), 0.4985, 2e-3);
+    }
 }

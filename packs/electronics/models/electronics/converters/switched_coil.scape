@@ -6,6 +6,7 @@ component (Hidden = true) switched_coil
     % switch with R_on takes the place of the diode, and the current may become negative.
     % With averages, s_on = duty and s_off = min(2 L f i_L/(duty v_on) - duty, 1 - duty), where the first is the case of a current that ends in each period (J. Sun et al., IEEE Transactions on Power Electronics 16, 482 (2001)).
     % A duty of 0 opens both switches, and averages do not begin below 0.001 and count less as 0.001 while they run. i_c = i_L/(s_on + s_off) is the mean current while one of both conducts, and L di_L/dt = (s_on v_on - s_off v_off)/(s_on + s_off).
+    % The last division is our own: it leaves the steady state as it is and closes the energy, but a current that ends in each period then settles faster than in the source.
 
     parameters
         model = electronics.drivers.detail.averages;  % Averages, or every pulse

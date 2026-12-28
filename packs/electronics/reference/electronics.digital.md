@@ -424,7 +424,8 @@ A gate with electrical inputs and output, with thresholds, a delay and a supply.
 
 **Equations:** y shows what kind makes of the levels of a and b, after t\_delay. A buffer and an inverter use only a; b may stay open, and an open input is low.
 Energy: that of its parts, which make heat.
-Limits: the charge of the inputs is left out, so the delay does not grow with the number of inputs at an output.
+Limits: the charge of the inputs is left out, so the delay does not grow with the number of inputs at an output. Two equal gates that hold each other, as in a latch, both change at the same moment and never
+settle if nothing decides; give one of them start = 1, or a slightly longer delay if both are also released at once.
 The default values are typical of CMOS logic at 5 V. high and low are the thresholds of a data sheet divided by the supply; give 0.5 and more distance for an input of Schmitt.
 
 ![Parts and connections of `logic_gate`](diagrams/electronics.digital.logic_gate.svg)
@@ -446,6 +447,7 @@ The default values are typical of CMOS logic at 5 V. high and low are the thresh
 | `R_high` | `40` | `Ohm` | Resistance of the output while high |
 | `R_low` | `30` | `Ohm` | Resistance of the output while low |
 | `open_drain` | `false` | `true or false` | Is the output open instead of high? |
+| `start` | `0` |  | Level of the output at the start, 0 or 1 |
 
 | Part | Component | Meaning |
 | --- | --- | --- |

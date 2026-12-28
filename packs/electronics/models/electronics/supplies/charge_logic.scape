@@ -5,6 +5,7 @@ component charge_logic
     % Assumptions: it measures without error.
     % Equations: in the mode CAREFUL the limit is I_pre, until v reaches V_pre. In the mode CHARGES it is I_charge, and the control of the converter holds V_full. It ends when i has been below I_end for t_check while v is
     % above 0.98 V_full. In the mode DONE nothing flows, until v falls below V_again.
+    % If v falls below 0.95 V_pre in the mode CHARGES, because the battery was emptied or exchanged, it is careful again.
     % Energy: exchanges none.
     % Limits: it knows neither the temperature nor a time after which something must be wrong.
     % The default values are typical of a cell with 2.5 A*hr.
@@ -69,6 +70,7 @@ component charge_logic
             end
             transitions
                 CAREFUL -> CHARGES : v > V_pre;
+                CHARGES -> CAREFUL : v < 0.95 * V_pre;
                 CHARGES -> DONE : time >= t_end;
                 DONE -> CHARGES : v < V_again;
             end

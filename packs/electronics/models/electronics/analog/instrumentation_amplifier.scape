@@ -11,8 +11,8 @@ component instrumentation_amplifier < electronics.analog.output_stage
     % The default values are typical of a part whose gain is set by one resistor. cmrr = 1e5 stands for 100 dB.
 
     parameters
-        R_0 = {49.4, 'kOhm'};   % Constant of the gain
-        R_g = {499, 'Ohm'};     % Resistor that sets the gain
+        R_0 = {50, 'kOhm'};     % Constant of the gain
+        R_g = {500, 'Ohm'};     % Resistor that sets the gain
         V_os = {50, 'uV'};      % Error of the input
         cmrr = 1e5;             % Suppression of what both inputs have in common
         gbw = {12, 'MHz'};      % Gain times bandwidth

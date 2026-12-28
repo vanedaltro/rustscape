@@ -69,11 +69,13 @@ There are functions for [bipolar](electronics.data_sheets.bipolar_transistor) an
 - A brushless motor that turns faster than its voltage allows lets the diodes of the open winding conduct. Its torque then leaves the straight line.
 - Every edge of an encoder and every reading of a sensor is an event. Fewer lines and longer times between readings make a run faster.
 - The noise of a sensor follows from its `seed`. Give two sensors different seeds, or they err together.
-
 - A transistor switches in nanoseconds. After some minutes, a run cannot make steps that are so short, and ends with a message about them. Take `charges = false` for a field-effect transistor that switches a heater or a lamp now and then.
 - A switched coil without a diode or a clamp rings for a long time at the small capacitance of the transistor, as a real one does. This takes many steps. A capacitor of 1 nF with 50 Ohm at the transistor helps in both.
 - Logic parts start with a low output, and a flip-flop with a low `q`. The level that the inputs ask for shows after the delay.
-- The control of a [switching_regulator](electronics.supplies.switching_regulator) is made for a second switch. With a diode, `synchronous = false`, the output swings by some percent under a small load.
+- A [voltage_control](electronics.converters.voltage_control) for a converter with a diode needs `I_light`, or the output swings under a small load. A [switching_regulator](electronics.supplies.switching_regulator) sets it itself.
+- Two gates that hold each other, as in a latch, start with the same level and then change for ever at the same moments. Give one of them `start = 1`.
+- A gate of a [thyristor](electronics.semiconductors.thyristor) or [triac](electronics.semiconductors.triac) that gets its current from the anode loses it by firing. Below the latching or holding current the part fires again after each `t_stay`, so a load that always takes less makes events without end.
+- A [battery_charger](electronics.supplies.battery_charger) without a battery is not a supply: its output swings, and the run takes very many steps.
 
 ## How it was checked
 

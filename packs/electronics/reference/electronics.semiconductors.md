@@ -242,11 +242,11 @@ y = growth(u)
 Optocoupler
 A light-emitting diode between p and n that opens a transistor between c and e. Nothing connects both sides.
 
-**Assumptions:** the current of the transistor is proportional to that of the diode, and follows it with one time constant. The junction of the diode has 25 degC.
+**Assumptions:** the current of the transistor is proportional to that of the diode, and follows it with one time constant. The junction of the diode has 25 degC and a capacitance that does not depend on the voltage.
 
-**Equations:** the diode takes i\_f = I (exp(v\_f/(n\_e v\_t)) - 1) with V\_f at I\_f. T di\_o/dt = CTR i\_f - i\_o with T = t\_r/log(9), where t\_r is the time from 10 % to 90 %.
+**Equations:** the diode takes i\_f = I (exp(v\_f/(n\_e v\_t)) - 1) with V\_f at I\_f, and C\_in dv\_f/dt besides. T di\_o/dt = CTR i\_f - i\_o with T = t\_r/log(9), where t\_r is the time from 10 % to 90 %.
 The transistor lets i\_o (1 - exp(-v\_ce/V\_k)) + G\_off v\_ce pass, where V\_k gives V\_sat at the current I\_sat with I\_f in the diode. Against its direction it blocks.
-Energy: stores none; both sides make heat.
+Energy: stores C\_in v\_f^2/2; both sides make heat.
 Limits: the ratio CTR of a real part depends on the current and falls with age; take it for the current that matters.
 The default values are typical of a part with a single transistor.
 
@@ -263,6 +263,7 @@ The default values are typical of a part with a single transistor.
 | `I_f` | `5` | `mA` | Current of the diode for which V\_f and V\_sat hold |
 | `V_f` | `1.2` | `V` | Voltage of the diode at I\_f |
 | `n_e` | `1.8` |  | Emission coefficient of the diode |
+| `C_in` | `30` | `pF` | Capacitance of the diode |
 | `V_sat` | `0.15` | `V` | Voltage of the transistor at I\_sat |
 | `I_sat` | `1` | `mA` | Current of the transistor for which V\_sat holds, less than CTR\*I\_f |
 | `t_r` | `4` | `us` | Time in which the current rises from 10 % to 90 % |
@@ -272,6 +273,8 @@ The default values are typical of a part with a single transistor.
 | --- | --- | --- | --- |
 | `i_in` | `0` | `A` | Current from p to n |
 | `i_c` | `0` | `A` | Current from c to e |
+| `i_f` | `0` | `A` | Current that makes light |
+| `v_in` | `0` | `V` | Voltage of the diode |
 | `i_o` | `0` | `A` | Current that the light allows |
 
 | Fault | Default | Unit | Meaning |
@@ -288,24 +291,25 @@ branches
 end
 
 intermediates(Access = private)
-    v_in = p.v - n.v;
     v_ce = c.v - e.v;
 end
 
 intermediates(Access = private, Energy = stored)
-    nothing = {0, 'J'};
+    field = C_in * v_in^2 / 2;
 end
 
 intermediates(Access = private, Energy = lost)
-    warmth = v_in * i_in + v_ce * i_c;
+    warmth = v_in * i_f + v_ce * i_c;
 end
 
 equations
     assert(CTR > 0 && I_f > {0, 'A'} && V_f > {0, 'V'} && n_e > 0, 'CTR, I_f, V_f and n_e must be greater than 0');
     assert(V_sat > {0, 'V'} && I_sat > {0, 'A'} && I_sat < CTR * I_f, 'V_sat must be greater than 0 V and I_sat between 0 A and CTR*I_f');
-    assert(t_r > {0, 's'} && G_off > {0, '1/Ohm'}, 't_r and G_off must be greater than 0');
-    i_in == I_f * (electronics.semiconductors.growth(v_in / v_t) - 1) / (exp(V_f / v_t) - 1);
-    light : T * der(i_o) == CTR * left * nozc(max(i_in, {0, 'A'})) - i_o;
+    assert(t_r > {0, 's'} && G_off > {0, '1/Ohm'} && C_in > {0, 'F'}, 't_r, G_off and C_in must be greater than 0');
+    v_in == p.v - n.v;
+    i_in == i_f + C_in * der(v_in);
+    i_f == I_f * (electronics.semiconductors.growth(v_in / v_t) - 1) / (exp(V_f / v_t) - 1);
+    light : T * der(i_o) == CTR * left * nozc(max(i_f, {0, 'A'})) - i_o;
     i_c == i_o * nozc(if v_ce > {0, 'V'}, 1 - exp(-v_ce / V_k) else 0 end) + G_off * v_ce;
 end
 
@@ -422,14 +426,15 @@ v_t = thermal_voltage(T)
 Thyristor
 Begins to conduct from a to k when a current flows into its gate, and goes on without it until its own current is nearly gone.
 
-**Assumptions:** it changes at once, and the temperature does not matter. It does not fire by itself, neither by a high nor by a steep
+**Assumptions:** it fires at once, and the temperature does not matter. It does not fire by itself, neither by a high nor by a steep
 voltage, and may be loaded with a voltage again right after it has blocked.
 
-**Equations:** while it conducts, v = V\_T0 + r\_T i, otherwise i = G\_off v. It fires if i\_g \>= I\_gt and v \> V\_T0. Without the current of the gate it
-blocks if i falls below I\_h, or below I\_L if i has not yet reached I\_L since it fired. It always blocks if i falls below 0 A. The gate takes i\_g = I\_gt v\_gk/V\_gt, and
+**Equations:** while it conducts, v = V\_T0 + r\_T i, otherwise i = G\_off v. It fires if i\_g \>= I\_gt and v \> V\_T0. It
+blocks once i has been below I\_h without the current of the gate for the time t\_stay, or below I\_L if i has not yet reached I\_L since it fired. It blocks at once if i falls below 0 A. The gate takes i\_g = I\_gt v\_gk/V\_gt, and
 (v\_gk - V\_gt)/R\_g more above V\_gt.
 Energy: stores none; all that enters is heat.
-Limits: take a real time t\_q for recovering into account yourself.
+Limits: take a real time t\_q for recovering into account yourself. If the gate gets its current from a, it loses it by firing. Below I\_L or I\_h the thyristor then fires again after each t\_stay, which is a few events for the
+rise of a current in a coil, and never ends with a load that always takes less.
 The default values are typical of a sensitive part for 8 A.
 
 | Node | Domain | Meaning |
@@ -447,6 +452,7 @@ The default values are typical of a sensitive part for 8 A.
 | `R_g` | `20` | `Ohm` | Resistance of the gate above V\_gt |
 | `I_h` | `6` | `mA` | Holding current |
 | `I_L` | `10` | `mA` | Latching current |
+| `t_stay` | `20` | `us` | Time for which its charge keeps it conducting without enough current |
 | `G_off` | `1e-7` | `1/Ohm` | Conductance while it blocks |
 
 | Variable | Start | Unit | Meaning |
@@ -470,6 +476,7 @@ intermediates(Access = private)
     v = a.v - k.v;
     v_g = g.v - k.v;
     fires = i_g >= I_gt;
+    fades = state > 0.5 && ~fires && i < (if latched > 0.5, I_h else I_L end);
 end
 
 intermediates(Access = private, Energy = stored)
@@ -496,7 +503,7 @@ modecharts(ExternalAccess = observe)
         end
         transitions
             BLOCKS -> CONDUCTS : fires && v > V_T0;
-            CONDUCTS -> BLOCKS : i < {0, 'A'} || (~fires && i < (if latched > 0.5, I_h else I_L end));
+            CONDUCTS -> BLOCKS : i < {0, 'A'} || (fades && time >= t_end);
         end
     end
 end
@@ -507,12 +514,18 @@ events
     elsewhen edge(state < 0.5)
         latched = 0;
     end
+    when edge(fades)
+        t_end = time + t_stay;
+    elsewhen edge(~fades)
+        t_end = {1e30, 's'};
+    end
 end
 
 equations
     assert(V_T0 > {0, 'V'} && r_T > {0, 'Ohm'}, 'V_T0 and r_T must be greater than 0');
     assert(I_gt > {0, 'A'} && V_gt > {0, 'V'} && R_g > {0, 'Ohm'}, 'I_gt, V_gt and R_g must be greater than 0');
     assert(I_h > {0, 'A'} && I_L >= I_h, 'I_h must be greater than 0 A and I_L I_h or more');
+    assert(t_stay > {0, 's'}, 't_stay must be greater than 0 s');
     assert(G_off > {0, '1/Ohm'} && G_off * V_T0 < I_h, 'G_off must be greater than 0 1/Ohm and less than I_h/V_T0');
     gate : i_g == electronics.semiconductors.gate_current(v_g, V_gt, I_gt, R_g);
 end
@@ -533,14 +546,15 @@ Triac
 A switch for alternating current. A current through its gate in any direction fires it, and it conducts in both directions between a and k until its own
 current is nearly gone.
 
-**Assumptions:** it changes at once and is alike in both directions and for both signs of the gate. The temperature does not matter. It does not
+**Assumptions:** it fires at once and is alike in both directions and for both signs of the gate. The temperature does not matter. It does not
 fire by itself, neither by a high nor by a steep voltage.
 
 **Equations:** while it conducts, v = V\_T0 + r\_T i for a current from a to k and v = -V\_T0 + r\_T i for one from k to a, otherwise i = G\_off v. It fires if
-\|i\_g\| \>= I\_gt and \|v\| \> V\_T0. It blocks if the current falls below I\_h without that of the gate, or changes its direction.
+\|i\_g\| \>= I\_gt and \|v\| \> V\_T0. It blocks once the current has been below I\_h without that of the gate for the time t\_stay, and at once if it changes its direction.
 The gate takes i\_g = I\_gt v\_g/V\_gt, and (\|v\_g\| - V\_gt)/R\_g more above V\_gt, where v\_g is measured from g to k.
 Energy: stores none; all that enters is heat.
-Limits: with an inductive load, the voltage returns steeply after the current has ended, which can fire a real triac again; use an RC circuit there.
+Limits: with an inductive load, the voltage returns steeply after the current has ended, which can fire a real triac again; use an RC circuit there. If the gate gets its current from a, it loses it by firing, and below I\_h
+the triac fires again after each t\_stay. This ends when the load takes more.
 The default values are typical of a part for 8 A.
 
 | Node | Domain | Meaning |
@@ -557,6 +571,7 @@ The default values are typical of a part for 8 A.
 | `V_gt` | `0.9` | `V` | Voltage of the gate at I\_gt |
 | `R_g` | `20` | `Ohm` | Resistance of the gate above V\_gt |
 | `I_h` | `15` | `mA` | Holding current |
+| `t_stay` | `20` | `us` | Time for which its charge keeps it conducting without enough current |
 | `G_off` | `1e-7` | `1/Ohm` | Conductance while it blocks |
 
 | Variable | Start | Unit | Meaning |
@@ -576,6 +591,7 @@ intermediates(Access = private)
     v = a.v - k.v;
     v_g = g.v - k.v;
     fires = i_g >= I_gt || i_g <= -I_gt;
+    fades = state > 0.5 && ~fires && i < I_h && i > -I_h;
 end
 
 intermediates(Access = private, Energy = stored)
@@ -608,9 +624,17 @@ modecharts(ExternalAccess = observe)
         transitions
             BLOCKS -> FORWARD : fires && v > V_T0;
             BLOCKS -> BACKWARD : fires && v < -V_T0;
-            FORWARD -> BLOCKS : i < (if fires, {0, 'A'} else I_h end);
-            BACKWARD -> BLOCKS : i > (if fires, {0, 'A'} else -I_h end);
+            FORWARD -> BLOCKS : i < {0, 'A'} || (fades && time >= t_end);
+            BACKWARD -> BLOCKS : i > {0, 'A'} || (fades && time >= t_end);
         end
+    end
+end
+
+events
+    when edge(fades)
+        t_end = time + t_stay;
+    elsewhen edge(~fades)
+        t_end = {1e30, 's'};
     end
 end
 
@@ -618,6 +642,7 @@ equations
     assert(V_T0 > {0, 'V'} && r_T > {0, 'Ohm'}, 'V_T0 and r_T must be greater than 0');
     assert(I_gt > {0, 'A'} && V_gt > {0, 'V'} && R_g > {0, 'Ohm'}, 'I_gt, V_gt and R_g must be greater than 0');
     assert(I_h > {0, 'A'}, 'I_h must be greater than 0 A');
+    assert(t_stay > {0, 's'}, 't_stay must be greater than 0 s');
     assert(G_off > {0, '1/Ohm'} && G_off * V_T0 < I_h, 'G_off must be greater than 0 1/Ohm and less than I_h/V_T0');
     i_g == electronics.semiconductors.gate_current(v_g, V_gt, I_gt, R_g) - nozc(max(-v_g - V_gt, {0, 'V'})) / R_g;
 end
@@ -628,12 +653,12 @@ end
 Zener diode
 Holds a voltage of n above p, and conducts like a diode from p to n. p is the anode.
 
-**Assumptions:** the junction has the temperature T\_j and stores no charge.
+**Assumptions:** the junction has the temperature T\_j. Its capacitance does not depend on the voltage.
 
-**Equations:** with the voltage u = v - R\_s i of the junction, i = I\_f (exp(u/v\_f) - 1) - I\_z (exp(-(u + V\_b)/V\_k) - exp(-V\_b/V\_k)), where
+**Equations:** with the voltage u = v - R\_s i of the junction, i = I\_f (exp(u/v\_f) - 1) - I\_z (exp(-(u + V\_b)/V\_k) - exp(-V\_b/V\_k)) + C du/dt, where
 V\_b = V\_z (1 + TC (T\_j - 298.15 K)) - R\_s I\_z. So n is V\_z above p at the current I\_z, and the dynamic resistance there is
 V\_k/I\_z + R\_s. I\_f follows from the forward voltage V\_f at I\_z, and v\_f is k T\_j/q.
-Energy: stores none; all that enters is heat.
+Energy: stores C u^2/2; the rest is heat.
 Limits: the voltage at the current I\_z does not depend on the time for which it flows, so the warming by the own power is left out.
 The default values are typical of a part of 0.5 W for 5.1 V. electronics.data\_sheets.zener\_diode finds V\_k and R\_s from
 the dynamic resistance at two currents.
@@ -651,6 +676,7 @@ the dynamic resistance at two currents.
 | `R_s` | `10` | `Ohm` | Resistance in series |
 | `V_f` | `0.7` | `V` | Forward voltage at I\_z |
 | `TC` | `2e-4` | `1/K` | Relative change of V\_z with the temperature |
+| `C` | `100` | `pF` | Capacitance of the junction |
 | `T_j` | `298.15` | `K` | Temperature of the junction |
 
 | Variable | Start | Unit | Meaning |
@@ -658,6 +684,7 @@ the dynamic resistance at two currents.
 | `v` | `0` | `V` | Voltage of p above n |
 | `i` | `0` | `A` | Current from p to n |
 | `u` | `0` | `V` | Voltage of the junction |
+| `i_j` | `0` | `A` | Current besides that of the capacitance |
 
 | Fault | Default | Unit | Meaning |
 | --- | --- | --- | --- |
@@ -680,20 +707,21 @@ Equations:
 
 ```scape
 intermediates(Access = private, Energy = stored)
-    nothing = {0, 'J'};
+    field = C * u^2 / 2;
 end
 
 intermediates(Access = private, Energy = lost)
-    warmth = v * i;
+    warmth = R_s * i^2 + u * i_j;
 end
 
 equations
     assert(V_z > {0, 'V'} && I_z > {0, 'A'} && V_k > {0, 'V'}, 'V_z, I_z and V_k must be greater than 0');
-    assert(T_j > {0, 'K'}, 'T_j must be greater than 0 K');
+    assert(T_j > {0, 'K'} && C > {0, 'F'}, 'T_j and C must be greater than 0');
     assert(R_s >= {0, 'Ohm'} && V_f > R_s * I_z, 'R_s must be 0 Ohm or more and V_f greater than R_s*I_z');
     assert(V_b > 3 * V_k, 'V_z must be greater than 3 V_k + R_s*I_z');
     v == u + R_s * i;
-    law : i == I_f * (electronics.semiconductors.growth(u / v_t) - 1) ...
+    i == i_j + C * der(u);
+    law : i_j == I_f * (electronics.semiconductors.growth(u / v_t) - 1) ...
         - I_z * (electronics.semiconductors.growth(-(u + V_b) / V_k) - exp(-V_b / V_k));
 end
 
@@ -705,7 +733,7 @@ faults
         end
         equations
             assert(resistance > {0, 'Ohm'}, 'resistance must be greater than 0 Ohm');
-            law : u == resistance * i;
+            law : u == resistance * i_j;
         end
     end
 end

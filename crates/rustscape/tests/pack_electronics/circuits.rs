@@ -104,8 +104,8 @@ fn an_instrumentation_amplifier_amplifies_the_difference() {
         run.to(1e-2).audit(&["s", "a", "b", "r"]);
         (run.value("x.o.v"), run.value("x.i_p"))
     };
-    // G = 1 + 49.4 kOhm/499 Ohm = 100 around 1 V.
-    let gain = 1.0 + 49_400.0 / 499.0;
+    // G = 1 + 50 kOhm/500 Ohm = 101 around 1 V.
+    let gain = 1.0 + 50_000.0 / 500.0;
     let (volts, supply) = run("", 2.51, 2.50, 5.0, "R 1e3");
     near(volts, (1.0 + gain * (0.01 + 1.505e-5)) / 1.01, 1e-6);
     // The supply gives the current of the load and its own.
@@ -123,7 +123,7 @@ fn an_instrumentation_amplifier_amplifies_the_difference() {
 
 #[test]
 fn an_instrumentation_amplifier_has_its_bandwidth() {
-    // 12 MHz over a gain of 100 are a time constant of 1.326 us.
+    // 12 MHz over a gain of 101 are a time constant of 1.340 us.
     let mut run = bench(&circuit(
         &[
             ("x", &format!("{A}.instrumentation_amplifier(V_os = {{0, 'V'}}, cmrr = 1e9)")),
@@ -135,7 +135,7 @@ fn an_instrumentation_amplifier_has_its_bandwidth() {
         ],
         "s.p x.p; a.p x.a; b.p x.b; r.p x.r; x.o l.p; s.n x.n a.n b.n r.n l.n 0",
     ));
-    let gain = 1.0 + 49_400.0 / 499.0;
+    let gain = 1.0 + 50_000.0 / 500.0;
     let tau = gain / (2.0 * std::f64::consts::PI * 12e6);
     run.to(1e-4 + 1e-9 + tau);
     near(run.value("x.o.v") - 1.0, gain * 0.02 * (1.0 - f64::exp(-1.0)), 2e-3);
@@ -496,4 +496,28 @@ fn two_drivers_make_a_half_bridge_without_a_short_circuit() {
     let lost: f64 = ["q1", "q2"].iter().map(|q| report.account(q).unwrap().dissipated).sum();
     let given = report.account("bus").unwrap().supplied;
     assert!(lost < 0.05 * given, "{lost} of {given}");
+}
+
+#[test]
+fn two_gates_that_hold_each_other_keep_their_level() {
+    // Both inputs of a latch rest, so nothing may change by itself. A pulse of 1 us then sets it.
+    let gate = |more: &str| format!("{D}.logic_gate(kind = {D}.gate_kind.nor_gate{more})");
+    let mut run = bench(&circuit(
+        &[
+            ("v", "V 5"),
+            ("a", &gate(", start = 1")),
+            ("b", &gate("")),
+            ("set", "P 5 1e-4 1e-6"),
+            ("reset", "V 0"),
+            ("l", "R 1e4"),
+        ],
+        "v.p a.p b.p; set.p a.a; reset.p b.a; a.y b.b; b.y a.b l.p; v.n a.n b.n set.n reset.n l.n 0",
+    ));
+    for k in 1..=99 {
+        let low = run.to(f64::from(k) * 1e-6 + 3e-9).value("l.v");
+        assert!(low.abs() < 1e-6, "{low} after {k} us");
+    }
+    let high = 5.0 * 1e4 / 10_040.0;
+    run.to(1.005e-4).is("l.v", high, 1e-3);
+    run.to(1e-3).is("l.v", high, 1e-3);
 }
