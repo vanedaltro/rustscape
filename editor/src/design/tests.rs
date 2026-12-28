@@ -432,7 +432,11 @@ fn the_saved_question_gives_the_same_bits_with_the_command_line(cx: &mut TestApp
             .current_dir(&folder)
             .output()
             .unwrap();
-        assert_eq!(own, String::from_utf8(done.stdout.clone()).unwrap(), "{done:?}");
+        // The window library changes the order of names, and nothing else. Numbers are
+        // read to their last bit.
+        let [own, other] = [own.as_bytes(), &done.stdout]
+            .map(|text| serde_json::from_slice::<Value>(text).unwrap());
+        assert_eq!(own, other, "{done:?}");
     }
     std::fs::remove_dir_all(&folder).unwrap();
 }
