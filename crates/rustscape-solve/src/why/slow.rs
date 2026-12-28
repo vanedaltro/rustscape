@@ -129,12 +129,9 @@ impl WorkRecorder {
     ///
     /// # Errors
     ///
-    /// Fails if the span does not go forward.
+    /// Fails if the span does not go forward or begins before the run.
     pub fn new(run: &mut Simulator, from: f64, to: f64) -> Outcome<Self> {
-        if !(from.is_finite() && to.is_finite() && from < to) {
-            let text = format!("a span from {from} s to {to} s does not go forward");
-            return Err(vec![Diagnostic::error("invalid-request", text)]);
-        }
+        super::check_span(run, from, to)?;
         run.enable_profile();
         Ok(Self { from, to, begin: run.time(), first: None, last: None })
     }

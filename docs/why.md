@@ -220,10 +220,12 @@ The contributions add up. The differences do not, because what `a` and `b` do to
 
 Some more rules:
 
-- What happens at an event counts for the condition that came first, with its place in the text. If a rate has the same direction before and after an event, the smaller of the two still belongs to its older causes.
+- What happens at an event counts for the condition that came first, with its place in the text. Conditions on which the variable does not depend at this moment are left out, and those that matter and change at the same time are named together. If an input causes the event, the change counts for the input. If a rate has the same direction before and after an event, the smaller of the two still belongs to its older causes.
 - An equation that chooses between forms is shown in the form that holds, with its conditions.
 - If the solver has combined several equations, the answer shows the original ones.
-- The value at a moment is the one after everything that happens there.
+- The value at a moment is the one after everything that happens there. The solver finds an event within a small tolerance of its time, so exactly at this time the old form can still hold.
+- Parts and changes of a temperature in °C or °F are in kelvins, since degrees with an offset do not add up.
+- If the terms of a value leave more than a thousandth of the largest one, the answer says how much.
 
 ## What it costs
 

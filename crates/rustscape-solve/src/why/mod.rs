@@ -22,7 +22,7 @@ mod whole;
 
 use std::fmt;
 
-use rustscape_ir::Model;
+use rustscape_ir::{Diagnostic, Model};
 use rustscape_units::{Base, Dimension, Ratio, Temperature, Unit};
 
 pub use change::{CauseKind, ChangeCause, ExplainedChange};
@@ -34,7 +34,7 @@ pub use record::SpanRecorder;
 pub(crate) use slow::Failures;
 pub use slow::{FailedIteration, SlowStretch, StepLimit, WorkRecorder};
 
-use crate::simulator::Simulator;
+use crate::simulator::{Outcome, Simulator};
 use lines::Key;
 
 /// A variable that was asked about.
@@ -106,6 +106,18 @@ impl fmt::Display for AskedVariable {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.name)
     }
+}
+
+/// Fails if a run that has not gone on yet can never go through a span.
+fn check_span(run: &Simulator, from: f64, to: f64) -> Outcome<()> {
+    let text = if !(from.is_finite() && to.is_finite() && from < to) {
+        format!("a span from {from} s to {to} s does not go forward")
+    } else if from < run.time() {
+        format!("a span cannot begin at {from} s, because the run begins at {} s", run.time())
+    } else {
+        return Ok(());
+    };
+    Err(vec![Diagnostic::error("invalid-request", text)])
 }
 
 /// The component that an equation belongs to.

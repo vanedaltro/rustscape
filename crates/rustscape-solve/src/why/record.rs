@@ -592,16 +592,14 @@ impl SpanRecorder {
     ///
     /// # Errors
     ///
-    /// Fails if there is no such variable or the span does not go forward.
+    /// Fails if there is no such variable, or the span does not go forward or begins
+    /// before the run.
     pub fn new(run: &mut Simulator, name: &str, from: f64, to: f64) -> Outcome<Self> {
         let Some(symbol) = run.symbol(name) else {
             let text = format!("there is no variable `{name}`");
             return Err(vec![Diagnostic::error("unknown-name", text)]);
         };
-        if !(from.is_finite() && to.is_finite() && from < to) {
-            let text = format!("a span from {from} s to {to} s does not go forward");
-            return Err(vec![Diagnostic::error("invalid-request", text)]);
-        }
+        super::check_span(run, from, to)?;
         // Which condition comes first in an event is only noted with a profile.
         run.enable_profile();
         Ok(Self(Arc::new(Mutex::new(Recording::new(run, symbol, from, to)))))

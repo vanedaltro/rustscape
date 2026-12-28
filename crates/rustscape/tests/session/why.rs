@@ -280,6 +280,10 @@ fn mistakes_say_what_to_do() {
     assert!(run.explain_change("x", 0.8, 0.2).is_err());
     assert!(run.explain_change("x", f64::NAN, 1.0).is_err());
     assert!(run.explain_slow(1.0, 1.0).is_err());
+    // There are no values before the start.
+    let early = run.explain_change("x", -1.0, 1.0).unwrap_err().to_string();
+    assert!(early.contains("begins at 0 s"), "{early}");
+    assert!(run.explain_slow(-1.0, 1.0).is_err());
 }
 
 /// The solver does not look for the jump of `y`, since nothing depends on it.
@@ -669,4 +673,38 @@ fn a_rate_that_jumps_within_a_step_belongs_to_its_condition() {
     assert!(!change.doubtful, "{change}");
     let change = run.explain_change("y", 0.1, 1.5).unwrap();
     assert!(!change.doubtful && change.causes[0].kind == CauseKind::Event, "{change}");
+}
+
+const DECAY: &str = "component decay
+  parameters
+    G = {2, '1/s'};
+  end
+  inputs
+    u = 0;
+  end
+  variables
+    x = {value = 0, priority = priority.high};
+  end
+  equations
+    der(x) == u*{1, '1/s'} - G*x;
+  end
+end";
+
+#[test]
+fn a_changed_parameter_has_its_share_as_in_closed_form() {
+    let model = Project::from_text("decay.scape", DECAY).model(None, &[]).unwrap();
+    let options = CompileOptions { adjustable: vec!["G".to_owned()], ..CompileOptions::default() };
+    let compiled = model.compile(&options).unwrap();
+    let mut run = compiled.simulate(&Options::until(3.0)).unwrap();
+    run.set("u", 1.0, None).unwrap();
+    run.advance_to(1.0).unwrap();
+    run.set("G", 1.0, None).unwrap();
+    run.advance_to(3.0).unwrap();
+    let change = run.explain_change("x", 1.0, 3.0).unwrap();
+    // At 1 s, x is (1 - exp(-2))/2 and rises at exp(-2). The rate grows by x, and all
+    // of it fades with exp(-t).
+    let (rest, faded) = ((-2.0_f64).exp(), 1.0 - (-2.0_f64).exp());
+    near(part(&change, CauseKind::State, "x"), rest * faded, 1e-4);
+    near(part(&change, CauseKind::Parameter, "G"), 0.5 * (1.0 - rest) * faded, 1e-4);
+    near(change.remainder, 0.0, 1e-4);
 }
