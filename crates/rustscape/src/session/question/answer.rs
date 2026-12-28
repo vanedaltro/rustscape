@@ -29,7 +29,7 @@ pub(super) struct Answer<'a> {
 }
 
 /// A number with as many digits as a person needs.
-fn short(value: f64) -> String {
+pub fn short(value: f64) -> String {
     let text = format!("{value:.5e}");
     let Some((digits, power)) = text.split_once('e') else { return text };
     let digits = if digits.contains('.') {
@@ -54,7 +54,7 @@ fn quote(text: &str) -> String {
 }
 
 /// A value for people with its unit.
-fn quantity(value: Option<f64>, scale: &Scale) -> String {
+pub fn quantity(value: Option<f64>, scale: &Scale) -> String {
     match (value, &*scale.unit) {
         (None, _) => "never".to_owned(),
         (Some(value), "" | "1") => short(scale.show(value)),

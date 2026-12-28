@@ -35,6 +35,14 @@ jobs:
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - run: cargo build --workspace --locked
       - run: cargo xtask test
+      - name: Run the tests of the example models
+        run: cargo run --locked -p rustscape-cli -- test docs --github --junit target/model-tests.xml
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: model-tests-${{ matrix.platform }}
+          path: target/model-tests.xml
+          if-no-files-found: ignore
       - run: cargo xtask conformance
       - uses: actions/upload-artifact@v7
         if: always()

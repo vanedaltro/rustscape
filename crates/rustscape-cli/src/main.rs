@@ -24,6 +24,7 @@ mod quantity;
 mod realtime;
 mod report;
 mod run;
+mod test;
 mod unit;
 mod watch;
 
@@ -41,6 +42,8 @@ enum Verdict {
     /// The models have errors, a run failed, no design keeps the limits, or files
     /// need formatting.
     Bad,
+    /// No test failed, but one could not run.
+    Broken,
 }
 
 /// Why a command could not do its work: wrong arguments, a missing file, or an
@@ -65,9 +68,10 @@ impl From<rustscape::session::Error> for Refusal {
 /// Stack for the work, the same on every system.
 const STACK: usize = 64 << 20;
 
-const COMMANDS: [&Command; 15] = [
+const COMMANDS: [&Command; 16] = [
     &check::COMMAND,
     &run::COMMAND,
+    &test::COMMAND,
     &faults::COMMAND,
     &optimise::COMMAND,
     &explain::COMMAND,
@@ -107,6 +111,7 @@ fn start(arguments: &[OsString]) -> u8 {
     match result {
         Ok(Verdict::Good) => 0,
         Ok(Verdict::Bad) => 1,
+        Ok(Verdict::Broken) => 3,
         Err(Refusal(reason)) => {
             let name = command.map_or_else(String::new, |command| format!(" {}", command.name));
             report::complain(&format!("error: {reason}\nsee `rustscape{name} --help`"));

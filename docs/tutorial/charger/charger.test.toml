@@ -1,0 +1,10 @@
+stop = "80 ms"
+
+[[test]]
+name = "the lamp goes on"
+limits = [
+  "reaches(light.lit, 1) = 40 .. 60 ms",
+  "max(store.vc) = 10 V within 0.1 V",
+]
+# The lamp goes on in a moment, which may move a little.
+curves = ["store.vc within 20 mV and 0.1 ms", "light.lit within 0 and 0.1 ms"]

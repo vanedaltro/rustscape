@@ -1,0 +1,3 @@
+[[test]]
+name = "No list"
+limit = "x <= 1 V"

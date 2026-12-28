@@ -113,6 +113,12 @@
 //! built with. [`Project::search`] does this in steps, and [`DesignTexts`] reads
 //! questions that people write.
 //!
+//! # Tests
+//!
+//! [`run_tests`] runs the tests that stand beside models in files such as
+//! `motor.test.toml`, and says what was wanted, what came and when. See
+//! `docs/model-tests.md`.
+//!
 //! # Functions of the program
 //!
 //! An input can follow a function. If it fails, the run stops and the error
@@ -178,6 +184,7 @@ mod faults;
 mod functions;
 mod live;
 mod mixed;
+mod model_tests;
 mod netlist;
 mod optimise;
 mod options;
@@ -216,6 +223,10 @@ pub use live::{
 };
 pub use mixed::{
     Edge, End, Link, MixedModel, MixedOptions, MixedSimulation, MixedSnapshot, Written,
+};
+pub use model_tests::{
+    CheckKind, Deviation, FileReport, ModelTest, ModelTests, TestCase, TestCheck, TestOptions,
+    TestReport, TestRun, TestSettings, TestStatus, TestText, find_tests, run_tests,
 };
 pub use netlist::{Column, Computed, Netlist, Table, dialect};
 pub use optimise::{DesignSearch, DesignStudy, RunFunction};

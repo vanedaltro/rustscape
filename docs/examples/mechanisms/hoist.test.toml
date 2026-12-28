@@ -1,0 +1,7 @@
+stop = "1 s"
+
+[[test]]
+name = "the cable keeps its length"
+limits = ["max(stretch) <= 1 um", "min(stretch) >= -1 um"]
+# The heavy weight falls with a fifth of the acceleration of gravity.
+curves = ["left.q within 1 mm"]

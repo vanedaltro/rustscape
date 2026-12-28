@@ -244,6 +244,25 @@ fn nominal(model: &CompiledModel, measure: &Measure, stop: f64) -> f64 {
     }
 }
 
+impl Limit {
+    /// Whether a run keeps the limit, with the same tolerance as in a search.
+    /// `value` is what was measured in SI units, or `None` for a time that never
+    /// came, and `stop` the length of the run.
+    #[must_use]
+    pub fn is_kept(&self, model: &CompiledModel, value: Option<f64>, stop: f64) -> bool {
+        let Some(value) = value else { return self.upper.is_none() };
+        let most = [self.lower, self.upper].into_iter().flatten().map(f64::abs);
+        let most = most.fold(0.0, f64::max);
+        let within = |bound: f64| {
+            let size = if bound == 0.0 { most } else { bound.abs() };
+            let size = if size > 0.0 { size } else { nominal(model, &self.measure, stop) };
+            self.tolerance.unwrap_or(TOLERANCE * size)
+        };
+        self.lower.is_none_or(|lower| value >= lower - within(lower))
+            && self.upper.is_none_or(|upper| value <= upper + within(upper))
+    }
+}
+
 impl<'a> Models<'a> {
     /// The SI unit of a parameter or input, or nothing if it is not known.
     pub fn unit(&self, name: &str) -> String {

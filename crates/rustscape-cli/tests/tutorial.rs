@@ -177,8 +177,13 @@ fn the_files_are_those_of_the_text() {
             let files = repository().join("docs/tutorial").join(directory);
             for entry in std::fs::read_dir(files).unwrap() {
                 let path = entry.unwrap().path();
+                // Tests and their stored curves belong to another guide.
+                let shown_name = path.file_name().unwrap().to_str().unwrap();
+                if shown_name.ends_with(".test") || shown_name.ends_with(".test.toml") {
+                    continue;
+                }
                 let text = std::fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
-                let name = format!("{directory}/{}", path.file_name().unwrap().to_str().unwrap());
+                let name = format!("{directory}/{shown_name}");
                 assert!(shown.iter().any(|(_, block)| *block == text), "{name} is not shown");
                 assert!(page.contains(&format!("`{name}`")), "{name} is not named");
                 count += 1;

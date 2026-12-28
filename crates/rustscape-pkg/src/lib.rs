@@ -34,10 +34,12 @@ mod project;
 mod provider;
 mod resolve;
 mod source;
+mod toml_text;
 
 pub use manifest::{Dependency, Manifest, Source};
 pub use project::{Change, Install, Package, Project, Report, Update};
 pub use semver::{Version, VersionReq};
+pub use toml_text::{TomlItem, TomlValue};
 
 use rustscape_ir::Diagnostic;
 

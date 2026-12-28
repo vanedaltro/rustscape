@@ -1,0 +1,314 @@
+{
+  "broken": 2,
+  "failed": 3,
+  "files": [
+    {
+      "messages": [],
+      "path": "ramp.test.toml",
+      "tests": [
+        {
+          "case": "slow",
+          "checks": [
+            {
+              "column": 3,
+              "ends": null,
+              "first": null,
+              "kind": "limit",
+              "largest": null,
+              "line": 9,
+              "lower": null,
+              "message": "wanted at most 1.5 V, and got 1 V at 1 s",
+              "status": "passed",
+              "text": "max(x) <= 1.5 V",
+              "time": 1.0,
+              "unit": "V",
+              "updated": false,
+              "upper": 1.5,
+              "value": 1.0000000000000002,
+              "variable": "x"
+            },
+            {
+              "column": 3,
+              "ends": null,
+              "first": null,
+              "kind": "limit",
+              "largest": null,
+              "line": 10,
+              "lower": 2000.0,
+              "message": "wanted 2000 mV to 3000 mV, and got 2000 mV",
+              "status": "passed",
+              "text": "y = 2 .. 3 V",
+              "time": null,
+              "unit": "mV",
+              "updated": false,
+              "upper": 3000.0,
+              "value": 2000.0,
+              "variable": "y"
+            },
+            {
+              "column": 3,
+              "ends": null,
+              "first": null,
+              "kind": "limit",
+              "largest": null,
+              "line": 11,
+              "lower": 0.9,
+              "message": "wanted at least 0.9 s, and got 1 s",
+              "status": "passed",
+              "text": "reaches(x, 1 V) >= 0.9 s in slow",
+              "time": null,
+              "unit": "s",
+              "updated": false,
+              "upper": null,
+              "value": 0.9999999999999998,
+              "variable": "x"
+            }
+          ],
+          "column": 8,
+          "line": 6,
+          "messages": [],
+          "name": "Limits in cases",
+          "status": "passed"
+        },
+        {
+          "case": "pushed",
+          "checks": [
+            {
+              "column": 3,
+              "ends": null,
+              "first": null,
+              "kind": "limit",
+              "largest": null,
+              "line": 9,
+              "lower": null,
+              "message": "wanted at most 1.5 V, but got 2 V at 1 s",
+              "status": "failed",
+              "text": "max(x) <= 1.5 V",
+              "time": 1.0,
+              "unit": "V",
+              "updated": false,
+              "upper": 1.5,
+              "value": 2.0,
+              "variable": "x"
+            },
+            {
+              "column": 3,
+              "ends": null,
+              "first": null,
+              "kind": "limit",
+              "largest": null,
+              "line": 10,
+              "lower": 2000.0,
+              "message": "wanted 2000 mV to 3000 mV, but got 3500 mV",
+              "status": "failed",
+              "text": "y = 2 .. 3 V",
+              "time": null,
+              "unit": "mV",
+              "updated": false,
+              "upper": 3000.0,
+              "value": 3500.0,
+              "variable": "y"
+            }
+          ],
+          "column": 8,
+          "line": 6,
+          "messages": [],
+          "name": "Limits in cases",
+          "status": "failed"
+        },
+        {
+          "case": null,
+          "checks": [
+            {
+              "column": 11,
+              "ends": null,
+              "first": null,
+              "kind": "curve",
+              "largest": null,
+              "line": 16,
+              "lower": null,
+              "message": "stayed near the stored curve",
+              "status": "passed",
+              "text": "x within 1 mV",
+              "time": null,
+              "unit": "V",
+              "updated": false,
+              "upper": null,
+              "value": null,
+              "variable": "x"
+            },
+            {
+              "column": 28,
+              "ends": null,
+              "first": null,
+              "kind": "curve",
+              "largest": null,
+              "line": 16,
+              "lower": null,
+              "message": "stayed near the stored curve",
+              "status": "passed",
+              "text": "y within 1 mV and 1 ms",
+              "time": null,
+              "unit": "mV",
+              "updated": false,
+              "upper": null,
+              "value": null,
+              "variable": "y"
+            }
+          ],
+          "column": 8,
+          "line": 15,
+          "messages": [],
+          "name": "Stored",
+          "status": "passed"
+        },
+        {
+          "case": null,
+          "checks": [
+            {
+              "column": 11,
+              "ends": null,
+              "first": {
+                "difference": 997.9999999999999,
+                "stored": 1800.000000056864,
+                "time": 0.4000000000284319,
+                "value": 800.0000000568642
+              },
+              "kind": "curve",
+              "largest": {
+                "difference": 997.9999999999999,
+                "stored": 1800.000000056864,
+                "time": 0.4000000000284319,
+                "value": 800.0000000568642
+              },
+              "line": 21,
+              "lower": null,
+              "message": "left the stored curve first at 0.4 s: wanted 1800 mV, but got 800 mV; the largest difference is 998 mV at 0.4 s",
+              "status": "failed",
+              "text": "y within 1 mV and 1 ms",
+              "time": 0.4000000000284319,
+              "unit": "mV",
+              "updated": false,
+              "upper": null,
+              "value": 800.0000000568642,
+              "variable": "y"
+            }
+          ],
+          "column": 8,
+          "line": 20,
+          "messages": [],
+          "name": "Late jump",
+          "status": "failed"
+        },
+        {
+          "case": null,
+          "checks": [],
+          "column": 8,
+          "line": 25,
+          "messages": [
+            {
+              "code": "unknown-name",
+              "excerpt": "limits = [\"max(xx) <= 1 V\"]",
+              "help": "similar names: `x`",
+              "labels": [
+                {
+                  "column": 11,
+                  "file": "ramp.test.toml",
+                  "line": 26,
+                  "text": "here"
+                }
+              ],
+              "message": "there is no parameter, input or variable `xx`",
+              "severity": "error"
+            }
+          ],
+          "name": "Misspelt",
+          "status": "broken"
+        },
+        {
+          "case": null,
+          "checks": [
+            {
+              "column": 9,
+              "ends": null,
+              "first": null,
+              "kind": "error",
+              "largest": null,
+              "line": 31,
+              "lower": null,
+              "message": "assertion violated at 0.5000000000284319 s: x is too large",
+              "status": "passed",
+              "text": "assertion",
+              "time": 0.5000000000284319,
+              "unit": null,
+              "updated": false,
+              "upper": null,
+              "value": null,
+              "variable": null
+            }
+          ],
+          "column": 8,
+          "line": 29,
+          "messages": [],
+          "name": "Too much",
+          "status": "passed"
+        },
+        {
+          "case": null,
+          "checks": [
+            {
+              "column": 9,
+              "ends": null,
+              "first": null,
+              "kind": "error",
+              "largest": null,
+              "line": 36,
+              "lower": null,
+              "message": "wanted the error `assertion`, but the run had none",
+              "status": "failed",
+              "text": "assertion",
+              "time": null,
+              "unit": null,
+              "updated": false,
+              "upper": null,
+              "value": null,
+              "variable": null
+            }
+          ],
+          "column": 8,
+          "line": 35,
+          "messages": [],
+          "name": "Not too much",
+          "status": "failed"
+        }
+      ],
+      "unused": []
+    },
+    {
+      "messages": [
+        {
+          "code": "invalid-test",
+          "excerpt": "limit = \"x <= 1 V\"",
+          "help": "did you mean `limits`?",
+          "labels": [
+            {
+              "column": 1,
+              "file": "wrong.test.toml",
+              "line": 3,
+              "text": "here"
+            }
+          ],
+          "message": "`limit` has no meaning here",
+          "severity": "error"
+        }
+      ],
+      "path": "wrong.test.toml",
+      "tests": [],
+      "unused": []
+    }
+  ],
+  "passed": 3,
+  "status": "failed",
+  "stopped": false,
+  "version": 1
+}

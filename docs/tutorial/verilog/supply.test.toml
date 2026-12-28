@@ -1,0 +1,6 @@
+stop = "60 ms"
+verilog = "rectifier.va"
+
+[[test]]
+name = "a module in a circuit"
+limits = ["store.vc = 3.7 .. 3.72 V"]

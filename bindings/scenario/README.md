@@ -23,6 +23,13 @@ both values.
   (`/fp:precise` for MSVC).
 - Do not convert units yourself where a section names one; give it to the binding.
 
+## Tests of models
+
+The folder `tests` has tests of a model for `rustscape test`. Some of them fail,
+and one cannot run, on purpose. A binding that runs tests must give the report in
+`tests/report.json` when it runs those in `.` from this folder. Only the last digits
+of numbers may differ on another computer.
+
 ## File
 
 Text in UTF-8, one item on each line, ending with a line feed:

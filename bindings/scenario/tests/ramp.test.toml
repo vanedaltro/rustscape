@@ -1,0 +1,36 @@
+# Some of these tests must fail, so that every language shows how. All of them give
+# the same report, which is `report.json`.
+stop = "1 s"
+
+[[test]]
+name = "Limits in cases"
+cases = ["slow: rate = 1 V/s", "pushed: push = 500 mV"]
+limits = [
+  "max(x) <= 1.5 V",
+  "y = 2 .. 3 V",
+  "reaches(x, 1 V) >= 0.9 s in slow",
+]
+
+[[test]]
+name = "Stored"
+curves = ["x within 1 mV", "y within 1 mV and 1 ms"]
+interval = "0.25 s"
+
+[[test]]
+name = "Late jump"
+curves = ["y within 1 mV and 1 ms"]
+interval = "0.25 s"
+
+[[test]]
+name = "Misspelt"
+limits = ["max(xx) <= 1 V"]
+
+[[test]]
+name = "Too much"
+set = "most = 1 V"
+error = "assertion"
+message = "too large"
+
+[[test]]
+name = "Not too much"
+error = "assertion"
