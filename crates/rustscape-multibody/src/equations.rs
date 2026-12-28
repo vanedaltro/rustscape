@@ -786,6 +786,7 @@ impl Assembled {
 
     /// The forces of all contacts, and the power that they take if the mechanism
     /// has to say it.
+    #[inline(never)]
     fn touches(
         &self,
         w: &mut Writer,
@@ -807,6 +808,7 @@ impl Assembled {
 
     /// Adds the states of all memories of water. Returns the forces and the power
     /// that they take.
+    #[inline(never)]
     fn memories(
         &self,
         w: &mut Writer,
@@ -838,12 +840,13 @@ impl Assembled {
     }
 
     /// Adds the energy that each buoyancy stores, and returns their sum.
+    #[inline(never)]
     fn floats(&self, w: &mut Writer, moving: &[Option<world::Moving<Symbol>>]) -> Built<Symbol> {
         let mut sum = Symbol::from(0.0);
         let pose = |segment: usize| Some(moving[segment].as_ref()?.pose.clone());
         for wet in &self.mechanism.waters {
             let Water::Buoyancy(own) = &wet.water else { continue };
-            let energy = own.energy(&afloat(own, &self.layout, pose));
+            let energy = own.energy(&afloat(own, &self.layout, &pose));
             let kind = Kind { unit: "J", nominal: w.load()[0].nominal };
             let (_, symbol) = w.variable(&format!("{}.energy", wet.name), kind, &wet.origin)?;
             w.equation(&symbol, &energy, &wet.origin)?;

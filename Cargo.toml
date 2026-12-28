@@ -87,7 +87,8 @@ codegen-units = 1
 panic = "abort"
 strip = true
 
-# Speed counts where the time of a run goes, and size everywhere else.
+# Speed counts where the time of a run goes, and size everywhere else. Accounts
+# of energy and records take so little of it that "s" costs a run about 1 %.
 [profile.web.package]
 rustscape-solve.opt-level = 3
-rustscape-results.opt-level = 3
+rustscape-results.opt-level = "s"

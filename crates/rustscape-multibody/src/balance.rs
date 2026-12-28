@@ -21,6 +21,7 @@ impl Assembled {
     /// The energy of motion, of gravity and of the springs in joints, and what
     /// everything else in joints takes. Stops and beams give back later what
     /// they take, but count as a loss until then.
+    #[inline(never)]
     pub(crate) fn balance<T: Scalar>(
         &self,
         frames: &[Frame<T>],

@@ -131,6 +131,7 @@ impl Buoyancy {
     }
 
     /// The distances from rest, and the frame on the body as rest sees it.
+    #[inline(never)]
     fn moved<T: Scalar>(&self, place: &Frame<T>) -> ([T; 6], Frame<T>) {
         let seen = self.rest.inverse().lift().then(place);
         let up = &seen.rotation[2];
@@ -145,6 +146,7 @@ impl Buoyancy {
     }
 
     /// The forces for the distances, and the energy.
+    #[inline(never)]
     fn stretched<T: Scalar>(&self, moved: &[T; 6]) -> ([T; 6], T) {
         let forces: [T; 6] = from_fn(|i| weighted(&self.matrix[i], moved));
         let pairs = forces.iter().zip(moved);
@@ -159,7 +161,8 @@ impl Buoyancy {
     }
 
     /// The force on the body in its frame.
-    fn load<T: Scalar>(&self, place: &Frame<T>, keep: &mut impl FnMut(T) -> T) -> Spatial<T> {
+    #[inline(never)]
+    fn load<T: Scalar>(&self, place: &Frame<T>, keep: &mut dyn FnMut(T) -> T) -> Spatial<T> {
         let (moved, seen) = self.moved(place);
         let moved = moved.map(&mut *keep);
         let forces = self.stretched(&moved).0.map(&mut *keep);
@@ -223,12 +226,13 @@ impl Memory {
     }
 
     /// What it does at a moment.
+    #[inline(never)]
     pub(crate) fn act<T: Scalar>(
         &self,
         layout: &Layout,
         speeds: &[Spatial<T>],
         states: &[T],
-        keep: &mut impl FnMut(T) -> T,
+        keep: &mut dyn FnMut(T) -> T,
     ) -> Remembered<T> {
         let seats: Vec<Seat> = self.seats.iter().map(|own| seat_of(layout, own)).collect();
         let mut rates: Vec<T> = Vec::new();
@@ -279,6 +283,7 @@ pub(crate) struct Wet {
     pub origin: Origin,
 }
 
+#[inline(never)]
 fn weighted<T: Scalar>(row: &[f64], values: &[T]) -> T {
     let pairs = row.iter().zip(values);
     pairs.fold(T::from(0.0), |sum, (a, x)| sum + T::from(*a) * x.clone())
@@ -314,6 +319,7 @@ impl Carried {
 
 /// The matrix `x' m y` for motions of two segments, where `m` belongs to frames
 /// on them and has shifts before turns.
+#[inline(never)]
 fn brought(m: impl Fn(usize, usize) -> f64, row: &Frame, column: &Frame) -> [Six; 6] {
     let unit = |k: usize| Spatial::from_array(from_fn(|i| f64::from(u8::from(i == k))));
     let seen = |frame: &Frame, k: usize| -> Six {
@@ -332,6 +338,7 @@ fn brought(m: impl Fn(usize, usize) -> f64, row: &Frame, column: &Frame) -> [Six
 
 /// The added masses of a mechanism by segments, and for each segment with some
 /// the names of its bodies. Seats must be known already.
+#[inline(never)]
 pub(crate) fn carried(mechanism: &Mechanism, layout: &Layout) -> Vec<Carried> {
     let mut found: Vec<Carried> = Vec::new();
     for wet in &mechanism.waters {
@@ -374,6 +381,7 @@ pub(crate) fn carried(mechanism: &Mechanism, layout: &Layout) -> Vec<Carried> {
 impl Layout {
     /// The momentum of the water at a segment for the motions of all of them, or
     /// the force for accelerations.
+    #[inline(never)]
     pub fn water<T: Scalar>(&self, segment: usize, motions: &[Spatial<T>]) -> Option<Spatial<T>> {
         let own = self.carried.iter().filter(|own| own.row == segment);
         own.map(|own| own.times(&motions[own.column])).reduce(|sum, more| sum.plus(&more))
@@ -402,6 +410,7 @@ impl Layout {
 }
 
 /// Which of the masses, with that of the bodies, is below zero for some motion.
+#[inline(never)]
 pub(crate) fn negative(mechanism: &Mechanism, layout: &Layout) -> Option<Diagnostic> {
     let mut groups: Vec<Vec<usize>> = Vec::new();
     for own in &layout.carried {
@@ -470,6 +479,7 @@ pub(crate) fn negative(mechanism: &Mechanism, layout: &Layout) -> Option<Diagnos
 
 /// Whether a symmetric matrix has no motion with an energy below zero. `parts`
 /// has the sizes of what was added up in its diagonal.
+#[inline(never)]
 fn is_mass(mut m: Vec<Vec<f64>>, parts: &[f64]) -> bool {
     const ROUNDING: f64 = 1e-11;
     // Relative to the diagonal, all motions have the same size.
@@ -514,6 +524,7 @@ fn is_mass(mut m: Vec<Vec<f64>>, parts: &[f64]) -> bool {
 }
 
 /// The segments whose places the water needs.
+#[inline(never)]
 pub(crate) fn wet_segments(mechanism: &Mechanism, layout: &Layout) -> Vec<usize> {
     let floating = mechanism.waters.iter().filter_map(|own| match &own.water {
         Water::Buoyancy(own) => layout.seats[own.seat.0.0].segment,
@@ -526,7 +537,7 @@ pub(crate) fn wet_segments(mechanism: &Mechanism, layout: &Layout) -> Vec<usize>
 pub(crate) fn afloat<T: Scalar>(
     own: &Buoyancy,
     layout: &Layout,
-    pose: impl Fn(usize) -> Option<Frame<T>>,
+    pose: &dyn Fn(usize) -> Option<Frame<T>>,
 ) -> Frame<T> {
     let Seat { segment, frame } = seat_of(layout, &own.seat);
     let frame = frame.lift();
@@ -536,11 +547,12 @@ pub(crate) fn afloat<T: Scalar>(
 /// The forces of buoyancy. The accelerations of segments leave out that of free
 /// fall, by which gravity would also pull at the added mass; that is taken back
 /// here.
+#[inline(never)]
 pub(crate) fn still<T: Scalar>(
     mechanism: &Mechanism,
     layout: &Layout,
     moving: &[Option<Moving<T>>],
-    keep: &mut impl FnMut(T) -> T,
+    keep: &mut dyn FnMut(T) -> T,
 ) -> Loads<T> {
     let mut loads = Vec::new();
     let pose = |segment: usize| Some(moving[segment].as_ref()?.pose.clone());
@@ -561,7 +573,7 @@ pub(crate) fn still<T: Scalar>(
     for wet in &mechanism.waters {
         let Water::Buoyancy(own) = &wet.water else { continue };
         let Seat { segment: Some(segment), frame } = seat_of(layout, &own.seat) else { continue };
-        let load = own.load(&afloat(own, layout, pose), keep);
+        let load = own.load(&afloat(own, layout, &pose), keep);
         loads.push((segment, frame.lift().force_outward(&load)));
     }
     loads
@@ -606,6 +618,7 @@ impl Mechanism {
     }
 
     /// What is wrong with the numbers of the water.
+    #[inline(never)]
     pub(crate) fn check_waters(&self, found: &mut Vec<Diagnostic>) {
         for wet in &self.waters {
             let Wet { name, water, origin } = wet;
@@ -658,6 +671,7 @@ impl Mechanism {
         }
     }
 
+    #[inline(never)]
     fn check_seats(&self, wet: &Wet, seats: &[(BodyId, Frame)], found: &mut Vec<Diagnostic>) {
         let Wet { name, origin, .. } = wet;
         if seats.is_empty() {
@@ -688,6 +702,7 @@ impl Mechanism {
     }
 
     /// The pair of entries that differs most from a symmetric matrix.
+    #[inline(never)]
     fn uneven(
         &self,
         wet: &Wet,
@@ -723,7 +738,7 @@ impl Mechanism {
 /// The energy that the buoyancy of all bodies stores.
 pub(crate) fn floating_energy(mechanism: &Mechanism, layout: &Layout, poses: &[Frame]) -> f64 {
     let own = mechanism.waters.iter().filter_map(|own| match &own.water {
-        Water::Buoyancy(own) => Some(own.energy(&afloat(own, layout, |k| Some(poses[k])))),
+        Water::Buoyancy(own) => Some(own.energy(&afloat(own, layout, &|k| Some(poses[k])))),
         _ => None,
     });
     own.sum()

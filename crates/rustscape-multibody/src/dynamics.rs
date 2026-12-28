@@ -271,6 +271,7 @@ pub(crate) fn forward(
 /// The same from the mass matrix of the whole mechanism, column by column. Water
 /// between bodies couples branches of the tree, which the walk above cannot
 /// follow.
+#[inline(never)]
 fn forward_whole(
     layout: &Layout,
     gravity: &Vector,
