@@ -11,8 +11,9 @@ component latch < foundation.mechanical.translational.branch
     % guess. at_force uses only the force on the brake, which can be measured. by_signal leaves the choice to another part. If
     % that part looks at waves that have not arrived, it needs a forecast that a real converter does not have.
     % Energy: stores none and loses none.
-    % Limits: R needs a mass. With at_force, a body stays held for as long as the sea is too weak for release_force. The
-    % run warns above F_max, where a real brake would slip.
+    % Limits: R needs a mass. With at_force, the brake opens at once if the force is already above release_force when it closes, and
+    % a body stays held for as long as the sea is too weak for release_force. So this number must be a little below the largest force of
+    % the waves. The run warns above F_max, where a real brake would slip.
     % The default values are round numbers for marine.bodies.round_float in waves of 8 s.
 
     inputs
