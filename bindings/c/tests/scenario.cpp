@@ -843,6 +843,43 @@ void designs(Record &record, const std::string &directory) {
   optimum(record, run.optimise(conflict, search));
 }
 
+void answer(Record &record, const Explanation &own) {
+  const auto word = [](const std::string &text) { return text.empty() ? std::string("-") : text; };
+  record.text("answer", own.question + ' ' + word(own.determination) + (own.doubtful ? " 1" : " 0") +
+                            (own.solved ? " 1" : " 0"));
+  record.value("from", own.from);
+  record.value("to", own.to);
+  record.value("before", own.before.value_or(-1.0));
+  record.value("after", own.after);
+  record.value("remainder", own.remainder);
+  for (const Reason &reason : own.reasons) {
+    std::ostringstream line;
+    line << reason.level << ' ' << reason.kind << ' ' << reason.count << ' ' << reason.line << ' '
+         << reason.column << ' ' << word(reason.component) << ' ' << word(reason.name);
+    record.text("reason", line.str());
+    record.value("value", reason.value.value_or(-1.0));
+    record.value("time", reason.time.value_or(-1.0));
+    for (const std::string &name : reason.variables) {
+      record.text("variable", name);
+    }
+  }
+}
+
+void why(Record &record, const CompiledModel &compiled) {
+  Simulation run = compiled.simulate(options(200.0));
+  run.set("draw", 1500.0);
+  run.advance_to(60.0);
+  run.set("G", 7.0);
+  run.advance_to(120.0);
+  run.set("draw", 400.0);
+  run.run();
+  record.section("why");
+  answer(record, run.explain_value("T", 200.0));
+  answer(record, run.explain_value("loss", 100.0));
+  answer(record, run.explain_change("T", 50.0, 200.0));
+  answer(record, run.explain_slow(100.0, 200.0));
+}
+
 std::string compute(const std::string &directory) {
   std::ifstream file(directory + "/wrong.scape", std::ios::binary);
   const std::string wrong((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
@@ -870,6 +907,7 @@ std::string compute(const std::string &directory) {
   assembly(record, directory);
   watched(record, directory);
   designs(record, directory);
+  why(record, compiled);
   return record.finish();
 }
 

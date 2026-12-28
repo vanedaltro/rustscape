@@ -1062,7 +1062,124 @@ struct Summary {
   std::string text;
 };
 
+/// One line of an `Explanation`.
+struct Reason {
+  /// What it is. For a value: `equation`, `term`, `condition`, `variable`,
+  /// `share`, `event` or `rate`. For a change: `state`, `input`, `parameter`,
+  /// `event`, `signal` or `time`. For a slow stretch: `work`, `limit`, `event`,
+  /// `failed` or `component`.
+  std::string kind;
+  /// The variable, term, equation or condition. Empty if its text is too long to
+  /// be useful.
+  std::string name;
+  std::string component;
+  /// Where it was written, or what it was made from. Empty without a place.
+  std::string place;
+  std::string file;
+  /// Counted from one, or 0 without a place in a file.
+  std::uint32_t line = 0;
+  std::uint32_t column = 0;
+  /// What it contributes, or its value, in SI units. For a condition 1 if it holds
+  /// and 0 if not.
+  std::optional<double> value;
+  /// When it happened first, in seconds.
+  std::optional<double> time;
+  /// How often it happened, or 0 if that has no meaning.
+  std::uint64_t count = 0;
+  /// The variables to ask about next.
+  std::vector<std::string> variables;
+  /// 0, or more for reasons behind a `rate`.
+  std::uint32_t level = 0;
+};
+
+/// Why a run did what it did. Numbers are in SI units.
+struct Explanation {
+  /// `value`, `change` or `slow`.
+  std::string question;
+  /// The variable, or an empty text for a slow stretch.
+  std::string name;
+  std::string component;
+  std::string unit;
+  std::string si_unit;
+  /// What determines a value: `equation`, `group`, `state`, `event`, `input`,
+  /// `parameter` or `signal`. Empty for the other questions.
+  std::string determination;
+  double from = 0.0;
+  double to = 0.0;
+  /// The value at the beginning of a span. For a slow stretch, the mean step before
+  /// it.
+  std::optional<double> before;
+  /// The value at the end. For a slow stretch, its mean step.
+  double after = 0.0;
+  /// What the contributions leave of the change, or the terms of the value.
+  double remainder = 0.0;
+  /// Whether more than a tenth of a change is not explained.
+  bool doubtful = false;
+  /// Whether the terms add up to the value. If the equation cannot be solved for
+  /// the variable, they add up to zero.
+  bool solved = true;
+  /// For each kind the largest first.
+  std::vector<Reason> reasons;
+  /// The same for people.
+  std::string text;
+  /// The same in JSON.
+  std::string json;
+};
+
 namespace detail {
+
+using ExplanationHandle = Handle<rustscape_explanation, rustscape_explanation_release>;
+
+inline Explanation read(const ExplanationHandle &handle) {
+  const auto known = [](double number) {
+    return number == number ? std::optional<double>(number) : std::nullopt;
+  };
+  auto head = sized<rustscape_answer>();
+  check(rustscape_explanation_get(handle.get(), &head));
+  Explanation found;
+  found.question = head.question;
+  found.name = head.name;
+  found.component = head.component;
+  found.unit = head.unit;
+  found.si_unit = head.si_unit;
+  found.determination = head.determination;
+  found.from = head.from;
+  found.to = head.to;
+  found.before = known(head.before);
+  found.after = head.after;
+  found.remainder = head.remainder;
+  found.doubtful = head.doubtful != 0;
+  found.solved = head.solved != 0;
+  for (std::size_t index = 0; index < head.reason_count; ++index) {
+    auto own = sized<rustscape_reason>();
+    check(rustscape_explanation_reason(handle.get(), index, &own));
+    Reason reason;
+    reason.kind = own.kind;
+    reason.name = own.name;
+    reason.component = own.component;
+    reason.place = own.place;
+    reason.file = own.file;
+    reason.line = own.line;
+    reason.column = own.column;
+    reason.value = known(own.value);
+    reason.time = known(own.time);
+    reason.count = own.count;
+    reason.level = own.level;
+    for (std::size_t k = 0; k < own.variable_count; ++k) {
+      const char *variable = nullptr;
+      check(rustscape_explanation_variable(handle.get(), index, k, &variable));
+      reason.variables.push_back(variable);
+    }
+    found.reasons.push_back(std::move(reason));
+  }
+  const char *text = nullptr;
+  check(rustscape_explanation_text(handle.get(), &text));
+  found.text = text;
+  const char *json = nullptr;
+  check(rustscape_explanation_json(handle.get(), &json));
+  found.json = json;
+  return found;
+}
 
 using EnergyHandle = Handle<rustscape_energy, rustscape_energy_release>;
 using SummaryHandle = Handle<rustscape_summary, rustscape_summary_release>;
@@ -2518,6 +2635,33 @@ class Simulation {
   Summary summary() const {
     detail::SummaryHandle handle;
     detail::check(rustscape_simulation_summary(native(), handle.out()));
+    return detail::read(handle);
+  }
+
+  /// Why a variable has its value at a time in seconds: the equation that
+  /// determines it, with its terms. The run is made again up to this time, so
+  /// functions of the program must give the same results again; the simulation
+  /// itself stays as it is.
+  Explanation explain_value(const std::string &name, double time) const {
+    detail::ExplanationHandle handle;
+    detail::check(rustscape_simulation_explain_value(native(), detail::text(name), time,
+                                                     handle.out()));
+    return detail::read(handle);
+  }
+  /// What a change of a variable over a span in seconds comes from: states that
+  /// were changing already, inputs, the time and events. The contributions and the
+  /// remainder add up to the change.
+  Explanation explain_change(const std::string &name, double from, double to) const {
+    detail::ExplanationHandle handle;
+    detail::check(rustscape_simulation_explain_change(native(), detail::text(name), from, to,
+                                                      handle.out()));
+    return detail::read(handle);
+  }
+  /// What made a span of the run slow: which variables limited the steps, which
+  /// events came again and again, and which equations could not be solved at once.
+  Explanation explain_slow(double from, double to) const {
+    detail::ExplanationHandle handle;
+    detail::check(rustscape_simulation_explain_slow(native(), from, to, handle.out()));
     return detail::read(handle);
   }
 

@@ -269,6 +269,32 @@ lamp.broken(from = 1 ms) failed: no-solution
 
 `Model::stated_faults` lists the faults of the parts. `Simulation::start_fault` and `end_fault` call a fault that was chosen with `from = call`, and `fault_changes` tells what began and ended. [bindings.md](../bindings.md#faults) describes all of them.
 
+## Why a run did what it did
+
+A run can say [why it did what it did](../why.md). This asks a [boiler](../../bindings/scenario/boiler.scape) what is behind the heat that it loses after 5 s:
+
+```cpp
+#include <cstdio>
+
+#include <rustscape.hpp>
+
+int main() {
+  const auto project = rustscape::Project::open("../bindings/scenario/boiler.scape");
+  auto run = project.model().compile().simulate();
+  run.run();
+  for (const rustscape::Reason &own : run.explain_value("loss", 5.0).reasons) {
+    std::printf("%s %s\n", own.kind.c_str(), own.name.c_str());
+  }
+}
+```
+
+```text
+equation loss = G * (T - room)
+term G * (T - room)
+```
+
+`explain_change` and `explain_slow` answer the other questions. `text` in each answer is for people. [bindings.md](../bindings.md#why-a-run-did-what-it-did) describes the rest.
+
 ## The best design
 
 A `DesignProblem` says what can be chosen, what for, and what must hold. This [load](../../bindings/scenario/lift.scape) should come to its place as early as possible, but never more than 5 cm too far:

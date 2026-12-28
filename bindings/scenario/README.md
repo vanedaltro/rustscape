@@ -286,6 +286,19 @@ Open `boiler.scape` as a project. Build its only component with the override
 36. **`design-conflict`** Search as in section 34, but `damping` is between 1 and 3 and
     nothing else can be chosen, and the mean of `x`, on average over the cases, shall be
     large. Write the whole answer, in which no design keeps all limits.
+37. **`why`** Prepare the boiler again as at the beginning. Make a simulation with
+    `stop` 200 and the other options. Set `draw` to 1500, advance to 60, set `G` to 7,
+    advance to 120, set `draw` to 400, and run. Then ask why, in this order:
+    - `T` has its value at 200, and `loss` its value at 100,
+    - `T` changes from 50 to 200,
+    - the span from 100 to 200 is slow.
 
-`rustscape optimise` computes the last three sections too. A test of the command compares
+    For each answer write the text `answer` with the question, what determines the
+    value or `-`, and 1 or 0 for doubtful and for solved, separated by spaces. Write the
+    values `from`, `to`, `before`, `after` and `remainder`. For each reason write the text
+    `reason` with its level, kind, count, line, column, component and name, separated by
+    spaces, and the values `value` and `time`. For each of its variables write the text
+    `variable`. A text that is empty is `-`, and a number that is missing is -1.
+
+`rustscape optimise` computes the sections about designs too. A test of the command compares
 what it writes in JSON with the Rust version.

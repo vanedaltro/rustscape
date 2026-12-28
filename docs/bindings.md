@@ -71,6 +71,7 @@ Names are those of the model: `motor.i`, and `der(x)` for a derivative that the 
 | | `canceller` | Stops the run from another thread |
 | | `watch`, `advance_for`, `changes`, `repeat` | See [looking at a run](#looking-at-a-run) |
 | | `results`, `energy`, `summary`, `warnings` | |
+| | `explain_value`, `explain_change`, `explain_slow` | See [why a run did what it did](#why-a-run-did-what-it-did) |
 | | `save_view(path, plots, title)` | One file in HTML that [shows the mechanisms](multibody.md#a-page-with-the-motion) of the model in motion, with plots of the variables that match patterns |
 | Results | `times`, `column(name)` | Numbers without a copy, in SI units |
 | | `values(name, unit)` | A copy in a unit; `time` stands for the times |
@@ -109,6 +110,20 @@ So far only Rust and the command line [install and describe packages](packages.m
 | | `places` | For each body its `position` in m and its `turn`, a unit quaternion with the real part first. In C seven numbers in this order |
 | | `values` | In SI units |
 | | `write_changes(changes)`, `read_changes(text)` | The text of a file with changes. In C `rustscape_input_changes_text` and `_read` |
+
+### Why a run did what it did
+
+[The guide](why.md) says what the answers mean and what they cost.
+
+| On | Operation | Answers |
+|---|---|---|
+| Simulation | `explain_value(name, time)` | Which equation gives a variable its value, and what is each term? |
+| | `explain_change(name, from, to)` | What does a change come from? |
+| | `explain_slow(from, to)` | What made a stretch slow? |
+
+Times are in seconds and at most the present time of the simulation, which stays as it is. The simulation makes its run again, so functions of the program must give the same results again. If they do not, or if one that the run used was replaced since, the error is `cannot-repeat`.
+
+The answer is an `Explanation` with the fields that [the command line writes as JSON](command-line.md#why-a-run-did-what-it-did); in Python, the span is `start` and `end`. Its reasons have places in the text and names of variables, so that a program can show them where they belong. In Rust the three questions give `ExplainedValue`, `ExplainedChange` and `SlowStretch` with more details, and each converts into an `Explanation`.
 
 ### Faults
 

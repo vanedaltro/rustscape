@@ -401,6 +401,26 @@ void energy() {
   CLOSE(energy.total.supplied, 25e-6 * (1.0 - std::exp(-10.0)), 1e-11);
 }
 
+void explanations() {
+  Simulation run = compile(CIRCUIT).simulate(precise(0.01));
+  run.run();
+  const Explanation change = run.explain_change("store.v", 0.0, 0.0005);
+  double sum = change.remainder;
+  for (const Reason &reason : change.reasons) {
+    sum += reason.value.value_or(0.0);
+  }
+  CHECK(change.question == "change" && change.component == "store" && !change.doubtful);
+  CLOSE(sum, change.after - change.before.value_or(0.0), 1e-9);
+  const Explanation value = run.explain_value("series.i", 0.0005);
+  CHECK(!value.before && !value.determination.empty() && !value.reasons.empty());
+  CHECK(value.text.find("`series.i`") != std::string::npos && value.json.front() == '{');
+  const Explanation slow = run.explain_slow(0.0, 0.01);
+  CHECK(slow.reasons.at(0).name == "steps" && !slow.reasons.at(0).value);
+  CHECK(slow.reasons.at(0).count > 10 && slow.name.empty());
+  FAILS("unknown-name", run.explain_value("nothing", 0.0));
+  FAILS("invalid-request", run.explain_slow(0.0, 1.0));
+}
+
 void points_and_linear_models() {
   Simulation run = tank(200.0);
   run.set("inflow", 0.02);
@@ -1208,6 +1228,7 @@ int main() {
     exceptions_pass_through();
     rates_of_change();
     energy();
+    explanations();
     points_and_linear_models();
     sweeps();
     slopes_and_fits();

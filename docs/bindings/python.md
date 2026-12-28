@@ -555,6 +555,31 @@ Path("changes.svg").write_text(found.svg(), encoding="utf-8")
 False
 ```
 
+## Why a run did what it did
+
+A run can say [why it did what it did](../why.md):
+
+```python
+simulation = compiled.simulate(stop=600)
+simulation.set("heater", 400)
+simulation.run()
+value = simulation.explain_value("T", 600)
+for reason in value.reasons:
+    print(reason.level, reason.kind, reason.name, reason.variables, f"line {reason.line}")
+change = simulation.explain_change("T", 300, 600)
+print(change.reasons[0].kind, f"{change.reasons[0].value:.2f} K, doubtful: {change.doubtful}")
+```
+
+```text
+0 rate der(T) ['der(T)'] line 11
+1 equation C * der(T) = heater - G * (T - room) [] line 14
+1 term heater / C ['heater'] line 3
+1 term -(G * (T - room)) / C ['T', 'room'] line 11
+state 46.51 K, doubtful: False
+```
+
+`explain_slow(start, end)` says what made a stretch slow. `print` shows a whole answer for people, as the command line does. [bindings.md](../bindings.md#why-a-run-did-what-it-did) describes the answers.
+
 ## The best design
 
 `optimise` finds values that make a measure of a run as small or as large as possible while limits hold. This load is pulled to its place by a spring with a damper. It should come there as early as possible, but never more than 5 cm too far, whether it is light or heavy:

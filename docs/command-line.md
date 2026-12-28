@@ -11,6 +11,7 @@
 | `rustscape fit PATH [COMPONENT]` | Finds [parameters with which a model follows measurements](#parameters-from-measurements) |
 | `rustscape optimise PATH [COMPONENT]` | Searches [the best values of parameters](#the-best-design) while limits hold |
 | `rustscape explain PATH [COMPONENT]` | Says [why a model does not start](debugging.md#why-a-model-does-not-start) from the wanted values |
+| `rustscape why PATH [COMPONENT]` | Says [why a run did what it did](#why-a-run-did-what-it-did): what is behind a value, a change or a slow stretch |
 | `rustscape realtime PATH [COMPONENT]` | Recommends step size and iterations for [steps with a fixed cost](realtime.md) |
 | `rustscape generate PATH [COMPONENT]` | Writes [C source](realtime.md#c-source) for steps with a fixed cost |
 | `rustscape export PATH [COMPONENT]` | Writes an [FMI 3.0 unit](fmi.md) for other simulation tools |
@@ -375,6 +376,40 @@ Each of `variables` has `name`, `unit`, `column` (from 1), `missing` (how many r
 
 With `--preview`, `--format json` writes `version` and `tables`. Each has `file`, `encoding`, `separator`, `decimal`, `names_line`, `units_line`, `first_line`, `last_line`, `rows`, `columns`, `questions` and `notes`. A column has `name`, `title`, `unit`, `unit_is_stated`, `kind` (`numbers`, `clock`, `text` or `empty`), `lowest`, `highest`, `missing`, `unreadable` and the first cells in `shown`. A question has the `choice` for `--reading`, possible `answers`, the numbers of the `columns` that depend on it, and a `message`.
 
+## Why a run did what it did
+
+`rustscape why` makes the same run as `rustscape run` and answers one question about it. [Its guide](why.md) finds three faults this way and says what the answers mean.
+
+| Options | Question |
+|---|---|
+| `--of NAME`, with `--at TIME` or at the end of the run | Which equation gives the variable its value, and what is each term? |
+| `--of NAME --from TIME --to TIME` | What does the change come from? Without `--from` from the start, without `--to` to the end |
+| `--from TIME --to TIME` | What made this stretch slow? |
+
+The model and the solver get the same options as in `run`, such as `--set`, `--stop`, `--rtol` and `--fault`. `--changes FILE` changes inputs as [a saved list](live-view.md#the-same-run-again) says. Give the same `--stop` as in `run`, since steps can depend on where a run ends; without it, the run ends at the last time of the question. If the run fails, what happened before that is explained all the same, with exit code 1.
+
+`--format json` writes one object. All values are in SI units, and `null` stands for a number that is missing:
+
+| Field | Is |
+|---|---|
+| `question` | `value`, `change` or `slow` |
+| `name`, `component`, `unit`, `si_unit` | The variable, where it belongs to, its declared unit and that of the values |
+| `determination` | For a value: `equation`, `group`, `state`, `event`, `input`, `parameter` or `signal` |
+| `from`, `to` | The span, or twice the moment |
+| `before`, `after` | The values at both ends. For a slow stretch, the mean step before it and in it |
+| `remainder`, `doubtful` | What the reasons leave of the change, and whether that is more than a tenth. For a value, what the terms leave of it |
+| `solved` | Whether the terms add up to the value. If the equation cannot be solved for the variable, they add up to zero |
+| `reasons` | See below; for each kind the largest comes first |
+| `text` | The answer as people read it |
+
+A reason has `kind`, `name`, `component`, `value`, `time` and `count`, its place as `place`, `file`, `line` and `column`, and `variables` to ask about next. `level` is more than 0 for what is behind a `rate`.
+
+| Question | Kinds |
+|---|---|
+| `value` | `equation`, its `term` and `condition`; the `variable` and `share` of a group; the `event` that set the value; the `rate` of a state |
+| `change` | `state`, `input`, `parameter`, `event`, `signal`, `time` |
+| `slow` | `work` (steps, rejected steps, iterations, events), `limit`, `event`, `failed`, `component` |
+
 ## Exit codes
 
 | Code | Meaning |
@@ -401,6 +436,7 @@ With code 2, the reason is on standard error.
 | `optimise` | The answer | Errors and warnings; notes about the search, the reason of the first run that failed, and whether no design keeps all limits |
 | `fit` | The answer, or with `--preview` how the tables were understood | Errors and warnings; notes about the measurements and the answer; with `--progress` a line for each computation |
 | `explain` | The explanation | Mistakes that prevent any run |
+| `why` | The answer | Errors and warnings |
 | `realtime` | The error for each step size and the recommendation; with `--split` also the parts | Errors and warnings |
 | `generate` | The files that were written | Errors and warnings |
 | `export` | The file that was written, what it is for, the platforms on which it runs, and the states for Model Exchange | Errors, warnings and notes |

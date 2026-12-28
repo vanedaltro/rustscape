@@ -20,6 +20,7 @@ from rustscape import (
     Edge,
     End,
     Error,
+    Explanation,
     FoundGoal,
     FoundLimit,
     Goal,
@@ -663,6 +664,38 @@ def designs(record: Record, directory: Path) -> None:
     optimum(record, found)
 
 
+def answer(record: Record, own: Explanation) -> None:
+    flags = f"{int(own.doubtful)} {int(own.solved)}"
+    record.text("answer", f"{own.question} {own.determination or '-'} {flags}")
+    record.value("from", own.start)
+    record.value("to", own.end)
+    record.value("before", -1.0 if own.before is None else own.before)
+    record.value("after", own.after)
+    record.value("remainder", own.remainder)
+    for reason in own.reasons:
+        head = f"{reason.level} {reason.kind} {reason.count} {reason.line} {reason.column}"
+        record.text("reason", f"{head} {reason.component or '-'} {reason.name or '-'}")
+        record.value("value", -1.0 if reason.value is None else reason.value)
+        record.value("time", -1.0 if reason.time is None else reason.time)
+        for name in reason.variables:
+            record.text("variable", name)
+
+
+def why(record: Record, compiled: CompiledModel) -> None:
+    run = compiled.simulate(**{**OPTIONS, "stop": 200})
+    run.set("draw", 1500)
+    run.advance_to(60)
+    run.set("G", 7)
+    run.advance_to(120)
+    run.set("draw", 400)
+    run.run()
+    record.section("why")
+    answer(record, run.explain_value("T", 200))
+    answer(record, run.explain_value("loss", 100))
+    answer(record, run.explain_change("T", 50, 200))
+    answer(record, run.explain_slow(100, 200))
+
+
 def compute(directory: Path) -> str:
     """Computes everything and returns the text of the file."""
     model = Project(directory / "boiler.scape").model(overrides={"C": "8 kJ/K"})
@@ -688,6 +721,7 @@ def compute(directory: Path) -> str:
     assembly(record, directory)
     watched(record, directory)
     designs(record, directory)
+    why(record, compiled)
     record.lines.append("end")
     return "\n".join(record.lines) + "\n"
 

@@ -14,8 +14,8 @@ use rustscape::results::ExportUnits;
 use rustscape::session::{
     Analysis, Assembly, AssemblyOptions, CompileOptions, CompiledModel, Computed, Coverage,
     DesignCase, DesignParameter, DesignProblem, DesignStudy, DigitalOptions, Edge, End, Ending,
-    Error, FaultStudy, Goal, HostFunction, InputFunction, JointChoice, Limit, Link, Matrix,
-    Measure, MixedOptions, ModelMessage, Netlist, NetlistOptions, OptimiseOptions, Optimum,
+    Error, Explanation, FaultStudy, Goal, HostFunction, InputFunction, JointChoice, Limit, Link,
+    Matrix, Measure, MixedOptions, ModelMessage, Netlist, NetlistOptions, OptimiseOptions, Optimum,
     Options, Outcome, Over, Part, Project, RangeEnd, Reading, SampleOutcome, Simulation,
     SweepOptions, Watch, WatchOptions, Way, Written, dialect, hertz, level, read_changes,
     sample_failed, write_changes,
@@ -861,15 +861,82 @@ pub fn only_designs(directory: &Path) -> Outcome<String> {
     Ok(record.0)
 }
 
+/// An answer about a run.
+fn answer(record: &mut Record, own: &Explanation) {
+    let word = |text: &str| if text.is_empty() { "-".to_owned() } else { text.to_owned() };
+    let known = |value: f64| if value.is_nan() { -1.0 } else { value };
+    let (doubtful, solved) = (u8::from(own.doubtful), u8::from(own.solved));
+    let determination = word(&own.determination);
+    record.text("answer", &format!("{} {determination} {doubtful} {solved}", own.question));
+    record.value("from", own.from);
+    record.value("to", own.to);
+    record.value("before", known(own.before));
+    record.value("after", own.after);
+    record.value("remainder", own.remainder);
+    for own in &own.reasons {
+        let (component, name) = (word(&own.component), word(&own.name));
+        let place = format!("{} {}", own.line, own.column);
+        let head = format!("{} {} {}", own.level, own.kind, own.count);
+        record.text("reason", &format!("{head} {place} {component} {name}"));
+        record.value("value", known(own.value));
+        record.value("time", known(own.time));
+        for name in &own.variables {
+            record.text("variable", name);
+        }
+    }
+}
+
+fn why(record: &mut Record, compiled: &CompiledModel) -> Outcome<()> {
+    let mut run = compiled.simulate(&Options { stop: 200.0, ..options() })?;
+    run.set("draw", 1500.0, None)?;
+    run.advance_to(60.0)?;
+    run.set("G", 7.0, None)?;
+    run.advance_to(120.0)?;
+    run.set("draw", 400.0, None)?;
+    run.run()?;
+    answers(record, &run)
+}
+
+fn answers(record: &mut Record, run: &Simulation) -> Outcome<()> {
+    record.section("why");
+    answer(record, &(&run.explain_value("T", 200.0)?).into());
+    answer(record, &(&run.explain_value("loss", 100.0)?).into());
+    answer(record, &(&run.explain_change("T", 50.0, 200.0)?).into());
+    answer(record, &(&run.explain_slow(100.0, 200.0)?).into());
+    Ok(())
+}
+
+fn boiler(directory: &Path) -> Outcome<CompiledModel> {
+    let project = Project::open(directory.join("boiler.scape"))?;
+    let model = project.model(None, &[("C", "8 kJ/K")])?;
+    model.compile(&CompileOptions::adjustable(&["G"]))
+}
+
+/// Computes the section about reasons for a run with a list of changes, to compare it
+/// with the command. Such a run can choose other steps than one that a program ends
+/// at each change.
+///
+/// # Errors
+///
+/// Fails if something that should work does not.
+#[allow(dead_code, reason = "the test of the command includes this file for it")]
+pub fn only_why(directory: &Path, changes: &str) -> Outcome<String> {
+    let mut run = boiler(directory)?.simulate(&Options { stop: 200.0, ..options() })?;
+    run.set("draw", 1500.0, None)?;
+    run.repeat(&read_changes(changes)?)?;
+    run.run()?;
+    let mut record = Record(String::new());
+    answers(&mut record, &run)?;
+    Ok(record.0)
+}
+
 /// Computes everything and returns the text of the file.
 ///
 /// # Errors
 ///
 /// Fails if something that should work does not.
 pub fn compute(directory: &Path) -> Outcome<String> {
-    let project = Project::open(directory.join("boiler.scape"))?;
-    let model = project.model(None, &[("C", "8 kJ/K")])?;
-    let compiled = model.compile(&CompileOptions::adjustable(&["G"]))?;
+    let compiled = boiler(directory)?;
     let wrong = std::fs::read_to_string(directory.join("wrong.scape")).unwrap_or_default();
     let mut record = Record(String::new());
     record.line("rustscape-scenario 1");
@@ -897,6 +964,7 @@ pub fn compute(directory: &Path) -> Outcome<String> {
     assembly(&mut record, directory)?;
     watched(&mut record, directory)?;
     designs(&mut record, directory)?;
+    why(&mut record, &compiled)?;
     record.line("end");
     Ok(record.0)
 }

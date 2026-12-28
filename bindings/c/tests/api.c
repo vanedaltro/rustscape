@@ -1377,6 +1377,75 @@ static void best_designs(void) {
   OK(rustscape_simulation_release(run));
 }
 
+static void explanations(void) {
+  rustscape_compiled *compiled = compile("circuit.scape", CIRCUIT, NULL);
+  rustscape_options options = precise(0.01);
+  rustscape_simulation *run = NULL;
+  rustscape_explanation *explanation = NULL;
+  rustscape_answer answer = {.size = sizeof answer};
+  rustscape_reason reason = {.size = sizeof reason};
+  const char *text = NULL;
+  size_t count = 0, index;
+  double sum = 0.0, value = 0.0;
+  OK(rustscape_compiled_simulate(compiled, &options, &run));
+  REFUSED(rustscape_simulation_explain_value(run, NULL, 0.0, &explanation), "null");
+  CHECK(explanation == NULL);
+  OK(rustscape_simulation_run(run, NULL));
+
+  OK(rustscape_simulation_explain_value(run, "series.i", 0.0005, &explanation));
+  OK(rustscape_explanation_get(explanation, &answer));
+  CHECK(strcmp(answer.question, "value") == 0 && strcmp(answer.name, "series.i") == 0);
+  CHECK(strcmp(answer.component, "series") == 0 && answer.determination[0] != '\0');
+  CHECK(isnan(answer.before) && answer.from == 0.0005 && answer.to == 0.0005);
+  OK(rustscape_explanation_reason_count(explanation, &count));
+  CHECK(count == answer.reason_count && count > 1);
+  for (index = 0; index < count; ++index) {
+    OK(rustscape_explanation_reason(explanation, index, &reason));
+    if (strcmp(reason.kind, "term") == 0) {
+      sum += reason.value;
+    }
+  }
+  if (answer.solved) {
+    CLOSE(sum + answer.remainder, answer.after, 1e-9);
+  }
+  REFUSED(rustscape_explanation_reason(explanation, count, &reason), "there are");
+  REFUSED(rustscape_explanation_variable(explanation, 0, 1000, &text), "there are");
+  OK(rustscape_explanation_text(explanation, &text));
+  CHECK(strstr(text, "`series.i` is") != NULL);
+  OK(rustscape_explanation_json(explanation, &text));
+  CHECK(strstr(text, "\"question\": \"value\"") != NULL);
+  OK(rustscape_explanation_release(explanation));
+
+  OK(rustscape_simulation_explain_change(run, "store.v", 0.0, 0.0005, &explanation));
+  OK(rustscape_explanation_get(explanation, &answer));
+  sum = answer.remainder;
+  for (index = 0; index < answer.reason_count; ++index) {
+    OK(rustscape_explanation_reason(explanation, index, &reason));
+    sum += reason.value;
+  }
+  CHECK(strcmp(answer.question, "change") == 0 && answer.determination[0] == '\0');
+  CLOSE(sum, answer.after - answer.before, 1e-9);
+  OK(rustscape_explanation_release(explanation));
+
+  OK(rustscape_simulation_explain_slow(run, 0.0, 0.01, &explanation));
+  OK(rustscape_explanation_reason(explanation, 0, &reason));
+  CHECK(strcmp(reason.kind, "work") == 0 && strcmp(reason.name, "steps") == 0);
+  CHECK(reason.count > 10 && isnan(reason.value));
+  OK(rustscape_explanation_release(explanation));
+
+  /* The run stays as it was. */
+  OK(rustscape_simulation_time(run, &value));
+  CHECK(value == 0.01);
+  CHECK(rustscape_simulation_explain_value(run, "nothing", 0.0, &explanation) ==
+        RUSTSCAPE_STATUS_ERROR);
+  CHECK(explanation == NULL);
+  CHECK(rustscape_simulation_explain_slow(run, 0.0, 1.0, &explanation) != RUSTSCAPE_STATUS_OK);
+  REFUSED(rustscape_simulation_explain_slow(NULL, 0.0, 1.0, &explanation), "null");
+  OK(rustscape_explanation_release(NULL));
+  OK(rustscape_simulation_release(run));
+  OK(rustscape_compiled_release(compiled));
+}
+
 int main(void) {
   versions();
   projects();
@@ -1389,6 +1458,7 @@ int main(void) {
   modes_and_events();
   errors_have_all_parts();
   energy_and_summary();
+  explanations();
   points();
   linear_models();
   studies();

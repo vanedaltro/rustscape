@@ -2,13 +2,14 @@
 
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use rustscape_compile::native::{Acceleration, Accelerator};
 use rustscape_compile::{CompiledModel, Host, Runtime, SymbolId, SymbolKind, System};
 use rustscape_ir::{Diagnostic, ExprId, Graph, HostFunction, Model, Op, UnaryOp};
 
 use crate::constrained::{Constrained, symbols_in};
+use crate::count::jumps_in;
 use crate::crew::Crew;
 use crate::diagnose::largest;
 use crate::integrate::Past;
@@ -123,6 +124,8 @@ pub(crate) struct Plan {
     pub known_to_delays: Vec<usize>,
     /// For each delay, how signals from outside act on its input.
     pub influences: Vec<Influence>,
+    /// What can jump in each equation of the model, once somebody asks.
+    jumps: OnceLock<Vec<(usize, ExprId)>>,
 }
 
 /// Factors for one plan, which change with the step size.
@@ -476,8 +479,7 @@ impl Plan {
             None
         } else {
             let columns = states.iter().map(|s| (s.symbol, sizes[s.symbol])).collect();
-            let counts = (symbols, parameters);
-            let rows = system.constraints();
+            let (rows, counts) = (system.constraints(), (symbols, parameters));
             Some(Constrained::new(&mut graph, rows, columns, &model.hosts, counts, &held)?)
         };
         let delays = Tape::new(&graph, delays, symbols, parameters, &held).narrow();
@@ -503,6 +505,7 @@ impl Plan {
             conditions: held,
             extended,
             limit_roots: limits.to_vec(),
+            jumps: OnceLock::new(),
         };
         Ok((
             plan,
@@ -678,6 +681,40 @@ impl Plan {
             }
         }
         None
+    }
+
+    /// Whatever can jump within a step, since the solver neither holds it nor looks for
+    /// the moment: what is marked quiet, and what only decides about variables that
+    /// nothing else needs. In the graph of [`Plan::graph`].
+    pub fn passed_conditions(&self) -> Vec<ExprId> {
+        let graph = self.graph();
+        let definitions = self.system.eliminated().iter().map(|(_, definition)| *definition);
+        let roots: Vec<ExprId> =
+            self.system.equations().iter().copied().chain(definitions).collect();
+        let mut found = jumps_in(graph, &roots);
+        found.retain(|own| !self.conditions.contains(own));
+        found
+    }
+
+    /// Which of the [residuals](CompiledModel::residuals) contain something that can
+    /// jump, given in the graph of [`Plan::graph`].
+    pub fn rows_with(&self, model: &CompiledModel, jump: ExprId) -> Vec<usize> {
+        let list = self.jumps.get_or_init(|| {
+            let own = model.graph();
+            let rows = model.residuals().into_iter().enumerate();
+            let list: Vec<(usize, ExprId)> = rows
+                .flat_map(|(row, root)| jumps_in(own, &[root]).into_iter().map(move |id| (row, id)))
+                .collect();
+            let roots: Vec<ExprId> = list.iter().map(|own| own.1).collect();
+            // A copy keeps the numbers of what it has already.
+            let mut graph = self.graph().clone();
+            let found = self.system.express_in(&mut graph, &roots);
+            list.iter().map(|own| own.0).zip(found).collect()
+        });
+        let mut rows: Vec<usize> =
+            list.iter().filter(|own| own.1 == jump).map(|own| own.0).collect();
+        rows.dedup();
+        rows
     }
 
     /// The graph in which the conditions are expressed. Another copy of the

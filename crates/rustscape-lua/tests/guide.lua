@@ -50,7 +50,7 @@ end
 
 return {
     { "the examples print what they say", function()
-        check("docs/bindings/lua.md", 9)
+        check("docs/bindings/lua.md", 10)
     end },
 
     { "the example with an assembly prints what it says", function()

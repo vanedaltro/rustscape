@@ -57,6 +57,8 @@ A component with many steps usually has events in quick succession, or a time co
 
 In a large network every step takes long, whoever causes it. [Large networks](large-networks.md) says what helps then.
 
+`rustscape why` says more about one stretch of a run, and also [why a variable has its value or changes](why.md).
+
 ## In Rust
 
 `rustscape::session` has `Simulation::explain_start`, and `Simulation::profile` after a run with `Options::profile`. Both give plain data besides the text. With the same option, `Simulation::times` tells how long the run spent on equations, factorisation, events and other kinds of work.

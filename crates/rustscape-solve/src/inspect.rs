@@ -63,6 +63,22 @@ impl Simulator {
         Some(self.given_now(given))
     }
 
+    /// The inputs that somebody has given another value than that of the model, with
+    /// this value in SI units. Those that follow a function are left out, since only a
+    /// call of it would tell the value.
+    #[must_use]
+    pub fn changed_inputs(&self) -> Vec<(String, f64)> {
+        let targets = self.targets();
+        let first = |symbol| targets.iter().find(|own| own.symbol == symbol);
+        let changed = |(name, id): (&String, &rustscape_compile::SymbolId)| {
+            let given = self.state.inputs.iter().find(|given| given.is(id.index()))?;
+            let value = (!given.follows_function()).then(|| self.given_now(given))?;
+            let default = first(*id).map_or(0.0, |own| own.value);
+            (value.to_bits() != default.to_bits()).then(|| (name.clone(), value))
+        };
+        self.model.runtime().inputs.iter().filter_map(changed).collect()
+    }
+
     /// The position of a variable, input or derivative that the model uses
     /// among the symbols, such as `r.i` or `der(x)`.
     #[must_use]

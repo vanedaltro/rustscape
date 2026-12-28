@@ -13,7 +13,8 @@ use super::failure::{Answer, messages, wrong};
 use super::object::{Class, Methods, Object, create};
 use super::study;
 use super::tables::{
-    energy, equations, noise_total, quantities, record, response, spectrum, summary, written,
+    energy, equations, explanation, noise_total, quantities, record, response, spectrum, summary,
+    written,
 };
 use super::watch;
 
@@ -150,6 +151,7 @@ impl Class for Running {
         add_running(methods)?;
         add_found(methods)?;
         watch::add(methods)?;
+        add_answers(methods)?;
         add_analyses(methods)
     }
 }
@@ -280,6 +282,22 @@ pub fn add_found<T: Analog>(methods: &Methods<T>) -> mlua::Result<()> {
     methods.read("energy", 0, |lua, own, _| Ok(energy(lua, &own.analog().energy()?)?))?;
     methods.read("summary", 0, |lua, own, _| Ok(summary(lua, &own.analog().summary())?))?;
     methods.read("warnings", 0, |lua, own, _| Ok(messages(lua, &own.analog().warnings())?))
+}
+
+fn add_answers(methods: &Methods<Running>) -> mlua::Result<()> {
+    methods.read("explain_value", 2, |lua, own, arguments| {
+        let (name, time) = (arguments.next("name").text()?, arguments.next("time").number()?);
+        Ok(explanation(lua, &(&own.0.explain_value(&name, time)?).into())?)
+    })?;
+    methods.read("explain_change", 3, |lua, own, arguments| {
+        let name = arguments.next("name").text()?;
+        let (from, to) = (arguments.next("from").number()?, arguments.next("to").number()?);
+        Ok(explanation(lua, &(&own.0.explain_change(&name, from, to)?).into())?)
+    })?;
+    methods.read("explain_slow", 2, |lua, own, arguments| {
+        let (from, to) = (arguments.next("from").number()?, arguments.next("to").number()?);
+        Ok(explanation(lua, &(&own.0.explain_slow(from, to)?).into())?)
+    })
 }
 
 fn add_analyses(methods: &Methods<Running>) -> mlua::Result<()> {

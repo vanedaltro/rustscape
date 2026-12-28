@@ -13,6 +13,7 @@ pages = [
     "docs/tutorial/notebook.md",
     "docs/command-line.md",
     "docs/debugging.md",
+    "docs/why.md",
     "docs/model-editor.md",
     "docs/editors.md",
 ]

@@ -25,6 +25,7 @@ use rustscape_ir::VariableId;
 use crate::count::{Counted, EventSource};
 use crate::plan::Diverged;
 use crate::simulator::Simulator;
+use crate::why::Failures;
 
 /// Whom a count belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -42,6 +43,37 @@ fn add(shares: &mut Shares, culprit: Option<Culprit>, number: u64) {
     }
 }
 
+/// Counts without those of an earlier time.
+fn less<K: Ord + Clone>(now: &BTreeMap<K, u64>, earlier: &BTreeMap<K, u64>) -> BTreeMap<K, u64> {
+    let left = now.iter().map(|(own, count)| {
+        (own.clone(), count.saturating_sub(earlier.get(own).copied().unwrap_or(0)))
+    });
+    left.filter(|own| own.1 > 0).collect()
+}
+
+/// What was counted up to a moment.
+#[derive(Debug, Clone)]
+pub(crate) struct Ledger {
+    pub shared: Shared,
+    iterations: Shares,
+    pub sources: BTreeMap<Counted, u64>,
+    pub failures: Failures,
+    pub total: Work,
+}
+
+impl Ledger {
+    /// What was counted after another moment.
+    pub fn without(&self, earlier: &Self) -> Self {
+        Self {
+            shared: self.shared.without(&earlier.shared),
+            iterations: less(&self.iterations, &earlier.iterations),
+            sources: less(&self.sources, &earlier.sources),
+            failures: less(&self.failures, &earlier.failures),
+            total: self.total.without(&earlier.total),
+        }
+    }
+}
+
 /// What is counted during a run.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Shared {
@@ -52,17 +84,37 @@ pub(crate) struct Shared {
     present: Option<Counted>,
     /// The cause of the last event.
     last: Option<Counted>,
+    /// All causes of the event being handled, each with its micro-step: what a
+    /// change of the first ones brings about comes later.
+    causes: Vec<(Counted, u32)>,
+    /// The present micro-step.
+    round: u32,
 }
 
 impl Shared {
     /// Notes a cause of the present event, or of one that is about to be handled.
     pub fn cause(&mut self, source: Counted) {
         self.present.get_or_insert(source);
+        self.causes.push((source, self.round));
+    }
+
+    /// The changes of a micro-step have been made.
+    pub fn end_round(&mut self) {
+        self.round += 1;
+    }
+
+    /// The run has started. Whatever happened until then causes no later event.
+    pub fn end_start(&mut self) {
+        self.present = None;
+        self.causes.clear();
+        self.round = 0;
     }
 
     /// An event has been handled.
     pub fn end_event(&mut self) {
         self.last = self.present.take();
+        self.causes.clear();
+        self.round = 0;
         add(&mut self.events, self.last.map(Culprit::Source), 1);
     }
 
@@ -75,6 +127,30 @@ impl Shared {
     pub fn end_step(&mut self, culprit: Option<Culprit>, event: bool) {
         let step = if event { self.last.map(Culprit::Source) } else { culprit };
         add(&mut self.steps, step, 1);
+    }
+
+    /// The causes of the event that is being handled, each with its micro-step.
+    pub fn causes(&self) -> &[(Counted, u32)] {
+        &self.causes
+    }
+
+    /// The variables whose errors decided about steps, with how many.
+    pub fn limits(&self) -> impl Iterator<Item = (usize, u64)> {
+        let all = self.steps.iter().chain(&self.rejected);
+        all.filter_map(|(culprit, count)| match culprit {
+            Culprit::Variable(variable) => Some((*variable, *count)),
+            Culprit::Source(_) => None,
+        })
+    }
+
+    /// What is left of this without what was counted before.
+    fn without(&self, earlier: &Self) -> Self {
+        Self {
+            steps: less(&self.steps, &earlier.steps),
+            rejected: less(&self.rejected, &earlier.rejected),
+            events: less(&self.events, &earlier.events),
+            ..Self::default()
+        }
     }
 
     /// The step length still recovers from the last event.
@@ -170,11 +246,9 @@ impl RunProfile {
 /// How many components and conditions are written out.
 const LISTED: usize = 10;
 
-/// Writes a table with the ten components behind the most steps, and the ten
-/// conditions behind the most events, those of the component with the most
-/// events first.
-impl fmt::Display for RunProfile {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl RunProfile {
+    /// Writes a line for each of the ten components behind the most steps.
+    pub(crate) fn write_work(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let row = |name: &str, work: &Work| {
             let Work { steps, rejected_steps, newton_iterations, events } = work;
             format!("{steps:>10}{rejected_steps:>10}{newton_iterations:>12}{events:>10}  {name}")
@@ -198,7 +272,16 @@ impl fmt::Display for RunProfile {
             let name = format!("{} more components", self.components.len() - LISTED);
             writeln!(f, "{}", row(&name, &rest))?;
         }
-        writeln!(f, "{}", row("limits, and events from outside", &self.other))?;
+        writeln!(f, "{}", row("limits, and events from outside", &self.other))
+    }
+}
+
+/// Writes a table with the ten components behind the most steps, and the ten
+/// conditions behind the most events, those of the component with the most
+/// events first.
+impl fmt::Display for RunProfile {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.write_work(f)?;
         let conditions: Vec<&EventSource> =
             self.by_events().into_iter().flat_map(|own| &own.conditions).collect();
         if !conditions.is_empty() {
@@ -257,7 +340,7 @@ impl Simulator {
     }
 
     /// The name of a variable, or that of the wave it is a part of.
-    fn profiled(&self, variable: usize) -> String {
+    pub(crate) fn profiled(&self, variable: usize) -> String {
         let name = &self.model.model().variables[variable].name;
         let id = VariableId::from_index(u32::try_from(variable).unwrap_or(u32::MAX));
         let wave = self.model.phasors().and_then(|phasors| phasors.original_name(id, name));
@@ -268,8 +351,13 @@ impl Simulator {
     /// [`enable_profile`](Self::enable_profile) was called before.
     #[must_use]
     pub fn profile(&self) -> Option<RunProfile> {
-        let shared = self.counts.shared.as_ref()?;
-        let model = self.model.model();
+        self.counts.shared.as_ref()?;
+        Some(self.profile_of(&self.ledger()))
+    }
+
+    /// What was counted so far. It only has shares if somebody asked for a
+    /// profile.
+    pub(crate) fn ledger(&self) -> Ledger {
         let mut iterations = Shares::new();
         for (plan, factors) in &self.plans {
             for (id, count) in plan.unknowns.iter().zip(factors.blame.iter().flatten()) {
@@ -279,12 +367,30 @@ impl Simulator {
                 }
             }
         }
+        let total = self.statistics();
+        Ledger {
+            shared: self.counts.shared.clone().unwrap_or_default(),
+            iterations,
+            sources: self.counts.sources.clone(),
+            failures: self.counts.failures.clone(),
+            total: Work {
+                steps: total.steps,
+                rejected_steps: total.rejected_steps,
+                newton_iterations: total.newton_iterations,
+                events: total.events,
+            },
+        }
+    }
+
+    pub(crate) fn profile_of(&self, ledger: &Ledger) -> RunProfile {
+        let model = self.model.model();
+        let shared = &ledger.shared;
         let mut found: BTreeMap<String, ComponentProfile> = BTreeMap::new();
         let mut all = Work::default();
         for (kind, shares) in [
             (Kind::Steps, &shared.steps),
             (Kind::Rejected, &shared.rejected),
-            (Kind::Iterations, &iterations),
+            (Kind::Iterations, &ledger.iterations),
             (Kind::Events, &shared.events),
         ] {
             for (culprit, number) in shares {
@@ -307,7 +413,7 @@ impl Simulator {
                 }
             }
         }
-        for source in self.event_sources() {
+        for source in self.sources_of(&ledger.sources) {
             entry(&mut found, &source.component).conditions.push(source);
         }
         let mut components: Vec<ComponentProfile> = found.into_values().collect();
@@ -321,14 +427,7 @@ impl Simulator {
             (own.work.attempts(), own.work.events, own.work.newton_iterations)
         };
         components.sort_by_key(|own| std::cmp::Reverse(rank(own)));
-        let total = self.statistics();
-        let total = Work {
-            steps: total.steps,
-            rejected_steps: total.rejected_steps,
-            newton_iterations: total.newton_iterations,
-            events: total.events,
-        };
-        Some(RunProfile { components, other: total.without(&all) })
+        RunProfile { components, other: ledger.total.without(&all) }
     }
 }
 

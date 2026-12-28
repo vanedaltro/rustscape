@@ -649,6 +649,7 @@ impl Simulation {
     pub fn operating_point_for(&self, analysis: Analysis) -> Outcome<OperatingPoint> {
         let mut copy = self.copy().map_err(|errors| self.explain(errors))?;
         copy.run.set_analysis(analysis);
+        copy.log.journal.lose("it was made for an operating point");
         copy.start_from(&Start::Steady)?;
         copy.run.enter_small_signals().map_err(|errors| copy.explain(errors))?;
         copy.into_point()
@@ -663,6 +664,7 @@ impl Simulation {
     /// differ, or the condition cannot be met.
     pub fn trim(&self, request: &Trim) -> Outcome<OperatingPoint> {
         let mut copy = self.copy().map_err(|errors| self.explain(errors))?;
+        copy.log.journal.lose("it was made for an operating point");
         let found = copy.run.trim(request).and_then(|()| copy.keep_recorded());
         found.map_err(|errors| copy.explain(errors))?;
         copy.supplied.release(request.free.iter().map(|own| own.name.as_str()));

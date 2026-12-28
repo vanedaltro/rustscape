@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::json;
 
+use super::journal::Journal;
 use super::quantity::to_si;
 use super::view::{length, numbers, singles};
 use super::{Channel, CompiledModel, Outcome, Simulation, Snapshot};
@@ -186,6 +187,8 @@ pub(super) struct Log {
     done: Arc<Vec<InputChange>>,
     /// Those that wait, in the order of their times.
     planned: Arc<Vec<InputChange>>,
+    /// Everything that was done to the run.
+    pub journal: Journal,
 }
 
 impl Log {
@@ -725,6 +728,8 @@ impl Simulation {
         clock: &mut dyn FnMut() -> Option<f64>,
     ) -> Outcome<Turn> {
         let turn = self.turn(time, clock);
+        let reached = self.time();
+        self.log.journal.advance(time, reached);
         if !matches!(turn, Ok(Turn::More | Turn::Wait(_))) {
             self.show_rest();
         }
@@ -901,9 +906,17 @@ impl Simulation {
         while time < to && self.log.next().is_some_and(|own| own <= time) {
             let own = Arc::make_mut(&mut self.log.planned).remove(0);
             self.change(&own.name, own.value, None)?;
-            Arc::make_mut(&mut self.log.done).push(InputChange { time, ..own });
+            let own = InputChange { time, ..own };
+            self.log.journal.change(own.clone());
+            Arc::make_mut(&mut self.log.done).push(own);
         }
         Ok(())
+    }
+
+    /// One step of an advance that is made again, with the changes before it.
+    pub(super) fn next_step(&mut self, to: f64) -> Outcome<Option<Progress>> {
+        self.change_inputs(to)?;
+        self.one_step(to)
     }
 
     /// Notes a change that the program has made itself.

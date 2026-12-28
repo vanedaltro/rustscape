@@ -777,6 +777,7 @@ impl Simulator {
             self.trace = trace;
             self.recording = recording;
         }
+        self.show(Glance::Back);
         Ok(())
     }
 
@@ -1118,6 +1119,9 @@ impl Simulator {
         self.start_charts(&saved);
         self.find_start(&targets, &saved, rules)?;
         self.start_events(&targets, &saved, rules)?;
+        if let Some(shared) = &mut self.counts.shared {
+            shared.end_start();
+        }
         self.start_shapes()?;
         self.start_delays()?;
         self.check_start()?;
@@ -1837,6 +1841,10 @@ impl Simulator {
                     self.state.growing = false;
                     self.state.hold = self.state.order + 1;
                     length *= 0.25;
+                    if self.counts.shared.is_some() {
+                        let plan = self.current();
+                        self.counts.fail(plan, &diverged.unknowns, &diverged.equations);
+                    }
                     diverged
                 }
             };

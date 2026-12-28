@@ -122,6 +122,17 @@ impl Symbols {
         self.list[id.index()]
     }
 
+    /// Adds an input that the model did not have. Its variable must be the last.
+    pub fn add(&mut self, symbol: Symbol, input: Input) -> SymbolId {
+        let id = SymbolId::new(self.list.len());
+        self.first.push(id.index());
+        self.inputs.insert(symbol.variable, input);
+        self.base.push(id);
+        self.next.push(None);
+        self.list.push(symbol);
+        id
+    }
+
     /// The undifferentiated symbol.
     pub fn base(&self, id: SymbolId) -> SymbolId {
         self.base[id.index()]

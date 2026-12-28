@@ -767,6 +767,50 @@ do
     }, search))
 end
 
+-- Section `why`.
+do
+    local function word(own)
+        return own == "" and "-" or own
+    end
+
+    local function answer(own)
+        text("answer", table.concat({
+            own.question, word(own.determination), own.doubtful and 1 or 0, own.solved and 1 or 0,
+        }, " "))
+        value("from", own.from)
+        value("to", own.to)
+        value("before", own.before or -1)
+        value("after", own.after)
+        value("remainder", own.remainder)
+        for _, reason in ipairs(own.reasons) do
+            text("reason", string.format("%d %s %d %d %d %s %s", reason.level, reason.kind,
+                reason.count, reason.line, reason.column, word(reason.component),
+                word(reason.name)))
+            value("value", reason.value or -1)
+            value("time", reason.time or -1)
+            for _, name in ipairs(reason.variables) do
+                text("variable", name)
+            end
+        end
+    end
+
+    local model = rustscape.open(directory .. "boiler.scape"):model(nil, { C = "8 kJ/K" })
+    local run = model:compile({ adjustable = { "G" } }):simulate {
+        stop = 200, rtol = 1e-7, atol = 1e-10, max_step = 5, record = { "T", "on", "loss" },
+    }
+    run:set("draw", 1500)
+    run:advance_to(60)
+    run:set("G", 7)
+    run:advance_to(120)
+    run:set("draw", 400)
+    run:run()
+    section("why")
+    answer(run:explain_value("T", 200))
+    answer(run:explain_value("loss", 100))
+    answer(run:explain_change("T", 50, 200))
+    answer(run:explain_slow(100, 200))
+end
+
 line("end")
 local name = assert(arg[1], "name the file to write")
 local file = assert(io.open(name, "wb"))

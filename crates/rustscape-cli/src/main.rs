@@ -29,6 +29,7 @@ mod run;
 mod test;
 mod unit;
 mod watch;
+mod why;
 
 use std::ffi::OsString;
 use std::process::ExitCode;
@@ -70,7 +71,7 @@ impl From<rustscape::session::Error> for Refusal {
 /// Stack for the work, the same on every system.
 const STACK: usize = 64 << 20;
 
-const COMMANDS: [&Command; 18] = [
+const COMMANDS: [&Command; 19] = [
     &check::COMMAND,
     &run::COMMAND,
     &test::COMMAND,
@@ -78,6 +79,7 @@ const COMMANDS: [&Command; 18] = [
     &optimise::COMMAND,
     &fit::COMMAND,
     &explain::COMMAND,
+    &why::COMMAND,
     &realtime::COMMAND,
     &generate::COMMAND,
     &export::COMMAND,

@@ -1,15 +1,16 @@
 //! Counts what a run does and what interrupts it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use rustscape_compile::SymbolId;
-use rustscape_ir::{ExprId, Model, Op, Origin, UnaryOp};
+use rustscape_ir::{Equation, ExprId, Graph, Model, Op, Origin, UnaryOp};
 
 use crate::event::Cause;
 use crate::profile::Shared;
 use crate::signals::{Role, operands};
 use crate::simulator::Simulator;
+use crate::why::Failures;
 
 /// How much work a run needed since its start.
 ///
@@ -46,13 +47,16 @@ pub struct EventSource {
 }
 
 /// What a count belongs to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) enum Counted {
     Cause(Cause),
     /// A condition of the whole model.
     Signal(usize),
     /// A condition of the equations of one plan.
     Held(usize, usize),
+    /// One of a plan that the solver passed without an event, by its place in
+    /// [`Plan::passed_conditions`](crate::plan::Plan::passed_conditions).
+    Passed(usize, usize),
 }
 
 /// Counts since the start.
@@ -65,6 +69,8 @@ pub(crate) struct Counts {
     pub sources: BTreeMap<Counted, u64>,
     /// To whom all of this belongs, if somebody asked.
     pub shared: Option<Shared>,
+    /// Steps whose equations could not be solved, if somebody asked.
+    pub failures: Failures,
     /// The largest absolute values so far of some symbols.
     pub peaks: Vec<(SymbolId, f64)>,
 }
@@ -83,6 +89,23 @@ impl Counts {
         let peaks = self.peaks.iter().map(|own| (own.0, 0.0)).collect();
         *self = Self { shared, peaks, ..Self::default() };
     }
+}
+
+/// A condition without a text.
+const NAMELESS: &str = "a condition";
+
+/// Everything in expressions that can jump: the conditions of conditionals, signs and
+/// whole numbers.
+pub(crate) fn jumps_in(graph: &Graph, roots: &[ExprId]) -> Vec<ExprId> {
+    let mut found = BTreeSet::new();
+    for id in graph.reachable(roots) {
+        match graph.op(id) {
+            Op::Select(condition, ..) => found.insert(*condition),
+            Op::Unary(UnaryOp::Sign | UnaryOp::Floor | UnaryOp::Ceil, _) => found.insert(id),
+            _ => false,
+        };
+    }
+    found.into_iter().collect()
 }
 
 /// The conditions of the conditionals in an expression of the model, as text.
@@ -105,7 +128,7 @@ fn conditions_text(model: &Model, root: ExprId) -> String {
         }
     }
     match (texts.as_slice(), others) {
-        ([], 0) => "a condition".to_owned(),
+        ([], 0) => NAMELESS.to_owned(),
         ([], _) => "the condition `...`".to_owned(),
         ([only], 0) => format!("the condition `{only}`"),
         (_, 0) => format!("one of the conditions `{}`", texts.join("`, `")),
@@ -135,8 +158,12 @@ impl Simulator {
     /// as the end of a ramp or a changed input, are not listed.
     #[must_use]
     pub fn event_sources(&self) -> Vec<EventSource> {
+        self.sources_of(&self.counts.sources)
+    }
+
+    pub(crate) fn sources_of(&self, sources: &BTreeMap<Counted, u64>) -> Vec<EventSource> {
         let mut list: Vec<EventSource> = Vec::new();
-        for (source, count) in &self.counts.sources {
+        for (source, count) in sources {
             let (description, component, origin) = self.describe_source(*source);
             let same = |other: &&mut EventSource| {
                 other.description == description
@@ -178,23 +205,66 @@ impl Simulator {
         }
     }
 
+    /// What caused the event that is being handled, each with its micro-step. It is
+    /// only known with a profile.
+    pub(crate) fn present_causes(&self) -> Vec<(Counted, u32)> {
+        self.counts.shared.as_ref().map_or_else(Vec::new, |own| own.causes().to_vec())
+    }
+
+    /// Which of the residuals contain the condition behind an event. The same
+    /// condition can be in the equations of several parts.
+    pub(crate) fn rows_of(&self, source: Counted) -> Vec<usize> {
+        match source {
+            Counted::Cause(_) => Vec::new(),
+            Counted::Held(plan, k) => {
+                let plan = self.plan(plan);
+                plan.rows_with(&self.model, plan.conditions[k])
+            }
+            Counted::Passed(plan, k) => {
+                let plan = self.plan(plan);
+                plan.rows_with(&self.model, plan.passed_conditions()[k])
+            }
+            Counted::Signal(k) => {
+                let (graph, condition) = (self.model.graph(), self.signals.roots[k]);
+                let rows = self.model.residuals().into_iter().enumerate();
+                rows.filter(|(_, root)| graph.reachable(&[*root]).contains(&condition))
+                    .map(|(row, _)| row)
+                    .collect()
+            }
+        }
+    }
+
+    /// Describes the conditions of one of the residuals.
+    pub(crate) fn describe_row(&self, row: usize) -> Option<(String, String, Origin)> {
+        self.model.equation_behind(row).map(|own| self.describe_equation_conditions(own))
+    }
+
+    fn describe_equation_conditions(&self, own: &Equation) -> (String, String, Origin) {
+        let model = self.model.model();
+        let owner = &own.owner;
+        // Equations of an operator are named after its result.
+        let known = model.variable(owner).is_some() || owner.contains('#');
+        let owner =
+            if owner.is_empty() || known { model.component_of(owner) } else { owner.clone() };
+        let mut text = conditions_text(model, own.residual);
+        if text == NAMELESS
+            && let Some(whole) = model.equation_text(own).filter(|own| !own.contains('#'))
+        {
+            text = format!("a condition in `{whole}`");
+        }
+        (text, owner, own.origin.clone())
+    }
+
     pub(crate) fn describe_source(&self, source: Counted) -> (String, String, Origin) {
         let model = self.model.model();
-        let equation = |equation: &rustscape_ir::Equation| {
-            let owner = &equation.owner;
-            // Equations of an operator are named after its result.
-            let known = model.variable(owner).is_some() || owner.contains('#');
-            let owner =
-                if owner.is_empty() || known { model.component_of(owner) } else { owner.clone() };
-            (conditions_text(model, equation.residual), owner, equation.origin.clone())
-        };
+        let equation = |own: &Equation| self.describe_equation_conditions(own);
         let uses = |graph: &rustscape_ir::Graph, root: ExprId, condition: ExprId| {
             graph.reachable(&[root]).contains(&condition)
         };
         let unknown = || {
             let origin =
                 Origin::Generated { reason: "equations".into(), from: vec![model.name.clone()] };
-            ("a condition".to_owned(), model.name.clone(), origin)
+            (NAMELESS.to_owned(), model.name.clone(), origin)
         };
         match source {
             Counted::Cause(cause) => {
@@ -202,11 +272,19 @@ impl Simulator {
                 (description, model.component_of(&self.name_of_cause(cause)), origin)
             }
             Counted::Held(plan, k) => {
-                let plan = self.plan(plan);
-                let (system, condition) = (&plan.system, plan.conditions[k]);
-                let mut rows = system.equations().iter().enumerate();
-                let row = rows.find(|(_, row)| uses(plan.graph(), **row, condition));
-                row.and_then(|(row, _)| system.source(row)).map_or_else(unknown, equation)
+                // The equation with the condition can have been put into another one.
+                let rows = self.rows_of(source);
+                rows.iter().find_map(|row| self.describe_row(*row)).unwrap_or_else(|| {
+                    let plan = self.plan(plan);
+                    let mut rows = plan.system.equations().iter().enumerate();
+                    let row = rows.find(|(_, row)| uses(plan.graph(), **row, plan.conditions[k]));
+                    let source = row.and_then(|(row, _)| plan.system.source(row));
+                    source.map_or_else(unknown, equation)
+                })
+            }
+            Counted::Passed(..) => {
+                let rows = self.rows_of(source);
+                rows.iter().find_map(|row| self.describe_row(*row)).unwrap_or_else(unknown)
             }
             Counted::Signal(k) => {
                 let graph = self.model.graph();

@@ -195,6 +195,7 @@ mod explain;
 mod export;
 mod faults;
 mod functions;
+mod journal;
 mod live;
 mod mixed;
 mod model_tests;
@@ -209,6 +210,7 @@ mod places;
 mod project;
 mod quantity;
 mod question;
+mod reasons;
 mod results;
 mod signals;
 mod simulation;
@@ -255,6 +257,7 @@ pub use question::{
     AnswerFormat, DesignQuestion, DesignTexts, FitError, FitInput, FitPoint, FitQuestion,
     FitSeries, FitTexts, FitTrial, FittedSeries, FoundFit, PointUse, TrialTexts,
 };
+pub use reasons::{Explanation, Reason};
 pub use results::{Format, Results};
 pub use simulation::{Simulation, Snapshot};
 pub use split::{CouplerError, SplitModel, SplitReport, SplitSimulation};
@@ -283,6 +286,9 @@ pub use crate::language::model::ChosenFault;
 pub use crate::osdi::Library as CompiledModels;
 pub use crate::packages::{Change, Install, Package, Report as InstallReport, Update};
 pub use crate::solver::{
-    Activity, ModelMessage, RunProfile, RunTimes, StartCause, StartProblem, interruptible,
+    ActiveCondition, Activity, AskedVariable, Assignment, CauseKind, ChangeCause, Determination,
+    ExplainedChange, ExplainedValue, FailedIteration, LinkedGroup, ModelMessage, RunProfile,
+    RunTimes, SlowStretch, StartCause, StartProblem, StepLimit, ValueEquation, ValueTerm,
+    interruptible,
 };
 pub use crate::spice::{Analysis as NetlistAnalysis, Dialect, Options as NetlistOptions};

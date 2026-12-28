@@ -246,6 +246,91 @@ class EnergyReport:
 
 
 @dataclass(frozen=True)
+class Reason:
+    """One line of an `Explanation`.
+
+    Attributes:
+        kind: What it is. For a value: `equation`, `term`, `condition`,
+            `variable`, `share`, `event` or `rate`. For a change: `state`,
+            `input`, `parameter`, `event`, `signal` or `time`. For a slow stretch:
+            `work`, `limit`, `event`, `failed` or `component`.
+        name: The variable, term, equation or condition; empty if its text is too
+            long to be useful.
+        component: The component that it belongs to.
+        place: Where it was written, or what it was made from.
+        value: What it contributes, or its value, in SI units. For a condition 1
+            if it holds and 0 if not.
+        time: When it happened first, in seconds.
+        count: How often it happened, or 0 if that has no meaning.
+        variables: The variables to ask about next.
+        level: 0, or more for reasons behind a `rate`.
+        file: The file of the place, or an empty text.
+        line: The line of the place, counted from one, or 0.
+        column: The column of the place, counted from one, or 0.
+    """
+
+    kind: str
+    name: str
+    component: str
+    place: str
+    value: float | None
+    time: float | None
+    count: int
+    variables: list[str]
+    level: int = 0
+    file: str = ""
+    line: int = 0
+    column: int = 0
+
+
+@dataclass(frozen=True)
+class Explanation:
+    """Why a run did what it did. Numbers are in SI units; `print` shows all.
+
+    Attributes:
+        question: `value`, `change` or `slow`.
+        name: The variable, or an empty text for a slow stretch.
+        component: The component that the variable belongs to.
+        unit: The unit in which the variable was declared.
+        si_unit: The SI unit of the values.
+        determination: What determines a value: `equation`, `group`, `state`,
+            `event`, `input`, `parameter` or `signal`. Empty for the others.
+        start: When the span begins, in seconds, or the moment of a value.
+        end: When the span ends, in seconds, or the moment of a value.
+        before: The value at the beginning of a span. For a slow stretch, the mean
+            step before it.
+        after: The value at the end. For a slow stretch, its mean step.
+        remainder: What the contributions leave of the change, or the terms of
+            the value.
+        doubtful: Whether more than a tenth of a change is not explained.
+        solved: Whether the terms add up to the value. If the equation cannot be
+            solved for the variable, they add up to zero.
+        reasons: For each kind the largest first.
+        text: The answer for people.
+    """
+
+    question: str
+    name: str
+    component: str
+    unit: str
+    si_unit: str
+    determination: str
+    start: float
+    end: float
+    before: float | None
+    after: float
+    remainder: float
+    doubtful: bool
+    solved: bool
+    reasons: list[Reason]
+    text: str
+
+    def __str__(self) -> str:
+        """The answer for people."""
+        return self.text
+
+
+@dataclass(frozen=True)
 class Quantity:
     """The value of a variable in SI units."""
 

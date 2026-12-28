@@ -1,7 +1,7 @@
 //! Functions of the program that a run calls.
 
 use std::fmt;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use super::quantity::{rate_to_si, to_si};
 use crate::solver;
@@ -9,6 +9,7 @@ use crate::units::Unit;
 use crate::{Diagnostic, HostError, HostId};
 
 type Evaluate = Arc<dyn Fn(&[f64]) -> Result<f64, HostError> + Send + Sync>;
+type WeakEvaluate = Weak<dyn Fn(&[f64]) -> Result<f64, HostError> + Send + Sync>;
 
 /// A function that takes part in the equations of a model.
 ///
@@ -28,6 +29,28 @@ impl HostFunction {
 
     pub(super) fn is_same(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+/// A function that is only known as long as somebody else keeps it.
+#[derive(Clone)]
+pub(super) struct WeakHostFunction(WeakEvaluate);
+
+impl HostFunction {
+    pub(super) fn downgrade(&self) -> WeakHostFunction {
+        WeakHostFunction(Arc::downgrade(&self.0))
+    }
+}
+
+impl WeakHostFunction {
+    pub fn upgrade(&self) -> Option<HostFunction> {
+        self.0.upgrade().map(HostFunction)
+    }
+}
+
+impl fmt::Debug for WeakHostFunction {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("WeakHostFunction")
     }
 }
 
@@ -77,6 +100,52 @@ pub struct InputFunction {
     points: Option<Arc<[(f64, f64)]>>,
 }
 
+type WeakTimeFunction = Weak<dyn Fn(f64) -> Result<f64, HostError> + Send + Sync>;
+
+/// An input function that is only known as long as somebody else keeps it.
+#[derive(Clone)]
+pub(super) struct WeakInputFunction {
+    value: WeakTimeFunction,
+    rate: Option<WeakTimeFunction>,
+    timing: Timing,
+    unit: Option<String>,
+    /// These are numbers, not something of the program, so they may stay.
+    points: Option<Arc<[(f64, f64)]>>,
+}
+
+impl InputFunction {
+    pub(super) fn downgrade(&self) -> WeakInputFunction {
+        WeakInputFunction {
+            value: Arc::downgrade(&self.value),
+            rate: self.rate.as_ref().map(Arc::downgrade),
+            timing: self.timing,
+            unit: self.unit.clone(),
+            points: self.points.clone(),
+        }
+    }
+}
+
+impl WeakInputFunction {
+    pub fn upgrade(&self) -> Option<InputFunction> {
+        if let Some(points) = &self.points {
+            let unit = self.unit.clone();
+            return Some(InputFunction { unit, ..InputFunction::joining(points.clone()) });
+        }
+        let rate = match &self.rate {
+            Some(rate) => Some(rate.upgrade()?),
+            None => None,
+        };
+        let (value, unit) = (self.value.upgrade()?, self.unit.clone());
+        Some(InputFunction { value, rate, timing: self.timing, unit, points: None })
+    }
+}
+
+impl fmt::Debug for WeakInputFunction {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("WeakInputFunction")
+    }
+}
+
 fn timed<E: Into<HostError>>(
     function: impl Fn(f64) -> Result<f64, E> + Send + Sync + 'static,
 ) -> solver::TimeFunction {
@@ -113,9 +182,12 @@ impl InputFunction {
     /// ```
     #[must_use]
     pub fn through(points: Vec<(f64, f64)>) -> Self {
-        let mut own = Self::new(|_| Ok::<f64, HostError>(f64::NAN));
-        own.points = Some(points.into());
-        own
+        Self::joining(points.into())
+    }
+
+    fn joining(points: Arc<[(f64, f64)]>) -> Self {
+        let own = Self::new(|_| Ok::<f64, HostError>(f64::NAN));
+        Self { points: Some(points), ..own }
     }
 
     /// Sets the time between samples in seconds.
