@@ -1,0 +1,105 @@
+component round_float
+    % Round body that heaves in deep water, with its waves
+    % A buoy of some 10 m that floats half under water, for a first try of a take-off. It moves only up and down.
+    %
+    % Assumptions: linear theory, so the motion and the waves are small against the body. The water is deep, and the body
+    % sends its waves evenly to all sides, so the force of the waves follows from its damping. The crest of a wave and its force come at the same
+    % moment, as if the body were small against the length of the wave.
+    % Equations: (mass + added) dv/dt = force of the waves - stiffness z - q + force at R. The memory q of the water follows
+    % dq/dt = width (peak v - q) - w_peak^2 s and ds/dt = q. Its damping has the value peak at w_peak and falls on both sides;
+    % marine.bodies.radiation has the formula. marine.waves.force has the force of each wave.
+    % Energy: stores that of the motion, of the lift and of the memory. What the waves give counts as a gain, and what goes
+    % away with the waves of the body as a loss.
+    % Limits: the default values are round numbers that belong to no real shape. For a real body, compute coefficients and
+    % let `rustscape waves write` make the component; it has the same port. Below 0.4 rad/s the force is too large.
+    % The run warns when the body moves by more than a fifth of size.
+    % marine.waves.sea gives the numbers of an irregular sea.
+
+    nodes
+        R = foundation.mechanical.translational.translational;  % R:top
+    end
+
+    outputs
+        z = {0, 'm'};        % Height above the position at rest, z:right
+        surface = {0, 'm'};  % Height of the waves, sea:right
+    end
+
+    parameters
+        mass = {270, 't'};                            % Mass of the body
+        added = {130, 't'};                           % Added mass at infinite frequency
+        stiffness = {800, 'kN/m'};                    % Buoyancy by depth
+        size = {7, 'm'};                              % Size for the warning about large motions
+        peak = {100, 'kN*s/m'};                       % Largest damping by the waves that the body makes
+        w_peak = {1.2, 'rad/s'};                      % Frequency at which it is largest
+        width = {1.2, '1/s'};                         % Range of frequencies around it
+        heights = {1, 'm'};                           % Amplitude of each wave
+        frequencies = {0.7853981633974483, 'rad/s'};  % Its angular frequency
+        phases = {0, 'rad'};                          % Its phase at the start
+        soft_start = {0, 's'};                        % Time over which the waves grow
+        rho = {1025, 'kg/m^3'};                       % Density of the water
+        gravity = {9.80665, 'm/s^2'};                 % Acceleration of gravity
+        z_start = {0, 'm'};                           % Height at the start
+    end
+
+    parameters(ExternalAccess = observe)
+        [near, radiated] = marine.bodies.radiation(frequencies, peak, w_peak, width);  % Added mass by the memory, and damping, for each wave
+        forces = marine.waves.force(frequencies, radiated, rho, gravity) .* heights;   % Amplitude of its force
+    end
+
+    variables
+        h = {value = z_start, priority = priority.high};                             % Height above the position at rest
+        v = {value = {0, 'm/s'}, priority = priority.high};                          % Velocity, up
+        q = {value = {0, 'N'}, priority = priority.high, nominal = {1e5, 'N'}};      % Force of the memory of the water
+        s = {value = {0, 'N*s'}, priority = priority.high, nominal = {1e5, 'N*s'}};  % Its integral
+        wave = {0, 'N'};                                                             % Force of the waves
+        f = {0, 'N'};                                                                % Force at R
+    end
+
+    variables(Event = true, Access = private)
+        far = 0;  % Whether the body was too far from its rest
+    end
+
+    events
+        when edge(abs(h) > size / 5)
+            far = 1;
+        end
+    end
+
+    branches
+        f : R.f -> *;
+    end
+
+    intermediates(Access = private)
+        grown = if time < soft_start, 0.5 - 0.5 * cos({pi, 'rad'} * time / max(soft_start, {1, 'us'})) else 1 end;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        moving = (mass + added) * v^2 / 2 + stiffness * h^2 / 2;
+        remembered = (q^2 + w_peak^2 * s^2) / (2 * peak * width);
+    end
+
+    intermediates(Access = private, Energy = lost)
+        sent = q^2 / peak - wave * v;
+    end
+
+    equations
+        assert(mass > {0, 'kg'} && added >= {0, 'kg'}, 'mass must be greater than 0 kg, and added not less than 0 kg');
+        assert(stiffness > {0, 'N/m'}, 'stiffness must be greater than 0 N/m');
+        assert(size > {0, 'm'}, 'size must be greater than 0 m');
+        assert(peak > {0, 'N*s/m'} && w_peak > {0, 'rad/s'} && width > {0, '1/s'}, 'peak, w_peak and width must be greater than 0');
+        assert(all(frequencies > {0, 'rad/s'}), 'frequencies must be greater than 0 rad/s');
+        assert(numel(heights) == numel(frequencies) && numel(phases) == numel(frequencies), 'heights, frequencies and phases must have the same number of values');
+        assert(soft_start >= {0, 's'}, 'soft_start must be 0 s or more');
+        assert(rho > {0, 'kg/m^3'} && gravity > {0, 'm/s^2'}, 'rho and gravity must be greater than 0');
+        assert(abs(z_start) <= size / 5 && far < 1, ['The body moves by more than a fifth of ', ...
+            'its size; the linear theory is for small motions'], Action = simscape.enum.assert.action.warn);
+        v == R.v;
+        v == der(h);
+        der(q) == width * (peak * v - q) - w_peak^2 * s;
+        der(s) == q;
+        surface == grown * sum(heights .* cos(frequencies * time + phases));
+        wave == grown * sum(forces .* cos(frequencies * time + phases));
+        f == (mass + added) * der(v) + stiffness * h + q - wave;
+        z == h;
+    end
+end

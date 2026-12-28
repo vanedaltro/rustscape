@@ -1,0 +1,9 @@
+[package]
+name = "marine"
+version = "0.1.0"
+description = "Power take-off of wave energy converters: linear and rotary generators, hydraulics, and their control"
+license = "MIT"
+
+[dependencies]
+electrical = { version = "0.1", path = "../electrical" }
+fluid_power = { version = "0.1", path = "../fluid_power" }

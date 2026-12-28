@@ -1,0 +1,29 @@
+component buoy_with_generator
+    % A buoy with a linear generator and a resistor
+    % A round float heaves in a regular wave with a height of 2 m and a period of 8 s. Its generator feeds a resistor that is chosen
+    % for the best damping of this wave.
+    %
+    % Run: 40 s
+    % Expect: meter.mean = 7.63e4 W
+
+    parameters(ExternalAccess = observe)
+        w = {2 * pi / 8, 'rad/s'};  % Frequency of the wave
+        [more, radiated] = marine.bodies.radiation(w, {100, 'kN*s/m'}, {1.2, 'rad/s'}, {1.2, '1/s'});
+        damping = marine.tuning.passive_damping(w, {400, 't'} + more, {800, 'kN/m'}, radiated);  % Best damping
+    end
+
+    components
+        float = marine.bodies.round_float(frequencies = w);                                                                                       % at(1, 1)
+        generator = marine.generators.linear_generator;                                                                                           % at(1, 2)
+        load = foundation.electrical.elements.resistor(R = marine.tuning.load_resistance(damping, {2000, 'V*s/m'}, {0.1, 'Ohm'}, {300, 'Ohm'}));  % at(2, 2)
+        meter = marine.sensors.power_meter(window = {8, 's'});
+    end
+
+    connections
+        connect(float.R, generator.R);
+        connect(generator.C, *);
+        connect(generator.p, meter.p);
+        connect(meter.n, load.p);
+        connect(generator.n, load.n, meter.M, *);
+    end
+end

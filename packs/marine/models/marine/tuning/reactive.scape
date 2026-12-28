@@ -1,0 +1,11 @@
+function [damping, own_stiffness] = reactive(w, inertia, stiffness, radiated)
+    % Best damping and stiffness of a take-off without losses, for one body in one regular wave
+    % The arguments are those of marine.tuning.passive_damping.
+    % Equations: damping = radiated and own_stiffness = w^2 inertia - stiffness, so that the body is in resonance. A
+    % take-off with losses needs less stiffness and more damping. Search these with `rustscape optimise`.
+    definitions
+        fast = checked(w, w > 0 * w, 'w must be greater than 0 rad/s');
+        damping = radiated;
+        own_stiffness = fast^2 * inertia - stiffness;
+    end
+end

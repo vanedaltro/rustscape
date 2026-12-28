@@ -1,0 +1,9 @@
+function power = most_power(force, radiated)
+    % Largest mean power that one body can take from a regular wave
+    % force is the amplitude of the force of the wave.
+    % Equations: power = force^2/(8 radiated). No control of a linear body can do better.
+    definitions
+        loss = checked(radiated, radiated > 0 * radiated, 'radiated must be greater than 0 N*s/m');
+        power = force^2 / (8 * loss);
+    end
+end

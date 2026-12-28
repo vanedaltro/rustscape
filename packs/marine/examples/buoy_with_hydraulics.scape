@@ -1,0 +1,23 @@
+component buoy_with_hydraulics
+    % A buoy with cylinder, accumulators and motor
+    % A round float heaves in a regular wave with a height of 2 m and a period of 8 s. The accumulators turn its uneven push into
+    % an almost even flow through a motor, whose generator feeds a resistor.
+    %
+    % Run: 60 s
+    % Expect: meter.mean = 8.1e4 W
+
+    components
+        float = marine.bodies.round_float(soft_start = {8, 's'});        % at(1, 1)
+        hydraulics = marine.hydraulics.take_off;                         % at(1, 2)
+        meter = marine.sensors.power_meter(window = {8, 's'});           % at(2, 2)
+        load = foundation.electrical.elements.resistor(R = {2, 'Ohm'});  % at(3, 2)
+    end
+
+    connections
+        connect(float.R, hydraulics.R);
+        connect(hydraulics.C, *);
+        connect(hydraulics.p, meter.p);
+        connect(meter.n, load.p);
+        connect(hydraulics.n, load.n, meter.M, *);
+    end
+end

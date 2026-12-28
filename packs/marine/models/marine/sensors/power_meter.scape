@@ -1,0 +1,42 @@
+component power_meter < foundation.electrical.branch
+    % Power that passes a line, and its mean
+    % Stands between p and n in one of two lines and measures the voltage of n above the other line at M.
+    %
+    % Assumptions: the meter needs no power itself.
+    % Equations: power = u i for the current i from p to n and the voltage u of n above M; mean is the mean of the power
+    % over the latest window, and energy its integral since the start.
+    % Energy: exchanges none.
+    % Limits: before the first window has passed, mean counts what came before the start as zero. In a regular wave window should be a
+    % whole number of periods.
+
+    nodes
+        M = foundation.electrical.electrical;  % M:bottom
+    end
+
+    outputs
+        power = {0, 'W'};   % Power that passes from p to n, P:top
+        mean = {0, 'W'};    % Its mean, mean:top
+        energy = {0, 'J'};  % Its integral, E:top
+    end
+
+    parameters
+        window = {8, 's'};  % Time over which mean is taken
+    end
+
+    variables
+        i_M = {0, 'A'};  % Current into M
+    end
+
+    branches
+        i_M : M.i -> *;
+    end
+
+    equations
+        assert(window > {0, 's'}, 'window must be greater than 0 s');
+        v == {0, 'V'};
+        i_M == {0, 'A'};
+        power == (n.v - M.v) * i;
+        mean == integ(power, window) / window;
+        energy == integ(power);
+    end
+end

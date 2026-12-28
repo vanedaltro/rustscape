@@ -1,0 +1,10 @@
+function time_held = hold_time(w, inertia, stiffness)
+    % First value for the time for which a latch holds a body
+    % The arguments are those of marine.tuning.passive_damping.
+    % Equations: half of what the period of the wave is longer than that of the body, (2 pi/w - 2 pi
+    % sqrt(inertia/stiffness))/2. Then the velocity is in step with the force of the wave.
+    definitions
+        longer = 2 * pi / w - 2 * pi * sqrt(inertia / stiffness);
+        time_held = checked(longer, longer > 0 * longer, 'latching needs waves with a longer period than that of the body') / 2;
+    end
+end

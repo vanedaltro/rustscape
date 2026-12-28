@@ -1,0 +1,10 @@
+function damping = passive_damping(w, inertia, stiffness, radiated)
+    % Best damping of a take-off that only brakes, for one body in one regular wave
+    % inertia is the mass with the added mass at the frequency w, stiffness that of the buoyancy and radiated the
+    % damping by the waves that the body makes.
+    % Equations: damping = sqrt(radiated^2 + (w inertia - stiffness/w)^2), the size of the impedance of the body.
+    definitions
+        fast = checked(w, w > 0 * w, 'w must be greater than 0 rad/s');
+        damping = sqrt(radiated^2 + (fast * inertia - stiffness / fast)^2);
+    end
+end
