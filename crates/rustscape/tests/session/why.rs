@@ -314,3 +314,82 @@ fn a_chattering_valve_is_named_for_its_stretch() {
     let early = run.explain_slow(0.0, 0.06).unwrap();
     assert!(early.work.events < 5, "{early}");
 }
+
+/// A state in a loop with a bounded controller, in closed form while the
+/// controller is at its bound.
+const LOOP: &str = "component feedback
+  inputs
+    wanted = 0;
+  end
+  variables
+    x = {value = 0, priority = priority.high};
+    drive = 0;
+  end
+  equations
+    drive == (if wanted - x > 0.5, 0.5 else wanted - x end);
+    {1, 's'}*der(x) == 4*drive - x;
+  end
+end";
+
+#[test]
+fn a_bound_that_is_left_keeps_its_share() {
+    let mut run = simulation(LOOP, 2.0);
+    run.advance_to(0.1).unwrap();
+    run.set("wanted", 1.0, None).unwrap();
+    run.advance_to(2.0).unwrap();
+    let change = run.explain_change("x", 0.1, 2.0).unwrap();
+    println!("{change}");
+    assert_eq!(change.causes[0].kind, CauseKind::Input, "{change}");
+    assert!(!change.doubtful, "{change}");
+    // At the bound, x = 2 (1 - exp(-t)) until x = 1/2, and then it goes to 4/5 with
+    // the rate 5.
+    let left = 0.1 - (0.75_f64).ln();
+    near(change.after, 0.8 - 0.3 * (-5.0 * (2.0 - left)).exp(), 1e-3);
+    let at_bound = run.explain_value("drive", 0.2).unwrap();
+    assert!(at_bound.conditions[0].holds, "{at_bound}");
+    println!("{at_bound}");
+    assert!(!run.explain_value("drive", 1.0).unwrap().conditions[0].holds);
+}
+
+#[test]
+fn several_inputs_at_once_share_a_jump() {
+    let mut run = simulation(TWO_INPUTS, 2.0);
+    run.advance_to(1.0).unwrap();
+    run.set("a", 1.0, None).unwrap();
+    run.set("b", 3.0, None).unwrap();
+    run.advance_to(2.0).unwrap();
+    let change = run.explain_change("y", 1.0, 2.0).unwrap();
+    let part_of = 2.0 * (1.0 - (-1.0_f64).exp());
+    near(part(&change, CauseKind::Input, "a"), part_of, 1e-3);
+    near(part(&change, CauseKind::Input, "b"), 3.0 * part_of, 1e-3);
+}
+
+/// Newton's iteration for an arcus tangent diverges unless it starts close to the
+/// solution.
+const HARD: &str = "component hard
+  variables
+    x = {value = 0, priority = priority.high};
+    easy = 1;
+    y = 1;
+  end
+  equations
+    {1, 's'}*der(x) == 1;
+    easy == 2*x;
+    atan(y) == 1.57*sin(50*x);
+  end
+end";
+
+#[test]
+fn failed_iterations_name_their_equation() {
+    let model = Project::from_text("hard.scape", HARD).model(None, &[]).unwrap();
+    let compiled = model.compile(&CompileOptions::default()).unwrap();
+    // Large steps make the first guesses bad.
+    let options = Options { rtol: 0.1, atol: 1.0, ..Options::until(1.0) };
+    let mut run = compiled.simulate(&options).unwrap();
+    run.run().unwrap();
+    let slow = run.explain_slow(0.0, 1.0).unwrap();
+    println!("{slow}");
+    let failed = slow.failed.iter().find(|own| own.variables.iter().any(|name| name == "y"));
+    let equation = failed.unwrap_or_else(|| panic!("{slow}")).equation.clone().unwrap();
+    assert!(equation.2.to_string().contains("hard.scape:10"), "{}", equation.2);
+}

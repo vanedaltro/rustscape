@@ -9,7 +9,9 @@ use std::sync::Arc;
 use rustscape::Diagnostic;
 use rustscape::compiler::{Options, compile};
 use rustscape::language::model::Project;
-use rustscape::solver::{Determination, ExplainedValue, MomentRecorder, Settings, Simulator};
+use rustscape::solver::{
+    Determination, ExplainedValue, MomentRecorder, Settings, Simulator, SpanRecorder,
+};
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -152,6 +154,49 @@ fn every_value_in_the_examples_of_the_library_is_explained() {
         example(Project::new(), &path, &mut seen);
     }
     seen.finish();
+}
+
+/// Changes in an example of which more than a tenth is not explained.
+fn unexplained(path: &Path, count: &mut usize) -> Vec<String> {
+    let name = path.file_stem().unwrap().to_str().unwrap();
+    let source = std::fs::read_to_string(path).unwrap();
+    let time = duration(&source);
+    let model = Project::new().source(format!("{name}.scape"), source).model(name, &[]).unwrap();
+    let compiled = Arc::new(compile(&model, &Options::default()).unwrap());
+    let names: Vec<String> = (0..compiled.symbol_count())
+        .filter(|k| compiled.is_unknown(compiled.symbol_at(*k)))
+        .map(|k| compiled.name(compiled.symbol_at(k)))
+        .filter(|own| !own.contains('#') && !own.starts_with("der("))
+        .collect();
+    let mut doubtful = Vec::new();
+    for variable in names.iter().step_by(names.len().div_ceil(2)) {
+        let mut run = Simulator::new(Arc::clone(&compiled), Settings::default()).unwrap();
+        let recorder = SpanRecorder::new(&mut run, variable, 0.3 * time, time).unwrap();
+        run.set_watcher(Some(recorder.watcher()));
+        run.advance(time).unwrap();
+        let own = run.explain_change(&recorder).unwrap_or_else(|e| panic!("{name}: {}", text(&e)));
+        let change = own.after - own.before;
+        let sum: f64 = own.causes.iter().map(|cause| cause.contribution).sum();
+        let sizes = own.causes.iter().map(|cause| cause.contribution.abs());
+        let size = sizes.fold(change.abs(), f64::max);
+        assert!((sum + own.remainder - change).abs() <= 1e-9 * size, "{name}\n{own}");
+        *count += 1;
+        if own.doubtful {
+            doubtful.push(format!("{name}: {own}"));
+        }
+    }
+    doubtful
+}
+
+#[test]
+fn changes_in_the_examples_are_explained() {
+    let mut count = 0;
+    let list: Vec<String> = files(&library().join("examples"))
+        .iter()
+        .flat_map(|path| unexplained(path, &mut count))
+        .collect();
+    assert!(list.is_empty(), "{} of {count}:\n{}", list.len(), list.join("\n"));
+    assert!(count > 100, "{count}");
 }
 
 #[test]

@@ -227,11 +227,9 @@ impl RunProfile {
 /// How many components and conditions are written out.
 const LISTED: usize = 10;
 
-/// Writes a table with the ten components behind the most steps, and the ten
-/// conditions behind the most events, those of the component with the most
-/// events first.
-impl fmt::Display for RunProfile {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl RunProfile {
+    /// Writes a line for each of the ten components behind the most steps.
+    pub(crate) fn write_work(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let row = |name: &str, work: &Work| {
             let Work { steps, rejected_steps, newton_iterations, events } = work;
             format!("{steps:>10}{rejected_steps:>10}{newton_iterations:>12}{events:>10}  {name}")
@@ -255,7 +253,16 @@ impl fmt::Display for RunProfile {
             let name = format!("{} more components", self.components.len() - LISTED);
             writeln!(f, "{}", row(&name, &rest))?;
         }
-        writeln!(f, "{}", row("limits, and events from outside", &self.other))?;
+        writeln!(f, "{}", row("limits, and events from outside", &self.other))
+    }
+}
+
+/// Writes a table with the ten components behind the most steps, and the ten
+/// conditions behind the most events, those of the component with the most
+/// events first.
+impl fmt::Display for RunProfile {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.write_work(f)?;
         let conditions: Vec<&EventSource> =
             self.by_events().into_iter().flat_map(|own| &own.conditions).collect();
         if !conditions.is_empty() {

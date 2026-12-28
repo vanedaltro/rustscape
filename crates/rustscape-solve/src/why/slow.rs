@@ -103,7 +103,7 @@ impl fmt::Display for SlowStretch {
                 None => writeln!(f)?,
             }
         }
-        write!(f, "{}", self.profile)
+        self.profile.write_work(f)
     }
 }
 
