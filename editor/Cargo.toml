@@ -41,6 +41,9 @@ rustscape-web = { path = "../crates/rustscape-web", features = ["analyses", "wat
 
 [target.'cfg(target_family = "wasm")'.dependencies]
 js-sys = "0.3"
+# Not used here. It keeps only errors of the crates below, whose other notes
+# nobody reads in a page.
+log = { version = "0.4", features = ["release_max_level_error"] }
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3", features = ["Blob", "BlobPropertyBag", "Document", "ErrorEvent", "HtmlAnchorElement", "MessageEvent", "Url", "Window", "Worker", "WorkerOptions", "WorkerType"] }

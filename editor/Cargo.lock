@@ -5796,6 +5796,7 @@ dependencies = [
  "gpui_platform",
  "image",
  "js-sys",
+ "log",
  "lsp-types",
  "miniz_oxide 0.9.1",
  "rustscape-web",
