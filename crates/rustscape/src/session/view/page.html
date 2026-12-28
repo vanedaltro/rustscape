@@ -55,10 +55,13 @@ button, select { font: inherit; color: inherit; background: var(--page); border:
 #inputs p { margin: 4px 0; }
 .stage footer { padding: 4px 8px; }
 [hidden] { display: none !important; }
-@media (max-width: 760px) {
+/* A cell of a notebook has about 700 px, and a curve that is much wider than high looks torn. */
+@media (max-width: 860px) { #plots { width: 45%; min-width: 280px; } }
+@media (max-width: 560px) {
   main { flex-direction: column; }
-  #stage { min-height: 45%; }
-  #plots { width: auto; max-height: 45%; border-left: 0; border-top: 1px solid var(--line); }
+  #stage { min-height: 40%; }
+  #plots { width: auto; min-width: 0; max-height: 60%; border-left: 0; border-top: 1px solid var(--line); }
+  figure { max-width: 440px; margin: 6px 0; }
 }
 </style>
 </head>
