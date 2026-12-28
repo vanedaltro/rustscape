@@ -181,3 +181,40 @@ def test_requests_that_would_fill_the_memory(lag: CompiledModel) -> None:
     with pytest.raises(Error) as caught:
         library.model(large.finish()).compile()
     assert caught.value.code == "too-large"
+
+
+def test_reasons(lag: CompiledModel) -> None:
+    simulation = lag.simulate(stop=2, rtol=1e-9, atol=1e-12)
+    simulation.set("u", 3)
+    simulation.run()
+    value = simulation.explain_value("x", 1)
+    assert value.question == "value" and value.determination == "state" and value.before is None
+    assert value.start == value.end == 1 and value.solved and str(value) == value.text
+    assert value.after == pytest.approx(3 * (1 - math.exp(-0.5)), rel=1e-6)
+    rate = value.reasons[0]
+    assert rate.kind == "rate" and rate.value == pytest.approx(1.5 * math.exp(-0.5), rel=1e-5)
+    terms = [own for own in value.reasons if own.kind == "term"]
+    assert sum(own.value or 0 for own in terms) == pytest.approx(rate.value)
+    assert {name for own in terms for name in own.variables} == {"u", "x"}
+    change = simulation.explain_change("x", 0, 2)
+    assert change.before == 0 and not change.doubtful
+    total = sum(own.value or 0 for own in change.reasons) + change.remainder
+    assert total == pytest.approx(change.after)
+    slow = simulation.explain_slow(0, 2)
+    assert [own.name for own in slow.reasons[:2]] == ["steps", "rejected"]
+    assert slow.reasons[0].count > 0 and slow.reasons[0].value is None
+    assert simulation.time == 2
+    with pytest.raises(Error, match="nothing"):
+        simulation.explain_value("nothing", 1)
+    with pytest.raises(Error):
+        simulation.explain_slow(1, 3)
+
+
+def test_reasons_need_functions_that_repeat(lag: CompiledModel) -> None:
+    calls = iter(range(1_000_000))
+    simulation = lag.simulate(stop=1)
+    simulation.set_input_function("u", lambda time: float(next(calls)))
+    simulation.run()
+    with pytest.raises(Error) as caught:
+        simulation.explain_value("x", 1)
+    assert caught.value.code == "cannot-repeat"

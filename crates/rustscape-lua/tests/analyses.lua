@@ -32,6 +32,35 @@ return {
         close(point.simulation:value("x"), 2.5 * exp(-2), 1e-7)
     end },
 
+    { "answers say why", function()
+        local run = support.relax():simulate(support.precise(2))
+        run:run()
+        local value = run:explain_value("x", 1)
+        equal(value.question, "value")
+        equal(value.determination, "state")
+        equal(value.before, nil)
+        close(value.after, answer(4, 2, 1), 1e-7)
+        equal(value.reasons[1].kind, "rate")
+        local sum = 0
+        for _, reason in ipairs(value.reasons) do
+            sum = sum + (reason.kind == "term" and reason.value or 0)
+        end
+        close(sum, value.reasons[1].value, 1e-9)
+        local change = run:explain_change("x", 0, 2)
+        sum = change.remainder
+        for _, reason in ipairs(change.reasons) do
+            sum = sum + reason.value
+        end
+        close(sum, change.after - change.before, 1e-9)
+        equal(change.doubtful, false)
+        local slow = run:explain_slow(0, 2)
+        equal(slow.reasons[1].name, "steps")
+        equal(slow.reasons[1].value, nil)
+        assert(slow.reasons[1].count > 0 and slow.text ~= "")
+        fails("unknown-name", "nothing", run.explain_value, run, "nothing", 1)
+        assert(not pcall(run.explain_slow, run, 1, 3))
+    end },
+
     { "trimming finds inputs", function()
         local run = support.relax():simulate()
         local point = run:trim { fixed = { x = 1.25 }, free = { "u" } }

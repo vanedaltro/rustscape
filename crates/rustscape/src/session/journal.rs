@@ -80,14 +80,11 @@ pub(super) struct Journal {
 
 impl Journal {
     /// The journal of a run that did not start, with the inputs and parameters
-    /// that somebody has given it.
+    /// that somebody has given it. It calls no functions of the program.
     pub fn of(model: &CompiledModel, run: &Simulator) -> Self {
         let mut own = Self::default();
-        let defaults = run.first_inputs();
-        for (name, value) in defaults {
-            if let Some(present) = run.input(&name).filter(|own| own.to_bits() != value.to_bits()) {
-                own.input(&name, present, 0.0);
-            }
+        for (name, value) in run.changed_inputs() {
+            own.input(&name, value, 0.0);
         }
         for (name, default) in model.inner().adjustable() {
             if let Some(present) =

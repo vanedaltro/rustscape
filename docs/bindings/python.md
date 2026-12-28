@@ -506,6 +506,20 @@ blocked(from = 5 s) done 1.213
 
 `model.stated_faults` lists the faults of the parts. A case that fails has no `values`; its error is in `case.error`. [bindings.md](../bindings.md#faults) has all options.
 
+## Why a run did what it did
+
+A run can say [why it did what it did](../why.md). This asks a [boiler](../../bindings/scenario/boiler.scape) what is behind the heat that it loses after 100 s:
+
+```python
+boiler = rustscape.open("bindings/scenario/boiler.scape").model().compile().simulate(stop=200)
+boiler.run()
+for reason in boiler.explain_value("loss", 100).reasons:
+    print(reason.kind, reason.name, reason.variables, reason.line)
+print(boiler.explain_change("T", 0, 100))
+```
+
+`explain_change(name, start, end)` and `explain_slow(start, end)` answer the other questions. [bindings.md](../bindings.md#why-a-run-did-what-it-did) describes the answers.
+
 ## The best design
 
 `optimise` finds values that make a measure of a run as small or as large as possible while limits hold. This load is pulled to its place by a spring with a damper. It should come there as early as possible, but never more than 5 cm too far, whether it is light or heavy:

@@ -25,7 +25,7 @@ use crate::faults;
 use crate::functions::{Input, Manner, Owned, equation, failure};
 use crate::notebook;
 use crate::optimise::{Question, Search, answer};
-use crate::report::{energy, method_name, summary};
+use crate::report::{energy, explanation, method_name, summary};
 use crate::results::Results;
 use crate::running::detached;
 use crate::watch::{self, Watch};
@@ -481,6 +481,48 @@ impl Simulation {
     /// `EnergyReport`. This needs the option `energy`.
     fn energy<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         energy(py, &self.with(py, |run| run.energy())?)
+    }
+
+    /// Why a variable has its value at a time in seconds, as an `Explanation`:
+    /// the equation that determines it, with its terms. The run is made again up
+    /// to this time, so functions of the program must give the same results
+    /// again; the simulation itself stays as it is.
+    fn explain_value<'py>(
+        &self,
+        py: Python<'py>,
+        name: &str,
+        time: f64,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let found = self.work(py, |run| Ok((&run.explain_value(name, time)?).into()))?;
+        explanation(py, &found)
+    }
+
+    /// What a change of a variable over a span in seconds comes from, as an
+    /// `Explanation`: states that were changing already, inputs, the time and
+    /// events. The contributions and the remainder add up to the change.
+    #[pyo3(signature = (name, start, end))]
+    fn explain_change<'py>(
+        &self,
+        py: Python<'py>,
+        name: &str,
+        start: f64,
+        end: f64,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let found = self.work(py, |run| Ok((&run.explain_change(name, start, end)?).into()))?;
+        explanation(py, &found)
+    }
+
+    /// What made a span of the run slow, as an `Explanation`: which variables
+    /// limited the steps, which events came again and again, and which equations
+    /// could not be solved at once.
+    fn explain_slow<'py>(
+        &self,
+        py: Python<'py>,
+        start: f64,
+        end: f64,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let found = self.work(py, |run| Ok((&run.explain_slow(start, end)?).into()))?;
+        explanation(py, &found)
     }
 
     /// Finds values at which every state of the model rests, as an

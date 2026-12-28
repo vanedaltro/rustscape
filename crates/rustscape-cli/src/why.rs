@@ -26,7 +26,11 @@ pub const COMMAND: Command = Command {
         Flag::with("--to", "TIME", "and until this one (default: the end of the run)"),
         Flag::list("--set", "NAME=VALUE", "change a parameter or a start value, as for `run`"),
         FAULT,
-        Flag::with("--stop", "TIME", "when the run ends, as for `run` (default: 10 s)"),
+        Flag::with(
+            "--stop",
+            "TIME",
+            "when the run ends, as for `run`; without it, at the last time of the question, or after 10 s",
+        ),
         Flag::with(
             "--changes",
             "FILE",
@@ -71,7 +75,7 @@ answers one question about it:
 
 To follow a cause, ask about the variables in the answer. The answer goes to
 standard output, messages to standard error. If the run fails, the exit code is 1;
-a slow stretch is then explained up to there. docs/why.md finds three faults this
+what happened before that is explained all the same. docs/why.md finds three faults this
 way.
 
 examples:
@@ -128,7 +132,9 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
     let end = match question(arguments, options.stop)? {
         Question::Value(_, end) | Question::Change(_, _, end) | Question::Slow(_, end) => end,
     };
-    // A model can depend on when its run is to stop.
+    // The steps of a run can depend on where it ends. Without `--stop`, nobody made
+    // a longer one, and it could take very long.
+    let end = if arguments.text("--stop")?.is_some() { options.stop.max(end) } else { end };
     options.stop = options.stop.max(end);
     let in_json = match arguments.text("--format")? {
         None | Some("text") => false,
@@ -168,12 +174,13 @@ fn answer(arguments: &Arguments, mut run: Simulation, end: f64, json: bool) -> O
         Question::Slow(from, to) if from < reached => {
             run.explain_slow(from, to.min(reached)).map(|own| Explanation::from(&own))
         }
-        _ if ended.is_err() => return Ok(ended.map_or_else(|e| fail(&e), |_| Verdict::Bad)),
-        Question::Value(name, at) => run.explain_value(name, at).map(|own| (&own).into()),
-        Question::Change(name, from, to) => {
+        Question::Value(name, at) if at <= reached => {
+            run.explain_value(name, at).map(|own| (&own).into())
+        }
+        Question::Change(name, from, to) if to <= reached => {
             run.explain_change(name, from, to).map(|own| (&own).into())
         }
-        Question::Slow(from, to) => run.explain_slow(from, to).map(|own| (&own).into()),
+        _ => return Ok(ended.map_or_else(|error| fail(&error), |_| Verdict::Bad)),
     };
     let answer = match answer {
         Ok(answer) => answer,

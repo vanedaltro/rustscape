@@ -463,6 +463,61 @@ open(coil.p) began at 0.006 s
 
 `rustscape_model_faults` lists the faults that the parts state. `rustscape_project_fault_study` runs a `rustscape_fault_study` and gives a `rustscape_fault_table`, which has the values and errors of all cases and can be read as CSV, JSON or text. [bindings.md](../bindings.md#faults) describes both.
 
+## Why a run did what it did
+
+A run can say [why it did what it did](../why.md). This asks a [boiler](../../bindings/scenario/boiler.scape) what is behind the heat that it loses after 5 s:
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+
+#include <rustscape.h>
+
+static void must(rustscape_status status) {
+  if (status != RUSTSCAPE_STATUS_OK) {
+    fprintf(stderr, "%s\n", rustscape_last_error_text());
+    exit(1);
+  }
+}
+
+int main(void) {
+  rustscape_project *project = NULL;
+  rustscape_model *model = NULL;
+  rustscape_compiled *compiled = NULL;
+  rustscape_simulation *run = NULL;
+  rustscape_explanation *explanation = NULL;
+  rustscape_reason reason = {.size = sizeof reason};
+  size_t count = 0, index;
+
+  must(rustscape_project_open("../bindings/scenario/boiler.scape", &project));
+  must(rustscape_project_model(project, NULL, NULL, NULL, 0, &model));
+  must(rustscape_model_compile(model, NULL, &compiled));
+  must(rustscape_compiled_simulate(compiled, NULL, &run));
+  must(rustscape_simulation_run(run, NULL));
+
+  must(rustscape_simulation_explain_value(run, "loss", 5.0, &explanation));
+  must(rustscape_explanation_reason_count(explanation, &count));
+  for (index = 0; index < count; ++index) {
+    must(rustscape_explanation_reason(explanation, index, &reason));
+    printf("%s %s\n", reason.kind, reason.name);
+  }
+
+  must(rustscape_explanation_release(explanation));
+  must(rustscape_simulation_release(run));
+  must(rustscape_compiled_release(compiled));
+  must(rustscape_model_release(model));
+  must(rustscape_project_release(project));
+  return 0;
+}
+```
+
+```text
+equation loss = G * (T - room)
+term G * (T - room)
+```
+
+`rustscape_simulation_explain_change` and `rustscape_simulation_explain_slow` answer the other questions. `rustscape_explanation_get` gives the head of an answer, and `rustscape_explanation_text` all of it for people. [bindings.md](../bindings.md#why-a-run-did-what-it-did) describes the rest.
+
 ## The best design
 
 A `rustscape_design_problem` says what can be chosen, what for, and what must hold. This [load](../../bindings/scenario/lift.scape) should come to its place as early as possible, but never more than 5 cm too far:

@@ -4,7 +4,7 @@ use mlua::{IntoLua, Lua, Table, Value};
 use rustscape::Origin;
 use rustscape::results::{EnergyAccount, EnergyReport, Summary};
 use rustscape::session::{
-    Channel, Descriptor, DigitalSignal, EquationCheck, Fit, FrequencyResponse, Matrix,
+    Channel, Descriptor, DigitalSignal, EquationCheck, Explanation, Fit, FrequencyResponse, Matrix,
     ModelMessage, NoiseSource, NoiseSpectrum, NoiseTotal, Quantity, Sensitivities, Signature,
     StateSpace, Trace, level,
 };
@@ -312,5 +312,46 @@ pub fn energy(lua: &Lua, own: &EnergyReport) -> mlua::Result<Table> {
         total: total.map(|own| account(lua, &own)).transpose()?.map_or(Value::Nil, Value::Table),
         left_out: left_out,
         text: own.to_string(),
+    })
+}
+
+/// A number, or nothing if it is missing.
+fn known(value: f64) -> Option<f64> {
+    (!value.is_nan()).then_some(value)
+}
+
+pub fn explanation(lua: &Lua, own: &Explanation) -> mlua::Result<Table> {
+    let reasons = list(lua, &own.reasons, |own| {
+        record!(lua, {
+            kind: own.kind.as_str(),
+            name: own.name.as_str(),
+            component: own.component.as_str(),
+            place: own.place.as_str(),
+            file: own.file.as_str(),
+            line: own.line,
+            column: own.column,
+            value: known(own.value),
+            time: known(own.time),
+            count: own.count,
+            variables: own.variables.clone(),
+            level: own.level,
+        })
+    })?;
+    record!(lua, {
+        question: own.question.as_str(),
+        name: own.name.as_str(),
+        component: own.component.as_str(),
+        unit: own.unit.as_str(),
+        si_unit: own.si_unit.as_str(),
+        determination: own.determination.as_str(),
+        from: own.from,
+        to: own.to,
+        before: known(own.before),
+        after: own.after,
+        remainder: own.remainder,
+        doubtful: own.doubtful,
+        solved: own.solved,
+        reasons: reasons,
+        text: own.text.as_str(),
     })
 }

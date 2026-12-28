@@ -1,7 +1,13 @@
 //! Why a run did what it did, against closed forms.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use rustscape::HostError;
+use rustscape::analysis::Design;
 use rustscape::session::{
-    CauseKind, CompileOptions, Determination, ExplainedChange, Options, Project, Simulation,
+    CauseKind, CompileOptions, Determination, ExplainedChange, InputFunction, Options, Project,
+    Simulation, SweepOptions,
 };
 
 fn simulation(text: &str, stop: f64) -> Simulation {
@@ -274,6 +280,44 @@ fn mistakes_say_what_to_do() {
     assert!(run.explain_change("x", 0.8, 0.2).is_err());
     assert!(run.explain_change("x", f64::NAN, 1.0).is_err());
     assert!(run.explain_slow(1.0, 1.0).is_err());
+}
+
+#[test]
+fn functions_are_called_no_more_often_than_before() {
+    let calls = Arc::new(AtomicU32::new(0));
+    let count = Arc::clone(&calls);
+    let mut run = simulation(TWO_INPUTS, 0.1);
+    let failing = InputFunction::new(move |_| {
+        count.fetch_add(1, Ordering::Relaxed);
+        Err::<f64, _>(HostError::new("no value", ()))
+    });
+    run.set_input_function("a", failing).unwrap();
+    let design = Design::list(&["b"], vec![vec![1.0], vec![2.0], vec![3.0]]);
+    let options = SweepOptions { threads: 1, ..SweepOptions::default() };
+    let samples = run.sweep(&design, &["x"], &options).unwrap();
+    // Each sample fails at the first call. Copies of a run call nothing themselves.
+    assert_eq!((samples.len(), calls.load(Ordering::Relaxed)), (3, 3));
+}
+
+#[test]
+fn functions_must_repeat_their_results() {
+    let calls = Arc::new(AtomicU32::new(0));
+    let count = Arc::clone(&calls);
+    let mut run = simulation(TWO_INPUTS, 1.0);
+    let growing = InputFunction::new(move |_| {
+        Ok::<_, HostError>(f64::from(count.fetch_add(1, Ordering::Relaxed)))
+    });
+    run.set_input_function("a", growing).unwrap();
+    run.run().unwrap();
+    let error = run.explain_value("x", 1.0).unwrap_err();
+    assert_eq!(error.code(), "cannot-repeat", "{error}");
+    // The same functions of the time repeat, and are inputs like others.
+    let mut run = simulation(TWO_INPUTS, 1.0);
+    let wave = InputFunction::new(|time: f64| Ok::<_, HostError>((5.0 * time).sin()));
+    run.set_input_function("a", wave).unwrap();
+    run.run().unwrap();
+    let change = run.explain_change("x", 0.0, 1.0).unwrap();
+    near(part(&change, CauseKind::Input, "a"), change.after, 1e-3);
 }
 
 /// A relief valve without hysteresis next to a slow tank.

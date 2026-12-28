@@ -428,6 +428,8 @@ records! {
     crate::callback::rustscape_input_function { .. unit }
     crate::digital::rustscape_digital_options { .. without_count }
     crate::digital::rustscape_digital_signal { .. last_element }
+    crate::explain::rustscape_answer { .. reason_count }
+    crate::explain::rustscape_reason { .. reserved }
     crate::faults::rustscape_fault { .. parameter_count }
     crate::faults::rustscape_fault_case { .. reserved }
     crate::faults::rustscape_fault_change { .. reserved }

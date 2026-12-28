@@ -156,6 +156,13 @@ typedef struct rustscape_work rustscape_work;
 
 typedef struct rustscape_event_source rustscape_event_source;
 
+/** The answer to a question about a run. `docs/why.md` says what it means. */
+typedef struct rustscape_explanation rustscape_explanation;
+
+typedef struct rustscape_answer rustscape_answer;
+
+typedef struct rustscape_reason rustscape_reason;
+
 /** How well a static solution satisfies the equations. */
 typedef struct rustscape_point rustscape_point;
 
@@ -2171,6 +2178,178 @@ rustscape_status rustscape_summary_text(
 
 /** Releases a summary. */
 rustscape_status rustscape_summary_release(rustscape_summary *summary);
+
+/* --------------------------------------------------------------------------
+ * Why a run did what it did.
+ * -------------------------------------------------------------------------- */
+
+/**
+ * The head of an answer. Set `size` before asking for it. The texts belong to
+ * the explanation. All values are in SI units, and NaN stands for a number that
+ * is missing.
+ */
+struct rustscape_answer {
+  /** The size of this struct. */
+  size_t size;
+  /** The question: `value`, `change` or `slow`. */
+  const char *question;
+  /** The variable, or an empty text for a slow stretch. */
+  const char *name;
+  /** The component that the variable belongs to, or an empty text. */
+  const char *component;
+  /** The unit in which the variable was declared. */
+  const char *unit;
+  /** The SI unit of all values. */
+  const char *si_unit;
+  /**
+   * What determines a value: `equation`, `group`, `state`, `event`, `input`,
+   * `parameter` or `signal`. Empty for the other questions.
+   */
+  const char *determination;
+  /** When the span begins, in seconds, or the moment of a value. */
+  double from;
+  /** When the span ends, in seconds, or the moment of a value. */
+  double to;
+  /**
+   * The value at the beginning; NaN for a value at one moment. For a slow
+   * stretch, the mean step before it.
+   */
+  double before;
+  /** The value at the end. For a slow stretch, its mean step. */
+  double after;
+  /** What the contributions leave of the change, or the terms of the value. */
+  double remainder;
+  /** 1 if more than a tenth of a change is not explained, otherwise 0. */
+  int32_t doubtful;
+  /**
+   * 1 if the terms add up to the value. If the equation cannot be solved for
+   * the variable, they add up to zero, and this is 0.
+   */
+  int32_t solved;
+  /** How many reasons there are. */
+  size_t reason_count;
+};
+
+/**
+ * One line of an answer. Set `size` before asking for it. The texts belong to
+ * the explanation.
+ */
+struct rustscape_reason {
+  /** The size of this struct. */
+  size_t size;
+  /**
+   * What it is. For a value: `equation`, `term`, `condition`, `variable`,
+   * `share`, `event` or `rate`. For a change: `state`, `input`, `parameter`,
+   * `event`, `signal` or `time`. For a slow stretch: `work`, `limit`, `event`,
+   * `failed` or `component`.
+   */
+  const char *kind;
+  /**
+   * The variable, term, equation or condition. Empty if its text is too long to
+   * be useful.
+   */
+  const char *name;
+  /** The component that it belongs to; the name of the model for the outermost. */
+  const char *component;
+  /** Where it was written, or what it was made from. Empty without a place. */
+  const char *place;
+  /** The file of the place, or an empty text. */
+  const char *file;
+  /** The line of the place, counted from one, or 0. */
+  uint32_t line;
+  /** The column of the place, counted from one, or 0. */
+  uint32_t column;
+  /**
+   * What it contributes, or its value. For a condition 1 if it holds and 0 if
+   * not.
+   */
+  double value;
+  /** When it happened first, in seconds. */
+  double time;
+  /** How often it happened, or 0 if that has no meaning. */
+  uint64_t count;
+  /** How many variables there are to ask about next. */
+  size_t variable_count;
+  /** How deep it lies: 0, or more for reasons behind a `rate`. */
+  uint32_t level;
+  /** Leave this out. */
+  uint32_t reserved;
+};
+
+/**
+ * Says why a variable has its value at a time in seconds: the equation that
+ * determines it, with its terms. The run is made again up to this time, which
+ * needs functions of the program that give the same results again; the
+ * simulation itself stays as it is.
+ */
+rustscape_status rustscape_simulation_explain_value(
+    const rustscape_simulation *simulation,
+    const char *name,
+    double time,
+    rustscape_explanation **explanation);
+
+/**
+ * Says what a change of a variable over a span comes from: states that were
+ * changing already, inputs, the time and events. The contributions and the
+ * remainder add up to the change.
+ */
+rustscape_status rustscape_simulation_explain_change(
+    const rustscape_simulation *simulation,
+    const char *name,
+    double from,
+    double to,
+    rustscape_explanation **explanation);
+
+/**
+ * Says what made a span of the run slow: which variables limited the steps,
+ * which events came again and again, and which equations could not be solved at
+ * once.
+ */
+rustscape_status rustscape_simulation_explain_slow(
+    const rustscape_simulation *simulation,
+    double from,
+    double to,
+    rustscape_explanation **explanation);
+
+/** Gives the head of an answer. */
+rustscape_status rustscape_explanation_get(
+    const rustscape_explanation *explanation,
+    rustscape_answer *answer);
+
+/** Gives the number of reasons, which the head has as well. */
+rustscape_status rustscape_explanation_reason_count(
+    const rustscape_explanation *explanation,
+    size_t *count);
+
+/** Gives a reason. For each kind, the largest comes first. */
+rustscape_status rustscape_explanation_reason(
+    const rustscape_explanation *explanation,
+    size_t index,
+    rustscape_reason *reason);
+
+/**
+ * Gives the name of a variable to ask about next, by the index of its reason and
+ * its own. It belongs to the explanation.
+ */
+rustscape_status rustscape_explanation_variable(
+    const rustscape_explanation *explanation,
+    size_t reason,
+    size_t index,
+    const char **name);
+
+/** Gives the answer for people, which belongs to the explanation. */
+rustscape_status rustscape_explanation_text(
+    const rustscape_explanation *explanation,
+    const char **text);
+
+/** Gives the answer as a text in JSON, which belongs to the explanation. */
+rustscape_status rustscape_explanation_json(
+    const rustscape_explanation *explanation,
+    const char **json);
+
+/** Releases an explanation. */
+rustscape_status rustscape_explanation_release(
+    rustscape_explanation *explanation);
 
 /* --------------------------------------------------------------------------
  * Operating points.

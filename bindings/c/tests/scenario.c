@@ -1629,6 +1629,61 @@ static void designs(const char *directory) {
   must(rustscape_project_release(project));
 }
 
+static const char *word(const char *text) { return text[0] == '\0' ? "-" : text; }
+
+/* Writes an answer and releases it. */
+static void write_answer(rustscape_explanation *explanation) {
+  rustscape_answer own;
+  rustscape_reason reason;
+  const char *name;
+  size_t index, k;
+  own.size = sizeof own;
+  must(rustscape_explanation_get(explanation, &own));
+  fprintf(record, "text answer %s %s %d %d\n", own.question, word(own.determination),
+          (int)own.doubtful, (int)own.solved);
+  write_value("from", own.from);
+  write_value("to", own.to);
+  write_value("before", known(own.before));
+  write_value("after", own.after);
+  write_value("remainder", own.remainder);
+  for (index = 0; index < own.reason_count; ++index) {
+    reason.size = sizeof reason;
+    must(rustscape_explanation_reason(explanation, index, &reason));
+    fprintf(record, "text reason %lu %s %lu %lu %lu %s %s\n", (unsigned long)reason.level,
+            reason.kind, (unsigned long)reason.count, (unsigned long)reason.line,
+            (unsigned long)reason.column, word(reason.component), word(reason.name));
+    write_value("value", known(reason.value));
+    write_value("time", known(reason.time));
+    for (k = 0; k < reason.variable_count; ++k) {
+      must(rustscape_explanation_variable(explanation, index, k, &name));
+      fprintf(record, "text variable %s\n", name);
+    }
+  }
+  must(rustscape_explanation_release(explanation));
+}
+
+/* Section `why`. */
+static void why(const rustscape_compiled *compiled) {
+  rustscape_simulation *run = simulate(compiled, 200.0);
+  rustscape_explanation *explanation = NULL;
+  must(rustscape_simulation_set(run, "draw", 1500.0, NULL));
+  must(rustscape_simulation_advance_to(run, 60.0, NULL));
+  must(rustscape_simulation_set(run, "G", 7.0, NULL));
+  must(rustscape_simulation_advance_to(run, 120.0, NULL));
+  must(rustscape_simulation_set(run, "draw", 400.0, NULL));
+  must(rustscape_simulation_run(run, NULL));
+  fprintf(record, "section why\n");
+  must(rustscape_simulation_explain_value(run, "T", 200.0, &explanation));
+  write_answer(explanation);
+  must(rustscape_simulation_explain_value(run, "loss", 100.0, &explanation));
+  write_answer(explanation);
+  must(rustscape_simulation_explain_change(run, "T", 50.0, 200.0, &explanation));
+  write_answer(explanation);
+  must(rustscape_simulation_explain_slow(run, 100.0, 200.0, &explanation));
+  write_answer(explanation);
+  must(rustscape_simulation_release(run));
+}
+
 int main(int count, char **arguments) {
   char path[4096], wrong[4096];
   rustscape_compiled *compiled;
@@ -1664,7 +1719,6 @@ int main(int count, char **arguments) {
   random_samples(run);
   study(run);
   must(rustscape_simulation_release(run));
-  must(rustscape_compiled_release(compiled));
   sail(arguments[1]);
   bench(arguments[1]);
   counter(arguments[1]);
@@ -1678,6 +1732,8 @@ int main(int count, char **arguments) {
   assembly(arguments[1]);
   watched(arguments[1]);
   designs(arguments[1]);
+  why(compiled);
+  must(rustscape_compiled_release(compiled));
   fprintf(record, "end\n");
   return fclose(record) == 0 ? 0 : 1;
 }

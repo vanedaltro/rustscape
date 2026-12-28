@@ -327,6 +327,22 @@ end
 
 `model:stated_faults()` lists the faults of the parts. The table of a study also has `outputs()`, `to_csv(units)`, `to_json(units)` and `to_text(units)`. [bindings.md](../bindings.md#faults) has all options; a `progress` function needs one thread, which is then the default.
 
+## Why a run did what it did
+
+A run can say [why it did what it did](../why.md). This asks a [boiler](../../bindings/scenario/boiler.scape) what is behind the heat that it loses after 100 s:
+
+```lua
+local boiler = rustscape.open("bindings/scenario/boiler.scape"):model():compile():simulate { stop = 200 }
+boiler:run()
+for _, reason in ipairs(boiler:explain_value("loss", 100).reasons) do
+    print(reason.kind .. " " .. reason.name)
+end
+--> equation loss = G * (T - room)
+--> term G * (T - room)
+```
+
+`explain_change(name, from, to)` and `explain_slow(from, to)` answer the other questions. `text` in each answer is for people. [bindings.md](../bindings.md#why-a-run-did-what-it-did) describes the rest.
+
 ## The best design
 
 `optimise` finds values that make a measure of a run as small or as large as possible while limits hold. This [load](../../bindings/scenario/lift.scape) should come to its place as early as possible, but never more than 5 cm too far:

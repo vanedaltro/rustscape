@@ -60,6 +60,7 @@ These differences are intended, but can surprise:
 | [FMI](fmi.md) | Export and import again in the tests; by hand, the reference units of the Modelica Association | See 0.6 below |
 | [Analyses](bindings.md): operating points, linear models, sweeps, sensitivities, fits, noise | Closed forms | Noise of the parts of the library and of SPICE netlists, see above |
 | [Search for the best design](bindings.md#the-best-design) | Published problems whose best place is known, and closed forms; the same bits in all languages | |
+| [Why a run did what it did](why.md) | Closed forms for linear, nonlinear and switched models; the terms of every variable in the examples of the library and the packages add up to its value, and so do those of single parts on a bench; the same bits in all languages | 52 of 612 parts do not run alone on such a bench. Digital parts, runs in pieces and netlists have no answers |
 | [Notebooks](bindings/python.md#in-a-notebook) | JupyterLab and Notebook 7 in Chromium and Firefox, and VS Code, on macOS. [Versions](bindings/python.md#which-notebooks-show-it) | Colab, Linux and Windows |
 | [Large networks](large-networks.md), with threads and in pieces | The same results with 1 to 16 threads. Pieces are compared with the same network in one piece | There are no couplers for fluids other than isothermal liquids |
 | [Fixed steps and C code](realtime.md) | The engine itself on all conformance cases that allow it, and [an ESP32](realtime-boards.md) | Other boards. Two of six models are too slow for real time there |

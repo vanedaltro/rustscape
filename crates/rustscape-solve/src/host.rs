@@ -195,6 +195,10 @@ impl Given {
         self.symbol
     }
 
+    pub fn follows_function(&self) -> bool {
+        self.function.is_some()
+    }
+
     /// Changes it to a value that grows at a constant rate from a time on.
     /// Returns whether this is a change.
     pub fn grow(&mut self, value: f64, rate: f64, time: f64) -> bool {

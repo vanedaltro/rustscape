@@ -28,6 +28,7 @@ mod assembly;
 mod callback;
 mod design;
 mod digital;
+mod explain;
 mod faults;
 mod fit;
 mod foreign;
