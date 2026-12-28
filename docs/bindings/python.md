@@ -544,7 +544,7 @@ A `TestCheck` says what was wanted, what came and when, as numbers and in words.
 
 ```python
 old = rustscape.Project.from_text("tank.scape", TANK)
-new = rustscape.Project.from_text("tank.scape", TANK.replace("drain", "outflow"))
+new = rustscape.Project.from_text("tank.scape", TANK.replace("leak", "outflow"))
 
 found = old.difference(new)
 print(found.same)

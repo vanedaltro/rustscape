@@ -151,7 +151,7 @@ Tests run at the same time on all cores, or on as many as `--threads` says. The 
 
 This workflow runs the tests for every proposed change. Put it into `.github/workflows/models.yml`:
 
-```yaml
+```text
 name: models
 on: [push, pull_request]
 permissions:
