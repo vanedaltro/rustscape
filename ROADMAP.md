@@ -32,7 +32,9 @@ The motion of mechanisms while a model runs, `add-live-view`, and large networks
 - `add-measurement-fitting` (M) fits a model to a table of measurements in the editor and with a command.
 - `add-model-tests` (M) keeps what must hold for a model beside it, checks it with a command, and shows what changed between two versions.
 
-**Radio circuits follow after these three,** `add-rf-analysis` (XL): S-parameters, Touchstone files, transmission lines and harmonic balance. It begins with a trial of the methods in [Ohmic](https://github.com/CyberdyneCorp/ohmic), a circuit simulator in Rust, which decides how the rest is built. It is not a part of 0.1.
+**Then come wave energy converters,** `add-wave-energy` (XL): waves, floating bodies, moorings, and converters with their power take-off, as in WEC-Sim but without MATLAB. A [trial with a sphere](openspec/changes/add-wave-energy/design.md#result-of-the-trial) agrees with the exact linear answer within 1 percent. Its waves, bodies and first converters come before the larger part of the radio circuits; moorings, studies and the tutorial come after them.
+
+**Radio circuits,** `add-rf-analysis` (XL), bring S-parameters, Touchstone files, transmission lines and harmonic balance. They begin with a trial of the methods in [Ohmic](https://github.com/CyberdyneCorp/ohmic), a circuit simulator in Rust, which can run beside the wave energy and decides how the rest is built. They are not a part of 0.1.
 
 ## Dependencies
 
@@ -82,6 +84,9 @@ graph TD
   best --> tests[add-model-tests]
   va --> rf[add-rf-analysis]
   ana --> rf
+  mb2 --> wave[add-wave-energy]
+  packs --> wave
+  best --> wave
 ```
 
 Bindings come before Verilog-A by decision, so every host language is served early.

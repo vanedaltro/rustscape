@@ -1,0 +1,67 @@
+# Spec Delta
+
+## Purpose
+
+Simulates floating bodies in waves together with their moorings, power take-off and control.
+
+## ADDED Requirements
+
+### Requirement: Waves
+The system SHALL provide regular waves and irregular seas from known spectra, tables and measured heights, with direction and water depth.
+
+#### Scenario: Significant height
+- **WHEN** a sea with a significant height of 2.5 m runs for 1000 peak periods
+- **THEN** four times the standard deviation of the surface is 2.5 m within 3 percent
+
+#### Scenario: Repeat a sea
+- **WHEN** a sea is made twice with the same seed, in two languages
+- **THEN** its heights are the same to the last bit
+
+### Requirement: Coefficients from files
+The system SHALL read coefficients of floating bodies from the files of WEC-Sim, Capytaine, NEMOH, WAMIT and Aqwa, and SHALL report values that no body can have.
+
+#### Scenario: False band
+- **WHEN** the damping of a table is below zero in a narrow band of frequencies
+- **THEN** the report names the body, the direction and the band, and nothing is changed without consent
+
+### Requirement: Memory of the water
+The system SHALL represent the memory of the water by equations that never give out energy, and SHALL state their error against the table.
+
+#### Scenario: Free decay
+- **WHEN** a floating sphere is released above its rest position
+- **THEN** its height agrees with the exact linear answer within 1 percent of the drop
+
+### Requirement: Bodies in water
+The system SHALL apply buoyancy, wave forces, added mass, memory and drag to the bodies of a mechanism, and SHALL include the forces between bodies when the file has them.
+
+#### Scenario: Two bodies
+- **WHEN** the converter RM3 runs in the regular wave of the regression case of WEC-Sim
+- **THEN** the amplitude of its power take-off agrees with that case within 2 percent
+
+### Requirement: Limits of the theory
+The system SHALL warn when a body moves so far that the linear theory is not valid.
+
+#### Scenario: Large drop
+- **WHEN** a sphere is released half a diameter above its rest position in the linear theory
+- **THEN** the run ends with a warning that names the body and its motion compared with its size
+
+### Requirement: Moorings
+The system SHALL provide moorings as matrices, as tables and as lines that move and touch the seabed.
+
+#### Scenario: Line at rest
+- **WHEN** a line hangs between a float and an anchor at rest
+- **THEN** its tension agrees with the elastic catenary within 1 percent
+
+### Requirement: Converters
+The package `marine` SHALL provide converters with a hydraulic and a direct power take-off, and the energy of each SHALL be accounted for.
+
+#### Scenario: Best damping
+- **WHEN** the damping of a power take-off is searched for one body in one regular wave
+- **THEN** the result agrees with the closed form within 1 percent
+
+### Requirement: Energy of a site
+The system SHALL compute the mean power for each sea state of a table and the energy of a year.
+
+#### Scenario: Two sea states
+- **WHEN** a site has two sea states with known hours
+- **THEN** the energy is the sum of mean power times hours, and each state is listed
