@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use rustscape_compile::{Clock, CompiledModel, Mode, Point, System};
 use rustscape_ir::Diagnostic;
 
+use super::blame::Happened;
 use super::lines::{Key, Lines, key};
 use crate::count::Counted;
 use crate::integrate::as_float;
@@ -35,7 +36,12 @@ pub(super) struct Instant {
 impl Instant {
     /// The value of what a key stands for, if the system has it.
     pub fn value(&self, key: Key) -> Option<f64> {
-        self.places.get(&key).map(|symbol| self.values[*symbol])
+        self.symbol(key).map(|symbol| self.values[symbol])
+    }
+
+    /// The symbol that a key stands for, if the system has it.
+    pub fn symbol(&self, key: Key) -> Option<usize> {
+        self.places.get(&key).copied()
     }
 }
 
@@ -75,8 +81,10 @@ pub(super) struct Jump {
     pub time: f64,
     pub before: Instant,
     pub after: Instant,
-    /// The first condition behind it, if there is any.
-    pub source: Option<Counted>,
+    /// The conditions and events behind it, if there are any.
+    pub sources: Happened,
+    /// The mode after it, if the run knows it.
+    pub mode: Option<Mode>,
 }
 
 pub(super) enum Piece {
@@ -184,10 +192,7 @@ impl Recording {
         }
         let seen = match glance {
             Glance::Step { start } => self.step(run, start),
-            Glance::After => {
-                self.event(run);
-                Ok(())
-            }
+            Glance::After => self.event(run),
             Glance::Before => Ok(()),
             Glance::Back => {
                 self.back(run);
@@ -233,7 +238,7 @@ impl Recording {
         for jump in self.jumps_within(run, &present, start, stop) {
             self.part_of_step(run, &present, (from, jump.0))?;
             from = jump.1.time;
-            self.pieces.push(Piece::Jump(jump.1));
+            self.jump(jump.1)?;
         }
         self.part_of_step(run, &present, (from, stop))
     }
@@ -278,14 +283,16 @@ impl Recording {
                     (right, after) = (middle, there);
                 }
             }
-            let own = before.0.iter().zip(&after.0).position(|(a, b)| a.to_bits() != b.to_bits());
+            let changed = before.0.iter().zip(&after.0).enumerate();
+            let changed = changed.filter(|(_, (a, b))| a.to_bits() != b.to_bits());
             let instant =
                 |values: &Vec<f64>| Instant { values: Arc::new(values.clone()), ..present.clone() };
             let jump = Jump {
                 time: right,
                 before: instant(&before.1),
                 after: instant(&after.1),
-                source: own.map(|k| Counted::Passed(index, k)),
+                sources: changed.map(|(k, _)| (Counted::Passed(index, k), 0)).collect(),
+                mode: run.state.mode.clone(),
             };
             found.push((left, jump));
             (left, before) = (right, after);
@@ -314,33 +321,46 @@ impl Recording {
             let values = run.values_during(time);
             nodes.push(places.iter().map(|own| own.value(time, &values)).collect::<Vec<f64>>());
         }
-        self.memory += count * places.len() * size_of::<f64>();
-        if self.memory > MOST {
-            let text = "this span has too many steps to explain it at once";
-            return Err(vec![
-                Diagnostic::error("too-large", text).help("ask about a shorter span"),
-            ]);
-        }
+        self.keep(count * places.len())?;
         let parameters = Arc::clone(&present.parameters);
         self.pieces.push(Piece::Stretch(Stretch { lines, start, end: stop, nodes, parameters }));
         Ok(())
     }
 
-    fn event(&mut self, run: &Simulator) {
+    /// Notes a jump, which keeps the values of its two sides.
+    fn jump(&mut self, jump: Jump) -> Outcome<()> {
+        let size = |own: &Instant| own.values.len() + own.held.len();
+        self.keep(size(&jump.before) + size(&jump.after))?;
+        self.pieces.push(Piece::Jump(jump));
+        Ok(())
+    }
+
+    /// Fails if this many more numbers need too much memory.
+    fn keep(&mut self, numbers: usize) -> Outcome<()> {
+        self.memory += numbers * size_of::<f64>();
+        if self.memory <= MOST {
+            return Ok(());
+        }
+        let text = "this span has too many steps to explain it at once";
+        Err(vec![Diagnostic::error("too-large", text).help("ask about a shorter span")])
+    }
+
+    fn event(&mut self, run: &Simulator) -> Outcome<()> {
         let time = run.time();
         let last = self.last.take();
-        let Some(after) = self.present(run) else { return };
+        let Some(after) = self.present(run) else { return Ok(()) };
         self.last = Some((time, after.clone()));
-        let Some((_, before)) = last else { return };
+        let Some((_, before)) = last else { return Ok(()) };
         if time < self.from || time > self.to {
-            return;
+            return Ok(());
         }
         // The change includes what happens at its first moment.
         if self.first.is_none() {
             self.first = Some(before.clone());
         }
-        let source = run.counts.shared.as_ref().and_then(crate::profile::Shared::present);
-        self.pieces.push(Piece::Jump(Jump { time, before, after, source }));
+        let sources = run.present_causes();
+        let mode = run.state.mode.clone();
+        self.jump(Jump { time, before, after, sources, mode })
     }
 
     /// Forgets what was undone.

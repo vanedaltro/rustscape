@@ -156,25 +156,27 @@ impl Journal {
     /// An advance ended, or a part of it.
     pub fn advance(&mut self, goal: f64, time: f64) {
         let mut own = std::mem::take(&mut self.changes);
-        let known = self.last.as_ref().map(|entry| &entry.deed);
-        if let Some(Deed::Advance { to, reached, changes }) = known
+        if let Some(entry) = &mut self.last
+            && let Deed::Advance { to, reached, .. } = &entry.deed
             && to.to_bits() == goal.to_bits()
             && *reached < goal
         {
             if own.is_empty() && reached.to_bits() == time.to_bits() {
                 return;
             }
-            // Many programs go forward in small parts of one advance.
-            let mut changes = Arc::clone(changes);
-            if !own.is_empty() {
-                Arc::make_mut(&mut changes).append(&mut own);
+            // Many programs go forward in small parts of one advance. Only an entry
+            // that a snapshot has as well needs a copy.
+            if Arc::get_mut(entry).is_none() {
+                let (deed, before) = (entry.deed.clone(), entry.before.clone());
+                *entry = Arc::new(Entry { deed, before });
             }
-            let deed = Deed::Advance { to: goal, reached: time, changes };
-            if let Some(entry) = self.last.as_mut().and_then(Arc::get_mut) {
-                entry.deed = deed;
-            } else {
-                let before = self.last.as_ref().and_then(|entry| entry.before.clone());
-                self.last = Some(Arc::new(Entry { deed, before }));
+            if let Some(Entry { deed: Deed::Advance { reached, changes, .. }, .. }) =
+                Arc::get_mut(entry)
+            {
+                *reached = time;
+                if !own.is_empty() {
+                    Arc::make_mut(changes).append(&mut own);
+                }
             }
             return;
         }
@@ -342,5 +344,38 @@ impl Simulation {
             (low - SAME * range..=high + SAME * range).contains(value)
         });
         if close { Ok(()) } else { Err(self.other_run()) }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn changes(journal: &Journal) -> &Arc<Vec<InputChange>> {
+        match &journal.last.as_ref().expect("an entry").deed {
+            Deed::Advance { changes, .. } => changes,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn small_parts_of_an_advance_do_not_copy_all_changes() {
+        let mut journal = Journal::default();
+        let change = |time: f64| InputChange { time, name: "a".to_owned(), value: time };
+        journal.change(change(0.0));
+        journal.advance(10.0, 0.5);
+        let first = Arc::as_ptr(changes(&journal));
+        for k in 1..9_u8 {
+            journal.change(change(f64::from(k)));
+            journal.advance(10.0, f64::from(k) + 0.5);
+        }
+        assert_eq!(changes(&journal).len(), 9);
+        assert_eq!(Arc::as_ptr(changes(&journal)), first);
+        // A copy keeps what it had.
+        let copy = journal.clone();
+        journal.change(change(9.0));
+        journal.advance(10.0, 10.0);
+        assert_eq!((changes(&copy).len(), changes(&journal).len()), (9, 10));
+        assert_eq!((copy.count, journal.count), (1, 1));
     }
 }

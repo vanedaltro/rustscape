@@ -1119,6 +1119,9 @@ impl Simulator {
         self.start_charts(&saved);
         self.find_start(&targets, &saved, rules)?;
         self.start_events(&targets, &saved, rules)?;
+        if let Some(shared) = &mut self.counts.shared {
+            shared.end_start();
+        }
         self.start_shapes()?;
         self.start_delays()?;
         self.check_start()?;

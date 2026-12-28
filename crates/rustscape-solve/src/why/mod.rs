@@ -11,6 +11,7 @@
 //! a change, it is the share that the linear model of the run gives to each state,
 //! input and event.
 
+mod blame;
 mod change;
 mod lines;
 mod moment;
@@ -61,6 +62,13 @@ fn number(value: f64) -> String {
     }
 }
 
+fn with_unit(value: f64, unit: &Unit) -> String {
+    match unit.to_string().as_str() {
+        "1" => number(value),
+        unit => format!("{} {unit}", number(value)),
+    }
+}
+
 impl AskedVariable {
     fn of(run: &Simulator, (variable, element, order): Key) -> Self {
         let model = run.model.model();
@@ -77,23 +85,20 @@ impl AskedVariable {
         Self { name, component, unit, size: own.nominal.unwrap_or(1.0) }
     }
 
-    fn with_unit(&self, value: f64) -> String {
-        match self.unit.to_string().as_str() {
-            "1" => number(value),
-            unit => format!("{} {unit}", number(value)),
-        }
-    }
-
     /// Writes a value in SI units in the unit of the variable.
     #[must_use]
     pub fn shown(&self, value: f64) -> String {
-        self.with_unit(self.unit.from_si(value, Temperature::Absolute))
+        with_unit(self.unit.from_si(value, Temperature::Absolute), &self.unit)
     }
 
-    /// Writes a difference of values in SI units in the unit of the variable.
+    /// Writes a difference or a part of values in SI units in the unit of the
+    /// variable. If this unit has an offset, as `degC`, parts of a value do not add up
+    /// in it, so they are written in kelvins.
     #[must_use]
     pub fn difference(&self, value: f64) -> String {
-        self.with_unit(self.unit.from_si(value, Temperature::Difference))
+        let own = Unit::si(self.unit.dimension());
+        let unit = if self.unit.offset() == 0.0 { &self.unit } else { &own };
+        with_unit(unit.from_si(value, Temperature::Difference), unit)
     }
 }
 

@@ -1,10 +1,10 @@
 //! Counts what a run does and what interrupts it.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
-use rustscape_compile::{SymbolId, System};
-use rustscape_ir::{ExprId, Graph, Model, Op, Origin, UnaryOp};
+use rustscape_compile::SymbolId;
+use rustscape_ir::{Equation, ExprId, Graph, Model, Op, Origin, UnaryOp};
 
 use crate::event::Cause;
 use crate::profile::Shared;
@@ -47,7 +47,7 @@ pub struct EventSource {
 }
 
 /// What a count belongs to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) enum Counted {
     Cause(Cause),
     /// A condition of the whole model.
@@ -94,32 +94,18 @@ impl Counts {
 /// A condition without a text.
 const NAMELESS: &str = "a condition";
 
-/// Whether two expressions of different graphs are the same.
-fn alike(one: (&Graph, ExprId), other: (&Graph, ExprId)) -> bool {
-    let mut pending = vec![(one.1, other.1)];
-    let mut seen = HashSet::new();
-    while let Some((a, b)) = pending.pop() {
-        if !seen.insert((a, b)) {
-            continue;
-        }
-        let (a, b) = (one.0.op(a), other.0.op(b));
-        let (left, right) = (a.operands(), b.operands());
-        if left.len() != right.len() || std::mem::discriminant(a) != std::mem::discriminant(b) {
-            return false;
-        }
-        let same = match (a, b) {
-            (Op::Unary(a, _), Op::Unary(b, _)) => a == b,
-            (Op::Binary(a, ..), Op::Binary(b, ..)) => a == b,
-            (Op::Element(_, a), Op::Element(_, b)) => a == b,
-            // Without operands, an operation is all there is to compare.
-            _ => !left.is_empty() || a == b,
+/// Everything in expressions that can jump: the conditions of conditionals, signs and
+/// whole numbers.
+pub(crate) fn jumps_in(graph: &Graph, roots: &[ExprId]) -> Vec<ExprId> {
+    let mut found = BTreeSet::new();
+    for id in graph.reachable(roots) {
+        match graph.op(id) {
+            Op::Select(condition, ..) => found.insert(*condition),
+            Op::Unary(UnaryOp::Sign | UnaryOp::Floor | UnaryOp::Ceil, _) => found.insert(id),
+            _ => false,
         };
-        if !same {
-            return false;
-        }
-        pending.extend(left.into_iter().zip(right));
     }
-    true
+    found.into_iter().collect()
 }
 
 /// The conditions of the conditionals in an expression of the model, as text.
@@ -219,43 +205,59 @@ impl Simulator {
         }
     }
 
-    /// The equation of the model that contains a condition of a system.
-    fn behind_condition(
-        &self,
-        system: &System,
-        graph: &Graph,
-        condition: ExprId,
-    ) -> Option<&rustscape_ir::Equation> {
-        let own = self.model.graph();
-        for (row, root) in self.model.residuals().into_iter().enumerate() {
-            let choices = own.reachable(&[root]).into_iter();
-            let found: Vec<ExprId> = choices
-                .filter_map(|id| match own.op(id) {
-                    Op::Select(condition, ..) => Some(*condition),
-                    _ => None,
-                })
-                .collect();
-            if found.is_empty() {
-                continue;
+    /// What caused the event that is being handled, each with its micro-step. It is
+    /// only known with a profile.
+    pub(crate) fn present_causes(&self) -> Vec<(Counted, u32)> {
+        self.counts.shared.as_ref().map_or_else(Vec::new, |own| own.causes().to_vec())
+    }
+
+    /// Which of the residuals contain the condition behind an event. The same
+    /// condition can be in the equations of several parts.
+    pub(crate) fn rows_of(&self, source: Counted) -> Vec<usize> {
+        match source {
+            Counted::Cause(_) => Vec::new(),
+            Counted::Held(plan, k) => {
+                let plan = self.plan(plan);
+                plan.rows_with(&self.model, plan.conditions[k])
             }
-            let (put, found) = system.express(&found);
-            if found.into_iter().any(|id| alike((&put, id), (graph, condition))) {
-                return self.model.equation_behind(row);
+            Counted::Passed(plan, k) => {
+                let plan = self.plan(plan);
+                plan.rows_with(&self.model, plan.passed_conditions()[k])
+            }
+            Counted::Signal(k) => {
+                let (graph, condition) = (self.model.graph(), self.signals.roots[k]);
+                let rows = self.model.residuals().into_iter().enumerate();
+                rows.filter(|(_, root)| graph.reachable(&[*root]).contains(&condition))
+                    .map(|(row, _)| row)
+                    .collect()
             }
         }
-        None
+    }
+
+    /// Describes the conditions of one of the residuals.
+    pub(crate) fn describe_row(&self, row: usize) -> Option<(String, String, Origin)> {
+        self.model.equation_behind(row).map(|own| self.describe_equation_conditions(own))
+    }
+
+    fn describe_equation_conditions(&self, own: &Equation) -> (String, String, Origin) {
+        let model = self.model.model();
+        let owner = &own.owner;
+        // Equations of an operator are named after its result.
+        let known = model.variable(owner).is_some() || owner.contains('#');
+        let owner =
+            if owner.is_empty() || known { model.component_of(owner) } else { owner.clone() };
+        let mut text = conditions_text(model, own.residual);
+        if text == NAMELESS
+            && let Some(whole) = model.equation_text(own).filter(|own| !own.contains('#'))
+        {
+            text = format!("a condition in `{whole}`");
+        }
+        (text, owner, own.origin.clone())
     }
 
     pub(crate) fn describe_source(&self, source: Counted) -> (String, String, Origin) {
         let model = self.model.model();
-        let equation = |equation: &rustscape_ir::Equation| {
-            let owner = &equation.owner;
-            // Equations of an operator are named after its result.
-            let known = model.variable(owner).is_some() || owner.contains('#');
-            let owner =
-                if owner.is_empty() || known { model.component_of(owner) } else { owner.clone() };
-            (conditions_text(model, equation.residual), owner, equation.origin.clone())
-        };
+        let equation = |own: &Equation| self.describe_equation_conditions(own);
         let uses = |graph: &rustscape_ir::Graph, root: ExprId, condition: ExprId| {
             graph.reachable(&[root]).contains(&condition)
         };
@@ -270,32 +272,19 @@ impl Simulator {
                 (description, model.component_of(&self.name_of_cause(cause)), origin)
             }
             Counted::Held(plan, k) => {
-                let plan = self.plan(plan);
-                let (system, condition) = (&plan.system, plan.conditions[k]);
-                let mut rows = system.equations().iter().enumerate();
-                let row = rows.find(|(_, row)| uses(plan.graph(), **row, condition));
-                let source = row.and_then(|(row, _)| system.source(row));
-                let direct = source.map_or_else(unknown, equation);
-                if direct.0 != NAMELESS {
-                    return direct;
-                }
-                // The equation with the condition was put into another one.
-                let behind = self.behind_condition(system, plan.graph(), condition);
-                behind.map_or(direct, equation)
+                // The equation with the condition can have been put into another one.
+                let rows = self.rows_of(source);
+                rows.iter().find_map(|row| self.describe_row(*row)).unwrap_or_else(|| {
+                    let plan = self.plan(plan);
+                    let mut rows = plan.system.equations().iter().enumerate();
+                    let row = rows.find(|(_, row)| uses(plan.graph(), **row, plan.conditions[k]));
+                    let source = row.and_then(|(row, _)| plan.system.source(row));
+                    source.map_or_else(unknown, equation)
+                })
             }
-            Counted::Passed(plan, k) => {
-                let plan = self.plan(plan);
-                let condition = plan.passed_conditions()[k];
-                let behind = self.behind_condition(&plan.system, plan.graph(), condition);
-                let Some(behind) = behind else { return unknown() };
-                let (text, owner, origin) = equation(behind);
-                let own = model.equation_text(behind).filter(|own| !own.contains('#'));
-                match own {
-                    Some(own) if text == NAMELESS => {
-                        (format!("a condition in `{own}`"), owner, origin)
-                    }
-                    _ => (text, owner, origin),
-                }
+            Counted::Passed(..) => {
+                let rows = self.rows_of(source);
+                rows.iter().find_map(|row| self.describe_row(*row)).unwrap_or_else(unknown)
             }
             Counted::Signal(k) => {
                 let graph = self.model.graph();

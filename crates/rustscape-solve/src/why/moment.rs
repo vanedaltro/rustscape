@@ -6,10 +6,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 use rustscape_compile::{Mode, SymbolKind, System};
 use rustscape_ir::{Diagnostic, Equation, ExprId, Origin};
 
+use super::blame::{Blame, Happened};
 use super::terms::{Sum, conditions, solve};
 use super::whole::Whole;
 use super::{AskedVariable, number, owner};
-use crate::count::Counted;
 use crate::linear::{Pattern, solver};
 use crate::plan::Context;
 use crate::simulator::{Glance, Outcome, Simulator, Watcher};
@@ -168,10 +168,33 @@ fn names(list: &[String], count: usize) -> String {
 }
 
 impl ExplainedValue {
+    /// Whether the terms miss more than the solver leaves open.
+    fn is_incomplete(&self) -> bool {
+        let sizes = self.terms.iter().map(|own| own.value.abs());
+        let largest = if self.solved { self.value.abs() } else { 0.0 };
+        let largest = sizes.fold(largest, f64::max);
+        let open = if self.solved { 1e-6 * self.quantity.size } else { 0.0 };
+        self.remainder.is_nan() || self.remainder.abs() > 1e-3 * largest + open
+    }
+
+    /// How much the terms miss, relative to the largest, here or behind the rate.
+    fn miss(&self) -> f64 {
+        let sizes = self.terms.iter().map(|own| own.value.abs());
+        let largest = sizes.fold(f64::MIN_POSITIVE, f64::max);
+        let own = if self.remainder == 0.0 { 0.0 } else { self.remainder.abs() / largest };
+        self.rate.as_ref().map_or(own, |rate| rate.miss().max(own))
+    }
+
     fn write(&self, f: &mut fmt::Formatter<'_>, indent: &str) -> fmt::Result {
         let own = &self.quantity;
+        // The terms of the equation are in kelvins then.
+        let parts = if own.unit.offset() != 0.0 && self.equation.is_some() {
+            format!(" ({})", own.difference(self.value))
+        } else {
+            String::new()
+        };
         let start = format!(
-            "{indent}`{}` is {} at {} s",
+            "{indent}`{}` is {}{parts} at {} s",
             own.name,
             own.shown(self.value),
             number(self.time)
@@ -234,6 +257,11 @@ impl ExplainedValue {
                 let sum = if self.solved { own.difference(sum) } else { number(sum) };
                 writeln!(f, "{indent}  {sum:>16}  {} more terms", more.len())?;
             }
+            if self.is_incomplete() {
+                let rest = self.remainder;
+                let rest = if self.solved { own.difference(rest) } else { number(rest) };
+                writeln!(f, "{indent}  {rest:>16}  not explained")?;
+            }
             if !self.solved {
                 writeln!(f, "{indent}  these add up to zero")?;
             }
@@ -260,6 +288,8 @@ struct Kept {
     mode: Mode,
     values: Vec<f64>,
     parameters: Vec<f64>,
+    /// A time within the same step, with the values there.
+    within: Option<(f64, Vec<f64>)>,
 }
 
 impl Kept {
@@ -270,6 +300,7 @@ impl Kept {
             mode: run.state.mode.clone()?,
             values: run.values_during(time),
             parameters: run.state.parameters.clone(),
+            within: None,
         })
     }
 }
@@ -277,11 +308,16 @@ impl Kept {
 struct Seen {
     time: f64,
     asked: Option<usize>,
+    /// Whether only events change it.
+    discrete: bool,
     kept: Option<Kept>,
     /// The value of the variable when it was last looked at.
-    last: f64,
-    /// The last event that changed it.
-    changed: Option<(f64, Option<Counted>)>,
+    last: Option<f64>,
+    /// The last event that changed it: what the run was like after it, and what
+    /// happened.
+    changed: Option<(Kept, Happened)>,
+    /// The middle of the last step, if it ended at the moment.
+    within: Option<(f64, Vec<f64>)>,
 }
 
 /// Looks for one moment of a run that is made again. Set its
@@ -296,8 +332,17 @@ impl MomentRecorder {
         // Which condition comes first in an event is only noted with a profile.
         run.enable_profile();
         let asked = run.symbol(name);
-        let seen = Seen { time, asked, kept: None, last: f64::NAN, changed: None };
+        let kind = asked.map(|k| run.model.symbol_info(run.model.symbol_at(k)).kind);
+        let discrete = kind == Some(SymbolKind::Discrete);
+        let seen =
+            Seen { time, asked, discrete, kept: None, last: None, changed: None, within: None };
         Self(Arc::new(Mutex::new(seen)))
+    }
+
+    /// Notes the value of a run that has started, before it goes on.
+    pub fn begin(&self, run: &Simulator) {
+        let mut own = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        own.last = own.asked.map(|symbol| run.state.values[symbol]);
     }
 
     /// What the run has to show each step to.
@@ -310,18 +355,30 @@ impl MomentRecorder {
                 Glance::Step { start } => {
                     let within = start <= own.time && own.time < run.time();
                     own.kept = if within { Kept::of(run, own.time) } else { None };
+                    let ends = own.time.to_bits() == run.time().to_bits();
+                    let middle = f64::midpoint(start, run.time());
+                    let middle = (within || ends).then(|| (middle, run.values_during(middle)));
+                    match &mut own.kept {
+                        Some(kept) => kept.within = middle,
+                        None => own.within = middle,
+                    }
                 }
                 Glance::After if own.kept.is_none() => {
-                    if value.to_bits() != own.last.to_bits() {
-                        let source =
-                            run.counts.shared.as_ref().and_then(crate::profile::Shared::present);
-                        own.changed = Some((run.time(), source));
+                    own.within = None;
+                    let happened = run.present_causes();
+                    // Without a look before it, the causes must tell.
+                    let differs = match own.last {
+                        Some(last) => value.to_bits() != last.to_bits(),
+                        None => !happened.is_empty(),
+                    };
+                    if differs && own.discrete {
+                        own.changed = Kept::of(run, run.time()).map(|kept| (kept, happened));
                     }
                 }
                 Glance::After | Glance::Before => {}
                 Glance::Back => own.kept = None,
             }
-            own.last = value;
+            own.last = Some(value);
         })
     }
 }
@@ -338,7 +395,9 @@ impl Simulator {
         let seen = recorder.0.lock().unwrap_or_else(PoisonError::into_inner);
         let kept = match &seen.kept {
             Some(kept) => Some(kept.clone()),
-            None if self.state.started && self.time() <= seen.time => Kept::of(self, self.time()),
+            None if self.state.started && self.time() <= seen.time => {
+                Kept::of(self, self.time()).map(|kept| Kept { within: seen.within.clone(), ..kept })
+            }
             None => None,
         };
         let Some(kept) = kept.filter(|own| own.time.to_bits() == seen.time.to_bits()) else {
@@ -356,8 +415,16 @@ impl Simulator {
             Context { parameters: &kept.parameters, fixed: &[], ..self.context_at(kept.time) };
         let moment = (kept.time, kept.values.clone(), &*kept.parameters);
         let mut whole = Whole::new(&self.model, &kept.system, &kept.mode, moment, context.host);
-        let changed = seen.changed;
-        Ok(self.value_of(&mut whole, symbol.index(), &kept, changed, context.host))
+        let changed = seen.changed.as_ref();
+        let found = self.value_of(&mut whole, symbol.index(), &kept, changed, context.host);
+        if found.miss() <= ACCURATE || kept.within.is_none() {
+            return Ok(found);
+        }
+        // At the end of a step, the values can be on the other side of a condition
+        // already.
+        whole.hold(kept.within.clone());
+        let held = self.value_of(&mut whole, symbol.index(), &kept, changed, context.host);
+        Ok(if held.miss() < found.miss() { held } else { found })
     }
 
     fn parameter_value(&self, name: &str, kept: &Kept) -> Option<ExplainedValue> {
@@ -379,7 +446,7 @@ impl Simulator {
         whole: &mut Whole,
         symbol: usize,
         kept: &Kept,
-        changed: Option<(f64, Option<Counted>)>,
+        changed: Option<&(Kept, Happened)>,
         host: Option<rustscape_compile::Host>,
     ) -> ExplainedValue {
         let own = kept.system.symbol(kept.system.symbol_at(symbol));
@@ -398,7 +465,7 @@ impl Simulator {
             found.origin = self.origin_of_signal(symbol).unwrap_or(origin);
         }
         if own.kind == SymbolKind::Discrete {
-            found.event = changed.map(|(time, source)| self.assignment(time, source));
+            found.event = changed.map(|(kept, happened)| self.assignment(symbol, kept, happened));
         }
         if own.kind != SymbolKind::Unknown {
             return found;
@@ -451,23 +518,20 @@ impl Simulator {
         found
     }
 
-    fn assignment(&self, time: f64, source: Option<Counted>) -> Assignment {
+    fn assignment(&self, symbol: usize, kept: &Kept, happened: &Happened) -> Assignment {
         let model = self.model.model();
-        match source {
-            Some(source) => {
-                let (description, component, origin) = self.describe_source(source);
-                Assignment { description, component, origin, time }
-            }
-            None => Assignment {
-                description: "a change from outside".to_owned(),
-                component: model.name.clone(),
-                origin: Origin::Generated {
-                    reason: "changes by the program".to_owned(),
-                    from: vec![model.name.clone()],
-                },
-                time,
-            },
-        }
+        let time = kept.time;
+        let moment = (time, kept.values.clone(), &*kept.parameters);
+        let state = (&kept.system, &kept.mode);
+        let list = Blame::default().find(self, state, moment, vec![symbol], happened);
+        let (description, component, origin) = self.describe_blamed(&list).unwrap_or_else(|| {
+            let origin = Origin::Generated {
+                reason: "changes by the program".to_owned(),
+                from: vec![model.name.clone()],
+            };
+            ("a change from outside".to_owned(), model.name.clone(), origin)
+        });
+        Assignment { description, component, origin, time }
     }
 
     /// Where the operator was written that gives a signal its value.

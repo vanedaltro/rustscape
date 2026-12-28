@@ -84,17 +84,37 @@ pub(crate) struct Shared {
     present: Option<Counted>,
     /// The cause of the last event.
     last: Option<Counted>,
+    /// All causes of the event being handled, each with its micro-step: what a
+    /// change of the first ones brings about comes later.
+    causes: Vec<(Counted, u32)>,
+    /// The present micro-step.
+    round: u32,
 }
 
 impl Shared {
     /// Notes a cause of the present event, or of one that is about to be handled.
     pub fn cause(&mut self, source: Counted) {
         self.present.get_or_insert(source);
+        self.causes.push((source, self.round));
+    }
+
+    /// The changes of a micro-step have been made.
+    pub fn end_round(&mut self) {
+        self.round += 1;
+    }
+
+    /// The run has started. Whatever happened until then causes no later event.
+    pub fn end_start(&mut self) {
+        self.present = None;
+        self.causes.clear();
+        self.round = 0;
     }
 
     /// An event has been handled.
     pub fn end_event(&mut self) {
         self.last = self.present.take();
+        self.causes.clear();
+        self.round = 0;
         add(&mut self.events, self.last.map(Culprit::Source), 1);
     }
 
@@ -109,9 +129,9 @@ impl Shared {
         add(&mut self.steps, step, 1);
     }
 
-    /// The first cause of the event that is being handled.
-    pub fn present(&self) -> Option<Counted> {
-        self.present
+    /// The causes of the event that is being handled, each with its micro-step.
+    pub fn causes(&self) -> &[(Counted, u32)] {
+        &self.causes
     }
 
     /// The variables whose errors decided about steps, with how many.
@@ -129,8 +149,7 @@ impl Shared {
             steps: less(&self.steps, &earlier.steps),
             rejected: less(&self.rejected, &earlier.rejected),
             events: less(&self.events, &earlier.events),
-            present: None,
-            last: None,
+            ..Self::default()
         }
     }
 

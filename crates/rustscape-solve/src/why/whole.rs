@@ -17,6 +17,7 @@ use rustscape_ir::{
 
 use super::lines::{Key, key};
 use crate::constrained::symbols_in;
+use crate::count::jumps_in;
 
 /// Constraints on more than the second derivative do not come from the usual
 /// parts.
@@ -54,11 +55,15 @@ pub(super) struct Whole {
     sources: Vec<Option<(usize, usize)>>,
     /// The row that determines each symbol.
     pub determined: BTreeMap<usize, usize>,
+    /// A time and values that conditions are taken from instead of the present ones.
+    held: Option<(f64, Vec<f64>)>,
 }
 
 /// Supplies values for expressions of the model.
 struct Values<'a> {
     whole: &'a Whole,
+    time: f64,
+    values: &'a [f64],
     host: Option<rustscape_compile::Host<'a>>,
 }
 
@@ -66,11 +71,11 @@ impl Environment<f64> for Values<'_> {
     fn atom(&self, graph: &Graph, atom: &Op, element: u32) -> f64 {
         let whole = self.whole;
         match atom {
-            Op::Time => whole.time,
+            Op::Time => self.time,
             Op::Parameter(id) => whole.parameters[id.index()],
             Op::Previous(of) => self.atom(graph, graph.op(*of), element),
             _ => match whole.symbol_of(graph, atom, element) {
-                Some(symbol) => whole.values[symbol],
+                Some(symbol) => self.values[symbol],
                 // The derivative of something that only changes in jumps.
                 None => 0.0,
             },
@@ -113,6 +118,7 @@ impl Whole {
             compiled: equations,
             sources,
             determined: BTreeMap::new(),
+            held: None,
         };
         for k in 0..whole.model.parameters.len() {
             let own = &whole.model.parameters[k];
@@ -131,7 +137,31 @@ impl Whole {
 
     /// The values of scalar expressions of the model.
     pub fn evaluate(&self, roots: &[ExprId], host: Option<rustscape_compile::Host>) -> Vec<f64> {
-        self.model.graph.evaluate_all(roots, &Values { whole: self, host })
+        let graph = &self.model.graph;
+        let live = Values { whole: self, time: self.time, values: &self.values, host };
+        let Some((time, values)) = &self.held else { return graph.evaluate_all(roots, &live) };
+        let jumps = jumps_in(graph, roots);
+        let before = graph.evaluate_all(&jumps, &Values { time: *time, values, ..live });
+        let known: HashMap<ExprId, f64> = jumps.into_iter().zip(before).collect();
+        let mut fixed = Graph::default();
+        let roots = fixed.rewrite_from(graph, roots, |own, _, id| {
+            known.get(&id).map(|value| own.constant(*value))
+        });
+        fixed.evaluate_all(&roots, &live)
+    }
+
+    /// The value of the condition of a conditional.
+    pub fn condition(&self, root: ExprId, host: Option<rustscape_compile::Host>) -> f64 {
+        let (time, values) =
+            self.held.as_ref().map_or((self.time, &self.values), |own| (own.0, &own.1));
+        self.model.graph.evaluate_all(&[root], &Values { whole: self, time, values, host })[0]
+    }
+
+    /// Takes conditions, signs and whole numbers from another moment of the same
+    /// step. The solver holds them during a step, so that at its end they can differ
+    /// from what the values there say.
+    pub fn hold(&mut self, held: Option<(f64, Vec<f64>)>) {
+        self.held = held;
     }
 
     pub fn value(&self, symbol: usize) -> f64 {
@@ -154,6 +184,17 @@ impl Whole {
     pub fn rate_of(&self, symbol: usize) -> Option<usize> {
         let mut states = self.system.states().iter();
         states.find(|own| own.symbol.index() == symbol).map(|own| own.derivative.index())
+    }
+
+    /// The symbols in each of the residuals of the compiled model.
+    pub fn symbols_of_residuals(&self) -> Vec<Vec<usize>> {
+        let (graph, roots) = &self.compiled;
+        roots.iter().map(|root| symbols_in(graph, *root)).collect()
+    }
+
+    /// The residual that determines each symbol, itself or as it changes with time.
+    pub fn determining_residuals(&self) -> BTreeMap<usize, usize> {
+        self.determined.iter().map(|(symbol, row)| (*symbol, self.rows[*row].place)).collect()
     }
 
     fn collect_rows(&mut self) {

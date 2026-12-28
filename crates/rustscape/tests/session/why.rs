@@ -491,3 +491,154 @@ fn failed_iterations_name_their_equation() {
     let equation = failed.unwrap_or_else(|| panic!("{slow}")).equation.clone().unwrap();
     assert!(equation.2.to_string().contains("hard.scape:10"), "{}", equation.2);
 }
+
+/// Much happens at the same moments, but not all of it matters to everything.
+const CROWD: &str = "component crowd
+  inputs
+    p = 0;
+  end
+  variables
+    x = {value = 0, priority = priority.high};
+    y = {value = 0, priority = priority.high};
+    a = 0;
+    b = 0;
+    s = 0;
+    t = 0;
+  end
+  variables (Event = true)
+    m = 0;
+    n = 0;
+    k = 1;
+  end
+  events
+    when initialevent
+      m = 3;
+    elsewhen edge(p > 5)
+      m = 7;
+    end
+    when edge(x > 0.5)
+      k = -1;
+      n = 1;
+    end
+  end
+  equations
+    {1, 's'}*der(x) == k;
+    a == (if time > {0.25, 's'}, 3 else 0 end);
+    b == (if time > {0.25, 's'}, 7 else 1 end);
+    s == ceil(x*2);
+    t == a*b;
+    {1, 's'}*der(y) == b + p;
+  end
+end";
+
+#[test]
+fn a_start_event_is_not_behind_later_events() {
+    let mut run = simulation(CROWD, 1.0);
+    run.run().unwrap();
+    let why = run.explain_value("n", 1.0).unwrap().event.unwrap();
+    assert!(why.description.contains("x > 0.5"), "{}", why.description);
+    assert!(run.explain_value("m", 1.0).unwrap().event.is_none());
+}
+
+#[test]
+fn only_what_matters_is_behind_a_jump() {
+    let mut run = simulation(CROWD, 1.0);
+    run.run().unwrap();
+    // The sign in `s` changes at the same moment as `k`.
+    let why = run.explain_value("k", 1.0).unwrap().event.unwrap();
+    assert!(why.description.contains("the event on `x > 0.5`"), "{}", why.description);
+    // The rate turns around, so its older causes end there.
+    let change = run.explain_change("x", 0.1, 1.0).unwrap();
+    near(part(&change, CauseKind::Event, "x > 0.5"), -0.5, 1e-6);
+    assert_eq!(change.causes.len(), 2, "{change}");
+    let change = run.explain_change("s", 0.1, 1.0).unwrap();
+    let cause = change.causes.iter().find(|own| own.name.contains("ceil")).unwrap();
+    assert_eq!(cause.origin.to_string(), "crowd.scape:33:5");
+}
+
+#[test]
+fn a_condition_of_several_equations_has_the_place_that_matters() {
+    let mut run = simulation(CROWD, 1.0);
+    run.run().unwrap();
+    for (name, line) in [("a", 31), ("b", 32), ("y", 32)] {
+        let change = run.explain_change(name, 0.1, 0.4).unwrap();
+        let cause = change.causes.iter().find(|own| own.kind == CauseKind::Event).unwrap();
+        assert_eq!(cause.origin.to_string(), format!("crowd.scape:{line}:5"), "{change}");
+        assert!(!cause.name.contains("together"), "{change}");
+    }
+    // Both equations matter here, and the answer says so.
+    let change = run.explain_change("t", 0.1, 0.4).unwrap();
+    near(change.causes[0].contribution, 21.0, 1e-9);
+}
+
+#[test]
+fn an_input_comes_before_the_event_that_it_causes() {
+    let mut run = simulation(CROWD, 0.2);
+    run.advance_to(0.1).unwrap();
+    run.set("p", 10.0, None).unwrap();
+    run.advance_to(0.2).unwrap();
+    let change = run.explain_change("y", 0.05, 0.2).unwrap();
+    near(part(&change, CauseKind::Input, "p"), 1.0, 1e-9);
+    assert!(change.causes.iter().all(|own| own.kind != CauseKind::Event), "{change}");
+    let why = run.explain_value("m", 0.2).unwrap().event.unwrap();
+    assert!(why.description.contains("p > 5"), "{}", why.description);
+}
+
+#[test]
+fn a_change_before_the_first_step_gives_other_variables_no_event() {
+    let mut run = simulation(CROWD, 0.2);
+    run.start().unwrap();
+    run.set("p", 1.0, None).unwrap();
+    run.advance_to(0.2).unwrap();
+    assert!(run.explain_value("n", 0.2).unwrap().event.is_none());
+}
+
+const EDGE: &str = "component edges
+  variables
+    x = {value = 0, priority = priority.high};
+    h = {value = 0, priority = priority.high};
+    f = 0;
+    g = 0;
+  end
+  equations
+    {1, 's'}*der(x) == 1;
+    {1, 's'}*der(h) == f;
+    f == (if x > 0.25, 5*h + x else -7 - h end);
+    g == f + sign(x - 0.5)*3;
+  end
+end";
+
+#[test]
+fn a_value_at_the_moment_of_an_event_has_the_form_that_held() {
+    let mut run = simulation(EDGE, 1.0);
+    run.run().unwrap();
+    for time in [0.25, 0.5] {
+        for name in ["f", "g", "h"] {
+            let why = run.explain_value(name, time).unwrap();
+            let own = why.rate.as_deref().unwrap_or(&why);
+            near(own.remainder, 0.0, 1e-6);
+        }
+    }
+}
+
+const WARM: &str = "component warm
+  variables
+    T = {value = {20, 'degC'}, priority = priority.high};
+    outer = {20, 'degC'};
+  end
+  equations
+    {1, 's'}*der(T) == {5, 'K'};
+    outer == T + {10, 'K'};
+  end
+end";
+
+#[test]
+fn parts_of_a_temperature_are_in_kelvins() {
+    let mut run = simulation(WARM, 1.0);
+    run.run().unwrap();
+    let text = run.explain_value("outer", 1.0).unwrap().to_string();
+    assert!(text.starts_with("`outer` is 35 degC (308.15 K) at 1 s"), "{text}");
+    assert!(text.contains("298.15 K  `T`") && text.contains("10 K  `10`"), "{text}");
+    let text = run.explain_change("outer", 0.0, 1.0).unwrap().to_string();
+    assert!(text.contains("changes by 5 K") && text.contains("to 35 degC"), "{text}");
+}

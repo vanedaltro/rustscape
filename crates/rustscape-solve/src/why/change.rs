@@ -24,10 +24,10 @@ use std::sync::PoisonError;
 use rustscape_compile::SymbolKind;
 use rustscape_ir::{Diagnostic, Origin, VariableKind};
 
+use super::blame::{Blame, Blamed};
 use super::lines::{Effects, Key, Lines, key};
 use super::record::{Instant, Jump, Piece, Recording, SpanRecorder, Stretch};
 use super::{AskedVariable, number};
-use crate::count::Counted;
 use crate::integrate::as_float;
 use crate::plan::Context;
 use crate::simulator::{Outcome, Simulator};
@@ -188,9 +188,8 @@ enum Cause {
     /// An input, a signal or a clock.
     Given(Key),
     Parameter(usize),
-    Event(Counted),
-    /// Several things that the program changed at once, or a jump without a
-    /// condition of its own.
+    Event(Vec<Blamed>),
+    /// Several things that the program changed at once.
     Together(Vec<String>),
     /// The time in equations that have no clock.
     Time,
@@ -312,6 +311,7 @@ impl Sweep<'_> {
                 return;
             }
             What::Several(list) => list,
+            What::Open => return,
         };
         let names = || several.iter().map(|own| own.1.clone()).collect();
         let split =
@@ -370,13 +370,20 @@ impl Sweep<'_> {
     fn total(
         &self,
         recording: &mut Recording,
-        whats: &[Option<What>],
+        whats: &mut [Option<What>],
         parts: usize,
+        blame: &mut Blame,
     ) -> Outcome<Shares> {
         let mut shares = Shares::new();
         let mut pull = Pull::new();
         let Recording { pieces, lines, first, .. } = recording;
         for (place, piece) in pieces.iter().enumerate().rev() {
+            if let (Piece::Jump(jump), Some(what @ What::Open)) = (piece, &mut whats[place]) {
+                let keys = pull.iter().filter(|own| *own.1 != 0.0).map(|own| own.0);
+                let keys = keys.chain([&self.asked]);
+                let symbols = keys.filter_map(|key| jump.after.symbol(*key)).collect();
+                *what = What::Is(Cause::Event(blame.of_jump(self.run, jump, symbols)));
+            }
             match (piece, &whats[place]) {
                 (Piece::Stretch(own), _) => {
                     let lines = &mut lines[own.lines];
@@ -409,6 +416,8 @@ impl Sweep<'_> {
 
 /// What makes values jump.
 enum What {
+    /// An event, whose causes that matter are still to be found.
+    Open,
     Is(Cause),
     /// Inputs that change at once, with their names.
     Several(Vec<(Cause, String)>),
@@ -469,12 +478,13 @@ impl Simulator {
             Piece::Stretch(_) => None,
             Piece::Jump(jump) => Some(self.what(jump)),
         });
-        let whats: Vec<Option<What>> = whats.collect();
+        let mut whats: Vec<Option<What>> = whats.collect();
 
         let sweep = Sweep { run: self, asked };
         let mut table: Vec<Shares> = Vec::new();
+        let mut blame = Blame::default();
         for level in 0..LEVELS {
-            let mut row = vec![sweep.total(recording, &whats, 1 << level)?];
+            let mut row = vec![sweep.total(recording, &mut whats, 1 << level, &mut blame)?];
             for (power, coarse) in (1..).zip(&table) {
                 let better = extrapolated(&row[row.len() - 1], coarse, power);
                 row.push(better);
@@ -504,9 +514,6 @@ impl Simulator {
 
     /// What a jump belongs to.
     fn what(&self, jump: &Jump) -> What {
-        if let Some(source) = jump.source {
-            return What::Is(Cause::Event(source));
-        }
         let mut changed: Vec<(Cause, String)> = Vec::new();
         let mut signals = Vec::new();
         for k in 0..self.model.symbol_count() {
@@ -529,10 +536,14 @@ impl Simulator {
         for (k, _) in parameters.enumerate().filter(|(_, (a, b))| a.to_bits() != b.to_bits()) {
             changed.push((Cause::Parameter(k), self.model.adjustable()[k].0.clone()));
         }
+        // What the program changes comes before the events that this causes.
+        if changed.is_empty() && !jump.sources.is_empty() {
+            return What::Open;
+        }
         // Signals only follow what the program changes at the same time.
         let mut list = if changed.is_empty() { signals } else { changed };
         match list.len() {
-            0 => What::Is(Cause::Together(Vec::new())),
+            0 => What::Is(Cause::Event(Vec::new())),
             1 => What::Is(list.remove(0).0),
             _ => What::Several(list),
         }
@@ -549,6 +560,7 @@ impl Simulator {
         for (piece, what) in recording.pieces.iter().zip(whats) {
             let (Piece::Jump(jump), Some(what)) = (piece, what) else { continue };
             let list = match what {
+                What::Open => continue,
                 What::Is(cause) => vec![cause.clone()],
                 What::Several(list) => {
                     let names = list.iter().map(|own| own.1.clone()).collect();
@@ -629,13 +641,12 @@ impl Simulator {
                 let origin = own.cloned().unwrap_or_else(|| outside("parameters"));
                 (CauseKind::Parameter, name.clone(), model.component_of(&name), origin)
             }
-            Cause::Event(source) => {
-                let (description, component, origin) = self.describe_source(*source);
-                (CauseKind::Event, description, component, origin)
-            }
-            Cause::Together(names) if names.is_empty() => {
-                let text = "a jump without a condition of its own".to_owned();
-                (CauseKind::Event, text, model.name.clone(), outside("equations"))
+            Cause::Event(list) => {
+                let (text, component, origin) = self.describe_blamed(list).unwrap_or_else(|| {
+                    let text = "a jump without a condition of its own".to_owned();
+                    (text, model.name.clone(), outside("equations"))
+                });
+                (CauseKind::Event, text, component, origin)
             }
             Cause::Together(names) => {
                 let text = format!("a change of `{}` at once", names.join("`, `"));

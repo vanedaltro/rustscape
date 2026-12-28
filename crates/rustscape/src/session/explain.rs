@@ -13,6 +13,7 @@ struct Moment<'a> {
     name: &'a str,
     time: f64,
     recorder: Option<MomentRecorder>,
+    begun: bool,
 }
 
 impl Witness for Moment<'_> {
@@ -23,7 +24,12 @@ impl Witness for Moment<'_> {
         Ok(())
     }
 
-    fn look(&mut self, _: &Simulator) {}
+    fn look(&mut self, run: &Simulator) {
+        if let Some(recorder) = self.recorder.as_ref().filter(|_| !self.begun) {
+            recorder.begin(run);
+            self.begun = true;
+        }
+    }
 }
 
 /// Looks at a span.
@@ -162,7 +168,7 @@ impl Simulation {
     /// cannot be made again.
     pub fn explain_value(&self, name: &str, time: f64) -> Outcome<ExplainedValue> {
         self.known_variable(name)?;
-        let mut moment = Moment { name, time, recorder: None };
+        let mut moment = Moment { name, time, recorder: None, begun: false };
         let run = self.again(time, Some(name), &mut moment)?;
         let found = match &moment.recorder {
             Some(recorder) => run.run.explain_value(name, recorder),

@@ -35,7 +35,7 @@ const LISTED: usize = 8;
 const GUESSED: &str = "impulses are not balanced in the jump at";
 
 /// Why something happened.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) enum Cause {
     /// An event of the model.
     Event(usize),
@@ -243,6 +243,9 @@ impl Simulator {
         self.assign(&due.resets);
         for cause in &due.causes {
             self.counts.add(Counted::Cause(*cause));
+        }
+        if let Some(shared) = &mut self.counts.shared {
+            shared.end_round();
         }
         self.recent.extend(due.causes.iter().copied());
         while self.recent.len() > REMEMBERED {

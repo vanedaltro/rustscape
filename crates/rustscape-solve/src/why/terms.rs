@@ -36,10 +36,6 @@ struct Splitter<'a> {
 }
 
 impl Splitter<'_> {
-    fn value(&self, root: ExprId) -> f64 {
-        self.whole.evaluate(&[root], self.host)[0]
-    }
-
     fn walk(&mut self, root: ExprId) {
         let mut pending = vec![Leaf { negative: false, root, factors: Vec::new() }];
         while let Some(leaf) = pending.pop() {
@@ -55,7 +51,7 @@ impl Splitter<'_> {
                 }
                 Op::Unary(UnaryOp::Quiet, a) => pending.push(with(a)),
                 Op::Select(..) | Op::Binary(BinaryOp::Minimum | BinaryOp::Maximum, ..) => {
-                    let chosen = chosen(&self.whole.model.graph, leaf.root, |id| self.value(id));
+                    let chosen = chosen(self.whole, leaf.root, self.host);
                     pending.push(with(chosen.unwrap_or(leaf.root)));
                 }
                 Op::Binary(BinaryOp::Multiply, a, b) if has(&a) != has(&b) => {
@@ -76,9 +72,12 @@ impl Splitter<'_> {
 }
 
 /// The operand whose value a conditional, a minimum or a maximum has.
-fn chosen(graph: &Graph, id: ExprId, value: impl Fn(ExprId) -> f64) -> Option<ExprId> {
-    match *graph.op(id) {
-        Op::Select(condition, yes, no) => Some(if value(condition) == 0.0 { no } else { yes }),
+fn chosen(whole: &Whole, id: ExprId, host: Option<Host>) -> Option<ExprId> {
+    let value = |id| whole.evaluate(&[id], host)[0];
+    match *whole.model.graph.op(id) {
+        Op::Select(condition, yes, no) => {
+            Some(if whole.condition(condition, host) == 0.0 { no } else { yes })
+        }
         Op::Binary(op @ (BinaryOp::Minimum | BinaryOp::Maximum), a, b) => {
             let (left, right) = (value(a), value(b));
             Some(if left.binary(op, right).to_bits() == left.to_bits() { a } else { b })
@@ -173,8 +172,7 @@ pub(super) fn conditions(
             continue;
         }
         let op = whole.model.graph.op(id).clone();
-        let value = |id: ExprId| whole.evaluate(&[id], host)[0];
-        let Some(next) = chosen(&whole.model.graph, id, value) else {
+        let Some(next) = chosen(whole, id, host) else {
             pending.extend(op.operands());
             continue;
         };
