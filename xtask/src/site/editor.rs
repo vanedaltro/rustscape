@@ -75,7 +75,7 @@ fn page(site: &Path, tool: &Path) -> Result<(), String> {
     command.args(["--remove-name-section", "--remove-producers-section", "--out-dir"]);
     crate::execute(command.arg(place).arg(module), "")?;
     let program = place.join("editor_bg.wasm");
-    optimise(&program)?;
+    // `wasm-opt` is not used: it makes fewer bytes, but more with gzip.
     let bytes = std::fs::read(&program).map_err(|problem| at(&program, &problem))?;
     let small = compressed(&bytes).map_err(|problem| at(&program, &problem))?;
     if small > LARGEST {
@@ -138,20 +138,6 @@ fn compile() -> Result<PathBuf, String> {
     let place =
         std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| "editor/target".into(), PathBuf::from);
     Ok(place.join(TARGET).join("web/rustscape-editor.wasm"))
-}
-
-/// Makes the program smaller if `wasm-opt` is there, or named in `WASM_OPT`.
-fn optimise(program: &Path) -> Result<(), String> {
-    let tool = std::env::var_os("WASM_OPT").map_or_else(|| "wasm-opt".into(), PathBuf::from);
-    if Command::new(&tool).arg("--version").output().is_err() {
-        eprintln!("wasm-opt is not there; the editor would be smaller with it");
-        return Ok(());
-    }
-    // It reads from the program what a browser needs to know, and may use no
-    // more than that: Safari knows less than others.
-    let mut command = Command::new(&tool);
-    command.arg("-Oz").arg(program).arg("-o").arg(program);
-    crate::execute(&mut command, "")
 }
 
 /// How many bytes a file has with gzip.
