@@ -28,6 +28,7 @@ The text has all of this too: each part has its line below `components`, and eac
 - **While a run goes on:** its curves grow and its bodies move. You can [pause it, slow it down and change its inputs](#while-a-run-goes-on).
 - **Parts from CAD files:** a drawing becomes a mechanism, with masses, joints and its real shapes. [Below](#parts-from-cad-files) is how.
 - **Faults:** for the selected part, [how it fails](faults.md), when, and how strongly. The curve with the fault is drawn beside the healthy one. This belongs to the window and does not change the text.
+- **Best design:** choose what may change, a goal and limits, and the editor [searches the best values](#the-best-design) and writes them into the text.
 - **Parts inside parts:** a double click opens a part that consists of others, or a mechanism. Parts of the library are only to look at; **Make my own copy** turns one into a component of yours, which the model then uses.
 
 The text is the model. It is an ordinary [Scape](language/reference.md) file, and the command line, the libraries and [other editors](editors.md) read it. The place of a block is kept in the comment of its line, as in `% Load at(2, 1) turn(90)`; no other file belongs to it. A diagram also shows some things that can only be changed in the text, such as loops and parts under conditions. Bodies and joints of a mechanism can be moved, turned and set in the diagram, but added, removed and connected only in the text.
@@ -41,6 +42,27 @@ Curves and bodies follow the run from its start. This does not change the result
 - **Inputs:** if the model has inputs, each has a field below the buttons as long as the run goes on. Write a number in the unit beside it and press Enter. It counts from the moment that you see. The text stays as it is.
 
 After a run with such changes, the menu **CSV** also has **Changes of inputs, to repeat the run**. That is a small table with which the command line [repeats the run](live-view.md#the-same-run-again), if it has the same end and settings. The next **Run** begins with the inputs of the text again.
+
+## The best design
+
+**Best design**, in the line at the top, finds the values of parameters that make something as small or as large as possible while limits hold. The [command line](command-line.md#the-best-design) does the same with the same answer, and that page explains what the measures and the parts of the answer mean.
+
+1. Set **Stop after** to the time that each run needs, and open **Best design**. It takes the place of the diagram.
+2. Below **What may change**, add a parameter or an input. Write a part of its name, and choose one from the list. It can have any value of a range, whole numbers, or a list of values that you can buy. A number without a unit has the one beside the field.
+3. Add one or two **goals**, such as the smallest `time to reach` of a variable, and the **limits** that must hold.
+4. If the design has to work in several situations, add a **case** for each, with the values that are different there. A limit holds in all of them and a goal counts in the worst one, unless you choose one of them. A goal can also be the average.
+5. Choose **Search**. A line that does not fit the model says why.
+
+You see how many runs there were and the best design so far. **End the search** keeps it. If a single run takes long, a second click gives up without an answer. You can edit the text, run the model and close the view meanwhile; the search goes on with the text that it began with.
+
+The answer has the values, the goals, and the limits with those that **decide**, which are the ones to loosen for a better design. **If something changes** says how much the goal reacts to each value and limit. If the limits cannot be kept together, it names those that exclude each other. It also says whether everything was computed, or searched so that a better design can exist, and which designs failed and why. If the text or the question was changed since, it says that too.
+
+With two goals, you get a curve of compromises: designs of which none is better than another in both. Click a point or a line of the table to see that design.
+
+- **Show its curves** runs the model with the values of the design, in one of the cases if there are some. The text stays as it is.
+- **Take it into the text** writes all values of the design into the model, as one step for undo. An input has its value from outside and not from the text, and a part inside another part has a text of its own; the editor says so and changes nothing.
+
+The question belongs to the model: the browser keeps it, a link has it, and a file that you save becomes a `.zip` with it. **Save the question** gives it alone, for `rustscape optimise model.scape --problem model.json --stop "3 s"`. **File**, then **Open**, takes such a file, also without a model for the one that is open. Choices between parts with several values each are written in that file and not here, but the editor shows them and searches with them.
 
 ## Parts from CAD files
 
@@ -87,7 +109,7 @@ In the diagram, the wheel moves the view, and with Ctrl it zooms. Dragging with 
 
 ## Files
 
-The menu **File** opens and saves models. A model of one component is a file that ends in `.scape`. One with components of your own, such as copies of parts, or with CAD files is a `.zip` with all of them. You can also drop files on the page. **Examples** has models of each field, among them a [robot arm from a CAD file](cad.md#a-robot-to-begin-with). Results can be saved as comma-separated values.
+The menu **File** opens and saves models. A model of one component is a file that ends in `.scape`. One with components of your own, such as copies of parts, with CAD files or with a question for the best design is a `.zip` with all of them. You can also drop files on the page. **Examples** has models of each field, among them a [robot arm from a CAD file](cad.md#a-robot-to-begin-with). Results can be saved as comma-separated values.
 
 A browser keeps the last work of each tab by itself, so it is there again after a reload or a crash; the menu **File** lists earlier work. This is no replacement for a file: when the storage of the browser is full, the oldest work goes first, and deleting the data of the site deletes all of it. The program for the desktop does not keep anything by itself, but asks before it closes.
 
@@ -101,7 +123,7 @@ The program for the desktop contains the engine and all packages, and needs no n
 
 ## Browsers, phones and screen readers
 
-The page needs WebGPU or WebGL 2, which current versions of Chrome, Firefox and Safari have. It loads about 5 MB for the editor and 3 MB for the engine, and only when you open it; no other page of the site loads any of it.
+The page needs WebGPU or WebGL 2, which current versions of Chrome, Firefox and Safari have. It loads about 5 MB for the editor and 3 MB for the engine, and only when you open it; no other page of the site loads any of it. The search for the best design has an engine of its own with another 3 MB, which is loaded when you first open **Best design**.
 
 It is made for a computer with a mouse or a touchpad. On a phone, and in a window narrower than 700 pixels, it loads nothing large at first: it says that it needs more room, and offers the page with the text editor. You can still open it there. Touch was not tried.
 
@@ -138,6 +160,8 @@ A workflow of the project builds the program for Linux, macOS and Windows, and l
 
 ## Limits
 
+- In a browser, a search for the best design computes one run at a time. The desktop program uses all processors and gives the same answer.
+- Faults that you have chosen are not a part of that search. A search needs a model without mistakes, also at the values that the text has now.
 - Faults cannot be written into the text of the model from here.
 - While a run goes on, its motion cannot be played back; the accounts of energy and the messages come at its end.
 - Inputs cannot be changed during a run that is compared with one with faults.

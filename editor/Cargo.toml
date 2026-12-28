@@ -31,7 +31,8 @@ image = { version = "0.25", default-features = false }
 # The types of completion and documentation, in the version of gpui-component.
 lsp-types = "0.97"
 serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
+# The values of a design go into the text as the engine has found them, to the last bit.
+serde_json = { version = "1.0", features = ["float_roundtrip"] }
 # Unpacks zip files. The program for the page has it already, for pictures.
 miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }
 

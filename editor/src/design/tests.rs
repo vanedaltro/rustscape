@@ -149,7 +149,16 @@ fn a_question_is_written_with_the_keyboard_and_the_mouse(cx: &mut TestAppContext
     desk.draw();
     let at = desk.cx.debug_bounds("offer-damping").unwrap().center();
     desk.cx.simulate_click(at, Modifiers::default());
-    // The next fields of the line follow with the key for that.
+    assert_eq!(desk.asks(|own, _, cx| own.written(cx).vary[0].clone()), "damping =  .. ");
+    // The key takes the first name too.
+    desk.asks(DesignView::add_choice);
+    desk.cx.simulate_input("sti");
+    desk.draw();
+    desk.cx.simulate_keystrokes("enter");
+    desk.asks(|own, _, cx| {
+        assert_eq!(own.written(cx).vary[1], "stiffness =  .. ");
+        own.problem.vary.pop();
+    });
     let write = |own: &mut DesignView,
                  texts: [&str; 2],
                  window: &mut Window,

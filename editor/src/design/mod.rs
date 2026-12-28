@@ -15,7 +15,7 @@ mod side;
 #[cfg(test)]
 mod tests;
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -143,6 +143,8 @@ pub struct DesignView {
     problem: Problem<Field>,
     /// The field whose names are proposed.
     picking: Option<EntityId>,
+    /// The line whose names are shown, and the one that Enter takes.
+    offers: RefCell<Option<(rows::Line, Option<String>)>>,
     /// What the model has, and the text that this is about.
     names: Rc<Names>,
     asked: Option<Model>,
@@ -193,6 +195,7 @@ impl DesignView {
             open: false,
             problem: Problem::default(),
             picking: None,
+            offers: RefCell::default(),
             names: Rc::default(),
             asked: None,
             trouble: None,
@@ -299,14 +302,20 @@ impl DesignView {
     fn field(text: &str, window: &mut Window, cx: &mut Context<Self>) -> Field {
         let text = text.to_owned();
         let input = cx.new(|cx| InputState::new(window, cx).default_value(text));
-        let heard = cx.subscribe(&input, |own, input, event, cx| match event {
+        let heard = cx.subscribe_in(&input, window, |own, input, event, window, cx| match event {
             InputEvent::Change => own.changed(cx),
             InputEvent::Focus => {
                 own.picking = Some(input.entity_id());
                 cx.notify();
             }
             InputEvent::PressEnter { .. } => {
-                own.picking = None;
+                let first = own.offers.take().and_then(|own| own.1);
+                if own.picking.take() == Some(input.entity_id())
+                    && let Some(first) = first
+                {
+                    input.update(cx, |own, cx| own.set_value(first, window, cx));
+                    own.changed(cx);
+                }
                 cx.notify();
             }
             InputEvent::Blur => {}

@@ -31,11 +31,11 @@ pub const TARGET: &str = "wasm32-unknown-unknown";
 /// this was written. A visitor has to load it. Of these, 0.6 million bytes read
 /// CAD files and find their joints, which the model editor needs; a second
 /// engine for that alone would have most of this one in it once more.
-const LARGEST: usize = 9_500_000;
+const LARGEST: usize = 9_550_000;
 /// The most bytes of the engine with analyses, such as the search for the best
 /// design. The model editor loads it when somebody first asks for one of them,
 /// and nobody else does, so that the engine for all visitors stays small.
-const LARGEST_WITH_ANALYSES: usize = 10_500_000;
+const LARGEST_WITH_ANALYSES: usize = 10_000_000;
 
 pub use editor::{build as editor, tool as editor_tool};
 pub use licences::{program as program_licences, tools as tool_licences};

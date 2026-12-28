@@ -30,7 +30,7 @@ pub(super) enum Offer {
 
 /// Where a line is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Line {
+pub(super) enum Line {
     Vary(usize),
     Goal(usize),
     Limit(usize),
@@ -100,7 +100,13 @@ impl DesignView {
     }
 
     /// The names for a field, if somebody writes there.
-    fn offered(&self, own: &Field, offer: Offer, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn offered(
+        &self,
+        line: Line,
+        own: &Field,
+        offer: Offer,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         if self.picking != Some(own.input.entity_id()) {
             return None;
         }
@@ -109,6 +115,9 @@ impl DesignView {
         if all.is_empty() {
             return None;
         }
+        // Without a letter, the key does not choose what nobody asked for.
+        let first = all.first().filter(|_| !search.is_empty()).map(|own| own.name.clone());
+        self.offers.replace(Some((line, first)));
         let more = all.len().saturating_sub(MOST);
         let (hover, soft) = (cx.theme().list_hover, cx.theme().muted_foreground);
         let row = |(number, name): (usize, &Known)| {
@@ -206,7 +215,9 @@ impl DesignView {
             Line::Limit(own) => (&self.checks.limits, own),
             Line::Case(own) => (&self.checks.cases, own),
         };
-        let wrong = list.get(number).cloned().flatten();
+        // While somebody chooses a name, the line is not finished.
+        let open = self.offers.borrow().as_ref().is_some_and(|own| own.0 == line);
+        let wrong = list.get(number).cloned().flatten().filter(|_| !open);
         let danger = cx.theme().danger;
         h_flex()
             .items_start()
@@ -299,7 +310,7 @@ impl DesignView {
                     Self::soft(own.collect::<Vec<_>>().join(" "), cx)
                 });
                 let mut rows = vec![first.into_any_element()];
-                rows.extend(self.offered(name, Offer::Given, cx));
+                rows.extend(self.offered(line, name, Offer::Given, cx));
                 rows.push(second.into_any_element());
                 rows.extend(now);
                 rows
@@ -344,7 +355,7 @@ impl DesignView {
             .flex_wrap()
             .child(Self::name(&own.name, "Name of a variable"))
             .children(level);
-        (kinds, fields.into_any_element(), self.offered(&own.name, Offer::All, cx))
+        (kinds, fields.into_any_element(), self.offered(line, &own.name, Offer::All, cx))
     }
 
     /// The menu for the cases that count, if there are some.
@@ -511,7 +522,7 @@ impl DesignView {
                         .children(Self::unit_note(unit, cx))
                         .child(remove);
                     rows.push(row.into_any_element());
-                    rows.extend(self.offered(name, Offer::Given, cx));
+                    rows.extend(self.offered(line, name, Offer::Given, cx));
                 }
                 rows
             }
@@ -606,6 +617,7 @@ impl DesignView {
 
     /// All lines of the question.
     pub(super) fn question(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        self.offers.replace(None);
         let own = &self.problem;
         let counts = [own.vary.len(), own.goals.len(), own.limits.len(), own.cases.len()];
         let [vary, goals, limits, cases] = counts;

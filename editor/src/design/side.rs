@@ -21,7 +21,9 @@ impl DesignView {
         h_flex()
             .gap_2()
             .flex_wrap()
-            .child(div().flex_1().font_weight(gpui::FontWeight::SEMIBOLD).child("Best design"))
+            .child(div().font_weight(gpui::FontWeight::SEMIBOLD).child("Best design"))
+            .child(self.buttons(cx))
+            .child(div().flex_1())
             .child(
                 Button::new("design-save")
                     .small()
@@ -48,7 +50,6 @@ impl DesignView {
         let ending = self.search.as_ref().is_some_and(|own| own.ending);
         h_flex()
             .gap_2()
-            .pt_2()
             .child(
                 Button::new("search")
                     .primary()
@@ -170,7 +171,7 @@ impl DesignView {
     fn table(&self, answer: &Answer, cx: &mut Context<Self>) -> Option<AnyElement> {
         let first = answer.designs.first().filter(|_| answer.designs.len() > 1)?;
         let (line, chosen, hover) =
-            (cx.theme().border, cx.theme().list_active, cx.theme().list_hover);
+            (cx.theme().border, cx.theme().secondary_active, cx.theme().list_hover);
         let cell = |text: String| div().flex_1().min_w(px(84.0)).child(text);
         let titles = first.goals.iter().map(|own| title(&own.goal, &own.unit));
         let titles = titles.chain(first.parameters.iter().map(|own| title(&own.name, &own.unit)));
@@ -344,15 +345,12 @@ impl Render for DesignView {
             .flex_1()
             .min_w(px(HALF))
             .gap_2()
-            .child(self.top(cx))
             .when(self.problem.is_empty(), |own| {
                 let text = "Searches the values of parameters that make something as small or as \
                             large as possible, while limits hold. The run ends as above, at Stop after.";
                 own.child(Self::soft(text, cx))
             })
-            .children(self.question(cx))
-            .child(self.buttons(cx))
-            .children(self.notes(cx));
+            .children(self.question(cx));
         let mut answer = Vec::new();
         if let Some(own) = &self.search {
             answer.extend(self.progress(own, cx));
@@ -362,22 +360,36 @@ impl Render for DesignView {
         }
         let answer = v_flex().flex_1().min_w(px(HALF)).gap_1().children(answer);
         let line = cx.theme().border;
+        // Where only one of them has room, the answer comes first. So what is at the
+        // end of the lines is above.
         let all = h_flex()
             .w_full()
-            .items_start()
-            .flex_wrap()
+            .items_end()
+            .flex_wrap_reverse()
             .gap_x_6()
             .gap_y_4()
             .p_3()
+            .pt_0()
             .pr(px(20.0))
             .child(question)
             .when(self.search.is_some(), |own| own.child(answer));
-        div()
+        // The buttons stay where they are, however long the question is.
+        let top = v_flex()
+            .flex_none()
+            .gap_1()
+            .px_3()
+            .pt_3()
+            .pb_1()
+            .pr(px(20.0))
+            .child(self.top(cx))
+            .children(self.notes(cx));
+        v_flex()
             .size_full()
             .border_l_1()
             .border_color(line)
             .bg(cx.theme().background)
             .text_sm()
-            .child(div().size_full().overflow_y_scrollbar().child(all))
+            .child(top)
+            .child(div().flex_1().min_h_0().w_full().overflow_y_scrollbar().child(all))
     }
 }

@@ -3,7 +3,8 @@
 Needs `cargo xtask site editor` and Playwright with the browsers:
 python editor/check/page.py [FOLDER [BROWSER ...]], where FOLDER gets pictures
 and BROWSER is chromium, webgpu (Chromium with it), firefox or webkit. With
-SITE=target/site it uses the editor of the whole site.
+SITE=target/site it uses the editor of the whole site, and with
+RUSTSCAPE_COMMAND=target/release/rustscape it compares a search with that program.
 """
 
 import base64
@@ -14,6 +15,7 @@ import json
 import math
 import os
 import random
+import subprocess
 import sys
 import tempfile
 import threading
@@ -1479,6 +1481,153 @@ def cad(visit):
     print(f"  a file of {len(CLOCK.read_bytes())} bytes became a pendulum of {sum(volumes) * 2.7e-3:.1f} g")
 
 
+# The search for the best design: the button for it, its own buttons, and the first fields.
+DESIGN, SEARCH, SAVE_QUESTION = (847, 22), (744, 68), (1294, 68)
+MORE_CHOICES, LOWEST, HIGHEST = (1380, 128), (750, 156), (1000, 156)
+SHOW_CURVES, TAKE_DESIGN = (1088, 351), (1211, 351)
+POSITIONER = """component positioner
+  parameters
+    damping = {2, 'N*s/m'};
+    load = {1, 'kg'};
+  end
+  inputs
+    push = {0, 'N'};
+  end
+  variables
+    x = {value = {0, 'm'}, priority = priority.high};
+    v = {value = {0, 'm/s'}, priority = priority.high};
+  end
+  equations
+    der(x) == v;
+    load*der(v) == {100, 'N/m'}*({1, 'm'} - x) - damping*v + push;
+  end
+end
+"""
+QUESTION = {
+    "vary": ["damping = 1 .. 40 N*s/m"],
+    "goals": ["smallest reaches(x, 0.9 m)"],
+    "limits": ["max(x) <= 1.05 m"],
+}
+COMPROMISES = {
+    "vary": ["damping = 4 .. 40 N*s/m"],
+    "goals": ["smallest reaches(x, 0.9 m) in light", "smallest max(x) in light"],
+    "limits": ["max(x) <= 1.2 m in heavy"],
+    "cases": ["light: load = 1 kg", "heavy: load = 2 kg, push = 1 N"],
+}
+
+
+def design(visit):
+    """Looks for the best damping, whose value is known, takes it into the text and back, and compares two goals."""
+    page, mouse, keys = visit.page, visit.page.mouse, visit.page.keyboard
+    enter(visit)
+    visit.give({"positioner.scape": POSITIONER.encode()})
+    visit.reads(POSITIONER.__eq__)
+    stop_after(visit, "3 s")
+    larger = lambda: any(own.endswith("/run/analyses.wasm") for own in visit.requests)
+    assert not larger(), "nobody needs the engine for searches yet"
+    mouse.click(*DESIGN)
+    acts = lambda act: [own for own in visit.answers("design") if own[0]["action"]["act"] == act]
+
+    def wait(right, seconds=60):
+        end = time.perf_counter() + seconds
+        while not right():
+            assert time.perf_counter() < end, "the engine for searches gave no answer"
+            page.wait_for_timeout(100)
+
+    def search(name=None):
+        done = lambda: [own[1] for own in acts("advance") if own[1].get("done")]
+        before = len(done())
+        mouse.click(*SEARCH)
+        if name:
+            wait(lambda: acts("advance"))
+            visit.picture(name)
+        wait(lambda: len(done()) > before, 240)
+        return json.loads(done()[-1]["answer"])
+
+    wait(lambda: acts("names"))
+    # The first line is written with the keyboard, which chooses its name from what the model has.
+    mouse.click(*MORE_CHOICES)
+    page.wait_for_timeout(300)
+    keys.type("da")
+    page.wait_for_timeout(400)
+    visit.picture("o1-names")
+    keys.press("Enter")
+    page.wait_for_timeout(300)
+    mouse.click(*LOWEST)
+    keys.type("1")
+    mouse.click(*HIGHEST)
+    keys.type("40")
+    wait(lambda: acts("check") and acts("check")[-1][0]["action"]["problem"].get("vary") == QUESTION["vary"])
+    assert acts("check")[-1][1]["vary"] == [None], acts("check")[-1]
+    visit.give({"question.json": json.dumps(QUESTION).encode()})
+    wait(lambda: acts("check")[-1][0]["action"]["problem"].get("goals") == QUESTION["goals"])
+    answer = search()
+    # An overshoot of 5 % belongs to this part of the critical damping, which is 20 N*s/m.
+    best = -math.log(0.05) / math.hypot(math.pi, math.log(0.05)) * 20
+    found = answer["designs"][0]["parameters"][0]["value"]
+    assert abs(found - best) < 0.02 and answer["designs"][0]["limits"][0]["decides"], (found, best)
+    visit.picture("o2-design")
+    mouse.click(*SHOW_CURVES)
+    visit.until("seen.heard.some((own) => own.kind === 'results')")
+    plan = page.evaluate("seen.said.filter((own) => own.do === 'run').at(-1).plan")
+    assert float(plan["parameters"][0][1].split()[0]) == found, plan
+    visit.picture("o3-curves")
+    assert visit.text() == POSITIONER
+    mouse.click(*THEME)
+    mouse.click(*TAKE_DESIGN)
+    visit.reads(POSITIONER.replace("{2, 'N*s/m'}", f"{{{found!r}, 'N*s/m'}}").__eq__)
+    visit.picture("o4-taken-dark")
+    mouse.click(*TEXT)
+    keys.press("ControlOrMeta+z")
+    visit.reads(POSITIONER.__eq__)
+
+    # The saved question is that of the command line, and gives the same bits there.
+    with page.expect_download() as wait_for:
+        mouse.click(*SAVE_QUESTION)
+    assert wait_for.value.suggested_filename == "positioner.json"
+    saved = Path(wait_for.value.path()).read_text()
+    assert json.loads(saved) == QUESTION, saved
+    said = acts("advance")[-1][1]["answer"]
+    compared = compare(saved, said)
+    # Both are in one file, and the page keeps them together too.
+    name, both = visit.saved()
+    with zipfile.ZipFile(io.BytesIO(both)) as packed:
+        assert name == "positioner.zip" and packed.read("positioner.json").decode() == saved
+        assert packed.read("positioner.scape").decode() == POSITIONER
+    page.reload()
+    visit.drawn()
+    mouse.click(*DESIGN)
+    wait(lambda: acts("check"))
+    assert {own: acts("check")[-1][0]["action"]["problem"].get(own) for own in QUESTION} == QUESTION
+
+    # Two goals. After a reload the window is light again.
+    visit.give({"question.json": json.dumps(COMPROMISES).encode()})
+    wait(lambda: acts("check")[-1][0]["action"]["problem"].get("goals") == COMPROMISES["goals"])
+    count = len(search("o5-search")["designs"])
+    assert count > 5, count
+    visit.picture("o6-compromises")
+    mouse.click(*THEME)
+    visit.picture("o7-compromises-dark")
+    page.set_viewport_size({"width": 1000, "height": 640})
+    visit.picture("o8-small-dark")
+    page.set_viewport_size(SIZE)
+    print(f"  the best damping {found:.4f} went into the text and back{compared}; {count} designs for two goals")
+
+
+def compare(question, said):
+    """Asks the command line the same, if RUSTSCAPE_COMMAND names it."""
+    command = os.environ.get("RUSTSCAPE_COMMAND")
+    if not command:
+        return ""
+    with tempfile.TemporaryDirectory() as folder:
+        Path(folder, "positioner.scape").write_text(POSITIONER)
+        Path(folder, "positioner.json").write_text(question)
+        more = ["--stop", "3 s", "--problem", "positioner.json", "--format", "json"]
+        done = subprocess.run([ROOT / command, "optimise", "positioner.scape", *more], cwd=folder, capture_output=True, text=True)
+    assert done.stdout.strip() == said.strip(), (done.stderr, done.stdout, said)
+    return ", and is the same with the command line"
+
+
 def without_graphics(visit):
     page = visit.page
     page.add_init_script(NOTHING)
@@ -1519,7 +1668,7 @@ def main():
         for name in sys.argv[2:] or ["chromium", "webgpu", "firefox", "webkit"]:
             browser = launch(playwright, name)
             print(f"{name} {browser.version}")
-            works = (loading, parts, files, storage, link, cad, robot, runs, motion, live, build, fields, lambda own: help_with_text(own, first), lambda own: check(own, first), without_graphics, with_failures)
+            works = (loading, parts, files, storage, link, cad, robot, design, runs, motion, live, build, fields, lambda own: help_with_text(own, first), lambda own: check(own, first), without_graphics, with_failures)
             for work in works:
                 visit = Visit(browser, address, folder, name)
                 try:
