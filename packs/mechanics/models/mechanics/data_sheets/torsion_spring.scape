@@ -1,0 +1,19 @@
+function [rate, stress] = torsion_spring(wire, diameter, turns, modulus, load, strength)
+    % Rate and stress of a coil spring that is twisted by its legs
+    % Gives spr_rate for foundation.mechanical.rotational.spring, and the bending stress in the round wire at the
+    % torque load, which has to wind the spring up.
+    % Equations: the wire is a beam with the length pi * diameter * turns, so rate = modulus * wire^4/(64 * diameter *
+    % turns) for each radian. With c = diameter/wire, the stress at the inside is (4 c^2 - c - 1)/(4 c (c - 1)) * 32 *
+    % load/(pi * wire^3), where the first factor is that of A. M. Wahl. The legs count as stiff. A load that gives
+    % more stress than strength is refused.
+    definitions
+        thick = checked(wire, wire > 0 * wire, 'wire must be greater than 0 mm');
+        bent = checked(diameter, diameter >= 3 * thick && diameter <= 30 * thick, 'diameter/wire must be between 3 and 30');
+        count = checked(turns, turns > 0, 'turns must be greater than 0');
+        young = checked(modulus, modulus > 0 * modulus, 'modulus must be greater than 0 GPa');
+        c = bent / thick;
+        rate = young * thick^4 / (64 * bent * count) / {1, 'rad'};
+        loaded = (4 * c^2 - c - 1) / (4 * c * (c - 1)) * 32 * abs(load) / (pi * thick^3);
+        stress = checked(loaded, loaded <= strength, 'load gives more stress in the wire than strength');
+    end
+end

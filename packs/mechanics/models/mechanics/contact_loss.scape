@@ -1,0 +1,9 @@
+function power = contact_loss(depth, rate, damping, soft)
+    % Power that an elastic contact loses
+    % That of the damper of foundation.mechanical.contact_force.
+    definitions
+        s = depth / soft;
+        share = if s < 1, s^2 * (3 - 2 * s) else 1 end;
+        power = if depth > 0 * soft, share * damping * rate^2 else 0 * damping * rate^2 end;
+    end
+end

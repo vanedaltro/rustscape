@@ -1,0 +1,9 @@
+function [rate, stress_rate] = wound_wire(wire, diameter, turns, shear_modulus)
+    % Rate of a coil spring, and its shear stress for each newton
+    % The twist of a round wire, with the factor of Bergstraesser for the stress at the inside of the turns.
+    definitions
+        c = diameter / wire;
+        rate = shear_modulus * wire^4 / (8 * diameter^3 * turns);
+        stress_rate = (c + 0.5) / (c - 0.75) * 8 * diameter / (pi * wire^3);
+    end
+end

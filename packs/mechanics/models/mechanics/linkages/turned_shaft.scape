@@ -1,0 +1,59 @@
+component (Hidden = true) turned_shaft
+    % Shaft that turns another one unevenly
+    % Base for linkages between two shafts. A part built on it sets moved, the speed of O relative to that of S, which
+    % depends on the angle.
+
+    nodes
+        S = foundation.mechanical.rotational.rotational;  % S:left
+        O = foundation.mechanical.rotational.rotational;  % O:right
+    end
+
+    variables
+        angle = {value = {0, 'rad'}, priority = priority.high};  % Angle of the shaft S
+        w = {0, 'rad/s'};                                        % Speed of S
+        w_O = {0, 'rad/s'};                                      % Speed of O
+        t_S = {0, 'N*m'};                                        % Torque on S
+        t_O = {0, 'N*m'};                                        % Torque on O
+    end
+
+    branches
+        t_S : S.t -> *;
+        t_O : O.t -> *;
+    end
+
+    intermediates(ExternalAccess = observe)
+        moved = 0;  % Speed of O relative to that of S
+    end
+
+    intermediates(Access = private, Energy = stored)
+        nothing = {0, 'J'};
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = {0, 'W'};
+    end
+
+    equations
+        w == S.w;
+        w_O == O.w;
+        der(angle) == w;
+        joint : w_O == moved * w;
+        t_S == -moved * t_O;
+    end
+
+    faults
+        fault broken
+            % A pin is broken, so both shafts turn by themselves
+            parameters
+                drag = {1e-6, 'N*m*s/rad'};  % What still holds loose ends, for the slip at O
+            end
+            changes
+                warmth = drag * (w_O - moved * w)^2;
+            end
+            equations
+                assert(drag >= {0, 'N*m*s/rad'}, 'drag must be 0 N*m*s/rad or more');
+                joint : t_O == drag * (w_O - moved * w);
+            end
+        end
+    end
+end

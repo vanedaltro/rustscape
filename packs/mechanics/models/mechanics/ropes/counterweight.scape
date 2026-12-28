@@ -1,0 +1,66 @@
+component counterweight < driveline.heated
+    % Counterweight
+    % A weight on a rope that runs over a sheave above and pulls P up, as in lifts and sash windows.
+    %
+    % Assumptions: the sheave has no inertia or friction, and the rope no weight. The weight moves up and down only.
+    % Equations: the rope stretches by x with der(x) = -(v + u), where v is the speed of P upward and u that of the
+    % weight. Its force is stiffness/len * (x + damping_time * der(x)), or zero if this is negative, and mass * der(u)
+    % = F - mass * gravity.
+    % Energy: stores that of the stretched rope and the kinetic and potential energy of the weight, and makes heat of
+    % the damping of the rope.
+    % Limits: the rope becomes slack if P goes up with more than gravity, and catches the falling weight again later.
+    % At the start the rope carries the weight at rest. The end of the way is not included.
+
+    nodes
+        P = foundation.mechanical.translational.translational;  % P:right
+    end
+
+    parameters
+        mass = {50, 'kg'};          % Mass of the weight
+        stiffness = {1.4e6, 'N'};   % Force for each part of stretch of the rope
+        len = {5, 'm'};             % Length of the rope
+        damping_time = {3, 'ms'};   % Damping of the rope relative to its stiffness
+        gravity = {9.81, 'm/s^2'};  % Acceleration of gravity
+    end
+
+    variables
+        x = {value = mass * gravity * len / stiffness, priority = priority.high};  % Stretch of the rope; negative if it is slack
+        height = {value = {0, 'm'}, priority = priority.high};                     % Height of the weight above its start
+        u = {value = {0, 'm/s'}, priority = priority.high};                        % Speed of the weight upward
+        v = {0, 'm/s'};                                                            % Speed of P upward
+        F = {0, 'N'};                                                              % Force of the rope
+        f = {0, 'N'};                                                              % Force from P into the rope
+    end
+
+    branches
+        f : P.f -> *;
+    end
+
+    intermediates(Access = private)
+        rate = stiffness / len;
+        tight = rate * max(x, {0, 'm'});
+    end
+
+    intermediates(Access = private, Energy = stored)
+        kept = rate * max(x, {0, 'm'})^2 / 2 + mass * u^2 / 2 + mass * gravity * height;
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = (F - tight) * -(v + u);
+    end
+
+    equations
+        assert(mass > {0, 'kg'}, 'mass must be greater than 0 kg');
+        assert(stiffness > {0, 'N'}, 'stiffness must be greater than 0 N');
+        assert(len > {0, 'm'}, 'len must be greater than 0 m');
+        assert(damping_time >= {0, 's'}, 'damping_time must be 0 s or greater');
+        assert(gravity >= {0, 'm/s^2'}, 'gravity must be 0 m/s^2 or greater');
+        v == P.v;
+        der(x) == -(v + u);
+        der(height) == u;
+        F == max(rate * (x - damping_time * (v + u)), {0, 'N'});
+        mass * der(u) == F - mass * gravity;
+        f == -F;
+        heat == warmth;
+    end
+end

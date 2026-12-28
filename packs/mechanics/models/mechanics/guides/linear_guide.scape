@@ -1,0 +1,106 @@
+component linear_guide < driveline.heated
+    % Linear guide
+    % A carriage R on a rail C, whose friction grows with the load across the rail.
+    %
+    % Assumptions: friction does not depend on the way, and the carriage does not jam. Its mass is a separate part.
+    % Equations: while it slides, the friction is friction * (abs(load) + preload) + seal + viscous * v. At rest it
+    % holds up to static_friction * (abs(load) + preload) + seal exactly, without creeping.
+    % Energy: makes heat of friction times speed, and none at rest.
+    % Limits: R or C needs a mass. The input load is the force across the rail in either direction.
+    % The default values are typical of a guide with rolling balls; for one that slides on oil take a friction near
+    % 0.1.
+
+    nodes
+        R = foundation.mechanical.translational.translational;  % R:left
+        C = foundation.mechanical.translational.translational;  % C:right
+    end
+
+    inputs
+        load = {0, 'N'};  % Force across the rail, load:top
+    end
+
+    parameters
+        friction = 0.004;         % Friction coefficient while sliding
+        static_friction = 0.006;  % Friction coefficient at rest
+        preload = {500, 'N'};     % Force between carriage and rail without a load
+        seal = {5, 'N'};          % Friction of the seals
+        viscous = {10, 'N*s/m'};  % Drag of the grease
+    end
+
+    variables
+        v = {0, 'm/s'};  % Speed of the carriage relative to the rail
+        f = {0, 'N'};    % Force from R to C
+    end
+
+    branches
+        f : R.f -> C.f;
+    end
+
+    intermediates(ExternalAccess = observe)
+        slides = friction * (abs(load) + preload) + seal;        % Friction while sliding
+        holds = static_friction * (abs(load) + preload) + seal;  % Largest friction at rest
+    end
+
+    equations
+        assert(friction >= 0, 'friction must be 0 or greater');
+        assert(static_friction >= friction, 'static_friction must be friction or greater');
+        assert(preload >= {0, 'N'}, 'preload must be 0 N or greater');
+        assert(seal >= {0, 'N'}, 'seal must be 0 N or greater');
+        assert(viscous >= {0, 'N*s/m'}, 'viscous must be 0 N*s/m or greater');
+        v == R.v - C.v;
+        heat == f * v;
+    end
+
+    modecharts(ExternalAccess = observe)
+        surface = modechart
+            modes
+                mode START  % Only for finding out how the run begins
+                    equations
+                        f == slides * tanh(v / {1, 'mm/s'}) + viscous * v;
+                    end
+                end
+                mode STUCK
+                    equations
+                        v == {0, 'm/s'};
+                    end
+                end
+                mode FORWARD
+                    equations
+                        f == slides + viscous * v;
+                    end
+                end
+                mode BACKWARD
+                    equations
+                        f == -slides + viscous * v;
+                    end
+                end
+            end
+            transitions
+                % Speeds below 1e-10 m/s are only rounding errors.
+                START -> FORWARD : v > {1e-10, 'm/s'};
+                START -> BACKWARD : v < {-1e-10, 'm/s'};
+                START -> STUCK : v >= {-1e-10, 'm/s'};
+                STUCK -> FORWARD : f > holds;
+                STUCK -> BACKWARD : f < -holds;
+                FORWARD -> STUCK : v < {-1e-10, 'm/s'};
+                BACKWARD -> STUCK : v > {1e-10, 'm/s'};
+            end
+        end
+    end
+
+    faults
+        fault worn
+            % Dirt or missing grease makes the friction larger
+            parameters
+                factor = 5;  % Friction coefficients relative to those before
+            end
+            changes
+                friction = friction * (1 + (factor - 1) * severity);
+                static_friction = static_friction * (1 + (factor - 1) * severity);
+            end
+            equations
+                assert(factor >= 0, 'factor must be 0 or more');
+            end
+        end
+    end
+end

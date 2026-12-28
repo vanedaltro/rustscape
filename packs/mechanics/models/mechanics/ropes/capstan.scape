@@ -1,0 +1,89 @@
+component capstan < driveline.heated
+    % Capstan
+    % A rope that lies around a drum a few times. Friction lets a small force at its loose end hold or draw a large
+    % one at the other.
+    %
+    % Assumptions: the rope is thin and flexible and has the same friction everywhere. Its mass on the drum moves as
+    % one.
+    % Equations: after L. Euler and J. A. Eytelwein, the larger force is at most the smaller one times
+    % exp(static_friction * wrap) while the rope sticks, and it is the smaller one times exp(friction * wrap) while it
+    % slips. The rope arrives at A and leaves at B, and a drum S that turns forward moves it that way. rope_mass times
+    % the acceleration of the rope is the force of the drum on it, plus that at B, less that at A.
+    % Energy: stores the kinetic energy of the rope on the drum, and makes heat of the friction while it slips.
+    % Limits: put a mechanics.ropes.rope at A and at B, because this part itself does not know that ropes cannot push;
+    % a pushing force counts as zero for the friction. S needs an inertia or a source of speed. slip is the speed of
+    % the drum relative to the rope.
+    % The default values are typical of a small mooring winch with a rope of natural fibre on steel.
+
+    nodes
+        S = foundation.mechanical.rotational.rotational;        % S:left
+        A = foundation.mechanical.translational.translational;  % A:left
+        B = foundation.mechanical.translational.translational;  % B:right
+    end
+
+    parameters
+        radius = {0.1, 'm'};      % Radius of the drum up to the middle of the rope
+        wrap = {540, 'deg'};      % Angle that the rope touches
+        friction = 0.12;          % Friction coefficient while slipping
+        static_friction = 0.15;   % Friction coefficient at rest
+        rope_mass = {0.5, 'kg'};  % Mass of the rope on the drum
+    end
+
+    outputs
+        slip = {0, 'm/s'};  % Speed of the drum relative to the rope, slip:right
+    end
+
+    variables
+        v = {value = {0, 'm/s'}, priority = priority.none};  % Speed of the rope from A to B
+        F_A = {0, 'N'};                                      % Pull of the rope at A
+        F_B = {0, 'N'};                                      % Pull of the rope at B
+        f_A = {0, 'N'};                                      % Force from A into the part
+        f_B = {0, 'N'};                                      % Force from B into the part
+    end
+
+    branches
+        f_A : A.f -> *;
+        f_B : B.f -> *;
+    end
+
+    components(ExternalAccess = observe)
+        grip = mechanics.ropes.rope_grip(radius = radius, wrap = wrap, friction = friction, static_friction = static_friction);  % at(1, 1)
+        rope = foundation.mechanical.rotational.inertia(inertia = rope_mass * radius^2);                                         % at(2, 1)
+    end
+
+    nodes(Access = private)
+        rim = foundation.mechanical.rotational.rotational;
+    end
+
+    branches
+        t_rim : rim.t -> *;
+    end
+
+    variables(Access = private)
+        t_rim = {0, 'N*m'};  % Torque of the rope on the forces at its ends
+    end
+
+    connections
+        connect(S, grip.R);
+        connect(grip.C, rope.I);
+        connect(rope.J, rim);
+    end
+
+    equations
+        assert(radius > {0, 'm'}, 'radius must be greater than 0 m');
+        assert(wrap > {0, 'deg'}, 'wrap must be greater than 0 deg');
+        assert(friction > 0, 'friction must be greater than 0');
+        assert(static_friction >= friction, 'static_friction must be friction or greater');
+        assert(rope_mass > {0, 'kg'}, 'rope_mass must be greater than 0 kg');
+        v == radius * rim.w;
+        A.v == v;
+        B.v == v;
+        F_A == -f_A;
+        F_B == f_B;
+        t_rim == radius * (F_A - F_B);
+        grip.leaving == max(F_B, {0, 'N'});
+        grip.arriving == max(F_A, {0, 'N'});
+        slip == radius * grip.w;
+        heat == grip.heat;
+    end
+end

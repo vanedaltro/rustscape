@@ -1,0 +1,9 @@
+function energy = contact_energy(depth, stiffness, soft)
+    % Energy that an elastic contact holds
+    % Integral of the spring force of foundation.mechanical.contact_force over the depth.
+    definitions
+        s = depth / soft;
+        entered = if s < 1, s^4 * (3 / 4 - 2 * s / 5) else (s^2 - 0.3) / 2 end;
+        energy = if depth > 0 * soft, stiffness * soft^2 * entered else 0 * stiffness * soft^2 end;
+    end
+end

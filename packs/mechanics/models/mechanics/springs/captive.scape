@@ -1,0 +1,111 @@
+component (Hidden = true) captive < driveline.heated
+    % Spring between two stops of its own
+    % Base for springs that are shut in with a preload. A part built on it sets the force of the spring for the way x,
+    % the energy that it holds, and its friction and damping.
+
+    nodes
+        R = foundation.mechanical.translational.translational;  % R:left
+        C = foundation.mechanical.translational.translational;  % C:right
+    end
+
+    parameters
+        travel = {50, 'mm'};                       % Way between both stops
+        stops = simscape.enum.hardstop.modechart;  % Rigid stops (modechart) or elastic ones (smooth)
+        stop_stiffness = {1e7, 'N/m'};             % Stiffness of the stops (smooth)
+        stop_damping = {5000, 'N*s/m'};            % Damping of the stops (smooth)
+    end
+
+    variables
+        x = {value = {0, 'm'}, priority = priority.high};  % Way of R toward C; zero at the outer stop
+        v = {0, 'm/s'};                                    % Speed of R relative to C
+        f = {0, 'N'};                                      % Force from R to C
+    end
+
+    branches
+        f : R.f -> C.f;
+    end
+
+    intermediates(ExternalAccess = observe)
+        push = {0, 'N'};  % Force of the spring
+        held = {0, 'J'};  % Energy in the spring
+        rub = {0, 'N'};   % Friction and damping
+        grip = {0, 'N'};  % Friction at rest
+    end
+
+    equations
+        assert(travel > {0, 'm'}, 'travel must be greater than 0 mm');
+        v == R.v - C.v;
+        der(x) == v;
+        heat == warmth;
+    end
+
+    if stops == simscape.enum.hardstop.smooth
+        parameters(Access = private)
+            soft = {0.01, 'mm'};
+        end
+
+        intermediates(Access = private, Energy = stored)
+            kept = held + mechanics.contact_energy(x - travel, stop_stiffness, soft) + mechanics.contact_energy(-x, stop_stiffness, soft);
+        end
+
+        intermediates(Access = private, Energy = lost)
+            warmth = rub * v + mechanics.contact_loss(x - travel, v, stop_damping, soft) + mechanics.contact_loss(-x, v, stop_damping, soft);
+        end
+
+        equations
+            assert(stop_stiffness > {0, 'N/m'}, 'stop_stiffness must be greater than 0 N/m');
+            assert(stop_damping >= {0, 'N*s/m'}, 'stop_damping must be 0 N*s/m or greater');
+            f == push + rub + foundation.mechanical.contact_force(x - travel, v, stop_stiffness, stop_damping, soft) ...
+                - foundation.mechanical.contact_force(-x, -v, stop_stiffness, stop_damping, soft);
+        end
+    else
+        intermediates(Access = private, Energy = stored)
+            kept = held;
+        end
+
+        intermediates(Access = private, Energy = lost)
+            warmth = rub * v;
+        end
+
+        equations(Initial = true)
+            assert(x >= {-1, 'nm'} && x <= travel + {1, 'nm'}, 'the run must start with x between 0 mm and travel');
+        end
+
+        modecharts(ExternalAccess = observe)
+            stop = modechart
+                modes
+                    mode START  % Only for finding out how the run begins
+                        equations
+                            f == push + rub;
+                        end
+                    end
+                    mode FREE
+                        equations
+                            f == push + rub;
+                        end
+                    end
+                    mode OUT  % At the outer stop
+                        equations
+                            v == {0, 'm/s'};
+                        end
+                    end
+                    mode IN  % At the inner stop
+                        equations
+                            v == {0, 'm/s'};
+                        end
+                    end
+                end
+                transitions
+                    START -> OUT : x <= {1, 'nm'} && v <= {1e-9, 'm/s'};
+                    START -> IN : x >= travel - {1, 'nm'} && v >= {-1e-9, 'm/s'};
+                    START -> FREE : x > {-1, 'm'};
+                    % Speeds below 1e-9 m/s are only rounding errors.
+                    FREE -> OUT : x <= {0, 'm'} && v < {-1e-9, 'm/s'};
+                    FREE -> IN : x >= travel && v > {1e-9, 'm/s'};
+                    OUT -> FREE : f > push + grip;
+                    IN -> FREE : f < push - grip;
+                end
+            end
+        end
+    end
+end

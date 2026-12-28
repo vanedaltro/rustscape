@@ -1,0 +1,75 @@
+component (Hidden = true) elastic < driveline.heated
+    % Spring with a block
+    % Base for springs between R and C. A part built on it sets the force of the spring for the way x, the energy that
+    % it holds and the way at which it goes solid.
+
+    nodes
+        R = foundation.mechanical.translational.translational;  % R:left
+        C = foundation.mechanical.translational.translational;  % C:right
+    end
+
+    parameters
+        friction = 0;                     % Friction inside the spring, as a share of its force
+        slow = {1, 'mm/s'};               % Speed below which this friction fades out
+        block_stiffness = {1e7, 'N/m'};   % Stiffness once it is solid
+        block_damping = {1000, 'N*s/m'};  % Damping once it is solid
+    end
+
+    variables
+        x = {value = {0, 'm'}, priority = priority.high};  % Way of R toward C since the spring was free
+        v = {0, 'm/s'};                                    % Speed of R relative to C
+        f = {0, 'N'};                                      % Force from R to C
+    end
+
+    branches
+        f : R.f -> C.f;
+    end
+
+    intermediates(ExternalAccess = observe)
+        force = {0, 'N'};  % Force of the spring without friction
+        held = {0, 'J'};   % Energy in the spring
+        room = {1, 'm'};   % Way until it is solid
+        share = friction;  % Share of the force that friction adds or takes away
+    end
+
+    intermediates(Access = private)
+        soft = {0.01, 'mm'};
+        rub = share * abs(force) * tanh(v / slow);
+    end
+
+    intermediates(Access = private, Energy = stored)
+        kept = held + mechanics.contact_energy(x - room, block_stiffness, soft);
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = rub * v + mechanics.contact_loss(x - room, v, block_damping, soft);
+    end
+
+    equations
+        assert(friction >= 0 && friction < 1, 'friction must be 0 or greater and less than 1');
+        assert(slow > {0, 'm/s'}, 'slow must be greater than 0 mm/s');
+        assert(block_stiffness > {0, 'N/m'}, 'block_stiffness must be greater than 0 N/m');
+        assert(block_damping >= {0, 'N*s/m'}, 'block_damping must be 0 N*s/m or greater');
+        v == R.v - C.v;
+        der(x) == v;
+        pull : f == force + rub + foundation.mechanical.contact_force(x - room, v, block_stiffness, block_damping, soft);
+        heat == warmth;
+    end
+
+    faults
+        fault broken
+            % It passes on almost nothing any more. What it held counts as lost.
+            parameters
+                drag = {1e-6, 'N*s/m'};  % What still holds loose ends
+            end
+            changes
+                kept = {0, 'J'};
+                warmth = drag * v^2;
+            end
+            equations
+                assert(drag >= {0, 'N*s/m'}, 'drag must be 0 N*s/m or more');
+                pull : f == drag * v;
+            end
+        end
+    end
+end

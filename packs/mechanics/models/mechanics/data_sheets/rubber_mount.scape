@@ -1,0 +1,18 @@
+function [extra, relax_time] = rubber_mount(stiffness, dynamic_stiffness, loss_factor, frequency)
+    % Further stiffness and relaxation of a rubber mount from its dynamic values
+    % For mechanics.mounts.rubber_mount. stiffness is the static one, dynamic_stiffness the part of the stiffness in
+    % step with the way at frequency, and loss_factor the part in step with the speed relative to that, which is the
+    % tangent of the loss angle.
+    % Equations: with w = 2 pi frequency, d = dynamic_stiffness - stiffness and l = loss_factor * dynamic_stiffness, w
+    % * relax_time = d/l and extra = (d^2 + l^2)/d. The mount has these values at this frequency only.
+    definitions
+        static = checked(stiffness, stiffness > 0 * stiffness, 'stiffness must be greater than 0 N/mm');
+        moving = checked(dynamic_stiffness, dynamic_stiffness > static, 'dynamic_stiffness must be greater than stiffness');
+        share = checked(loss_factor, loss_factor > 0, 'loss_factor must be greater than 0');
+        rate = 2 * pi * checked(value(frequency, 'Hz'), frequency > 0 * frequency, 'frequency must be greater than 0 Hz') * {1, '1/s'};
+        d = moving - static;
+        l = share * moving;
+        extra = (d^2 + l^2) / d;
+        relax_time = d / l / rate;
+    end
+end

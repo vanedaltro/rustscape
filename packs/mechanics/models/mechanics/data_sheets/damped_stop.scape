@@ -1,0 +1,16 @@
+function [damping, force] = damped_stop(mass, speed, stroke, push)
+    % Damping of a stop for a mass that arrives
+    % For mechanics.guides.damped_stop. mass arrives with speed and is pushed by push at the same time, for example by
+    % a cylinder or its weight; 0 N if it only rolls. force is the even force with which the stop then brakes.
+    % Equations: the kinetic energy and the work of push on stroke become heat, so force = mass * speed^2/(2 stroke) +
+    % push. The speed falls with the root of the way that is left, and damping = force/speed^2. The spring of the stop
+    % is neglected.
+    definitions
+        heavy = checked(mass, mass > 0 * mass, 'mass must be greater than 0 kg');
+        rate = checked(speed, speed > 0 * speed, 'speed must be greater than 0 m/s');
+        way = checked(stroke, stroke > 0 * stroke, 'stroke must be greater than 0 mm');
+        help = checked(push, push >= 0 * push, 'push must be 0 N or greater');
+        force = heavy * rate^2 / (2 * way) + help;
+        damping = force / rate^2;
+    end
+end

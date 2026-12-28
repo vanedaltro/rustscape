@@ -1,0 +1,20 @@
+function [force, friction, gas_len] = gas_spring(out_push, out_pull, in_push, travel, rod, exponent)
+    % Force, friction and gas of a gas spring from the forces of its data sheet
+    % For mechanics.springs.gas_spring at 20 degC. out_push and in_push are the forces that push the rod slowly in, at
+    % the beginning and at the end of travel, and out_pull is the force with which the rod comes out at the beginning.
+    % travel and exponent are those of the spring; data sheets measure slowly, so exponent is near 1.
+    % Equations: force = (out_push + out_pull)/2 and friction = (out_push - out_pull)/2. With r as the ratio of the
+    % pressures of the gas at the end and at the beginning, gas_len = travel/(1 - r^(-1/exponent)). Numbers that
+    % contradict each other are refused.
+    definitions
+        pull = checked(out_pull, out_pull > 0 * out_pull && out_push >= out_pull, 'out_push must be at least out_pull, and both greater than 0 N');
+        push = checked(in_push, in_push > out_push, 'in_push must be greater than out_push, because the gas is pressed together');
+        way = checked(travel, travel > 0 * travel, 'travel must be greater than 0 mm');
+        polytropic = checked(exponent, exponent >= 1 && exponent <= 1.67, 'exponent must be between 1 and 1.67');
+        air = {101325, 'Pa'} * pi * checked(rod, rod > 0 * rod, 'rod must be greater than 0 mm')^2 / 4;
+        force = (out_push + pull) / 2;
+        friction = (out_push - pull) / 2;
+        ratio = double((push - friction + air) / (force + air));
+        gas_len = way / (1 - ratio^(-1 / polytropic));
+    end
+end

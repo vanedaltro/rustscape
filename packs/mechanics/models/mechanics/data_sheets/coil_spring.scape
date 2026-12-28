@@ -1,0 +1,18 @@
+function [rate, stress, block] = coil_spring(wire, diameter, turns, end_turns, shear_modulus, load, strength)
+    % Rate and stress of a coil spring from its size
+    % Gives rate, the shear stress at load, and the length block at which its turns touch, for a round wire. diameter
+    % is the mean one, turns are those that bend and end_turns those that lie flat.
+    % Equations: rate = shear_modulus * wire^4/(8 * diameter^3 * turns), and with c = diameter/wire the stress is (c +
+    % 0.5)/(c - 0.75) * 8 * diameter * load/(pi * wire^3). A load that gives more stress than strength is refused, and
+    % so is a wire that cannot be wound: diameter/wire must be between 3 and 30.
+    definitions
+        thick = checked(wire, wire > 0 * wire, 'wire must be greater than 0 mm');
+        bent = checked(diameter, diameter >= 3 * thick && diameter <= 30 * thick, 'diameter/wire must be between 3 and 30');
+        count = checked(turns, turns > 0 && end_turns >= 0, 'turns must be greater than 0 and end_turns 0 or greater');
+        shear = checked(shear_modulus, shear_modulus > 0 * shear_modulus, 'shear_modulus must be greater than 0 GPa');
+        [rate, each] = mechanics.springs.wound_wire(thick, bent, count, shear);
+        loaded = each * abs(load);
+        stress = checked(loaded, loaded <= strength, 'load gives more stress in the wire than strength');
+        block = (count + end_turns) * thick;
+    end
+end

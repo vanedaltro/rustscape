@@ -1,0 +1,72 @@
+component rope < driveline.heated
+    % Rope
+    % A rope between R and C that stretches a little and hangs loose instead of pushing.
+    %
+    % Assumptions: the rope has no weight, and its stretch is small. Its force is the same along it.
+    % Equations: the rope is stretched by x if R is ahead of C. The force is stiffness/len * (x + damping_time *
+    % der(x)), or zero if this is negative.
+    % Energy: stores stiffness * x^2/(2 len) while it is stretched, and makes heat of its damping.
+    % Limits: x at the start says how tight it is; a negative one is slack.
+    % The default values are those of a steel rope of 6 mm.
+
+    nodes
+        R = foundation.mechanical.translational.translational;  % R:left
+        C = foundation.mechanical.translational.translational;  % C:right
+    end
+
+    parameters
+        stiffness = {1.4e6, 'N'};  % Force for each part of stretch: modulus of the rope times its metal section
+        len = {5, 'm'};            % Length without load
+        damping_time = {3, 'ms'};  % Damping of the rope relative to its stiffness
+    end
+
+    variables
+        x = {value = {0, 'm'}, priority = priority.high};  % Stretch; negative if the rope is slack
+        v = {0, 'm/s'};                                    % Speed of R relative to C
+        f = {0, 'N'};                                      % Force from R to C, which pulls both together
+    end
+
+    branches
+        f : R.f -> C.f;
+    end
+
+    intermediates(Access = private)
+        rate = stiffness / len;
+        tight = rate * max(x, {0, 'm'});
+    end
+
+    intermediates(Access = private, Energy = stored)
+        kept = rate * max(x, {0, 'm'})^2 / 2;
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = (f - tight) * v;
+    end
+
+    equations
+        assert(stiffness > {0, 'N'}, 'stiffness must be greater than 0 N');
+        assert(len > {0, 'm'}, 'len must be greater than 0 m');
+        assert(damping_time >= {0, 's'}, 'damping_time must be 0 s or greater');
+        v == R.v - C.v;
+        der(x) == v;
+        pull : f == max(rate * (x + damping_time * v), {0, 'N'});
+        heat == warmth;
+    end
+
+    faults
+        fault torn
+            % The rope is torn. What it held counts as lost.
+            parameters
+                drag = {1e-6, 'N*s/m'};  % What still holds loose ends
+            end
+            changes
+                kept = {0, 'J'};
+                warmth = drag * v^2;
+            end
+            equations
+                assert(drag >= {0, 'N*s/m'}, 'drag must be 0 N*s/m or more');
+                pull : f == drag * v;
+            end
+        end
+    end
+end

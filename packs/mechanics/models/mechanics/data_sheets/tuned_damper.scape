@@ -1,0 +1,15 @@
+function [frequency, damping, largest] = tuned_damper(machine_mass, machine_frequency, mass)
+    % Best frequency and damping of a tuned damper
+    % For mechanics.mounts.tuned_damper on a machine with machine_mass on a spring without damping, whose natural
+    % frequency is machine_frequency. largest is the largest amplitude of the machine at any frequency, relative to
+    % its way under the same force at rest.
+    % Equations: with r = mass/machine_mass, J. P. Den Hartog found frequency = machine_frequency/(1 + r), damping =
+    % sqrt(3 r/(8 (1 + r))) and largest = sqrt(1 + 2/r), for a force on the machine whose size does not depend on the
+    % frequency. The two peaks are equal at these values to within a few thousandths.
+    definitions
+        r = double(checked(mass / machine_mass, mass > 0 * mass && machine_mass > 0 * machine_mass, 'mass and machine_mass must be greater than 0 kg'));
+        frequency = checked(machine_frequency, machine_frequency > 0 * machine_frequency, 'machine_frequency must be greater than 0 Hz') / (1 + r);
+        damping = sqrt(3 * r / (8 * (1 + r)));
+        largest = sqrt(1 + 2 / r);
+    end
+end

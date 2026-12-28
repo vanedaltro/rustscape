@@ -1,0 +1,96 @@
+component damped_stop < driveline.heated
+    % Damped stop
+    % A plunger in oil that catches a moving mass softly at the end of its way, and then comes out again by a spring.
+    %
+    % Assumptions: the plunger has no mass, and the oil is not compressed. What arrives only touches the plunger, so
+    % it can leave again at any time.
+    % Equations: x is the way of R toward C beyond the plunger at rest, and y the way of the plunger. While they
+    % touch, y = x. The force is return_preload + return_rate * y plus that of the oil: damping * der(y)^2/(1 -
+    % y/stroke) on the way in, and return_damping * der(y) on the way out. The holes for the oil close along the way,
+    % so that a mass slows down evenly if damping = mass/(2 stroke). After stroke, the plunger meets a bottom with
+    % bottom_stiffness and bottom_damping. If R goes away faster than the plunger comes out, they part.
+    % Energy: stores that of the spring and of the bottom, and makes heat in the oil.
+    % Limits: x at the start is negative if R is still away. The holes keep one twentieth of their size at the end.
+    % mechanics.data_sheets.damped_stop gives the damping for a mass that is also pushed.
+    % The default values are typical of a small stop for 20 kg.
+
+    nodes
+        R = foundation.mechanical.translational.translational;  % R:left
+        C = foundation.mechanical.translational.translational;  % C:right
+    end
+
+    parameters
+        stroke = {25, 'mm'};               % Way of the plunger
+        damping = {400, 'N*s^2/m^2'};      % Force of the oil for the square of the speed, at the beginning of the way
+        return_rate = {600, 'N/m'};        % Rate of the spring
+        return_preload = {10, 'N'};        % Force of the spring at the beginning of the way
+        return_damping = {200, 'N*s/m'};   % Damping of the way out
+        bottom_stiffness = {1e7, 'N/m'};   % Stiffness at the end of the way
+        bottom_damping = {5000, 'N*s/m'};  % Damping at the end of the way
+    end
+
+    variables
+        x = {value = {0, 'm'}, priority = priority.high};  % Way of R toward C, zero where it meets the plunger at rest
+        y = {value = {0, 'm'}, priority = priority.high};  % Way of the plunger
+        v = {0, 'm/s'};                                    % Speed of R relative to C
+        u = {0, 'm/s'};                                    % Speed of the plunger
+        f = {0, 'N'};                                      % Force from R to C
+    end
+
+    branches
+        f : R.f -> C.f;
+    end
+
+    intermediates(Access = private)
+        soft = {0.01, 'mm'};
+        out = {0.01, 'mm'};  % Way on which the preload of the spring begins, so that the plunger comes to rest
+        spring = return_rate * y + return_preload * (if y < out, y / out else 1 end);
+        oil = if nozc(u) > {0, 'm/s'}, damping * u^2 / max(1 - y / stroke, 0.05) else return_damping * u end;
+        resisting = spring + oil + foundation.mechanical.contact_force(y - stroke, u, bottom_stiffness, bottom_damping, soft);
+    end
+
+    intermediates(Access = private, Energy = stored)
+        kept = return_rate * y^2 / 2 + return_preload * (if y < out, y^2 / out / 2 else y - out / 2 end) + mechanics.contact_energy(y - stroke, bottom_stiffness, soft);
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = oil * u + mechanics.contact_loss(y - stroke, u, bottom_damping, soft);
+    end
+
+    equations
+        assert(stroke > {0, 'm'}, 'stroke must be greater than 0 mm');
+        assert(damping >= {0, 'N*s^2/m^2'}, 'damping must be 0 N*s^2/m^2 or greater');
+        assert(return_rate >= {0, 'N/m'}, 'return_rate must be 0 N/m or greater');
+        assert(return_preload > {0, 'N'}, 'return_preload must be greater than 0 N');
+        assert(return_damping > {0, 'N*s/m'}, 'return_damping must be greater than 0 N*s/m');
+        assert(bottom_stiffness > {0, 'N/m'}, 'bottom_stiffness must be greater than 0 N/m');
+        assert(bottom_damping >= {0, 'N*s/m'}, 'bottom_damping must be 0 N*s/m or greater');
+        v == R.v - C.v;
+        der(x) == v;
+        der(y) == u;
+        heat == warmth;
+    end
+
+    modecharts(ExternalAccess = observe)
+        contact = modechart
+            modes
+                mode APART
+                    equations
+                        f == {0, 'N'};
+                        resisting == {0, 'N'};
+                    end
+                end
+                mode TOUCHING
+                    equations
+                        f == resisting;
+                        u == v;
+                    end
+                end
+            end
+            transitions
+                APART -> TOUCHING : x >= y && v > u;
+                TOUCHING -> APART : f < {0, 'N'};
+            end
+        end
+    end
+end

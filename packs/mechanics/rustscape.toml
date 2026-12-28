@@ -1,0 +1,8 @@
+[package]
+name = "mechanics"
+version = "0.1.0"
+description = "Springs, dampers, mounts, linkages, cams, ropes, guides and stops"
+license = "MIT"
+
+[dependencies]
+driveline = { version = "0.1", path = "../driveline" }
