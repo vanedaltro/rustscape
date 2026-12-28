@@ -29,7 +29,7 @@ pub(super) struct Answer<'a> {
 }
 
 /// A number with as many digits as a person needs.
-fn short(value: f64) -> String {
+pub(in crate::session) fn short(value: f64) -> String {
     let text = format!("{value:.5e}");
     let Some((digits, power)) = text.split_once('e') else { return text };
     let digits = if digits.contains('.') {
@@ -45,7 +45,7 @@ fn short(value: f64) -> String {
 }
 
 /// A field of a table, in quotes if necessary.
-fn quote(text: &str) -> String {
+pub(super) fn quote(text: &str) -> String {
     if text.contains([',', '"', '\n', '\r']) {
         format!("\"{}\"", text.replace('"', "\"\""))
     } else {
@@ -83,7 +83,7 @@ fn ending(own: Ending) -> &'static str {
     }
 }
 
-fn plural(count: usize, one: &str) -> String {
+pub(in crate::session) fn plural(count: usize, one: &str) -> String {
     if count == 1 { format!("1 {one}") } else { format!("{count} {one}s") }
 }
 
@@ -429,7 +429,7 @@ impl Answer<'_> {
 }
 
 /// A message as described in `docs/command-line.md`.
-fn machine_readable(message: &Diagnostic) -> Value {
+pub(in crate::session) fn machine_readable(message: &Diagnostic) -> Value {
     let labels: Vec<Value> = message
         .labels
         .iter()

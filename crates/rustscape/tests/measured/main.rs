@@ -2,4 +2,5 @@
 #![allow(clippy::unwrap_used, clippy::float_cmp)]
 
 mod damaged;
+mod fits;
 mod tables;

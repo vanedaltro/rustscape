@@ -73,6 +73,8 @@ pub struct InputFunction {
     rate: Option<solver::TimeFunction>,
     timing: Timing,
     unit: Option<String>,
+    /// Points that are joined by straight lines, instead of all the rest.
+    points: Option<Arc<[(f64, f64)]>>,
 }
 
 fn timed<E: Into<HostError>>(
@@ -88,7 +90,32 @@ impl InputFunction {
     pub fn new<E: Into<HostError>>(
         function: impl Fn(f64) -> Result<f64, E> + Send + Sync + 'static,
     ) -> Self {
-        Self { value: timed(function), rate: None, timing: Timing::Sampled(None), unit: None }
+        let timing = Timing::Sampled(None);
+        Self { value: timed(function), rate: None, timing, unit: None, points: None }
+    }
+
+    /// Joins points by straight lines, as for something that was measured. Each has a
+    /// time in seconds and a value. Before the first and after the last one, the input
+    /// keeps their values. Two points with the same time are a jump. The rate of change
+    /// is known, and the solver ends its steps at the points.
+    ///
+    /// What happened between two points is lost: an input that changed faster than it
+    /// was measured is only as good as these lines. Neither [`every`](Self::every) nor
+    /// [`continuous`](Self::continuous) or [`with_rate`](Self::with_rate) has an effect
+    /// on it.
+    ///
+    /// Points that make no sense, or none, are found when it is given to a simulation.
+    ///
+    /// ```
+    /// use rustscape::session::InputFunction;
+    ///
+    /// let current = InputFunction::through(vec![(0.0, 1.0), (10.0, 1.2)]).in_unit("mA");
+    /// ```
+    #[must_use]
+    pub fn through(points: Vec<(f64, f64)>) -> Self {
+        let mut own = Self::new(|_| Ok::<f64, HostError>(f64::NAN));
+        own.points = Some(points.into());
+        own
     }
 
     /// Sets the time between samples in seconds.
@@ -134,6 +161,16 @@ impl InputFunction {
         own: &Unit,
         stop: f64,
     ) -> Result<solver::InputFunction, Diagnostic> {
+        if let Some(points) = &self.points {
+            let convert = |(time, value): &(f64, f64)| {
+                Ok((*time, to_si(name, own, *value, self.unit.as_deref())?))
+            };
+            let points = points.iter().map(convert).collect::<Result<Vec<_>, Diagnostic>>()?;
+            return solver::InputFunction::through(&points).map_err(|mut problem| {
+                problem.message = format!("`{name}`: {}", problem.message);
+                problem
+            });
+        }
         let (mut value, mut rate) = (Arc::clone(&self.value), self.rate.clone());
         if let Some(unit) = &self.unit {
             // A unit that does not fit is found now.
@@ -175,6 +212,7 @@ impl fmt::Debug for InputFunction {
         f.debug_struct("InputFunction")
             .field("timing", &self.timing)
             .field("unit", &self.unit)
+            .field("points", &self.points.as_ref().map(|own| own.len()))
             .finish_non_exhaustive()
     }
 }

@@ -7,14 +7,13 @@
 mod cell;
 mod layout;
 mod names;
+mod report;
 mod text;
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use super::Outcome;
-use super::quantity::parse;
-use crate::units::{Temperature, Unit};
 use crate::{Diagnostic, Origin};
 
 use cell::{Clock, Marks, is_missing, marks, number};
@@ -182,6 +181,8 @@ pub struct TableColumn {
     pub missing: usize,
     /// How many cells were left out because they cannot be read.
     pub unreadable: usize,
+    /// The first of them and its line.
+    pub first_unreadable: Option<(usize, String)>,
     /// The first cells as they were written.
     pub shown: Vec<String>,
     /// The day and second of the first time of the clock.
@@ -410,7 +411,9 @@ impl MeasuredTable {
         let order = reading.dates.or(clock.order().0).unwrap_or(DateOrder::DayFirst);
         let form = reading.clock.unwrap_or(ClockForm::HoursMinutes);
         let (other, later) = clock.moment(order, form)?;
-        Some(difference((day, seconds), (other, later)))
+        let time = difference((day, seconds), (other, later));
+        // Without dates, long before the first row means after midnight.
+        Some(if !own.has_dates && time < -43200.0 { time + 86400.0 } else { time })
     }
 }
 
@@ -434,18 +437,6 @@ fn difference(from: (i64, f64), to: (i64, f64)) -> f64 {
 fn origin(file: &Arc<str>, line: usize, column: usize) -> Origin {
     let small = |own: usize| u32::try_from(own).unwrap_or(u32::MAX);
     Origin::Source { file: Arc::clone(file), line: small(line), column: small(column) }
-}
-
-/// The unit of a column, which can also be a part of a hundred.
-pub(super) fn unit_of(text: &str) -> Result<(Unit, f64), Diagnostic> {
-    if text == "%" { Ok((Unit::one(), 0.01)) } else { Ok((parse(text)?, 1.0)) }
-}
-
-/// A value of a column in SI units.
-pub(super) fn to_si((unit, factor): &(Unit, f64), own: &Unit, value: f64) -> f64 {
-    let is_difference = [unit, own].iter().any(|unit| unit.to_string().starts_with("delta"));
-    let kind = if is_difference { Temperature::Difference } else { Temperature::Absolute };
-    unit.to_si(value * factor, kind)
 }
 
 impl Reader<'_> {
@@ -659,6 +650,21 @@ impl Reader<'_> {
         (order, form)
     }
 
+    fn left_out(&self, record: &Record, problem: &str) -> Diagnostic {
+        let text = format!("line {} was left out: {problem}", record.line);
+        Diagnostic::warning("unreadable-row", text)
+            .at(&self.at(record, None), "is not a row of the table")
+            .with_excerpt(short(&self.text[record.begin..record.end]))
+    }
+
+    fn too_short(&self, record: &Record, count: usize) -> Diagnostic {
+        let text =
+            format!("line {} has {count} values instead of {}", record.line, self.layout.count);
+        Diagnostic::warning("unreadable-row", text)
+            .at(&self.at(record, None), "is too short")
+            .help("the values that are there are used from the left")
+    }
+
     fn read(self) -> Read<MeasuredTable> {
         let survey = self.survey()?;
         let two = self.layout.question.iter().map(|own| {
@@ -684,6 +690,7 @@ impl Reader<'_> {
                 values: Vec::new(),
                 missing: 0,
                 unreadable: 0,
+                first_unreadable: None,
                 shown: Vec::new(),
                 begin: None,
                 has_dates: seen.has_date,
@@ -695,30 +702,20 @@ impl Reader<'_> {
         let mut night = None;
         self.each(|record, fields| {
             if let Some(problem) = self.problem_of(record, fields) {
-                rows.add(|| {
-                    let line = &self.text[record.begin..record.end];
-                    let text = format!("line {} was left out: {problem}", record.line);
-                    Diagnostic::warning("unreadable-row", text)
-                        .at(&self.at(record, None), "is not a row of the table")
-                        .with_excerpt(short(line))
-                });
+                rows.add(|| self.left_out(record, &problem));
                 return;
             }
             lines.push(record.line);
             if fields.len() < columns.len() {
-                short_rows.add(|| {
-                    let (own, all) = (fields.len(), columns.len());
-                    let text = format!("line {} has {own} values instead of {all}", record.line);
-                    Diagnostic::warning("unreadable-row", text)
-                        .at(&self.at(record, None), "is too short")
-                        .help("the values that are there are used from the left")
-                });
+                short_rows.add(|| self.too_short(record, fields.len()));
             }
             for (k, own) in columns.iter_mut().enumerate() {
                 let field = fields.get(k);
                 let text = field.map_or("", |own| &*own.text);
                 let before = own.days;
                 if !own.add(text, decimal, &self.reading.missing) {
+                    let first = &mut own.column.first_unreadable;
+                    first.get_or_insert_with(|| (record.line, short(text)));
                     cells.add(|| {
                         let what = match own.column.kind {
                             ColumnKind::Clock => "a time like the others",

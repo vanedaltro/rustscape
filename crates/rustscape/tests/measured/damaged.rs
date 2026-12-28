@@ -1,5 +1,7 @@
 //! Tables that are damaged, and bytes that are no tables.
 
+use std::fmt::Write;
+
 use rustscape::session::{MeasuredTable, TableReading};
 
 use crate::tables::read;
@@ -58,7 +60,7 @@ fn damaged_lines_are_named_and_left_out() {
     // Many mistakes are counted.
     let mut text = "t,x\n".to_owned();
     for k in 0..100 {
-        text += &format!("{k},{}\n", if k % 3 == 0 { "?!" } else { "1" });
+        writeln!(text, "{k},{}", if k % 3 == 0 { "?!" } else { "1" }).unwrap();
     }
     let own = read(&text, &[]);
     assert_eq!((own.columns[1].unreadable, own.notes.len()), (34, 6));
@@ -94,7 +96,7 @@ const SEEDS: [&[u8]; 9] = [
     b"# t x\n0 1\n1 2\n 2  3\n",
     b"\"a, \"\"b\"\"\",\"c\nd\"\n1,\"2\"\n3,4\n",
     b"01/02/2024 10:00 PM;1\n2024-02-29T23:59:60Z;2\n1-Jan-24;3\n",
-    b"\xff\xfet\0;\0x\0\n\0001\0;\0002\0\n\0003\0;\0004\0\n\0",
+    b"\xff\xfet\0;\0x\0\n\x001\0;\x002\0\n\x003\0;\x004\0\n\0",
     b"M,1\nA,2\n\nT,C\ns,V\n-1E-3,5\n0,6,7\n1\n",
     b"1 000,2 000\n2 000,3 000\n",
 ];
@@ -170,7 +172,7 @@ fn no_bytes_stop_the_reader() {
         let own = match MeasuredTable::read("data.csv", &bytes, &reading) {
             Ok(own) => own,
             Err(error) => {
-                assert!(!error.message().is_empty());
+                assert_ne!(error.message(), "");
                 continue;
             }
         };

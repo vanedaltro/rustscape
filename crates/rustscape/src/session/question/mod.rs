@@ -1,7 +1,8 @@
 //! Questions about designs, as people write them in files and options, and answers
 //! for people and programs.
 
-mod answer;
+pub(super) mod answer;
+mod fit;
 
 use std::collections::BTreeMap;
 
@@ -15,6 +16,10 @@ use crate::Diagnostic;
 use crate::units::{Registry, Temperature, Unit};
 
 pub use answer::AnswerFormat;
+pub use fit::{
+    FitError, FitPoint, FitQuestion, FitSeries, FitTexts, FitTrial, FittedSeries, FoundFit,
+    PointUse, TrialTexts,
+};
 
 type Read<T> = Result<T, Diagnostic>;
 

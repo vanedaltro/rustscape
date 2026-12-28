@@ -267,7 +267,7 @@ impl Layout {
         // Those directly before the first row that can belong to it.
         let last_misfit = before.iter().rposition(|own| !self.can_name(own));
         let heads = &before[last_misfit.map_or(0, |own| own + 1)..];
-        let units = heads.iter().rposition(|own| has_units(own)).filter(|own| *own > 0);
+        let units = heads.iter().rposition(has_units).filter(|own| *own > 0);
         if let Some(units) = units {
             self.take(&heads[units - 1]);
             self.take_units(&heads[units]);

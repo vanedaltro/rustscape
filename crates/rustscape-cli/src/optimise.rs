@@ -220,7 +220,7 @@ fn search(arguments: &Arguments) -> Outcome<OptimiseOptions> {
     Ok(own)
 }
 
-fn count<T: std::str::FromStr>(arguments: &Arguments, name: &str) -> Outcome<Option<T>> {
+pub fn count<T: std::str::FromStr>(arguments: &Arguments, name: &str) -> Outcome<Option<T>> {
     let Some(text) = arguments.text(name)? else { return Ok(None) };
     match text.trim().parse() {
         Ok(number) => Ok(Some(number)),
@@ -228,7 +228,7 @@ fn count<T: std::str::FromStr>(arguments: &Arguments, name: &str) -> Outcome<Opt
     }
 }
 
-fn format(name: Option<&str>) -> Outcome<AnswerFormat> {
+pub fn format(name: Option<&str>) -> Outcome<AnswerFormat> {
     match name {
         None | Some("text") => Ok(AnswerFormat::Text),
         Some("csv") => Ok(AnswerFormat::Csv),
@@ -239,7 +239,7 @@ fn format(name: Option<&str>) -> Outcome<AnswerFormat> {
     }
 }
 
-fn to_file(path: &Path) -> Outcome<(PathBuf, AnswerFormat)> {
+pub fn to_file(path: &Path) -> Outcome<(PathBuf, AnswerFormat)> {
     let ending = path.extension().map(|own| own.to_string_lossy().to_ascii_lowercase());
     match ending.as_deref() {
         Some("csv") => Ok((path.to_owned(), AnswerFormat::Csv)),
