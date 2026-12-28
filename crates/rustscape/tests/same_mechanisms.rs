@@ -615,8 +615,8 @@ fn a_sea_is_the_same_in_text_and_in_rust() {
     ];
     let seat = Frame::from_angles([0.0, 0.0, -12.0], [0.0, 0.0, 10.0_f64.to_radians()]);
     m.drag("rub", Drag::new(spar, seat, table(6, 6, &linear), table(6, 6, &quadratic)));
-    let plate = Morison::new(spar, [0.0, 0.0, -14.0], Z).with_drag(1e5, 2e4);
-    m.morison("plate", plate.with_inertia(3e4, 2e5, 1e4));
+    let own = Morison::new(spar, [0.0, 0.0, -14.0], Z).with_drag(1e5, 2e4);
+    m.morison("plate", own.with_inertia(3e4, 2e5, 1e4));
     same(&format!("{text}{end}    end\nend"), m, 2.0);
 }
 

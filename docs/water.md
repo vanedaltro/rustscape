@@ -2,7 +2,7 @@
 
 A buoy or a ship makes waves when it moves, and waves push it. How much depends on its shape, and other programs compute that from a mesh: WAMIT, Aqwa, NEMOH and Capytaine. rustscape reads their results, checks them, and turns them into equations that run in time.
 
-So far one body can move up and down (`heave`) as a component in Scape, in water at rest or in waves. The tables and the memories are there for all six motions of several bodies, but [mechanisms](multibody.md) do not use them yet. All of this is the module `waves` of `rustscape`, and the command `rustscape waves`.
+One body that moves up and down (`heave`) becomes a component in Scape. Several bodies, or one that moves in more ways, become a [mechanism](multibody.md) in which they also push each other through the water. Both can be in water at rest or in waves. All of this is the module `waves` of `rustscape`, and the command `rustscape waves`.
 
 ## A sphere that is dropped
 
@@ -27,7 +27,56 @@ The theory is linear. It takes the motion as small, the buoyancy as growing even
 - 5.4 % of the drop after a drop by a tenth of the diameter, and
 - 35 % after one by half of the diameter, when the sphere leaves the water completely.
 
-More states or a finer table do not help against this. Large motions need the buoyancy of the real shape, which rustscape does not have yet, and **a run gives no warning when a body moves too far**. Look at `z`: it should stay small against the draught of the body and the width at its surface.
+More states or a finer table do not help against this. Large motions need the buoyancy of the real shape, which rustscape does not have yet.
+
+**A run warns** when a body moves by more than a fifth of its size. By then the buoyancy of a sphere that floats half under water is wrong by 5 %, and at half its diameter by a third. The files do not say how large a body is, only its volume and its stiffness. `write` makes an estimate from them, the height of a body with straight sides that floats half under water, and calls it so: 6.7 m for this sphere, whose diameter is 10 m. Set `size` if you know better. The run goes on after the warning.
+
+## Several bodies in all motions
+
+With `--mechanism`, `write` makes a [mechanism](multibody.md#bodies-in-water) of all bodies of the file, or of the one that `--body` names. RM3 is a public example of WEC-Sim, a float that slides on a spar:
+
+```console
+$ rustscape waves write rm3.h5 --mechanism --motions heave --repair --sea regular --height '2.5 m' --period '8 s' --soft-start '100 s' -o rm3.scape
+```
+
+The text has the bodies, and items for their added mass, buoyancy and memory and for the sea. Added mass and memory go across the bodies, so one feels the waves that another makes. All tables of numbers are in the text, 160 kB for two bodies in all motions and 200 waves.
+
+Nothing holds the bodies yet. The next step is yours: change the joints, and add springs, dampers and ports. For RM3 with its generator, the float slides on the spar:
+
+```scape
+mechanism generator
+  bodies
+    float = point({725.8, 't'});
+    spar = point({886.7, 't'});
+  end
+  joints
+    spar_joint = prismatic(ground, spar, [0 0 1], on_parent = {[0 0 -21.29], 'm'});
+    float_joint = prismatic(spar, float, [0 0 1], on_parent = {[0 0 20.57], 'm'}, ...
+        damping = {1200, 'kN*s/m'});
+  end
+end
+```
+
+`--motions` is `heave`, or `surge,heave,pitch` for bodies that stay in a plane, or all six if it is left out.
+
+**What the file does not say is asked for**, and nothing is taken as zero instead:
+
+| Option | Needed |
+|---|---|
+| `--inertia 'float=2.1e7 2.1e7 3.7e7'` | For bodies that turn. Moments of inertia about the centre of mass, in kg m^2. No program writes them |
+| `--centre 'float=0 0 -0.72'` | If the file has no centre of mass. The height counts from the surface at rest |
+| `--reference 'float=0 0 0'` | If the file does not say about which point it takes moments |
+| `--mass 'float=725833'` | Never. Without it, a body weighs as much as the water that it displaces |
+
+With one body, the name can be left out. A body with another mass than the water that it displaces, such as a flap on the seabed, needs a joint that holds it: its lift and its weight are two forces here. The weight counts once, although the stiffness in the files contains its moment.
+
+A body that nothing holds drifts slowly in waves, by an amount that grows with the square of their height. Real waves do this too, but linear theory has only a part of that force. **Do not trust such a drift**; hold the body with a mooring, or look at the motions around it only.
+
+Waves push a body where it rests, not where it has drifted to.
+
+### Drag, slender parts and currents
+
+Potential flow knows no friction and no eddies. [Mechanisms](multibody.md#waves-currents-and-drag) add them: `drag` for a whole body, `morison` for slender parts, and a current in `waves`.
 
 ## Read and check a file
 
@@ -104,9 +153,11 @@ A sea is a sum of waves, 200 if `--count` says nothing. All have the same energy
 
 The component records the height at the origin as `surface` and the force as `wave`.
 
+A mechanism records the height as `sea.surface`, and the forces and moments on each body along the axes of the ground, such as `sea.float.fz`.
+
 ## In Rust
 
-The module `waves` has more: seas from a table of a spectrum or from measured heights, waves from many directions, and memories of several bodies.
+The module `waves` has more: `Floating` writes mechanisms, and there are seas from a table of a spectrum or from measured heights, waves from many directions, and memories of several bodies.
 
 ```rust
 use rustscape::waves::{Coefficients, FitOptions, Memory, Motion, Sea, SeaOptions, Spectrum};
@@ -127,7 +178,41 @@ fn prepare(own: &Coefficients) -> Result<(), rustscape::Diagnostic> {
 
 `rustscape::waves::open` reads a file. `z` points up from the surface at rest, a direction is where waves go, turned from `x` to `y`, and moments are about `Body::reference`. The phases of all programs are brought to one rule: a force is the real part of `X a exp(i w t)`, where `a exp(i w t)` is the height at the origin.
 
+## Compared with WEC-Sim
+
+[WEC-Sim](https://github.com/WEC-Sim/WEC-Sim) keeps results of some runs to test itself. Five of them are RM3 in heave with a generator of 1200 kN s/m, for 200 s, in waves that grow for 100 s. The tests compare these with the mechanism that `write` makes from the same table. The numbers are the largest difference at any time, as a part of the largest value:
+
+| Case of WEC-Sim | Float | Spar | Force of the generator | Its mean power |
+|---|---|---|---|---|
+| `regular`: a wave of 2.5 m and 8 s, coefficients of one frequency | 0.7 % | 1.3 % | 0.8 % | 1.3 % |
+| `regularCIC`: the same, with the integral of Cummins | 0.5 % | 1.1 % | 0.6 % | 1.0 % |
+| `regularSS`: the same, with a state space | 0.2 % * | 0.8 % * | 0.3 % * | 0.5 % * |
+| `irregularCIC`: Pierson-Moskowitz, 2.5 m and 8 s | 0.3 % ** | 0.8 % | 0.5 % | 0.5 % |
+| `irregularSS`: the same, with a state space | 0.1 % * | 0.7 % * | 0.2 % * | 0.2 % * |
+
+\* With the two states for each body that the file of WEC-Sim has for these cases. They are too few: at the frequency of the wave, the added mass of the float is 7 % too large. With a memory that follows the table, both cases are 3 % away at the float, and just as far are the other cases of WEC-Sim. So these states are the reason.
+
+\** The waves follow from this curve, so it is no test. WEC-Sim draws the phases of its waves with a generator of MATLAB whose way from the seed to the numbers is not published, and does not store them. The tests take the 500 frequencies of WEC-Sim, which can be computed, and find the amplitudes and phases that explain the float in `irregularCIC`. The spar in the same case, and both bodies in `irregularSS`, then follow without another choice.
+
+The force is not stored; it is the damping times the difference of the stored speeds of both bodies. What remains of the difference, up to 1.3 % at the spar, was not traced to one cause.
+
+The two programs do not compute the same way:
+
+| | WEC-Sim, in these cases | rustscape |
+|---|---|---|
+| Memory | An integral over the last 20 s, or states | States that cannot give out energy |
+| Added mass | A part of it acts as a force, from the acceleration a moment before | Inertia, solved with the motion |
+| Products of velocities | None with added mass | Those of Kirchhoff; none in heave |
+| Forces from one body to the other | Left out (`b2b` is off) | Left out for this comparison only |
+| Steps | 0.1 s, of the fourth order | As short as the tolerance needs |
+
+The fourth line matters most. **With the forces between the bodies**, which `write` puts in, the spar of RM3 moves by 0.163 m instead of 0.124 m in the regular wave, and the float by 1.019 m instead of 0.984 m. That is the answer of the table; WEC-Sim gives it with `b2b`, for which it stores no run.
+
+**OSWEC**, a flap on a hinge at the seabed, has one stored case: a sea from three directions with phases that are not known. It has a single motion, so nothing is left to test if the waves are found from it. Only this can be said: over the last 100 s, the stored angle has a standard deviation of 0.090 rad, and the table gives 0.088 rad on average over all phases, with 0.060 to 0.114 rad for 95 % of them. This agrees, but is a weak test. The mechanism of the flap was tested against its own table instead: in two regular waves of 5 cm, from two directions, its angle is within 0.1 % of the answer for that frequency.
+
 ## How it was tested
+
+- Two bodies from a file in a small wave from the side: all twelve motions follow the answer of the coupled linear equations for the frequency within 0.2 % of the largest one. The same holds for a pair of bodies whose twelve motions all act on each other, in waves of two frequencies, and for its decay without waves.
 
 - The public examples of [WEC-Sim](references.md#waves) for a sphere, two cubes, the converter RM3 and the flap OSWEC were read from all programs that they have, by hand. Between 0.2 and 2 rad/s, all programs agree for the sphere within 2 % in added mass, 3 % in damping and 1.1 % in the wave force. For the cubes, WAMIT, Capytaine and NEMOH agree within 4.1 %, 6.1 % and 2.4 %. For RM3 they differ more, at narrow resonances and in how far the matrices are symmetric. The public files of Aqwa for the cubes, RM3 and OSWEC have values far from those of the others: the added mass of a cube in heave, for example, is negative in long waves. Only its file for the sphere confirms that reader.
 - In the damping of the sphere and the force of the waves on it, two separate results, the [relation of Haskind](references.md#waves) holds at five frequencies from 0.02 to 3.4 rad/s: for WAMIT within 0.3 %, and for NEMOH within 2 %.

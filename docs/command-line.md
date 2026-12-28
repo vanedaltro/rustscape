@@ -18,7 +18,7 @@
 | `rustscape unit FILE` | Shows the inputs, outputs and parameters of an [FMI unit](fmi.md#import) |
 | `rustscape osdi FILE` | Loads a library of [compiled compact models](osdi.md) and shows its models |
 | `rustscape cad parts\|write\|joints\|update FILE` | Lists the parts of a STEP file, and makes [a mechanism](#mechanisms-from-step-files) from them or brings it up to date |
-| `rustscape waves check\|memory\|write FILE` | Reads [bodies in water waves](water.md) from WEC-Sim, Capytaine, NEMOH, WAMIT or Aqwa, and makes a component from one |
+| `rustscape waves check\|memory\|write FILE` | Reads [bodies in water waves](water.md) from WEC-Sim, Capytaine, NEMOH, WAMIT or Aqwa, and makes a component or a mechanism from one |
 | `rustscape fmt [PATH ...]` | Writes files in the standard style |
 | `rustscape package install\|update\|list` | Installs and lists the [packages](packages.md) that a project uses |
 | `rustscape doc [DIRECTORY]` | Writes [reference pages](packages.md#reference-pages) for a package |
@@ -64,7 +64,7 @@ For all commands, the subcircuits of netlists below a directory, or of a netlist
 |---|---|
 | `waves check FILE` | Says what the file has, and lists values that no body can have. The exit code is 1 if there are any |
 | `waves memory FILE` | Finds equations for the memory of the water, for the bodies and motions of `--body` and `--motions` |
-| `waves write FILE` | Makes a component of a body in heave, with `--sea` in waves |
+| `waves write FILE` | Makes a component of a body in heave, or with `--mechanism` a mechanism of all bodies, with `--sea` in waves |
 
 With `--format json`, `check` gives `source`, `density`, `gravity`, `depth` (`null` if there is no bottom), `frequencies`, `directions`, `bodies` and `findings`. A finding has `kind`, `force`, `motion`, `from`, `to`, `size` and `text`. `memory` gives `motions`, `added_mass_infinite`, `state`, `input`, `passive`, `reached` and `errors`. All numbers are in SI units and radians.
 
