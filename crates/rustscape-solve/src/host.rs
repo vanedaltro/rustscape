@@ -28,8 +28,17 @@ pub type TimeFunction = Arc<dyn Fn(f64) -> Result<f64, HostError> + Send + Sync>
 pub struct InputFunction {
     value: TimeFunction,
     rate: Option<TimeFunction>,
-    /// The time between samples, or `None` if it is continuous.
-    interval: Option<f64>,
+    timing: Timing,
+}
+
+/// When a function is asked for a value.
+#[derive(Clone)]
+enum Timing {
+    Continuous,
+    /// At multiples of this time from the start.
+    Every(f64),
+    /// At the start and at these times, which increase.
+    At(Arc<[f64]>),
 }
 
 impl InputFunction {
@@ -37,14 +46,70 @@ impl InputFunction {
     /// seconds from there. The input keeps each value until the next one.
     #[must_use]
     pub fn sampled(interval: f64, value: TimeFunction) -> Self {
-        Self { value, rate: None, interval: Some(interval) }
+        Self { value, rate: None, timing: Timing::Every(interval) }
     }
 
     /// Asks for a value wherever the solver needs one. The function must change
     /// smoothly: a jump is not noticed as an event and costs many short steps.
     #[must_use]
     pub fn continuous(value: TimeFunction) -> Self {
-        Self { value, rate: None, interval: None }
+        Self { value, rate: None, timing: Timing::Continuous }
+    }
+
+    /// Joins points by straight lines, as for something that was measured. Each point
+    /// has a time in seconds and a value. Before the first and after the last one, the
+    /// input keeps their values. Two points with the same time are a jump.
+    ///
+    /// Steps end at the points, so that nothing between them is missed. The rate of
+    /// change is known too.
+    ///
+    /// # Errors
+    ///
+    /// Fails if there are no points, a number is not finite, or times decrease.
+    pub fn through(points: &[(f64, f64)]) -> Result<Self, Diagnostic> {
+        let wrong = |text: String| Err(Diagnostic::error("invalid-setting", text));
+        if points.is_empty() {
+            return wrong("an input needs at least one point".to_owned());
+        }
+        if let Some((time, value)) = points.iter().find(|(t, x)| !(t.is_finite() && x.is_finite()))
+        {
+            return wrong(format!("a point of an input is not finite: {value} at {time} s"));
+        }
+        if let Some(pair) = points.windows(2).find(|pair| pair[1].0 < pair[0].0) {
+            let (time, last) = (pair[1].0, pair[0].0);
+            return wrong(format!("a point of an input at {time} s follows one at {last} s"));
+        }
+        let corners = corners(points);
+        let times: Arc<[f64]> = corners.iter().map(|corner| corner.time).collect();
+        let corners: Arc<[Corner]> = corners.into();
+        // The last corner that is not after a time. At a corner, rounding must not lead
+        // to the line before it.
+        let place = |corners: &[Corner], time: f64| {
+            let after = corners.partition_point(|corner| reached(corner.time, time));
+            corners[after.saturating_sub(1)]
+        };
+        let lines = Arc::clone(&corners);
+        let value = move |time: f64| {
+            let from = place(&lines, time);
+            Ok(from.value + from.rate * (time - from.time).max(0.0))
+        };
+        let rate = move |time: f64| {
+            let from = place(&corners, time);
+            Ok(if reached(from.time, time) { from.rate } else { 0.0 })
+        };
+        Ok(Self { value: Arc::new(value), rate: Some(Arc::new(rate)), timing: Timing::At(times) })
+    }
+
+    /// The time between samples, if they are regular.
+    fn interval(&self) -> Option<f64> {
+        match self.timing {
+            Timing::Every(interval) => Some(interval),
+            _ => None,
+        }
+    }
+
+    fn is_continuous(&self) -> bool {
+        matches!(self.timing, Timing::Continuous)
     }
 
     /// Supplies the rate of change for each second. A sampled input then grows
@@ -66,11 +131,47 @@ impl InputFunction {
 
 impl fmt::Debug for InputFunction {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let points = match &self.timing {
+            Timing::At(times) => Some(times.len()),
+            _ => None,
+        };
         f.debug_struct("InputFunction")
-            .field("interval", &self.interval)
+            .field("interval", &self.interval())
+            .field("points", &points)
             .field("has_rate", &self.rate.is_some())
             .finish_non_exhaustive()
     }
+}
+
+/// A point from which an input grows at a constant rate.
+#[derive(Debug, Clone, Copy)]
+struct Corner {
+    time: f64,
+    value: f64,
+    rate: f64,
+}
+
+/// The points at which the rate or the value of a line through points changes.
+fn corners(points: &[(f64, f64)]) -> Vec<Corner> {
+    let mut found: Vec<Corner> = Vec::new();
+    for (k, &(time, value)) in points.iter().enumerate() {
+        let next = points.get(k + 1);
+        // Of several points with one time, the last one counts from there on.
+        if next.is_some_and(|next| next.0 <= time) {
+            continue;
+        }
+        let rate = next.map_or(0.0, |next| (next.1 - value) / (next.0 - time));
+        // So close together that the rate has no number: this is a jump.
+        let rate = if rate.is_finite() { rate } else { 0.0 };
+        let goes_on = found.last().is_some_and(|last| {
+            // Exactly the same value for a while, as sensors often give.
+            last.rate == 0.0 && rate == 0.0 && last.value.to_bits() == value.to_bits()
+        });
+        if !goes_on {
+            found.push(Corner { time, value, rate });
+        }
+    }
+    found
 }
 
 /// Remembers the first failure of something that the host supplies. From then
@@ -177,8 +278,8 @@ pub(crate) struct Given {
     rate: f64,
     since: f64,
     function: Option<InputFunction>,
-    /// The number of the next sample, as a whole number, or `None` if one is
-    /// due now.
+    /// The number of the next sample, as a whole number, or its time if samples are
+    /// not regular. `None` if one is due now.
     next: Option<f64>,
 }
 
@@ -210,19 +311,21 @@ impl Given {
     }
 
     fn continuous(&self) -> Option<&InputFunction> {
-        self.function.as_ref().filter(|function| function.interval.is_none())
+        self.function.as_ref().filter(|function| function.is_continuous())
     }
 
     /// A function that was set but not asked for its first sample yet.
     fn unasked(&self) -> Option<&InputFunction> {
-        self.function.as_ref().filter(|own| own.interval.is_some() && self.next.is_none())
+        self.function.as_ref().filter(|own| !own.is_continuous() && self.next.is_none())
     }
 
     /// When the next sample is due.
     fn due(&self, begin: f64, now: f64) -> f64 {
-        match self.function.as_ref().and_then(|function| function.interval) {
-            Some(interval) => self.next.map_or(now, |next| begin + next * interval),
-            None => f64::INFINITY,
+        let Some(function) = &self.function else { return f64::INFINITY };
+        match &function.timing {
+            Timing::Continuous => f64::INFINITY,
+            Timing::Every(interval) => self.next.map_or(now, |next| begin + next * interval),
+            Timing::At(_) => self.next.unwrap_or(now),
         }
     }
 }
@@ -260,7 +363,7 @@ impl Simulator {
         name: &str,
         function: InputFunction,
     ) -> Result<(), Diagnostic> {
-        if function.interval.is_some_and(|interval| !(interval.is_finite() && interval > 0.0)) {
+        if function.interval().is_some_and(|interval| !(interval.is_finite() && interval > 0.0)) {
             let text = format!("the time between samples of `{name}` must be positive");
             return Err(Diagnostic::error("invalid-setting", text));
         }
@@ -353,7 +456,7 @@ impl Simulator {
 
     /// The inputs that are sampled, with the time between samples.
     pub(crate) fn input_intervals(&self) -> impl Iterator<Item = (String, f64)> + '_ {
-        let interval = |given: &Given| given.function.as_ref()?.interval;
+        let interval = |given: &Given| given.function.as_ref()?.interval();
         let inputs = self.state.inputs.iter();
         inputs.filter_map(move |given| Some((self.input_name(given), interval(given)?)))
     }
@@ -376,10 +479,10 @@ impl Simulator {
         for k in 0..self.state.inputs.len() {
             let given = &self.state.inputs[k];
             let Some(function) = given.function.clone() else { continue };
-            let Some(interval) = function.interval.filter(|_| reached(given.due(begin, now), now))
-            else {
+            let due = given.due(begin, now);
+            if due == f64::INFINITY || !reached(due, now) {
                 continue;
-            };
+            }
             let name = self.input_name(given);
             let value = self.faults.ask_number(&name, now, &function.value);
             let rate = function.rate.as_ref();
@@ -387,7 +490,14 @@ impl Simulator {
             let given = &mut self.state.inputs[k];
             let changed = given.line(now) != value || given.rate != rate;
             given.grow(value, rate, now);
-            given.next = Some(number_after(begin, now, interval));
+            given.next = Some(match &function.timing {
+                Timing::Every(interval) => number_after(begin, now, *interval),
+                Timing::At(times) => {
+                    let after = times.partition_point(|time| reached(*time, now));
+                    times.get(after).copied().unwrap_or(f64::INFINITY)
+                }
+                Timing::Continuous => f64::INFINITY,
+            });
             given.function = Some(function);
             self.state.disturbed |= changed;
         }
