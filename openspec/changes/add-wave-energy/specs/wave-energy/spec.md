@@ -35,7 +35,7 @@ The system SHALL represent the memory of the water by equations that never give 
 The system SHALL apply buoyancy, wave forces, added mass, memory and drag to the bodies of a mechanism, and SHALL include the forces between bodies when the file has them.
 
 #### Scenario: Two bodies
-- **WHEN** the converter RM3 runs in the regular wave of the regression case of WEC-Sim
+- **WHEN** the converter RM3 runs in the regular wave of the regression case of WEC-Sim, without forces between the bodies as there
 - **THEN** the amplitude of its power take-off agrees with that case within 2 percent
 
 ### Requirement: Limits of the theory
@@ -43,7 +43,7 @@ The system SHALL warn when a body moves so far that the linear theory is not val
 
 #### Scenario: Large drop
 - **WHEN** a sphere is released half a diameter above its rest position in the linear theory
-- **THEN** the run ends with a warning that names the body and its motion compared with its size
+- **THEN** the run warns when the limit is crossed, and names the body and its motion compared with its size
 
 ### Requirement: Moorings
 The system SHALL provide moorings as matrices, as tables and as lines that move and touch the seabed.

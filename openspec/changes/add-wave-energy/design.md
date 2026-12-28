@@ -37,7 +37,32 @@ What it teaches:
 - The fit gave out a little energy at high frequencies: its damping went to -0.13 percent of the largest one. A fit has to be made passive.
 - For large motions the linear theory is wrong, whoever computes it. A sphere that is dropped from half a diameter needs at least the buoyancy of its real shape.
 
+## Result of the comparison with WEC-Sim
+
+RM3 in heave, against stored runs of WEC-Sim. The largest difference at any time, as a part of the largest value:
+
+| Case | Float | Spar | Force of the power take-off |
+|---|---|---|---|
+| Regular wave | 0.67 percent | 1.32 percent | 0.79 percent |
+| Regular wave, convolution | 0.45 percent | 1.11 percent | 0.60 percent |
+| Irregular sea, convolution | 0.28 percent, fitted | 0.84 percent | 0.48 percent |
+| Regular wave, states of WEC-Sim | 0.17 percent | 0.83 percent | 0.28 percent |
+| Irregular sea, states of WEC-Sim | 0.07 percent | 0.74 percent | 0.15 percent |
+
+- The phases of the irregular sea are not stored. They were fitted to the float in one run; the spar and the other run then follow without another choice.
+- The force is not stored either. It is the damping times the relative velocity from the stored positions.
+- With the usual memory of this project, the float is 2.8 and 3.4 percent away from the two cases with states. The cause is the fit with two states in `rm3.h5`, whose added mass is 7 percent too large at the frequency of the wave.
+- These cases leave out the forces between the bodies. With them, the spar moves about a third more.
+- What is left, up to 1.3 percent at the spar, is not traced to a cause.
+- OSWEC is compared only by the size of its swing, 0.090 rad stored against 0.088 rad expected, because the phases of its one stored run are unknown. Its flap agrees with the frequency domain within 0.1 percent.
+- RM3 in all six motions is not confirmed. Without a mooring it drifted 55 m in 100 s against the waves, for a reason that is not known yet.
+
 ## Decisions
+
+- **Water is in the larger engine of the pages,** behind the feature `water`, which a model loads by itself. New parts go into the list `Kept`; see "The engines of the pages" in `docs/architecture.md`.
+- **The lift acts on the vertical line through the centre of mass,** also when a file takes its moments about a point beside the body.
+- **Morison elements follow their formula,** with the acceleration only, so they have none of the terms of Kirchhoff. In a current, `added_mass` still counts the speed against the ground.
+- **The size of a body** from a file is an estimate, and called so: the smaller of height and width of a round body with straight sides that floats half under water.
 
 - **Added mass belongs to the inertia.** `A_inf` is a full matrix of 6 by 6 for each body and couples bodies. It is added to the equations of motion, not applied as a force that depends on the acceleration.
 - **The added mass turns with the body.** Its matrix is constant in a frame on the body, and the equations have the velocity terms of Kirchhoff, also between bodies, so energy and momentum of the whole are kept. The pages of WEC-Sim name no such terms, so the comparison in 3.4 can differ for fast or large turns.
