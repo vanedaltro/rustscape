@@ -14,9 +14,7 @@ fn ask(engine: &mut Engine, request: &Value) -> Value {
 #[test]
 fn water_works_or_the_answer_says_that_it_is_missing() {
     let mut engine = Engine::new();
-    let dry = BUOY.lines().filter(|line| !line.contains("added_mass"));
-    let dry: String = dry.map(|line| format!("{line}\n")).collect();
-    let (dry, _) = dry.split_once("    contacts").unwrap();
+    let (dry, _) = BUOY.split_once("    contacts").unwrap();
     let dry = format!("{dry}end\n");
     let answer = ask(&mut engine, &json!({"do": "check", "text": dry}));
     assert_eq!((&answer["ok"], &answer["lacks"]), (&json!(true), &Value::Null), "{answer}");
@@ -28,8 +26,7 @@ fn water_works_or_the_answer_says_that_it_is_missing() {
 
     let started = ask(&mut engine, &json!({"do": "start", "text": BUOY, "stop": "20 s"}));
     if started["lacks"] == "water" {
-        assert!(!cfg!(feature = "water"));
-        assert_eq!(started["ok"], false);
+        assert_eq!((&started["ok"], cfg!(feature = "water")), (&json!(false), false));
         assert_eq!(started["messages"][0]["code"], "not-in-this-build", "{started}");
         for request in ["check", "messages", "sheet"] {
             let answer = ask(&mut engine, &json!({"do": request, "text": BUOY}));

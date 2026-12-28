@@ -55,7 +55,7 @@ async function enlarge() {
     [engine, larger] = [next, true];
     given.clear();
   } catch (error) {
-    throw new Error(`This model has bodies in water, which need a larger engine. ${error.message}`);
+    throw new Error(`Bodies in water need a larger engine: ${error.message}`);
   }
 }
 

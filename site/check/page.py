@@ -309,6 +309,37 @@ def motion(own):
     check(not frame.locator("#problem").is_visible(), "a mechanism is shown in motion")
 
 
+def place(page, ending):
+    """Where an example is in the list."""
+    known = page.evaluate("fetch('examples.json').then((own) => own.json())")
+    known = [own["path"] for group in known["groups"] for own in group["examples"] if "files" not in own]
+    return next(str(k) for k, own in enumerate(known) if own.endswith(ending))
+
+
+def water(browser, address):
+    """A model with a body in water loads the larger engine by itself."""
+    own = Page(browser, address).open()
+    page = own.page
+    larger = lambda: any("analyses.wasm" in url for url in own.asked)
+    check(own.run().startswith("Done") and not larger(), "a model without water needs only the usual engine")
+    page.evaluate("""() => { window.states = []; const own = document.getElementById('state');
+      new MutationObserver(() => states.push(own.textContent)).observe(own, { childList: true, characterData: true, subtree: true }); }""")
+    own.context.route("**/analyses.wasm", lambda route: route.fulfill(status=404))
+    page.select_option("#examples", place(page, "mechanisms/buoy.scape"))
+    state = own.run()
+    check("need a larger engine" in state and "could not be loaded" in state, f"a larger engine that is not there: {state}")
+    own.context.unroute("**/analyses.wasm")
+    state = own.run()
+    check(state.startswith("Done") and larger(), f"a body in water runs with it: {state}")
+    said = page.evaluate("states")
+    check(any(one.startswith("Loading a larger engine") for one in said), "and the page says so while it loads")
+    page.click("#link")
+    page.wait_for_url("**#m=*")
+    other = Page(browser, address).open("run/" + page.url.split("/run/")[1])
+    state = other.run()
+    check(state.startswith("Done") and not other.problems, f"a link to it runs too: {state}")
+
+
 def widths(browser, address, folder):
     for name, width, scheme in (("wide", 1280, "light"), ("wide-dark", 1280, "dark"), ("phone", 390, "light"),
                                 ("phone-dark", 390, "dark"), ("narrow", 360, "light")):
@@ -334,6 +365,7 @@ def main():
         results(own)
         keyboard(own)
         motion(own)
+        water(browser, address)
         link(own, browser)
         visitor(own, browser)
         limits(own)

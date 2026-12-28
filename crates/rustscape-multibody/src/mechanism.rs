@@ -822,7 +822,8 @@ impl Mechanism {
             let text = "this build of the engine has no parts for water";
             let help = "build it with the feature `water`; in a browser, the page loads an engine \
                         that has them";
-            found.push(Diagnostic::error("not-in-this-build", text).at(&self.origin, "").help(help));
+            found
+                .push(Diagnostic::error("not-in-this-build", text).at(&self.origin, "").help(help));
         }
         self.check_waters(&mut found);
         self.check_ports(&mut found);

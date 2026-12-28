@@ -38,7 +38,8 @@ pub use question::{Cell, SheetWire};
 pub enum Kind {
     #[default]
     Usual,
-    /// One that can also do analyses. A browser loads another file for it.
+    /// One that can also do analyses. A browser loads another file for it, which
+    /// engines of the other kinds load too when a model has bodies in water.
     Analyses,
 }
 
@@ -257,10 +258,8 @@ fn read(answer: &str) -> Option<Event> {
         kind: String,
     }
     let kind = serde_json::from_str::<Kind>(answer).ok()?.kind;
-    if ![
-        "begun", "larger", "progress", "failed", "opened", "refused", "results", "broken",
-    ]
-    .contains(&&*kind)
+    if !["begun", "larger", "progress", "failed", "opened", "refused", "results", "broken"]
+        .contains(&&*kind)
     {
         return None;
     }

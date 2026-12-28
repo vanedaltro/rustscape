@@ -100,6 +100,31 @@ Over all 20 the own solver repeats as fast as KLU (geometric mean within 1 perce
 
 `faer` has no cheaper repeat and fills in heavily on these patterns. The own solver uses the approach published for KLU (block triangular form, minimum-degree ordering of each block, left-looking factorisation, reuse of pivots), written from the literature. KLU itself is LGPL and stays out of the repository.
 
+### The engines of the pages
+
+Whoever runs a model in a browser loads the engine, so its size is a cost for everybody. There are two builds of `rustscape-web`, and a page chooses between them by itself:
+
+| File | Has | Loaded | With gzip | Without |
+|---|---|---|---|---|
+| `run/engine.wasm` | What most models need, and CAD files | For the first run or question | 2.4 MB | 7.3 MB |
+| `run/analyses.wasm` | The same, bodies in water, and analyses such as the search for the best design | For a model or a question that needs it | 2.5 MB | 7.8 MB |
+
+The limits in `xtask/src/site/mod.rs` count bytes with gzip, because that is what a visitor loads. A tool that makes the file smaller but harder to compress does not help: `wasm-opt` was tried and did that. If a limit is reached, move code; do not raise the limit. Where new code goes:
+
+| The code | Put it | How |
+|---|---|---|
+| Works on files of others or loads libraries, which a page never has: Verilog, netlists of SPICE, compiled models, simulation units | In neither engine | Let its data hold a `Foreign` of `crates/rustscape/src/session/foreign.rs`. Without the feature `foreign` there is no such value, and the compiler leaves out all code that needs one |
+| Is needed by few models and begins with an entry in a list of a mechanism, as water does | In the larger engine | Keep the list in a `Kept` of `crates/rustscape-multibody/src/kept.rs`, which has room only with the feature `water`. No other code needs a condition |
+| Answers a question that somebody asks on purpose | In the larger engine | A request of its own in `rustscape-web` behind the feature `analyses` |
+| Is a text or a table that only the page shows | In a file beside the page | As `catalogue.json` and the packages |
+| Everything else | In both | |
+
+With `Kept`, the usual engine still knows the words, so completion and descriptions work. When a mechanism is built with one of them, the answer has the field `lacks`. The worker then loads the larger engine, gives it the same packages and CAD files, and asks again, so a page never sees that answer; it hears only a message to show while it waits. This covers runs, checks, questions of the model editor and models from links, without any list of words in JavaScript.
+
+Both features are on by default. Crates of this repository that need them name them, because the workspace turns default features off. `cargo xtask site compare` runs a model of each kind and fails if the usual engine lacks something for a model without water.
+
+To see what the bytes are, build with `CARGO_PROFILE_WEB_STRIP=debuginfo`, which keeps the names of functions, and add up their sizes, for example with `twiggy`. The model editor in `editor` has a limit of its own. For it, `editor/zones` takes the place of a crate that would put the time zones of the world into the page.
+
 ## Rules that hold everywhere
 
 - Public functions do not panic on user input.

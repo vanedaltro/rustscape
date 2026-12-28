@@ -19,9 +19,7 @@ enum Inner {}
 
 /// A proof that this build has the parts for models of others.
 #[derive(Debug, Clone, Copy)]
-pub struct Foreign(
-    #[cfg_attr(feature = "foreign", expect(dead_code, reason = "only its type counts"))] Inner,
-);
+pub struct Foreign(Inner);
 
 impl Foreign {
     /// Does nothing where there is such a value, and tells the compiler where

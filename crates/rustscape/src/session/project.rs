@@ -542,8 +542,11 @@ impl Project {
         };
         let known = |files: Files, own: &Function| own.declare(files).unwrap_or_default();
         let files = self.functions.iter().fold(files, known);
-        let files =
-            if !HERE || self.devices.is_empty() { files } else { files.foreign(self.devices.clone()) };
+        let files = if !HERE || self.devices.is_empty() {
+            files
+        } else {
+            files.foreign(self.devices.clone())
+        };
         if !HERE || modules.is_empty() {
             return files;
         }

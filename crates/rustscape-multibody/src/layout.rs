@@ -7,10 +7,10 @@ use rustscape_ir::Diagnostic;
 
 use crate::curve::Curve;
 use crate::joint::{Law, Motion};
+use crate::kept::Kept;
 use crate::mass::{Inertia, MassProperties};
 use crate::math::{Frame, Scalar, Spatial, Vector, constant, dot, from_quaternion, turn, unit};
 use crate::mechanism::{Mechanism, invalid, part};
-use crate::kept::Kept;
 use crate::water::{Carried, carried};
 
 /// One simple motion and everything that moves with it up to the next ones.
