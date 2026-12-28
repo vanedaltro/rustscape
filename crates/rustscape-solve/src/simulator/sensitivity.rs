@@ -422,6 +422,10 @@ impl Simulator {
         let index = self.current();
         let order = self.state.order;
         let coefficient = formula.coefficient;
+        // What is no state follows from the states. Its slope jumps where a value
+        // has a kink, as at the limit of a controller, however short a step is.
+        let states: Vec<(usize, bool)> =
+            self.plan(index).states.iter().map(|state| (state.symbol, true)).collect();
         for k in 0..self.variations.len() {
             let mut slopes = self.state.slopes[k].clone();
             self.fill_input_slopes(Some(self.variations[k].source), 0.0, &mut slopes);
@@ -451,7 +455,7 @@ impl Simulator {
                 time: end,
                 values: &slopes,
                 refined: None,
-                symbols: &plan.controlled,
+                symbols: &states,
                 tolerance: &tolerance,
                 short: 0.0,
             };

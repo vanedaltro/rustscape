@@ -261,6 +261,26 @@ fn parts_and_lists_are_chosen_together_with_a_range() {
 }
 
 #[test]
+fn a_limit_that_only_rules_out_another_choice_has_no_price() {
+    // The error is the ratio, and only 3 is beyond 2.5. More room up to 3 brings
+    // nothing, so nobody can say what a unit of it is worth.
+    let names = [("ratio", 1.0, "1"), ("gain", 1.0, "1")];
+    let base = formulas(&names, &[("heat", "1"), ("error", "1")], |x| {
+        vec![6.0 / &x[0] + 1.0 / &x[1], x[0].clone()]
+    });
+    let parameters = vec![
+        DesignParameter::list("ratio", &[1.0, 2.0, 3.0]),
+        DesignParameter::between("gain", 1.0, 10.0),
+    ];
+    let problem = DesignProblem::new(parameters, Goal::small(end("heat")))
+        .subject_to(Limit::at_most(end("error"), 2.5));
+    let found = solve(&base, &problem);
+    let best = found.best();
+    assert_eq!(best.value("ratio"), Some(2.0), "{found}");
+    assert!(best.limits[0].decides && best.limits[0].price.is_none(), "{found}");
+}
+
+#[test]
 fn a_design_works_with_a_light_and_a_heavy_load() {
     // A rod with a cross section `a` stretches by F / a and weighs `a`.
     let base = formulas(

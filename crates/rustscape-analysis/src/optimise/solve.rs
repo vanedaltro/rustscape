@@ -43,6 +43,10 @@ const WEAK: f64 = 1e-6;
 /// A limit is part of a conflict if it has more than this part of the forces.
 const LIGHT: f64 = 1e-3;
 
+/// The force of a limit that decides only because another choice from a list
+/// would be better without it.
+const SHOWN: f64 = f64::MIN_POSITIVE;
+
 /// How much better a design has to be to show that a limit decides, relative to
 /// the goal. Below this, it may be chance.
 const CLEARLY: f64 = 1e-6;
@@ -718,6 +722,9 @@ impl Asked<'_> {
             });
             let sign = if models.problem.goals[0].large { -1.0 } else { 1.0 };
             let price: f64 = price.sum::<f64>() * sign;
+            // Only another choice from a list shows that it decides, so a little
+            // more room brings nothing, and nobody knows how much would.
+            let is_known = known && mine.iter().all(|(k, _)| forces[*k] != SHOWN);
             found.push(FoundLimit {
                 text: own.to_string(),
                 readings: (0..models.cases.len()).map(reading).collect(),
@@ -725,7 +732,7 @@ impl Asked<'_> {
                 case: bound.case,
                 margin: known_time.then(|| far(closest) * bound.size),
                 decides: mine.iter().any(|(k, _)| forces[*k] > 0.0),
-                price: (known && models.task.goals == task.goals).then_some(price + 0.0),
+                price: (is_known && models.task.goals == task.goals).then_some(price + 0.0),
             });
         }
         found
@@ -768,7 +775,7 @@ impl Asked<'_> {
             records.push(self.record(chosen));
             for k in decisive(&records, &self.tolerances(), CLEARLY) {
                 if forces[k] == 0.0 {
-                    forces[k] = if known { f64::MIN_POSITIVE } else { 1.0 };
+                    forces[k] = if known { SHOWN } else { 1.0 };
                 }
             }
         }
