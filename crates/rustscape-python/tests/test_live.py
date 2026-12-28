@@ -1,4 +1,4 @@
-"""Runs that a notebook shows while they go on, and the progress of fits.
+"""Runs that a notebook shows while they go on, and the progress of searches.
 
 No notebook is needed for this: the tests take the place of the page.
 """
@@ -9,6 +9,7 @@ import math
 import signal
 import subprocess
 import sys
+import threading
 import time
 from importlib import util
 from pathlib import Path
@@ -21,12 +22,18 @@ import pytest
 import rustscape
 from rustscape import (
     CompiledModel,
+    DesignParameter,
     Error,
     FitProgress,
+    Goal,
+    Limit,
     LiveRun,
+    Measure,
     Measurement,
+    Part,
     ProgressView,
     Project,
+    SearchProgress,
     Unknown,
     _live,
 )
@@ -201,6 +208,59 @@ def test_mistakes(lag: CompiledModel) -> None:
 
 
 @needs_widget
+def test_a_refused_view_does_not_hold_the_run() -> None:
+    names = [f"x{k}" for k in range(41)]
+    text = f"""component many
+ variables
+ {" ".join(f"{own} = 0;" for own in names)}
+ end
+ equations
+ {" ".join(f"{own} == {{1, '1'}};" for own in names)}
+ end
+end"""
+    run = Project.from_text("many.scape", text).model().compile().simulate(stop=1)
+    # The exception keeps all that was there, as IPython does with the last one.
+    with pytest.raises(Error, match="at most 40") as _kept:
+        run.live(["*"], paused=True, pace=1e-3)
+    outcomes: list[str] = []
+    thread = threading.Thread(target=lambda: outcomes.append(run.run()), daemon=True)
+    thread.start()
+    until(lambda: outcomes)
+    assert outcomes == ["reached"] and _live._RUNS == []
+
+
+@needs_widget
+def test_a_page_that_cannot_be_reached_does_not_disturb_the_run(
+    lag: CompiledModel, cells: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def gone(*_: object) -> None:
+        raise OSError("the connection is gone")
+
+    monkeypatch.setattr(_live._widget(), "send", gone)
+    run = lag.simulate(stop=3)
+    assert run.live(["x"], pace=10).wait() == "reached"
+    assert run.time == 3 and "<img" in "".join(cells.values())
+
+
+@needs_widget
+def test_a_function_cannot_wait_for_its_own_run(lag: CompiledModel, cells: dict[str, str]) -> None:
+    views: list[LiveRun] = []
+
+    def waits(t: float) -> float:
+        if t > 0.5:
+            views[0].wait()
+        return 1
+
+    run = lag.simulate(stop=1)
+    run.set_input_function("u", waits, every=0.1)
+    view: Any = run.live(paused=True)
+    views.append(view)
+    view._watch.resume()
+    with pytest.raises(Error, match="cannot wait for its end"):
+        view.wait()
+
+
+@needs_widget
 def test_long_fast_runs_send_little(
     chain: CompiledModel, cells: dict[str, str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -332,18 +392,82 @@ def test_the_view_of_a_search(
     assert "tau" in second and "its cell was stopped" in second
     assert "<script" not in first + second
 
-    # What a search for a design says, first without a design that works.
-    state = SimpleNamespace(runs=1, failed=1, goal=None, kept=False, design={})
-    view(state)  # type: ignore[arg-type]
-    state = SimpleNamespace(runs=9, failed=1, goal=-3.5, kept=True, design={"<b>": 2.0})
-    view(state)  # type: ignore[arg-type]
+
+def test_the_view_of_a_search_for_a_design(
+    cells: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hooks: list[Any] = []
+    events = SimpleNamespace(
+        register=lambda _, own: hooks.append(own), unregister=lambda _, own: hooks.remove(own)
+    )
+    monkeypatch.setattr(_live, "_shell", lambda: SimpleNamespace(events=events))
+    text = """component shop
+ parameters
+  price = 1;
+  rows = 1;
+ end
+ variables
+  cost = 0;
+  x = {value = 0, priority = priority.high};
+ end
+ equations
+  cost == price*rows;
+  der(x) == {1, '1/s'}*rows;
+ end
+end"""
+    shop = Project.from_text("shop.scape", text)
+    # The names of parts are texts, and can be markup.
+    kinds = [Part("<b>cheap", {"price": 2}), Part("good", {"price": 5})]
+    parameters = [DesignParameter.parts("kind", kinds), DesignParameter.whole("rows", 1, 3)]
+    view = ProgressView()
+
+    def search(goal: Goal, limits: list[Limit]) -> rustscape.Optimum:
+        return shop.optimise(parameters, goal, limits, stop=1, progress=view)
+
+    found = search(Goal(Measure.end("cost")), [Limit(Measure.end("x"), lower=1.5)])
+    assert found.best.values == {"kind": "<b>cheap", "rows": 2}
     hooks[0](None)
+    (html,) = cells.values()
+    assert "6 runs, best goal 4, all limits hold. The search has ended." in html
+    assert "<td>&lt;b&gt;cheap</td>" in html and "<td>2</td>" in html and "<b>" not in html
+    # A time that never comes is no number.
+    search(Goal(Measure.reaches("x", 99)), [])
+    hooks[0](None)
+    assert "a time that never came. The search has ended." in list(cells.values())[-1]
+    assert hooks == [] and len(cells) == 2
+
+    # Before the first design, and with runs that end at once.
+    view(SearchProgress(1, 1, None, False, None))
+    view(SearchProgress(3, 1, 7.0, False, {"rows": 2.0}))
+    view(SearchProgress(3, 1, 5.0, True, {"rows": 1.0}))
+    assert len(cells) == 3
+    hooks[0](SimpleNamespace(error_in_exec=KeyboardInterrupt(), error_before_exec=None))
     html = list(cells.values())[-1]
-    assert "9 runs, 1 failed, best goal −3.5, all limits hold. The search has ended." in html
-    assert "&lt;b&gt;" in html and "<b>" not in html
+    assert "3 runs, 1 failed, best goal 5, all limits hold. The search ended early" in html
+    # Fewer runs, or other parameters, belong to another search.
+    for state in (
+        SearchProgress(5, 0, 1.0, True, {"rows": 1.0}),
+        SearchProgress(2, 0, 1.0, True, {"rows": 1.0}),
+        SearchProgress(9, 0, 1.0, True, {"price": 1.0}),
+    ):
+        view(state)
+    assert len(cells) == 6 and len(hooks) == 1
 
 
 def test_stopping_a_cell_ends_its_fit(lag: CompiledModel) -> None:
     run, measured = trial(lag, max_step=1e-5)
     alarm(lambda: run.fit(measured, ["tau"], progress=lambda _: None))
+    assert run.time == 0
+
+
+def test_stopping_a_cell_ends_its_search_for_a_design(lag: CompiledModel) -> None:
+    view = ProgressView()
+    choice = DesignParameter.between("tau", 0.1, 100)
+    goal = Goal(Measure.reaches("x", 0.5))
+    run = lag.simulate(stop=4)
+    # Without the signal, it would take very long.
+    alarm(lambda: run.optimise([choice], goal, runs=10**9, starts=10**6, progress=view))
+    # The view knows the best design so far.
+    assert isinstance(view.state, SearchProgress) and view.state.design is not None
+    assert view.state.goal is not None and set(view.state.design) == {"tau"}
     assert run.time == 0

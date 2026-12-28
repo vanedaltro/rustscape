@@ -567,6 +567,20 @@ print(gentle.best["damping"], gentle.coverage)
 
 An exception of such a function, or of `progress`, ends the search and is raised as it is. `progress` gets a `SearchProgress` with `runs`, `failed`, `goal`, `kept` and `design`, always in the thread that called `optimise`; while it works, the search goes on, and it is then called with the latest state. Ctrl-C raises `KeyboardInterrupt`. A `Stop`, given as `stop` or, for a project, as `canceller`, ends the search with the best design so far. [bindings.md](../bindings.md#the-best-design) describes all options and the answer.
 
+A `ProgressView` shows this in the cell of a notebook, as for a fit: the runs, the goal of the best design so far, whether it keeps all limits, and its parameters.
+
+```python
+view = rustscape.ProgressView("Damper of the lift")
+found = pattern.optimise([choice], Goal(Measure.reaches("x", 0.9)), progress=view)
+print(view.state.design == found.best.values, view.state.kept)
+```
+
+```text
+True True
+```
+
+Stopping the cell ends the search with `KeyboardInterrupt`. There is no answer then, but the picture and `view.state` keep the best design so far. If you want the answer, use a `Stop` instead. A search that ends by itself can still make its best design slightly better, so the answer counts and not the picture.
+
 ## Verilog
 
 `Project` also opens programs in Verilog-A and digital Verilog, and `project.add_verilog(path)` adds modules in Verilog-A to components. `simulation.take_messages()` gives what a program wrote. A design in [digital Verilog](../bindings.md#digital-verilog) has a run of its own:

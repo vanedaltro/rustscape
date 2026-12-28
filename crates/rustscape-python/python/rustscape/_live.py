@@ -14,7 +14,6 @@ import threading
 import time
 import uuid
 from collections import deque
-from collections.abc import Mapping
 from html import escape
 from importlib import import_module
 from pathlib import Path
@@ -26,11 +25,11 @@ from . import _notebook
 from ._error import Error
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
     from numpy.typing import NDArray
 
-    from ._data import Channel, FitProgress, Picture
+    from ._data import Channel, FitProgress, Picture, SearchProgress
     from ._native import CompiledModel, Simulation, Watch
 
     _Floats = NDArray[np.float64]
@@ -231,6 +230,7 @@ class LiveRun:
                 text = "a live view shows this simulation already"
                 raise _wrong("invalid-request", text, "wait for its end, or stop it")
         model = simulation.model
+        self._asked = False
         self._simulation, self._title = simulation, model.name if title is None else title
         self._notes: list[str] = []
         if variables is None:
@@ -239,9 +239,21 @@ class LiveRun:
         self._stop: float = simulation.options["stop"]
         self._begin = simulation.time
         self._before = len(simulation.changes)
-        stage = ""
         watch = simulation.watch(variables, pace=pace, paused=paused)
         self._watch: Watch | None = watch
+        try:
+            self._begin_with(watch, view)
+        except BaseException:
+            # An exception can keep the watch, which would hold every later run.
+            self._asked = True
+            if self in _RUNS:
+                _RUNS.remove(self)
+            watch.pace = None
+            watch.resume()
+            raise
+
+    def _begin_with(self, watch: Watch, view: Any) -> None:
+        simulation, model, stage = self._simulation, self._simulation.model, ""
         self._curves = watch.variables
         self._pace, self._has_bodies = watch.pace, bool(watch.bodies)
         if len(self._curves) > _notebook.MOST:
@@ -261,7 +273,6 @@ class LiveRun:
         self._end: dict[str, str | None] | None = None
 
         # How the run ends.
-        self._asked = False
         self._reason = ""
         self._outcome = ""
         self._error: BaseException | None = None
@@ -307,9 +318,9 @@ class LiveRun:
         It shows the view if no cell did. Stopping the cell ends the run, which
         keeps its results until then.
         """
-        if not self._is_shown:
-            self._ipython_display_()
         try:
+            if not self._is_shown:
+                self._ipython_display_()
             self._wait()
         except KeyboardInterrupt:
             self._reason = self._reason or "its cell was stopped"
@@ -323,7 +334,6 @@ class LiveRun:
         """Ends the run after its present step and waits for this. It keeps its
         results, and can go on with `Simulation.run`."""
         self._asked = True
-        # A function of the program in this run cannot wait for its end.
         if threading.current_thread() not in self._threads:
             self._wait()
 
@@ -349,6 +359,9 @@ class LiveRun:
     # --- The thread of the run
 
     def _wait(self) -> None:
+        if threading.current_thread() in self._threads:
+            text = "a function of this run cannot wait for its end"
+            raise _wrong("invalid-request", text, "wait in another function")
         # On Windows, only a wait that ends lets Python see that a cell is stopped.
         while not self._done.wait(0.1):
             pass
@@ -374,6 +387,8 @@ class LiveRun:
         try:
             self._follow()
         finally:
+            # Nobody can use the simulation before.
+            self._ran.wait()
             try:
                 self._finish()
             finally:
@@ -402,7 +417,9 @@ class LiveRun:
             # It has no rows that a message would bring again.
             if not rows and (is_asked or now >= whole_due and not is_known):
                 self._is_wanted, is_known = False, True
-                self._view.whole = whole = self._whole()
+                whole = self._whole()
+                with contextlib.suppress(Exception):
+                    self._view.whole = whole
                 size = 16 * len(self._curves) * self._growing.size + len(whole["places"])
                 whole_due = now + max(WHOLE_EVERY, size / WHOLE_BYTES)
                 asked_due = now + max(0.3, size / BYTES)
@@ -423,7 +440,9 @@ class LiveRun:
         after, self._number = self._number, self._number + 1
         message = {"kind": "more", "after": after, "number": self._number, "head": self._head()}
         buffers = [times.tobytes(), values.tobytes(), self._places if rows else b""]
-        self._view.send(message, buffers)
+        # The run does not depend on whether the page can be reached.
+        with contextlib.suppress(Exception):
+            self._view.send(message, buffers)
         return 600 + sum(map(len, buffers))
 
     def _about(self) -> dict[str, Any]:
@@ -526,7 +545,8 @@ class LiveRun:
             style = "white-space: pre-wrap; margin: 4px 0"
             html += f'<pre style="{style}">{escape(_multiline(problem[:4000]))}</pre>'
         self._number += 1
-        self._view.whole = self._whole(curves)
+        with contextlib.suppress(Exception):
+            self._view.whole = self._whole(curves)
         self._view.on_msg(self._hear, remove=True)
         _ENDED.append(self._view)
         with self._lock:
@@ -611,15 +631,16 @@ class ProgressView:
 
         simulation.fit(measurements, ["G"], progress=rustscape.ProgressView())
 
-    It needs no other package than IPython, which every notebook has. Stopping the
-    cell ends the search. Outside of notebooks nothing is shown.
+    `optimise` takes it too. It needs no other package than IPython, which every
+    notebook has. Stopping the cell ends the search, and `state` keeps the best so
+    far. Outside of notebooks nothing is shown.
 
     Attributes:
         state: What the search has told last, or None.
     """
 
     def __init__(self, title: str = "Search") -> None:
-        self.state: FitProgress | None = None
+        self.state: FitProgress | SearchProgress | None = None
         self._title = title
         self._forget()
 
@@ -630,11 +651,10 @@ class ProgressView:
         self._display: str | None = None
         self._shell: Any = None
 
-    def __call__(self, state: FitProgress) -> None:
+    def __call__(self, state: FitProgress | SearchProgress) -> None:
         """Takes the state of the search."""
         own = _Search(state)
-        if self._counts and own.count <= self._counts[-1]:
-            # Another search began.
+        if self._counts and self.state is not None and not own.follows(_Search(self.state)):
             self._close("")
         self.state = state
         self._counts.append(own.count)
@@ -685,12 +705,17 @@ class ProgressView:
             words.append(f"{own.failed} failed")
         if own.best is not None:
             words.append(f"best {own.name} {_notebook._number(own.best, 6)}")
+        elif own.values:
+            words.append("the goal of the best is a time that never came")
         if own.kept is not None:
             words.append("all limits hold" if own.kept else "not all limits hold yet")
         counts, bests = np.array(self._counts, dtype=np.float64), np.array(self._bests)
         curve = _curve(f"best {own.name} so far", "", bests)
         figure = _notebook.trace(self._title, own.what, [(curve, counts)], decades=True)
-        rows = [(name, _notebook._number(value, 6)) for name, value in own.values]
+        rows = [
+            (name, value if isinstance(value, str) else _notebook._number(value, 6))
+            for name, value in own.values.items()
+        ]
         table = _notebook._table(("best so far", "in SI units"), rows) if rows else ""
         state = _notebook._paragraphs([f"{', '.join(words)}. {text}"])
         return figure._repr_html_() + state + table
@@ -716,7 +741,12 @@ class _Search:
         self.failed: int = getattr(state, "failed", 0)
         # Without any design there are no limits that could hold.
         self.kept: bool | None = None if best is None else getattr(state, "kept", None)
-        values = state.values if is_fit else state.design
-        if not isinstance(values, Mapping):
-            values = {str(k): own for k, own in enumerate(values, 1)}
-        self.values: list[tuple[str, float]] = list(values.items())
+        # The parameters of the best, with the names of parts.
+        self.values: Mapping[str, float | str] = (state.values if is_fit else state.design) or {}
+
+    def follows(self, before: _Search) -> bool:
+        """Whether this can be the same search somewhat later. Several runs of a
+        search for a design can end before it tells of the first of them."""
+        is_later = self.count > before.count or self.count == before.count and self.what == "runs"
+        is_same = not (self.values and before.values) or self.values.keys() == before.values.keys()
+        return self.what == before.what and is_later and is_same
