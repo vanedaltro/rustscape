@@ -982,7 +982,7 @@ The force on a short piece of a slender body, from the speed and the acceleratio
 | `body`, needed | A body | The body. |
 | `axis`, needed | 3 numbers | The direction of the piece on the body. |
 | `drag` | 2 numbers in `kg/m` | Along the axis and across it: half the density times the coefficient of drag times the area. |
-| `displaced` | A number in `kg` | The mass of the water that the piece displaces. |
+| `displaced` | A number in `kg` | The mass of the water that the piece displaces. It counts for the waves only; the lift of water at rest belongs into `buoyancy`. |
 | `added` | 2 numbers in `kg` | Along the axis and across it: the mass of water that the piece takes along, which is the coefficient of added mass times `displaced`. |
 | `at` | 3 numbers in `m` | The point on the body about which this holds; its origin if left out. |
 

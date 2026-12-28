@@ -365,11 +365,11 @@ end
 
 **Waves** are a sum of cosines. For each body and each wave there are the size and the angle of a force and a moment, as programs for potential flow give them for the place where the body rests. They act along the axes of the ground. Each wave needs one cosine and one sine at a time, however many bodies there are. During `soft_start`, heights, forces and the motion of the water grow together.
 
-**The current** is steady and level. It is that of the surface everywhere, or it changes with the depth as `(1 + z/current_depth)^current_power`, with nothing below. It acts on `drag` and `morison` only. It does not change the waves.
+**The current** is steady and level. It is that of the surface everywhere, or it changes with the depth as `(1 + z/current_depth)^current_power`, with nothing below. It acts on `drag` and `morison` only. It does not change the waves, and `added_mass` counts the speed against the ground also in a current: a long body with a large `added_mass` that drifts fast and at an angle feels a moment that a current would not cause.
 
 **`drag`** counts the velocity against the current and not against the waves, because the forces of the waves have the motion of the water in them already. The quadratic matrix is multiplied by `v*abs(v)`, each velocity by itself.
 
-**`morison`** is for parts that are thin against the length of the waves. It has the speed and the acceleration of the water against those of the part, along its axis and across it. Its added mass is inertia like any other. Do not give a body both this and the matrices for the same volume, or the water counts twice. Several pieces make a long part. Three things are left out:
+**`morison`** is for parts that are thin against the length of the waves. It has the speed and the acceleration of the water against those of the part, along its axis and across it. Its added mass is inertia as well, but without the products of velocities of `added_mass`, which the formula of Morison does not have. Do not give a body both this and the matrices for the same volume, or the water counts twice. Several pieces make a long part. The lift of water at rest is not in it, also not with `displaced`; that is `buoyancy`. Three more things are left out:
 
 - The water at rest ends at `z = 0`, and the force is that of the place where the piece rests. A piece that rests above the surface, or in the seabed, is an error if there are waves. So a pile gets no force between the surface at rest and the crest.
 - Products of the speed of the water and its slope, and waves that a current stretches.

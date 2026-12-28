@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 
 use rustscape_ir::Diagnostic;
 
-use crate::write::{is_name, printable, three};
+use crate::write::{extent, is_name, printable};
 use crate::{Body, Coefficients, Harmonic, MOTIONS, Matrix, Memory, Motion, Sea, unusable};
 
 /// How far the centres of mass and of buoyancy may be beside each other, as a
@@ -62,7 +62,10 @@ struct Whole {
     centre: [f64; 3],
     /// From there to the point for moments.
     arm: [f64; 3],
-    /// What the water does alone, without the weight.
+    /// How far the point above or below the centre of mass is from it, at which
+    /// the lift acts. It is as high as the point for moments.
+    above: f64,
+    /// What the water does alone about that point, without the weight.
     stiffness: Matrix,
     size: Option<f64>,
 }
@@ -166,10 +169,8 @@ impl Floating<'_> {
             table(text, "stiffness", part(0, 0).values(), "N/m")?;
             table(text, "coupling", part(0, 3).values(), "N/rad")?;
             table(text, "turning", part(3, 3).values(), "N*m/rad")?;
-            if own.arm != [0.0; 3] {
-                table(text, "at", &own.arm, "m")?;
-            }
-            let rest: [f64; 3] = std::array::from_fn(|k| own.centre[k] + own.arm[k]);
+            table(text, "at", &[0.0, 0.0, own.above], "m")?;
+            let rest = [own.centre[0], own.centre[1], own.centre[2] + own.above];
             let all = self.coefficients;
             let force = own.volume * all.density * all.gravity;
             write!(text, ", ...\nlift = {{{force:?}, 'N'}}")?;
@@ -208,8 +209,9 @@ impl Floating<'_> {
     % Assumptions: linear theory, so the motions are small against the bodies.
     % The memory gives out no more energy than it got. Its damping differs from
     % that of the table by at most {:.2} % of the largest one.
-    % The sizes are estimates: the height of a body with the same volume and the
-    % same buoyancy whose sides are straight, half of it under water.
+    % The sizes are estimates: the height or the width, whichever is less, of a
+    % round body with the same volume and the same buoyancy whose sides are
+    % straight, half of it under water.
     % The origin of each body is its centre of mass, and its joint says how far
     % that is from its rest. Nothing holds the bodies: add joints, forces and
     % ports.",
@@ -420,6 +422,12 @@ fn whole(all: &Coefficients, hull: &Hull, way: Way) -> Result<Whole, Diagnostic>
             ))
             .help("let NEMOH turn the body about its centre of mass"));
         }
+        // The lift acts on the line through the centre of mass, or the body would
+        // turn. A turn about a point there also moves the point of the file.
+        let mut way = Matrix::zeros(6, 6);
+        (0..6).for_each(|k| way[(k, k)] = 1.0);
+        (way[(2, 3)], way[(2, 4)]) = (reference[1] - centre[1], centre[0] - reference[0]);
+        stiffness = way.transposed().product(&stiffness).product(&way).symmetric();
         // The file has taken off the moment of the weight about its point. Here
         // the weight pulls by itself.
         let weight = volume * all.density * all.gravity * (assumed[2] - reference[2]);
@@ -435,17 +443,17 @@ fn whole(all: &Coefficients, hull: &Hull, way: Way) -> Result<Whole, Diagnostic>
             }
         }
     }
-    // Straight sides over the whole height, half of it under water.
     let area = stiffness[(2, 2)] / (all.density * all.gravity);
     Ok(Whole {
         name: named(&own.name, hull.body),
-        size: (area > 0.0).then(|| three(2.0 * volume / area)),
+        size: extent(volume, area),
         title,
         volume,
         mass,
         inertia,
         centre,
         arm: std::array::from_fn(|k| reference[k] - centre[k]),
+        above: reference[2] - centre[2],
         stiffness,
     })
 }
@@ -467,37 +475,15 @@ fn level(own: &Body, title: &str, centre: [f64; 3], volume: f64) -> Result<(), D
 /// The name of a body in the text.
 fn named(own: &str, index: usize) -> String {
     /// Words that mean something else there.
-    const TAKEN: [&str; 24] = [
-        "ground",
-        "end",
-        "if",
-        "else",
-        "elseif",
-        "for",
-        "when",
-        "elsewhen",
-        "function",
-        "mechanism",
-        "component",
-        "parameters",
-        "variables",
-        "inputs",
-        "outputs",
-        "nodes",
-        "equations",
-        "bodies",
-        "joints",
-        "constraints",
-        "contacts",
-        "ports",
-        "time",
-        "added",
-    ];
-    if is_name(own) && !TAKEN.contains(&own) && !["wake", "sea", "pi"].contains(&own) {
-        own.to_owned()
-    } else {
-        format!("body{}", index + 1)
-    }
+    const TAKEN: &str = " added and annotations assert bodies branches break case catch classdef \
+        component components connections constraints contacts continue der domain edge else elseif \
+        elsewhen end equations events for function global ground if in inputs intermediates joints \
+        let mechanism nodes otherwise outputs parameters parfor persistent pi ports return sea \
+        setup spmd switch time try variables wake when while ";
+    /// What the text puts behind the name of a body.
+    const ENDINGS: [&str; 4] = ["_mass", "_size", "_joint", "_lift"];
+    let taken = TAKEN.contains(&format!(" {own} ")) || ENDINGS.iter().any(|end| own.ends_with(end));
+    if is_name(own) && !taken { own.to_owned() } else { format!("body{}", index + 1) }
 }
 
 /// The parts of a matrix for each pair of bodies, three rows each.

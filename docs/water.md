@@ -29,7 +29,7 @@ The theory is linear. It takes the motion as small, the buoyancy as growing even
 
 More states or a finer table do not help against this. Large motions need the buoyancy of the real shape, which rustscape does not have yet.
 
-**A run warns** when a body moves by more than a fifth of its size. By then the buoyancy of a sphere that floats half under water is wrong by 5 %, and at half its diameter by a third. The files do not say how large a body is, only its volume and its stiffness. `write` makes an estimate from them, the height of a body with straight sides that floats half under water, and calls it so: 6.7 m for this sphere, whose diameter is 10 m. Set `size` if you know better. The run goes on after the warning.
+**A run warns** when a body moves by more than a fifth of its size. By then the buoyancy of a sphere that floats half under water is wrong by 5 %, and at half its diameter by a third. The files do not say how large a body is, only its volume and its stiffness. `write` makes an estimate from them, the height or the width, whichever is less, of a round body with straight sides that floats half under water, and calls it so: 6.7 m for this sphere, whose diameter is 10 m. Set `size` if you know better. The run goes on after the warning.
 
 ## Several bodies in all motions
 
@@ -65,7 +65,7 @@ end
 |---|---|
 | `--inertia 'float=2.1e7 2.1e7 3.7e7'` | For bodies that turn. Moments of inertia about the centre of mass, in kg m^2. No program writes them |
 | `--centre 'float=0 0 -0.72'` | If the file has no centre of mass. The height counts from the surface at rest |
-| `--reference 'float=0 0 0'` | If the file does not say about which point it takes moments |
+| `--reference 'float=0 0 0'` | If the file does not say about which point it takes moments. This point may lie beside the body |
 | `--mass 'float=725833'` | Never. Without it, a body weighs as much as the water that it displaces |
 
 With one body, the name can be left out. A body with another mass than the water that it displaces, such as a flap on the seabed, needs a joint that holds it: its lift and its weight are two forces here. The weight counts once, although the stiffness in the files contains its moment.
@@ -194,7 +194,7 @@ fn prepare(own: &Coefficients) -> Result<(), rustscape::Diagnostic> {
 
 \** The waves follow from this curve, so it is no test. WEC-Sim draws the phases of its waves with a generator of MATLAB whose way from the seed to the numbers is not published, and does not store them. The tests take the 500 frequencies of WEC-Sim, which can be computed, and find the amplitudes and phases that explain the float in `irregularCIC`. The spar in the same case, and both bodies in `irregularSS`, then follow without another choice.
 
-The force is not stored; it is the damping times the difference of the stored speeds of both bodies. What remains of the difference, up to 1.3 % at the spar, was not traced to one cause.
+The force is not stored; it is the damping times the difference of the speeds of both bodies, which are not stored either and follow from the heights. What remains of the difference, up to 1.3 % at the spar, was not traced to one cause.
 
 The two programs do not compute the same way:
 

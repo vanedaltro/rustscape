@@ -771,7 +771,12 @@ fn seas() -> Vec<Word> {
             "Along the axis and across it: half the density times the coefficient of drag times \
              the area.",
         ),
-        may("displaced", one(MASS), "The mass of the water that the piece displaces."),
+        may(
+            "displaced",
+            one(MASS),
+            "The mass of the water that the piece displaces. It counts for the waves only; the lift of \
+             water at rest belongs into `buoyancy`.",
+        ),
         may(
             "added",
             two(MASS),

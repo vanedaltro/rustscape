@@ -61,8 +61,7 @@ impl Heave<'_> {
             return Err(unusable(format!("the stiffness of `{}` is not a number", body.name)));
         }
         let area = stiffness / (own.density * own.gravity);
-        // Straight sides over the whole height, half of it under water.
-        let size = body.volume.filter(|_| area > 0.0).map(|volume| three(2.0 * volume / area));
+        let size = body.volume.and_then(|volume| extent(volume, area));
         let mass =
             self.mass.or(body.volume.map(|volume| volume * own.density)).ok_or_else(|| {
                 unusable(format!("the file does not have the volume of `{}`", body.name))
@@ -97,9 +96,10 @@ impl Heave<'_> {
         let give: Vec<f64> = memory.input.values().iter().map(|own| own * scale).collect();
         let estimate = if size.is_some() {
             "
-    % The size is an estimate: the height of a body with the same volume and the
-    % same buoyancy whose sides are straight, half of it under water. A run warns
-    % when the body moves by more than a fifth of it."
+    % The size is an estimate: the height or the width, whichever is less, of a
+    % round body with the same volume and the same buoyancy whose sides are
+    % straight, half of it under water. A run warns when the body moves by more
+    % than a fifth of it."
         } else {
             ""
         };
@@ -249,9 +249,12 @@ impl Heave<'_> {
     }
 }
 
-/// Three digits, which say enough about an estimate.
-pub(crate) fn three(own: f64) -> f64 {
-    format!("{own:.2e}").parse().unwrap_or(own)
+/// An estimate of the smallest extent of a body, from its volume under water and
+/// its area at the surface: the height or the width of a round body with straight
+/// sides, half of it under water. Three digits say enough about it.
+pub(crate) fn extent(volume: f64, area: f64) -> Option<f64> {
+    let own = (2.0 * volume / area).min(libm::sqrt(area * 4.0 / std::f64::consts::PI));
+    (area > 0.0 && own > 0.0).then(|| format!("{own:.2e}").parse().unwrap_or(own))
 }
 
 /// Whether a component or a body can have this name.

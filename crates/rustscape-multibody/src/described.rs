@@ -1014,6 +1014,9 @@ impl Reader<'_> {
         let count = frequencies.len();
         let [amplitudes, phases, directions] = ["amplitudes", "phases", "directions"]
             .map(|setting| self.waved(item, setting, count, setting == "directions"));
+        if count > 0 && own.list("amplitudes").is_none() {
+            self.wrong(item, "frequencies", "`frequencies` need `amplitudes`, one for each wave");
+        }
         let waves = (0..count).map(|k| Wave {
             frequency: frequencies[k],
             amplitude: amplitudes[k],

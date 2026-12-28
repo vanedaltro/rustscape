@@ -632,6 +632,17 @@ fn settings_that_cannot_work_are_reported() {
     check(&found, "[start-not-met] warning: `ja` starts where its given motion does, at 2 m");
     assert_eq!(joint("start = {2, 'm'}, follow = {2, 'm'} * cos({1, 'rad/s'} * time)"), "");
 
+    // Waves without a height, and a frequency that counts turns.
+    let slide = "ja = prismatic(ground, a, [0 0 1]);";
+    let sea = |frequency: &str| {
+        with(slide, &format!("contacts\nsea = waves(frequencies = {frequency});\nend"))
+    };
+    check(&sea("{1, 'rad/s'}"), "`frequencies` need `amplitudes`, one for each wave");
+    let found = sea("{0.1, 'Hz'}, amplitudes = {1, 'm'}");
+    check(&found, "warning: `Hz` and `rad/s` differ by a factor of 2*pi that is not applied");
+    assert_eq!(sea("{1, 'rad/s'}, amplitudes = {1, 'm'}"), "");
+    assert_eq!(sea("2*pi * {0.1, 'Hz'}, amplitudes = {1, 'm'}"), "");
+
     // A mass at a point cannot turn, also if another motion of its joint is
     // given.
     let found = with(

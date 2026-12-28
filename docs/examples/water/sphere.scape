@@ -9,9 +9,10 @@ component sphere
     % of the memory + force at the port. The memory gives out no more energy than
     % it got. Its damping differs from that of the table by at most 2.72 % of
     % the largest one.
-    % The size is an estimate: the height of a body with the same volume and the
-    % same buoyancy whose sides are straight, half of it under water. A run warns
-    % when the body moves by more than a fifth of it.
+    % The size is an estimate: the height or the width, whichever is less, of a
+    % round body with the same volume and the same buoyancy whose sides are
+    % straight, half of it under water. A run warns when the body moves by more
+    % than a fifth of it.
 
     nodes
         R = foundation.mechanical.translational.translational;  % R:top

@@ -519,6 +519,33 @@ fn a_piece_feels_other_forces_along_its_axis_than_across() {
     near(value(&run, "rod_water.fz"), along * c - across * s, 1e-9);
 }
 
+/// The formula of Morison has the acceleration of the piece and no products of
+/// velocities. Without drag, nothing then changes a steady flight, also not a
+/// spin on the way or a current that goes along.
+#[test]
+fn a_piece_without_drag_does_not_turn_or_slow_its_body() {
+    let mut m = Mechanism::new("flight");
+    m.set_gravity([0.0; 3]);
+    let ball = m.body("ball", MassProperties::sphere(100.0, 0.5));
+    let [speed, spin] = [[1.0, 0.3, -0.2], [0.4, -0.7, 0.9]];
+    let start = Joint::free().starting_at(&[0.0, 0.0, -50.0, 1.0, 0.0, 0.0, 0.0]);
+    m.joint("free", GROUND, ball, start.moving_at(&[speed, spin].concat()));
+    m.waves("sea", Waves::new(&Sea::of(Vec::new(), 90.0, G)).with_current(speed));
+    let piece = Morison::new(ball, [0.0; 3], [1.0, 0.0, 1.0]).with_inertia(80.0, 5.0, 90.0);
+    m.morison("water", piece);
+    let mut run = simulator(&assembled(&m), precise(1e-9));
+    advance(&mut run, 0.0);
+    // The water has the energy `(90 v^2 + (5 - 90) (n v)^2)/2`, which changes
+    // while the axis `n` turns. With `n` between x and z, `n v` is `0.8/sqrt(2)`
+    // and changes by `-0.69/sqrt(2)` in a second.
+    near(value(&run, "water.power"), -85.0 * 0.8 * 0.69 / 2.0, 1e-9);
+    advance(&mut run, 5.0);
+    let names = ["v1", "v2", "v3", "wx", "wy", "wz"];
+    let found = names.map(|name| value(&run, &format!("free.{name}")));
+    all_near(&found, &[speed, spin].concat(), 1e-6);
+    near(value(&run, "free.q1"), 5.0, 1e-6);
+}
+
 #[test]
 fn waves_grow_in_the_soft_start_and_push_at_a_time() {
     let wave = Wave { frequency: 0.7, amplitude: 2.0, phase: 0.2, direction: 0.0 };
@@ -600,6 +627,14 @@ fn mistakes_say_what_is_wrong() {
         m.drag("drag", drag);
     });
     assert!(found.contains("six rows"), "{found}");
+    // A minus too many would let the body gain energy.
+    for wrong in [[-1.0, 0.0], [0.0, -1.0]] {
+        let found = mistake(|m, float| {
+            let [linear, square] = wrong.map(|x| entries(6, &[(3, 3, x)]));
+            m.drag("drag", Drag::new(float, Frame::identity(), linear, square));
+        });
+        assert!(found.contains("would push the body on"), "{found}");
+    }
     let found = mistake(|m, float| {
         let lift = Buoyancy::new(float, Frame::identity(), entries(6, &[]));
         m.buoyancy("lift", lift.of_size(0.0));
@@ -664,6 +699,7 @@ fn a_body_that_moves_too_far_gets_a_warning() {
     let found = dropped(5.001, None, true);
     assert_eq!(found.len(), 2, "{found:?}");
     assert!(found[1].contains("more than half its size of 10 m"), "{found:?}");
+    assert!(dropped(10.1, None, true)[2].contains("more than its size of 10 m"));
     // The user knows better than the shape, and without both nobody knows.
     assert_eq!(dropped(2.1, Some(20.0), true).len(), 0);
     assert_eq!(dropped(0.5, Some(2.0), false).len(), 1);

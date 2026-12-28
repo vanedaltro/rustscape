@@ -18,8 +18,8 @@ use rustscape_waves::{Harmonic, Sea, wave_number};
 use crate::assembled::Assembled;
 use crate::layout::Layout;
 use crate::math::{
-    Frame, Scalar, Spatial, Vector, add, constant, dot, scale, sub, times, times_transposed, unit,
-    zero,
+    Frame, Scalar, Spatial, Vector, add, constant, cross, dot, scale, sub, times, times_transposed,
+    unit, zero,
 };
 use crate::mechanism::{BodyId, Mechanism, invalid};
 use crate::water::{AddedMass, Water, Wet, seat_of};
@@ -190,7 +190,8 @@ impl Drag {
 /// of the piece, each split into a part along the axis of the piece and one
 /// across it, the force of each part is
 /// `drag*(u - v)*abs(u - v) + (displaced + added)*a - added*dv/dt`. The last
-/// term is an [`AddedMass`] of the body. The speed of the water is that of the
+/// term is a part of the inertia of the body. Unlike [`AddedMass`], it has no
+/// products of velocities. The speed of the water is that of the
 /// waves and the current where the piece rests; products of its speed and its
 /// slope are left out, as in the linear theory of the waves.
 #[derive(Debug, Clone, PartialEq)]
@@ -229,7 +230,8 @@ impl Morison {
         self
     }
 
-    /// Sets the mass of the water that it displaces, and the masses of water that
+    /// Sets the mass of the water that it displaces, which counts for the
+    /// acceleration of the water only and not as a lift, and the masses of water that
     /// it takes along when it moves along its axis and across it, in kg. These
     /// are the first times the coefficients of added mass.
     #[must_use]
@@ -430,8 +432,24 @@ impl Morison {
             force = add(&force, &scale(&part, &keep(T::from(drag) * size)));
         }
         let force = force.map(&mut *keep);
-        let taken = -dot(&force, &speed);
-        let loads = seat.segment.map(|segment| (segment, own.load(&place, &force)));
+        let mut taken = -dot(&force, &speed);
+        let mut load = own.load(&place, &force);
+        let more = self.added[0] - self.added[1];
+        if more != 0.0 && seat.segment.is_some() {
+            // An `AddedMass` has the products of velocities of a body in an ideal
+            // fluid. They would turn a piece that goes along with a current. The
+            // formula has the acceleration alone, so they are given back here.
+            let spin = &own.speed.angular;
+            let ahead = keep(T::from(more) * dot(&axis, &speed));
+            let aside = keep(T::from(more) * dot(&axis, &cross(spin, &speed)));
+            let back = sub(&scale(&cross(spin, &axis), &ahead), &scale(&axis, &aside));
+            let back = back.map(&mut *keep);
+            let turning = scale(&cross(&speed, &axis), &ahead).map(&mut *keep);
+            taken = taken - dot(&back, &speed) - dot(&turning, spin);
+            load = load.plus(&own.load(&place, &back));
+            load.angular = add(&load.angular, &times_transposed(&own.pose.rotation, &turning));
+        }
+        let loads = seat.segment.map(|segment| (segment, load));
         let mut seen: Vec<_> = ["fx", "fy", "fz"]
             .into_iter()
             .zip(force)
@@ -606,8 +624,16 @@ impl Mechanism {
                     m.len() == 6
                         && m.iter().all(|row| row.len() == 6 && row.iter().all(|x| x.is_finite()))
                 };
-                (!(good(&own.linear) && good(&own.quadratic)))
-                    .then_some("needs two matrices with six rows of six finite numbers")
+                let pushes = |m: &[Vec<f64>]| m.iter().enumerate().any(|(k, row)| row[k] < 0.0);
+                if !(good(&own.linear) && good(&own.quadratic)) {
+                    Some("needs two matrices with six rows of six finite numbers")
+                } else {
+                    let wrong = pushes(&own.linear) || pushes(&own.quadratic);
+                    wrong.then_some(
+                        "has a number below zero on the diagonal of a matrix, so it would push the \
+                         body on; the minus in front of the matrices is there already",
+                    )
+                }
             }
             Water::Morison(own) => {
                 let numbers = own.drag.iter().chain(&own.added).chain([&own.displaced]);

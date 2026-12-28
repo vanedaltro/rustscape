@@ -113,7 +113,7 @@ pub struct Buoyancy {
 /// From these parts of its size on, a motion gets a warning. The law of a
 /// sphere that floats half under water is wrong by 5 % at the first one: the
 /// force differs by the part `(z/r)^2/3` at the height `z`.
-const FAR: [(f64, &str); 3] = [(0.2, "a fifth of"), (0.5, "half"), (1.0, "all")];
+const FAR: [(f64, &str); 3] = [(0.2, "a fifth of "), (0.5, "half "), (1.0, "")];
 
 impl Buoyancy {
     /// Buoyancy from the six rows of its stiffness in N/m, N and N*m, for a
@@ -165,8 +165,8 @@ impl Buoyancy {
     }
 
     /// For each limit a number that is above zero when the body is beyond it, and
-    /// what to say then. A tilt counts by the way
-    /// of a point that is half the size away.
+    /// what to say then. A tilt counts by the way of a point that is half the size
+    /// away.
     pub(crate) fn limits<T: Scalar>(
         &self,
         mechanism: &Mechanism,
@@ -182,7 +182,7 @@ impl Buoyancy {
         let name = &mechanism.bodies[self.seat.0.0].name;
         let one = |(part, words): (f64, &str)| {
             let text = format!(
-                "`{name}` moves by more than {words} its size of {} m away from its rest; the \
+                "`{name}` moves by more than {words}its size of {} m away from its rest; the \
                  linear theory of its forces in the water is only for motions that are small \
                  against the body",
                 crate::short(size)
