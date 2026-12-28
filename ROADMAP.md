@@ -22,9 +22,9 @@ Each step is an OpenSpec change in `openspec/changes/`, holding its requirements
 
 The motion of mechanisms while a model runs, `add-live-view`, and large networks in pieces, `split-large-networks`, are built. Only the setting for pieces in the model editor is missing.
 
-**After 0.1.0 comes the search for the best design,** `add-design-optimiser` (L), and the view of models, results and runs in notebooks, `add-notebook-view` (M). Neither holds up 0.1.0.
+**The search for the best design is built,** `add-design-optimiser` (L), and so is the view of models, results and runs in notebooks, `add-notebook-view` (M). Only a trial in Google Colab is missing.
 
-**More common parts are built beside all this,** `add-common-parts` (XL): mechanics, piping and electronic circuits.
+**More common parts are built, too,** `add-common-parts` (XL): mechanics, piping and electronic circuits.
 
 **Then come three features that help with a model that exists already,** before the rest of the parts and the mechanics. They do not need each other:
 

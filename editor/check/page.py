@@ -30,10 +30,8 @@ SITE = ROOT / os.environ.get("SITE", "target/editor-site")
 SIZE = {"width": 1440, "height": 900}
 # Where things are in a window of this size.
 FILE, EXAMPLES, RUN, STOP, STOP_AFTER, THEME = (132, 22), (228, 22), (316, 22), (382, 22), (565, 22), (1416, 22)
-# In the menus. The third example of the second field is a clutch.
-NEW, OPEN, SAVE, LINK, EARLIER, CLUTCH = (122, 53), (138, 79), (147, 105), (184, 131), (184, 188), (271, 289)
-# The first example among the mechanisms.
-ROBOT = (289, 389)
+# In the menus.
+NEW, OPEN, SAVE, LINK, EARLIER = (122, 53), (138, 79), (147, 105), (184, 131), (184, 188)
 # The buttons of the question about a model with changes.
 KEEP, LEAVE = (822, 203), (895, 203)
 SMALLER, REMOVE, UNDO = (1137, 63), (1106, 63), (974, 63)
@@ -164,6 +162,19 @@ SWING = """mechanism arm
   end
 end
 """
+
+
+def example(path):
+    """Where an example is in its menu: rows of 23 pixels, and 8 more between two fields."""
+    y = 28 - 8
+    for line in (ROOT / "site/run/examples.txt").read_text().splitlines():
+        if line.startswith("#") or not line.strip():
+            continue
+        y += 23 if ".scape" in line else 31
+        if line.split("|")[0].strip() == path:
+            assert y < 540, f"{path} is below the part of the menu that can be seen"
+            return 271, y
+    raise AssertionError(f"{path} is no example")
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -1139,7 +1150,7 @@ def robot(visit):
     enter(visit)
     mouse.click(*EXAMPLES)
     page.wait_for_timeout(300)
-    mouse.click(*ROBOT)
+    mouse.click(*example("docs/examples/robot/moving_robot.scape"))
     folder = ROOT / "docs/examples/robot"
     visit.reads((folder / "moving_robot.scape").read_text().__eq__)
     visit.settle()
@@ -1173,7 +1184,7 @@ def files(visit):
     first = visit.text()
     mouse.click(*EXAMPLES)
     visit.picture("w1-examples")
-    mouse.click(*CLUTCH)
+    mouse.click(*example("packs/driveline/examples/closing_clutch.scape"))
     clutch = (ROOT / "packs/driveline/examples/closing_clutch.scape").read_text()
     visit.reads(clutch.__eq__)
     visit.run("results")

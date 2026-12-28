@@ -22,4 +22,4 @@
 
 ## 4. Use
 
-- [ ] 4.1 Show the new packages on the website and in the model editor within its limits of size
+- [x] 4.1 Show the new packages on the website and in the model editor within its limits of size

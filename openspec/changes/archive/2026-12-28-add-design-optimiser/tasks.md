@@ -11,5 +11,5 @@
 ## 2. Use
 
 - [x] 2.1 Offer the search as `rustscape optimise` and in Rust, C, C++, Python and Lua, and verify one scenario with identical answers in all of them
-- [ ] 2.2 Add a panel to the model editor, with its progress, its designs and the choice of one for the text, and verify it in all browsers
-- [ ] 2.3 Document it with the robot arm of the examples: a better gear ratio and controller for a stated error, checked by a run
+- [x] 2.2 Add a panel to the model editor, with its progress, its designs and the choice of one for the text, and verify it in all browsers
+- [x] 2.3 Document it with the robot arm of the examples: a better gear ratio and controller for a stated error, checked by a run
