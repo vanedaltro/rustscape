@@ -1,4 +1,4 @@
-component slider_crank < mechanics.linkages.turned_slide(x = reach, slope = -(across * (1 + along / rod_way)))
+component slider_crank < mechanics.linkages.turned_slide(x = reach, slope = -(across + (across - offset) * along / rod_way))
     % Slider crank
     % A crank, a rod and a slide, as in a piston engine, a pump or a press. It changes turning into sliding and back.
     %
