@@ -21,8 +21,17 @@ const CIRCUIT: &str = "component circuit
 end
 ";
 
-const PACKS: [&str; 9] =
-    ["battery", "driveline", "electrical", "electronics", "energy", "fluid_power", "mechanics", "piping", "vehicle"];
+const PACKS: [&str; 9] = [
+    "battery",
+    "driveline",
+    "electrical",
+    "electronics",
+    "energy",
+    "fluid_power",
+    "mechanics",
+    "piping",
+    "vehicle",
+];
 
 fn ask(engine: &mut Engine, request: &Value) -> Value {
     serde_json::from_slice(&engine.answer(request.to_string().as_bytes())).unwrap()

@@ -80,6 +80,26 @@ fn a_rope_does_not_push() {
 }
 
 #[test]
+fn a_slack_rope_does_not_pull() {
+    // The end moves away at 1 m/s and the rope is 2 mm slack. Its damping must wait, too.
+    let mut bench = Bench::new(
+        "driveline",
+        "components
+            winch = driveline.loads.winch(x.value = {-2, 'mm'});
+            away = foundation.mechanical.sources.constant_velocity(v0 = {1, 'm/s'});
+          end
+          connections
+            connect(winch.A, *); connect(away.C, winch.P); connect(away.R, *);
+          end",
+    );
+    let v = bench.to(1.9e-3).value("winch.v");
+    near(v, -1.0, 1e-9);
+    bench.is("winch.F", 0.0, 0.0);
+    // Tight by 1 mm, it pulls with 1.4e5 N/m * (1 mm + 3 ms * 1 m/s).
+    bench.to(3e-3).is("winch.F", 560.0, 0.1);
+}
+
+#[test]
 fn a_rope_has_two_ends() {
     let mut bench = lifting("", -1.0);
     let errors = text(&bench.run.advance(30.0).unwrap_err());

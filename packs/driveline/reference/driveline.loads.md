@@ -363,7 +363,8 @@ P moves toward the drum if its speed is positive.
 **Equations:** each layer has as many turns as fit, and the next one lies one rope\_diameter higher; the rope climbs
 there during half a turn. With r as the radius of the middle of the rope and x as its stretch, der(x) = r \* w/(1 + x/len) - v, and
 the free length changes by der(len) = -r \* w/(1 + x/len). The force is
-rope\_stiffness/len \* (x + damping\_time \* der(x)), or zero if this is negative. The drum
+rope\_stiffness/len \* (x + damping\_time \* der(x)), or zero if this is negative. A slack rope has no damping: it
+begins with the stretch and is complete at 0.001 % of the length. The drum
 passes on the share efficiency of the power, less what bends the rope and rubs in the bearings.
 Energy: stores rope\_stiffness \* x^2/(2 len) in the free rope and the energy of the rope that was wound up
 under tension, and makes heat of the losses.
@@ -440,6 +441,8 @@ end
 
 intermediates(Access = private)
     strain = max(x, {0, 'm'}) / len;
+    tight = min(strain / 1e-5, 1);
+    damped = tight^2 * (3 - 2 * tight) * damping_time;
     reeled = radius * w / (1 + strain);  % Speed at which unstretched rope is wound up
     rubbing = driveline.gears.mesh_loss(-radius * F, w, efficiency, slow);
 end
@@ -468,7 +471,7 @@ equations
     der(angle) == w;
     der(len) == -reeled;
     der(x) == reeled - v;
-    F == max(rope_stiffness / len * (x + damping_time * der(x)), {0, 'N'});
+    F == max(rope_stiffness / len * (x + damped * der(x)), {0, 'N'});
     der(wound) == reeled * strain * (F - rope_stiffness * strain / 2);
     t == radius * F + rubbing;
     f == -F;

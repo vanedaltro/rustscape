@@ -21,8 +21,17 @@ fn repository() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-const PACKS: [&str; 9] =
-    ["battery", "driveline", "electrical", "electronics", "energy", "fluid_power", "mechanics", "piping", "vehicle"];
+const PACKS: [&str; 9] = [
+    "battery",
+    "driveline",
+    "electrical",
+    "electronics",
+    "energy",
+    "fluid_power",
+    "mechanics",
+    "piping",
+    "vehicle",
+];
 
 fn packs() -> Project {
     let packs = repository().join("packs");
