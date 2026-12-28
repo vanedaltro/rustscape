@@ -1,0 +1,34 @@
+component (Hidden = true) absorber
+% Piece of the absorber of a collector
+% Gives the heat that it wins to H.
+
+  nodes
+    H = foundation.thermal.thermal;   % H:bottom
+  end
+
+  inputs
+    G = {0, 'W/m^2'};      % G:left
+    T_air = {293.15, 'K'};   % Ta:left
+  end
+
+  parameters
+    area = {1, 'm^2'};
+    eta_0 = 0.78;
+    a_1 = {3.5, 'W/(m^2*K)'};
+    a_2 = {0.015, 'W/(m^2*K^2)'};
+  end
+
+  variables
+    Q = {value = {0, 'W'}, nominal = {500, 'W'}};
+    warmer = {value = {0, 'K'}, nominal = {30, 'K'}};
+  end
+
+  branches
+    Q : * -> H.Q;
+  end
+
+  equations
+    warmer == H.T - T_air;
+    Q == area*(eta_0*G - a_1*warmer - a_2*warmer*sqrt(warmer^2 + {0.01, 'K'}^2));
+  end
+end

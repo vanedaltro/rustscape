@@ -1,0 +1,51 @@
+component (Hidden = true) wet_end < foundation.thermal_liquid.branch(power = shaft_power)
+% Liquid side of a centrifugal pump
+% Base of centrifugal_pump and circulator. A part built on it gives the intermediate `turn`, the speed as a share of the
+% nominal one.
+
+  parameters
+    flows = {[0, 2, 4], 'm^3/hr'};        % Flows of the points of the curve
+    heads = {[6, 5, 2], 'm'};             % Heads at these flows
+    powers = {[35, 50, 65], 'W'};         % Powers at the shaft at these flows, with rho_nominal
+    rho_nominal = {998, 'kg/m^3'};        % Density for which powers hold
+    NPSH = {1, 'm'};                      % Net positive suction head at which 3 % of the head are lost, at the nominal speed
+    gravity = {9.80665, 'm/s^2'};         % Acceleration of gravity
+  end
+
+  parameters (Access = private)
+    [H_0, H_slope, H_bend] = piping.data_sheets.pump_curve(flows, heads);
+    [P_0, P_slope] = piping.data_sheets.power_curve(flows, powers);
+    small = 1e-3*max(flows);
+  end
+
+  outputs
+    H = {0, 'm'};      % Head that the pump gives, H:right
+    V = {0, 'm^3/s'};  % Volume flow, V:right
+  end
+
+  intermediates
+    turn = 1;
+    p_vapor = tablelookup(A.T_TLU, A.p_vapor_TLU, A.T, interpolation = smooth, extrapolation = nearest);
+    % Net positive suction head over that at which 3 % are lost. The small number keeps it finite at rest.
+    margin = (A.p - p_vapor)/(rho*gravity*NPSH*(turn^2 + 1e-3));
+    % 0.97 at a margin of one, and nothing without margin
+    kept = tanh(2.0923*nozc(max(margin, 0)));
+    volume_flow = mdot/rho;
+    [rise, load] = piping.pumps.impeller(turn, volume_flow, H_0, H_slope, H_bend, P_0, P_slope, small);
+    whole_rise = piping.pumps.impeller(turn, {0, 'm^3/s'}, H_0, H_slope, H_bend, P_0, P_slope, small);
+    given = rise - (1 - kept)*whole_rise;
+    torque_power = load*rho/rho_nominal;      % Power over turn
+    shaft_power = torque_power*turn;
+  end
+
+  equations
+    assert(rho_nominal > {0, 'kg/m^3'}, 'rho_nominal must be greater than 0 kg/m^3');
+    assert(NPSH > {0, 'm'}, 'NPSH must be greater than 0 m');
+    assert(gravity > {0, 'm/s^2'}, 'gravity must be greater than 0 m/s^2');
+    assert(all(rho_nominal*gravity*flows.*heads < powers), 'a point of the curve gives the liquid more power than the shaft has there');
+    assert(margin >= 1, 'the pump cavitates, because the pressure at its inlet is close to that of vapour', Action = simscape.enum.assert.action.warn);
+    dp == -rho*gravity*given;
+    H == given;
+    V == volume_flow;
+  end
+end

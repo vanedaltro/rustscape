@@ -1,0 +1,19 @@
+component (Hidden = true) way < foundation.thermal_liquid.branch
+% One way through a part with several ports
+% The pressure difference is that of the signal fall.
+
+  inputs
+    fall = {0, 'Pa'};   % fall:top
+  end
+
+  outputs
+    M = {0, 'kg/s'};      % M:top
+    D = {0, 'kg/m^3'};    % D:top
+  end
+
+  equations
+    dp == fall;
+    M == mdot;
+    D == rho;
+  end
+end

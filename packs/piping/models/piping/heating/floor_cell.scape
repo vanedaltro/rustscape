@@ -1,0 +1,47 @@
+component (Hidden = true) floor_cell
+% Piece of a heated floor
+% W is the water in the pipe, H the room above and L what lies below.
+
+  nodes
+    W = foundation.thermal.thermal;   % W:left
+    H = foundation.thermal.thermal;   % H:top
+    L = foundation.thermal.thermal;   % L:bottom
+  end
+
+  parameters
+    area = {5, 'm^2'};
+    R_pipe = {0.08, 'm^2*K/W'};
+    R_cover = {0.02, 'm^2*K/W'};
+    R_below = {1.25, 'm^2*K/W'};
+    capacity = {120, 'kJ/(m^2*K)'};
+    T_max = {29, 'degC'};
+    T_start = {293.15, 'K'};
+  end
+
+  variables
+    T = {value = T_start, priority = priority.high, nominal = {300, 'K'}};   % Temperature of the screed
+    T_surface = {value = T_start, nominal = {300, 'K'}};                     % Temperature of the surface
+    Q_pipe = {value = {0, 'W'}, nominal = {100, 'W'}};
+    Q_room = {value = {0, 'W'}, nominal = {100, 'W'}};
+    Q_below = {value = {0, 'W'}, nominal = {100, 'W'}};
+  end
+
+  branches
+    Q_pipe : W.Q -> *;
+    Q_room : * -> H.Q;
+    Q_below : * -> L.Q;
+  end
+
+  intermediates (Access = private)
+    warmer = value(T_surface - H.T, 'K');
+  end
+
+  equations
+    assert(T_surface <= T_max, 'the surface of the floor is warmer than T_max', Action = simscape.enum.assert.action.warn);
+    Q_pipe == area*(W.T - T)/R_pipe;
+    Q_room == area*(T - T_surface)/R_cover;
+    Q_room == area*{8.92, 'W/m^2'}*warmer*(warmer^2 + 1e-4)^0.05;
+    Q_below == area*(T - L.T)/R_below;
+    Q_pipe == Q_room + Q_below + area*capacity*der(T);
+  end
+end

@@ -1,0 +1,56 @@
+component centrifugal_pump < piping.pumps.wet_end(turn = w/w_nominal)
+% Centrifugal pump
+% Moves liquid from A to B while its shaft R turns forward against C. The numbers are points of the curve of a data sheet.
+%
+% Assumptions: the curve is a parabola and the power a straight line, which holds for impellers with blades that lean back. The viscosity does not
+% matter, so the liquid must be thin like water. The pump holds no liquid and its rotor has no inertia; add that at R.
+% Equations: H = H_0 n^2 + a n V - b V |V|, with n = w/w_nominal and the parabola through the points at n = 1, and
+% power = (P_0 n^3 + c n^2 |V|) rho/rho_nominal, both from the similarity laws. The pressure rises by rho gravity H.
+% Where the net positive suction head h = (p_A - p_vapor)/(rho gravity) is small, the head at zero flow is
+% multiplied by tanh(2.09 h/(NPSH n^2)), which is 0.97 at h = NPSH n^2.
+% Mass: passes on all of it.
+% Energy: gives the liquid the power of the shaft, so all losses warm it.
+% Limits: liquid that flows backwards finds more head than at zero flow, and at rest the pump is a resistance b V |V|. It takes no
+% power from the liquid, so it is no turbine. Turned backwards, a real pump gives much less head than this one, and there is a warning.
+% The default values are typical of a pump for the heating of a large house.
+
+  nodes
+    R = foundation.mechanical.rotational.rotational;   % R:top
+    C = foundation.mechanical.rotational.rotational;   % C:bottom
+  end
+
+  parameters
+    w_nominal = {2900, 'rpm'};   % Speed at which the points hold
+  end
+
+  variables
+    w = {0, 'rad/s'};   % Speed of R relative to C
+    t = {0, 'N*m'};     % Torque from R to C
+  end
+
+  branches
+    t : R.t -> C.t;
+  end
+
+  equations
+    assert(w_nominal > {0, 'rad/s'}, 'w_nominal must be greater than 0 rad/s');
+    assert(turn > -0.01, 'the pump turns backwards, where its head is much too large', Action = simscape.enum.assert.action.warn);
+    w == R.w - C.w;
+    t == torque_power/w_nominal;
+  end
+
+  faults
+    fault worn
+    % The gap at the impeller has become wider, and a part of the flow returns through it
+      parameters
+        head_left = 0.85;   % Head that is left, as a share
+      end
+      changes
+        given = given - rise*(1 - head_left)*severity;
+      end
+      equations
+        assert(head_left > 0 && head_left <= 1, 'head_left must be above 0 and at most 1');
+      end
+    end
+  end
+end

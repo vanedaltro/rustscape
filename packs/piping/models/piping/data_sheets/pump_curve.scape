@@ -1,0 +1,31 @@
+function [zero, slope, bend] = pump_curve(flow, rise)
+% Curve of a pump or fan from points
+% Finds the parabola rise = zero + slope flow - bend flow^2 that is nearest to three or more points of the curve at the
+% nominal speed. flow has volume flows and rise the heads in m of a pump or the pressures of a fan.
+% Equations: the normal equations of least squares, solved with Cramer's rule. Three points are met exactly.
+% Numbers are refused if the parabola misses a point by more than 5 % of the largest rise, if it bends upwards, or if it gives
+% nothing at zero flow. Such curves, as of side channel pumps or of fans that stall, need another part.
+  definitions
+    enough = numel(flow) >= 3 && numel(flow) == numel(rise);
+    rising = all(diff(flow) > 0*max(flow)) && min(flow) >= 0*max(flow) && max(flow) > 0*max(flow);
+    q = checked(reshape(flow, 1, numel(flow)), enough && rising, 'a curve needs three or more points with flows that rise from 0 or more');
+    y = reshape(rise, 1, numel(rise));
+    x = q/max(q);
+    s0 = numel(x);
+    s1 = sum(x);
+    s2 = sum(x.^2);
+    s3 = sum(x.^3);
+    s4 = sum(x.^4);
+    t0 = sum(y);
+    t1 = sum(y.*x);
+    t2 = sum(y.*x.^2);
+    whole = s0*(s2*s4 - s3^2) - s1*(s1*s4 - s2*s3) + s2*(s1*s3 - s2^2);
+    c0 = (t0*(s2*s4 - s3^2) - s1*(t1*s4 - t2*s3) + s2*(t1*s3 - t2*s2))/whole;
+    c1 = (s0*(t1*s4 - t2*s3) - t0*(s1*s4 - s2*s3) + s2*(s1*t2 - s2*t1))/whole;
+    c2 = (s0*(s2*t2 - s3*t1) - s1*(s1*t2 - s2*t1) + t0*(s1*s3 - s2^2))/whole;
+    missed = max(abs(c0 + c1*x + c2*x.^2 - y));
+    zero = checked(c0, c0 > 0*c0 && missed <= 0.05*max(y), 'the points of the curve do not lie near a parabola with a positive rise at zero flow');
+    slope = c1/max(q);
+    bend = checked(-c2/max(q)^2, c2 < 0*c2, 'the curve must bend downwards');
+  end
+end

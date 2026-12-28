@@ -1,0 +1,42 @@
+component damper < foundation.gas.branch(port_area = pi*diameter^2/4, dp.nominal = {10, 'Pa'}, mdot.nominal = {0.1, 'kg/s'}, Phi.nominal = {3e4, 'W'})
+% Damper
+% A disc in a round duct. The signal s goes from 0 for closed to 1 for fully open, in proportion to its angle.
+%
+% Assumptions: turbulent flow much slower than sound, and no gas in the damper. The pressures at the ports are total ones.
+% Equations: dp = K rho/2 v |v| with K = K_open + what the angle adds, from the measurements of J. Weisbach in piping.valves.shut_off_share.
+% The closed damper lets the share leak pass of what flows when it is open.
+% Mass: passes on all of it.
+% Energy: passes on all of it.
+% Limits: dampers with several blades have other values.
+
+  inputs
+    s = 1;   % s:top
+  end
+
+  parameters
+    diameter = {160, 'mm'};   % Inner diameter of the duct
+    K_open = 0.2;             % Loss coefficient when fully open
+    leak = 0.005;             % Share of the largest flow that passes the closed damper
+  end
+
+  intermediates
+    free = piping.valves.shut_off_share(piping.valves.shut_off_kind.butterfly, s);
+    share = leak + (1 - leak)*free/sqrt(1 + (K_open - 1)*free^2)*sqrt(K_open);
+  end
+
+  equations
+    assert(diameter > {0, 'm'}, 'diameter must be greater than 0 m');
+    assert(K_open > 0, 'K_open must be greater than 0');
+    assert(leak > 0 && leak < 1, 'leak must be between 0 and 1');
+    dp == piping.fittings.loss(K_open, mdot/share, rho, mu/rho, port_area, diameter);
+  end
+
+  faults
+    fault stuck
+    % The disc does not turn any more
+      changes
+        free = frozen(free);
+      end
+    end
+  end
+end

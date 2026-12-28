@@ -1,0 +1,20 @@
+function share = shut_off_share(kind, opening)
+% Flow that a partly open shut-off valve lets pass, as a share
+% share is 1/sqrt(1 + K), where K is what the position adds to the loss coefficient. The opening counts from 0 for closed to 1 for fully open, in
+% proportion to the lift of a gate, or to the angle of a ball or disc.
+% The values are those that J. Weisbach measured in round pipes in the 19th century. Between them the share goes along a smooth curve.
+  definitions
+    s = nozc(min(max(opening, 0), 1));
+    lifts = 0:0.125:1;
+    slide = [97.8, 17, 5.52, 2.06, 0.81, 0.26, 0.07, 0];
+    turns = [0, 8, 25:5:90]/90;
+    cock = [486, 206, 106, 52.6, 31.2, 17.3, 9.68, 5.47, 3.1, 1.56, 0.75, 0.29, 0.05, 0];
+    swings = [0, 20:5:90]/90;
+    disc = [751, 256, 118, 58.8, 32.6, 18.7, 10.8, 6.22, 3.91, 2.51, 1.54, 0.9, 0.52, 0.24, 0];
+    share = if kind == piping.valves.shut_off_kind.gate, ...
+        tablelookup(lifts, [0, 1./sqrt(1 + slide)], s, interpolation = smooth, extrapolation = nearest) ...
+        elseif kind == piping.valves.shut_off_kind.ball, ...
+        tablelookup(turns, [0, 0, 1./sqrt(1 + cock)], s, interpolation = smooth, extrapolation = nearest) ...
+        else tablelookup(swings, [0, 1./sqrt(1 + disc)], s, interpolation = smooth, extrapolation = nearest) end;
+  end
+end

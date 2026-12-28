@@ -1,0 +1,43 @@
+component safety_valve < foundation.gas.branch(port_area = pi*seat_diameter^2, mdot.nominal = {0.1, 'kg/s'}, Phi.nominal = {3e4, 'W'})
+% Safety valve for gases
+% Opens at once and fully when the pressure at A is p_set above that at B, and closes when it has fallen by a stated share.
+%
+% Assumptions: the gas expands without friction or exchange of heat to the seat, and its speed is lost behind it. The valve holds no gas.
+% Equations: the mass flow is K_dr times that of an ideal nozzle with the area of the seat, foundation.fluid.nozzle, which chokes at the speed of sound; ISO 4126-1 defines K_dr like this.
+% The lift is that of piping.valves.safety_valve.
+% Mass: passes on all of it.
+% Energy: passes on all of it.
+% Limits: it has no partial opening. In a small volume it opens and closes many times, which real valves do too.
+% The default values are typical of a vessel for compressed air.
+
+  parameters
+    p_set = {10, 'bar'};         % Pressure difference at which it opens
+    blowdown = 0.1;              % Share of p_set by which the pressure falls until it closes
+    seat_diameter = {10, 'mm'};  % Diameter of the seat
+    K_dr = 0.7;                  % Certified coefficient of discharge
+    t_open = {20, 'ms'};         % Time constant of the plug
+    leak = 1e-7;                 % Share of the largest flow that passes the closed valve
+  end
+
+  outputs
+    lift = 0;    % Opening from 0 to 1, lift:right
+    count = 0;   % How often it has opened, count:right
+  end
+
+  components (ExternalAccess = observe)
+    trip = piping.valves.trip(p_set = p_set, blowdown = blowdown, t_open = t_open);
+  end
+
+  connections
+    connect(trip.lift, lift);
+    connect(trip.count, count);
+  end
+
+  equations
+    assert(seat_diameter > {0, 'm'}, 'seat_diameter must be greater than 0 m');
+    assert(K_dr > 0 && K_dr <= 1, 'K_dr must be above 0 and at most 1');
+    assert(leak > 0 && leak < 1, 'leak must be between 0 and 1');
+    trip.over == dp;
+    mdot == foundation.fluid.nozzle(A.p, B.p, A.rho, B.rho, A.kappa, B.kappa, K_dr*pi*seat_diameter^2/4*(leak + (1 - leak)*lift), 0.999);
+  end
+end

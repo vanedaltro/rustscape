@@ -1,0 +1,47 @@
+component mixing_valve
+% Mixing valve with three ways
+% Joins the flows at A and B to that at AB. The signal s sets the mixture: at 0 all comes from B, and at 1 all from A. It also divides
+% a flow that comes in at AB.
+%
+% Assumptions: the valve holds no liquid, and both streams mix completely.
+% Equations: each way is a piping.valves.control_valve, with the opening s from A and 1 - s from B.
+% Mass: passes on all of it.
+% Energy: passes on all of it. The mixture has the enthalpy of both streams together.
+% Limits: the flow through AB stays the same for all s only if both ways are linear and see the same pressure difference.
+% The default values are typical of a valve in a small heating circuit.
+
+  nodes
+    A = foundation.thermal_liquid.thermal_liquid;    % A:left
+    B = foundation.thermal_liquid.thermal_liquid;    % B:bottom
+    AB = foundation.thermal_liquid.thermal_liquid;   % AB:right
+  end
+
+  inputs
+    s = 0.5;   % s:top
+  end
+
+  parameters
+    Kvs = 4;                                           % Flow in m^3/h of water at 1 bar through one fully open way
+    kind_A = piping.valves.characteristic.linear;      % Inherent characteristic of the way from A
+    kind_B = piping.valves.characteristic.linear;      % Inherent characteristic of the way from B
+    range = 50;                                        % Largest over smallest flow coefficient that each way controls
+    leak = 1e-3;                                       % Share of Kvs that a closed way lets pass
+    t_stroke = {0, 's'};                               % Time constant with which the valve follows
+  end
+
+  components (ExternalAccess = observe)
+    from_A = piping.valves.control_valve(Kvs = Kvs, kind = kind_A, range = range, leak = leak, t_stroke = t_stroke);   % at(1, 1)
+    from_B = piping.valves.control_valve(Kvs = Kvs, kind = kind_B, range = range, leak = leak, t_stroke = t_stroke);   % at(1, 2)
+  end
+
+  connections
+    connect(A, from_A.A);
+    connect(B, from_B.A);
+    connect(from_A.B, from_B.B, AB);
+    connect(s, from_A.s);
+  end
+
+  equations
+    from_B.s == 1 - s;
+  end
+end

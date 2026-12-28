@@ -1,0 +1,45 @@
+component safety_valve < piping.valves.valve_body(Kv_now = bar_flow*Kv_seat*(leak + (1 - leak)*lift), leak = 1e-6)
+% Safety valve for liquids
+% Opens at once and fully when the pressure at A is p_set above that at B, and closes when it has fallen by a stated share.
+%
+% Assumptions: the valve holds no liquid, and its way out is short. The plug moves with one time constant.
+% Equations: V = K_dr area sqrt(2 dp/rho), with the area of the seat and the certified coefficient of discharge K_dr, as ISO 4126-1 defines it. The
+% target of the lift jumps to 1 at p_set and back to 0 at p_set (1 - blowdown), and t_open d(lift)/dt = target - lift.
+% Mass: passes on all of it.
+% Energy: passes on all of it, so the liquid becomes warmer as its pressure falls.
+% Limits: it has no partial opening. In a small and stiff volume it opens and closes many times, which real valves do too. Water that
+% turns into steam behind the seat needs a valve that is sized for steam.
+% The default values are typical of a valve for a boiler with 50 kW.
+
+  parameters
+    p_set = {3, 'bar'};          % Pressure difference at which it opens
+    blowdown = 0.2;              % Share of p_set by which the pressure falls until it closes
+    seat_diameter = {12, 'mm'};  % Diameter of the seat
+    K_dr = 0.4;                  % Certified coefficient of discharge
+    t_open = {50, 'ms'};         % Time constant of the plug
+  end
+
+  parameters (Access = private)
+    Kv_seat = value(K_dr*pi*seat_diameter^2/4*sqrt(2*{1, 'bar'}/{1000, 'kg/m^3'}), 'm^3/hr');
+  end
+
+  outputs
+    lift = 0;    % Opening from 0 to 1, lift:right
+    count = 0;   % How often it has opened, count:right
+  end
+
+  components (ExternalAccess = observe)
+    trip = piping.valves.trip(p_set = p_set, blowdown = blowdown, t_open = t_open);
+  end
+
+  connections
+    connect(trip.lift, lift);
+    connect(trip.count, count);
+  end
+
+  equations
+    assert(seat_diameter > {0, 'm'}, 'seat_diameter must be greater than 0 m');
+    assert(K_dr > 0 && K_dr <= 1, 'K_dr must be above 0 and at most 1');
+    trip.over == dp;
+  end
+end

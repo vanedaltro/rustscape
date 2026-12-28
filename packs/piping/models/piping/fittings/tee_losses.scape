@@ -1,0 +1,41 @@
+function [fall_A, fall_B, fall_C] = tee_losses(m_A, m_B, m_C, a, r, small)
+% Losses in a tee, in units of 1/(2 rho area^2) with the area of the run
+% m_A, m_B and m_C are the mass flows into the tee, A and B the ends of the run and C the branch at right angles to it. a is the area of the branch over that
+% of the run, and r the radius of the edge over the diameter of the run. The results are the total pressures at the ports above that of the leg with the
+% whole flow.
+% There are six patterns of flow, and each is a quadratic form in the flows. Their weights go from one to the next where a flow changes its sign.
+  definitions
+    % Gardel's coefficients at right angles, for all of the flow in the branch
+    into = 1 + (0.4 - 0.1*a)/a^2;
+    enter = into*(1 - 0.9*sqrt(r/a));                % From the run into the branch
+    leave = 1.2 - sqrt(r) + 0.8*(1/a^2 - 1);         % From the branch into the run
+    along = 0.62 - sqrt(r) + 0.38*(1 - a);           % The same, as seen by the other end of the run
+    size = 0.02*sqrt(m_A^2 + m_B^2 + m_C^2 + small^2);
+    in_A = (1 + m_A/sqrt(m_A^2 + size^2))/2;
+    in_B = (1 + m_B/sqrt(m_B^2 + size^2))/2;
+    in_C = (1 + m_C/sqrt(m_C^2 + size^2))/2;
+    % Which leg has the whole flow, and whether it brings it in (from) or takes it out (to)
+    from_A = in_A*(1 - in_B)*(1 - in_C);
+    from_B = in_B*(1 - in_A)*(1 - in_C);
+    from_C = in_C*(1 - in_A)*(1 - in_B);
+    to_A = (1 - in_A)*in_B*in_C;
+    to_B = (1 - in_B)*in_A*in_C;
+    to_C = (1 - in_C)*in_A*in_B;
+    all_of = from_A + from_B + from_C + to_A + to_B + to_C;
+    % Dividing flow from one end of the run
+    straight_AB = 0.03*m_B^2 + 0.35*m_C^2 - 0.2*m_B*m_C;
+    straight_BA = 0.03*m_A^2 + 0.35*m_C^2 - 0.2*m_A*m_C;
+    side_A = 0.95*m_B^2 + enter*m_C^2 + 0.4*(1 + a)/a*m_B*m_C;
+    side_B = 0.95*m_A^2 + enter*m_C^2 + 0.4*(1 + a)/a*m_A*m_C;
+    % Joining flow to one end of the run
+    along_BA = 0.03*m_B^2 + along*m_C^2 + (2 - a)*m_B*m_C;
+    along_AB = 0.03*m_A^2 + along*m_C^2 + (2 - a)*m_A*m_C;
+    join_A = -0.92*m_B^2 + leave*m_C^2 + (2 - a)*m_B*m_C;
+    join_B = -0.92*m_A^2 + leave*m_C^2 + (2 - a)*m_A*m_C;
+    fall_A = (-from_B*straight_BA - from_C*((leave - 0.3)*m_C^2 + 0.3*m_A^2) + to_B*along_AB + to_C*((enter - 0.3)*m_C^2 + 0.3*m_A^2))/all_of ...
+        + small*m_A;
+    fall_B = (-from_A*straight_AB - from_C*((leave - 0.3)*m_C^2 + 0.3*m_B^2) + to_A*along_BA + to_C*((enter - 0.3)*m_C^2 + 0.3*m_B^2))/all_of ...
+        + small*m_B;
+    fall_C = (-from_A*side_A - from_B*side_B + to_A*join_A + to_B*join_B)/all_of + small*m_C;
+  end
+end

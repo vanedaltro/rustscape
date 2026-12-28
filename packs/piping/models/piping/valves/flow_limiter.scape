@@ -1,0 +1,31 @@
+component flow_limiter < piping.valves.valve_body(Kv_now = bar_flow*Kvs*(leak + (1 - leak)*lift))
+% Automatic flow limiter
+% Keeps a flow from A to B at V_set, whatever the pressure difference is, once this is large enough. It balances branches of a circuit by itself.
+%
+% Assumptions: a spring holds a plug open, which closes as the pressure difference at a fixed opening in front of it grows. The plug has no mass.
+% The valve holds no liquid.
+% Equations: the flow coefficient is Kvs, but at most that at which V_set passes: Kv = V_set/sqrt(dp/bar 1000 kg/m^3/rho). The flow then grows with
+% the pressure difference only by the share droop for each bar.
+% Mass: passes on all of it.
+% Energy: passes on all of it, so the liquid becomes warmer as its pressure falls.
+% Limits: backwards it is open, with Kvs.
+% The default values are typical of a branch with a few radiators.
+
+  parameters
+    V_set = {0.3, 'm^3/hr'};   % Flow that it keeps
+    Kvs = 1.5;                 % Flow in m^3/h of water at 1 bar when fully open
+    droop = 0.03;              % How much more flows for each bar, as a share
+  end
+
+  intermediates (Access = private)
+    pressing = nozc(max(dp, 0*dp));
+    passing = Kvs*bar_flow*sqrt(pressing/{1, 'bar'}*{1000, 'kg/m^3'}/rho + 1e-9);   % Flow if it stayed open
+    lift = nozc(min(V_set*(1 + droop*pressing/{1, 'bar'})/passing, 1));
+  end
+
+  equations
+    assert(V_set > {0, 'm^3/s'}, 'V_set must be greater than 0 m^3/s');
+    assert(Kvs > 0, 'Kvs must be greater than 0');
+    assert(droop > 0, 'droop must be greater than 0');
+  end
+end

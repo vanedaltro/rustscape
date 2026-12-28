@@ -1,0 +1,50 @@
+component (Hidden = true) body
+% Water in a body of metal
+% Base of radiators, boilers and collectors: volumes in a row, each in a piece of metal with its temperature. The liquid enters each through a part of the loss.
+
+  nodes
+    A = foundation.thermal_liquid.thermal_liquid;   % A:left
+    B = foundation.thermal_liquid.thermal_liquid;   % B:right
+  end
+
+  parameters
+    segments = 1;                  % Number of volumes in a row
+    volume = {5, 'l'};             % Volume of the water
+    capacity = {10, 'kJ/K'};       % Heat capacity of the metal
+    Kv = 5;                        % Flow in m^3/h of water at 1 bar through the whole body
+    p_start = {101325, 'Pa'};      % Pressure at the start
+    T_start = {293.15, 'K'};       % Temperature at the start
+  end
+
+  for k = 1:segments
+    nodes
+      W(k) = foundation.thermal.thermal;   % W:top
+    end
+    components (ExternalAccess = observe)
+      way(k) = piping.heating.passage(Kv = Kv*sqrt(segments));
+      water(k) = foundation.thermal_liquid.elements.constant_volume_chamber(volume = volume/segments, p.value = p_start, T.value = T_start);
+      metal(k) = foundation.thermal.elements.mass(mass = {1, 'kg'}, sp_heat = capacity/segments/{1, 'kg'}, T = {value = T_start, priority = priority.none});
+    end
+    connections
+      connect(way(k).B, water(k).A);
+      connect(water(k).H, metal(k).M, W(k));
+    end
+  end
+  for k = 1:segments - 1
+    connections
+      connect(water(k).A, way(k + 1).A);
+    end
+  end
+
+  connections
+    connect(A, way(1).A);
+    connect(water(segments).A, B);
+  end
+
+  equations
+    assert(segments >= 1 && segments == round(segments), 'segments must be a whole number from 1 on');
+    assert(volume > {0, 'm^3'}, 'volume must be greater than 0 m^3');
+    assert(capacity > {0, 'J/K'}, 'capacity must be greater than 0 J/K');
+    assert(Kv > 0, 'Kv must be greater than 0');
+  end
+end

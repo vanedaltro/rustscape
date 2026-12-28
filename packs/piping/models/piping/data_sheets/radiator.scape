@@ -1,0 +1,13 @@
+function [Q_n, exponent] = radiator(Q_1, dT_1, Q_2, dT_2, dT_n)
+% Heat flow and exponent of a radiator from two points
+% Q_1 and Q_2 are the heat flows at two mean temperature differences between water and room, such as 50 K and 30 K in a data sheet. dT_n is that for which piping.heating.radiator takes Q_n.
+% Equations: exponent = ln(Q_1/Q_2)/ln(dT_1/dT_2) and Q_n = Q_1 (dT_n/dT_1)^exponent.
+% The numbers contradict each other if the exponent is not between 1 and 2.
+  definitions
+    good = Q_1 > 0*Q_1 && Q_2 > 0*Q_2 && dT_1 > 0*dT_1 && dT_2 > 0*dT_2 && dT_n > 0*dT_n && dT_1 ~= dT_2;
+    first = checked(Q_1, good, 'all values must be greater than 0, and dT_1 and dT_2 must differ');
+    n = log(first/Q_2)/log(dT_1/dT_2);
+    exponent = checked(n, n >= 1 && n <= 2, 'Q_1, dT_1, Q_2 and dT_2 contradict each other: the exponent of a radiator is between 1 and 2');
+    Q_n = first*(dT_n/dT_1)^exponent;
+  end
+end

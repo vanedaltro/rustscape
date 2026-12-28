@@ -1,0 +1,27 @@
+component (Hidden = true) gas_pool < piping.storage.pool(p_top = p_gas*((V_vessel - area*level_start)/(V_vessel - area*h))^exponent)
+% Liquid in a closed tank below a gas
+
+  parameters
+    p_gas = {3, 'bar'};
+    exponent = 1.2;
+    K_wall = {0, 'W/K'};
+  end
+
+  parameters (Access = protected)
+    V_vessel = area*height;
+  end
+
+  outputs
+    level = {0, 'm'};   % level:right
+    P = {0, 'Pa'};      % P:right
+  end
+
+  equations
+    assert(p_gas > {0, 'Pa'}, 'p_gas must be greater than 0 Pa');
+    assert(exponent >= 1 && exponent <= 1.67, 'exponent must be between 1 and 1.67');
+    assert(h < 0.98*height, 'the tank is full of liquid');
+    level == h;
+    P == p_top;
+    Q == K_wall*(H.T - T);
+  end
+end

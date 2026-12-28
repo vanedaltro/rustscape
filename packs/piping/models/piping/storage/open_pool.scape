@@ -1,0 +1,17 @@
+component (Hidden = true) open_pool < piping.storage.pool(p_top = p_environment)
+% Liquid in an open tank
+
+  parameters
+    p_environment = {101325, 'Pa'};
+    K_wall = {0, 'W/K'};
+  end
+
+  outputs
+    level = {0, 'm'};   % level:right
+  end
+
+  equations
+    level == h;
+    Q == K_wall*(H.T - T);
+  end
+end

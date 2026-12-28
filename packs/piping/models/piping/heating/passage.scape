@@ -1,0 +1,17 @@
+component (Hidden = true) passage < foundation.thermal_liquid.branch
+% Way of the water into a body, with a flow coefficient
+
+  parameters
+    Kv = 5;   % Flow in m^3/h of water at 1 bar
+  end
+
+  outputs
+    M = {0, 'kg/s'};   % M:top
+  end
+
+  equations
+    assert(Kv > 0, 'Kv must be greater than 0');
+    mdot == piping.valves.kv_flow(Kv*{1, 'm^3/hr'}, dp, rho, {1e9, 'Pa'}, {10, 'Pa'});
+    M == mdot;
+  end
+end

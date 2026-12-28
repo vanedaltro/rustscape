@@ -1,0 +1,64 @@
+component (Hidden = true) wrapped_pipe
+% Pipe with layers around it
+% Base of insulated_pipe and buried_pipe. A part built on it gives resistance_length, the resistance of the layers for a length of one.
+
+  nodes
+    A = foundation.thermal_liquid.thermal_liquid;   % A:left
+    B = foundation.thermal_liquid.thermal_liquid;   % B:right
+    H = foundation.thermal.thermal;                 % H:top
+  end
+
+  parameters
+    length = {20, 'm'};                          % Length
+    diameter = {25, 'mm'};                       % Inner diameter
+    wall = {2, 'mm'};                            % Thickness of the wall of the pipe
+    roughness = {15e-6, 'm'};                    % Height of the roughness of the wall
+    k_wall = {50, 'W/(m*K)'};                    % Conductivity of the wall
+    rho_wall = {7850, 'kg/m^3'};                 % Density of the wall
+    c_wall = {450, 'J/(kg*K)'};                  % Specific heat of the wall
+    insulation = {20, 'mm'};                     % Thickness of the insulation, or 0
+    k_insulation = {0.035, 'W/(m*K)'};           % Conductivity of the insulation
+    segments = 5;                                % Number of segments
+    p_start = {101325, 'Pa'};                    % Pressure at the start
+    T_start = {293.15, 'K'};                     % Temperature of liquid and wall at the start
+  end
+
+  parameters (Access = protected)
+    outside = diameter + 2*wall;
+    hull = outside + 2*insulation;
+    layers = log(outside/diameter)/(2*pi*k_wall) + log(hull/outside)/(2*pi*k_insulation);
+  end
+
+  parameters (Access = protected)
+    resistance_length = {1, 'm*K/W'};
+  end
+
+
+  components (ExternalAccess = observe)
+    core = foundation.thermal_liquid.pipe_core(length = length, diameter = diameter, roughness = roughness, segments = segments, ...
+        p_start = p_start, T_start = T_start);
+  end
+
+  for k = 1:segments
+    components (ExternalAccess = observe)
+      steel(k) = foundation.thermal.elements.mass(mass = rho_wall*pi/4*(outside^2 - diameter^2)*length/segments, sp_heat = c_wall, T.value = T_start);
+      layer(k) = foundation.thermal.elements.resistance(resistance = resistance_length*segments/length);
+    end
+    connections
+      connect(core.W(k), steel(k).M, layer(k).A);
+      connect(layer(k).B, H);
+    end
+  end
+
+  connections
+    connect(A, core.A);
+    connect(core.B, B);
+  end
+
+  equations
+    assert(wall > {0, 'm'}, 'wall must be greater than 0 m');
+    assert(insulation >= {0, 'm'}, 'insulation must be 0 m or more');
+    assert(k_wall > {0, 'W/(m*K)'} && k_insulation > {0, 'W/(m*K)'}, 'k_wall and k_insulation must be greater than 0 W/(m*K)');
+    assert(rho_wall > {0, 'kg/m^3'} && c_wall > {0, 'J/(kg*K)'}, 'rho_wall and c_wall must be greater than 0');
+  end
+end

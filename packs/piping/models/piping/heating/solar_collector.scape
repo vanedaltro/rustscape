@@ -1,0 +1,46 @@
+component solar_collector < piping.heating.body(segments = 4, volume = area*{1, 'l/m^2'}, capacity = area*{6, 'kJ/(m^2*K)'}, Kv = 2)
+% Solar collector for heat
+% Light warms the liquid that flows from A to B. The numbers are those of its data sheet.
+%
+% Assumptions: absorber and liquid have the same temperature at each place. The light is that on the plane of the collector and falls nearly straight on it.
+% Equations: for each area Q/area = eta_0 G - a_1 dT - a_2 dT |dT|, where dT is how much warmer the liquid is than the air (ISO 9806).
+% Mass: stores the liquid in it.
+% Energy: brings in the heat that the absorber wins, after its losses to the air, and stores that of liquid and metal.
+% Limits: a collector without flow in the sun becomes much warmer than 100 degC, where water boils at low pressure, and the tables of water of the library end at 100 degC. The run stops there, so
+% keep the liquid moving or give the network another liquid. Light that falls in at a slant, wind and snow are left out.
+% The default values are typical of two flat collectors with glass.
+
+  parameters
+    area = {5, 'm^2'};               % Area to which the numbers belong
+    eta_0 = 0.78;                    % Efficiency at the temperature of the air
+    a_1 = {3.5, 'W/(m^2*K)'};        % Loss in proportion to the temperature difference
+    a_2 = {0.015, 'W/(m^2*K^2)'};    % Loss in proportion to its square
+  end
+
+  inputs
+    G = {0, 'W/m^2'};        % Light on the plane of the collector, G:left
+    T_air = {293.15, 'K'};   % Temperature of the air, Ta:left
+  end
+
+  outputs
+    P = {0, 'W'};   % Heat flow into the liquid, P:right
+  end
+
+  for k = 1:segments
+    components (ExternalAccess = observe)
+      plate(k) = piping.heating.absorber(area = area/segments, eta_0 = eta_0, a_1 = a_1, a_2 = a_2);
+    end
+    connections
+      connect(plate(k).H, W(k));
+      connect(G, plate(k).G);
+      connect(T_air, plate(k).T_air);
+    end
+  end
+
+  equations
+    assert(area > {0, 'm^2'}, 'area must be greater than 0 m^2');
+    assert(eta_0 > 0 && eta_0 < 1, 'eta_0 must be between 0 and 1');
+    assert(a_1 >= {0, 'W/(m^2*K)'} && a_2 >= {0, 'W/(m^2*K^2)'}, 'a_1 and a_2 must be 0 or more');
+    P == sum([plate.Q]);
+  end
+end
