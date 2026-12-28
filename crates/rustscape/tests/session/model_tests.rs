@@ -354,6 +354,40 @@ fn wanted_errors_are_told_from_others() {
     assert!(runs[3].checks[0].message.contains("had none"));
 }
 
+/// They would fail for every model, or for reasons that nobody sees.
+#[test]
+fn limits_that_make_no_sense_are_mistakes() {
+    let limits = ["T = 90 .. 20 degC", "max(T) <= 200 degC within -150 K"];
+    let text = format!("stop = '1 s'\n[[test]]\nname = 'a'\nlimits = {limits:?}\n");
+    let report = heater("senseless", &text).run();
+    let run = only(&report);
+    assert_eq!(run.status, TestStatus::Broken, "{}", report.to_text());
+    let messages: Vec<&str> = run.messages.iter().map(|own| &*own.message).collect();
+    let wanted = [
+        "the limit for `T` at the end makes no sense",
+        "the tolerance for the largest value of `T` makes no sense",
+    ];
+    assert_eq!(messages, wanted);
+    assert!(run.messages.iter().all(|own| own.code.as_deref() == Some("invalid-test")));
+}
+
+/// A mistake in the test is not a model that does something else than wanted.
+#[test]
+fn a_mistake_beside_a_wanted_error_is_no_failure() {
+    let folder = heater(
+        "mistakes",
+        "stop = '1 s'\n[[test]]\nname = 'component'\ncomponent = 'heeter'\nerror = 'assertion'\n\
+         [[test]]\nname = 'input'\ncases = ['a: load = 3 V']\nerror = 'assertion'\n",
+    );
+    let report = folder.run();
+    let text = report.to_text();
+    for (run, line) in report.runs().zip([4, 8]) {
+        assert_eq!(run.status, TestStatus::Broken, "{text}");
+        assert!(text.contains(&format!("heater.test.toml:{line}:")), "{text}");
+    }
+    assert_eq!(report.runs().count(), 2);
+}
+
 #[test]
 fn the_model_is_found_in_a_package_and_a_library() {
     let gain = "component gain\n outputs\n  y = {0, 'm'};\n end\n parameters\n  k = 2;\n end\n equations\n  y == k*{1, 'm'};\n end\nend\n";

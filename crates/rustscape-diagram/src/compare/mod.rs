@@ -167,6 +167,11 @@ pub struct Comparison {
 const DRAWN: [&str; 8] =
     ["components", "nodes", "inputs", "outputs", "bodies", "joints", "constraints", "contacts"];
 
+/// Whether a section declares connection points.
+fn is_point(section: &str) -> bool {
+    matches!(section, "nodes" | "inputs" | "outputs")
+}
+
 /// One version with what its text says.
 struct Version<'s> {
     sheet: &'s Sheet,
@@ -184,7 +189,7 @@ impl<'s> Version<'s> {
 
     /// The declaration of a connection point.
     fn port(&self, name: &str) -> Option<&Item> {
-        let is_port = |own: &&Item| matches!(own.section, "nodes" | "inputs" | "outputs");
+        let is_port = |own: &&Item| is_point(own.section);
         self.items.iter().filter(is_port).find(|own| own.name.as_deref() == Some(name))
     }
 
@@ -331,15 +336,22 @@ fn others(
     let mut differences = Vec::new();
     for key in order {
         let (section, name) = key;
-        if DRAWN.contains(&section) && name.is_some_and(told) {
-            continue;
-        }
         let [mut before, mut after] = found.remove(&key).unwrap_or_default();
         // What both have, however often, is equal.
         before.retain(|own| {
             let same = after.iter().position(|other| other.meaning == own.meaning);
             same.map(|position| after.remove(position)).is_none()
         });
+        // The picture has one declaration of a part, without its condition. What it
+        // says of a connection point is all of it.
+        let is_whole = match (&before[..], &after[..]) {
+            ([old], [new]) => old.context == new.context || is_point(section),
+            ([_], []) | ([], [_]) => true,
+            _ => false,
+        };
+        if is_whole && DRAWN.contains(&section) && name.is_some_and(told) {
+            continue;
+        }
         let written = |own: &&Item| Some(own.written.clone());
         let mut add = |old: Option<&&Item>, new: Option<&&Item>| {
             differences.push(OtherDifference {

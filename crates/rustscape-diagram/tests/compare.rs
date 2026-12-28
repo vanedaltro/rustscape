@@ -276,6 +276,41 @@ fn a_condition_belongs_to_what_it_decides() {
     assert_eq!(text(&own.new), "if gain > 1.5: assert(gain > 0)");
 }
 
+/// The picture has one of the declarations and no conditions, so the words say
+/// what is missing there.
+#[test]
+fn what_the_picture_cannot_show_of_a_part_is_told() {
+    let with = |condition: &str, attribute: &str, then: &str, other: &str| {
+        let load = |ohm: &str| {
+            format!(
+                "components{attribute}\n load = foundation.electrical.elements.resistor(R = \
+                 {{{ohm}, 'Ohm'}});\n end\n connections\n connect(source.p, load.p);\n \
+                 connect(source.n, load.n);\n end\n"
+            )
+        };
+        let text =
+            format!("if {condition}\n {} else\n {} end\n equations", load(then), load(other));
+        FILTER.replace("    equations", &text)
+    };
+    let old = with("gain > 1", "", "2", "3");
+    let told = |new: &str| {
+        let found = compare(&old, new);
+        assert_eq!(parts(&found), [("load", &[ChangeKind::Changed][..])], "{}", found.to_text());
+        found.to_text()
+    };
+    // The value of the other branch.
+    let text = told(&with("gain > 1", "", "4", "5"));
+    assert!(text.contains("removed if not (gain > 1): load = "), "{text}");
+    assert!(text.contains("resistor(R = {5, 'Ohm'})"), "{text}");
+    // A condition and a value at the same time.
+    let text = told(&with("gain > 1.5", "", "4", "3"));
+    assert!(text.contains("new if gain > 1.5: load = "), "{text}");
+    let text = told(&with("gain > 1", "(ExternalAccess=none)", "4", "3"));
+    assert!(text.contains("(ExternalAccess=none): load = "), "{text}");
+    // What the picture says is not told again.
+    assert!(!told(&with("gain > 1", "", "4", "3")).contains("other"));
+}
+
 #[test]
 fn a_part_whose_definition_changed_is_marked() {
     let files = |ohm: &str| {

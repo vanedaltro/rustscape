@@ -179,6 +179,8 @@ pub struct Item {
     pub name: Option<String>,
     /// What it means, with what it depends on.
     pub meaning: String,
+    /// What it depends on.
+    pub context: String,
     pub written: Written,
     /// Whether it depends on a condition or stands in a loop.
     pub nested: bool,
@@ -234,7 +236,8 @@ impl Collector<'_, '_> {
         let name = name.map(|own| self.renames.get(&own.text).unwrap_or(&own.text).clone());
         let meaning = format!("{}{}", context.meaning, self.reading.meaning(span));
         let written = self.reading.written(context, span);
-        self.found.push(Item { section, name, meaning, written, nested: false, span });
+        let context = context.meaning.clone();
+        self.found.push(Item { section, name, meaning, context, written, nested: false, span });
     }
 
     fn members(&mut self, section: &'static str, own: &[Member], context: &Context) {

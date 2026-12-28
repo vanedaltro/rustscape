@@ -109,7 +109,7 @@ Numbers need units, unless what they belong to has none. A mistake in the file, 
 
 ## Limits
 
-A limit is a measure with a value: `max(winding.T) <= 80 degC`, `motor.w >= 170 rad/s`, or `light = 1 .. 2 V` for a range. ` within 0.1 V` at the end says how far it may be beyond, and ` in heavy` that it counts only in this case. Values in the report have the unit of the limit.
+A limit is a measure with a value: `max(winding.T) <= 80 degC`, `motor.w >= 170 rad/s`, or `light = 1 .. 2 V` for a range. ` within 0.1 V` at the end says how far it may be beyond. Without it, this is a hundred-thousandth of the limit in SI units, such as 3.5 mK for `80 degC`. ` in heavy` after everything else says that the limit counts only in this case. Values in the report have the unit of the limit.
 
 Measures and limits are written as for the [search for the best design](command-line.md#the-best-design), so a limit can be copied from one to the other: `x` alone is the value at the end of the run, and there are `max`, `min`, `mean`, `integral`, `reaches`, `rises` and `falls`. They see the whole run, also between the recorded steps.
 
@@ -119,7 +119,7 @@ Measures and limits are written as for the [search for the best design](command-
 
 The tolerance in time is for steep places. If a switch closes a millisecond later, a voltage is far away for this millisecond although nothing is wrong. With a tolerance of 2 ms the test passes.
 
-Curves are compared at their own times and not row by row, so a run with other steps passes. If a curve leaves its band, the report has the first moment and the largest difference.
+Curves are compared at their own times and not row by row, so a run in which the solver takes other steps passes. Between two recorded values, a curve counts as a straight line. After you change `interval`, store the curves again. If a curve leaves its band, the report has the first moment and the largest difference.
 
 Which tolerance is safe? The last digits of a run differ between kinds of computers, and versions of rustscape may choose other steps. A difference like this is about as large as the tolerance of the solver, which is `1e-6` of the value by default. Let a curve have at least 1,000 times as much, that is 0.1 percent of its largest value, and let a curve with events have a tolerance in time too. A model whose motion is chaotic, such as a double pendulum, has no safe tolerance after a while: test its beginning, or a limit.
 

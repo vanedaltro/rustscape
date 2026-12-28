@@ -9,7 +9,7 @@ use std::time::Instant;
 use super::super::question::{Names, Scale, in_case, quantity, short};
 use super::super::{
     CompileOptions, CompiledModel, DesignCase, Error, Limit, Measure, MeasureKind, Model, Options,
-    Outcome, Project, Reading, find_package, seconds,
+    Outcome, Project, Reading, Simulation, find_package, seconds,
 };
 use super::curve::{Curve, Difference, Stored, compare};
 use super::file::{ModelTest, ModelTests, TestCase, TestText, find_tests, plain};
@@ -452,7 +452,15 @@ impl Job<'_> {
             match read.and_then(|own| {
                 Ok((names.scale_in(in_case(&place.text, &cases).0, &own.measure)?, own))
             }) {
-                Ok((scale, limit)) => found.push(OwnLimit { place, limit, scale }),
+                Ok((scale, limit)) => {
+                    let mistakes = limit.mistakes().into_iter();
+                    errors.extend(
+                        mistakes.map(|own| {
+                            self.bench.file.placed(place, own.with_code("invalid-test"))
+                        }),
+                    );
+                    found.push(OwnLimit { place, limit, scale });
+                }
                 Err(error) => errors.push(self.bench.file.placed(place, error)),
             }
         }
@@ -516,14 +524,7 @@ impl Job<'_> {
         let options = self.settings(record, &compiled);
         let stop = options.stop;
         let mut run = compiled.simulate(&options)?;
-        for (name, text) in inputs {
-            let value = names.value(&name, &text).map_err(Error::from);
-            let value = value.map_err(|error| match self.case {
-                Some(case) => self.at(&case.place)(error),
-                None => error,
-            })?;
-            run.set(&name, value, None)?;
-        }
+        self.set_inputs(&mut run, &names, &inputs)?;
         let observer = Observer::new(&mut run.run, &measures)?;
         self.advance(&mut run)?;
         let readings = observer.readings(&run.run, stop)?;
@@ -557,7 +558,25 @@ impl Job<'_> {
         Ok(())
     }
 
-    fn advance(&self, run: &mut super::super::Simulation) -> Outcome<()> {
+    /// Gives the inputs the values of the case.
+    fn set_inputs(
+        &self,
+        run: &mut Simulation,
+        names: &Names,
+        inputs: &[(String, String)],
+    ) -> Outcome<()> {
+        for (name, text) in inputs {
+            let value = names.value(name, text).map_err(Error::from);
+            let value = value.map_err(|error| match self.case {
+                Some(case) => self.at(&case.place)(error),
+                None => error,
+            })?;
+            run.set(name, value, None)?;
+        }
+        Ok(())
+    }
+
+    fn advance(&self, run: &mut Simulation) -> Outcome<()> {
         let canceller = run.canceller();
         let stop = &self.options.stop;
         while stop.during(self.thread, canceller.clone(), || run.run())?
@@ -652,7 +671,8 @@ impl Job<'_> {
             self.run.checks.push(check);
             return;
         }
-        if same.is_empty() && is_about_values(&error) {
+        let file = self.bench.file.path.display().to_string();
+        if same.is_empty() && (is_about_values(&error) || is_about(&error, &file)) {
             // The test is wrong, and not the model.
             self.run.messages = error.messages().to_vec();
             return;
@@ -674,9 +694,7 @@ impl Job<'_> {
         let compiled = model.compile(&CompileOptions::default())?;
         let names = Names::new(&model, &compiled, false);
         let mut run = compiled.simulate(&self.settings(Vec::new(), &compiled))?;
-        for (name, text) in inputs {
-            run.set(&name, names.value(&name, &text)?, None)?;
-        }
+        self.set_inputs(&mut run, &names, &inputs)?;
         self.advance(&mut run)?;
         run.finish()
     }

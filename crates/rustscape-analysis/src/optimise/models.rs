@@ -245,6 +245,23 @@ fn nominal(model: &CompiledModel, measure: &Measure, stop: f64) -> f64 {
 }
 
 impl Limit {
+    /// What makes no sense about the limit whatever the model is, such as a range
+    /// that ends before it begins.
+    #[must_use]
+    pub fn mistakes(&self) -> Vec<Diagnostic> {
+        let mut errors = Vec::new();
+        let given = [self.lower, self.upper];
+        let finite = given.iter().flatten().all(|value| value.is_finite());
+        let ordered = self.lower.zip(self.upper).is_none_or(|(lower, upper)| lower <= upper);
+        if given == [None, None] || !finite || !ordered {
+            errors.push(error(format!("the limit for {} makes no sense", self.measure)));
+        }
+        if self.tolerance.is_some_and(|own| !(own >= 0.0 && own.is_finite())) {
+            errors.push(error(format!("the tolerance for {} makes no sense", self.measure)));
+        }
+        errors
+    }
+
     /// Whether a run keeps the limit, with the same tolerance as in a search.
     /// `value` is what was measured in SI units, or `None` for a time that never
     /// came, and `stop` the length of the run.
@@ -785,15 +802,7 @@ fn check_shape(problem: &DesignProblem, options: &OptimiseOptions, errors: &mut 
         }
     }
     for own in &problem.limits {
-        let given = [own.lower, own.upper];
-        let finite = given.iter().flatten().all(|value| value.is_finite());
-        let ordered = own.lower.zip(own.upper).is_none_or(|(lower, upper)| lower <= upper);
-        if given == [None, None] || !finite || !ordered {
-            errors.push(error(format!("the limit for {} makes no sense", own.measure)));
-        }
-        if own.tolerance.is_some_and(|own| !(own >= 0.0 && own.is_finite())) {
-            errors.push(error(format!("the tolerance for {} makes no sense", own.measure)));
-        }
+        errors.extend(own.mistakes());
     }
     if options.starts == 0 || options.runs == 0 {
         errors.push(error("a search needs at least one start and one run"));
