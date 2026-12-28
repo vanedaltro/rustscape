@@ -251,6 +251,8 @@ end
 | `bearing.fx`, ..., `bearing.tz` | Force and torque that the parent of a joint exerts on the child at the joint, along the axes that the joint has on the parent. `sense_force` in Rust, a sensor `force` in text |
 | `shoulder.effort` | What a given motion takes; with a number if the joint has several motions |
 | `board_1.fx`, ..., `board_1.tz` | Force and torque in a section of a [beam](#beams) |
+| `lift.energy` | What a [buoyancy](#bodies-in-water) stores, zero at rest |
+| `wake.x1`, ..., `wake.power` | States of a memory of the water, and the power that it takes from the bodies |
 | `rope.tension`, `gears.load` | Effort of a cable, or of a gear, rack, belt or screw |
 
 ## Contact
@@ -272,17 +274,70 @@ Sticking at such a small creep is close to what numbers with 16 digits can resol
 
 A closed loop whose bars all lie in one line, such as a flat parallelogram, can lock or go on in more than one way, and the equations do not say in which. A run that comes to such a position ends with an error that says so. Stop before it, or add what decides the way, such as an elastic bearing.
 
+## Bodies in water
+
+Linear theory describes a floating body by matrices with six rows, which programs for potential flow compute. A mechanism takes three kinds of them. This sphere of 10 m floats half under water, is let go 1 m above its rest and makes waves:
+
+```scape
+mechanism buoy
+% A sphere that swings up and down in water
+  parameters
+    m = {261.8, 't'};                    % As much as the water that it displaces
+  end
+  bodies
+    ball = sphere(m, {5, 'm'});
+  end
+  joints
+    heave = prismatic(ground, ball, [0 0 1], start = {1, 'm'});
+  end
+  contacts
+    water = added_mass(ball, mass = m/2 * [0 0 0; 0 0 0; 0 0 1]);
+    lift = buoyancy(ball, stiffness = {[0 0 0; 0 0 0; 0 0 770], 'kN/m'}, ...
+        lift = m * {9.80665, 'm/s^2'});
+    wake = memory(ball, rates = {[-0.8 1 -1 -0.8], '1/s'}, ...
+        from_v = {[0 0 200; 0 0 0], 'kN/m'}, force = [0 0 1; 0 0 0]);
+  end
+end
+```
+
+Half of the displaced mass is the exact value for a sphere at high frequencies. The numbers of the memory only show how one is written.
+
+| Text | Rust | Is |
+|---|---|---|
+| `added_mass` | `added_mass`, `AddedMass` | The water that bodies have to accelerate |
+| `buoyancy` | `buoyancy`, `Buoyancy` | A lift, and forces that grow with the distance from rest |
+| `memory` | `memory`, `Memory` | Forces that follow from earlier motions: `x' = A x + B v`, force `-(C x + D v)` |
+
+In Rust each matrix is one table: for each body the rows surge, sway, heave, roll, pitch and yaw, which are the forces along x, y, z and the moments, and the same columns. In text it has parts of 3 by 3, each with its own unit, and [the reference](language/mechanisms.md) gives their order. `added_mass` and `memory` take several bodies, and the parts between them are how one body feels the motion of another one through the water.
+
+**Added mass is inertia.** It is a part of the mass in the equations of motion, not a force that waits for an acceleration. It counts in the kinetic energy, in `momentum` and in the forces in joints, but not in the weight. Loops, contacts, stops, given motions, bodies that are fixed to each other and loads on beams all work with it. The plates of a beam itself cannot have any; fix a body to the beam.
+
+- A matrix that is not symmetric is an error that names the two motions. `symmetric = true`, or `made_symmetric`, takes the mean instead.
+- Entries may be below zero, but the sum with the masses of the bodies may not be for any motion. The error `negative-mass` names the bodies. This does not look at joints, so it also refuses a sum that is below zero only for a motion that a joint prevents.
+
+**The matrices turn with the body.** They are constant along axes on the body, which `at` and `turn` can place, and not along those of the ground. A ship that turns by 90 degrees therefore still has little added mass ahead and much to the side. For small motions both are the same. With large ones the momentum of the water turns along, and the equations have the terms with products of velocities that Kirchhoff found for a body in an ideal fluid, for a pair of bodies as well. They keep the energy and the momentum of the whole. For a pair this assumes that the bodies keep about the place and the direction to each other for which the matrix was computed.
+
+WEC-Sim, whose files have the same matrices, multiplies the added mass by the acceleration, and its [theory](https://wec-sim.github.io/WEC-Sim/main/theory/index.html) names no terms with products of velocities. It adds a part of the matrix to the mass of the body and applies the rest as a force from the acceleration a short time before. The results are the same for small motions and differ for fast turns.
+
+**Buoyancy** holds near rest. `rest` is where the point `at` of the body is at rest, and `lift` is the force there, for a body that floats by itself its weight. Tilting is measured by the upward direction as the body sees it, so a turn about the vertical changes nothing, and the forces come from the energy `lift.energy` also far from rest, where the linear law itself is no longer right.
+
+**Memory** begins with water at rest. Its matrices must be passive, or the water adds energy without end; nothing checks this, but `wake.power` shows it. For questions about a single moment, `remember` sets the states.
+
+A mechanism with water and ports tells an [account of energy](language/reference.md#energy) what it stores and loses. All that contacts, stops, beams, given motions and the memory take counts as lost, and as a gain when they give it back.
+
+Not here yet: waves, drag and currents.
+
 ## Moments without a run
 
 An assembled mechanism also answers questions about single moments:
 
 | Function | Gives |
 |---|---|
-| `forward_dynamics` | Accelerations for efforts, with a cost that grows in proportion to the number of bodies |
+| `forward_dynamics` | Accelerations for efforts, with a cost that grows in proportion to the number of bodies; with its third power if water couples bodies |
 | `inverse_dynamics` | Efforts for accelerations |
 | `inverse_kinematics` | Positions that bring bodies to places, or the closest ones with the remaining distance |
 | `reactions` | Forces and torques in all joints |
-| `pose`, `velocity`, `energy`, `strain_energy`, `momentum` | What their names say |
+| `pose`, `velocity`, `energy`, `strain_energy`, `floating_energy`, `momentum` | What their names say |
 
 ## Robots from files
 

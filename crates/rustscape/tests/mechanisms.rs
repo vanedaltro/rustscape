@@ -376,6 +376,9 @@ fn listed_results_are_the_real_ones() {
             }
             (ItemClass::Sensor, "point") => ("sensors", "point(a, acceleration = true)".into()),
             (ItemClass::Sensor, name) => ("sensors", format!("{name}(ja)")),
+            (ItemClass::Contact, "added_mass") => ("contacts", "added_mass(d)".into()),
+            (ItemClass::Contact, "buoyancy") => ("contacts", "buoyancy(d)".into()),
+            (ItemClass::Contact, "memory") => ("contacts", "memory(d, rates = {-1, '1/s'})".into()),
             (ItemClass::Contact, name) => ("contacts", format!("{name}(ground, d)")),
             (ItemClass::Constraint, "rod") => ("constraints", "rod(c, d, {1, 'm'})".into()),
             (ItemClass::Constraint, "gear") => ("constraints", "gear(jb, ja, 2)".into()),
@@ -1117,12 +1120,33 @@ fn the_reference_lists_all_words() {
     assert!(run.value("hinge.q", None).unwrap() < -TAU / 6.0);
 }
 
+/// The height of the sphere in the guide, from its linear equations by the method
+/// of Runge and Kutta.
+fn swing(time: f64) -> f64 {
+    let rate = |y: [f64; 4]| {
+        let [z, v, near, far] = y;
+        [v, -(770e3 * z + near) / 392.7e3, far - 0.8 * near + 200e3 * v, -near - 0.8 * far]
+    };
+    let mut y = [1.0, 0.0, 0.0, 0.0];
+    let step = time / 1e4;
+    for _ in 0..10_000 {
+        let ahead = |by: f64, d: [f64; 4]| std::array::from_fn(|k| y[k] + by * d[k]);
+        let first = rate(y);
+        let second = rate(ahead(step / 2.0, first));
+        let third = rate(ahead(step / 2.0, second));
+        let last = rate(ahead(step, third));
+        let mean = |k: usize| (first[k] + 2.0 * second[k] + 2.0 * third[k] + last[k]) / 6.0;
+        y = std::array::from_fn(|k| y[k] + step * mean(k));
+    }
+    y[0]
+}
+
 #[test]
 fn examples_in_the_guide_run() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/multibody.md");
     let page = std::fs::read_to_string(path).unwrap().replace("\r\n", "\n");
     let blocks: Vec<&str> = page.split("```scape\n").skip(1).collect();
-    let [arm, board, wiper, lever] = blocks[..] else { panic!("{} examples", blocks.len()) };
+    let [arm, board, wiper, buoy, lever] = blocks[..] else { panic!("{} examples", blocks.len()) };
     let run = done(arm.split("```").next().unwrap(), "arm", 0.0);
     // The tip of a link of 0.5 m that hangs 60 degrees below x.
     near(run.value("tip.z", None).unwrap(), -0.5 * (TAU / 6.0).sin(), 1e-9);
@@ -1136,6 +1160,11 @@ fn examples_in_the_guide_run() {
     // and no acceleration: 0.4 kg at 0.3 m.
     let run = done(wiper.split("```").next().unwrap(), "wiper", 0.0);
     near(run.value("hinge.effort", None).unwrap(), 0.4 * G * 0.3, 1e-9);
+    let project = Project::from_text("buoy.scape", buoy.split("```").next().unwrap());
+    let found = self::run(&project, "buoy", 10.0).unwrap();
+    let height = swing(10.0);
+    near(found.value("heave.q", None).unwrap(), height, 1e-5);
+    assert!(height.abs() < 0.9);
     // The corner of a cube with edges of 1 m, cut off: its middle is at a
     // quarter of each edge, and about each edge the square of its radius of
     // gyration is 0.2 m^2.

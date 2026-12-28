@@ -36,7 +36,7 @@ end
 | `bodies` | Rigid bodies |
 | `joints` | One joint for each body, which carries it |
 | `constraints` | What closes loops or ties motions together |
-| `contacts` | Pairs of bodies that can touch |
+| `contacts` | Pairs of bodies that can touch, and what water does to bodies |
 | `ports` | Where nodes act. Each item has the name of a node from `nodes` |
 | `sensors` | What is recorded in addition |
 
@@ -863,6 +863,65 @@ Two bodies that can touch each other.
 | `rub_x` | Friction along x |
 | `rub_y` | Friction along y |
 | `rub_z` | Friction along z |
+
+### `added_mass`
+
+The water that bodies have to accelerate, as three rows of three numbers. For several bodies there are three rows for each pair, first the force on the first body by the motions of the first, the second and so on, then that on the second. The matrices turn with the bodies, and what is left out is zero.
+
+| Setting | Takes | Meaning |
+|---|---|---|
+| `bodies`, needed | Bodies, `[a b]` | A body, or several as in `[float spar]`. |
+| `mass` | Rows of 3 numbers in `kg` | The force for an acceleration. |
+| `coupling` | Rows of 3 numbers in `kg*m` | The force for an angular acceleration. The moment for an acceleration follows from it. |
+| `inertia` | Rows of 3 numbers in `kg*m^2` | The moment for an angular acceleration. |
+| `at` | Rows of 3 numbers in `m` | For each body a row: the point about which moments are taken; its origin if left out. |
+| `turn` | Rows of 3 numbers in `rad` | For each body a row: turns of the axes of the matrices on it about the fixed axes x, y and z, one after the other: roll, pitch, yaw. |
+| `symmetric` | `true` or `false` | Whether to take the mean of both sides of the diagonal; if not, a matrix that is not symmetric is a mistake. |
+
+### `buoyancy`
+
+The forces on a floating body near its position of rest, against its motion from there. The matrices turn with the body about the vertical, and what is left out is zero.
+
+| Setting | Takes | Meaning |
+|---|---|---|
+| `body`, needed | A body | The body. |
+| `stiffness` | Rows of 3 numbers in `N/m` | The force for a shift. |
+| `coupling` | Rows of 3 numbers in `N/rad` | The force for a turn. The moment for a shift follows from it. |
+| `turning` | Rows of 3 numbers in `N*m/rad` | The moment for a turn. |
+| `lift` | A number in `N` | The force upwards at rest; zero if left out. |
+| `at` | 3 numbers in `m` | The point on the body for which this holds; its origin if left out. |
+| `turn` | 3 numbers in `rad` | Turns of the axes of the matrices on the body about the fixed axes x, y and z, one after the other: roll, pitch, yaw. |
+| `rest` | 3 numbers in `m` | Where that point is at rest, seen from the ground. |
+| `rest_turn` | 3 numbers in `rad` | Turns of these axes at rest about the fixed axes x, y and z, one after the other: roll, pitch, yaw. |
+| `symmetric` | `true` or `false` | Whether to take the mean of both sides of the diagonal; if not, a matrix that is not symmetric is a mistake. |
+
+| Result | Meaning |
+|---|---|
+| `energy` | What it stores, zero at rest |
+
+### `memory`
+
+The forces of water that earlier motions still move, against the motion. With states `x` in N and the velocities `v` and `w` along the axes of each body, `x` changes by `rates*x + from_v*v + from_w*w`, the force is `force*x + force_v*v + force_w*w` and the moment `moment*x + moment_v*v + moment_w*w`. The four last matrices have three rows for each pair of bodies, as those of `added_mass`.
+
+| Setting | Takes | Meaning |
+|---|---|---|
+| `bodies`, needed | Bodies, `[a b]` | A body, or several as in `[float spar]`. |
+| `rates` | Numbers in `1/s` | How the states change each other: the rows of a square matrix, one after the other in a single row. Without states only the last four matrices act. |
+| `from_v` | Rows of 3 numbers in `N/m` | How velocities change the states: for each body one row for each state. |
+| `from_w` | Rows of 3 numbers in `N/rad` | How angular velocities change them, in the same order. |
+| `force` | Rows of 3 numbers | The force for each state, in the same order. |
+| `moment` | Rows of 3 numbers in `m` | The moment for each state, in the same order. |
+| `force_v` | Rows of 3 numbers in `N*s/m` | The force for a velocity at the same moment. |
+| `force_w` | Rows of 3 numbers in `N*s/rad` | The force for an angular velocity. |
+| `moment_v` | Rows of 3 numbers in `N*s` | The moment for a velocity. |
+| `moment_w` | Rows of 3 numbers in `N*m*s/rad` | The moment for an angular velocity. |
+| `at` | Rows of 3 numbers in `m` | For each body a row: the point about which moments are taken; its origin if left out. |
+| `turn` | Rows of 3 numbers in `rad` | For each body a row: turns of the axes of the matrices on it about the fixed axes x, y and z, one after the other: roll, pitch, yaw. |
+
+| Result | Meaning |
+|---|---|
+| `x1` | Its first state; the others follow as `x2` and so on |
+| `power` | What it takes from the bodies |
 
 ## Shapes of contacts
 

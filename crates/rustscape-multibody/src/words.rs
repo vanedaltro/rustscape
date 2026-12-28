@@ -16,6 +16,7 @@ pub(crate) static WORDS: LazyLock<Vec<Word>> = LazyLock::new(|| {
     words.extend(joints());
     words.extend(constraints());
     words.extend(others());
+    words.extend(waters());
     words.extend(shapes());
     for word in &mut words {
         word.results = results(word.class, &word.name);
@@ -577,6 +578,125 @@ fn others() -> Vec<Word> {
     ]
 }
 
+/// Where the matrices of water belong on several bodies.
+fn afloat() -> [Setting; 2] {
+    let rows = |unit| Wants::Numbers(unit, Count::Rows(3));
+    [
+        may(
+            "at",
+            rows(LENGTH),
+            "For each body a row: the point about which moments are taken; its origin if left out.",
+        ),
+        may(
+            "turn",
+            rows(ANGLE),
+            "For each body a row: turns of the axes of the matrices on it about the fixed axes x, \
+             y and z, one after the other: roll, pitch, yaw.",
+        ),
+    ]
+}
+
+/// What water does to bodies.
+fn waters() -> Vec<Word> {
+    const STIFFNESS: &[&str] = &["N/m"];
+    let table =
+        |name: &str, unit, text: &str| may(name, Wants::Numbers(unit, Count::Rows(3)), text);
+    let bodies = || must("bodies", Wants::Bodies, "A body, or several as in `[float spar]`.");
+    let symmetric = || {
+        may(
+            "symmetric",
+            Wants::Truth,
+            "Whether to take the mean of both sides of the diagonal; if not, a matrix that is not \
+             symmetric is a mistake.",
+        )
+    };
+    let mut mass = vec![
+        bodies(),
+        table("mass", MASS, "The force for an acceleration."),
+        table(
+            "coupling",
+            &["kg*m"],
+            "The force for an angular acceleration. The moment for an \
+             acceleration follows from it.",
+        ),
+        table("inertia", &["kg*m^2"], "The moment for an angular acceleration."),
+    ];
+    mass.extend(afloat());
+    mass.push(symmetric());
+    let buoyancy = vec![
+        must("body", Wants::Body, "The body."),
+        table("stiffness", STIFFNESS, "The force for a shift."),
+        table(
+            "coupling",
+            &["N/rad"],
+            "The force for a turn. The moment for a shift follows from it.",
+        ),
+        table("turning", TURNING.stiffness, "The moment for a turn."),
+        may("lift", one(SHIFTING.effort), "The force upwards at rest; zero if left out."),
+        may(
+            "at",
+            three(LENGTH),
+            "The point on the body for which this holds; its origin if left out.",
+        ),
+        may("turn", three(ANGLE), &angles("the axes of the matrices on the body")),
+        may("rest", three(LENGTH), "Where that point is at rest, seen from the ground."),
+        may("rest_turn", three(ANGLE), &angles("these axes at rest")),
+        symmetric(),
+    ];
+    let mut memory = vec![
+        bodies(),
+        may(
+            "rates",
+            Wants::Numbers(&["1/s"], Count::Any),
+            "How the states change each other: the rows of a square matrix, one after the other in \
+             a single row. Without states only the last four matrices act.",
+        ),
+        table(
+            "from_v",
+            STIFFNESS,
+            "How velocities change the states: for each body one row for \
+             each state.",
+        ),
+        table("from_w", &["N/rad"], "How angular velocities change them, in the same order."),
+        table("force", NUMBER, "The force for each state, in the same order."),
+        table("moment", LENGTH, "The moment for each state, in the same order."),
+        table("force_v", SHIFTING.damping, "The force for a velocity at the same moment."),
+        table("force_w", &["N*s/rad"], "The force for an angular velocity."),
+        table("moment_v", &["N*s"], "The moment for a velocity."),
+        table("moment_w", TURNING.damping, "The moment for an angular velocity."),
+    ];
+    memory.extend(afloat());
+    vec![
+        word(
+            ItemClass::Contact,
+            "added_mass",
+            "The water that bodies have to accelerate, as three rows of three numbers. For several \
+             bodies there are three rows for each pair, first the force on the first body by the \
+             motions of the first, the second and so on, then that on the second. The matrices turn \
+             with the bodies, and what is left out is zero.",
+            mass,
+        ),
+        word(
+            ItemClass::Contact,
+            "buoyancy",
+            "The forces on a floating body near its position of rest, against its motion from \
+             there. The matrices turn with the body about the vertical, and what is left out is \
+             zero.",
+            buoyancy,
+        ),
+        word(
+            ItemClass::Contact,
+            "memory",
+            "The forces of water that earlier motions still move, against the motion. With states \
+             `x` in N and the velocities `v` and `w` along the axes of each body, `x` changes by \
+             `rates*x + from_v*v + from_w*w`, the force is `force*x + force_v*v + force_w*w` and \
+             the moment `moment*x + moment_v*v + moment_w*w`. The four last matrices have three \
+             rows for each pair of bodies, as those of `added_mass`.",
+            memory,
+        ),
+    ]
+}
+
 fn shapes() -> Vec<Word> {
     let solid = |name: &str, text: &str| {
         let mut settings = shape(name);
@@ -669,7 +789,12 @@ fn results(class: ItemClass, name: &str) -> Vec<(String, String)> {
             along(&mut add, "v", "Velocity along");
             along(&mut add, "a", "Acceleration along");
         }
-        (ItemClass::Contact, _) => {
+        (ItemClass::Contact, "buoyancy") => add("energy", "What it stores, zero at rest"),
+        (ItemClass::Contact, "memory") => {
+            add("x1", "Its first state; the others follow as `x2` and so on");
+            add("power", "What it takes from the bodies");
+        }
+        (ItemClass::Contact, "touch") => {
             add("gap", "Distance, below zero where the shapes overlap");
             add("push", "Normal force");
             along(&mut add, "rub_", "Friction along");
@@ -680,7 +805,7 @@ fn results(class: ItemClass, name: &str) -> Vec<(String, String)> {
             add("f", "Force of a port that moves along a line");
             add("v", "Velocity of a port that moves along a line");
         }
-        (ItemClass::Body | ItemClass::Shape, _) => {}
+        (ItemClass::Body | ItemClass::Shape | ItemClass::Contact, _) => {}
     }
     found
 }

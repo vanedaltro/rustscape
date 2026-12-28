@@ -18,11 +18,13 @@ use rustscape_ir::{
 use rustscape_units::Unit;
 
 use crate::assembled::{Assembled, State};
+use crate::balance::Balance;
 use crate::dynamics::{Naming, Quantity, accelerations, frames, loads, velocities};
 use crate::joint::Motion;
 use crate::math::{Frame, Spatial, quaternion_product};
 use crate::mechanism::PortKind;
 use crate::symbol::Symbol;
+use crate::water::{Water, afloat, still};
 use crate::world::{self, Access};
 
 /// How fast the length of a quaternion returns to one, in 1/s. It has no
@@ -426,6 +428,17 @@ impl Assembled {
                 outside[segment] = outside[segment].plus(&load);
             }
         }
+        for (segment, load) in still(&self.mechanism, layout, &moving, &mut |x| x) {
+            outside[segment] = outside[segment].plus(&load);
+        }
+        let mut states = &self.remembered[..];
+        for (_, memory) in self.mechanism.memories() {
+            let (own, rest) = states.split_at(memory.states());
+            for (segment, load) in memory.act(layout, &speeds, own, &mut |x| x).loads {
+                outside[segment] = outside[segment].plus(&load);
+            }
+            states = rest;
+        }
         world::efforts(&self.mechanism, layout, (&positions, &rates), &mut naming);
         let states = (&positions[..], &rates[..], &changes[..]);
         let moved = accelerations(layout, &frames, &speeds, states, gravity, &mut naming);
@@ -436,6 +449,7 @@ impl Assembled {
     fn sizes(&self) -> Sizes {
         let mass: f64 = self.mechanism.bodies.iter().map(|body| body.mass.mass).sum();
         let gravity = crate::math::length(&self.mechanism.gravity);
+        let mass = mass + self.layout.water_mass();
         let mass = if mass > 0.0 { mass } else { 1.0 };
         let touches = self.mechanism.touches.iter();
         let stiffest = touches.fold(0.0_f64, |most, touch| most.max(touch.contact.stiffness));
@@ -523,11 +537,25 @@ impl Assembled {
                 outside[segment] = outside[segment].plus(&load);
             }
         };
-        for (index, touch) in mechanism.touches.iter().enumerate() {
-            push(world::touch(index, touch, layout, &moving, &mut w));
-        }
+        // What contacts and the water take from the bodies.
+        let (pushes, mut taken) = self.touches(&mut w, &speeds, &moving);
+        push(pushes);
         let mut efforts = world::efforts(mechanism, layout, (&positions, &rates), &mut w);
         w.done()?;
+        let mut balance = self
+            .is_balanced()
+            .then(|| self.balance(&frames, (&positions, &rates), &speeds, &efforts, &mut w));
+        if !mechanism.waters.is_empty() {
+            push(still(mechanism, layout, &moving, &mut |x| w.keep(x)));
+            w.done()?;
+            let (loads, power) = self.memories(&mut w, &speeds)?;
+            push(loads);
+            taken = taken + power;
+            let stored = self.floats(&mut w, &moving)?;
+            if let Some(own) = &mut balance {
+                own.stored = own.stored.clone() + stored;
+            }
+        }
         for (index, port) in mechanism.ports.iter().enumerate() {
             let access = access(&port.kind, self, &rates, &speeds, &moving);
             let Access { speed, loads, effort } = access;
@@ -540,7 +568,15 @@ impl Assembled {
         }
         self.close(&mut w, &frames, &positions, &mut push, &mut efforts)?;
         self.watch_cables(&mut w, &frames)?;
-        self.drives(&mut w, &mut efforts)?;
+        for (velocity, effort) in self.drives(&mut w, &mut efforts)? {
+            taken = taken - effort * rates[velocity].clone();
+        }
+        if let Some(Balance { stored, lost }) = balance {
+            w.done()?;
+            w.c.locate(&mechanism.origin);
+            w.c.stores(stored.expr() * Expr::quantity(1.0, "J"))?;
+            w.c.loses((lost + taken).expr() * Expr::quantity(1.0, "W"))?;
+        }
         self.probes(&mut w, &moving)?;
         let gravity = &mechanism.gravity;
         let moved = accelerations(
@@ -684,8 +720,20 @@ impl Assembled {
         }
         let own = w.c.across(node, &across.name)?;
         let name = format!("{}.{letter}", port.name);
-        let asked = w.known.get(&name).cloned();
-        let own_name = if asked.is_some() { format!("{}.#{letter}", port.name) } else { name };
+        let mut asked = w.known.get(&name).cloned();
+        // Flows count for the component that has their name. One that says what
+        // it stores needs all of them as its own.
+        let hidden = self.is_balanced().then(|| format!("#{}_{letter}", port.name));
+        if hidden.is_some() && asked.is_none() {
+            asked = Some(w.c.variable(&name, effort_unit)?);
+        }
+        let own_name = if let Some(hidden) = hidden {
+            hidden
+        } else if asked.is_some() {
+            format!("{}.#{letter}", port.name)
+        } else {
+            name
+        };
         let effort = w.c.branch(&own_name, &through.name, node, None)?;
         if let Some(asked) = asked {
             w.c.nominal(&asked, nominal)?;
@@ -736,6 +784,74 @@ impl Assembled {
         Ok(())
     }
 
+    /// The forces of all contacts, and the power that they take if the mechanism
+    /// has to say it.
+    fn touches(
+        &self,
+        w: &mut Writer,
+        speeds: &[Spatial<Symbol>],
+        moving: &[Option<world::Moving<Symbol>>],
+    ) -> (world::Loads<Symbol>, Symbol) {
+        let mut all = Vec::new();
+        for (index, touch) in self.mechanism.touches.iter().enumerate() {
+            all.extend(world::touch(index, touch, &self.layout, moving, w));
+        }
+        let mut taken = Symbol::from(0.0);
+        if self.is_balanced() {
+            for (segment, load) in &all {
+                taken = taken - load.power(&speeds[*segment]);
+            }
+        }
+        (all, taken)
+    }
+
+    /// Adds the states of all memories of water. Returns the forces and the power
+    /// that they take.
+    fn memories(
+        &self,
+        w: &mut Writer,
+        speeds: &[Spatial<Symbol>],
+    ) -> Built<(world::Loads<Symbol>, Symbol)> {
+        let (mut loads, mut taken) = (Vec::new(), Symbol::from(0.0));
+        let mut start = self.remembered.iter();
+        for (wet, memory) in self.mechanism.memories() {
+            let (mut states, mut changes) = (Vec::new(), Vec::new());
+            for (k, value) in (1..=memory.states()).zip(&mut start) {
+                let kind = w.load()[1];
+                let (own, symbol) = w.variable(&format!("{}.x{k}", wet.name), kind, &wet.origin)?;
+                w.c.initial(&own, Expr::quantity(*value, kind.unit), Priority::High)?;
+                changes.push(w.atom(&own.der(), &wet.origin)?);
+                states.push(symbol);
+            }
+            let acts = memory.act(&self.layout, speeds, &states, &mut |x| w.keep(x));
+            w.done()?;
+            for (change, value) in changes.iter().zip(&acts.changes) {
+                w.equation(change, value, &wet.origin)?;
+            }
+            let kind = Kind { unit: "W", nominal: w.sizes.force };
+            let (_, power) = w.variable(&format!("{}.power", wet.name), kind, &wet.origin)?;
+            w.equation(&power, &acts.power, &wet.origin)?;
+            taken = taken + power;
+            loads.extend(acts.loads);
+        }
+        Ok((loads, taken))
+    }
+
+    /// Adds the energy that each buoyancy stores, and returns their sum.
+    fn floats(&self, w: &mut Writer, moving: &[Option<world::Moving<Symbol>>]) -> Built<Symbol> {
+        let mut sum = Symbol::from(0.0);
+        let pose = |segment: usize| Some(moving[segment].as_ref()?.pose.clone());
+        for wet in &self.mechanism.waters {
+            let Water::Buoyancy(own) = &wet.water else { continue };
+            let energy = own.energy(&afloat(own, &self.layout, pose));
+            let kind = Kind { unit: "J", nominal: w.load()[0].nominal };
+            let (_, symbol) = w.variable(&format!("{}.energy", wet.name), kind, &wet.origin)?;
+            w.equation(&symbol, &energy, &wet.origin)?;
+            sum = sum + symbol;
+        }
+        Ok(sum)
+    }
+
     /// Warns when the pulleys of a cable leave their common plane, since its
     /// length is measured along this plane.
     fn watch_cables(&self, w: &mut Writer, positions: &[Frame<Symbol>]) -> Built<()> {
@@ -777,8 +893,10 @@ impl Assembled {
         Ok(())
     }
 
-    /// Makes motions follow the given ones, with the efforts that this takes.
-    fn drives(&self, w: &mut Writer, efforts: &mut [Symbol]) -> Built<()> {
+    /// Makes motions follow the given ones, with the efforts that this takes,
+    /// which are returned with their velocities.
+    fn drives(&self, w: &mut Writer, efforts: &mut [Symbol]) -> Built<Vec<(usize, Symbol)>> {
+        let mut found = Vec::new();
         for (segment, drive) in self.mechanism.driven(&self.layout) {
             let name = &self.mechanism.joints[drive.joint].name;
             let several = self.layout.joints[drive.joint].len() > 1;
@@ -786,11 +904,12 @@ impl Assembled {
             let kind = w.load()[usize::from(segment.motion.shifts())];
             let (_, effort) = w.variable(&format!("{name}.effort{number}"), kind, &drive.origin)?;
             let own = &mut efforts[segment.velocity];
-            *own = own.clone() + effort;
+            *own = own.clone() + effort.clone();
+            found.push((segment.velocity, effort));
             let Some(place) = w.places[segment.position].clone() else { continue };
             w.c.equation(Expr::new(place.kind().clone(), drive.origin.clone()), &drive.value)?;
         }
-        Ok(())
+        Ok(found)
     }
 
     /// Adds the accelerations of points.

@@ -462,6 +462,7 @@ Programs with [a digital and an analog part](mixed-signal.md), and models that r
 | `invalid-shape` | A shape has a size that is not positive, or corners that enclose nothing |
 | `invalid-urdf` | A robot description cannot be read, or lacks something that is needed |
 | `little-braking` | Two solids touch with so little braking that bounces can add energy; a warning |
+| `negative-mass` | The mass of bodies together with that of their [water](../multibody.md#bodies-in-water) is below zero for some motion; the message names the bodies |
 | `open-mesh` | The surface of a mesh is not closed or its triangles face different ways, so it has no volume; the message names an edge |
 | `over-driven` | Loops or other drives do not let a joint follow its given motion; the message names a drive to leave out |
 | `redundant-constraint` | A loop holds something that is held already, so forces in it are not unique; a note |

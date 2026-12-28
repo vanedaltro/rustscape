@@ -119,8 +119,8 @@ pub(crate) fn loads<T: Scalar>(
     let mut passed = vec![Spatial::<T>::zero(); count];
     for index in (0..count).rev() {
         let segment = &layout.segments[index];
-        let momentum = segment.inertia.times(&velocities[index]);
-        let own = segment.inertia.times(&accelerations[index]);
+        let momentum = layout.momentum(index, velocities);
+        let own = layout.momentum(index, accelerations);
         let own = own.plus(&velocities[index].cross_force(&momentum));
         let total = own.minus(&outside[index]).plus(&passed[index]);
         found[index] = naming.spatial(index, Quantity::Load, total);
@@ -188,13 +188,20 @@ pub(crate) fn forward(
     efforts: &[f64],
     outside: &[Spatial],
 ) -> Result<Vec<f64>, Weightless> {
+    if layout.is_coupled() {
+        return forward_whole(layout, gravity, (positions, rates), efforts, outside);
+    }
     let count = layout.segments.len();
     let frames = frames(layout, positions);
     let speeds = velocities(layout, &frames, (positions, rates), &mut Unnamed);
     let mut inertias: Vec<[Six; 6]> = layout.segments.iter().map(|s| s.inertia.matrix()).collect();
+    for own in &layout.carried {
+        let entries = inertias[own.row].iter_mut().flatten();
+        entries.zip(own.matrix().iter().flatten()).for_each(|(sum, x)| *sum += x);
+    }
     let mut forces: Vec<Spatial> = (0..count)
         .map(|k| {
-            let momentum = layout.segments[k].inertia.times(&speeds[k]);
+            let momentum = layout.momentum(k, &speeds);
             speeds[k].cross_force(&momentum).minus(&outside[k])
         })
         .collect();
@@ -261,6 +268,49 @@ pub(crate) fn forward(
     Ok(found)
 }
 
+/// The same from the mass matrix of the whole mechanism, column by column. Water
+/// between bodies couples branches of the tree, which the walk above cannot
+/// follow.
+fn forward_whole(
+    layout: &Layout,
+    gravity: &Vector,
+    (positions, rates): (&[f64], &[f64]),
+    efforts: &[f64],
+    outside: &[Spatial],
+) -> Result<Vec<f64>, Weightless> {
+    let count = layout.velocities;
+    let still = vec![0.0; count];
+    let bias = inverse(layout, gravity, positions, rates, &still, outside);
+    let none = vec![Spatial::zero(); layout.segments.len()];
+    // The matrix is symmetric, so its columns are its rows.
+    let mut matrix: Vec<Vec<f64>> = (0..count)
+        .map(|k| {
+            let mut unit = still.clone();
+            unit[k] = 1.0;
+            inverse(layout, &[0.0; 3], positions, &still, &unit, &none)
+        })
+        .collect();
+    let sizes: Vec<f64> = (0..count).map(|k| matrix[k][k]).collect();
+    let mut found: Vec<f64> = efforts.iter().zip(&bias).map(|(own, bias)| own - bias).collect();
+    for k in 0..count {
+        let row = matrix[k].clone();
+        if !(row[k] > 1e-13 * sizes[k] && row[k].is_finite()) {
+            let own = layout.segments.iter().position(|own| own.velocities().contains(&k));
+            return Err(Weightless(own.unwrap_or_default()));
+        }
+        for i in k + 1..count {
+            let factor = matrix[i][k] / row[k];
+            matrix[i].iter_mut().zip(&row).skip(k).for_each(|(a, b)| *a -= factor * b);
+            found[i] -= factor * found[k];
+        }
+    }
+    for k in (0..count).rev() {
+        let sum = weighted(&matrix[k][k + 1..], &found[k + 1..]);
+        found[k] = (found[k] - sum) / matrix[k][k];
+    }
+    Ok(found)
+}
+
 fn weighted(row: &[f64], values: &[f64]) -> f64 {
     row.iter().zip(values).map(|(a, b)| a * b).sum()
 }
@@ -301,7 +351,7 @@ fn carry(sum: &mut [Six; 6], own: &[Six; 6], frame: &Frame) {
     }
 }
 
-/// Kinetic energy, and potential energy in the field of gravity, which is zero
+/// Kinetic energy, also of the water that bodies carry, and potential energy in the field of gravity, which is zero
 /// for a mass at the origin of the ground.
 pub(crate) fn energy(
     layout: &Layout,
@@ -317,6 +367,9 @@ pub(crate) fn energy(
         kinetic += 0.5 * speed.power(&segment.inertia.times(speed));
         potential -= segment.mass.mass * dot(gravity, &pose.point(&segment.mass.centre));
     }
+    for (index, speed) in speeds.iter().enumerate() {
+        kinetic += layout.water(index, &speeds).map_or(0.0, |water| 0.5 * speed.power(&water));
+    }
     (kinetic, potential)
 }
 
@@ -326,9 +379,8 @@ pub(crate) fn momentum(layout: &Layout, positions: &[f64], rates: &[f64]) -> Spa
     let frames = frames(layout, positions);
     let speeds = velocities(layout, &frames, (positions, rates), &mut Unnamed);
     let poses = poses(layout, &frames);
-    let all = layout.segments.iter().zip(&speeds).zip(&poses);
-    all.fold(Spatial::zero(), |sum, ((segment, speed), pose)| {
-        sum.plus(&pose.force_outward(&segment.inertia.times(speed)))
+    poses.iter().enumerate().fold(Spatial::zero(), |sum, (index, pose)| {
+        sum.plus(&pose.force_outward(&layout.momentum(index, &speeds)))
     })
 }
 

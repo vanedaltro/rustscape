@@ -12,6 +12,7 @@ use crate::math::{
     zero,
 };
 use crate::mechanism::{Mechanism, PortKind, Touch};
+use crate::water::wet_segments;
 
 /// Speeds that separate standing from moving in joints with dry friction, for
 /// turns in rad/s and for shifts in m/s.
@@ -50,6 +51,9 @@ impl<T: Scalar> Moving<T> {
 /// All segments of which a mechanism needs the place, and those before them.
 pub(crate) fn needed(mechanism: &Mechanism, layout: &Layout) -> Vec<bool> {
     let mut found = vec![false; layout.segments.len()];
+    for segment in wet_segments(mechanism, layout) {
+        layout.path(Some(segment)).into_iter().for_each(|k| found[k] = true);
+    }
     let mut need = |body: usize| {
         layout.path(layout.seats[body].segment).into_iter().for_each(|k| found[k] = true);
     };
