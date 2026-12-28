@@ -5,6 +5,9 @@ import { Engine, needed } from './engine.js';
 /** How long the engine works before it looks whether it should stop. */
 const PART = 40;
 
+/** The engine, or the larger one with analyses, for which the model editor starts a worker of this name. */
+const FILE = self.name === 'analyses' ? 'analyses.wasm' : 'engine.wasm';
+
 let engine, known;
 const loaded = new Set();
 let stopped = false;
@@ -23,7 +26,7 @@ const fetched = async (path) => {
 /** Loads the engine once, and the packages that a text uses, or all without a text. */
 async function prepare(text) {
   if (!engine) {
-    const [found, file] = await Promise.all([fetched('examples.json'), fetched('engine.wasm')]);
+    const [found, file] = await Promise.all([fetched('examples.json'), fetched(FILE)]);
     known = (await found.json()).packages;
     engine = await Engine.load(file);
   }

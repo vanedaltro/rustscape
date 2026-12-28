@@ -6,7 +6,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use rustscape_compile::CompiledModel;
 use rustscape_ir::{BinaryOp, Diagnostic, Number as _, UnaryOp};
-use rustscape_solve::{Simulator, poll};
+use rustscape_solve::{Simulator, is_interrupted, poll};
 
 use super::answer::{FailedDesign, MOST_FAILURES};
 use super::descent::{Point, Row, Task, Trial};
@@ -14,6 +14,7 @@ use super::problem::{
     DesignCase, DesignProblem, DesignValues, Goal, Limit, OptimiseOptions, Over, SearchProgress,
 };
 use super::search::{Axis, Bench, Score};
+use super::steps::{Memory, Turn};
 use crate::experiment::check_name;
 use crate::measure::{Found, Measure, MeasureKind, Meter, Reading, advance, measure_near};
 use crate::sensitivity::{current, input_channel};
@@ -212,6 +213,8 @@ pub(super) struct Models<'a> {
     pub seed: Vec<f64>,
     pub pattern: Experiment,
     log: Mutex<Log>,
+    /// The designs of earlier steps.
+    memory: Option<&'a Memory>,
 }
 
 /// The settings for runs with slopes are more precise by this factor, so that the
@@ -224,7 +227,8 @@ const TOLERANCE: f64 = 1e-5;
 /// Why a run gave nothing.
 enum Lost {
     Stopped,
-    Failed(Vec<Diagnostic>),
+    /// In which case, and why.
+    Failed(usize, Vec<Diagnostic>),
 }
 
 /// The typical size of a measure whose limit is zero.
@@ -322,10 +326,16 @@ impl<'a> Models<'a> {
             seed,
             pattern,
             log: Mutex::default(),
+            memory: None,
         };
         models.set_limits();
         models.task.goals = models.goal_rows(0).into_iter().map(|(_, row)| row).collect();
         Ok(models)
+    }
+
+    /// Takes known designs from there, and pauses when it says so.
+    pub fn remembering(self, memory: &'a Memory) -> Self {
+        Self { memory: Some(memory), ..self }
     }
 
     /// Whether everything has derivatives.
@@ -517,8 +527,8 @@ impl<'a> Models<'a> {
             return Err(Lost::Stopped);
         }
         match result {
-            Ok(result) => result.map_err(Lost::Failed),
-            Err(_) => Err(Lost::Failed(vec![error("a function of the program panicked")])),
+            Ok(result) => result.map_err(|errors| Lost::Failed(case, errors)),
+            Err(_) => Err(Lost::Failed(case, vec![error("a function of the program panicked")])),
         }
     }
 
@@ -532,6 +542,36 @@ impl<'a> Models<'a> {
         slopes: bool,
         own: (&Stop, usize),
     ) -> Result<Shown, Lost> {
+        let Some(memory) = self.memory else { return self.compute_new(place, slopes, own) };
+        match memory.turn(place, slopes, self.cases.len(), &self.options.stop) {
+            Turn::Pause => Err(Lost::Stopped),
+            Turn::Known(found) => match &*found {
+                Ok(shown) => {
+                    self.log().progress.runs += self.cases.len();
+                    Ok(shown.clone())
+                }
+                Err((case, errors)) => {
+                    self.log().progress.runs += case + 1;
+                    self.note_failure(place, *case, errors);
+                    Err(Lost::Failed(*case, errors.clone()))
+                }
+            },
+            Turn::Compute => {
+                let found = self.compute_new(place, slopes, own);
+                let kept = match &found {
+                    // A run that was interrupted says nothing about its design.
+                    _ if is_interrupted() => None,
+                    Ok(shown) => Some(Ok(shown.clone())),
+                    Err(Lost::Failed(case, errors)) => Some(Err((*case, errors.clone()))),
+                    Err(Lost::Stopped) => None,
+                };
+                memory.done(place, slopes, kept, &self.options.stop);
+                found
+            }
+        }
+    }
+
+    fn compute_new(&self, place: &[f64], slopes: bool, own: (&Stop, usize)) -> Result<Shown, Lost> {
         let scales = self.scales(place);
         let mut point = Point { values: Vec::new(), slopes: Vec::new() };
         let mut readings = Vec::new();
@@ -541,7 +581,7 @@ impl<'a> Models<'a> {
                 self.log().progress.runs += 1;
             }
             let found = result.inspect_err(|lost| {
-                if let Lost::Failed(errors) = lost {
+                if let Lost::Failed(_, errors) = lost {
                     self.note_failure(place, case, errors);
                 }
             })?;
@@ -604,6 +644,9 @@ impl<'a> Models<'a> {
                 log.progress.design = self.values(place);
             }
         }
+        if let Some(memory) = self.memory {
+            memory.report(&log.progress);
+        }
         if let Some(progress) = &self.options.progress {
             // The lock stays, so that one thread at a time calls it.
             progress(&log.progress);
@@ -619,7 +662,7 @@ impl Bench for Models<'_> {
                 Trial::Done(shown.point)
             }
             Err(Lost::Stopped) => Trial::Stopped,
-            Err(Lost::Failed(_)) => {
+            Err(Lost::Failed(..)) => {
                 self.report(place, None);
                 Trial::Failed
             }

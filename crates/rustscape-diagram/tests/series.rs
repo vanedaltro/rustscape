@@ -153,7 +153,7 @@ fn expected(old: &Picture, action: &Action, names: &[String]) -> Option<Picture>
             new.nets.extend(others);
         }
         Action::Cut { end } => new.nets.retain(|net| !net.ends.contains(end)),
-        Action::Set { .. } => {}
+        Action::Set { .. } | Action::Value { .. } => {}
         Action::Replace { block, component } => {
             new.blocks.get_mut(block).unwrap().0.clone_from(component);
         }
@@ -372,6 +372,7 @@ fn kind(action: &Action) -> &'static str {
         Action::Detach { .. } => "detach",
         Action::Cut { .. } => "cut",
         Action::Set { .. } => "set",
+        Action::Value { .. } => "value",
         Action::Copy { .. } => "copy",
         Action::Replace { .. } => "replace",
     }

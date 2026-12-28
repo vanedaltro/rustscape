@@ -1,20 +1,14 @@
 //! `rustscape optimise`: searches the best design of a model.
 
-mod answer;
-mod problem;
-
 use std::path::{Path, PathBuf};
 
-use rustscape::session::{DesignStudy, OptimiseOptions};
-use serde_json::Value;
+use rustscape::session::{AnswerFormat, DesignStudy, DesignTexts, OptimiseOptions};
 
 use crate::arguments::{Arguments, Command, Flag};
 use crate::quantity::number;
 use crate::report::{complain, print};
 use crate::run::{PHASOR, compiling, fail, options, overrides, tell};
 use crate::{Outcome, Verdict, check, faults, osdi, refuse, unit};
-use answer::{Answer, Format};
-use problem::{Names, Texts, Wrong};
 
 pub const COMMAND: Command = Command {
     name: "optimise",
@@ -139,13 +133,10 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
         Ok(built) => built,
         Err(error) => return Ok(fail(&error)),
     };
-    let question = match Names::new(&model, &compiled, arguments.has("--si")).question(&texts) {
+    let question = match texts.question(&model, &compiled, arguments.has("--si")) {
         Ok(question) => question,
-        Err(Wrong::Text(text)) => return refuse(text),
-        Err(Wrong::Model(problem)) => {
-            tell([&*problem]);
-            return Ok(Verdict::Bad);
-        }
+        Err(error) if error.code() == "invalid-question" => return refuse(error.message()),
+        Err(error) => return Ok(fail(&error)),
     };
     tell(&model.warnings());
     let study = DesignStudy {
@@ -153,7 +144,7 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
         overrides,
         compile,
         run,
-        problem: question.problem.clone(),
+        problem: question.problem().clone(),
         search,
         ..DesignStudy::default()
     };
@@ -161,13 +152,12 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
         Ok(found) => found,
         Err(error) => return Ok(fail(&error)),
     };
-    let answer = Answer { question: &question, found: &found };
     if let Some((path, format)) = output {
-        if let Err(problem) = std::fs::write(&path, answer.write(format)) {
+        if let Err(problem) = std::fs::write(&path, question.write(&found, format)) {
             return refuse(format!("cannot write `{}`: {problem}", path.display()));
         }
     } else {
-        print(&answer.write(shown))?;
+        print(&question.write(&found, shown))?;
     }
     tell(&found.notes);
     if let Some(first) = found.failures.first() {
@@ -185,26 +175,34 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
 }
 
 /// What the options and the file with the problem say.
-fn read(arguments: &Arguments) -> Outcome<Texts> {
-    let texts = |name: &str| -> Outcome<Vec<String>> {
-        Ok(arguments.texts(name)?.into_iter().map(str::to_owned).collect())
-    };
-    let mut found = Texts::default();
+fn read(arguments: &Arguments) -> Outcome<DesignTexts> {
+    let mut found = DesignTexts::default();
     if let Some(path) = arguments.raw("--problem").map(Path::new) {
         let text = match std::fs::read_to_string(path) {
             Ok(text) => text,
             Err(problem) => return refuse(format!("cannot read `{}`: {problem}", path.display())),
         };
-        found.add(&text)?;
+        if let Err(error) = found.read(&text) {
+            return refuse(error.message());
+        }
     }
-    found.vary.extend(texts("--vary")?.into_iter().map(Value::String));
-    found.goals.extend(texts("--goal")?);
-    found.limits.extend(texts("--limit")?);
-    found.cases.extend(texts("--case")?);
-    if found.vary.is_empty() {
+    for text in arguments.texts("--vary")? {
+        found.vary(text);
+    }
+    for text in arguments.texts("--goal")? {
+        found.goal(text);
+    }
+    for text in arguments.texts("--limit")? {
+        found.limit(text);
+    }
+    for text in arguments.texts("--case")? {
+        found.case(text);
+    }
+    let (choices, goals) = found.counts();
+    if choices == 0 {
         return refuse("say what can be chosen, as in `--vary \"damping = 1 .. 40 N*s/m\"`");
     }
-    if found.goals.is_empty() || found.goals.len() > 2 {
+    if !(1..=2).contains(&goals) {
         return refuse("give one or two goals, as in `--goal \"smallest max(x)\"`");
     }
     Ok(found)
@@ -230,22 +228,22 @@ fn count<T: std::str::FromStr>(arguments: &Arguments, name: &str) -> Outcome<Opt
     }
 }
 
-fn format(name: Option<&str>) -> Outcome<Format> {
+fn format(name: Option<&str>) -> Outcome<AnswerFormat> {
     match name {
-        None | Some("text") => Ok(Format::Text),
-        Some("csv") => Ok(Format::Csv),
-        Some("json") => Ok(Format::Json),
+        None | Some("text") => Ok(AnswerFormat::Text),
+        Some("csv") => Ok(AnswerFormat::Csv),
+        Some("json") => Ok(AnswerFormat::Json),
         Some(other) => {
             refuse(format!("there is no format `{other}`; there are `text`, `csv` and `json`"))
         }
     }
 }
 
-fn to_file(path: &Path) -> Outcome<(PathBuf, Format)> {
+fn to_file(path: &Path) -> Outcome<(PathBuf, AnswerFormat)> {
     let ending = path.extension().map(|own| own.to_string_lossy().to_ascii_lowercase());
     match ending.as_deref() {
-        Some("csv") => Ok((path.to_owned(), Format::Csv)),
-        Some("json") => Ok((path.to_owned(), Format::Json)),
+        Some("csv") => Ok((path.to_owned(), AnswerFormat::Csv)),
+        Some("json") => Ok((path.to_owned(), AnswerFormat::Json)),
         _ => refuse(format!(
             "`{}` must end in `.csv` or `.json`, which chooses the format",
             path.display()

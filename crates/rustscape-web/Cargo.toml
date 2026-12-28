@@ -11,6 +11,11 @@ publish = false
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+# The search for the best design. Numbers in files with problems must be read
+# exactly.
+analyses = ["serde_json/float_roundtrip"]
+
 [dependencies]
 rustscape.workspace = true
 rustscape-lsp.workspace = true

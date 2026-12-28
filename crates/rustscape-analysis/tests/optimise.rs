@@ -10,7 +10,8 @@ use std::sync::{Arc, Mutex};
 use common::{close, experiment, near, q, single, text};
 use rustscape_analysis::{
     Coverage, DesignCase, DesignParameter, DesignProblem, Ending, Experiment, Goal, Limit, Measure,
-    OptimiseOptions, Optimum, Over, Part, RangeEnd, SearchProgress, SearchReport, Stop, optimise,
+    OptimiseOptions, Optimum, Over, Part, RangeEnd, SearchProgress, SearchReport, SearchStep,
+    SearchSteps, Stop, optimise,
 };
 use rustscape_ir::{Expr, HostError, Model, Priority};
 use rustscape_solve::interruptible;
@@ -471,6 +472,72 @@ fn answers_are_the_same_for_every_number_of_threads() {
             assert_eq!(format!("{one:?}"), format!("{other:?}"));
         }
     }
+}
+
+/// Does a search in steps, and says how many there were.
+fn in_steps(problem: &DesignProblem, options: &OptimiseOptions, runs: usize) -> (Optimum, usize) {
+    let (mut steps, mut last) = (SearchSteps::default(), 0);
+    for count in 1.. {
+        match steps.advance(&fragile(), problem, options, runs).unwrap() {
+            SearchStep::Done(found) => return (*found, count),
+            SearchStep::Paused(progress) => {
+                assert!(progress.runs > last, "{progress:?} after {last}");
+                last = progress.runs;
+            }
+        }
+    }
+    unreachable!()
+}
+
+#[test]
+fn steps_lead_to_the_same_answer() {
+    let range = |name: &str| DesignParameter::between(name, -2.0, 2.0);
+    let whole = |name: &str| DesignParameter::whole(name, -3, 3);
+    let goal = || Goal::large(end("y"));
+    let limit = || Limit::at_most(end("x"), 0.5);
+    let ranges = DesignProblem::new(vec![range("a"), range("b")], goal()).subject_to(limit());
+    let two = DesignProblem::new(vec![range("a"), range("b")], goal()).and(Goal::large(end("x")));
+    let mixed = DesignProblem::new(vec![range("a"), whole("b")], goal())
+        .in_case(DesignCase::new("one", &[]))
+        .in_case(DesignCase::new("other", &[]));
+    let lists = DesignProblem::new(vec![whole("a"), whole("b")], goal()).and(Goal::large(end("x")));
+    let base = OptimiseOptions { points: 3, runs: 1000, ..OptimiseOptions::default() };
+    for (problem, step) in [(&ranges, 7), (&two, 60), (&mixed, 40), (&lists, 1)] {
+        for threads in [1, 4] {
+            let options = OptimiseOptions { threads, ..base.clone() };
+            let whole = with(&fragile(), problem, &options);
+            let (found, count) = in_steps(problem, &options, step);
+            assert!(count > 3, "{count}");
+            assert_eq!(format!("{whole:?}"), format!("{found:?}"));
+        }
+    }
+}
+
+#[test]
+fn a_search_in_steps_can_end_early() {
+    let range = |name: &str| DesignParameter::between(name, -2.0, 2.0);
+    let problem = DesignProblem::new(vec![range("a"), range("b")], Goal::large(end("y")));
+    let options = OptimiseOptions { threads: 1, ..OptimiseOptions::default() };
+    let mut steps = SearchSteps::default();
+    let SearchStep::Paused(progress) = steps.advance(&fragile(), &problem, &options, 30).unwrap()
+    else {
+        panic!("the search is over");
+    };
+    steps.finish();
+    // However few runs the step may do, it comes to an end.
+    let SearchStep::Done(found) = steps.advance(&fragile(), &problem, &options, 1).unwrap() else {
+        panic!("the search goes on");
+    };
+    assert_eq!(found.ending, Ending::Stopped);
+    let goal = found.best().goals[0].value.unwrap();
+    assert!(goal >= progress.goal.unwrap() - 1e-6, "{goal} {progress:?}");
+    assert!(found.runs <= progress.runs + 3, "{found}");
+
+    // Nothing is known before the first step.
+    let mut steps = SearchSteps::default();
+    steps.finish();
+    let errors = steps.advance(&fragile(), &problem, &options, 1).unwrap_err();
+    assert!(text(&errors).contains("stopped"), "{}", text(&errors));
 }
 
 #[test]

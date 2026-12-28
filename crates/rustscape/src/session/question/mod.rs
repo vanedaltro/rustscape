@@ -1,61 +1,102 @@
-//! Questions about designs, as people write them.
+//! Questions about designs, as people write them in files and options, and answers
+//! for people and programs.
+
+mod answer;
 
 use std::collections::BTreeMap;
 
-use rustscape::Diagnostic;
-use rustscape::session::{
-    CompiledModel, DesignCase, DesignParameter, DesignProblem, DesignValues, Goal, Limit, Measure,
-    MeasureKind, Model, Over, Part, Way,
-};
-use rustscape::units::{Registry, Temperature, Unit};
 use serde_json::{Map, Value};
 
-use crate::{Outcome, refuse};
+use super::{
+    CompiledModel, DesignCase, DesignParameter, DesignProblem, DesignValues, Goal, Limit, Measure,
+    MeasureKind, Model, Optimum, Outcome, Over, Part, Way,
+};
+use crate::Diagnostic;
+use crate::units::{Registry, Temperature, Unit};
 
-/// Why a question cannot be read.
-pub enum Wrong {
-    /// It is written in a wrong way.
-    Text(String),
-    /// It does not fit the model.
-    Model(Box<Diagnostic>),
+pub use answer::AnswerFormat;
+
+type Read<T> = Result<T, Diagnostic>;
+
+/// An error about how a question is written. Others are about what the model does
+/// not have.
+fn badly_written(text: impl Into<String>) -> Diagnostic {
+    Diagnostic::error("invalid-question", text)
 }
-
-impl From<Diagnostic> for Wrong {
-    fn from(own: Diagnostic) -> Self {
-        Self::Model(Box::new(own))
-    }
-}
-
-type Read<T> = Result<T, Wrong>;
 
 fn wrong<T>(text: impl Into<String>) -> Read<T> {
-    Err(Wrong::Text(text.into()))
+    Err(badly_written(text))
 }
 
-/// The question as texts, from options or a file.
-#[derive(Default)]
-pub struct Texts {
-    pub vary: Vec<Value>,
-    pub goals: Vec<String>,
-    pub limits: Vec<String>,
-    pub cases: Vec<String>,
+/// A question about a design as texts, from options or a file. `docs/command-line.md`
+/// describes how they are written, and the file.
+///
+/// ```
+/// use rustscape::session::{
+///     AnswerFormat, CompileOptions, DesignStudy, DesignTexts, Options, Project,
+/// };
+///
+/// let text = "
+/// component load
+///   parameters
+///     R = {1, 'Ohm'};
+///   end
+///   variables
+///     P = {0, 'mW'};
+///   end
+///   equations
+///     P == R*({1, 'V'}/(R + {50, 'Ohm'}))^2;
+///   end
+/// end";
+/// let project = Project::from_text("load.scape", text);
+/// let model = project.model(None, &[])?;
+/// let compiled = model.compile(&CompileOptions::default())?;
+///
+/// let mut texts = DesignTexts::default();
+/// texts.read(r#"{"vary": ["R = 0.001 .. 1 kOhm"], "goals": ["largest P"]}"#)?;
+/// let question = texts.question(&model, &compiled, false)?;
+/// let study = DesignStudy {
+///     problem: question.problem().clone(),
+///     run: Options::until(0.0),
+///     ..DesignStudy::default()
+/// };
+/// let found = project.optimise(&study)?;
+/// assert_eq!(question.write(&found, AnswerFormat::Csv).lines().next(), Some("R [Ohm],largest P [mW],kept,decides"));
+/// assert!((found.best().value("R").unwrap() - 50.0).abs() < 1e-2);
+/// # Ok::<(), rustscape::session::Error>(())
+/// ```
+#[derive(Debug, Clone, Default)]
+pub struct DesignTexts {
+    /// What can be chosen: texts, and objects with parts.
+    vary: Vec<Value>,
+    goals: Vec<String>,
+    limits: Vec<String>,
+    cases: Vec<String>,
 }
 
-impl Texts {
-    /// Adds what a file has.
-    pub fn add(&mut self, text: &str) -> Outcome<()> {
+impl DesignTexts {
+    /// Adds what a file in JSON has.
+    ///
+    /// Numbers are read as exactly as `serde_json` does, so programs that need the
+    /// last bit switch on its feature `float_roundtrip`.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the text is no such file.
+    pub fn read(&mut self, text: &str) -> Outcome<()> {
         let all: Map<String, Value> = match serde_json::from_str(text) {
             Ok(all) => all,
-            Err(problem) => return refuse(format!("the file with the problem: {problem}")),
+            Err(problem) => return Ok(wrong(format!("the file with the problem: {problem}"))?),
         };
         for (name, value) in all {
             let Value::Array(list) = value else {
-                return refuse(format!("`{name}` in the file with the problem must be a list"));
+                let text = format!("`{name}` in the file with the problem must be a list");
+                return Ok(wrong(text)?);
             };
-            let texts = || -> Outcome<Vec<String>> {
+            let texts = || -> Read<Vec<String>> {
                 let text = |own: &Value| match own {
                     Value::String(text) => Ok(text.clone()),
-                    _ => refuse(format!("`{name}` in the file with the problem has only texts")),
+                    _ => wrong(format!("`{name}` in the file with the problem has only texts")),
                 };
                 list.iter().map(text).collect()
             };
@@ -65,27 +106,69 @@ impl Texts {
                 "limits" => self.limits.extend(texts()?),
                 "cases" => self.cases.extend(texts()?),
                 _ => {
-                    return refuse(format!(
+                    return Ok(wrong(format!(
                         "`{name}` has no meaning in a file with a problem; there are `vary`, \
                          `goals`, `limits` and `cases`"
-                    ));
+                    ))?);
                 }
             }
         }
         Ok(())
     }
+
+    /// Adds something that can be chosen, such as `damping = 1 .. 40 N*s/m`.
+    pub fn vary(&mut self, text: impl Into<String>) {
+        self.vary.push(Value::String(text.into()));
+    }
+
+    /// Adds a goal, such as `smallest max(x)`.
+    pub fn goal(&mut self, text: impl Into<String>) {
+        self.goals.push(text.into());
+    }
+
+    /// Adds a limit, such as `max(x) <= 1.05 m`.
+    pub fn limit(&mut self, text: impl Into<String>) {
+        self.limits.push(text.into());
+    }
+
+    /// Adds a case, such as `heavy: load = 5 kg`.
+    pub fn case(&mut self, text: impl Into<String>) {
+        self.cases.push(text.into());
+    }
+
+    /// How many choices and goals there are.
+    #[must_use]
+    pub fn counts(&self) -> (usize, usize) {
+        (self.vary.len(), self.goals.len())
+    }
+
+    /// The question for a model. With `only_si`, answers are in SI units and not in
+    /// those of the declarations.
+    ///
+    /// # Errors
+    ///
+    /// Fails with the code `invalid-question` if a text is not written like a
+    /// question, and with others if it does not fit the model.
+    pub fn question(
+        &self,
+        model: &Model,
+        compiled: &CompiledModel,
+        only_si: bool,
+    ) -> Outcome<DesignQuestion> {
+        Ok(Names::new(model, compiled, only_si).question(self)?)
+    }
 }
 
 /// The unit of something and how its values are shown.
 #[derive(Debug, Clone)]
-pub struct Scale {
-    pub unit: String,
+struct Scale {
+    unit: String,
     own: Option<Unit>,
 }
 
 impl Scale {
     /// Of numbers that are shown as they are.
-    pub fn plain(unit: &str) -> Self {
+    fn plain(unit: &str) -> Self {
         Self { unit: unit.to_owned(), own: None }
     }
 
@@ -97,12 +180,12 @@ impl Scale {
     }
 
     /// Converts a value from SI units.
-    pub fn show(&self, value: f64) -> f64 {
+    fn show(&self, value: f64) -> f64 {
         self.own.as_ref().map_or(value, |own| own.from_si(value, kind(own, own)))
     }
 
     /// Converts a difference of two values from SI units.
-    pub fn difference(&self, value: f64) -> f64 {
+    fn difference(&self, value: f64) -> f64 {
         self.own.as_ref().map_or(value, |own| own.from_si(value, Temperature::Difference))
     }
 }
@@ -117,24 +200,70 @@ fn kind(from: &Unit, to: &Unit) -> Temperature {
 }
 
 /// What can be named in a question, with units.
-pub struct Names {
+struct Names {
     registry: Registry,
     /// The declared unit and the text of the SI unit.
     units: BTreeMap<String, (Unit, String)>,
     only_si: bool,
 }
 
-/// A question, and how to show its answer.
-pub struct Question {
-    pub problem: DesignProblem,
+/// A question about a design of a certain model, and how to show its answer.
+#[derive(Debug, Clone)]
+pub struct DesignQuestion {
+    problem: DesignProblem,
     /// For each parameter.
-    pub parameters: Vec<Scale>,
-    pub goals: Vec<(String, Scale)>,
-    pub limits: Vec<(String, Scale)>,
+    parameters: Vec<Scale>,
+    goals: Vec<(String, Scale)>,
+    limits: Vec<(String, Scale)>,
+}
+
+impl DesignQuestion {
+    /// The question for [`DesignStudy::problem`](super::DesignStudy::problem).
+    #[must_use]
+    pub fn problem(&self) -> &DesignProblem {
+        &self.problem
+    }
+
+    /// The units in which the answer has parameters, goals and limits, in this
+    /// order. That of a choice of parts is empty.
+    #[must_use]
+    pub fn units(&self) -> [Vec<String>; 3] {
+        let units = |list: &[(String, Scale)]| -> Vec<String> {
+            list.iter().map(|(_, own)| own.unit.clone()).collect()
+        };
+        let parameters = self.parameters.iter().map(|own| own.unit.clone());
+        [parameters.collect(), units(&self.goals), units(&self.limits)]
+    }
+
+    /// A value of a parameter in the unit of the answer.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no parameter with this position.
+    #[must_use]
+    pub fn parameter(&self, position: usize, value: f64) -> f64 {
+        self.parameters[position].show(value)
+    }
+
+    /// A value of a goal in the unit of the answer.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no goal with this position.
+    #[must_use]
+    pub fn goal(&self, position: usize, value: f64) -> f64 {
+        self.goals[position].1.show(value)
+    }
+
+    /// Writes an answer to this question.
+    #[must_use]
+    pub fn write(&self, found: &Optimum, format: AnswerFormat) -> String {
+        answer::Answer { question: self, found }.write(format)
+    }
 }
 
 impl Names {
-    pub fn new(model: &Model, compiled: &CompiledModel, only_si: bool) -> Self {
+    fn new(model: &Model, compiled: &CompiledModel, only_si: bool) -> Self {
         let registry = Registry::standard();
         let mut units = BTreeMap::new();
         for own in
@@ -147,7 +276,7 @@ impl Names {
         Self { registry, units, only_si }
     }
 
-    pub fn question(&self, texts: &Texts) -> Read<Question> {
+    fn question(&self, texts: &DesignTexts) -> Read<DesignQuestion> {
         let cases: Vec<DesignCase> =
             texts.cases.iter().map(|text| self.case(text)).collect::<Read<_>>()?;
         let mut parameters = Vec::new();
@@ -176,13 +305,13 @@ impl Names {
             limits.push((tidy(text), self.scale_of(&own.measure)?));
             problem.limits.push(own);
         }
-        Ok(Question { problem, parameters: scales, goals, limits })
+        Ok(DesignQuestion { problem, parameters: scales, goals, limits })
     }
 
     fn unit(&self, name: &str) -> Read<&(Unit, String)> {
         self.units.get(name).ok_or_else(|| {
             let text = format!("there is no parameter, input or variable `{name}`");
-            Diagnostic::error("unknown-name", text).into()
+            Diagnostic::error("unknown-name", text)
         })
     }
 
@@ -221,9 +350,10 @@ impl Names {
     fn values(&self, texts: &[&str], own: &Unit, what: &str) -> Read<Vec<f64>> {
         let mut parts = Vec::new();
         for text in texts {
-            parts.push(split(text).ok_or_else(|| {
-                Wrong::Text(format!("`{}` is not a number with a unit for {what}", text.trim()))
-            })?);
+            let Some(own) = split(text) else {
+                return wrong(format!("`{}` is not a number with a unit for {what}", text.trim()));
+            };
+            parts.push(own);
         }
         let last = parts.last().map_or("", |(_, unit)| *unit);
         let convert = |(value, unit): &(f64, &str)| {
@@ -242,7 +372,7 @@ impl Names {
             if !unit.is_commensurate(own) {
                 let text = format!("{what} is in `{own}`, which cannot be converted to `{unit}`");
                 let help = "choose a unit of the same dimension";
-                return Err(Diagnostic::error("unit-mismatch", text).help(help).into());
+                return Err(Diagnostic::error("unit-mismatch", text).help(help));
             }
             Ok(unit.to_si(*value, kind(own, &unit)))
         };
@@ -350,7 +480,7 @@ impl Names {
 
     /// A case such as `heavy: load = 5 kg, u = 2 V`.
     fn case(&self, text: &str) -> Read<DesignCase> {
-        let form = || Wrong::Text(format!("`{text}` is no case such as `heavy: load = 5 kg`"));
+        let form = || badly_written(format!("`{text}` is no case such as `heavy: load = 5 kg`"));
         let (name, values) = text.split_once(':').ok_or_else(form)?;
         if name.trim().is_empty() {
             return Err(form());

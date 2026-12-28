@@ -268,6 +268,14 @@ These occur while a model is simulated, and name the time.
 | `too-large` | A page would have too many plots or triangles |
 | `unwritable` | Results cannot be written |
 
+## The best design
+
+[Questions about a design](../command-line.md#the-best-design) that are written in options or a file have this code, and `unknown-name`, `invalid-unit` and `unit-mismatch` from above:
+
+| Code | Meaning |
+|---|---|
+| `invalid-question` | A parameter, goal, limit or case is not written like one, or a number needs a unit |
+
 ## Packages and their pages
 
 [Packages](../packages.md) are installed by `rustscape package` and described by `rustscape doc`.

@@ -198,7 +198,7 @@ pub use optimise::{
     Coverage, DesignCase, DesignParameter, DesignProblem, DesignValues, Ending, FailedDesign,
     FoundDesign, FoundGoal, FoundLimit, FoundParameter, Goal, Limit, MOST_FAILURES,
     MOST_NEIGHBOURS, Neighbour, OptimiseOptions, Optimum, Over, Part, RangeEnd, SearchProgress,
-    SearchReport, Workshop, optimise,
+    SearchReport, SearchStep, SearchSteps, Workshop, optimise,
 };
 pub use point::{
     EquationReport, OperatingPoint, PointReport, RateReport, operating_point, report,

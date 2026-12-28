@@ -8,7 +8,7 @@ use super::{Channel, CompileOptions, CompiledModel, Options, Outcome, Project, S
 use crate::Diagnostic;
 use crate::analysis::{
     self, DesignParameter, DesignProblem, DesignValues, Experiment, MeasureKind, OptimiseOptions,
-    Optimum, Part, Workshop,
+    Optimum, Part, SearchStep, SearchSteps, Workshop,
 };
 use crate::solver::{Progress as Ended, Simulator};
 
@@ -136,22 +136,29 @@ const KEPT_MODELS: usize = 64;
 /// A model, or why it cannot be built.
 type Built = Messages<Arc<Pattern>>;
 
-/// Runs of models that are built for a choice of some parameters.
-struct Varied<'a, P> {
-    project: &'a Project,
-    study: &'a DesignStudy,
+/// What is known about the models of a study.
+struct Workbench {
     compile: CompileOptions,
-    prepare: P,
     /// The positions of the parameters that are part of the model.
     built: Vec<usize>,
     channels: Vec<Channel>,
     models: Mutex<BTreeMap<Vec<usize>, Built>>,
+    /// The model as it is without a choice, for the lines in messages.
+    own: CompiledModel,
+}
+
+/// Runs of models that are built for a choice of some parameters.
+struct Varied<'a, P> {
+    project: &'a Project,
+    study: &'a DesignStudy,
+    bench: &'a Workbench,
+    prepare: P,
 }
 
 impl<P: Fn(&mut Simulation) -> Outcome<()> + Sync> Varied<'_, P> {
     /// The pattern for a choice, which is built if it is not known.
     fn pattern(&self, choice: &[usize]) -> Built {
-        let lock = || self.models.lock().unwrap_or_else(PoisonError::into_inner);
+        let lock = || self.bench.models.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(known) = lock().get(choice) {
             return known.clone();
         }
@@ -167,7 +174,7 @@ impl<P: Fn(&mut Simulation) -> Outcome<()> + Sync> Varied<'_, P> {
 
     fn build(&self, choice: &[usize]) -> Built {
         let mut own: Vec<(String, String)> = Vec::new();
-        for (position, number) in self.built.iter().zip(choice) {
+        for (position, number) in self.bench.built.iter().zip(choice) {
             own.extend(self.texts(&self.study.problem.parameters[*position], *number));
         }
         let made = || -> Outcome<Simulation> {
@@ -176,7 +183,7 @@ impl<P: Fn(&mut Simulation) -> Outcome<()> + Sync> Varied<'_, P> {
             let overrides: Vec<(&str, &str)> =
                 given.chain(&own).map(|(name, value)| (&**name, &**value)).collect();
             let model = self.project.model(self.study.component.as_deref(), &overrides)?;
-            let mut simulation = model.compile(&self.compile)?.simulate(&self.study.run)?;
+            let mut simulation = model.compile(&self.bench.compile)?.simulate(&self.study.run)?;
             (self.prepare)(&mut simulation)?;
             Ok(simulation)
         };
@@ -208,11 +215,11 @@ impl<P: Fn(&mut Simulation) -> Outcome<()> + Sync> Varied<'_, P> {
 
 impl<P: Fn(&mut Simulation) -> Outcome<()> + Sync> Workshop for Varied<'_, P> {
     fn built(&self) -> &[usize] {
-        &self.built
+        &self.bench.built
     }
 
     fn unit(&self, name: &str) -> Option<String> {
-        self.channels.iter().find(|own| own.name == name).map(|own| own.si_unit.clone())
+        self.bench.channels.iter().find(|own| own.name == name).map(|own| own.si_unit.clone())
     }
 
     fn experiment(&self, choice: &[usize]) -> Messages<Experiment> {
@@ -410,6 +417,27 @@ impl Project {
         study: &DesignStudy,
         prepare: impl Fn(&mut Simulation) -> Outcome<()> + Sync,
     ) -> Outcome<Optimum> {
+        let bench = self.workbench(study)?;
+        let varied = Varied { project: self, study, bench: &bench, prepare };
+        let found = analysis::optimise(&varied, &study.problem, &study.search);
+        let source = bench.own.source();
+        let found = found.map_err(|errors| source.explain(errors))?;
+        Ok(explained(found, |errors| source.explain(errors)))
+    }
+
+    /// Prepares a search that is computed in steps, for programs that must do other
+    /// work meanwhile without a thread for it; see [`DesignSearch`].
+    ///
+    /// # Errors
+    ///
+    /// Fails if the first model cannot be built.
+    pub fn search(&self, study: DesignStudy) -> Outcome<DesignSearch> {
+        let bench = self.workbench(&study)?;
+        Ok(DesignSearch { project: self.clone(), study, bench, steps: SearchSteps::default() })
+    }
+
+    /// Decides which parameters stay adjustable in one model.
+    fn workbench(&self, study: &DesignStudy) -> Outcome<Workbench> {
         check_functions(&study.problem, &study.functions)?;
         let overrides: Vec<(&str, &str)> =
             study.overrides.iter().map(|(name, value)| (&**name, &**value)).collect();
@@ -441,18 +469,78 @@ impl Project {
             }
         }
         let compiled = model.compile(&compile)?;
-        let varied = Varied {
-            project: self,
-            study,
-            compile,
-            prepare,
-            built,
-            channels,
-            models: Mutex::default(),
-        };
-        let found = analysis::optimise(&varied, &study.problem, &study.search);
-        let source = compiled.source();
-        let found = found.map_err(|errors| source.explain(errors))?;
-        Ok(explained(found, |errors| source.explain(errors)))
+        Ok(Workbench { compile, built, channels, models: Mutex::default(), own: compiled })
+    }
+}
+
+/// The search of [`Project::optimise`] in steps. The answer is the same, however
+/// many steps there are.
+///
+/// ```
+/// use rustscape::session::{
+///     DesignParameter, DesignProblem, DesignStudy, Goal, Measure, Options, Project, SearchStep,
+/// };
+///
+/// // The power of a load is the largest if its resistance is that of the source.
+/// let text = "
+/// component load
+///   parameters
+///     R = {1, 'Ohm'};
+///   end
+///   variables
+///     P = {0, 'W'};
+///   end
+///   equations
+///     P == R*({10, 'V'}/(R + {50, 'Ohm'}))^2;
+///   end
+/// end";
+/// let study = DesignStudy {
+///     problem: DesignProblem::new(
+///         vec![DesignParameter::between("R", 1.0, 1000.0)],
+///         Goal::large(Measure::end("P")),
+///     ),
+///     run: Options::until(0.0),
+///     ..DesignStudy::default()
+/// };
+/// let mut search = Project::from_text("load.scape", text).search(study)?;
+/// let found = loop {
+///     match search.advance(20)? {
+///         SearchStep::Paused(progress) => println!("{} runs", progress.runs),
+///         SearchStep::Done(found) => break found,
+///     }
+/// };
+/// assert!((found.best().value("R").unwrap() - 50.0).abs() < 1e-2);
+/// # Ok::<(), rustscape::session::Error>(())
+/// ```
+pub struct DesignSearch {
+    project: Project,
+    study: DesignStudy,
+    bench: Workbench,
+    steps: SearchSteps,
+}
+
+impl DesignSearch {
+    /// Goes on for about so many runs, and for one design at least. Later steps
+    /// should be longer, since each looks through all runs so far.
+    ///
+    /// # Errors
+    ///
+    /// Fails like [`Project::optimise`].
+    pub fn advance(&mut self, runs: usize) -> Outcome<SearchStep> {
+        let Self { project, study, bench, steps } = self;
+        let varied = Varied { project, study, bench, prepare: |_: &mut Simulation| Ok(()) };
+        let source = bench.own.source();
+        let step = steps.advance(&varied, &study.problem, &study.search, runs);
+        Ok(match step.map_err(|errors| source.explain(errors))? {
+            SearchStep::Done(found) => {
+                SearchStep::Done(Box::new(explained(*found, |errors| source.explain(errors))))
+            }
+            SearchStep::Paused(progress) => SearchStep::Paused(progress),
+        })
+    }
+
+    /// Ends the search: the next step returns the best design so far.
+    pub fn finish(&mut self) {
+        self.steps.finish();
     }
 }

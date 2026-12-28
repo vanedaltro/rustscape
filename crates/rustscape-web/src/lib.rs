@@ -16,6 +16,12 @@
 //! imports is empty. So it can reach neither the network nor the page, which
 //! `cargo xtask site` checks.
 //!
+//! # Two builds
+//!
+//! Everybody who runs a model loads the engine. Analyses that only some need, such
+//! as the search for the best design, are in a second build with the feature
+//! `analyses`, which a page loads when somebody first asks for one.
+//!
 //! # What a browser does not have
 //!
 //! There are no threads, disk, programs, compiled libraries or clock. The
@@ -24,6 +30,8 @@
 //! keeps all results in memory, and leaves the time to the page.
 
 mod cad;
+#[cfg(feature = "analyses")]
+mod design;
 mod editor;
 mod engine;
 mod memory;
