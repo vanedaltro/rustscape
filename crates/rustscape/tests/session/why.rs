@@ -645,3 +645,28 @@ fn parts_of_a_temperature_are_in_kelvins() {
     let text = run.explain_change("outer", 0.0, 1.0).unwrap().to_string();
     assert!(text.contains("changes by 5 K") && text.contains("to 35 degC"), "{text}");
 }
+
+/// The solver does not stop where the time passes 0.5 s.
+const QUIET: &str = "component quiet
+  variables
+    x = {value = 1, priority = priority.high};
+    s = 0;
+    y = 0;
+  end
+  equations
+    s == (if time >= {0.5, 's'}, 0.3 else 1 end);
+    {0.5, 's'}*der(x) == nozc(min(max(s, 0), 1)) - x;
+    y == x^2;
+  end
+end";
+
+#[test]
+fn a_rate_that_jumps_within_a_step_belongs_to_its_condition() {
+    let mut run = simulation(QUIET, 1.5);
+    run.run().unwrap();
+    let change = run.explain_change("x", 0.1, 1.5).unwrap();
+    near(part(&change, CauseKind::Event, "time >= 0.5"), -0.7 * (1.0 - (-2.0_f64).exp()), 2e-3);
+    assert!(!change.doubtful, "{change}");
+    let change = run.explain_change("y", 0.1, 1.5).unwrap();
+    assert!(!change.doubtful && change.causes[0].kind == CauseKind::Event, "{change}");
+}

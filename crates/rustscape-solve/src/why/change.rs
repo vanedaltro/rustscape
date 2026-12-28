@@ -459,6 +459,7 @@ impl Simulator {
         let mut recording = recorder.0.lock().unwrap_or_else(PoisonError::into_inner);
         let recording = &mut *recording;
         recording.finish()?;
+        recording.settle(self);
         let (from, to) = recording.span();
         let after = recording.final_values();
         let (Some(first), Some(after)) = (recording.first.clone(), after) else {

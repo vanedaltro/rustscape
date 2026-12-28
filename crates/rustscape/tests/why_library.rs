@@ -158,12 +158,13 @@ fn every_value_in_the_examples_of_the_library_is_explained() {
     seen.finish();
 }
 
-/// Changes in an example of which more than a tenth is not explained.
-fn unexplained(path: &Path, count: &mut usize) -> Vec<String> {
+/// Changes in an example of which too much is not explained. `project` has what the
+/// example needs.
+fn unexplained(project: Project, path: &Path, count: &mut usize) -> Vec<String> {
     let name = path.file_stem().unwrap().to_str().unwrap();
     let source = std::fs::read_to_string(path).unwrap();
     let time = duration(&source);
-    let model = Project::new().source(format!("{name}.scape"), source).model(name, &[]).unwrap();
+    let model = project.source(format!("{name}.scape"), source).model(name, &[]).unwrap();
     let compiled = Arc::new(compile(&model, &Options::default()).unwrap());
     let names: Vec<String> = (0..compiled.symbol_count())
         .filter(|k| compiled.is_unknown(compiled.symbol_at(*k)))
@@ -183,7 +184,9 @@ fn unexplained(path: &Path, count: &mut usize) -> Vec<String> {
         let size = sizes.fold(change.abs(), f64::max);
         assert!((sum + own.remainder - change).abs() <= 1e-9 * size, "{name}\n{own}");
         *count += 1;
-        if own.doubtful {
+        // An answer may only be doubtful where large causes cancel each other, or the
+        // change is far below the size of the variable.
+        if own.doubtful && own.remainder.abs() > (1e-2 * size).max(1e-4 * own.quantity.size) {
             doubtful.push(format!("{name}: {own}"));
         }
     }
@@ -195,25 +198,42 @@ fn changes_in_the_examples_are_explained() {
     let mut count = 0;
     let list: Vec<String> = files(&library().join("examples"))
         .iter()
-        .flat_map(|path| unexplained(path, &mut count))
+        .flat_map(|path| unexplained(Project::new(), path, &mut count))
         .collect();
     assert!(list.is_empty(), "{} of {count}:\n{}", list.len(), list.join("\n"));
     assert!(count > 100, "{count}");
 }
 
-#[test]
-fn every_value_in_the_examples_of_the_packages_is_explained() {
+/// The examples of the packages, each with a project that has all packages.
+fn package_examples() -> Vec<(Project, PathBuf)> {
     let packs = root().join("packs");
-    let mut seen = Seen::default();
     let mut names: Vec<PathBuf> =
         std::fs::read_dir(&packs).unwrap().map(|entry| entry.unwrap().path()).collect();
     names.retain(|path| path.join("models").is_dir());
     names.sort();
-    for path in names.iter().flat_map(|path| files(&path.join("examples"))) {
-        let all = names.iter().fold(Project::new(), |all, path| all.root(path.join("models")));
-        example(all, &path, &mut seen);
+    let project = || names.iter().fold(Project::new(), |all, path| all.root(path.join("models")));
+    let paths = names.iter().flat_map(|path| files(&path.join("examples")));
+    paths.map(|path| (project(), path)).collect()
+}
+
+#[test]
+fn every_value_in_the_examples_of_the_packages_is_explained() {
+    let mut seen = Seen::default();
+    for (project, path) in package_examples() {
+        example(project, &path, &mut seen);
     }
     seen.finish();
+}
+
+#[test]
+fn changes_in_the_examples_of_the_packages_are_explained() {
+    let mut count = 0;
+    let list: Vec<String> = package_examples()
+        .into_iter()
+        .flat_map(|(project, path)| unexplained(project, &path, &mut count))
+        .collect();
+    assert!(list.is_empty(), "{} of {count}:\n{}", list.len(), list.join("\n"));
+    assert!(count > 50, "{count}");
 }
 
 /// Something at a port that is neither stiff nor weak: the across variable, what

@@ -62,6 +62,8 @@ pub(super) struct Lines {
     slopes: Slopes,
     /// The row and the symbol of each slope.
     pairs: Vec<(usize, usize)>,
+    /// The errors of the equations, then the definitions.
+    values: Tape,
     /// Slopes by the time, with their rows.
     clock: Option<(Tape, Vec<usize>)>,
     /// How many of the rows are equations.
@@ -108,6 +110,7 @@ impl Lines {
                 rows.push(*definition);
             }
         }
+        let values = Tape::new(&graph, &rows, symbols, parameters, &[]);
         let clock = time_slopes(&mut graph, &rows, hosts)?
             .map(|(roots, rows)| (Tape::new(&graph, &roots, symbols, parameters, &[]), rows));
         let mut needed: Vec<usize> = rows.iter().flat_map(|row| symbols_in(&graph, *row)).collect();
@@ -160,6 +163,7 @@ impl Lines {
             definitions,
             slopes,
             pairs,
+            values,
             clock,
             equations,
             entries,
@@ -171,6 +175,67 @@ impl Lines {
     /// The symbols that are integrated, by their derivatives.
     pub fn derivatives(&self) -> impl Iterator<Item = usize> + '_ {
         self.states.iter().map(|own| own.1)
+    }
+
+    /// Solves the equations at one moment, with the states and everything given as
+    /// they are in `values`. The solver need not have done that at a moment within a
+    /// step where something jumps. Returns the unknowns and the defined symbols with
+    /// their values, or nothing if the iteration does not converge.
+    pub fn solved(&self, context: &Context, values: &[f64]) -> Option<Vec<(usize, f64)>> {
+        const MOST: usize = 20;
+        let mut values = values.to_vec();
+        let unknowns: Vec<usize> = self.system.unknowns().iter().map(|id| id.index()).collect();
+        // The rows of each column; that of the solver is the transposed one.
+        let mut lists: Vec<BTreeMap<usize, usize>> = vec![BTreeMap::new(); unknowns.len()];
+        for &(row, symbol) in self.pairs.iter().filter(|own| own.0 < self.equations) {
+            if let Role::Unknown(column) = self.roles[symbol] {
+                lists[column].insert(row, 0);
+            }
+        }
+        let mut count = 0;
+        for entry in lists.iter_mut().flat_map(BTreeMap::values_mut) {
+            *entry = count;
+            count += 1;
+        }
+        let shape: Vec<Vec<usize>> = lists.iter().map(|l| l.keys().copied().collect()).collect();
+        let mut solver = solver(Pattern::new(&shape)).ok()?;
+        let mut first: Option<Vec<f64>> = None;
+        for _ in 0..MOST {
+            let mut right = context.run(&self.values, &values);
+            right.truncate(self.equations);
+            let slopes = context.derive(&self.slopes, &values);
+            let mut matrix = vec![0.0; count];
+            for ((row, symbol), slope) in self.pairs.iter().zip(&slopes) {
+                if let (true, Role::Unknown(column)) = (*row < self.equations, self.roles[*symbol])
+                {
+                    matrix[lists[column][row]] += slope;
+                }
+            }
+            solver.factor(&matrix).ok()?;
+            solver.solve(&mut right);
+            if right.iter().any(|own| !own.is_finite()) {
+                return None;
+            }
+            for (symbol, change) in unknowns.iter().zip(&right) {
+                values[*symbol] -= change;
+            }
+            let sizes = first.get_or_insert_with(|| right.iter().map(|own| own.abs()).collect());
+            let small = |(k, change): (usize, &f64)| {
+                change.abs() <= 1e-9 * (values[unknowns[k]].abs() + sizes[k])
+            };
+            if right.iter().enumerate().all(small) {
+                let all = context.run(&self.values, &values);
+                let defined = self.definitions.iter().map(|(symbol, row)| (*symbol, all[*row]));
+                return Some(
+                    unknowns
+                        .iter()
+                        .map(|symbol| (*symbol, values[*symbol]))
+                        .chain(defined)
+                        .collect(),
+                );
+            }
+        }
+        None
     }
 
     /// Goes back over a piece of a step of some length, which is zero for a jump

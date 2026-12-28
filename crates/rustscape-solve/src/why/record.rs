@@ -79,6 +79,9 @@ impl Stretch {
 /// Something at one moment that makes values jump.
 pub(super) struct Jump {
     pub time: f64,
+    /// The last time before it if the solver passed it within a step, so that the
+    /// values of its two sides need not fulfil the equations.
+    pub passed: Option<f64>,
     pub before: Instant,
     pub after: Instant,
     /// The conditions and events behind it, if there are any.
@@ -289,6 +292,7 @@ impl Recording {
                 |values: &Vec<f64>| Instant { values: Arc::new(values.clone()), ..present.clone() };
             let jump = Jump {
                 time: right,
+                passed: Some(left),
                 before: instant(&before.1),
                 after: instant(&after.1),
                 sources: changed.map(|(k, _)| (Counted::Passed(index, k), 0)).collect(),
@@ -360,7 +364,31 @@ impl Recording {
         }
         let sources = run.present_causes();
         let mode = run.state.mode.clone();
-        self.jump(Jump { time, before, after, sources, mode })
+        self.jump(Jump { time, passed: None, before, after, sources, mode })
+    }
+
+    /// Solves the equations on both sides of the jumps that the solver passed. Within
+    /// such a step, it knows the states, but rates only as if nothing jumped.
+    pub fn settle(&mut self, run: &Simulator) {
+        for place in 0..self.pieces.len() {
+            let lines_of = |piece: &Piece| match piece {
+                Piece::Stretch(own) => Some(own.lines),
+                Piece::Jump(_) => None,
+            };
+            let next = self.pieces[place..].iter().find_map(lines_of);
+            let lines = next.or_else(|| self.pieces[..place].iter().rev().find_map(lines_of));
+            let (Piece::Jump(jump), Some(lines)) = (&mut self.pieces[place], lines) else {
+                continue;
+            };
+            let Some(before) = jump.passed else { continue };
+            let lines = &self.lines[lines];
+            let sides = [(&jump.before, before), (&jump.after, jump.time)];
+            if let [Some(before), Some(after)] =
+                sides.map(|(side, time)| settled(run, lines, side, time))
+            {
+                (jump.before, jump.after) = (before, after);
+            }
+        }
     }
 
     /// Forgets what was undone.
@@ -510,6 +538,23 @@ impl Recording {
         };
         lines.needed.iter().map(place).collect()
     }
+}
+
+/// A side of a jump whose values fulfil the equations.
+fn settled(run: &Simulator, lines: &Lines, side: &Instant, time: f64) -> Option<Instant> {
+    let mut values = vec![0.0; lines.system.symbol_count()];
+    for symbol in &lines.needed {
+        // Only the clocks are missing.
+        values[*symbol] = side.value(key(&lines.system, *symbol)).unwrap_or(time);
+    }
+    let context = Context { parameters: &side.parameters, fixed: &[], ..run.context_at(time) };
+    let mut result = side.values.to_vec();
+    for (symbol, value) in lines.solved(&context, &values)? {
+        if let Some(own) = side.symbol(key(&lines.system, symbol)) {
+            result[own] = value;
+        }
+    }
+    Some(Instant { values: Arc::new(result), ..side.clone() })
 }
 
 fn same(a: &[f64], b: &[f64]) -> bool {
