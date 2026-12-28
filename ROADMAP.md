@@ -32,6 +32,8 @@ The motion of mechanisms while a model runs, `add-live-view`, and large networks
 - `add-measurement-fitting` (M) fits a model to a table of measurements in the editor and with a command.
 - `add-model-tests` (M) keeps what must hold for a model beside it, checks it with a command, and shows what changed between two versions.
 
+**Radio circuits follow after these three,** `add-rf-analysis` (XL): S-parameters, Touchstone files, transmission lines and harmonic balance. It begins with a trial of the methods in [Ohmic](https://github.com/CyberdyneCorp/ohmic), a circuit simulator in Rust, which decides how the rest is built. It is not a part of 0.1.
+
 ## Dependencies
 
 ```mermaid
@@ -78,6 +80,8 @@ graph TD
   best --> why[explain-results]
   best --> meas[add-measurement-fitting]
   best --> tests[add-model-tests]
+  va --> rf[add-rf-analysis]
+  ana --> rf
 ```
 
 Bindings come before Verilog-A by decision, so every host language is served early.
@@ -111,7 +115,7 @@ A release ships when all its scenarios have passing tests, `openspec validate --
 
 ## Backlog without a change yet
 
-Harmonic balance and periodic steady state, adjoint sensitivities, FPGA output, generated Rust, VPI, functions for harmonic distortion, a package registry, WebAssembly, Julia and JavaScript bindings.
+Circuit envelope for modulated signals, adjoint sensitivities, FPGA output, generated Rust, VPI, functions for harmonic distortion, a package registry, WebAssembly, Julia and JavaScript bindings.
 
 ## Starting work
 
