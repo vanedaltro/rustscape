@@ -198,12 +198,12 @@ fn prepare(own: &Coefficients) -> Result<(), rustscape::Diagnostic> {
 | `regular`: a wave of 2.5 m and 8 s, coefficients of one frequency | 0.7 % | 1.3 % | 0.8 % | 1.3 % |
 | `regularCIC`: the same, with the integral of Cummins | 0.5 % | 1.1 % | 0.6 % | 1.0 % |
 | `regularSS`: the same, with a state space | 0.2 % * | 0.8 % * | 0.3 % * | 0.5 % * |
-| `irregularCIC`: Pierson-Moskowitz, 2.5 m and 8 s | 0.3 % ** | 0.8 % | 0.5 % | 0.5 % |
-| `irregularSS`: the same, with a state space | 0.1 % * | 0.7 % * | 0.2 % * | 0.2 % * |
+| `irregularCIC`: Pierson-Moskowitz, 2.5 m and 8 s | 0.8 % | 0.9 % | 1.4 % | 0.6 % |
+| `irregularSS`: the same, with a state space | 0.6 % * | 0.7 % * | 0.9 % * | 0.3 % * |
 
 \* With the two states for each body that the file of WEC-Sim has for these cases. They are too few: at the frequency of the wave, the added mass of the float is 7 % too large. With a memory that follows the table, both cases are 3 % away at the float, and just as far are the other cases of WEC-Sim. So these states are the reason.
 
-\** The waves follow from this curve, so it is no test. WEC-Sim draws the phases of its waves with a generator of MATLAB whose way from the seed to the numbers is not published, and does not store them. The tests take the 500 frequencies of WEC-Sim, which can be computed, and find the amplitudes and phases that explain the float in `irregularCIC`. The spar in the same case, and both bodies in `irregularSS`, then follow without another choice.
+Nothing was fitted to these curves. WEC-Sim draws the phases of its waves with a generator of MATLAB and does not store them with these cases, but a run with the same seed in its collection of applications has them. The frequencies and the energies can be computed.
 
 The force is not stored; it is the damping times the difference of the speeds of both bodies, which are not stored either and follow from the heights. What remains of the difference, up to 1.3 % at the spar, was not traced to one cause.
 
@@ -219,7 +219,14 @@ The two programs do not compute the same way:
 
 The fourth line matters most. **With the forces between the bodies**, which `write` puts in, the spar of RM3 moves by 0.163 m instead of 0.124 m in the regular wave, and the float by 1.019 m instead of 0.984 m. That is the answer of the table; WEC-Sim gives it with `b2b`, for which it stores no run.
 
-**OSWEC**, a flap on a hinge at the seabed, has one stored case: a sea from three directions with phases that are not known. It has a single motion, so nothing is left to test if the waves are found from it. Only this can be said: over the last 100 s, the stored angle has a standard deviation of 0.090 rad, and the table gives 0.088 rad on average over all phases, with 0.060 to 0.114 rad for 95 % of them. This agrees, but is a weak test. The mechanism of the flap was tested against its own table instead: in two regular waves of 5 cm, from two directions, its angle is within 0.1 % of the answer for that frequency.
+**OSWEC**, a flap on a hinge at the seabed, has one stored case, `irregularSpread_OSWEC`: a sea of 2.5 m and 8 s from three directions, for 200 s. Its phases are known for a third of the waves, all those up to 0.81 rad/s. What is slower than that in both curves can therefore be compared: between 0.47 and 0.72 rad/s, the angle of the flap differs by 2.0 % of its largest value at most. For the linear answer straight from the table, without a memory that is fitted, the two differ by 1.3 %. What is left out:
+
+- Faster waves, which have two fifths of the energy of this curve, because their phases are not known. Between 0.9 and 1.2 rad/s the stored curve has 0.92 times the energy that the table gives on average over all phases.
+- Below 0.45 rad/s there are no waves. The stored curve still has up to 0.002 rad there, near the frequency of 0.32 rad/s at which the flap swings by itself. That here has up to 0.001 rad. These are effects of second order, in which the two programs differ.
+
+Between 0.7 and 0.9 rad/s the stored angle has 3.4 times the energy that the table gives on average. That is chance, and not a mistake of either program: from 0.70 to 0.78 rad/s, where most of it is, the table gives 3.7 times the average as well once it has the known phases. In a run that is so short, about one sea in 70 has as much there.
+
+The mechanism of the flap was also tested against its own table: in two regular waves of 5 cm, from two directions, its angle is within 0.1 % of the answer for that frequency.
 
 ## How it was tested
 
