@@ -1,0 +1,11 @@
+enumeration gate_kind
+    % What a gate computes from its inputs
+    and_gate = 1   % 1 if both are 1
+    or_gate = 2    % 1 if one is 1 or both are
+    nand_gate = 3  % 0 if both are 1
+    nor_gate = 4   % 0 if one is 1 or both are
+    xor_gate = 5   % 1 if both are different
+    xnor_gate = 6  % 1 if both are the same
+    buffer = 7     % What a is
+    inverter = 8   % The opposite of a
+end

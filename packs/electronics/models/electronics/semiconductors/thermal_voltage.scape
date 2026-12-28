@@ -1,0 +1,6 @@
+function v_t = thermal_voltage(T)
+    % Thermal voltage k T/q of a junction
+    definitions
+        v_t = {1.380649e-23, 'J/K'} * T / {1.602176634e-19, 'C'};
+    end
+end

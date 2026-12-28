@@ -1,0 +1,63 @@
+component coupled_coils
+    % Coupled coils with losses and saturation
+    % Two windings on one core, such as a small transformer or the coil of a flyback converter. Current into a and into c magnetises in the same direction.
+    %
+    % Assumptions: the field that passes only one winding does not saturate. There is no hysteresis; R_core stands for the losses of the core.
+    % Equations: with n = N_2/N_1, v_1 = R_1 i_1 + (1 - k) L_1 di_1/dt + v_m, v_2 = R_2 i_2 + (1 - k) n^2 L_1 di_2/dt + n v_m and v_m = L_m di_m/dt with
+    % i_m = i_1 + n i_2 - v_m/R_core and L_m = k L_1/(1 + (i_m/I_h)^2). I_h = I_sat sqrt(7/3), so that 30 % of L_m are lost at I_sat.
+    % Energy: stores that of the three fields; the resistances make heat.
+    % Limits: capacitances between the windings are left out. foundation.electrical.elements.mutual_inductor has two coils without losses.
+    % The default values are typical of a transformer for a converter of 10 W.
+
+    parameters
+        L_1 = {100, 'uH'};      % Inductance of the winding between a and b
+        ratio = 0.5;            % Turns of the winding between c and d relative to the other one
+        k = 0.98;               % Coupling
+        R_1 = {0.1, 'Ohm'};     % Resistance of the winding between a and b
+        R_2 = {0.05, 'Ohm'};    % Resistance of the winding between c and d
+        R_core = {20, 'kOhm'};  % Resistance for the losses of the core, seen from a and b
+        I_sat = {2, 'A'};       % Magnetising current at which 30 % of the inductance are lost
+    end
+
+    nodes
+        a = foundation.electrical.electrical;  % a:left
+        b = foundation.electrical.electrical;  % b:left
+        c = foundation.electrical.electrical;  % c:right
+        d = foundation.electrical.electrical;  % d:right
+    end
+
+    variables
+        i_1 = {value = {0, 'A'}, priority = priority.high};  % Current from a to b
+        i_2 = {value = {0, 'A'}, priority = priority.high};  % Current from c to d
+        i_m = {value = {0, 'A'}, priority = priority.high};  % Magnetising current, seen from a and b
+        v_m = {0, 'V'};                                      % Voltage that the core induces for the first winding
+    end
+
+    branches
+        i_1 : a.i -> b.i;
+        i_2 : c.i -> d.i;
+    end
+
+    parameters(Access = private)
+        I_h = I_sat * sqrt(7 / 3);
+        L_s = (1 - k) * L_1;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        field = L_s * i_1^2 / 2 + L_s * ratio^2 * i_2^2 / 2 + k * L_1 * I_h^2 / 2 * log(1 + (i_m / I_h)^2);
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = R_1 * i_1^2 + R_2 * i_2^2 + v_m^2 / R_core;
+    end
+
+    equations
+        assert(L_1 > {0, 'H'} && ratio > 0 && I_sat > {0, 'A'}, 'L_1, ratio and I_sat must be greater than 0');
+        assert(k > 0 && k < 1, 'k must be greater than 0 and less than 1');
+        assert(R_1 >= {0, 'Ohm'} && R_2 >= {0, 'Ohm'} && R_core > {0, 'Ohm'}, 'R_1 and R_2 must be 0 Ohm or more and R_core greater than 0 Ohm');
+        a.v - b.v == R_1 * i_1 + L_s * der(i_1) + v_m;
+        c.v - d.v == R_2 * i_2 + L_s * ratio^2 * der(i_2) + ratio * v_m;
+        v_m == k * L_1 / (1 + (i_m / I_h)^2) * der(i_m);
+        i_m == i_1 + ratio * i_2 - v_m / R_core;
+    end
+end

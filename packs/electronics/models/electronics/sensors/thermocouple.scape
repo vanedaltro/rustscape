@@ -1,0 +1,68 @@
+component thermocouple < foundation.electrical.branch
+    % Thermocouple
+    % Two wires of different metals that give a small voltage of p above n if the junction H is warmer than the ends C.
+    %
+    % Assumptions: the wires are uniform. The junction follows H with one time constant.
+    % Equations: v = E(T_J) - E(T_C) + R i for a current i from p to n, where E comes from the table and T_J is the temperature of the junction. C_th dT_J/dt = G_th (T_H - T_J) - w, where w = -(E(T_J) - E(T_C)) i is the
+    % electrical power that it gives.
+    % Energy: v i leaves the circuit as heat. The effects of Peltier and Thomson, which move heat between both ends, are taken together at the junction.
+    % Limits: the table is that of type K from -200 to 1300 degC, rounded to 1 uV, and between its points a smooth curve deviates by less than 0.1 K above 0 degC. Outside of it the table goes on as a straight line. For another type give
+    % another table; the temperatures must rise.
+    % The default values are typical of a thin sensor with a sheath.
+
+    parameters
+        T_data = {[73.15, 123.15, 173.15, 223.15, 273.15, 323.15, 373.15, 423.15, 473.15, 573.15, 673.15, 773.15, 873.15, 973.15, 1073.15, 1173.15, 1273.15, 1373.15, 1473.15, 1573.15], 'K'};  % Temperatures of the table
+        E_data = {[-5.891, -4.913, -3.554, -1.889, 0.0, 2.023, 4.096, 6.138, 8.138, 12.209, 16.397, 20.644, 24.905, 29.129, 33.275, 37.326, 41.276, 45.119, 48.838, 52.41], 'mV'};              % Voltages with the ends at 0 degC
+        R = {10, 'Ohm'};                                                                                                                                                                        % Resistance of the wires
+        G_th = {5, 'mW/K'};                                                                                                                                                                     % Heat that flows from H to the junction for each kelvin
+        C_th = {10, 'mJ/K'};                                                                                                                                                                    % Heat capacity of the junction; C_th/G_th is the time constant
+    end
+
+    nodes
+        H = foundation.thermal.thermal;  % H:top
+        C = foundation.thermal.thermal;  % C:bottom
+    end
+
+    variables
+        T = {value = {298.15, 'K'}, priority = priority.high};  % Temperature of the junction
+        e = {0, 'V'};                                           % Voltage without current
+        Q = {0, 'W'};                                           % Heat flow into H
+        Q_C = {0, 'W'};                                         % Heat flow into C, that of the wires
+    end
+
+    branches
+        Q : H.Q -> *;
+        Q_C : C.Q -> *;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        nothing = {0, 'J'};
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = v * i;
+    end
+
+    equations
+        assert(R >= {0, 'Ohm'}, 'R must be 0 Ohm or more');
+        assert(G_th > {0, 'W/K'} && C_th > {0, 'J/K'}, 'G_th and C_th must be greater than 0');
+        e == tablelookup(T_data, E_data, T, interpolation = smooth) - tablelookup(T_data, E_data, C.T, interpolation = smooth);
+        law : v == e + R * i;
+        Q == G_th * (H.T - T);
+        C_th * der(T) == Q + e * i;
+        Q_C == -R * i^2;
+    end
+
+    faults
+        fault open
+            % A wire is broken
+            parameters
+                resistance = {1e9, 'Ohm'};  % What is left of the way through it
+            end
+            equations
+                assert(resistance >= {0, 'Ohm'}, 'resistance must be 0 Ohm or more');
+                law : v == resistance * i;
+            end
+        end
+    end
+end

@@ -1,0 +1,72 @@
+component load_cell
+    % Load cell
+    % A stiff piece of metal with four strain gauges. The force that stretches it from C to R gives a voltage of a above b in proportion to the supply between p and n.
+    %
+    % Assumptions: linear, without mass, creep and influence of the temperature.
+    % Equations: f = k x + damping dx/dt with k = F_rated/x_rated. Two of the four resistors are R (1 + y) and two R (1 - y) with y = sensitivity k x/F_rated + zero, so without a load at a and b
+    % the voltage is y times that of the supply.
+    % Energy: stores k x^2/2; the resistors and the damping make heat.
+    % Limits: beyond 1.5 F_rated a real cell is damaged; here there is a warning.
+    % The default values are typical of a small cell for 5 kg.
+
+    parameters
+        F_rated = {50, 'N'};     % Rated load
+        sensitivity = 0.002;     % Voltage of the output at F_rated relative to the supply, 0.002 for 2 mV/V
+        x_rated = {0.2, 'mm'};   % Way at F_rated
+        R_0 = {1, 'kOhm'};       % Resistance of the bridge
+        zero = 0;                % Output without a load, relative to the supply
+        damping = {5, 'N*s/m'};  % Damping of the metal
+    end
+
+    nodes
+        p = foundation.electrical.electrical;                   % +:left
+        n = foundation.electrical.electrical;                   % -:left
+        a = foundation.electrical.electrical;                   % a:right
+        b = foundation.electrical.electrical;                   % b:right
+        R = foundation.mechanical.translational.translational;  % R:top
+        C = foundation.mechanical.translational.translational;  % C:bottom
+    end
+
+    variables
+        f = {0, 'N'};                                                             % Force, positive if it stretches the cell
+        x = {value = {0, 'm'}, priority = priority.high, nominal = {0.1, 'mm'}};  % Way
+        i_1 = {0, 'A'};                                                           % Current from p to a
+        i_2 = {0, 'A'};                                                           % Current from a to n
+        i_3 = {0, 'A'};                                                           % Current from p to b
+        i_4 = {0, 'A'};                                                           % Current from b to n
+    end
+
+    branches
+        f : R.f -> C.f;
+        i_1 : p.i -> a.i;
+        i_2 : a.i -> n.i;
+        i_3 : p.i -> b.i;
+        i_4 : b.i -> n.i;
+    end
+
+    intermediates(Access = private)
+        y = sensitivity * x / x_rated + zero;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        held = F_rated / x_rated * x^2 / 2;
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = damping * der(x)^2 + R_0 * ((1 - y) * (i_1^2 + i_4^2) + (1 + y) * (i_2^2 + i_3^2));
+    end
+
+    equations
+        assert(F_rated > {0, 'N'} && x_rated > {0, 'm'}, 'F_rated and x_rated must be greater than 0');
+        assert(sensitivity > 0 && sensitivity <= 0.1, 'sensitivity must be greater than 0 and at most 0.1');
+        assert(R_0 > {0, 'Ohm'} && damping >= {0, 'N*s/m'}, 'R_0 must be greater than 0 Ohm and damping 0 N*s/m or more');
+        assert(abs(zero) <= 0.1, 'zero must be between -0.1 and 0.1');
+        assert(abs(x) <= 1.5 * x_rated, 'the load is more than 1.5 F_rated', Action = simscape.enum.assert.action.warn);
+        der(x) == R.v - C.v;
+        f == F_rated / x_rated * x + damping * der(x);
+        p.v - a.v == R_0 * (1 - y) * i_1;
+        a.v - n.v == R_0 * (1 + y) * i_2;
+        p.v - b.v == R_0 * (1 + y) * i_3;
+        b.v - n.v == R_0 * (1 - y) * i_4;
+    end
+end

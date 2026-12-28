@@ -1,0 +1,58 @@
+component switching_regulator
+    % Voltage regulator with a coil
+    % A converter that steps down, with its control and its capacitor: it holds o at V_set above n and loses much less than a linear regulator.
+    %
+    % Assumptions: those of electronics.converters.step_down and electronics.converters.voltage_control.
+    % Equations: those of its parts. It works while the voltage of p is above V_on, and stops 5 % below.
+    % Energy: that of its parts: coil and capacitor store some, resistances and diode make heat, and I_own flows from p to n.
+    % Limits: the output cannot be higher than about 0.95 of the input. It does not protect itself against heat.
+    % The default values are typical of a small converter from 12 V to 5 V for 2 A.
+
+    parameters
+        model = electronics.drivers.detail.averages;  % Averages, or every pulse
+        V_set = {5, 'V'};                             % Voltage of the output
+        I_most = {3, 'A'};                            % Largest current of the coil
+        V_in = {12, 'V'};                             % Usual voltage of the input, for the control
+        f = {200, 'kHz'};                             % Frequency of the pulses
+        L = {22, 'uH'};                               % Inductance of the coil
+        R_L = {50, 'mOhm'};                           % Resistance of the coil
+        R_on = {80, 'mOhm'};                          % Resistance of the switch
+        synchronous = false;                          % Does a second switch take the place of the diode?
+        C = {100, 'uF'};                              % Capacitor at the output
+        ESR = {10, 'mOhm'};                           % Its resistance
+        t_soft = {2, 'ms'};                           % Time in which the output rises at the start
+        V_on = {6, 'V'};                              % Input from which on it works
+        I_own = {0.2, 'mA'};                          % Current that it needs itself
+    end
+
+    parameters(Access = private)
+        [K_v, T_v, K_i, T_i] = electronics.data_sheets.converter_control(L, C, V_in, f);
+    end
+
+    nodes
+        p = foundation.electrical.electrical;  % in:left
+        n = foundation.electrical.electrical;  % gnd:bottom
+        o = foundation.electrical.electrical;  % out:right
+    end
+
+    components
+        stage = electronics.converters.step_down(model = model, f = f, L = L, R_L = R_L, R_on = R_on, synchronous = synchronous);                                      % at(2, 1)
+        store = foundation.electrical.elements.capacitor(c = C, r = ESR);                                                                                              % at(3, 1)
+        output = foundation.electrical.sensors.voltage;                                                                                                                % at(4, 1)
+        input = foundation.electrical.sensors.voltage;                                                                                                                 % at(1, 2)
+        own = foundation.electrical.elements.resistor(R = V_in / I_own);                                                                                               % at(1, 1)
+        watch = electronics.analog.decision(V_hys = 0.05 * V_on, V_os = -0.975 * V_on);                                                                                % at(2, 2)
+        control = electronics.converters.voltage_control(V_set = V_set, I_most = I_most, d_most = 0.95, t_soft = t_soft, K_v = K_v, T_v = T_v, K_i = K_i, T_i = T_i);  % at(3, 2)
+    end
+
+    connections
+        connect(p, stage.p, own.p, input.p);
+        connect(n, stage.n, own.n, input.n, store.n, output.n);
+        connect(stage.o, store.p, output.p, o);
+        connect(input.V, watch.v);
+        connect(watch.above, control.enable);
+        connect(output.V, control.v);
+        connect(stage.current, control.i);
+        connect(control.duty, stage.duty);
+    end
+end

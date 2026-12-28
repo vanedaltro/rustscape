@@ -1,0 +1,7 @@
+function i = gate_current(v, V_gt, I_gt, R_g)
+    % Current into the gate of a thyristor
+    % Reaches I_gt at V_gt, and beyond it rises with the small resistance R_g.
+    definitions
+        i = v * I_gt / V_gt + nozc(max(v - V_gt, {0, 'V'})) / R_g;
+    end
+end

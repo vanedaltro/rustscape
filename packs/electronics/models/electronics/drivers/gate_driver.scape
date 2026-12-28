@@ -1,0 +1,55 @@
+component gate_driver
+    % Gate driver
+    % Switches the gate of a transistor quickly with a large current, as a logic level asks for it. The input has its own ground g, so with an isolated or lifted supply it also drives an upper transistor.
+    %
+    % Assumptions: those of electronics.digital.input_pin and electronics.digital.output_pin.
+    % Equations: y is connected to p through V_test/I_source for high and to n through V_test/I_sink for low, at t_rise or t_fall after a - g crosses V_high or V_low. Below V_off of the supply y is open towards p and rests at n through R_down.
+    % It starts at V_on.
+    % Energy: that of its parts, which make heat.
+    % Limits: the current is that of a resistance, and largest at the first moment.
+    % The default values are typical of a part for 1 A. A longer t_rise than t_fall gives a dead time between two drivers.
+
+    parameters
+        V_test = {12, 'V'};      % Supply for which I_source and I_sink hold
+        I_source = {1, 'A'};     % Largest current out of y
+        I_sink = {1.5, 'A'};     % Largest current into y
+        t_rise = {60, 'ns'};     % Time until y goes high
+        t_fall = {50, 'ns'};     % Time until y goes low
+        V_high = {2, 'V'};       % Threshold of the input for high
+        V_low = {0.8, 'V'};      % Threshold of the input for low
+        V_on = {8.5, 'V'};       % Supply from which on it works
+        V_off = {8, 'V'};        % Supply below which it stops
+        I_own = {0.3, 'mA'};     % Current that it needs itself
+        R_in = {200, 'kOhm'};    % Resistance from a to g
+        R_down = {100, 'kOhm'};  % Resistance from y to n
+    end
+
+    nodes
+        a = foundation.electrical.electrical;  % a:left
+        g = foundation.electrical.electrical;  % gnd:left
+        y = foundation.electrical.electrical;  % y:right
+        p = foundation.electrical.electrical;  % +:top
+        n = foundation.electrical.electrical;  % -:bottom
+    end
+
+    components
+        entry = electronics.digital.input_pin(fixed = true, high = value(V_high, 'V'), low = value(V_low, 'V'), R_in = R_in);                                                      % at(1, 1)
+        own = foundation.electrical.sources.dc_voltage(v0 = {5, 'V'});                                                                                                             % at(1, 0)
+        stage = electronics.digital.output_pin(R_high = V_test / I_source, R_low = V_test / I_sink, t_rise = t_rise, t_fall = t_fall, V_on = V_on, V_min = V_off, I_own = I_own);  % at(2, 1)
+        down = foundation.electrical.elements.resistor(R = R_down);                                                                                                                % at(3, 1)
+    end
+
+    connections
+        connect(a, entry.a);
+        connect(own.p, entry.p);
+        connect(g, entry.n, own.n);
+        connect(entry.level, stage.level);
+        connect(p, stage.p);
+        connect(stage.y, down.p, y);
+        connect(n, stage.n, down.n);
+    end
+
+    equations
+        assert(V_test > {0, 'V'} && I_source > {0, 'A'} && I_sink > {0, 'A'}, 'V_test, I_source and I_sink must be greater than 0');
+    end
+end

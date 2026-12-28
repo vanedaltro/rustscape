@@ -1,0 +1,18 @@
+component step_down < electronics.converters.coil_ports
+    % Converter that steps a voltage down
+    % Makes a smaller voltage of o above n from that of p, with a switch, a diode and a coil. Put a capacitor at o, and one at p if the supply has a resistance.
+    %
+    % Assumptions: switch and diode change at once and without loss, and the coil does not saturate.
+    % Equations: without losses the output is duty v_in while the current of the coil does not end, and 2 v_in/(1 + sqrt(1 + 8 L f/(R duty^2))) with a load R if it does (R. W. Erickson and D. Maksimovic, Fundamentals of Power
+    % Electronics). The input duty is the share of the time in which the switch conducts. averages and pulses are two forms of the same converter.
+    % Energy: stores L i_L^2/2. The rest is the heat of the coil, the switch and the diode.
+    % Limits: losses of switching and those that the ripple adds to averages are left out. The diode of the switch, which conducts from o to p if the output is higher, is left out too.
+    % The default values are typical of a converter for 2 A.
+
+    equations
+        u_on == v_in - v_o;
+        u_off == v_o;
+        i_p == s_on * i_c;
+        i_o == (s_on + s_off) * i_c;
+    end
+end

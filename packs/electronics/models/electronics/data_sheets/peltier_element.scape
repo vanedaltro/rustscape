@@ -1,0 +1,13 @@
+function [S, R, K] = peltier_element(I_max, V_max, dT_max, T_h)
+    % Peltier element from the numbers of its data sheet
+    % Finds S, R and K of electronics.transducers.peltier_element. I_max is the current at which the largest difference dT_max of the temperatures is reached without a load, V_max the voltage
+    % at this point, and T_h the temperature of the warm side for which the numbers hold.
+    % Equations: S = V_max/T_h, R = V_max (T_h - dT_max)/(I_max T_h) and K = V_max I_max (T_h - dT_max)/(2 T_h dT_max), which follow from the condition that the heat Q_c from the cold side has its
+    % largest value at I_max and is zero at dT_max.
+    definitions
+        possible = I_max > 0 * I_max && V_max > 0 * V_max && dT_max > 0 * dT_max && dT_max < T_h;
+        S = checked(V_max, possible, 'I_max, V_max and dT_max must be greater than 0, and dT_max less than T_h') / T_h;
+        R = V_max * (T_h - dT_max) / (I_max * T_h);
+        K = V_max * I_max * (T_h - dT_max) / (2 * T_h * dT_max);
+    end
+end

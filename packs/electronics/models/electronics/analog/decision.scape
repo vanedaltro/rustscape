@@ -1,0 +1,38 @@
+component (Hidden = true) decision
+    % Sign of a voltage with hysteresis, for signals
+    % Equations: above becomes 1 when v + V_os rises to V_hys/2, and 0 when it falls to -V_hys/2. In between at the start it is 0.
+
+    parameters
+        V_hys = {5, 'mV'};  % Distance of the two thresholds
+        V_os = {0, 'V'};    % Error
+    end
+
+    inputs
+        v = {0, 'V'};  % v:left
+    end
+
+    outputs
+        above = 0;  % y:right
+    end
+
+    variables(Event = true, Access = private)
+        seen = 0;
+    end
+
+    equations(Initial = true)
+        seen == (if v + V_os >= V_hys / 2, 1 else 0 end);
+    end
+
+    events
+        when edge(v + V_os >= V_hys / 2)
+            seen = 1;
+        elsewhen edge(v + V_os <= -V_hys / 2)
+            seen = 0;
+        end
+    end
+
+    equations
+        assert(V_hys > {0, 'V'}, 'V_hys must be greater than 0 V');
+        above == seen;
+    end
+end

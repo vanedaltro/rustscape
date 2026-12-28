@@ -1,0 +1,58 @@
+component schottky_diode < foundation.electrical.branch
+    % Schottky diode
+    % A diode of metal and silicon with a small forward voltage, no stored charge except that of its capacitance, and a leakage that grows quickly
+    % with the temperature. p is the anode.
+    %
+    % Assumptions: the capacitance does not depend on the voltage. There is no breakdown. The leakage grows in proportion to the voltage.
+    % Equations: i = I (exp(u/(n_e v_t)) - 1) + I_R g u/V_R + C dv/dt with u = v - R_s (i - C dv/dt) and v_t = k T_j/q. The saturation current is
+    % I = I_s (T_j/T_0)^(2/n_e) exp(g_0/n_e) and the leakage grows by g = (T_j/T_0)^2 exp(g_0), with g_0 = phi q/k (1/T_0 - 1/T_j) and T_0 = 298.15 K,
+    % as thermionic emission does.
+    % Energy: stores C v^2/2; the rest is heat.
+    % Limits: warming by the own power is left out; repeat a run with the T_j that follows from it. Above 80 n_e v_t the curve goes on as a straight line.
+    % The default values are typical of a part for 40 V and 1 A. electronics.data_sheets.diode_curve finds I_s and R_s from two points.
+
+    parameters
+        I_s = {1, 'uA'};      % Saturation current at 25 degC
+        n_e = 1.05;           % Emission coefficient
+        R_s = {60, 'mOhm'};   % Resistance in series
+        I_R = {20, 'uA'};     % Leakage at the voltage V_R against the diode, at 25 degC, besides I_s
+        V_R = {40, 'V'};      % Voltage for which I_R holds
+        C = {100, 'pF'};      % Capacitance
+        phi = {0.7, 'V'};     % Height of the barrier
+        T_j = {298.15, 'K'};  % Temperature of the junction
+    end
+
+    variables
+        v_c = {value = {0, 'V'}, priority = priority.high};  % Voltage of the capacitance
+        i_d = {0, 'A'};                                      % Current besides that of the capacitance
+    end
+
+    parameters(Access = private)
+        v_t = electronics.semiconductors.thermal_voltage(T_j);
+        warm = T_j / {298.15, 'K'};
+        g_0 = phi / v_t * (warm - 1);
+        I = I_s * warm^(2 / n_e) * exp(g_0 / n_e);
+        G = I_R / V_R * warm^2 * exp(g_0);
+    end
+
+    intermediates(Access = private)
+        u = v - R_s * i_d;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        field = C * v_c^2 / 2;
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = v * i_d;
+    end
+
+    equations
+        assert(I_s > {0, 'A'} && n_e > 0 && T_j > {0, 'K'}, 'I_s, n_e and T_j must be greater than 0');
+        assert(R_s >= {0, 'Ohm'} && I_R >= {0, 'A'}, 'R_s and I_R must be 0 or more');
+        assert(V_R > {0, 'V'} && C > {0, 'F'} && phi > {0, 'V'}, 'V_R, C and phi must be greater than 0');
+        v == v_c;
+        i == i_d + C * der(v_c);
+        i_d == I * (electronics.semiconductors.growth(u / (n_e * v_t)) - 1) + G * u;
+    end
+end

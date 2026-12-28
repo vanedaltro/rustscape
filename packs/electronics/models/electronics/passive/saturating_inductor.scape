@@ -1,0 +1,51 @@
+component saturating_inductor < foundation.electrical.branch
+    % Coil with losses and saturation
+    % A coil on a core. Its inductance falls when the current grows beyond what the core can carry.
+    %
+    % Assumptions: the core has no hysteresis; R_core stands for all its losses. The temperature does not matter.
+    % Equations: v = R i + v_m, where v_m = L di_m/dt and i = i_m + v_m/R_core. L = L_inf + (L_0 - L_inf)/(1 + (i_m/I_h)^2), where I_h gives the loss
+    % L(I_sat) = (1 - drop) L_0 of the data sheet, and L_inf = rest L_0 is what the winding has without its core.
+    % Energy: stores L_inf i_m^2/2 + (L_0 - L_inf) I_h^2/2 log(1 + (i_m/I_h)^2); the resistances make heat.
+    % Limits: cores with a gap saturate more slowly and ferrites without one more suddenly than this curve.
+    % The default values are typical of a shielded coil for a converter of 2 A.
+
+    parameters
+        L_0 = {22, 'uH'};      % Inductance at small currents
+        I_sat = {3, 'A'};      % Current at which the inductance has fallen by drop
+        drop = 0.3;            % Loss of inductance at I_sat, as a share of L_0
+        rest = 0.05;           % Inductance far beyond saturation, as a share of L_0
+        R = {50, 'mOhm'};      % Resistance of the winding
+        R_core = {5, 'kOhm'};  % Resistance in parallel for the losses of the core
+    end
+
+    variables
+        i_m = {value = {0, 'A'}, priority = priority.high};  % Current that magnetises the core
+        L = {22, 'uH'};                                      % Inductance now
+    end
+
+    parameters(Access = private)
+        I_h = I_sat * sqrt((1 - drop - rest) / drop);
+    end
+
+    intermediates(Access = private)
+        x = i_m / I_h;
+        v_m = v - R * i;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        field = L_0 * (rest * i_m^2 + (1 - rest) * I_h^2 * log(1 + x^2)) / 2;
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = R * i^2 + v_m^2 / R_core;
+    end
+
+    equations
+        assert(L_0 > {0, 'H'} && I_sat > {0, 'A'}, 'L_0 and I_sat must be greater than 0');
+        assert(drop > 0 && rest > 0 && drop + rest < 1, 'drop and rest must be greater than 0 and together less than 1');
+        assert(R >= {0, 'Ohm'} && R_core > {0, 'Ohm'}, 'R must be 0 Ohm or more and R_core greater than 0 Ohm');
+        L == L_0 * (rest + (1 - rest) / (1 + x^2));
+        v_m == L * der(i_m);
+        i == i_m + v_m / R_core;
+    end
+end

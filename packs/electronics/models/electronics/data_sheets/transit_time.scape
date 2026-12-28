@@ -1,0 +1,9 @@
+function t_F = transit_time(f_T, I_c, C_be, C_bc, T)
+    % Transit time of a bipolar transistor from its transition frequency
+    % f_T is the frequency at which the gain of the current falls to 1 at the current I_c.
+    % Equations: 1/(2 pi f_T) = t_F + (C_be + C_bc) k T/(q I_c).
+    definitions
+        rest = 1 / (2 * pi * f_T) - (C_be + C_bc) * electronics.semiconductors.thermal_voltage(T) / I_c;
+        t_F = checked(rest, rest >= 0 * rest, 'the capacitances alone make the transistor slower than f_T');
+    end
+end

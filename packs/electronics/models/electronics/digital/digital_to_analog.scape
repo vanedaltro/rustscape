@@ -1,0 +1,48 @@
+component digital_to_analog < electronics.analog.output_stage
+    % Converter from digital to analog
+    % Gives a voltage of o above n in proportion to a whole number.
+    %
+    % Assumptions: all steps are equal, and the output settles with one time constant.
+    % Equations: with N = 2^bits, the voltage without a load goes to v_r c/N with the time constant t_settle/log(2 N), so that the error after a full step is below half a step after t_settle. v_r is the voltage of r above n, and c is
+    % code, rounded and limited to 0 and N - 1. The rest is that of an amplifier: it comes within V_low of n and V_high of p, behind R_out.
+    % Energy: stores none; what the supply gives and o does not pass on is heat, also in R_ref.
+    % The default values are typical of a small converter with an amplifier.
+
+    parameters
+        bits = 10;              % Number of bits
+        t_settle = {5, 'us'};   % Time until the output is right within half a step
+        R_ref = {100, 'kOhm'};  % Resistance from r to n
+    end
+
+    nodes
+        r = foundation.electrical.electrical;  % ref:left
+    end
+
+    inputs
+        code = 0;  % code:left
+    end
+
+    variables
+        i_r = {0, 'A'};  % Current into r
+    end
+
+    branches
+        i_r : r.i -> n.i;
+    end
+
+    intermediates(Access = private)
+        steps = 2^bits;
+    end
+
+    intermediates(Access = private, Energy = lost)
+        reference = R_ref * i_r^2;
+    end
+
+    equations
+        assert(bits >= 1 && bits <= 24 && bits == round(bits), 'bits must be a whole number from 1 to 24');
+        assert(t_settle > {0, 's'} && R_ref > {0, 'Ohm'}, 't_settle and R_ref must be greater than 0');
+        r.v - n.v == R_ref * i_r;
+        T == t_settle / log(2 * steps);
+        wanted == (r.v - n.v) * min(max(round(code), 0), steps - 1) / steps;
+    end
+end

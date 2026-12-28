@@ -1,0 +1,63 @@
+component piezo_element
+    % Piezo element
+    % A piece of ceramic that becomes longer under a voltage, and gives a charge under a force. It is an actuator and a sensor. The force that lengthens it acts from C to R.
+    %
+    % Assumptions: linear, without hysteresis, creep and mass. Its length changes little.
+    % Equations: with the stiffness k = F_block/x_free, the coupling g = F_block/V_most and the capacitance C_s = C_free - g^2/k of the held element, the force that R and C feel is f = k x + c_d dx/dt - g v,
+    % where x is the growth and v the voltage of p above n, and i = g dx/dt + C_s dv/dt + v/R_leak.
+    % Energy: stores k x^2/2 + C_s v^2/2; damping and leakage make heat. What one side gives through the coupling the other one takes.
+    % Limits: real elements have a hysteresis of 10 % to 15 % and lose their polarisation above V_most.
+    % The default values are typical of a stack of 10 mm for 150 V.
+
+    parameters
+        V_most = {150, 'V'};     % Voltage for which x_free and F_block hold
+        x_free = {10, 'um'};     % Growth at V_most without a load
+        F_block = {900, 'N'};    % Force at V_most if the length cannot change
+        C_free = {1.5, 'uF'};    % Capacitance of the element without a load
+        c_d = {100, 'N*s/m'};    % Damping
+        R_leak = {100, 'MOhm'};  % Resistance of the leakage
+    end
+
+    nodes
+        p = foundation.electrical.electrical;                   % +:left
+        n = foundation.electrical.electrical;                   % -:left
+        R = foundation.mechanical.translational.translational;  % R:right
+        C = foundation.mechanical.translational.translational;  % C:right
+    end
+
+    variables
+        i = {0, 'A'};                                                           % Current from p to n
+        f = {0, 'N'};                                                           % Force from R to C, positive if it is stretched
+        v_c = {value = {0, 'V'}, priority = priority.high};                     % Voltage of p above n
+        x = {value = {0, 'm'}, priority = priority.high, nominal = {1, 'um'}};  % Growth
+    end
+
+    branches
+        i : p.i -> n.i;
+        f : R.f -> C.f;
+    end
+
+    parameters(Access = private)
+        k = F_block / x_free;
+        g = F_block / V_most;
+        C_s = C_free - g^2 / k;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        held = k * x^2 / 2 + C_s * v_c^2 / 2;
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = c_d * der(x)^2 + v_c^2 / R_leak;
+    end
+
+    equations
+        assert(V_most > {0, 'V'} && x_free > {0, 'm'} && F_block > {0, 'N'}, 'V_most, x_free and F_block must be greater than 0');
+        assert(C_free * V_most^2 > F_block * x_free, 'C_free must be greater than F_block*x_free/V_most^2, or it would give more energy than it takes');
+        assert(c_d >= {0, 'N*s/m'} && R_leak > {0, 'Ohm'}, 'c_d must be 0 N*s/m or more and R_leak greater than 0 Ohm');
+        v_c == p.v - n.v;
+        der(x) == R.v - C.v;
+        f == k * x + c_d * der(x) - g * v_c;
+        i == g * der(x) + C_s * der(v_c) + v_c / R_leak;
+    end
+end

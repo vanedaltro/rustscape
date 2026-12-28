@@ -1,0 +1,10 @@
+function [V_k, R_s] = zener_diode(I_z, Z_z, I_k, Z_k)
+    % Knee of a Zener diode from its dynamic resistance at two currents
+    % Finds V_k and R_s of electronics.semiconductors.zener_diode. Z_z is the dynamic resistance at I_z, and Z_k the larger one at the small current I_k.
+    % Equations: Z = V_k/I + R_s at both currents.
+    definitions
+        V_k = checked(Z_k - Z_z, I_k > 0 * I_k && I_z > I_k && Z_k > Z_z, 'I_k must be greater than 0 A and less than I_z, and Z_k greater than Z_z') / (1 / I_k - 1 / I_z);
+        rest = Z_z - V_k / I_z;
+        R_s = checked(rest, rest >= 0 * Z_z, 'Z_z I_z must not be less than Z_k I_k');
+    end
+end

@@ -1,0 +1,159 @@
+component (Hidden = true) switched_coil
+    % Coil that a switch and a diode connect in turn
+    % Base of the converters. While the switch conducts, the voltage u_on drives the current of the coil up, and while the diode conducts, u_off drives it down.
+    %
+    % Equations: with pulses, the switch conducts in each period 1/f from its beginning for the share duty; then the diode does, until the period ends or the current of the coil is zero. With synchronous = true, a second
+    % switch with R_on takes the place of the diode, and the current may become negative.
+    % With averages, s_on = duty and s_off = min(2 L f i_L/(duty v_on) - duty, 1 - duty), where the first is the case of a current that ends in each period (J. Sun et al., IEEE Transactions on Power Electronics 16, 482 (2001)).
+    % A duty of 0 opens both switches, and averages count one below 0.001 as 0.001 as long as it is above 0. i_c = i_L/(s_on + s_off) is the mean current while one of both conducts, and L di_L/dt = (s_on v_on - s_off v_off)/(s_on + s_off).
+
+    parameters
+        model = electronics.drivers.detail.averages;  % Averages, or every pulse
+        f = {200, 'kHz'};                             % Frequency of the pulses
+        L = {22, 'uH'};                               % Inductance of the coil
+        R_L = {50, 'mOhm'};                           % Resistance of the coil
+        R_on = {80, 'mOhm'};                          % Resistance of a conducting switch
+        V_diode = {0.4, 'V'};                         % Voltage at which the diode begins to conduct
+        R_diode = {50, 'mOhm'};                       % Resistance of the conducting diode
+        synchronous = false;                          % Does a second switch take the place of the diode?
+    end
+
+    inputs
+        duty = 0;  % Share of the time in which the switch conducts, d:left
+    end
+
+    outputs
+        current = {0, 'A'};  % Current of the coil, iL:right
+        heat = {0, 'W'};     % Heat of coil, switch and diode, heat:right
+    end
+
+    variables
+        i_L = {value = {0, 'A'}, priority = priority.high};  % Current of the coil
+    end
+
+    variables(Access = protected)
+        u_on = {0, 'V'};   % Voltage at the coil while the switch conducts, without resistances
+        u_off = {0, 'V'};  % Voltage against the coil while the diode conducts, without resistances and diode
+        s_on = 0;          % Share of the time in which the switch conducts now
+        s_off = 0;         % The same for the diode
+        i_c = {0, 'A'};    % Current while one of them conducts
+    end
+
+    parameters(Access = protected)
+        side = 1;           % Turns of the winding at the diode relative to that at the switch
+        R_up = R_on + R_L;  % Resistances in the way of the switch
+        V_down = if synchronous, {0, 'V'} else V_diode / side end;
+        R_down = (if synchronous, R_on else R_diode end) / side^2 + R_L;
+    end
+
+    intermediates(Access = private)
+        d = nozc(min(max(duty, 0), 1));
+        off = duty <= 0;
+        v_on = u_on - R_up * i_c;
+        v_off = u_off + V_down + R_down * i_c;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        field = L * i_L^2 / 2;
+    end
+
+    intermediates(Access = protected, Energy = lost)
+        warmth = (s_on * R_up + s_off * R_down) * i_c^2 + s_off * V_down * i_c;
+    end
+
+    equations
+        assert(f > {0, 'Hz'} && L > {0, 'H'}, 'f and L must be greater than 0');
+        assert(R_L >= {0, 'Ohm'} && R_on > {0, 'Ohm'} && R_diode > {0, 'Ohm'}, 'R_L must be 0 Ohm or more, and R_on and R_diode greater than 0 Ohm');
+        assert(V_diode >= {0, 'V'}, 'V_diode must be 0 V or more');
+        current == i_L;
+        heat == warmth;
+    end
+
+    if model == electronics.drivers.detail.averages
+        intermediates(Access = private)
+            begins = duty > 1e-3;
+            rises = false;
+            least = nozc(max(d, 1e-3));
+            ends = 2 * L * f * i_L / (least * nozc(max(v_on, {1, 'mV'}))) - least;
+        end
+    else
+        variables(Event = true, Access = private)
+            n = 0;     % Finished periods
+            gate = 0;  % 1 while the switch shall conduct
+        end
+        intermediates(Access = private)
+            phase = f * time - n;
+            begins = false;
+            rises = gate > 0.5;
+            least = 1;
+            ends = 0;
+        end
+        equations(Initial = true)
+            gate == (if duty > 0, 1 else 0 end);
+        end
+        events
+            when edge(phase >= 1)
+                n = n + 1;
+                gate = (if duty > 0, 1 else 0 end);
+            elsewhen edge(phase >= duty)
+                gate = 0;
+            end
+        end
+    end
+
+    intermediates(Access = private)
+        falls = if synchronous, 1 - least else nozc(min(max(ends, 0), 1 - least)) end;  % s_off of the averages
+        both = least + falls;
+    end
+
+    modecharts(ExternalAccess = observe)
+        way = modechart
+            modes
+                mode RESTS  % No current
+                    equations
+                        s_on == 0;
+                        s_off == 0;
+                        i_c == i_L;
+                        L * der(i_L) == {0, 'V'};
+                    end
+                end
+                mode RUNS  % Averages over the pulses
+                    equations
+                        s_on == least;
+                        s_off == falls;
+                        i_c == i_L / both;
+                        L * der(i_L) == (least * v_on - falls * v_off) / both;
+                    end
+                end
+                mode RISES  % The switch conducts
+                    equations
+                        s_on == 1;
+                        s_off == 0;
+                        i_c == i_L;
+                        L * der(i_L) == v_on;
+                    end
+                end
+                mode FALLS  % The diode or the second switch conducts
+                    equations
+                        s_on == 0;
+                        s_off == 1;
+                        i_c == i_L;
+                        L * der(i_L) == -v_off;
+                    end
+                end
+            end
+            transitions
+                RESTS -> RUNS : begins && (synchronous || u_on > {0, 'V'});
+                RESTS -> RISES : rises && (synchronous || u_on > {0, 'V'});
+                RESTS -> FALLS : ~rises && u_off + V_down < {0, 'V'};
+                RUNS -> FALLS : off;
+                RUNS -> RESTS : ~synchronous && i_L <= {0, 'A'} && v_on < {0, 'V'};
+                RISES -> FALLS : ~rises && (~off || i_L >= {0, 'A'});
+                RISES -> RESTS : ~synchronous && i_L <= {0, 'A'} && v_on < {0, 'V'};
+                FALLS -> RUNS : begins && (synchronous || i_L > {0, 'A'} || u_on > {0, 'V'});
+                FALLS -> RISES : (rises && (synchronous || i_L > {0, 'A'} || u_on > {0, 'V'})) || (off && i_L < {-1, 'mA'});
+                FALLS -> RESTS : (~synchronous || off) && i_L <= {0, 'A'} && v_off > {0, 'V'};
+            end
+        end
+    end
+end

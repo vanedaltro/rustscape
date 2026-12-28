@@ -1,0 +1,15 @@
+function [K_v, T_v, K_i, T_i] = converter_control(L, C, V, f)
+    % Control for a converter from its coil, its capacitor and its frequency
+    % Finds the values of electronics.converters.voltage_control. V is the voltage by which the switch changes that of the coil: the input for step_down, the output for step_up, and their sum for step_up_down; for flyback, with L of the
+    % winding at p, it is v_in + v_o/ratio. C is the capacitor at the output.
+    % Equations: the current of the coil follows up to f_i = f/15, so K_i = 2 pi f_i L/V and T_i = 3/(2 pi f_i). The voltage follows up to f_v = f_i/6, so K_v = 2 pi f_v C and T_v = 3/(2 pi f_v).
+    % Limits: step_up, step_up_down and flyback answer to a longer pulse with less output at first, near the frequency R (1 - duty)^2/(2 pi L) and below. If f_v is not clearly below that, divide K_v by the same factor as T_v grows.
+    definitions
+        positive = L > 0 * L && C > 0 * C && V > 0 * V && f > 0 * f;
+        w_i = 2 * pi * checked(value(f, 'Hz'), positive, 'L, C, V and f must be greater than 0') * {1, '1/s'} / 15;
+        K_i = w_i * L / V;
+        T_i = 3 / w_i;
+        K_v = w_i / 6 * C;
+        T_v = 18 / w_i;
+    end
+end

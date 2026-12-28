@@ -1,0 +1,111 @@
+component field_effect_transistor
+    % Field-effect transistor
+    % A MOS transistor of the enhancement type as a switch or amplifier, with its body diode and the capacitances that slow it down.
+    %
+    % Assumptions: the current rises with the square of the voltage above V_th, and nothing flows below it. The capacitances
+    % do not depend on the voltage, and the temperature does not matter. There is no breakdown.
+    % Equations: the channel follows C.-T. Sah, IEEE Transactions on Electron Devices 11, 324 (1964). With u = v_gs - V_th > 0 and a voltage v of
+    % the channel, i = K (u m - m^2/2)(1 + lambda v) with m = min(v, u). For a negative v, drain and source change places. R_d lies in
+    % series. The body diode conducts (-v_ds - V_diode)/R_diode from source to drain. C_iss = C_gs + C_gd,
+    % C_rss = C_gd and C_oss = C_ds + C_gd as in data sheets. For a p-channel transistor all voltages and currents have the other sign.
+    % Energy: stores that of the capacitances; the rest is heat.
+    % Limits: C_gd of a real part grows many times at a small voltage, so times of switching are only near to those of a data sheet if
+    % C_rss is chosen as the charge of the plateau divided by the voltage that is switched.
+    % The default values are typical of a small transistor for 30 V and 5 A with a threshold for logic.
+    % electronics.data_sheets.field_effect_transistor finds K, V_th and R_d. electrical.semiconductors.mosfet is made for power
+    % electronics with tables of losses.
+
+    parameters
+        polarity = electronics.semiconductors.polarity.n;  % With an n-channel or a p-channel
+        V_th = {1.5, 'V'};                                 % Threshold, positive for both kinds
+        K = {20, 'A/V^2'};                                 % Factor of the current
+        lambda = {0.01, '1/V'};                            % Growth of the current with the voltage of the channel
+        R_d = {15, 'mOhm'};                                % Resistance in series with the channel
+        R_g = {3, 'Ohm'};                                  % Resistance of the gate
+        C_iss = {600, 'pF'};                               % Capacitance of the input
+        C_rss = {60, 'pF'};                                % Capacitance from drain to gate
+        C_oss = {120, 'pF'};                               % Capacitance of the output
+        V_diode = {0.7, 'V'};                              % Voltage at which the body diode begins to conduct
+        R_diode = {30, 'mOhm'};                            % Resistance of the conducting body diode
+        G_off = {1e-8, '1/Ohm'};                           % Conductance from drain to source while it blocks
+    end
+
+    nodes
+        g = foundation.electrical.electrical;  % g:left
+        d = foundation.electrical.electrical;  % d:right
+        s = foundation.electrical.electrical;  % s:right
+    end
+
+    variables
+        i_g = {0, 'A'};                                       % Current into the gate
+        i_d = {0, 'A'};                                       % Current into the drain
+        v_gs = {value = {0, 'V'}, priority = priority.high};  % Voltage of the gate, inside
+        v_ds = {value = {0, 'V'}, priority = priority.high};  % Voltage of the drain; both have the other sign for a p-channel
+        i_ch = {0, 'A'};                                      % Current of the channel
+    end
+
+    branches
+        i_g : g.i -> s.i;
+        i_d : d.i -> s.i;
+    end
+
+    parameters(Access = private)
+        sign = double(polarity);
+    end
+
+    intermediates(Access = private)
+        v_ch = v_ds - R_d * i_ch;
+        v_gd = v_gs - v_ds;
+        above = nozc(max((if v_ch >= {0, 'V'}, v_gs else v_gs - v_ch end) - V_th, {0, 'V'}));  % Measured at the end that acts as source
+        size = nozc(abs(v_ch));
+        m = nozc(min(size, above));
+        i_body = nozc(if v_ds < -V_diode, (v_ds + V_diode) / R_diode else {0, 'A'} end) + G_off * v_ds;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        field = (C_iss - C_rss) * v_gs^2 / 2 + C_rss * v_gd^2 / 2 + (C_oss - C_rss) * v_ds^2 / 2;
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = R_g * i_g^2 + v_ds * (i_ch + i_body);
+    end
+
+    equations
+        assert(V_th > {0, 'V'} && K > {0, 'A/V^2'}, 'V_th and K must be greater than 0');
+        assert(lambda >= {0, '1/V'}, 'lambda must be 0 1/V or more');
+        assert(R_d >= {0, 'Ohm'} && R_g > {0, 'Ohm'}, 'R_d must be 0 Ohm or more and R_g greater than 0 Ohm');
+        assert(C_rss > {0, 'F'} && C_iss > C_rss && C_oss > C_rss, 'C_rss must be greater than 0 F, and C_iss and C_oss greater than C_rss');
+        assert(V_diode >= {0, 'V'} && R_diode > {0, 'Ohm'}, 'V_diode must be 0 V or more and R_diode greater than 0 Ohm');
+        assert(G_off > {0, '1/Ohm'}, 'G_off must be greater than 0 1/Ohm');
+        gate : sign * (g.v - s.v) == v_gs + R_g * sign * i_g;
+        sign * (d.v - s.v) == v_ds;
+        channel : i_ch == nozc(sign_of(v_ch)) * K * (above * m - m^2 / 2) * (1 + lambda * size);
+        sign * i_g == C_iss * der(v_gs) - C_rss * der(v_ds);
+        sign * i_d == i_ch + i_body + C_oss * der(v_ds) - C_rss * der(v_gs);
+    end
+
+    faults
+        fault stuck_open
+            % The channel does not conduct any more. The body diode still does.
+            equations
+                channel : i_ch == {1e-9, '1/Ohm'} * v_ds;
+            end
+        end
+        fault shorted
+            % Drain and source touch
+            parameters
+                resistance = {10, 'mOhm'};  % Resistance of the short circuit
+            end
+            equations
+                assert(resistance > {0, 'Ohm'}, 'resistance must be greater than 0 Ohm');
+                channel : i_ch == v_ds / resistance;
+            end
+        end
+    end
+end
+
+function y = sign_of(x)
+    definitions
+        y = if x >= {0, 'V'}, 1 else -1 end;
+    end
+end
