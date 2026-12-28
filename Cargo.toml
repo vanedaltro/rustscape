@@ -43,8 +43,8 @@ rustscape-fmi = { version = "0.1.0", path = "crates/rustscape-fmi" }
 rustscape-ir = { version = "0.1.0", path = "crates/rustscape-ir" }
 rustscape-jit = { version = "0.1.0", path = "crates/rustscape-jit" }
 rustscape-lang = { version = "0.1.0", path = "crates/rustscape-lang" }
-rustscape-lsp = { version = "0.1.0", path = "crates/rustscape-lsp" }
-rustscape-multibody = { version = "0.1.0", path = "crates/rustscape-multibody" }
+rustscape-lsp = { version = "0.1.0", path = "crates/rustscape-lsp", default-features = false }
+rustscape-multibody = { version = "0.1.0", path = "crates/rustscape-multibody", default-features = false }
 rustscape-osdi = { version = "0.1.0", path = "crates/rustscape-osdi" }
 rustscape-pkg = { version = "0.1.0", path = "crates/rustscape-pkg" }
 rustscape-realtime = { version = "0.1.0", path = "crates/rustscape-realtime" }

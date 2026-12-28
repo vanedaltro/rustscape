@@ -11,7 +11,7 @@ default-run = "rustscape-conformance"
 
 [dependencies]
 csv.workspace = true
-rustscape.workspace = true
+rustscape = { workspace = true, features = ["foreign", "water"] }
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true

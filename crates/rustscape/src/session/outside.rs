@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use super::foreign::{Foreign, foreign};
 use crate::Diagnostic;
 use crate::fmi::import::{self as fmi, Imported, Units};
 use crate::osdi::{self, Devices, Parts};
@@ -13,11 +14,15 @@ use crate::solver::{HostFunctions, Simulator};
 const MOST_ENTRIES: usize = 20_000;
 const DEEPEST: usize = 32;
 
-/// The units and devices in a model.
+/// The units and devices in a model, if it has any.
 #[derive(Debug, Clone, Default)]
-pub struct Outside {
+pub struct Outside(Option<Found>);
+
+#[derive(Debug, Clone)]
+struct Found {
     units: Units,
     devices: Parts,
+    proof: Foreign,
 }
 
 /// Those of one run.
@@ -25,48 +30,58 @@ pub struct Outside {
 pub struct Attached {
     units: Option<fmi::Attached>,
     devices: Option<osdi::Attached>,
+    proof: Foreign,
 }
 
 impl Outside {
     pub fn find(model: &mut crate::Model, units: &[Arc<Imported>], devices: &Devices) -> Self {
+        let Ok(proof) = foreign() else { return Self::default() };
         let devices = Parts::find(model, devices);
-        Self { units: Units::find(model, units), devices }
+        let units = Units::find(model, units);
+        let is_empty = units.is_empty() && devices.is_empty();
+        Self((!is_empty).then_some(Found { units, devices, proof }))
+    }
+
+    fn found(&self) -> Option<&Found> {
+        self.0.as_ref().inspect(|own| own.proof.holds())
     }
 
     pub fn is_empty(&self) -> bool {
-        self.units.is_empty() && self.devices.is_empty()
+        self.0.is_none()
     }
 
     /// Whether a function of the model, by its position, is one of theirs.
     pub fn supplies(&self, host: usize) -> bool {
-        self.units.supplies(host) || self.devices.supplies(host)
+        self.found().is_some_and(|own| own.units.supplies(host) || own.devices.supplies(host))
     }
 
     /// Whether a unit reads this input or parameter itself.
     pub fn takes(&self, name: &str) -> bool {
-        self.units.takes(name)
+        self.found().is_some_and(|own| own.units.takes(name))
     }
 
     /// The simulation units with their places in the model.
     pub fn members(&self) -> impl Iterator<Item = (&Imported, &str)> {
-        self.units.members()
+        self.found().into_iter().flat_map(|own| own.units.members())
     }
 
-    /// Prepares a run that has not started.
-    pub fn attach(&self, run: &mut Simulator, others: Option<HostFunctions>) -> Attached {
-        let units = (!self.units.is_empty()).then(|| self.units.attach(run, others.clone()));
+    /// Prepares a run that has not started, unless nothing is there to attach.
+    pub fn attach(&self, run: &mut Simulator, others: Option<HostFunctions>) -> Option<Attached> {
+        let own = self.found()?;
+        let units = (!own.units.is_empty()).then(|| own.units.attach(run, others.clone()));
         let others = match &units {
             Some(units) => Some(units.functions(others)),
             None => others,
         };
-        let devices = (!self.devices.is_empty()).then(|| self.devices.attach(run, others));
-        Attached { units, devices }
+        let devices = (!own.devices.is_empty()).then(|| own.devices.attach(run, others));
+        Some(Attached { units, devices, proof: own.proof })
     }
 }
 
 impl Attached {
     /// All functions, with those that belong to neither.
     pub fn functions(&self, others: HostFunctions) -> HostFunctions {
+        self.proof.holds();
         let units = self.units.as_ref().map(|own| own.functions(Some(others.clone())));
         let units = units.unwrap_or(others);
         match &self.devices {

@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { Engine, needed } from '../run/engine.js';
+import { Engine, lacks, needed } from '../run/engine.js';
 
 const RUN = new URL('../../target/site/run/', import.meta.url);
 const COMMAND = new URL('../../target/debug/rustscape' + (process.platform === 'win32' ? '.exe' : ''), import.meta.url).pathname;
@@ -16,6 +16,7 @@ const MOMENTS = 50;
 
 const known = JSON.parse(readFileSync(new URL('examples.json', RUN)));
 const bytes = readFileSync(new URL('engine.wasm', RUN));
+const larger = readFileSync(new URL('analyses.wasm', RUN));
 const place = mkdtempSync(join(tmpdir(), 'compare-'));
 
 const seconds = (text) => {
@@ -37,6 +38,8 @@ function inBrowser(engine, { text, files: others = {} }, stop, interval) {
   let answer = engine.ask({ do: 'start', text, files: texts, stop, interval, rtol: RTOL, atol: ATOL });
   while (answer.ok && !answer.done) answer = engine.ask({ do: 'advance', steps: 1000 });
   const took = performance.now() - begin;
+  // The page then goes on with the engine that has everything.
+  if (lacks(JSON.stringify(answer))) return null;
   if (!answer.ok) throw new Error(answer.messages.map((own) => own.full).join('\n'));
   return { table: new TextDecoder().decode(engine.table()), took };
 }
@@ -71,7 +74,10 @@ for (const example of known.groups.flatMap((group) => group.examples)) {
   const stop = example.stop || /% Run: (.*)/.exec(example.text)[1].trim();
   const interval = `${seconds(stop) / MOMENTS}`;
   try {
-    const { table, took } = inBrowser(await Engine.load(bytes), example, stop, interval);
+    const small = inBrowser(await Engine.load(bytes), example, stop, interval);
+    // A model needs the larger engine if and only if it has bodies in water.
+    if (!small !== /\b(added_mass|buoyancy|memory)\(/.test(example.text)) throw new Error(small ? 'the usual engine should lack its water' : 'the usual engine lacks something');
+    const { table, took } = small ?? inBrowser(await Engine.load(larger), example, stop, interval);
     const [ours, theirs] = [columns(table), columns(onCommandLine(example, stop, interval))];
     if ([...ours.keys()].join() !== [...theirs.keys()].join()) throw new Error('other columns');
     const all = [...theirs].map(([name, values]) => [distance(ours.get(name), values), name]);

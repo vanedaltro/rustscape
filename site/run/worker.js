@@ -1,15 +1,19 @@
 // Runs the engine beside the page, so that the page can always be used.
 
-import { Engine, needed } from './engine.js';
+import { Engine, lacks, needed } from './engine.js';
 
 /** How long the engine works before it looks whether it should stop. */
 const PART = 40;
 
-/** The engine, or the larger one with analyses, for which the model editor starts a worker of this name. */
-const FILE = self.name === 'analyses' ? 'analyses.wasm' : 'engine.wasm';
+/** The engine that has everything. The model editor starts a worker of this name for its analyses. */
+const LARGER = 'analyses.wasm';
+/** Whether this is the engine now. A model with bodies in water needs it too. */
+let larger = self.name === 'analyses';
 
 let engine, known;
 const loaded = new Set();
+/** CAD files that the engine has, for a larger one that may take its place. */
+const given = new Map();
 let stopped = false;
 /** What somebody who watches a run wants, and how to end a pause for it. */
 let wishes = [], wake = () => {};
@@ -26,16 +30,44 @@ const fetched = async (path) => {
 /** Loads the engine once, and the packages that a text uses, or all without a text. */
 async function prepare(text) {
   if (!engine) {
-    const [found, file] = await Promise.all([fetched('examples.json'), fetched(FILE)]);
+    const [found, file] = await Promise.all([fetched('examples.json'), fetched(larger ? LARGER : 'engine.wasm')]);
     known = (await found.json()).packages;
     engine = await Engine.load(file);
   }
   const names = text === undefined ? Object.keys(known) : needed(text, known);
-  await Promise.all(names.filter((name) => !loaded.has(name)).map(async (name) => {
-    const files = await (await fetched(`packages/${name}.json`)).json();
-    engine.ask({ do: 'package', name, files });
-    loaded.add(name);
-  }));
+  await provide(engine, names.filter((name) => !loaded.has(name)));
+}
+
+/** Gives packages to an engine. */
+const provide = (to, names) => Promise.all(names.map(async (name) => {
+  const files = await (await fetched(`packages/${name}.json`)).json();
+  to.ask({ do: 'package', name, files });
+  loaded.add(name);
+}));
+
+/** Puts the larger engine in the place of the usual one, with all that this one was given. */
+async function enlarge() {
+  postMessage({ kind: 'larger', text: 'Loading a larger engine, which has the parts for water' });
+  try {
+    const next = await Engine.load(await fetched(LARGER));
+    await provide(next, [...loaded]);
+    for (const [path, bytes] of given) next.file(path, bytes);
+    [engine, larger] = [next, true];
+    given.clear();
+  } catch (error) {
+    throw new Error(`This model has bodies in water, which need a larger engine. ${error.message}`);
+  }
+}
+
+/** The answer to a request in JSON, from the larger engine if the usual one
+ * lacks something for it. `again` is called when that engine begins. */
+async function answered(request, again = () => {}) {
+  const text = engine.words(request);
+  if (larger || !lacks(text)) return text;
+  await enlarge();
+  again();
+  await breathe();
+  return engine.words(request);
 }
 
 /** Lets messages of the page arrive. */
@@ -100,8 +132,11 @@ async function run({ plan, memory }) {
   await prepare([plan.text, ...Object.values(plan.files ?? {})].join('\n'));
   postMessage({ kind: 'begun' });
   await breathe();
-  const begin = performance.now();
-  const started = engine.ask({ do: 'start', ...plan });
+  let begin = performance.now();
+  const started = JSON.parse(await answered(JSON.stringify({ do: 'start', ...plan }), () => {
+    postMessage({ kind: 'begun' });
+    begin = performance.now();
+  }));
   if (!started.ok) return { kind: 'failed', messages: started.messages };
   const show = plan.watch ? new Show(started) : null;
   let steps = 10, part, why = null;
@@ -135,18 +170,22 @@ const TASKS = {
   run,
   check: async ({ text }) => {
     await prepare(text);
-    postMessage({ kind: 'checking' });
-    return { kind: 'checked', ...engine.ask({ do: 'check', text }) };
+    const begun = () => postMessage({ kind: 'checking' });
+    begun();
+    return { kind: 'checked', ...JSON.parse(await answered(JSON.stringify({ do: 'check', text }), begun)) };
   },
   /** A CAD file of the model editor, which has no answer. */
   file: async ({ path, bytes }) => {
     await prepare('');
     engine.file(path, bytes);
+    if (larger) return;
+    if (bytes) given.set(path, bytes);
+    else given.delete(path);
   },
   /** A question of the model editor about a text, in JSON as its answer. */
   ask: async ({ request, packages }) => {
     await prepare(packages ? undefined : '');
-    return { kind: 'answer', text: engine.words(request) };
+    return { kind: 'answer', text: await answered(request) };
   },
   column: ({ index }) => ({ kind: 'column', index, values: engine.column(index) }),
   diagram: () => ({ kind: 'diagram', ...engine.ask({ do: 'diagram' }) }),

@@ -18,7 +18,7 @@ path = "src/main.rs"
 doc = false
 
 [dependencies]
-rustscape = { workspace = true, features = ["arrow"] }
+rustscape = { workspace = true, features = ["arrow", "foreign", "water"] }
 # Numbers in files with problems must be read exactly.
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 getrandom.workspace = true

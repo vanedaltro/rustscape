@@ -16,7 +16,7 @@ crate-type = ["cdylib", "staticlib"]
 doctest = false
 
 [dependencies]
-rustscape = { workspace = true, features = ["arrow"] }
+rustscape = { workspace = true, features = ["arrow", "foreign", "water"] }
 
 [lints]
 workspace = true

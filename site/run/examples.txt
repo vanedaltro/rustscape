@@ -29,6 +29,7 @@ docs/examples/robot/moving_robot.scape | 8 s | robot.shoulder.q, robot.elbow.q, 
 docs/examples/mechanisms/hoist.scape | 1 s | left.q, right.q
 docs/examples/mechanisms/arm.scape | 5 s | shoulder.q, elbow.q
 docs/examples/mechanisms/lift.scape | 1 s | raised, work
+docs/examples/mechanisms/buoy.scape | 60 s | heave.q
 docs/examples/mechanisms/track.scape | 2 s
 docs/examples/mechanisms/moved_arm.scape | 2 s | shoulder.effort, elbow.effort
 docs/examples/mechanisms/flexible_arm.scape | 3 s

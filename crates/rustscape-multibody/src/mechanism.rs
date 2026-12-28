@@ -10,6 +10,7 @@ use crate::cable::Cable;
 use crate::contact::{Contact, Shape, Way};
 use crate::curve::Curve;
 use crate::joint::{Joint, JointKind, Motion};
+use crate::kept::Kept;
 use crate::layout::{Layout, Segment};
 use crate::mass::MassProperties;
 use crate::math::{Frame, Vector, is_turn, length, unit};
@@ -216,7 +217,7 @@ pub struct Mechanism {
     pub(crate) joints: Vec<Connection>,
     pub(crate) closings: Vec<Closing>,
     pub(crate) touches: Vec<Touch>,
-    pub(crate) waters: Vec<Wet>,
+    pub(crate) waters: Kept<Wet>,
     pub(crate) ports: Vec<Port>,
     pub(crate) probes: Vec<Probe>,
     pub(crate) gauges: Vec<Gauge>,
@@ -247,7 +248,7 @@ impl Mechanism {
             joints: Vec::new(),
             closings: Vec::new(),
             touches: Vec::new(),
-            waters: Vec::new(),
+            waters: Kept::new(),
             ports: Vec::new(),
             probes: Vec::new(),
             gauges: Vec::new(),
@@ -816,6 +817,12 @@ impl Mechanism {
             found.extend(touch.contact.problem().map(|text| {
                 invalid(&format!("the contact `{}`: {text}", touch.name), &touch.origin)
             }));
+        }
+        if self.waters.is_missing() {
+            let text = "this build of the engine has no parts for water";
+            let help = "build it with the feature `water`; in a browser, the page loads an engine \
+                        that has them";
+            found.push(Diagnostic::error("not-in-this-build", text).at(&self.origin, "").help(help));
         }
         self.check_waters(&mut found);
         self.check_ports(&mut found);

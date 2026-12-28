@@ -75,6 +75,10 @@ export class Engine {
   }
 }
 
+/** Whether an answer in JSON says that the engine lacks something for the
+ * request. In a text of somebody, a quote has a backslash before it. */
+export const lacks = (answer) => answer.includes('"lacks":');
+
 /** The names of the packages that a text uses, with those that they need. */
 export function needed(text, packages) {
   const code = text.replace(/%.*$/gm, '');

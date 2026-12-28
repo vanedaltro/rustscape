@@ -159,8 +159,7 @@ impl Simulation {
         if options.threads != 1 {
             run.set_threads(options.threads);
         }
-        let units = model.source().units();
-        let units = (!units.is_empty()).then(|| units.attach(&mut run, None));
+        let units = model.source().units().attach(&mut run, None);
         let mut log = Log::default();
         log.journal = Journal::of(&model, &run);
         Ok(Self {

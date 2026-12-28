@@ -194,6 +194,7 @@ mod error;
 mod explain;
 mod export;
 mod faults;
+mod foreign;
 mod functions;
 mod journal;
 mod live;
