@@ -132,7 +132,7 @@ pub struct Coefficients {
     /// The added mass at frequency zero, if the file has it.
     pub added_mass_zero: Option<Matrix>,
     /// The force of a wave with an amplitude of one metre:
-    /// `excitation[direction][row][frequency]`. The [crate](crate) says what the
+    /// `excitation[direction][row][frequency]`. The [crate] says what the
     /// angle means.
     pub excitation: Vec<Vec<Vec<Complex>>>,
     /// The part of it that the undisturbed wave causes, if the file has it.
