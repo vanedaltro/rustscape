@@ -289,7 +289,7 @@ These occur while a model is simulated, and name the time.
 | `table-reading` | How something in a table was understood; a note, or a warning if names were not used |
 | `times-decrease` | A row is earlier than the one before it |
 | `unknown-start` | It is not clear at which time of a table the run begins |
-| `unknown-unit` | A column does not say its unit |
+| `unknown-unit` | A column does not say its unit, or not whether it counts turns or radians |
 | `unreadable-cell` | A cell is not like the others of its column; an error if the column is used |
 | `unreadable-row` | A line has too many or too few values, or is damaged; a warning |
 | `unreadable-table` | A file is no table |
