@@ -45,10 +45,6 @@ impl Desk<'_> {
         self.cx.run_until_parked();
     }
 
-    fn told(&mut self) -> String {
-        self.cx.update(|_, cx| self.shell.read(cx).told(cx).to_string())
-    }
-
     /// Writes a density with the keyboard.
     fn dense(&mut self, density: &str) {
         self.view(|own, window, cx| {
@@ -271,7 +267,7 @@ fn a_model_gets_the_files_that_its_text_names(cx: &mut TestAppContext) {
     let text = desk.now();
     let shell = desk.shell.clone();
     let work = desk.cx.update(|_, cx| shell.update(cx, |own, cx| own.work(cx)));
-    let (name, _, bytes) = Work::packed(&work.files, &work.shapes).unwrap();
+    let (name, _, bytes) = Work::packed(&work.files, &work.shapes, "").unwrap();
     assert_eq!(name, "clock.zip");
     // A link cannot carry the file.
     desk.cx.update(|_, cx| shell.update(cx, crate::window::Shell::share));

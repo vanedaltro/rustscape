@@ -68,6 +68,14 @@ pub enum Question {
         #[serde(skip)]
         shapes: Shapes,
     },
+    /// Works on the search for the best design. `action` is one of
+    /// `rustscape-web`, and the module [`design`](crate::design) reads the answers.
+    /// Only an engine with analyses can do that.
+    Design {
+        action: serde_json::Value,
+        #[serde(skip)]
+        shapes: Shapes,
+    },
 }
 
 impl Question {
@@ -80,7 +88,7 @@ impl Question {
     /// the first ones with the mouse or a key.
     pub fn rank(&self) -> u8 {
         match self {
-            Self::Change { .. } | Self::Own { .. } | Self::Cad { .. } => 0,
+            Self::Change { .. } | Self::Own { .. } | Self::Cad { .. } | Self::Design { .. } => 0,
             Self::Complete { .. } => 1,
             Self::Describe { .. } => 2,
             Self::Sheet { .. } => 3,
@@ -102,7 +110,7 @@ impl Question {
             | Self::Own { subject, .. } => Some(&subject.shapes),
             Self::Faults(own) => Some(&own.shapes),
             Self::Catalogue { .. } => None,
-            Self::Cad { shapes, .. } => Some(shapes),
+            Self::Cad { shapes, .. } | Self::Design { shapes, .. } => Some(shapes),
         }
     }
 

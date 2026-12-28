@@ -36,7 +36,7 @@ serde_json = "1.0"
 miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
-rustscape-web = { path = "../crates/rustscape-web" }
+rustscape-web = { path = "../crates/rustscape-web", features = ["analyses"] }
 
 [target.'cfg(target_family = "wasm")'.dependencies]
 js-sys = "0.3"

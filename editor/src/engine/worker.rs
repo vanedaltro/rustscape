@@ -7,7 +7,7 @@ use js_sys::{Array, Float64Array, JSON, Object, Reflect, Uint8Array};
 use wasm_bindgen::{JsCast as _, JsValue, closure::Closure};
 use web_sys::{ErrorEvent, MessageEvent, WorkerOptions, WorkerType};
 
-use super::{Engine, Event, Part, Plan, Shown, Trouble, Wish, reason};
+use super::{Engine, Event, Kind, Part, Plan, Shown, Trouble, Wish, reason};
 
 /// Where the worker is, seen from the page of the editor. It loads the engine
 /// and the packages from beside itself.
@@ -86,7 +86,7 @@ fn read(data: &JsValue) -> Option<Event> {
 
 impl Worker {
     /// Starts a worker whose messages go to `sender`.
-    pub fn start(sender: UnboundedSender<Event>) -> Self {
+    pub fn start(kind: Kind, sender: UnboundedSender<Event>) -> Self {
         let failed = sender.clone();
         let heard = Closure::<dyn FnMut(MessageEvent)>::new(move |event: MessageEvent| {
             if let Some(event) = read(&event.data()) {
@@ -96,6 +96,10 @@ impl Worker {
         });
         let options = WorkerOptions::new();
         options.set_type(WorkerType::Module);
+        if kind == Kind::Analyses {
+            // The worker loads the engine that belongs to its name.
+            options.set_name("analyses");
+        }
         let worker = web_sys::Worker::new_with_options(PLACE, &options).ok();
         if worker.is_none() {
             let _ = failed.unbounded_send(lost());

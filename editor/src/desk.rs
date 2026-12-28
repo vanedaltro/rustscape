@@ -81,6 +81,11 @@ impl Desk<'_> {
         self.read(|own, _| format!("{:?}\n{}", own.messages(), own.now()))
     }
 
+    /// What the line of buttons says.
+    pub fn told(&mut self) -> String {
+        self.cx.update(|_, cx| self.shell.read(cx).told(cx).to_string())
+    }
+
     /// Puts the cursor behind a piece of the text.
     pub fn after(&mut self, piece: &str) {
         let at = self.read(|own, _| own.now().find(piece).unwrap() + piece.len());

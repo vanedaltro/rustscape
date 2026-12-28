@@ -98,6 +98,8 @@ impl Settings {
             interval: time(&self.interval),
             energy: self.energy,
             faults: Vec::new(),
+            parameters: Vec::new(),
+            inputs: Vec::new(),
             watch: true,
             pace: self.pace,
         })

@@ -7,7 +7,8 @@
 //!
 //! The window has two engines. One runs models, and the other one answers a
 //! [`Question`] about the text, also during a long run. [`Helper`] keeps the
-//! second one and the questions that wait for it.
+//! second one and the questions that wait for it. Analyses such as the search for
+//! the best design have an engine of their own, which starts with the first one.
 
 mod helper;
 #[cfg(not(target_family = "wasm"))]
@@ -31,6 +32,15 @@ pub use question::{
 };
 #[cfg(test)]
 pub use question::{Cell, SheetWire};
+
+/// Which engine to start.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Kind {
+    #[default]
+    Usual,
+    /// One that can also do analyses. A browser loads another file for it.
+    Analyses,
+}
 
 /// What to run, in the form of a request of `rustscape-web`. What is not given
 /// is as on the command line.
@@ -59,6 +69,12 @@ pub struct Plan {
     pub energy: bool,
     /// Faults of parts, such as `lamp.open(from = 2 ms)`.
     pub faults: Vec<String>,
+    /// Values of parameters in place of those in the text, with their names.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub parameters: Vec<(String, String)>,
+    /// The same for inputs: names, numbers and units.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub inputs: Vec<(String, f64, Option<String>)>,
     /// Whether the run is shown while it goes on. This changes no results.
     pub watch: bool,
     /// Seconds of the model in a second of the clock. Without it, the run is as
@@ -336,10 +352,14 @@ pub struct Column {
 }
 
 /// Starts an engine. Events arrive as long as the engine is there.
-pub fn start() -> (Box<dyn Engine>, UnboundedReceiver<Event>) {
+#[cfg_attr(
+    not(target_family = "wasm"),
+    expect(unused_variables, reason = "the program has only one engine, which can do all")
+)]
+pub fn start(kind: Kind) -> (Box<dyn Engine>, UnboundedReceiver<Event>) {
     let (sender, receiver) = futures::channel::mpsc::unbounded();
     #[cfg(target_family = "wasm")]
-    let engine = worker::Worker::start(sender);
+    let engine = worker::Worker::start(kind, sender);
     #[cfg(not(target_family = "wasm"))]
     let engine = thread::Thread::start(sender);
     (Box::new(engine), receiver)

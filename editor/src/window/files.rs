@@ -1,6 +1,6 @@
 //! Opening, saving and keeping models, and the menus for this.
 
-use gpui::{Context, IntoElement, SharedString, Window, px};
+use gpui::{App, Context, IntoElement, SharedString, Window, px};
 use gpui_component::button::{Button, ButtonVariants as _};
 use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_component::{Sizable as _, WindowExt as _};
@@ -34,14 +34,22 @@ impl Shell {
     #[cfg(any(test, target_family = "wasm"))]
     pub fn work(&self, cx: &Context<Self>) -> Work {
         let document = self.document.read(cx);
+        let mut settings = self.settings.read(cx).given(cx);
+        let question = Some(self.design.read(cx).file(cx)).filter(|own| !own.is_empty());
+        settings.extend(question.map(|own| (crate::design::KEY.to_owned(), own)));
         Work {
             files: document.files(),
-            settings: self.settings.read(cx).given(cx),
+            settings,
             show: self.results.read(cx).shown().to_vec(),
-            saved: !document.is_changed(),
+            saved: !self.is_changed(cx),
             shapes: document.shapes().clone(),
             lost: self.lost.clone(),
         }
+    }
+
+    /// Whether something of the model is in no file.
+    pub(super) fn is_changed(&self, cx: &App) -> bool {
+        self.document.read(cx).is_changed() || self.asked != self.design.read(cx).mark(cx)
     }
 
     /// Opens another model. If the present one has changes that are in no file,
@@ -49,8 +57,7 @@ impl Shell {
     pub fn propose(&mut self, work: Work, window: &mut Window, cx: &mut Context<Self>) {
         // A value whose field was not left yet belongs to the model too.
         self.commit(cx);
-        let document = self.document.read(cx);
-        if !document.is_changed() && !document.is_changing() {
+        if !self.is_changed(cx) && !self.document.read(cx).is_changing() {
             self.replace(work, cx);
             return;
         }
@@ -89,6 +96,13 @@ impl Shell {
         #[cfg(target_family = "wasm")]
         crate::page::fresh();
         self.settings.update(cx, |own, cx| own.take(&work.settings, window, cx));
+        let question = work.settings.get(crate::design::KEY).map_or("", String::as_str);
+        let wrong = self.design.update(cx, |own, cx| {
+            own.forget(cx);
+            own.take(question, window, cx).or_else(|why| own.take("", window, cx).and(Err(why)))
+        });
+        self.asked = self.design.read(cx).mark(cx);
+        self.tries = None;
         self.results.update(cx, |own, cx| own.begin(work.show, cx));
         self.faults.update(cx, crate::faults::Faults::clear);
         self.parts.update(cx, |own, cx| own.opened(&work.shapes, cx));
@@ -101,6 +115,7 @@ impl Shell {
         self.lost = work.lost;
         let said = match work.settings.get(crate::work::SET) {
             _ if !self.lost.is_empty() => missing(&self.lost),
+            None if let Err(why) = wrong => why,
             Some(set) => format!("The editor left out values of the link: {set}"),
             None => format!("Opened {}", work.files[0].name()),
         };
@@ -132,9 +147,21 @@ impl Shell {
         {
             Ok(Some(Opened::Work(work))) => self.propose(work, window, cx),
             Ok(Some(Opened::Shapes(shapes))) => self.take_shapes(&shapes, window, cx),
+            Ok(Some(Opened::Question(text))) => self.take_question(&text, window, cx),
             Ok(None) => {}
             Err(why) => self.tell_somebody(why, cx),
         }
+    }
+
+    /// Takes a question about the best design of the model.
+    fn take_question(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.look_for_design(true, cx);
+        let taken = self.design.update(cx, |own, cx| own.take(text, window, cx));
+        let said = match taken {
+            Ok(()) => "The question for the best design is open".to_owned(),
+            Err(why) => why,
+        };
+        self.tell_somebody(said, cx);
     }
 
     /// Takes CAD files. The model gets those at once that its texts name and that
@@ -207,7 +234,9 @@ impl Shell {
             self.tell_somebody(format!("Not saved, since two files define {name}"), cx);
             return;
         }
-        let Some((name, kind, bytes)) = Work::packed(&files, &shapes) else {
+        let design = self.design.read(cx);
+        let (question, asked) = (design.file(cx), design.mark(cx));
+        let Some((name, kind, bytes)) = Work::packed(&files, &shapes, &question) else {
             self.tell_somebody("The model is too large for a file", cx);
             return;
         };
@@ -219,6 +248,7 @@ impl Shell {
                     Ok(Saved::Not) => return,
                     Ok(Saved::As(name)) => {
                         own.document.update(cx, |own, _| own.set_clean(files, shapes));
+                        own.asked = asked;
                         own.keep(cx);
                         format!("Saved {name}")
                     }
@@ -356,7 +386,7 @@ impl Shell {
             // The address of this tab can have the model that is open anyway.
             Ok(work)
                 if work.files == self.document.read(cx).files()
-                    && work.settings == self.settings.read(cx).given(cx) => {}
+                    && work.settings == self.work(cx).settings => {}
             Ok(work) => self.propose(work, window, cx),
             Err(why) => self.tell_somebody(why, cx),
         }
@@ -493,8 +523,7 @@ impl Shell {
         window.on_window_should_close(cx, move |window, cx| {
             let changed = shell.update(cx, |own, cx| {
                 own.commit(cx);
-                let document = own.document.read(cx);
-                document.is_changed() || document.is_changing()
+                own.is_changed(cx) || own.document.read(cx).is_changing()
             });
             if !changed.unwrap_or(false) {
                 return true;

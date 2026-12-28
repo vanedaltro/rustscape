@@ -7,6 +7,7 @@
 
 mod cad;
 mod catalogue;
+mod design;
 #[cfg(test)]
 mod desk;
 mod diagram;
