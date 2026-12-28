@@ -49,9 +49,9 @@ fn a_thermostat_keeps_water_warm() {
         let warmth = run.value("x.T");
         if now != before {
             if now {
-                on.push(warmth)
+                on.push(warmth);
             } else {
-                off.push(warmth)
+                off.push(warmth);
             }
             before = now;
         }

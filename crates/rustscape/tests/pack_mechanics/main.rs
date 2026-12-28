@@ -62,23 +62,23 @@ fn with_impacts(parts: &str, nets: &str) -> Bench {
 /// Amplitude of the first harmonic of a variable, and its angle ahead of a sine that is zero
 /// at the start, from one period after `from`.
 fn harmonic(bench: &mut Bench, name: &str, frequency: f64, from: f64) -> (f64, f64) {
-    const POINTS: usize = 64;
+    const POINTS: u32 = 64;
     let first = (from * frequency).ceil() / frequency;
     let (mut sine, mut cosine) = (0.0, 0.0);
     for k in 0..POINTS {
-        let phase = 2.0 * PI * k as f64 / POINTS as f64;
+        let phase = 2.0 * PI * f64::from(k) / f64::from(POINTS);
         bench.to(first + phase / (2.0 * PI * frequency));
         let value = bench.value(name);
-        sine += value * phase.sin() * 2.0 / POINTS as f64;
-        cosine += value * phase.cos() * 2.0 / POINTS as f64;
+        sine += value * phase.sin() * 2.0 / f64::from(POINTS);
+        cosine += value * phase.cos() * 2.0 / f64::from(POINTS);
     }
     (sine.hypot(cosine), cosine.atan2(sine))
 }
 
 /// Integral by the rule of Simpson.
 fn integral(from: f64, to: f64, f: impl Fn(f64) -> f64) -> f64 {
-    const STEPS: usize = 2000;
-    let h = (to - from) / STEPS as f64;
-    let inner = |k: usize| f(from + h * k as f64) * if k % 2 == 1 { 4.0 } else { 2.0 };
+    const STEPS: u32 = 2000;
+    let h = (to - from) / f64::from(STEPS);
+    let inner = |k: u32| f(from + h * f64::from(k)) * if k % 2 == 1 { 4.0 } else { 2.0 };
     (f(from) + (1..STEPS).map(inner).sum::<f64>() + f(to)) * h / 3.0
 }

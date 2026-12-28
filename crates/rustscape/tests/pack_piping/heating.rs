@@ -113,7 +113,7 @@ fn a_boiler_without_flow_stops_at_its_limit() {
     }
     // The metal takes up some heat after the burner has gone off, so nothing overshoots.
     near(hottest - 273.15, 90.0, 1e-2);
-    assert!(run.value("x.on") == 0.0);
+    assert_eq!(run.value("x.on"), 0.0);
     assert!(warnings(&run).contains("T_limit"), "{}", warnings(&run));
 }
 

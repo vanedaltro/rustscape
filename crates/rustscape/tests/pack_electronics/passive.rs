@@ -180,13 +180,7 @@ fn a_crystal_has_two_resonances() {
     assert!(expected(parallel) > 3.0 * expected(1e6));
     // Left alone with its ends joined, the current falls with 2 L_1/R_1 = Q/(pi f_s).
     let mut run = bench(&circuit(
-        &[
-            (
-                "x",
-                &part.replace(')', ", i_1.value = {1, 'A'})").replace("'Ohm'}, i_1", "'Ohm'}, i_1"),
-            ),
-            ("r", "R 1e-3"),
-        ],
+        &[("x", &part.replace(')', ", i_1.value = {1, 'A'})")), ("r", "R 1e-3")],
         "x.p r.p; x.n r.n 0",
     ));
     let period = 1e-6 / f64::sqrt(1.0 - 1.0 / (4.0 * 100.0 * 100.0));

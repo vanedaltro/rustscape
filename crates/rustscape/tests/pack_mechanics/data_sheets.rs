@@ -1,6 +1,7 @@
 //! Functions that find parameters from data sheets.
 
 use std::f64::consts::PI;
+use std::fmt::Write as _;
 
 use crate::bench::{Bench, refuses, try_compile};
 use crate::{PACKS, near};
@@ -8,9 +9,11 @@ use crate::{PACKS, near};
 /// Results of a function as outputs with units. Their values are in SI units.
 fn results(call: &str, outputs: &[(&str, &str)]) -> Bench {
     let names: Vec<&str> = outputs.iter().map(|(name, _)| *name).collect();
-    let shown: String =
-        outputs.iter().map(|(name, unit)| format!("o_{name} = {{0, '{unit}'}};\n")).collect();
-    let equal: String = names.iter().map(|name| format!("o_{name} == {name};\n")).collect();
+    let (mut shown, mut equal) = (String::new(), String::new());
+    for (name, unit) in outputs {
+        let _ = writeln!(shown, "o_{name} = {{0, '{unit}'}};");
+        let _ = writeln!(equal, "o_{name} == {name};");
+    }
     let mut bench = Bench::new(
         PACKS,
         &format!(

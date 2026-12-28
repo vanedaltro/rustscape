@@ -64,7 +64,7 @@ fn circuit(parts: &str, nets: &str) -> String {
         .split(';')
         .map(|net| net.split_whitespace().collect::<Vec<_>>().join(", "))
         .filter(|net| !net.is_empty())
-        .map(|net| format!("connect({net});\n"))
+        .flat_map(|net| ["connect(".to_owned(), net, ");\n".to_owned()])
         .collect();
     format!("components\n{parts}\nend\nconnections\n{nets}end")
 }

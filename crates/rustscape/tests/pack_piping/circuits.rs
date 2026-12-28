@@ -53,7 +53,7 @@ fn a_flat_is_heated_for_a_day_and_its_water_and_energy_add_up() {
     }
     assert!(coldest > 18.5 && warmest < 22.0, "between {coldest} and {warmest} degC");
     // The safety valve stays closed, so the water stays: some 47 l.
-    assert!(run.value("x.safety.count") == 0.0);
+    assert_eq!(run.value("x.safety.count"), 0.0);
     assert!(before > 40.0 && before < 60.0, "{before} kg");
     near(water(&run), before, 1e-5);
     // The vessel took up what became too much in the rest.
