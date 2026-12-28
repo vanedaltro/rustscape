@@ -1,0 +1,20 @@
+[package]
+name = "rustscape-waves"
+description = "Waves, and coefficients of floating bodies from files (an internal part of rustscape)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+exclude.workspace = true
+
+[dependencies]
+flate2.workspace = true
+libm.workspace = true
+rustscape-ir.workspace = true
+
+[lints]
+workspace = true

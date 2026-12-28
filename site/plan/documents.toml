@@ -25,6 +25,7 @@ pages = [
     "docs/multibody.md",
     "docs/live-view.md",
     "docs/cad.md",
+    "docs/water.md",
     "docs/faults.md",
     "docs/fault-studies.md",
     "docs/model-tests.md",

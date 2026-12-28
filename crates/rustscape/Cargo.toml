@@ -39,6 +39,7 @@ rustscape-spice.workspace = true
 rustscape-step.workspace = true
 rustscape-units.workspace = true
 rustscape-vams.workspace = true
+rustscape-waves.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]

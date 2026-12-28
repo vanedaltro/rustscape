@@ -473,7 +473,7 @@ fn text_of<'b>(path: &Path, bytes: &'b [u8]) -> Result<&'b str, Error> {
 }
 
 /// Writes a new file, or replaces one if that was asked for.
-fn save(path: &Path, text: &str, overwrite: bool) -> Outcome<()> {
+pub fn save(path: &Path, text: &str, overwrite: bool) -> Outcome<()> {
     let shown = path.display();
     let new = OpenOptions::new().write(true).create_new(true).open(path);
     let done = match new {

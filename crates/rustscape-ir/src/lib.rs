@@ -29,6 +29,7 @@ mod moment;
 mod network;
 mod noise;
 mod places;
+mod random;
 mod scene;
 mod special;
 mod table;
@@ -68,6 +69,7 @@ pub use model::{
     StatedFlow, Stop, Storage, Target, Trigger, Variable, VariableKind,
 };
 pub use places::Parts;
+pub use random::Random;
 pub use scene::{Facets, Figure, Pose, Scene, Scenery};
 pub use special::{erf, erfc, modulo, remainder};
 pub use table::{

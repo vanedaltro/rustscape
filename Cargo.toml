@@ -54,6 +54,7 @@ rustscape-spice = { version = "0.1.0", path = "crates/rustscape-spice" }
 rustscape-solve = { version = "0.1.0", path = "crates/rustscape-solve" }
 rustscape-units = { version = "0.1.0", path = "crates/rustscape-units" }
 rustscape-vams = { version = "0.1.0", path = "crates/rustscape-vams" }
+rustscape-waves = { version = "0.1.0", path = "crates/rustscape-waves" }
 semver = { version = "1.0", features = ["serde"] }
 rustix = { version = "1.1", default-features = false, features = ["process", "std"] }
 serde = { version = "1.0", features = ["derive", "rc"] }

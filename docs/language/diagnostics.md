@@ -511,6 +511,14 @@ Solids of [STEP files](../cad.md) have these, and `invalid-argument`, `unreadabl
 | `unknown-density` | A part needs a density, and neither the text nor the caller says one |
 | `unused-mass` | A mass was given for a part that an update found in the text already, which says its mass itself; a warning. As a note, no new part needed the density |
 
+## Bodies in water waves
+
+Files with [coefficients of floating bodies](../water.md) have `invalid-argument` and `unreadable-file` from above, and one of their own:
+
+| Code | Meaning |
+|---|---|
+| `invalid-coefficients` | A file is damaged or lacks something, has something that is not supported, or its table has values that no body can have; the message names the body, the motion and the frequencies |
+
 ## Digital Verilog
 
 The front end for [digital Verilog](verilog.md) has the codes of Verilog-A, and these:

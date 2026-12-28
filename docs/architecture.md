@@ -38,6 +38,7 @@ Every language meets at the equation model. Components from different languages 
 | `rustscape-codegen-c` | C source for these steps | ir, compile, realtime |
 | `rustscape-multibody` | [Three-dimensional mechanics](multibody.md) of rigid bodies and beams, robots in URDF, motions as glTF | units, ir |
 | `rustscape-step` | [Parts from CAD files](cad.md): solids of STEP files with mass, triangles and frames, assemblies as mechanisms in Scape, and the words of mechanisms with parts of STEP files | ir, lang, multibody |
+| `rustscape-waves` | [Bodies in water waves](water.md): coefficients from files of other programs and their checks, the memory of the water as equations, waves | ir |
 | `rustscape-media` | Fluid properties | ir |
 | `rustscape-fmi` | FMI units: export, what the library in a unit does, and import with the feature `import` | units, ir, compile, solve, analysis, lang |
 | `rustscape-fmu` | The C functions of that library (not published) | fmi |

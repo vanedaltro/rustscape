@@ -277,3 +277,24 @@ These external programs were run for comparison only. None of their code is part
 | CoolProp 8.1.0 | MIT | Properties of hydrogen and oxygen at 20 °C, whose rounded values `hydrogen_gas` and `oxygen_gas` have |
 
 The default values of parts are round numbers of our own, typical of such parts, and belong to no product.
+
+## Waves
+
+Used by the crate `rustscape-waves`. Methods, in our own words and code; these works describe them and were not read for this unless it is said:
+
+- Memory of the water as an integral over the past: W. E. Cummins, *The impulse response function and ship motions*, Schiffstechnik 9, 101 (1962). How it follows from added mass and damping: T. F. Ogilvie, Proceedings of the 5th Symposium on Naval Hydrodynamics, 3 (1964).
+- Linear systems that give out no energy, from the pairing of their input and output: J. C. Willems, Archive for Rational Mechanics and Analysis 45, 321 (1972). The form with a diagonal of losses and the way of finding it are our own.
+- Fits by least squares: K. Levenberg (1944) and D. W. Marquardt (1963).
+- Spectra: W. J. Pierson and L. Moskowitz, Journal of Geophysical Research 69, 5181 (1964), and K. Hasselmann et al., *Measurements of wind-wave growth and swell decay during the Joint North Sea Wave Project (JONSWAP)* (1973). Both are scaled to the wanted significant height.
+- Spreading over directions as a power of a cosine: H. Mitsuyasu et al., Journal of Physical Oceanography 5, 750 (1975).
+- Spectrum from measured heights: P. D. Welch, IEEE Transactions on Audio and Electroacoustics 15, 70 (1967). Fourier transforms of any length: L. I. Bluestein, IEEE Transactions on Audio and Electroacoustics 18, 451 (1970).
+- A first value for the dispersion relation: C. Eckart, *The propagation of gravity waves from deep to shallow water* (1952).
+- Transposed matrices of the two ways to solve for the flow around a mesh are general knowledge about boundary elements.
+
+The layouts of files are facts from their public descriptions: the [HDF5 file format](https://support.hdfgroup.org/documentation/hdf5/latest/_f_m_t3.html), the [NetCDF classic format](https://docs.unidata.ucar.edu/netcdf-c/current/file_format_specifications.html), and for the texts of NEMOH, WAMIT and Aqwa the readers and examples of WEC-Sim. The readers here are our own.
+
+| Source | Licence | Use |
+|---|---|---|
+| [WEC-Sim](https://github.com/WEC-Sim/WEC-Sim) at commit 6a3ed0e3b58db70f9ef0f0571c824f2f125f81c4 | Apache-2.0 | `docs/examples/water/sphere` is its example `BEMIO/NEMOH/NEMOH_v2.3/Sphere`, shortened to heave and every second frequency; the licence lies beside it. Its other examples were read once by hand and are not stored |
+| [Capytaine](https://github.com/capytaine/capytaine) 3.1.0 | Apache-2.0 | An external program that computed the bodies in `crates/rustscape-waves/tests/data`; the shapes are our own |
+| M. B. Kramer et al., *Highly accurate experimental heave decay tests with a floating sphere*, Energies 14, 269 (2021) | The licence of the data was not found | Compared once by hand. The data is not stored |

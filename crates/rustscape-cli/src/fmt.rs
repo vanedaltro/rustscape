@@ -69,7 +69,7 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
 }
 
 /// The text of a file in the standard style.
-fn formatted(name: &str, bytes: &[u8], path: &Path) -> Result<String, Vec<Diagnostic>> {
+pub fn formatted(name: &str, bytes: &[u8], path: &Path) -> Result<String, Vec<Diagnostic>> {
     let text = decode(name, bytes).map_err(|problem| vec![problem])?;
     let profile = Profile::of_file(path).unwrap_or(Profile::Native);
     format(&parse(name, text, profile)).map_err(|problem| match problem {
