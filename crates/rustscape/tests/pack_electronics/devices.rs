@@ -92,5 +92,5 @@ fn a_thermostat_survives_cells_that_are_the_wrong_way_round() {
         "cells.n x.p; cells.p x.n 0; x.H a.B; x.C b.B; a.A b.A 0",
     ));
     run.to(10.0);
-    assert!(run.value("x.current").abs() < 1e-6 && run.value("cells.p.i").abs() < 1e-6);
+    assert!(run.value("x.current").abs() < 1e-6 && run.value("x.guard.i").abs() < 1e-6);
 }

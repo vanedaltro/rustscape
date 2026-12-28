@@ -5,7 +5,7 @@ component (Hidden = true) switched_coil
     % Equations: with pulses, the switch conducts in each period 1/f from its beginning for the share duty; then the diode does, until the period ends or the current of the coil is zero. With synchronous = true, a second
     % switch with R_on takes the place of the diode, and the current may become negative.
     % With averages, s_on = duty and s_off = min(2 L f i_L/(duty v_on) - duty, 1 - duty), where the first is the case of a current that ends in each period (J. Sun et al., IEEE Transactions on Power Electronics 16, 482 (2001)).
-    % A duty of 0 opens both switches, and averages count one below 0.001 as 0.001 as long as it is above 0. i_c = i_L/(s_on + s_off) is the mean current while one of both conducts, and L di_L/dt = (s_on v_on - s_off v_off)/(s_on + s_off).
+    % A duty of 0 opens both switches, and averages do not begin below 0.001 and count less as 0.001 while they run. i_c = i_L/(s_on + s_off) is the mean current while one of both conducts, and L di_L/dt = (s_on v_on - s_off v_off)/(s_on + s_off).
 
     parameters
         model = electronics.drivers.detail.averages;  % Averages, or every pulse

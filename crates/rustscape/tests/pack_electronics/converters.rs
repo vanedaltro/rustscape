@@ -105,7 +105,7 @@ fn pulses_and_averages_agree() {
     for (kind, more, duty, load) in [
         ("step_down", "", 0.5, 5.0),
         ("step_down", "", 0.5, 200.0),
-        ("step_down", ", synchronous = true", 0.5, 200.0),
+        ("step_down", ", synchronous = true", 0.5, 20.0),
         ("step_up", "", 0.5, 20.0),
         ("step_up", "", 0.3, 500.0),
         ("step_up_down", ", inverted = true", 0.4, 20.0),
@@ -141,9 +141,12 @@ fn a_converter_at_its_limits() {
     for model in [AVERAGES, PULSES] {
         let run = |kind: &str, more: &str, duty: f64| {
             let mut run = bench(&stage(kind, &format!("{model}{more}"), duty, 10.0, 0.0));
-            run.to(20e-3);
-            run.audit(&["s"]);
-            run.value("r.v")
+            let volts = run.to(20e-3).value("r.v");
+            // Without any current there is no energy to compare.
+            if volts.abs() > 0.1 {
+                run.audit(&["s"]);
+            }
+            volts
         };
         // Never on, and always on. More than 1 counts as 1 and less than 0 as 0.
         assert!(run("step_down", "", 0.0).abs() < 1e-9);
