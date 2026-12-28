@@ -32,6 +32,10 @@ const G: f64 = 9.80665;
 const FIXED: &str = "w = foundation.thermal_liquid.utilities.constant_properties(rho_ref = {1000, 'kg/m^3'}, \
     beta_ref = {1e15, 'Pa'}, alpha_ref = {1e-12, '1/K'}, nu_ref = {1e-6, 'm^2/s'}, cp_ref = {4200, 'J/(kg*K)'}, k_ref = {0.6, 'W/(m*K)'});";
 
+/// The same, but it can be compressed like water, for parts that hold some.
+const WATER: &str = "w = foundation.thermal_liquid.utilities.constant_properties(rho_ref = {1000, 'kg/m^3'}, \
+    beta_ref = {2.2e9, 'Pa'}, alpha_ref = {1e-12, '1/K'}, nu_ref = {1e-6, 'm^2/s'}, cp_ref = {4200, 'J/(kg*K)'}, k_ref = {0.6, 'W/(m*K)'});";
+
 /// Tolerances for runs with many events or a long time.
 fn usual() -> Settings {
     Settings { relative_tolerance: 1e-7, absolute_tolerance: 1e-9, ..Settings::default() }

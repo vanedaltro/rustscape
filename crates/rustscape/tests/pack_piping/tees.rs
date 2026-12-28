@@ -1,5 +1,5 @@
 //! Losses in tees: all ways of dividing and joining, against Gardel's formulas in their published
-//! form, a table of a handbook, and the balance of momentum.
+//! form, a table of handbooks, symmetry, and the loss of energy.
 
 use crate::{Bench, FIXED, bench, closes, disc, near};
 
@@ -69,24 +69,21 @@ fn tees_agree_with_the_formulas_of_gardel() {
 }
 
 #[test]
-fn a_dividing_tee_agrees_with_the_table_of_handbooks() {
-    // For equal pipes at right angles with sharp edges, with the share of the branch of the whole flow
-    let table = [(0.2, -0.08, 0.88), (0.4, -0.05, 0.89), (0.6, 0.07, 0.95), (0.8, 0.21, 1.10)];
-    for (q, to_run, to_branch) in table {
+fn tees_are_near_a_table_of_handbooks() {
+    // For equal pipes at right angles with sharp edges: the share of the branch of the whole
+    // flow, and the losses of run and branch. These are other measurements than Gardel's, and
+    // books differ by 0.1 to 0.2.
+    for (q, to_run, to_branch) in
+        [(0.2, -0.08, 0.88), (0.4, -0.05, 0.89), (0.6, 0.07, 0.95), (0.8, 0.21, 1.10)]
+    {
         let [_, b, c] = tee("", [2.0, -2.0 * (1.0 - q), -2.0 * q]);
-        close(-b, to_run, 0.05);
-        close(-c, to_branch, 0.05);
+        close(-b, to_run, 0.15);
+        close(-c, to_branch, 0.15);
     }
-}
-
-#[test]
-fn a_joining_branch_agrees_with_the_balance_of_momentum() {
-    // The run keeps its momentum and the branch brings none along the run. The pressure is that of
-    // the run at both. So the loss of the branch is 1 + (q/a)^2 - 2 (1 - q)^2.
-    for q in [0.2, 0.4, 0.6] {
+    for (q, from_run, from_branch) in [(0.2, 0.17, -0.40), (0.4, 0.30, 0.08), (0.6, 0.41, 0.47)] {
         let [_, b, c] = tee("", [2.0 * (1.0 - q), -2.0, 2.0 * q]);
-        let expected = 1.0 + q * q - 2.0 * (1.0 - q) * (1.0 - q);
-        close(c - b, expected, 0.4);
+        close(-b, from_run, 0.08);
+        close(c - b, from_branch, 0.08);
     }
 }
 

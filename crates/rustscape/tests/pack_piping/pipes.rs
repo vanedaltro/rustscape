@@ -2,14 +2,14 @@
 
 use std::f64::consts::PI;
 
-use crate::{Bench, FIXED, bench, closes, disc, near, quick};
+use crate::{Bench, WATER, bench, closes, disc, near, quick};
 
 /// Temperature at the end of a pipe with 40 segments, and what the closed form gives with a
 /// resistance outside of the liquid for a length of one.
 fn cools(part: &str, resistance: f64, outside: f64) {
     let (length, flow, hot) = (200.0, 0.1, 350.0);
     let mut run = quick(
-        &format!("{FIXED} x = {part}(length = {{{length}, 'm'}}, segments = 40, T_start = {{{hot}, 'K'}}, roughness = {{0, 'm'}}); q = TLS.constant_mass_flow(mdot0 = {{{flow}, 'kg/s'}});
+        &format!("{WATER} x = {part}(length = {{{length}, 'm'}}, segments = 40, T_start = {{{hot}, 'K'}}, roughness = {{0, 'm'}}); q = TLS.constant_mass_flow(mdot0 = {{{flow}, 'kg/s'}});
             r1 = TL.reservoir(T0 = {{{hot}, 'K'}}); r2 = TL.reservoir; t = foundation.thermal_liquid.sensors.temperature;
             air = TS.constant_temperature(T0 = {{{outside}, 'K'}}); z = TE.reference;"),
         "w.A r1.A q.A; q.B x.A; x.B r2.A t.A; air.B x.H; air.A z.H",
@@ -52,13 +52,13 @@ fn a_buried_pipe_cools_like_the_closed_form() {
         ((depth + (depth * depth - radius * radius).sqrt()) / radius).ln() / (2.0 * PI * 1.5)
     };
     let mut run = quick(
-        &format!("{FIXED} x = {bare}(insulation = {{0, 'm'}}, depth = {{0.1, 'm'}}, length = {{10, 'm'}}, segments = 1); q = TLS.constant_mass_flow(mdot0 = {{2, 'kg/s'}});
+        &format!("{WATER} x = {bare}(insulation = {{0, 'm'}}, depth = {{0.1, 'm'}}, length = {{10, 'm'}}, segments = 1); q = TLS.constant_mass_flow(mdot0 = {{2, 'kg/s'}});
             r1 = TL.reservoir(T0 = {{350, 'K'}}); r2 = TL.reservoir; air = TS.constant_temperature(T0 = {{280, 'K'}}); z = TE.reference;"),
         "w.A r1.A q.A; q.B x.A; x.B r2.A; air.B x.H; air.A z.H",
     );
     run.to(1e5);
     let wall = (29.0_f64 / 25.0).ln() / (2.0 * PI * 50.0);
-    let heat = (run.value("x.steel(1).T") - 280.0) * 10.0 / (wall + ground(0.1));
+    let heat = (run.value("x.steel.T") - 280.0) * 10.0 / (wall + ground(0.1));
     near(run.value("air.Q").abs(), heat, 1e-4);
 }
 
@@ -80,14 +80,14 @@ fn a_flow_that_stops_raises_the_pressure_by_joukowsky() {
     let speed = 30.0 / 1000.0 / disc(0.2);
     let rise = 1000.0 * 1200.0 * speed;
     let way = 1000.0 / 1200.0;
-    // The friction is about 1 % of the wave.
+    // The friction takes about 1 % of the wave on each way.
     run.to(0.9);
     let before = run.value("x.B.p");
     near(before, 3e6, 1e-2);
     // High until the wave comes back from the reservoir, then low, and high again after 4 L/c
     for (time, sign) in [(1.0, 1.0), (3.0, -1.0), (5.0, 1.0), (7.0, -1.0)] {
         run.to(1.01 + time * way);
-        near(run.value("x.B.p") - 3e6, sign * rise, 2e-2);
+        near(run.value("x.B.p") - 3e6, sign * rise, 5e-2);
     }
     // The change between high and low comes at multiples of 2 L/c.
     let mut run = main_pipe(ONE, "x.B q.A;", 0.01);
@@ -125,7 +125,7 @@ fn two_pipes_in_series_are_one_long_pipe() {
 fn a_pipe_with_waves_loses_the_friction_of_a_pipe() {
     // A steady flow costs as much as in the pipe of the library, and mass and energy close.
     let mut run = bench(
-        &format!("{FIXED} x = piping.pipes.wave_pipe(mdot_start = {{20, 'kg/s'}}); y = TL.pipe(length = {{1000, 'm'}}, diameter = {{0.2, 'm'}}, roughness = {{5e-5, 'm'}}, segments = 1);
+        &format!("{WATER} x = piping.pipes.wave_pipe(mdot_start = {{20, 'kg/s'}}); y = TL.pipe(length = {{1000, 'm'}}, diameter = {{0.2, 'm'}}, roughness = {{5e-5, 'm'}}, segments = 1);
             q = TLS.constant_mass_flow(mdot0 = {{20, 'kg/s'}}); q2 = TLS.constant_mass_flow(mdot0 = {{20, 'kg/s'}}); r1 = TL.reservoir(p0 = {{5e5, 'Pa'}}); r2 = TL.reservoir;"),
         "w.A r1.A x.A y.A; x.B q.A; q.B r2.A; y.B q2.A; q2.B r2.A",
     );

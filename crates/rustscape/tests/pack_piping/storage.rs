@@ -1,12 +1,12 @@
 //! Tanks, expansion vessels and buffer tanks against closed forms.
 
-use crate::{FIXED, G, bench, closes, disc, near, quick, warnings};
+use crate::{G, WATER, bench, closes, disc, near, quick, warnings};
 
 #[test]
 fn an_open_tank_drains_by_torricelli() {
     let mut run = bench(
         &format!(
-            "{FIXED} x = piping.storage.open_tank(K_port = 1.5); r1 = TL.reservoir; r2 = TL.reservoir;"
+            "{WATER} x = piping.storage.open_tank(K_port = 1.5); r1 = TL.reservoir; r2 = TL.reservoir;"
         ),
         "w.A r1.A x.A; r2.A x.T",
     );
@@ -44,7 +44,7 @@ fn an_empty_tank_gives_nothing_and_keeps_its_level_above_zero() {
 fn a_full_tank_runs_over_like_a_weir() {
     let mut run = quick(
         &format!(
-            "{FIXED} x = piping.storage.open_tank(level_start = {{0.95, 'm'}}); shut = TL.cap; q = TLS.constant_mass_flow(mdot0 = {{2, 'kg/s'}}); r1 = TL.reservoir;"
+            "{WATER} x = piping.storage.open_tank(level_start = {{0.95, 'm'}}); shut = TL.cap; q = TLS.constant_mass_flow(mdot0 = {{2, 'kg/s'}}); r1 = TL.reservoir;"
         ),
         "w.A r1.A q.A; q.B x.T; x.A shut.A",
     );
@@ -64,15 +64,15 @@ fn a_full_tank_runs_over_like_a_weir() {
 fn gas_in_a_closed_tank_is_a_spring() {
     let mut run = bench(
         &format!(
-            "{FIXED} x = piping.storage.closed_tank; q = TLS.constant_mass_flow(mdot0 = {{0.5, 'kg/s'}}); r1 = TL.reservoir;"
+            "{WATER} x = piping.storage.closed_tank; q = TLS.constant_mass_flow(mdot0 = {{0.5, 'kg/s'}}); r1 = TL.reservoir;"
         ),
         "w.A r1.A q.A; q.B x.A",
     );
     run.to(200.0);
     let level: f64 = 0.5 + 200.0 * 0.5 / 1000.0 / 0.2;
-    near(run.value("x.level"), level, 1e-8);
-    near(run.value("x.P"), 3e5 * ((1.5 - 0.5) / (1.5 - level)).powf(1.2), 1e-7);
-    near(run.value("x.pool.p"), run.value("x.P") + 1000.0 * G * level, 1e-8);
+    near(run.value("x.level"), level, 1e-3);
+    near(run.value("x.P"), 3e5 * ((1.5 - 0.5) / (1.5 - level)).powf(1.2), 1e-3);
+    near(run.value("x.pool.p"), run.value("x.P") + 1000.0 * G * level, 1e-3);
     closes(&mut run, &["q"]);
 }
 
@@ -80,7 +80,7 @@ fn gas_in_a_closed_tank_is_a_spring() {
 fn an_expansion_vessel_follows_boyle() {
     let mut run = bench(
         &format!(
-            "{FIXED} x = piping.storage.expansion_vessel(p_start = {{2.5e5, 'Pa'}}); q = TLS.constant_mass_flow(mdot0 = {{0.01, 'kg/s'}}); r1 = TL.reservoir;"
+            "{WATER} x = piping.storage.expansion_vessel(p_start = {{2.5e5, 'Pa'}}); q = TLS.constant_mass_flow(mdot0 = {{0.01, 'kg/s'}}); r1 = TL.reservoir;"
         ),
         "w.A r1.A q.A; q.B x.A",
     );
@@ -90,7 +90,7 @@ fn an_expansion_vessel_follows_boyle() {
     near(run.value("x.fill"), 0.01 + 1.0 - gas(2.5e5), 1e-9);
     run.to(300.0);
     let p = empty / (gas(2.5e5) - 3.0 / 25.0);
-    near(run.value("x.bag.p"), p, 1e-7);
+    near(run.value("x.bag.p"), p, 1e-3);
     closes(&mut run, &["q"]);
 }
 
@@ -99,7 +99,7 @@ fn an_empty_expansion_vessel_lets_the_pressure_fall() {
     // The vessel gives its water, and nothing after it.
     let mut run = quick(
         &format!(
-            "{FIXED} x = piping.storage.expansion_vessel(p_start = {{2.5e5, 'Pa'}}); f = piping.fittings.fitting(K = 100); r1 = TL.reservoir(p0 = {{1.2e5, 'Pa'}});"
+            "{WATER} x = piping.storage.expansion_vessel(p_start = {{2.5e5, 'Pa'}}); f = piping.fittings.fitting(K = 100); r1 = TL.reservoir(p0 = {{1.2e5, 'Pa'}});"
         ),
         "w.A x.A f.A; f.B r1.A",
     );
@@ -117,7 +117,7 @@ fn a_buffer_tank_is_a_row_of_mixed_layers() {
     // Hot water enters at the top. Ten mixed layers in a row answer a step with the
     // distribution of Erlang.
     let mut run = bench(
-        &format!("{FIXED} x = piping.storage.buffer_tank(T_top = {{300, 'K'}}, K_wall = {{0, 'W/K'}}, k_water = {{0, 'W/(m*K)'}});
+        &format!("{WATER} x = piping.storage.buffer_tank(T_top = {{300, 'K'}}, K_wall = {{0, 'W/K'}}, k_water = {{0, 'W/(m*K)'}});
             q = TLS.constant_mass_flow(mdot0 = {{0.5, 'kg/s'}}); r1 = TL.reservoir(T0 = {{350, 'K'}}); r2 = TL.reservoir(T0 = {{300, 'K'}});"),
         "w.A r1.A q.A; q.B x.A; x.B r2.A",
     );

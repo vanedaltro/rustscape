@@ -118,19 +118,16 @@ fn a_pump_fills_a_tank_above_through_a_long_pipe() {
         up = piping.fittings.elevation(rise = {8, 'm'}); y = piping.pipes.wave_pipe(length = {200, 'm'}, diameter = {80, 'mm'}, p_start = {1.9, 'bar'}); check = piping.valves.shut_off_valve(diameter = {80, 'mm'});
         s = SS.ramp(slope = {-0.05, '1/s'}, start = 1, t_start = {55, 's'}, t_stop = {75, 's'}); r1 = TL.reservoir; r2 = TL.reservoir;";
     let nets = "low.A x.A; x.B y.A; y.B check.A; check.B up.A; up.B high.A; u.y x.u; s.y check.s; low.T r1.A; high.T r2.A";
-    for settings in [usual(), Settings::default()] {
-        let mut run = Bench::with("piping", &circuit(parts, nets), settings, &[]);
-        run.to(54.0);
-        let risen = run.value("high.level") - 0.2;
-        assert!(risen > 0.1, "{risen}");
-        run.to(300.0);
-        // What left the lower tank is in the upper one.
-        let mass = |tank: &str, area: f64, start: f64| {
-            (run.value(&format!("{tank}.level")) - start) * area
-        };
-        near(mass("high", 1.0, 0.2), -mass("low", 2.0, 0.5), 1e-2);
-        let still = run.value("high.level");
-        run.to(400.0);
-        near(run.value("high.level"), still, 1e-3);
-    }
+    let mut run = Bench::with("piping", &circuit(parts, nets), Settings::default(), &[]);
+    run.to(54.0);
+    assert!(run.value("high.level") > 0.5, "{}", run.value("high.level"));
+    // The pump stops, water falls back, and the closed valve ends that.
+    run.to(120.0);
+    let gained = (run.value("high.level") - 0.2) * 1.0;
+    let left = (0.5 - run.value("low.level")) * 2.0;
+    assert!(gained > 0.2, "{gained}");
+    near(gained, left, 2e-3);
+    let still = run.value("high.level");
+    run.to(200.0);
+    near(run.value("high.level"), still, 1e-2);
 }

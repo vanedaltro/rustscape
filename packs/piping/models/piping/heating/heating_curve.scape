@@ -38,6 +38,6 @@ component heating_curve
         assert(spread >= {0, 'K'}, 'spread must be 0 K or more');
         assert(exponent >= 1 && exponent <= 2, 'exponent must be between 1 and 2');
         % The small number keeps the slope finite where no heat is needed.
-        T_flow == nozc(min(T_room + (T_mean - T_room) * ((x^2 + 1e-6)^(1 / (2 * exponent)) - 1e-3^(1 / exponent)) + spread / 2 * x, T_max));
+        T_flow == nozc(min(T_room + (T_mean - T_room) * ((x^2 + 1e-10)^(1 / (2 * exponent)) - 1e-5^(1 / exponent)) + spread / 2 * x, T_max));
     end
 end

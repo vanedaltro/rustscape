@@ -78,8 +78,8 @@ fn a_duct_loses_heat_through_its_walls() {
     let flow = 0.1;
     let mut run = quick(
         &format!("x = piping.air.duct(segments = 20, length = {{30, 'm'}}); q = GS.constant_mass_flow(mdot0 = {{{flow}, 'kg/s'}}); r1 = GE.reservoir(T0 = {{323.15, 'K'}}); r2 = GE.reservoir;
-            air = TS.constant_temperature(T0 = {{273.15, 'K'}}); z = TE.reference; t = foundation.gas.sensors.temperature;"),
-        "r1.A q.A; q.B x.A; x.B r2.A t.A; air.B x.H; air.A z.H",
+            air = TS.constant_temperature(T0 = {{273.15, 'K'}}); z = TE.reference;"),
+        "r1.A q.A; q.B x.A; x.B r2.A; air.B x.H; air.A z.H",
     );
     run.to(3000.0);
     // Heat transfer inside by Dittus and Boelter for air, about 20 W/(m^2 K)
@@ -87,7 +87,7 @@ fn a_duct_loses_heat_through_its_walls() {
     let inside = 0.023 * f64::powf(reynolds, 0.8) * 0.7125_f64.powf(0.3) * 25.72e-3 / 0.2;
     let whole = 1.0 / (1.0 / 1.5 + 1.0 / inside);
     let end = 50.0 * (-whole * 0.9 * 30.0 / (flow * 1004.7)).exp();
-    near(323.15 - run.value("t.S"), 50.0 - end, 2e-2);
+    near(323.15 - run.value("x.piece(20).cell.T"), 50.0 - end, 2e-2);
     closes(&mut run, &["q", "air", "z"]);
 }
 
@@ -140,7 +140,12 @@ fn a_vessel_for_air_is_kept_below_its_limit() {
     near(lowest, 9e5, 1e-2);
     // 1 bar in 0.5 m^3 at one temperature is what the source brings between two openings.
     let first = (10e5 + 101_325.0 - 8e5) * 0.5 / (287.117 * 293.15) / 0.02;
-    let cycle = 1e5 * 0.5 / (287.117 * 293.15) / 0.02;
+    // While it is open, more flows out than in.
+    let gas = 1e5 * 0.5 / (287.117 * 293.15);
+    let kappa: f64 = 1004.7 / (1004.7 - 287.117);
+    let throat = (2.0 / (kappa + 1.0)).powf((kappa + 1.0) / (2.0 * (kappa - 1.0)));
+    let out = 0.7 * disc(0.01) * 10.5e5 * (kappa / (287.117 * 293.15)).sqrt() * throat;
+    let cycle = gas / 0.02 + gas / (out - 0.02);
     let expected = 1.0 + (1200.0 - first) / cycle;
     assert!((run.value("x.count") - expected).abs() < 2.0, "{} {expected}", run.value("x.count"));
     assert!(warnings(&run).is_empty(), "{}", warnings(&run));

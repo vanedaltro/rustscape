@@ -253,7 +253,7 @@ equations
     assert(spread >= {0, 'K'}, 'spread must be 0 K or more');
     assert(exponent >= 1 && exponent <= 2, 'exponent must be between 1 and 2');
     % The small number keeps the slope finite where no heat is needed.
-    T_flow == nozc(min(T_room + (T_mean - T_room) * ((x^2 + 1e-6)^(1 / (2 * exponent)) - 1e-3^(1 / exponent)) + spread / 2 * x, T_max));
+    T_flow == nozc(min(T_room + (T_mean - T_room) * ((x^2 + 1e-10)^(1 / (2 * exponent)) - 1e-5^(1 / exponent)) + spread / 2 * x, T_max));
 end
 ```
 
@@ -268,7 +268,7 @@ A radiator, convector or heated towel rail that gives off heat to the room at H.
 Q\_n and the exponent, with water of 75 degC that leaves at 65 degC into a room of 20 degC, so dT\_n is 50 K.
 Mass: stores the water in it.
 Energy: stores that of water and metal.
-Limits: Q\_n belongs to the mean of the temperatures at both ends. The water cools down along a curve, so the radiator gives a little less, most of all with little flow. Radiation and
+Limits: Q\_n belongs to the mean of the temperatures at both ends. The water cools down along a curve, so the radiator gives a little less, most of all with little flow. Five segments give 2 to 3 % less than many. Radiation and
 convection leave together.
 The default values are typical of a steel panel of 1.2 m^2 with two layers.
 

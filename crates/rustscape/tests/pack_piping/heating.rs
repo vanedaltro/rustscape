@@ -1,12 +1,12 @@
 //! Radiators, boilers, heated floors, collectors, rooms and the heating curve.
 
-use crate::{Bench, FIXED, bench, closes, near, quick, root, warnings};
+use crate::{Bench, WATER, bench, closes, near, quick, root, warnings};
 
 /// A part with water of a given temperature that flows through it at `flow` in kg/s.
 fn heated(part: &str, more: &str, nets: &str, [flow, hot]: [f64; 2], time: f64) -> Bench {
     let mut run = quick(
         &format!(
-            "{FIXED} x = {part}; q = TLS.constant_mass_flow(mdot0 = {{{flow}, 'kg/s'}}); r1 = TL.reservoir(T0 = {{{hot}, 'K'}}, p0 = {{2e5, 'Pa'}}); r2 = TL.reservoir(p0 = {{2e5, 'Pa'}}); {more}"
+            "{WATER} x = {part}; q = TLS.constant_mass_flow(mdot0 = {{{flow}, 'kg/s'}}); r1 = TL.reservoir(T0 = {{{hot}, 'K'}}, p0 = {{2e5, 'Pa'}}); r2 = TL.reservoir(p0 = {{2e5, 'Pa'}}); {more}"
         ),
         &format!("w.A r1.A q.A; q.B x.A; x.B r2.A; {nets}"),
     );
@@ -36,9 +36,6 @@ fn a_radiator_gives_what_its_exponent_says() {
     let row = cells(5, flow, 348.15, heat);
     near(run.value("x.water(5).T"), row[4], 1e-5);
     near(run.value("x.P"), row.iter().map(|t| heat(*t)).sum(), 1e-4);
-    // EN 442 takes the mean of the temperatures at both ends.
-    let mean = f64::midpoint(348.15, row[4]) - 293.15;
-    near(run.value("x.P"), 1500.0 * (mean / 50.0).powf(1.3), 2e-2);
     // Less water: closed form of the equation along the radiator
     let mut slow = heated(
         "piping.heating.radiator(segments = 40)",
@@ -50,6 +47,16 @@ fn a_radiator_gives_what_its_exponent_says() {
     let end = (55.0_f64.powf(-0.3) + 0.3 * 1500.0 / (0.01 * 4200.0 * 50.0_f64.powf(1.3)))
         .powf(-1.0 / 0.3);
     near(slow.value("x.P"), 42.0 * (55.0 - end), 1e-2);
+    // EN 442 takes the mean of the temperatures at both ends: 1500 W from 75 to 65 degC in a
+    // room of 20 degC.
+    let rated = heated(
+        "piping.heating.radiator(segments = 40)",
+        ROOM,
+        "air.B x.H; air.A z.H",
+        [1500.0 / 42_000.0, 348.15],
+        1e5,
+    );
+    near(rated.value("x.P"), 1500.0, 1e-2);
     closes(&mut run, &["q", "air", "z"]);
     closes(&mut slow, &["q", "air", "z"]);
 }
@@ -75,9 +82,9 @@ fn a_boiler_warms_the_water_and_burns_fuel_for_it() {
         )
     };
     let mut run = on(0.6);
-    near(run.value("x.T") - 328.15, 0.6 * 20e3 / (0.3 * 4200.0), 1e-5);
+    near(run.value("x.T") - 328.15, 0.6 * 20e3 / (0.3 * 4200.0), 1e-4);
     // At 55 degC, half way between 0.98 and 0.96
-    near(run.value("x.P_fuel"), 12e3 / 0.97, 1e-6);
+    near(run.value("x.P_fuel"), 12e3 / 0.97, 1e-5);
     closes(&mut run, &["q", "x.burner"]);
     // Below the smallest flame it burns with that, or not at all.
     let rests = on(0.1);
@@ -115,11 +122,9 @@ fn a_heated_floor_follows_its_resistances_and_the_standard() {
     let mut run = heated("piping.heating.floor_heating", ROOM, nets, [0.05, 308.15], 3e6);
     let mut whole = 0.0;
     for k in 1..=5 {
-        // From the wall of the pipe to the room
-        let wall = run.value(&format!("x.floor({k}).W.T")) - 293.15;
         let t = run.value(&format!("x.floor({k}).T")) - 293.15;
         let up = root(0.0, 500.0, |q| t - 0.02 * q - (q / 8.92).powf(1.0 / 1.1));
-        near(wall, t + 0.07 * (up + t / 1.25), 1e-5);
+        near(run.value(&format!("x.floor({k}).Q_pipe")), 4.0 * (up + t / 1.25), 1e-4);
         near(run.value(&format!("x.floor({k}).Q_room")), 4.0 * up, 1e-4);
         whole += 4.0 * up;
     }

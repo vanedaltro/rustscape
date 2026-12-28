@@ -167,7 +167,8 @@ fn a_safety_valve_opens_at_its_pressure_and_closes_below_it() {
     let rest = 1e5 + 101_325.0;
     let given = 25.0 * (rest / (2.4e5 + 101_325.0) - rest / (3e5 + 101_325.0));
     let first = 25.0 * (rest / 2.5e5 - rest / (3e5 + 101_325.0));
-    let expected = 1.0 + (3000.0 - first / 0.02) / (given / 0.02);
+    // About 1.1 kg/s flow out while it is open.
+    let expected = 1.0 + (3000.0 - first / 0.02) / (given / 0.02 + given / 1.1);
     assert!((count - expected).abs() < 1.5, "{count} instead of {expected}");
     assert!(warnings(&run).is_empty(), "{}", warnings(&run));
     closes(&mut run, &["q"]);

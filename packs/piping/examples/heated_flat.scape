@@ -3,7 +3,7 @@ component heated_flat
     % A boiler heats two rooms with radiators and a third with a warm floor, while it is between -5 degC and 5 degC outside. The warmer it is outside, the cooler the water.
     %
     % Run: 24 hr
-    % Expect: flat.T_room_1 = 292.5 K
+    % Expect: flat.T_room_1 = 292.6 K
 
     components
         flat = piping.systems.heating_circuit;

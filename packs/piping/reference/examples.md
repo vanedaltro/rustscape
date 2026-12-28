@@ -85,7 +85,7 @@ component heated_flat
 end
 ```
 
-After 24 hr, `flat.T_room_1` is 292.5 K.
+After 24 hr, `flat.T_room_1` is 292.6 K.
 
 ## Jet pump lifts water
 

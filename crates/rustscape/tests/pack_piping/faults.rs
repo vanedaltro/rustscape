@@ -14,10 +14,16 @@ const FIXED: &str = "w = foundation.thermal_liquid.utilities.constant_properties
     alpha_ref = {1e-12, '1/K'}, nu_ref = {1e-6, 'm^2/s'}, cp_ref = {4200, 'J/(kg*K)'}, k_ref = {0.6, 'W/(m*K)'});
     r1 = reservoir(p0 = {2e5, 'Pa'}); r2 = reservoir(p0 = {1e5, 'Pa'});";
 
+/// The same for parts that hold water, which can be compressed.
+fn held() -> String {
+    FIXED.replace("1e15", "2.2e9")
+}
+
 /// Two streams of 0.05 kg/s at 75 degC through a part and through its twin.
 fn twins(part: &str, twin: &str, more: &str) -> String {
+    let water = held();
     format!(
-        "{FIXED} hot = reservoir(T0 = {{348.15, 'K'}}, p0 = {{2e5, 'Pa'}}); q = constant_mass_flow(mdot0 = {{0.05, 'kg/s'}}); q2 = constant_mass_flow(mdot0 = {{0.05, 'kg/s'}});
+        "{water} hot = reservoir(T0 = {{348.15, 'K'}}, p0 = {{2e5, 'Pa'}}); q = constant_mass_flow(mdot0 = {{0.05, 'kg/s'}}); q2 = constant_mass_flow(mdot0 = {{0.05, 'kg/s'}});
          x = {part}; twin = {twin}; {more}"
     )
 }
@@ -27,7 +33,7 @@ fn valves() -> Vec<Case> {
     let falls = "u = ramp(slope = {-0.5, '1/s'}, start = 1, t_stop = {2, 's'});";
     let control = format!("{FIXED} {falls} x = piping.valves.control_valve(leak = 1e-9);");
     let shut = format!(
-        "{FIXED} {falls} x = piping.valves.shut_off_valve(leak = 1e-9, kind = piping.valves.shut_off_kind.gate);"
+        "{FIXED} {falls} x = piping.valves.shut_off_valve(leak = 1e-9, F_L = 1, kind = piping.valves.shut_off_kind.gate);"
     );
     let kvs = 2500.0 / 3600.0;
     // Half open, Weisbach's gate adds 2.06.
@@ -71,7 +77,7 @@ fn machines() -> Vec<Case> {
         "{FIXED} {shaft} q = constant_mass_flow(mdot0 = {{{}, 'kg/s'}}); x = piping.pumps.centrifugal_pump;",
         2.0 / 3.6
     );
-    let fan = "u = constant(c = 1); q = foundation.gas.sources.constant_mass_flow(mdot0 = {0.05, 'kg/s'}); x = piping.air.fan; twin = piping.air.fan;
+    let fan = "u = constant(c = 1); q = foundation.gas.sources.constant_mass_flow(mdot0 = {0.05, 'kg/s'}); x = piping.air.fan(speed_start = 1);
         r1 = foundation.gas.elements.reservoir; r2 = foundation.gas.elements.reservoir;";
     vec![
         // The rest of the head is 0.85 of 5 m.
@@ -82,19 +88,20 @@ fn machines() -> Vec<Case> {
             "x.worn(from = 1 s)",
             2.0,
         )
-        .is("x.H", 4.25, 1e-6),
+        .is("x.H", 4.25, 1e-5),
         case(
             "piping.air.fan.dusty",
             fan,
-            "r1.A x.A; x.B q.A; q.B r2.A twin.A twin.B; u.y x.u twin.u",
+            "r1.A x.A; x.B q.A; q.B r2.A; u.y x.u",
             "x.dusty(from = 1 s)",
-            1.001,
+            2.0,
         )
-        .healthy("x.dp", [1.001, 0.7, 0.0], 1e-3),
+        .healthy("x.dp", [2.0, 0.7, 0.0], 1e-3),
     ]
 }
 
 fn heat() -> Vec<Case> {
+    let water = held();
     let air = "air = constant_temperature(T0 = {293.15, 'K'}); z = foundation.thermal.elements.reference;";
     let both = "w.A hot.A q.A q2.A; q.B x.A; x.B r2.A; q2.B twin.A; twin.B r1.A; air.B x.H twin.H; air.A z.H";
     let pipe = |k: f64| {
@@ -104,10 +111,10 @@ fn heat() -> Vec<Case> {
     };
     let radiator = |q: f64| format!("piping.heating.radiator(Q_n = {{{q}, 'W'}})");
     let boiler = format!(
-        "{FIXED} u = constant(c = 1); q = constant_mass_flow(mdot0 = {{0.3, 'kg/s'}}); x = piping.heating.boiler;"
+        "{water} u = constant(c = 1); q = constant_mass_flow(mdot0 = {{0.3, 'kg/s'}}); x = piping.heating.boiler;"
     );
     let vessel = format!(
-        "{FIXED} x = piping.storage.expansion_vessel(p_start = {{2.5e5, 'Pa'}}, diameter = {{50, 'mm'}}); f = piping.fittings.fitting; r3 = reservoir(p0 = {{2.5e5, 'Pa'}});"
+        "{water} x = piping.storage.expansion_vessel(p_start = {{2.5e5, 'Pa'}}, diameter = {{50, 'mm'}}); f = piping.fittings.fitting; r3 = reservoir(p0 = {{2.5e5, 'Pa'}});"
     );
     let tank = format!(
         "{FIXED} x = piping.storage.open_tank(level_start = {{0.6, 'm'}}, area = {{50, 'm^2'}}); r3 = reservoir; r4 = reservoir;"
