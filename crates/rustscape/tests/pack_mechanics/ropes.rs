@@ -56,25 +56,42 @@ fn a_rope_slips_at_the_ratio_of_euler() {
 
 #[test]
 fn a_rope_around_a_post_holds_until_it_slips() {
-    // The pull at one end grows slowly. The rope holds until exp(0.15 * 3 pi) = 4.11 times the 50 N at the other.
-    let mut bench = circuit(
-        "post = reference; drum = M.ropes.capstan; first = M.ropes.rope; last = M.ropes.rope; \
-         grow = foundation.signal.sources.ramp(slope = {2, 'N/s'}, start = {60, 'N'}); pull = force; \
-         hand = constant_force(f0 = {50, 'N'}); load = T.mass; end_mass = T.mass;",
-        "post.W drum.S; first.R drum.A; drum.B last.C; grow.y pull.S; pull.C first.C load.M; pull.R *; \
-         last.R hand.R end_mass.M; hand.C *",
-    );
-    let slips = (50.0 * f64::exp(0.15 * 3.0 * PI) - 60.0) / 2.0;
-    bench.to(0.995 * slips);
-    bench.is("drum.v", 0.0, 0.0);
-    let held = bench.value("load.v").abs();
-    assert!(held < 1e-4, "the load moves with {held} m/s");
-    bench.to(1.02 * slips);
-    assert!(bench.value("drum.v") < -1e-2, "the rope still holds");
-    // While it slips, only 3.10 times the force resist.
-    let ratio = f64::exp(0.12 * 3.0 * PI);
-    near(bench.value("drum.grip.t"), 0.1 * (ratio - 1.0) * bench.value("drum.F_B"), 1e-6);
-    near(bench.value("drum.F_A") / bench.value("drum.F_B"), ratio, 5e-2);
+    // The pull at one end grows slowly. The rope holds until exp(0.15 * 3 pi) = 4.11 times the 50 N at the other,
+    // whichever end that is.
+    for (strong, weak, way) in [("A", "B", -1.0), ("B", "A", 1.0)] {
+        // The rope arrives at A, so a pull there is against its direction.
+        let rope = |name: &str, end: &str| match end {
+            "A" => format!("{name}.R drum.A; {name}.C {name}_mass.M"),
+            _ => format!("{name}.C drum.B; {name}.R {name}_mass.M"),
+        };
+        let source = |name: &str, end: &str| match end {
+            "A" => format!("{name}_pull.C {name}_mass.N; {name}_pull.R *"),
+            _ => format!("{name}_pull.R {name}_mass.N; {name}_pull.C *"),
+        };
+        let mut bench = circuit(
+            "post = reference; drum = M.ropes.capstan; first = M.ropes.rope; last = M.ropes.rope; \
+             grow = foundation.signal.sources.ramp(slope = {2, 'N/s'}, start = {60, 'N'}); first_pull = force; \
+             last_pull = constant_force(f0 = {50, 'N'}); first_mass = T.mass; last_mass = T.mass;",
+            &format!(
+                "post.W drum.S; grow.y first_pull.S; {}; {}; {}; {}",
+                rope("first", strong),
+                source("first", strong),
+                rope("last", weak),
+                source("last", weak)
+            ),
+        );
+        let slips = (50.0 * f64::exp(0.15 * 3.0 * PI) - 60.0) / 2.0;
+        bench.to(0.995 * slips).is("drum.v", 0.0, 0.0);
+        let held = bench.value("first_mass.v").abs();
+        assert!(held < 1e-4, "the load moves with {held} m/s");
+        bench.to(1.02 * slips);
+        assert!(way * bench.value("drum.v") > 1e-2, "the rope still holds");
+        // While it slips, only 3.10 times the force resist.
+        let grip = f64::exp(0.12 * 3.0 * PI) - 1.0;
+        let weaker = bench.value(&format!("drum.F_{weak}"));
+        near(bench.value("drum.grip.t"), -way * 0.1 * grip * weaker, 1e-6);
+        bench.audit(&["first_pull", "last_pull"]);
+    }
 }
 
 #[test]
