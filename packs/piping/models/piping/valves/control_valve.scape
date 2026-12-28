@@ -1,4 +1,4 @@
-component control_valve < piping.valves.valve_body(Kv_now = bar_flow * Kvs * (leak + (1 - leak) * share))
+component control_valve < piping.valves.valve_body(Kv_now = bar_flow * Kvs * (leak + (1 - leak) * share), open_share = share)
     % Control valve
     % A valve whose flow follows the signal s, from 0 for closed to 1 for fully open.
     %
@@ -22,6 +22,7 @@ component control_valve < piping.valves.valve_body(Kv_now = bar_flow * Kvs * (le
         openings = [0, 0.25, 0.5, 0.75, 1];          % Openings of the points of the data sheet (points)
         shares = [0, 0.1, 0.3, 0.65, 1];             % Shares of Kvs at these (points)
         t_stroke = {0, 's'};                         % Time constant with which the stem follows
+        start = 0;                                   % Opening at the start (t_stroke)
     end
 
     intermediates
@@ -30,7 +31,7 @@ component control_valve < piping.valves.valve_body(Kv_now = bar_flow * Kvs * (le
 
     if t_stroke > {0, 's'}
         variables
-            position = {value = 0, priority = priority.high};  % Opening that the stem has reached
+            position = {value = start, priority = priority.high};  % Opening that the stem has reached
         end
         equations
             t_stroke * der(position) == nozc(min(max(s, 0), 1)) - position;
@@ -45,6 +46,7 @@ component control_valve < piping.valves.valve_body(Kv_now = bar_flow * Kvs * (le
         assert(Kvs > 0, 'Kvs must be greater than 0');
         assert(range > 1, 'range must be greater than 1');
         assert(t_stroke >= {0, 's'}, 't_stroke must be 0 s or more');
+        assert(start >= 0 && start <= 1, 'start must be between 0 and 1');
         assert(all(diff(openings) > 0) && openings(1) == 0 && openings(end) == 1 && numel(openings) == numel(shares), ...
             'openings must rise from 0 to 1 and have as many values as shares');
         assert(all(diff(shares) >= 0) && shares(1) >= 0 && abs(shares(end) - 1) < 1e-9, 'shares must rise from 0 or more to 1');

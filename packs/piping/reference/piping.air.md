@@ -225,7 +225,7 @@ The default values are typical of the ventilation of a house.
 
 | Fault | Default | Unit | Meaning |
 | --- | --- | --- | --- |
-| `dusty` |  |  | Dust on the blades and the filter takes a part of the pressure |
+| `dusty` |  |  | Dust on the blades takes a part of the pressure that the fan gives |
 | `dusty.left` | `0.7` |  | Rise that is left, as a share |
 
 Equations from `foundation.gas.branch`:
@@ -302,12 +302,12 @@ end
 
 faults
     fault dusty
-        % Dust on the blades and the filter takes a part of the pressure
+        % Dust on the blades takes a part of the pressure that the fan gives
         parameters
             left = 0.7;  % Rise that is left, as a share
         end
         changes
-            rise = rise * (1 - (1 - left) * severity);
+            rise = rise - nozc(max(rise, {0, 'Pa'})) * (1 - left) * severity;
         end
         equations
             assert(left > 0 && left <= 1, 'left must be above 0 and at most 1');

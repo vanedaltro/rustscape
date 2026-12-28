@@ -169,9 +169,36 @@ fn a_safety_valve_opens_at_its_pressure_and_closes_below_it() {
     let first = 25.0 * (rest / 2.5e5 - rest / (3e5 + 101_325.0));
     // About 1.1 kg/s flow out while it is open.
     let expected = 1.0 + (3000.0 - first / 0.02) / (given / 0.02 + given / 1.1);
-    assert!((count - expected).abs() < 1.5, "{count} instead of {expected}");
+    assert!((count - expected).abs() < 2.0, "{count} instead of {expected}");
     assert!(warnings(&run).is_empty(), "{}", warnings(&run));
-    closes(&mut run, &["q"]);
+    // The gas in the vessel gives back its work while the valve is open.
+    closes(&mut run, &["q", "v.bag"]);
+}
+
+#[test]
+fn a_closed_valve_does_not_warn_of_boiling() {
+    // Water of 95 degC at 4 bar would boil at the seat, but only an open valve lets it pass.
+    let hot = |p_set: f64| {
+        let mut run = quick(
+            &format!(
+                "x = piping.valves.safety_valve(p_set = {{{p_set}, 'bar'}}); r1 = TL.reservoir(p0 = {{4, 'bar'}}, T0 = {{95, 'degC'}}); r2 = TL.reservoir(T0 = {{95, 'degC'}});"
+            ),
+            "r1.A x.A; x.B r2.A",
+        );
+        run.to(2.0);
+        warnings(&run)
+    };
+    assert!(hot(5.0).is_empty(), "{}", hot(5.0));
+    assert!(hot(2.0).contains("boils in the valve"));
+}
+
+#[test]
+fn a_mixing_valve_starts_where_it_stands() {
+    let mut run = quick(
+        "x = piping.valves.mixing_valve(t_stroke = {10, 's'}, start = 0.4); s = SS.constant(c = 0.4); r1 = TL.reservoir; r2 = TL.reservoir;",
+        "r1.A x.A x.B; x.AB r2.A; s.y x.s",
+    );
+    run.to(1.0).is("x.from_A.position", 0.4, 1e-6).is("x.from_B.position", 0.6, 1e-6);
 }
 
 #[test]

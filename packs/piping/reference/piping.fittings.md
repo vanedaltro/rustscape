@@ -96,7 +96,7 @@ Joins parts at different heights. B lies above A by rise. Networks know no heigh
 Mass: passes on all of it.
 Energy: the liquid gives the work mdot gravity rise to its weight, which counts as lost here and comes back where the liquid goes down.
 Limits: the water of the pipe beside it does not take part. For a flow by warmth alone, put one element into the warm and one into the cold pipe, each connected
-to volumes with the temperature of its pipe.
+at both ends to volumes with the temperature of its pipe.
 
 | Node | Domain | Meaning |
 | --- | --- | --- |

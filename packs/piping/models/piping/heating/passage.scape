@@ -1,5 +1,6 @@
 component (Hidden = true) passage < foundation.thermal_liquid.branch(port_distance = {1, 'mm'})
     % Way of the water into a body, with a flow coefficient
+    % T_in is the temperature of the water that comes from A, or that at B without a flow.
 
     parameters
         Kv = 5;  % Flow in m^3/h of water at 1 bar
@@ -12,6 +13,7 @@ component (Hidden = true) passage < foundation.thermal_liquid.branch(port_distan
     equations
         assert(Kv > 0, 'Kv must be greater than 0');
         dp == piping.valves.kv_loss(Kv * {1, 'm^3/hr'}, mdot, rho, {10, 'Pa'});
-        T_in == A.T;
+        % At rest nothing says how warm the end of a closed pipe at A is, so that must not count then.
+        T_in == B.T + (A.T - B.T) * mdot^2 / (mdot^2 + {1e-3, 'kg/s'}^2);
     end
 end

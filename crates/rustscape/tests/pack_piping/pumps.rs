@@ -187,19 +187,19 @@ fn a_circulator_that_is_off_starts_and_runs_up() {
 }
 
 /// Flows at P and S and the pressure at the entry of the throat, from the balance of momentum.
+/// What leaves the throat at its entry gives it no momentum.
 fn jet([p, s, d]: [f64; 3]) -> [f64; 3] {
     let (a, whole) = (disc(0.005), disc(0.010));
     let ring = whole - a;
-    let flows = |p_o: f64| {
-        (a * (2000.0 * (p - p_o) / 1.05).sqrt(), ring * (2000.0 * (s - p_o).max(0.0) / 1.1).sqrt())
-    };
-    let p_o = root(-3e5, s, |p_o| {
+    let speed = |fall: f64, k: f64| fall.signum() * (2000.0 * fall.abs() / k).sqrt();
+    let flows = |p_o: f64| (a * speed(p - p_o, 1.05), ring * speed(s - p_o, 1.1));
+    let p_o = root(-3e5, p.max(s).max(d), |p_o| {
         let (m_p, m_s) = flows(p_o);
         let v = (m_p + m_s) / (1000.0 * whole);
         // Pressure behind the throat from forces on the liquid in it, then friction and diffuser
-        let thrust = (m_p * m_p / a + m_s * m_s / ring) / 1000.0;
-        let p_mixed = p_o + (thrust - (m_p + m_s) * v) / whole;
-        p_mixed + (1.0 - 0.25) * 500.0 * v * v - d
+        let thrust = (m_p.max(0.0).powi(2) / a + m_s.max(0.0).powi(2) / ring) / 1000.0;
+        let p_mixed = p_o + thrust / whole - 1000.0 * v * v.abs();
+        p_mixed + (1.0 - 0.25) * 500.0 * v * v.abs() - d
     });
     let (m_p, m_s) = flows(p_o);
     [m_p, m_s, p_o]
@@ -226,6 +226,21 @@ fn a_jet_pump_follows_the_momentum_in_its_throat() {
         near(run.value("x.suction.mdot"), m_s, 1e-3);
         near(run.value("x.ratio"), m_s / m_p, 1e-3);
         near(run.value("x.p_o"), p_o, 1e-3);
+    }
+}
+
+#[test]
+fn a_jet_pump_with_too_much_pressure_behind_it_flows_backwards() {
+    // No port takes water in from a lower pressure, whatever drives it.
+    for pressures in [[4e5, 1.0e5, 3.5e5], [1e5, 1.0e5, 1.5e5], [4e5, 2.0e5, 3.0e5]] {
+        let mut run = jet_circuit(pressures);
+        let [m_p, m_s, p_o] = jet(pressures);
+        assert!(m_s < 0.0);
+        assert!((m_p > 0.0) == (pressures[0] > pressures[2]), "{m_p}");
+        near(run.value("x.drive.mdot"), m_p, 1e-3);
+        near(run.value("x.suction.mdot"), m_s, 1e-3);
+        near(run.value("x.p_o"), p_o, 1e-3);
+        closes(&mut run, &[]);
     }
 }
 

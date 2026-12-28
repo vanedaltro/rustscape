@@ -39,7 +39,8 @@ component circulator < piping.pumps.wet_end(turn = speed, taken = shaft_power / 
 
     intermediates
         wanted = nozc(min(max(u, 0), 1));
-        forward = nozc(min(max(volume_flow, {0, 'm^3/s'}), 2 * V_max));
+        % The root keeps the flow above zero without a condition, which would flicker in a circuit at rest.
+        forward = nozc(min((volume_flow + sqrt(volume_flow^2 + (1e-4 * V_max)^2)) / 2, 2 * V_max));
     end
 
     if mode == piping.pumps.circulator_mode.speed

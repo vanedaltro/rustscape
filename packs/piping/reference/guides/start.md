@@ -61,14 +61,15 @@ There are functions for [curves of pumps and fans](../piping.data_sheets.md#pump
 - Water at rest between two parts exchanges heat as if 1 mm of it lay between them, and in valves 1 cm. This stands for the slow turning of the water, and it is about 0.6 W/K and 0.06 W/K.
 - A mixing valve only mixes if the water that returns reaches its port B before the returns of other branches join.
 - A tank that runs empty lets less water flow and warns. A pump behind it then finds no pressure; the run stops below 0.1 bar.
-- A wave pipe does not follow a column that breaks. If the pressure falls to that of vapour, the run stops there.
+- A wave pipe does not follow a column that breaks. The run stops when the pressure falls to 0.1 bar, the lowest of the water of the library.
+- Water that rises by its warmth needs an [elevation](../piping.fittings.md#elevation) in the warm and one in the cold pipe, each between volumes with the temperature of its pipe. With a volume at one end only, the run does not start.
 - A solar collector without flow becomes hotter than the 100 °C at which the water of the library ends.
 - A safety valve at a small volume opens and closes many times a second, which costs steps.
 
 ## How it was checked
 
-The tests in `crates/rustscape/tests/pack_piping` compare the flows of pumps and fans with the place where the curves cross, in series, in parallel and at other speeds, the jet pump with the balance of momentum in its throat, valves with the definition of Kv, with IEC 60534-2-1 where hot water boils and with the measurements of Weisbach, and tees with the formulas of Gardel for dividing and joining, and within 0.15 with a table of handbooks. Pipes agree with the closed forms for their heat, waves with Joukowsky, Michaud and the period 4 L/c, tanks with Torricelli and Boyle, and a buffer tank with a row of mixed vessels. Radiators, floors, collectors and rooms are solved a second time without the parts. In the flat, the energy of a whole day and the mass of the water close. Every fault and every refused parameter has a test. No part was compared with a measurement of a real one.
+The tests in `crates/rustscape/tests/pack_piping` compare the flows of pumps and fans with the place where the curves cross, in series, in parallel and at other speeds, the jet pump with the balance of momentum in its throat, also backwards, valves with the definition of Kv, with IEC 60534-2-1 where hot water boils and with the measurements of Weisbach, and tees with the formulas of Gardel for dividing and joining, and within 0.15 with a table of handbooks. Pipes agree with the closed forms for their heat, waves with Joukowsky, Michaud and the period 4 L/c, tanks with Torricelli and Boyle, and a buffer tank with a row of mixed vessels. Water that goes round by its warmth alone agrees with the difference of the weights. Radiators, floors, collectors and rooms are solved a second time without the parts. In the flat, the energy of a whole day and the mass of the water close. Every fault and every refused parameter has a test. No part was compared with a measurement of a real one.
 
 ## What is missing
 
-Pumps as turbines, side channel pumps, fans that stall, the inertia of pump shafts (add it at R), columns of water that break, heat stored in the ground, warmth that rises through a circuit by itself, moist air, noise, dampers with several blades, and boilers with a store for hot water.
+Pumps as turbines, side channel pumps, fans that stall, the inertia of pump shafts (add it at R), columns of water that break, heat stored in the ground, moist air, noise, dampers with several blades, and boilers with a store for hot water.

@@ -39,12 +39,15 @@ component (Hidden = true) throat
         % Each flow counts for the density as much as it moves.
         rho_mean = (rho_P * (m_P^2 + small^2) + rho_S * (m_S^2 + small^2)) / (m_P^2 + m_S^2 + 2 * small^2);
         c = 1 / (2 * rho);
-        wanted = c * (2 * square_P / (a * whole) + 2 * square_S / (ring * whole) - (1 + K_behind) * square / whole^2);
+        wanted = c * (2 * thrust_P / (a * whole) + 2 * thrust_S / (ring * whole) - (1 + K_behind) * square / whole^2);
         both = m_P + m_S;
-        % Squares with the sign of the flow, so that a flow backwards loses what a flow forwards gains
+        % Squares with the sign of the flow, so that a flow loses pressure in both directions
         square_P = m_P * sqrt(m_P^2 + small^2);
         square_S = m_S * sqrt(m_S^2 + small^2);
         square = both * sqrt(both^2 + small^2);
+        % Only what enters the throat here pushes the liquid in it: the square of a flow forwards, and nothing of one backwards
+        thrust_P = (m_P^2 + square_P) / 2;
+        thrust_S = (m_S^2 + square_S) / 2;
     end
 
     equations

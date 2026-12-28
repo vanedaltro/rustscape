@@ -32,7 +32,7 @@ fn a_radiator_gives_what_its_exponent_says() {
     let flow = 0.036;
     let mut run =
         heated("piping.heating.radiator", ROOM, "air.B x.H; air.A z.H", [flow, 348.15], 1e5);
-    let heat = |t: f64| 300.0 * ((t - 293.15) / 50.0).powf(1.3);
+    let heat = |t: f64| 300.0 * ((t - 293.15).max(0.0) / 50.0).powf(1.3);
     let row = cells(5, flow, 348.15, heat);
     near(run.value("x.water(5).T"), row[4], 1e-5);
     near(run.value("x.P"), row.iter().map(|t| heat(*t)).sum(), 1e-4);
@@ -88,7 +88,8 @@ fn a_boiler_warms_the_water_and_burns_fuel_for_it() {
     closes(&mut run, &["q", "x.burner"]);
     // Below the smallest flame it burns with that, or not at all.
     let rests = on(0.1);
-    near(rests.value("x.T"), 328.15, 1e-6);
+    // The friction at both ends gives the water a thousandth of a kelvin.
+    near(rests.value("x.T"), 328.15, 1e-5);
     assert!(rests.value("x.on") == 0.0 && rests.value("x.P_fuel") == 0.0);
     let mut run = quick(
         "x = piping.heating.boiler; u = SS.ramp(slope = {-1e-3, '1/s'}, start = 0.3, t_stop = {150, 's'}); q = TLS.constant_mass_flow(mdot0 = {0.3, 'kg/s'}); r1 = TL.reservoir; r2 = TL.reservoir;",
@@ -114,6 +115,25 @@ fn a_boiler_without_flow_stops_at_its_limit() {
     near(hottest - 273.15, 90.0, 1e-2);
     assert!(run.value("x.on") == 0.0);
     assert!(warnings(&run).contains("T_limit"), "{}", warnings(&run));
+}
+
+#[test]
+fn a_boiler_at_a_closed_pipe_starts_and_warms_what_it_holds() {
+    // Nothing says how warm the end of the closed pipe is, wherever the boiler starts from.
+    for start in [293.15, 320.0] {
+        let mut run = quick(
+            &format!(
+                "{WATER} x = piping.heating.boiler(p_start = {{3, 'bar'}}, T_start = {{{start}, 'K'}}); u = SS.constant(c = 1); a = TL.cap; r1 = TL.reservoir(p0 = {{3, 'bar'}});"
+            ),
+            "w.A r1.A x.B; a.A x.A; u.y x.u",
+        );
+        run.to(50.0);
+        // 20 kW for 50 s into 8 l of water and 8 kJ/K of metal, which follows 5 s behind
+        let (water, metal, rate) = (8.0 * 4200.0, 8000.0, 20e3 / (8.0 * 4200.0 + 8000.0));
+        let behind = 5.0 * rate * metal / (water + metal);
+        near(run.value("x.T") - start, 50.0 * rate + behind, 5e-3);
+        closes(&mut run, &["x.burner"]);
+    }
 }
 
 #[test]

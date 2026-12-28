@@ -87,9 +87,11 @@ Equations from `piping.valves.valve_body`:
 ```scape
 intermediates
     Kv_now = {1, 'm^3/hr'};
+    open_share = 1;
     % The side that the liquid comes from decides when it boils.
-    p_in = nozc(max(A.p, B.p));
-    T_in = if nozc(dp >= {0, 'Pa'}), A.T else B.T end;
+    % Written without conditions, which would flicker in a circuit at rest.
+    p_in = (A.p + B.p + sqrt(dp^2 + dp_laminar^2)) / 2;
+    T_in = T_mean + (A.T - B.T) / 2 * dp / sqrt(dp^2 + dp_laminar^2);
     p_vapor = tablelookup(A.T_TLU, A.p_vapor_TLU, T_in, interpolation = smooth, extrapolation = nearest);
     F_F = 0.96 - 0.28 * sqrt(p_vapor / p_critical);
     dp_choked = F_L^2 * nozc(max(p_in - F_F * p_vapor, {1, 'Pa'}));
@@ -101,7 +103,7 @@ equations
     assert(F_L > 0 && F_L <= 1, 'F_L must be above 0 and at most 1');
     assert(p_critical > {0, 'Pa'}, 'p_critical must be greater than 0 Pa');
     assert(dp_laminar > {0, 'Pa'}, 'dp_laminar must be greater than 0 Pa');
-    assert(abs(dp) <= dp_choked, 'the liquid boils in the valve, so the flow does not grow any more', Action = simscape.enum.assert.action.warn);
+    assert(abs(dp) <= dp_choked || open_share < 0.001, 'the liquid boils in the valve, so the flow does not grow any more', Action = simscape.enum.assert.action.warn);
     % Where the liquid boils, the pressure difference rises steeply: by 1 bar for each 0.01 % of the flow.
     dp == piping.valves.kv_loss(Kv_now, mdot, rho, dp_laminar) + {1e9, 'Pa'} * (nozc(max(mdot / most - 1, 0)) - nozc(max(-mdot / most - 1, 0)));
 end
@@ -167,6 +169,7 @@ The default values are typical of a small globe valve.
 | `openings` | `[0, 0.25, 0.5, 0.75, 1]` | `1 by 5 array` | Openings of the points of the data sheet (points) |
 | `shares` | `[0, 0.1, 0.3, 0.65, 1]` | `1 by 5 array` | Shares of Kvs at these (points) |
 | `t_stroke` | `0` | `s` | Time constant with which the stem follows |
+| `start` | `0` |  | Opening at the start (t\_stroke) |
 
 | Variable | Start | Unit | Meaning |
 | --- | --- | --- | --- |
@@ -174,7 +177,7 @@ The default values are typical of a small globe valve.
 | `Phi` | `0` | `W` | Energy flow into A |
 | `work` | `0` | `W` | Power given to the liquid |
 | `dp` | `0` | `Pa` | Pressure of A above B |
-| `position` | `0` |  | Opening that the stem has reached |
+| `position` | `start` |  | Opening that the stem has reached |
 
 | Fault | Default | Unit | Meaning |
 | --- | --- | --- | --- |
@@ -225,9 +228,11 @@ Equations from `piping.valves.valve_body`:
 ```scape
 intermediates
     Kv_now = {1, 'm^3/hr'};
+    open_share = 1;
     % The side that the liquid comes from decides when it boils.
-    p_in = nozc(max(A.p, B.p));
-    T_in = if nozc(dp >= {0, 'Pa'}), A.T else B.T end;
+    % Written without conditions, which would flicker in a circuit at rest.
+    p_in = (A.p + B.p + sqrt(dp^2 + dp_laminar^2)) / 2;
+    T_in = T_mean + (A.T - B.T) / 2 * dp / sqrt(dp^2 + dp_laminar^2);
     p_vapor = tablelookup(A.T_TLU, A.p_vapor_TLU, T_in, interpolation = smooth, extrapolation = nearest);
     F_F = 0.96 - 0.28 * sqrt(p_vapor / p_critical);
     dp_choked = F_L^2 * nozc(max(p_in - F_F * p_vapor, {1, 'Pa'}));
@@ -239,7 +244,7 @@ equations
     assert(F_L > 0 && F_L <= 1, 'F_L must be above 0 and at most 1');
     assert(p_critical > {0, 'Pa'}, 'p_critical must be greater than 0 Pa');
     assert(dp_laminar > {0, 'Pa'}, 'dp_laminar must be greater than 0 Pa');
-    assert(abs(dp) <= dp_choked, 'the liquid boils in the valve, so the flow does not grow any more', Action = simscape.enum.assert.action.warn);
+    assert(abs(dp) <= dp_choked || open_share < 0.001, 'the liquid boils in the valve, so the flow does not grow any more', Action = simscape.enum.assert.action.warn);
     % Where the liquid boils, the pressure difference rises steeply: by 1 bar for each 0.01 % of the flow.
     dp == piping.valves.kv_loss(Kv_now, mdot, rho, dp_laminar) + {1e9, 'Pa'} * (nozc(max(mdot / most - 1, 0)) - nozc(max(-mdot / most - 1, 0)));
 end
@@ -254,7 +259,7 @@ end
 
 if t_stroke > {0, 's'}
     variables
-        position = {value = 0, priority = priority.high};  % Opening that the stem has reached
+        position = {value = start, priority = priority.high};  % Opening that the stem has reached
     end
     equations
         t_stroke * der(position) == nozc(min(max(s, 0), 1)) - position;
@@ -269,6 +274,7 @@ equations
     assert(Kvs > 0, 'Kvs must be greater than 0');
     assert(range > 1, 'range must be greater than 1');
     assert(t_stroke >= {0, 's'}, 't_stroke must be 0 s or more');
+    assert(start >= 0 && start <= 1, 'start must be between 0 and 1');
     assert(all(diff(openings) > 0) && openings(1) == 0 && openings(end) == 1 && numel(openings) == numel(shares), ...
         'openings must rise from 0 to 1 and have as many values as shares');
     assert(all(diff(shares) >= 0) && shares(1) >= 0 && abs(shares(end) - 1) < 1e-9, 'shares must rise from 0 or more to 1');
@@ -454,6 +460,7 @@ The default values are typical of a valve in a small heating circuit.
 | `range` | `50` |  | Largest over smallest flow coefficient that each way controls |
 | `leak` | `1e-3` |  | Share of Kvs that a closed way lets pass |
 | `t_stroke` | `0` | `s` | Time constant with which the valve follows |
+| `start` | `0` |  | Position at the start, as for s (t\_stroke) |
 
 | Part | Component | Meaning |
 | --- | --- | --- |
@@ -641,9 +648,11 @@ Equations from `piping.valves.valve_body`:
 ```scape
 intermediates
     Kv_now = {1, 'm^3/hr'};
+    open_share = 1;
     % The side that the liquid comes from decides when it boils.
-    p_in = nozc(max(A.p, B.p));
-    T_in = if nozc(dp >= {0, 'Pa'}), A.T else B.T end;
+    % Written without conditions, which would flicker in a circuit at rest.
+    p_in = (A.p + B.p + sqrt(dp^2 + dp_laminar^2)) / 2;
+    T_in = T_mean + (A.T - B.T) / 2 * dp / sqrt(dp^2 + dp_laminar^2);
     p_vapor = tablelookup(A.T_TLU, A.p_vapor_TLU, T_in, interpolation = smooth, extrapolation = nearest);
     F_F = 0.96 - 0.28 * sqrt(p_vapor / p_critical);
     dp_choked = F_L^2 * nozc(max(p_in - F_F * p_vapor, {1, 'Pa'}));
@@ -655,7 +664,7 @@ equations
     assert(F_L > 0 && F_L <= 1, 'F_L must be above 0 and at most 1');
     assert(p_critical > {0, 'Pa'}, 'p_critical must be greater than 0 Pa');
     assert(dp_laminar > {0, 'Pa'}, 'dp_laminar must be greater than 0 Pa');
-    assert(abs(dp) <= dp_choked, 'the liquid boils in the valve, so the flow does not grow any more', Action = simscape.enum.assert.action.warn);
+    assert(abs(dp) <= dp_choked || open_share < 0.001, 'the liquid boils in the valve, so the flow does not grow any more', Action = simscape.enum.assert.action.warn);
     % Where the liquid boils, the pressure difference rises steeply: by 1 bar for each 0.01 % of the flow.
     dp == piping.valves.kv_loss(Kv_now, mdot, rho, dp_laminar) + {1e9, 'Pa'} * (nozc(max(mdot / most - 1, 0)) - nozc(max(-mdot / most - 1, 0)));
 end
@@ -773,9 +782,11 @@ Equations from `piping.valves.valve_body`:
 ```scape
 intermediates
     Kv_now = {1, 'm^3/hr'};
+    open_share = 1;
     % The side that the liquid comes from decides when it boils.
-    p_in = nozc(max(A.p, B.p));
-    T_in = if nozc(dp >= {0, 'Pa'}), A.T else B.T end;
+    % Written without conditions, which would flicker in a circuit at rest.
+    p_in = (A.p + B.p + sqrt(dp^2 + dp_laminar^2)) / 2;
+    T_in = T_mean + (A.T - B.T) / 2 * dp / sqrt(dp^2 + dp_laminar^2);
     p_vapor = tablelookup(A.T_TLU, A.p_vapor_TLU, T_in, interpolation = smooth, extrapolation = nearest);
     F_F = 0.96 - 0.28 * sqrt(p_vapor / p_critical);
     dp_choked = F_L^2 * nozc(max(p_in - F_F * p_vapor, {1, 'Pa'}));
@@ -787,7 +798,7 @@ equations
     assert(F_L > 0 && F_L <= 1, 'F_L must be above 0 and at most 1');
     assert(p_critical > {0, 'Pa'}, 'p_critical must be greater than 0 Pa');
     assert(dp_laminar > {0, 'Pa'}, 'dp_laminar must be greater than 0 Pa');
-    assert(abs(dp) <= dp_choked, 'the liquid boils in the valve, so the flow does not grow any more', Action = simscape.enum.assert.action.warn);
+    assert(abs(dp) <= dp_choked || open_share < 0.001, 'the liquid boils in the valve, so the flow does not grow any more', Action = simscape.enum.assert.action.warn);
     % Where the liquid boils, the pressure difference rises steeply: by 1 bar for each 0.01 % of the flow.
     dp == piping.valves.kv_loss(Kv_now, mdot, rho, dp_laminar) + {1e9, 'Pa'} * (nozc(max(mdot / most - 1, 0)) - nozc(max(-mdot / most - 1, 0)));
 end

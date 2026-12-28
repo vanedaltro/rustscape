@@ -2,7 +2,7 @@
 
 use std::f64::consts::PI;
 
-use crate::{Bench, FIXED, G, bench, closes, disc, near};
+use crate::{Bench, FIXED, G, bench, closes, disc, near, quick};
 
 /// A part with a given mass flow through it, in water that does not change.
 fn pushed(part: &str, flow: f64) -> Bench {
@@ -76,4 +76,29 @@ fn a_height_takes_pressure_and_gives_it_back() {
     run.to(1.0);
     near(run.value("f.dp"), 1e5, 1e-9);
     closes(&mut run, &["x", "y"]);
+}
+
+#[test]
+fn warm_water_rises_and_goes_round_by_itself() {
+    // Volumes at the four corners: the left side is kept at 350 K, the right one at 300 K.
+    let corner = |name: &str, t: f64, p: f64| {
+        format!(
+            "{name} = TL.constant_volume_chamber(volume = {{5, 'l'}}, T.value = {{{t}, 'K'}}, p.value = {{{p}, 'Pa'}}); "
+        )
+    };
+    let mut parts = corner("a1", 350.0, 2e5) + &corner("a2", 350.0, 1.71e5);
+    parts += &(corner("b1", 300.0, 2e5) + &corner("b2", 300.0, 1.71e5));
+    parts += "up = piping.fittings.elevation; down = piping.fittings.elevation(rise = {-3, 'm'}); f = piping.fittings.fitting(K = 10); g = piping.fittings.fitting(K = 10);
+        warm = TS.constant_temperature(T0 = {350, 'K'}); cold = TS.constant_temperature(T0 = {300, 'K'}); z = TE.reference;
+        v = piping.storage.expansion_vessel(p_start = {1.71e5, 'Pa'}, p_gas = {0.5, 'bar'}, V_nominal = {5, 'l'});";
+    let mut run = quick(
+        &parts,
+        "a1.A up.A g.B; up.B a2.A f.A; f.B b2.A down.A v.A; down.B b1.A g.A; warm.B a1.H a2.H; cold.B b1.H b2.H; warm.A cold.A z.H",
+    );
+    run.to(3000.0);
+    // Steam tables: 973.7 and 996.5 kg/m^3. Their difference over 3 m drives the flow through both fittings.
+    let (light, dense) = (973.7, 996.5);
+    let drive = (dense - light) * G * 3.0;
+    let flow = disc(0.025) * (2.0 * drive / (10.0 / light + 10.0 / dense)).sqrt();
+    near(run.value("f.mdot"), flow, 1e-2);
 }

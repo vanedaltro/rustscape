@@ -194,7 +194,7 @@ of foundation.fluid.wall\_friction.
 Mass: stores what has entered less what has left.
 Energy: stores the mass times u. Friction warms the liquid.
 Limits: take several pipes in series where the friction is large compared with the waves or where temperatures travel. Where the pressure falls to
-that of vapour the column breaks, which this part does not follow; the run then stops. Warmth does not raise the pressure of a closed pipe.
+that of vapour the column breaks, which this part does not follow; the run stops before, at the lowest pressure of the liquid. Warmth does not raise the pressure of a closed pipe.
 The default values are typical of a steel main of 1 km. piping.data\_sheets.wave\_speed finds c from the wall of the pipe.
 
 | Node | Domain | Meaning |

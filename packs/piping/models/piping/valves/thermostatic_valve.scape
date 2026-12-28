@@ -1,4 +1,4 @@
-component thermostatic_valve < piping.valves.valve_body(Kv_now = bar_flow * (Kvs * leak + (1 - leak) * Kv_felt))
+component thermostatic_valve < piping.valves.valve_body(Kv_now = bar_flow * (Kvs * leak + (1 - leak) * Kv_felt), open_share = Kv_felt / Kvs)
     % Thermostatic valve
     % A valve for a radiator that closes as the room at S becomes warm.
     %

@@ -1,4 +1,4 @@
-component (Hidden = true) seat < piping.valves.valve_body(Kv_now = bar_flow * Kv_seat * (leak + (1 - leak) * lift))
+component (Hidden = true) seat < piping.valves.valve_body(Kv_now = bar_flow * Kv_seat * (leak + (1 - leak) * lift), open_share = lift)
     % Seat of a safety valve for liquids
 
     inputs

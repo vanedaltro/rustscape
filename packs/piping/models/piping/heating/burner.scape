@@ -48,6 +48,15 @@ component (Hidden = true) burner
         fire = asked * cool * nozc(min(max(u, share_min), 1));
     end
 
+    intermediates(Access = private, Energy = stored)
+        kept = {0, 'J'};
+    end
+
+    intermediates(Access = private, Energy = lost)
+        % The heat goes on through H, and none is lost here.
+        rest = {0, 'W'};
+    end
+
     equations(Initial = true)
         asked == (if u >= share_min, 1 else 0 end);
         cool == (if H.T < T_limit, 1 else 0 end);

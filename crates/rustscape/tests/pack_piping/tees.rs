@@ -1,7 +1,7 @@
 //! Losses in tees: all ways of dividing and joining, against Gardel's formulas in their published
 //! form, a table of handbooks, symmetry, and the loss of energy.
 
-use crate::{Bench, FIXED, bench, closes, disc, near};
+use crate::{Bench, FIXED, bench, closes, disc, near, root};
 
 /// Loss coefficients relative to the whole flow, for a tee with given flows in kg/s at two ports. The third is open.
 /// The result is the total pressure at each port above that at A.
@@ -117,7 +117,26 @@ fn a_tee_loses_energy_in_every_pattern() {
 }
 
 #[test]
-fn a_tee_finds_its_flows_between_three_pressures() {
+fn a_tee_divides_a_flow_between_two_branches() {
+    // Behind the tee, each branch has a loss coefficient of 5 and the same pressure at its end.
+    let mut run = bench(
+        &format!(
+            "{FIXED} x = piping.fittings.tee; f = piping.fittings.fitting(K = 5); g = piping.fittings.fitting(K = 5);
+            r1 = TL.reservoir(p0 = {{3e5, 'Pa'}}); r2 = TL.reservoir(p0 = {{2.8e5, 'Pa'}});"
+        ),
+        "w.A r1.A x.A; x.B f.A; x.C g.A; f.B g.B r2.A",
+    );
+    run.to(5.0);
+    let along = |q: f64| dividing(q, 1.0, 0.0)[0] + 5.0 * (1.0 - q) * (1.0 - q);
+    let aside = |q: f64| dividing(q, 1.0, 0.0)[1] + 5.0 * q * q;
+    let q = root(0.01, 0.99, |q| along(q) - aside(q));
+    let whole = (2000.0 * 2e4 / along(q)).sqrt() * disc(0.025);
+    near(run.value("x.way_A.mdot"), whole, 1e-3);
+    near(run.value("x.way_C.mdot"), -whole * q, 1e-3);
+}
+
+#[test]
+fn a_fast_flow_in_a_tee_draws_water_from_a_lower_pressure() {
     let mut run = bench(
         &format!(
             "{FIXED} x = piping.fittings.tee; r1 = TL.reservoir(p0 = {{3e5, 'Pa'}}); r2 = TL.reservoir(p0 = {{2.9e5, 'Pa'}}); r3 = TL.reservoir(p0 = {{2.8e5, 'Pa'}});"
@@ -125,11 +144,9 @@ fn a_tee_finds_its_flows_between_three_pressures() {
         "w.A r1.A x.A; r2.A x.B; r3.A x.C",
     );
     run.to(5.0);
-    let flows = ["A", "B", "C"].map(|leg| run.value(&format!("x.way_{leg}.mdot")));
-    near(flows[0], -flows[1] - flows[2], 1e-9);
-    let q = -flows[2] / flows[0];
-    let dynamic = (flows[0] / disc(0.025)).powi(2) / 2000.0;
-    let [to_run, to_branch] = dividing(q, 1.0, 0.0);
-    close(1e4 / dynamic, to_run, 3e-3);
-    close(2e4 / dynamic, to_branch, 3e-3);
+    // No other pattern of flow has a solution at these pressures: C lies as far below B as A above it.
+    let q = root(0.01, 0.5, |q| joining(q, 1.0, 0.0).iter().sum());
+    let whole = (2000.0 * 1e4 / joining(q, 1.0, 0.0)[0]).sqrt() * disc(0.025);
+    near(run.value("x.way_B.mdot"), -whole, 2e-3);
+    near(run.value("x.way_C.mdot"), whole * q, 5e-3);
 }

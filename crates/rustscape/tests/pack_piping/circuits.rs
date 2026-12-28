@@ -60,6 +60,8 @@ fn a_flat_is_heated_for_a_day_and_its_water_and_energy_add_up() {
     assert!(run.value("x.vessel.bag.p") > 2.5e5);
     let report = run.audit(&[
         "x.boiler.burner",
+        // The gas gives back its work as the water cools down.
+        "x.vessel.bag",
         "x.pump",
         "x.floor_pump",
         "x.outside",
@@ -72,9 +74,37 @@ fn a_flat_is_heated_for_a_day_and_its_water_and_energy_add_up() {
     ]);
     // The heat of the burner is that of the fuel times an efficiency near 1.
     let burner = report.account("x.boiler.burner").unwrap();
-    let share = burner.heat / (run.value("x.fuel") * 3.6e6);
+    let share = burner.heat / run.value("x.fuel");
     assert!(share > 0.95 && share < 1.06, "{share}");
     assert!(warnings(&run).is_empty(), "{}", warnings(&run));
+}
+
+#[test]
+fn the_flat_starts_in_any_weather_and_with_other_numbers() {
+    // All water rests at the start, so nothing may depend on the sign of a flow of zero.
+    for (options, relative) in [
+        ("Q_boiler = {6, 'kW'}", 1e-6),
+        ("T_floor = {30, 'degC'}", 1e-7),
+        ("T_mean = {-10, 'degC'}", 1e-7),
+        (
+            "T_mean = {-0.21, 'degC'}, T_floor = {28.35, 'degC'}, Q_boiler = {5.43, 'kW'}, p_fill = {2.674, 'bar'}, T_swing = {7.87, 'K'}",
+            1e-8,
+        ),
+        (
+            "T_mean = {0.79, 'degC'}, T_floor = {38.32, 'degC'}, Q_boiler = {7.32, 'kW'}, p_fill = {2.465, 'bar'}, T_swing = {7.62, 'K'}",
+            1e-8,
+        ),
+    ] {
+        let settings = Settings {
+            relative_tolerance: relative,
+            absolute_tolerance: relative / 100.0,
+            ..Settings::default()
+        };
+        let flat = FLAT.replace("heating_circuit", &format!("heating_circuit({options})"));
+        let mut run = Bench::with("piping", &flat, settings, &[]);
+        run.to(30.0);
+        assert!(run.value("x.pump.V") > 0.0, "{options}");
+    }
 }
 
 #[test]

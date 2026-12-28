@@ -1,4 +1,4 @@
-component shut_off_valve < piping.valves.valve_body(Kv_now = bar_flow * (Kv_one / sqrt(K_open) * leak + (1 - leak) * Kv_one * free / sqrt(1 + (K_open - 1) * free^2)), F_L = 0.7)
+component shut_off_valve < piping.valves.valve_body(Kv_now = bar_flow * (Kv_one / sqrt(K_open) * leak + (1 - leak) * Kv_one * free / sqrt(1 + (K_open - 1) * free^2)), open_share = free, F_L = 0.7)
     % Gate, ball or butterfly valve
     % A valve that opens and closes a pipe. The signal s goes from 0 for closed to 1 for fully open.
     %

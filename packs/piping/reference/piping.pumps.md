@@ -176,7 +176,7 @@ faults
             head_left = 0.85;  % Head that is left, as a share
         end
         changes
-            given = given - rise * (1 - head_left) * severity;
+            given = given - nozc(max(rise, {0, 'm'})) * (1 - head_left) * severity;
         end
         equations
             assert(head_left > 0 && head_left <= 1, 'head_left must be above 0 and at most 1');
@@ -342,7 +342,8 @@ Equations:
 ```scape
 intermediates
     wanted = nozc(min(max(u, 0), 1));
-    forward = nozc(min(max(volume_flow, {0, 'm^3/s'}), 2 * V_max));
+    % The root keeps the flow above zero without a condition, which would flicker in a circuit at rest.
+    forward = nozc(min((volume_flow + sqrt(volume_flow^2 + (1e-4 * V_max)^2)) / 2, 2 * V_max));
 end
 
 if mode == piping.pumps.circulator_mode.speed
@@ -406,8 +407,8 @@ behind it p\_D - p\_o = c (2 m\_P^2/(a A) + 2 m\_S^2/((A - a) A) - (1 + K\_throa
 J. E. Gosline and M. P. O'Brien. The difference p\_D - p\_o follows its value with the time constant t\_settle, and is zero at the start.
 Mass: passes on all of it.
 Energy: passes on all of it, so the losses warm the liquid.
-Limits: for flows that go backwards all terms change their sign. That keeps the equations sound, but is no
-theory of such flows. The pressure at the entry of the throat
+Limits: a flow that goes backwards loses the same pressure and gives no momentum to the throat, which is only a rough picture
+of such flows. The pressure at the entry of the throat
 does not fall below that of vapour: the liquid boils there, less is drawn in, and there is a warning.
 The default values are typical of a small jet pump; the loss coefficients are common ones for smooth parts.
 

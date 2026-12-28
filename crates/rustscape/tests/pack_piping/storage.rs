@@ -15,7 +15,10 @@ fn an_open_tank_drains_by_torricelli() {
         run.to(time);
         near(run.value("x.level"), (0.5_f64.sqrt() - slope * time).powi(2), 1e-3);
     }
-    closes(&mut run, &[]);
+    // The air pushes the water out, and gives p dV to the tank.
+    let report = closes(&mut run, &["x.pool"]);
+    let pool = report.account("x.pool").unwrap();
+    near(pool.gained, 101_325.0 * 0.2 * (0.5 - run.value("x.level")), 1e-3);
 }
 
 #[test]
@@ -103,13 +106,15 @@ fn an_empty_expansion_vessel_lets_the_pressure_fall() {
         ),
         "w.A x.A f.A; f.B r1.A",
     );
-    run.to(10.0);
-    assert!(run.value("x.bag.p") > 1.9e5);
+    // The gas alone keeps up 2.01 bar until the water is out after some 7 s.
+    run.to(5.0);
+    assert!(run.value("x.bag.p") > 2.01e5);
     run.to(1000.0);
     near(run.value("x.bag.p"), 1.2e5, 1e-3);
     let fill = run.value("x.fill");
     assert!(fill > 0.0 && fill <= 0.01, "{fill}");
-    closes(&mut run, &[]);
+    // The gas gives back the work that was put into it.
+    closes(&mut run, &["x.bag"]);
 }
 
 #[test]

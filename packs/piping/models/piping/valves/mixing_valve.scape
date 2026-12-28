@@ -27,12 +27,13 @@ component mixing_valve
         range = 50;                                    % Largest over smallest flow coefficient that each way controls
         leak = 1e-3;                                   % Share of Kvs that a closed way lets pass
         t_stroke = {0, 's'};                           % Time constant with which the valve follows
+        start = 0;                                     % Position at the start, as for s (t_stroke)
     end
 
     components(ExternalAccess = observe)
-        from_A = piping.valves.control_valve(Kvs = Kvs, kind = kind_A, range = range, leak = leak, t_stroke = t_stroke);  % at(1, 1)
-        from_B = piping.valves.control_valve(Kvs = Kvs, kind = kind_B, range = range, leak = leak, t_stroke = t_stroke);  % at(1, 2)
-        other = piping.valves.rest;                                                                                       % at(0, 1)
+        from_A = piping.valves.control_valve(Kvs = Kvs, kind = kind_A, range = range, leak = leak, t_stroke = t_stroke, start = start);      % at(1, 1)
+        from_B = piping.valves.control_valve(Kvs = Kvs, kind = kind_B, range = range, leak = leak, t_stroke = t_stroke, start = 1 - start);  % at(1, 2)
+        other = piping.valves.rest;                                                                                                          % at(0, 1)
     end
 
     connections

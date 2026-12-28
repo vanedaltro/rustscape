@@ -45,6 +45,7 @@ const CASES: &[Case] = &[
             ("Kvs = 0", "Kvs must be"),
             ("range = 1", "range must be"),
             ("t_stroke = {-1, 's'}", "t_stroke must be"),
+            ("start = 1.1", "start must be"),
             ("openings = [0, 0.5, 0.5, 0.75, 1]", "openings must rise"),
             ("shares = [0, 0.4, 0.3, 0.6, 1]", "shares must rise"),
             ("leak = 0", "leak must be"),

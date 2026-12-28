@@ -10,8 +10,8 @@ component jet_pump
     % J. E. Gosline and M. P. O'Brien. The difference p_D - p_o follows its value with the time constant t_settle, and is zero at the start.
     % Mass: passes on all of it.
     % Energy: passes on all of it, so the losses warm the liquid.
-    % Limits: for flows that go backwards all terms change their sign. That keeps the equations sound, but is no
-    % theory of such flows. The pressure at the entry of the throat
+    % Limits: a flow that goes backwards loses the same pressure and gives no momentum to the throat, which is only a rough picture
+    % of such flows. The pressure at the entry of the throat
     % does not fall below that of vapour: the liquid boils there, less is drawn in, and there is a warning.
     % The default values are typical of a small jet pump; the loss coefficients are common ones for smooth parts.
 

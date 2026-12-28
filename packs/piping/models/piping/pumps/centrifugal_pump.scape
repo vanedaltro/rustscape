@@ -47,7 +47,7 @@ component centrifugal_pump < piping.pumps.wet_end(turn = w / w_nominal)
                 head_left = 0.85;  % Head that is left, as a share
             end
             changes
-                given = given - rise * (1 - head_left) * severity;
+                given = given - nozc(max(rise, {0, 'm'})) * (1 - head_left) * severity;
             end
             equations
                 assert(head_left > 0 && head_left <= 1, 'head_left must be above 0 and at most 1');
