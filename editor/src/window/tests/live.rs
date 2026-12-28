@@ -80,8 +80,8 @@ fn a_run_with_a_pace_is_seen_and_gives_the_same_results(cx: &mut TestAppContext)
     assert!(said.starts_with("Ended at 2 s"), "{said}");
     let alone = desk.table(Which::Healthy);
 
-    desk.pace("0.1");
-    // Before the run, since it goes on while a slow computer is still about to look.
+    // A computer with much to do needs time before it looks, and must not find the end.
+    desk.pace("0.01");
     let begin = Instant::now();
     desk.begin();
     desk.reach(0.1);
@@ -95,7 +95,7 @@ fn a_run_with_a_pace_is_seen_and_gives_the_same_results(cx: &mut TestAppContext)
         assert!(curves.iter().all(|own| own.main.last().unwrap().0 < scene.ends().1));
         assert!(own.said.is_none() && own.sides[0].runner.read(cx).said().contains(" of 2 s"));
     });
-    assert!(begin.elapsed().as_secs_f64() > 0.9);
+    assert!(begin.elapsed().as_secs_f64() > 9.0);
     desk.pace("");
     let said = desk.end();
     assert!(said.starts_with("Ended at 2 s"), "{said}");
