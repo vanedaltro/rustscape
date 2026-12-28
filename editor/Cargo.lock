@@ -5727,6 +5727,7 @@ dependencies = [
  "rustscape-step",
  "rustscape-units",
  "rustscape-vams",
+ "rustscape-waves",
  "serde_json",
 ]
 
@@ -5947,6 +5948,15 @@ dependencies = [
  "rustscape-digital",
  "rustscape-ir",
  "rustscape-units",
+]
+
+[[package]]
+name = "rustscape-waves"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "libm",
+ "rustscape-ir",
 ]
 
 [[package]]

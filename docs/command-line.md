@@ -18,6 +18,7 @@
 | `rustscape unit FILE` | Shows the inputs, outputs and parameters of an [FMI unit](fmi.md#import) |
 | `rustscape osdi FILE` | Loads a library of [compiled compact models](osdi.md) and shows its models |
 | `rustscape cad parts\|write\|joints\|update FILE` | Lists the parts of a STEP file, and makes [a mechanism](#mechanisms-from-step-files) from them or brings it up to date |
+| `rustscape waves check\|memory\|write FILE` | Reads [bodies in water waves](water.md) from WEC-Sim, Capytaine, NEMOH, WAMIT or Aqwa, and makes a component from one |
 | `rustscape fmt [PATH ...]` | Writes files in the standard style |
 | `rustscape package install\|update\|list` | Installs and lists the [packages](packages.md) that a project uses |
 | `rustscape doc [DIRECTORY]` | Writes [reference pages](packages.md#reference-pages) for a package |
@@ -54,6 +55,18 @@ With `--phasor "50 Hz"`, `run` and `export` compute [amplitudes](phasors.md) ins
 For all commands, the subcircuits of netlists below a directory, or of a netlist given with `--library`, are [components for models](spice.md#subcircuits-in-scape). `--dialect` counts for them too.
 
 `run --watch` serves its page [to this computer only](live-view.md#who-can-see-the-page). Only `rustscape package install` and `update` use the network, and only if a package is on it; `--offline` prevents that. Programs can do the same with the same options from [several languages](bindings.md).
+
+## Bodies in water waves
+
+`rustscape waves` reads a file of a program for floating bodies. [Its page](water.md) says which.
+
+| Command | Does |
+|---|---|
+| `waves check FILE` | Says what the file has, and lists values that no body can have. The exit code is 1 if there are any |
+| `waves memory FILE` | Finds equations for the memory of the water, for the bodies and motions of `--body` and `--motions` |
+| `waves write FILE` | Makes a component of a body in heave, with `--sea` in waves |
+
+With `--format json`, `check` gives `source`, `density`, `gravity`, `depth` (`null` if there is no bottom), `frequencies`, `directions`, `bodies` and `findings`. A finding has `kind`, `force`, `motion`, `from`, `to`, `size` and `text`. `memory` gives `motions`, `added_mass_infinite`, `state`, `input`, `passive`, `reached` and `errors`. All numbers are in SI units and radians.
 
 ## Mechanisms from STEP files
 
@@ -442,6 +455,7 @@ With code 2, the reason is on standard error.
 | `export` | The file that was written, what it is for, the platforms on which it runs, and the states for Model Exchange | Errors, warnings and notes |
 | `unit` | What the unit offers, or its component with `--source` | Errors and warnings |
 | `cad` | The list, or the new text, or the name of the file that was written | Errors, warnings and notes; what changed in the file |
+| `waves` | What was found, or the new text, or the name of the file that was written | Errors and warnings; what `--repair` replaced, and the errors of the memory |
 | `fmt` | The files that were changed, or would be with `--check` | Errors |
 | `package` | The packages with versions and sources | Errors; packages with native code |
 | `doc` | The number of files, or with `--check` those not up to date | Errors, warnings and links to the web |

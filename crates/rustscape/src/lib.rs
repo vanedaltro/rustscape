@@ -120,6 +120,7 @@ pub use rustscape_spice as spice;
 pub use rustscape_step as step;
 pub use rustscape_units as units;
 pub use rustscape_vams as verilog;
+pub use rustscape_waves as waves;
 
 /// Tests the examples of the guide.
 #[cfg(doctest)]
@@ -135,3 +136,8 @@ struct Readme;
 #[cfg(doctest)]
 #[doc = include_str!("../../../docs/live-view.md")]
 struct LiveView;
+
+/// Tests the example of the page about bodies in water.
+#[cfg(doctest)]
+#[doc = include_str!("../../../docs/water.md")]
+struct Water;

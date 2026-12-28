@@ -1,0 +1,53 @@
+component sphere
+    % Body in heave, with the water around it
+    % Made by rustscape from coefficients of NEMOH.
+    %
+    % Assumptions: linear theory, so the motion is small against the body, and
+    % its section at the surface stays the same over the way that it moves. It
+    % moves up and down only.
+    % Equations: (mass + added)*der(v) = force of the waves - stiffness*z - force
+    % of the memory + force at the port. The memory gives out no more energy than
+    % it got. Its damping differs from that of the table by at most 2.72 % of
+    % the largest one.
+
+    nodes
+        R = foundation.mechanical.translational.translational;  % R:top
+    end
+
+    parameters
+        mass = {261363.9, 'kg'};             % Mass of the body
+        z0 = {0, 'm'};                       % Height above the position at rest at the start
+        added = {131520.22307094673, 'kg'};  % Added mass at infinite frequency
+        stiffness = {769964.6, 'N/m'};       % Buoyancy by depth
+    end
+
+    parameters(Access = private)
+        change = {[-3.746992216768391, 0.0, -1.5522939481513018, 2.1260564125727197; ...
+            0.0, -0.07225736922125046, 0.0, -1.6183736048405442; ...
+            1.5522939481513018, 0.0, 0.0, 0.0; ...
+            -2.1260564125727197, 1.6183736048405442, 0.0, 0.0], '1/s'};
+        feel = {[-0.04973594790264261; ...
+            0.6093423871939084; ...
+            0.0; ...
+            0.0], '1/s'};
+        give = {[-13037.980326990344, 159735.45074855993, 0.0, 0.0], 'kg/s'};
+    end
+
+    variables
+        z = {value = z0, priority = priority.high};                    % Height above the position at rest
+        v = {value = {0, 'm/s'}, priority = priority.high};            % Velocity, up
+        x = {value = {zeros(4, 1), 'm/s'}, priority = priority.high};  % Memory of the water
+        f = {0, 'N'};                                                  % Force at the port
+    end
+
+    branches
+        f : R.f -> *;
+    end
+
+    equations
+        v == R.v;
+        v == der(z);
+        der(x) == change * x + feel * v;
+        f == (mass + added) * der(v) + stiffness * z + give * x;
+    end
+end

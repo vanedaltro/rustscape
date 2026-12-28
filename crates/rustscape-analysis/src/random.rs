@@ -1,53 +1,36 @@
 //! Random values that depend only on a seed and the number of a run.
 //!
 //! Every run has its own sequence, so values do not depend on which thread
-//! computes a run or on how many runs there are. The generator is `SplitMix64`
-//! (Steele, Lea and Flood 2014): a counter grows by a fixed odd number, and a
-//! mixing function turns it into 64 random bits. The counter of run `k` begins
-//! at the mixed value of `seed + (k + 1) * step`. Each parameter takes exactly
-//! one number, which the inverse of its distribution function maps to a value.
+//! computes a run or on how many runs there are. The generator is [`Random`].
+//! Each parameter takes exactly one number, which the inverse of its
+//! distribution function maps to a value.
 
-use rustscape_ir::Diagnostic;
+use rustscape_ir::{Diagnostic, Random};
 
 use crate::error;
 use crate::normal;
 
-/// The odd number closest to 2^64 divided by the golden ratio.
-const STEP: u64 = 0x9e37_79b9_7f4a_7c15;
-
-fn mix(mut bits: u64) -> u64 {
-    bits = (bits ^ (bits >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-    bits = (bits ^ (bits >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-    bits ^ (bits >> 31)
-}
-
 /// The random numbers of one run.
 #[derive(Debug, Clone)]
 pub struct Draws {
-    counter: u64,
+    source: Random,
 }
 
 impl Draws {
     /// The sequence of a run.
     #[must_use]
     pub fn new(seed: u64, run: u64) -> Self {
-        Self { counter: mix(seed.wrapping_add(run.wrapping_add(1).wrapping_mul(STEP))) }
+        Self { source: Random::new(seed, run) }
     }
 
     /// The next 64 random bits.
     pub fn bits(&mut self) -> u64 {
-        self.counter = self.counter.wrapping_add(STEP);
-        mix(self.counter)
+        self.source.bits()
     }
 
     /// The next number between 0 and 1. Both ends are excluded.
     pub fn number(&mut self) -> f64 {
-        // 32 and 20 bits fit into a number exactly, and one half is added.
-        let bits = self.bits();
-        let high = u32::try_from(bits >> 32).unwrap_or(0);
-        let low = u32::try_from((bits >> 12) & 0xf_ffff).unwrap_or(0);
-        let whole = f64::from(high) * 2.0_f64.powi(20) + f64::from(low) + 0.5;
-        whole / 2.0_f64.powi(52)
+        self.source.number()
     }
 
     /// A value with a distribution. Takes one number.
@@ -189,9 +172,6 @@ mod tests {
         assert_ne!(Draws::new(8, 3).bits(), Draws::new(7, 3).bits());
         let below = list.iter().filter(|value| **value < 0.25).count();
         assert!((200..300).contains(&below), "{below}");
-        // The published sequence of SplitMix64 for a counter of zero.
-        let mut plain = Draws { counter: 0 };
-        assert_eq!(plain.bits(), 0xe220_a839_7b1d_cdaf);
     }
 
     #[test]

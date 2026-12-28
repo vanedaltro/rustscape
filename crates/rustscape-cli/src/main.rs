@@ -29,6 +29,7 @@ mod run;
 mod test;
 mod unit;
 mod watch;
+mod waves;
 mod why;
 
 use std::ffi::OsString;
@@ -71,7 +72,7 @@ impl From<rustscape::session::Error> for Refusal {
 /// Stack for the work, the same on every system.
 const STACK: usize = 64 << 20;
 
-const COMMANDS: [&Command; 19] = [
+const COMMANDS: [&Command; 20] = [
     &check::COMMAND,
     &run::COMMAND,
     &test::COMMAND,
@@ -85,6 +86,7 @@ const COMMANDS: [&Command; 19] = [
     &export::COMMAND,
     &unit::COMMAND,
     &cad::COMMAND,
+    &waves::COMMAND,
     &osdi::COMMAND,
     &fmt::COMMAND,
     &package::COMMAND,
