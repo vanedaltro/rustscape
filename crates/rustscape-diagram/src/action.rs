@@ -94,6 +94,16 @@ pub enum Action {
         #[serde(default)]
         unit: Option<String>,
     },
+    /// Gives a parameter that the component itself declares another value.
+    Value {
+        /// The parameter.
+        parameter: String,
+        /// The value as it is written in a text.
+        value: String,
+        /// The unit, if `value` is without one.
+        #[serde(default)]
+        unit: Option<String>,
+    },
     /// Makes a part one of another component, with the same values and
     /// connections. The other one has to have the same ports.
     Replace {

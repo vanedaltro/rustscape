@@ -189,7 +189,7 @@ impl Runner {
             self.engine = None;
         }
         if self.engine.is_none() {
-            let (engine, mut events) = engine::start();
+            let (engine, mut events) = engine::start(engine::Kind::Usual);
             self.given = Shapes::default();
             self.engine = Some(engine);
             self.listening = cx.spawn(async move |own, cx| {

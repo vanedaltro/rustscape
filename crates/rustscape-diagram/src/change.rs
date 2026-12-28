@@ -286,6 +286,9 @@ impl<'s> Planner<'s> {
             Action::Set { block, parameter, value, unit } => {
                 self.set(block, parameter, value.as_deref(), unit.as_deref())
             }
+            Action::Value { parameter, value, unit } => {
+                self.value(parameter, value, unit.as_deref())
+            }
             Action::Replace { block, component } => self.replace(block, component),
             Action::Copy { blocks, by } => self.copy(blocks, *by),
         }
@@ -844,6 +847,28 @@ impl<'s> Planner<'s> {
         }
         let edits = edit.into_iter().collect();
         Ok(Plan { edits, names: Vec::new(), expected: Expected::View(view) })
+    }
+
+    /// Gives a parameter of the component itself another value.
+    fn value(&self, name: &str, value: &str, unit: Option<&str>) -> Result<Plan, Refusals> {
+        let sections = self.component.sections.iter().filter_map(|section| match section {
+            Section::Members(own) if own.class == MemberClass::Parameters => Some(&own.members),
+            _ => None,
+        });
+        let is_it = |own: &&Member| matches!(&own.target, Target::Name(own) if own.text == name);
+        let Some(member) = sections.flatten().find(is_it) else {
+            let text = format!("this text does not declare a parameter `{name}` for every case");
+            return refuse(text, "it can belong to a condition or to what this one extends");
+        };
+        let Some(old) = &member.value else { return unknown("parameter", name) };
+        if self.lines.has_comments(old.span, &[]) {
+            let why = "there are comments within this value";
+            return Err(vec![self.sheet.refusal(why, member.span)]);
+        }
+        let new = argument(name, value, unit)?[name.len() + 3..].to_owned();
+        let edits = vec![Edit::replace(old.span, new)];
+        let expected = Expected::View(View::new(self.sheet));
+        Ok(Plan { edits, names: Vec::new(), expected })
     }
 
     /// Makes a part one of another component.

@@ -8,7 +8,7 @@ use rustscape::HostError;
 use rustscape::session::{
     CompileOptions, Coverage, DesignCase, DesignParameter, DesignProblem, DesignStudy, Goal,
     InputFunction, Limit, Measure, MeasureKind, OptimiseOptions, Options, Part, Project,
-    RunFunction, interruptible,
+    RunFunction, SearchStep, interruptible,
 };
 
 use crate::{close, fails, precise, relax};
@@ -142,6 +142,18 @@ fn models_are_built_for_what_decides_their_shape() {
     for threads in [4, 16] {
         assert_eq!(format!("{found:?}"), format!("{:?}", solve(threads)));
     }
+
+    // In steps, the same.
+    let mut search = project.search(study.clone()).unwrap();
+    let mut steps = 1;
+    let whole = loop {
+        match search.advance(3).unwrap() {
+            SearchStep::Done(found) => break found,
+            SearchStep::Paused(_) => steps += 1,
+        }
+    };
+    assert!(steps > 3, "{steps}");
+    assert_eq!(format!("{found:?}"), format!("{whole:?}"));
 
     // A range cannot decide the shape.
     let error = project.optimise(&chain(vec![DesignParameter::between("n", 2.0, 5.0)]));

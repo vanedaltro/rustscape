@@ -418,7 +418,7 @@ mod tests {
         text: &str,
         stop: &str,
     ) -> (Box<dyn Engine>, Vec<Event>, BlockingStream<impl futures::Stream<Item = Event>>) {
-        let (mut engine, events) = start();
+        let (mut engine, events) = start(crate::engine::Kind::Usual);
         engine.run(Plan { model: model(text), stop: stop.to_owned(), ..Plan::default() });
         let mut events = block_on_stream(events.fuse());
         let mut heard = Vec::new();
@@ -486,7 +486,7 @@ mod tests {
 
     #[test]
     fn a_long_run_can_be_stopped() {
-        let (mut engine, events) = start();
+        let (mut engine, events) = start(crate::engine::Kind::Usual);
         let stop = "1e6 s".to_owned();
         engine.run(Plan { model: model(ENDLESS), stop, ..Plan::default() });
         let mut events = block_on_stream(events);

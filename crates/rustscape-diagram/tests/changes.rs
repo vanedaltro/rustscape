@@ -292,6 +292,30 @@ fn values_are_set_and_cleared() {
 }
 
 #[test]
+fn a_parameter_of_the_component_gets_a_value() {
+    let give = |parameter: &str, value: &str, unit: Option<&str>| Action::Value {
+        parameter: parameter.to_owned(),
+        value: value.to_owned(),
+        unit: unit.map(str::to_owned),
+    };
+    let circuit = sheet(CIRCUIT);
+    let new = done(&circuit, &give("load", "4.7", Some("kOhm"))).sheet;
+    let (added, _) = differences(CIRCUIT, new.text());
+    assert_eq!(added, ["load = {4.7, 'kOhm'}; % The load"]);
+    for (name, value) in [("R", "1"), ("c.c", "1"), ("load", "1; x = 2")] {
+        assert_eq!(refused(&circuit, &give(name, value, None)).0, "not-changeable", "{name}");
+    }
+    // Nothing but equations, and a value with a comment.
+    let text = "component a\n parameters\n  k = 2;\n  m = {1, ... % the mass\n  'kg'};\n \
+                end\n variables\n  x = 1;\n end\n equations\n  x == k*m/{1, 'kg'};\n end\nend\n";
+    let plain = sheet(text);
+    let new = done(&plain, &give("k", "2.5", None)).sheet;
+    assert_eq!(differences(text, new.text()).0, ["k = 2.5;"]);
+    let (_, why) = refused(&plain, &give("m", "2", Some("kg")));
+    assert!(why.contains("comments"), "{why}");
+}
+
+#[test]
 fn a_part_becomes_one_of_another_component() {
     let own = "component my_resistor\n parameters\n  R = {1, 'Ohm'};\n end\n nodes\n  \
                p = foundation.electrical.electrical;\n  n = foundation.electrical.electrical;\n \

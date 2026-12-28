@@ -110,7 +110,8 @@
 //! [`Simulation::optimise`] finds parameters that make a measure of a run as small
 //! or as large as possible while limits hold, and explains what decides.
 //! [`Project::optimise`] also chooses parts and values that the model must be
-//! built with.
+//! built with. [`Project::search`] does this in steps, and [`DesignTexts`] reads
+//! questions that people write.
 //!
 //! # Functions of the program
 //!
@@ -187,6 +188,7 @@ mod picture;
 mod places;
 mod project;
 mod quantity;
+mod question;
 mod results;
 mod signals;
 mod simulation;
@@ -216,7 +218,7 @@ pub use mixed::{
     Edge, End, Link, MixedModel, MixedOptions, MixedSimulation, MixedSnapshot, Written,
 };
 pub use netlist::{Column, Computed, Netlist, Table, dialect};
-pub use optimise::{DesignStudy, RunFunction};
+pub use optimise::{DesignSearch, DesignStudy, RunFunction};
 pub use options::{CompileOptions, Options, input_derivative, method};
 pub use packages::{find_package, install_packages, installed_packages, is_package, package_pages};
 pub use parts::circuits;
@@ -224,6 +226,7 @@ pub use picture::{PartsPicture, mesh_picture};
 pub use places::{SplitPlace, SplitPlaces};
 pub use project::{Model, Project};
 pub use quantity::{density, hertz, seconds};
+pub use question::{AnswerFormat, DesignQuestion, DesignTexts};
 pub use results::{Format, Results};
 pub use simulation::{Simulation, Snapshot};
 pub use split::{CouplerError, SplitModel, SplitReport, SplitSimulation};
@@ -233,7 +236,7 @@ pub use crate::analysis::{
     Analysis, Coverage, DesignCase, DesignParameter, DesignProblem, DesignValues, Ending,
     FailedDesign, FoundDesign, FoundGoal, FoundLimit, FoundParameter, Goal, Limit, Measure,
     MeasureKind, Neighbour, NoiseSource, OptimiseOptions, Optimum, Over, Part, RangeEnd, Reading,
-    SearchProgress, SearchReport, Way,
+    SearchProgress, SearchReport, SearchStep, Way,
 };
 pub use crate::compiler::Phasor;
 pub use crate::documentation::{Diagram, Pages};

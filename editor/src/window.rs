@@ -15,6 +15,7 @@ use gpui_kit_assets::IconName;
 
 use crate::cad::{self, PartsView};
 use crate::catalogue::Catalogue;
+use crate::design::{self, DesignView};
 use crate::diagram::{Chosen, DiagramView};
 use crate::document::{Document, File, News, Shapes};
 use crate::engine::{Message, Plan, Wish};
@@ -49,6 +50,7 @@ struct Side {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Wait {
     Run,
+    Search,
     Save,
     #[cfg(any(test, target_family = "wasm"))]
     Share,
@@ -59,6 +61,7 @@ impl Wait {
     fn said(self) -> &'static str {
         match self {
             Self::Run => "run",
+            Self::Search => "searched",
             Self::Save => "saved",
             #[cfg(any(test, target_family = "wasm"))]
             Self::Share => "linked",
@@ -129,6 +132,12 @@ pub struct Shell {
     lost: Ids,
     /// The parts of a CAD file, in place of the diagram while somebody looks at them.
     parts: Entity<PartsView>,
+    /// The search for the best design, which can also be in place of the diagram.
+    design: Entity<DesignView>,
+    /// The question for it that is in a file.
+    asked: String,
+    /// The design whose values the last run had in place of those in the text.
+    tries: Option<SharedString>,
     _heard: Vec<Subscription>,
 }
 
@@ -149,6 +158,17 @@ impl Shell {
     #[cfg(test)]
     pub fn parts(&self) -> &Entity<PartsView> {
         &self.parts
+    }
+
+    /// The view of the best design.
+    #[cfg(test)]
+    pub fn design(&self) -> &Entity<DesignView> {
+        &self.design
+    }
+
+    #[cfg(test)]
+    pub fn settings(&self) -> &Entity<Settings> {
+        &self.settings
     }
 
     /// What is said in the line of buttons.
@@ -203,6 +223,9 @@ impl Shell {
             Parameters::new(document, diagram, catalogue, faults.clone(), window, cx)
         });
         let parts = cx.new(|cx| PartsView::new(document.clone(), window, cx));
+        let question = work.settings.get(design::KEY).map_or("", String::as_str);
+        let views = (document.clone(), settings.clone(), faults.clone());
+        let (design, asked, wrong) = Self::designs(question, views, window, cx);
         let sides = Which::BOTH
             .map(|_| Side { runner: cx.new(|_| Runner::default()), messages: Vec::new() });
         let inputs = cx.new(|_| Inputs::default());
@@ -225,21 +248,10 @@ impl Shell {
                 own.asked(asked, window, cx);
             }),
             cx.observe(&faults, |_, _, cx| cx.notify()),
-            cx.observe(&parts, |_, _, cx| cx.notify()),
-            cx.subscribe_in(&parts, window, |own, _, wish, window, cx| {
-                own.wished(wish, window, cx);
-            }),
-            cx.observe(&settings, |own, _, cx| {
-                own.keep(cx);
-                let pace = own.settings.read(cx).pace();
-                if own.pace != pace {
-                    own.pace = pace;
-                    own.wish(&Wish::Pace(pace.unwrap_or(0.0)), cx);
-                }
-                cx.notify();
-            }),
+            cx.observe(&settings, |own, _, cx| own.set(cx)),
         ];
         heard.extend(Self::hear_runs(&sides, window, cx));
+        heard.extend(Self::hear_views(&parts, &design, window, cx));
         Self {
             diagram,
             document,
@@ -254,7 +266,7 @@ impl Shell {
             sides,
             compares: false,
             waits: None,
-            said: kept.said(&lost),
+            said: wrong.or_else(|| kept.said(&lost)),
             ran: Vec::new(),
             examples: Vec::new(),
             opening: None,
@@ -264,8 +276,22 @@ impl Shell {
             stored: std::collections::BTreeSet::new(),
             lost,
             parts,
+            design,
+            asked,
+            tries: None,
             _heard: heard,
         }
+    }
+
+    /// Follows a change of the settings.
+    fn set(&mut self, cx: &mut Context<Self>) {
+        self.keep(cx);
+        let pace = self.settings.read(cx).pace();
+        if self.pace != pace {
+            self.pace = pace;
+            self.wish(&Wish::Pace(pace.unwrap_or(0.0)), cx);
+        }
+        cx.notify();
     }
 
     /// Does what somebody writes into the inputs of a run.
@@ -277,6 +303,37 @@ impl Shell {
             }
             Given::Wrong(why) => own.tell_somebody(why.clone(), cx),
         })
+    }
+
+    /// The view of the best design with the question that belongs to the model, what
+    /// the file of the model has of it, and why it cannot be read.
+    fn designs(
+        question: &str,
+        (document, settings, faults): (Entity<Document>, Entity<Settings>, Entity<Faults>),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (Entity<DesignView>, String, Option<SharedString>) {
+        let design = cx.new(|cx| DesignView::new(document, settings, faults, cx));
+        let taken = design.update(cx, |own, cx| own.take(question, window, cx));
+        let asked = design.read(cx).mark(cx);
+        (design, asked, taken.err().map(Into::into))
+    }
+
+    /// Hears the views that can be in place of the diagram.
+    fn hear_views(
+        parts: &Entity<PartsView>,
+        design: &Entity<DesignView>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> [Subscription; 4] {
+        [
+            cx.observe(parts, |_, _, cx| cx.notify()),
+            cx.subscribe_in(parts, window, |own, _, wish, window, cx| {
+                own.wished(wish, window, cx);
+            }),
+            cx.observe(design, |_, _, cx| cx.notify()),
+            cx.subscribe(design, |own, _, wish, cx| own.designed(wish, cx)),
+        ]
     }
 
     fn hear_runs(
@@ -304,8 +361,49 @@ impl Shell {
         cx.notify();
     }
 
+    /// Does what somebody wants who looks for the best design.
+    fn designed(&mut self, wish: &design::Wish, cx: &mut Context<Self>) {
+        match wish {
+            design::Wish::Say(said) => self.said = Some(said.clone()),
+            design::Wish::Changed => self.keep(cx),
+            design::Wish::Search => {
+                // A value whose field was not left yet belongs to the model too.
+                self.commit(cx);
+                if self.document.read(cx).is_changing() {
+                    self.waits = Some(Wait::Search);
+                    self.said = Some("Waiting for the last change".into());
+                } else {
+                    self.search(cx);
+                }
+            }
+            design::Wish::Save(text) => {
+                let name = format!("{}.json", self.document.read(cx).name());
+                Self::give(&name, "application/json", text.clone().into_bytes(), cx);
+            }
+            design::Wish::Curves(..) if !self.is_idle(cx) => {
+                self.said = Some("Stop the run first".into());
+            }
+            design::Wish::Curves(own) => self.start_with(own, cx),
+        }
+        cx.notify();
+    }
+
+    fn search(&mut self, cx: &mut Context<Self>) {
+        (self.waits, self.said) = (None, None);
+        self.design.update(cx, DesignView::begin);
+    }
+
+    /// Shows the search for the best design in place of the diagram, or no longer.
+    fn look_for_design(&mut self, open: bool, cx: &mut Context<Self>) {
+        if open && self.parts.read(cx).is_open() {
+            self.parts.update(cx, PartsView::close);
+        }
+        self.design.update(cx, |own, cx| own.show(open, cx));
+    }
+
     /// Shows the parts of a CAD file of the model.
     fn look_at(&mut self, path: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.look_for_design(false, cx);
         self.parts.update(cx, |own, cx| own.open(path, window, cx));
     }
 
@@ -386,6 +484,7 @@ impl Shell {
         }
         match self.waits {
             Some(Wait::Run) => self.start(cx),
+            Some(Wait::Search) => self.search(cx),
             Some(Wait::Save) => self.save_model(cx),
             #[cfg(any(test, target_family = "wasm"))]
             Some(Wait::Share) => self.share(cx),
@@ -530,7 +629,11 @@ impl Shell {
             return;
         }
         let name = format!("{}{end}.csv", self.document.read(cx).name());
-        let saved = save(&name, "text/csv", table, cx);
+        Self::give(&name, "text/csv", table, cx);
+    }
+
+    fn give(name: &str, kind: &str, bytes: Vec<u8>, cx: &mut Context<Self>) {
+        let saved = save(name, kind, bytes, cx);
         cx.spawn(async move |own, cx| {
             let said = match saved.await {
                 Ok(Saved::Not) => return,
@@ -579,8 +682,35 @@ impl Shell {
         idle.then(|| (self.said(cx), self.results.read(cx).last()))
     }
 
+    /// Runs the model of a search with the values of one of its designs.
+    fn start_with(&mut self, own: &design::Trial, cx: &mut Context<Self>) {
+        let plan = match self.settings.read(cx).plan(own.model.clone(), cx) {
+            Ok(plan) => {
+                Plan { parameters: own.parameters.clone(), inputs: own.inputs.clone(), ..plan }
+            }
+            Err(why) => {
+                self.said = Some(why.into());
+                self.open = true;
+                return;
+            }
+        };
+        self.said = None;
+        // The faults that are chosen belong to runs of the text.
+        self.compares = false;
+        self.tries = Some(own.title.clone());
+        self.ran = vec![File::new(plan.model.text.clone())];
+        let others = plan.model.files.iter();
+        self.ran.extend(others.map(|(path, text)| File { path: path.clone(), text: text.clone() }));
+        self.results.update(cx, ResultsView::forget_faulty);
+        let [healthy, faulty] = &mut self.sides;
+        healthy.messages.clear();
+        faulty.messages.clear();
+        healthy.runner.update(cx, |own, cx| own.start(plan, cx));
+    }
+
     fn start(&mut self, cx: &mut Context<Self>) {
         self.waits = None;
+        self.tries = None;
         cx.notify();
         let document = self.document.read(cx);
         let (model, files) = (document.model(), document.files());
@@ -639,6 +769,9 @@ impl Shell {
             return own.clone();
         }
         let [healthy, faulty] = self.sides.each_ref().map(|own| own.runner.read(cx));
+        if let Some(own) = &self.tries {
+            return format!("{own}: {}", healthy.said()).into();
+        }
         if !self.compares {
             return healthy.said().clone();
         }
@@ -716,6 +849,8 @@ impl Shell {
         let live = sides.iter().any(|own| own.is_live());
         let paused = sides.iter().any(|own| own.is_live() && own.is_paused());
         let paces = self.settings.update(cx, |own, cx| own.paces(cx).into_any_element());
+        let design = self.design.read(cx);
+        let (designs, searches) = (design.is_open(), design.is_searching());
         let theme = cx.theme();
         let usual = self.settings.read(cx).is_usual(cx);
         let stop = self.settings.read(cx).stop().clone();
@@ -782,6 +917,15 @@ impl Shell {
             )
             .children(self.shapes(cx))
             .children(self.chosen(cx))
+            .child(
+                Button::new("design")
+                    .ghost()
+                    .small()
+                    .label(if searches { "Best design (searching)" } else { "Best design" })
+                    .selected(designs)
+                    .tooltip("Searches the values of parameters that are best for a goal")
+                    .on_click(cx.listener(move |own, _, _, cx| own.look_for_design(!designs, cx))),
+            )
             .child(div().ml_2().flex_1().min_w_0().truncate().text_sm().child(self.said(cx)))
             .child(
                 Button::new("theme")
@@ -818,6 +962,8 @@ impl Render for Shell {
         let middle = resizable_panel().size(px(560.0)).size_range(px(220.0)..px(4000.0));
         let upper = if self.parts.read(cx).is_open() {
             h_resizable("upper-parts").child(left).child(middle.child(self.parts.clone()))
+        } else if self.design.read(cx).is_open() {
+            h_resizable("upper-design").child(left).child(middle.child(self.design.clone()))
         } else {
             h_resizable("upper")
                 .child(left)

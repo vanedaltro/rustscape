@@ -14,7 +14,7 @@ mod variables;
 
 #[cfg(test)]
 pub use messages::part_of;
-pub use plot::{number, precise as clock};
+pub use plot::{number, precise as clock, range, ticks};
 
 use std::cell::Cell;
 use std::rc::Rc;

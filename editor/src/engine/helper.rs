@@ -8,7 +8,7 @@ use futures::StreamExt as _;
 use futures::channel::oneshot;
 use gpui::{Context, Task};
 
-use super::{Engine, Event, Question};
+use super::{Engine, Event, Kind, Question};
 use crate::document::Shapes;
 
 /// A question on its way to the engine.
@@ -61,6 +61,7 @@ impl Queue {
 /// again after it had to be ended.
 #[derive(Default)]
 pub struct Helper {
+    kind: Kind,
     engine: Option<Box<dyn Engine>>,
     listening: Option<Task<()>>,
     queue: Queue,
@@ -77,6 +78,20 @@ impl Helper {
     /// all engines takes them for those of another one.
     pub fn from(last: u64) -> Self {
         Self { queue: Queue { last, ..Queue::default() }, ..Self::default() }
+    }
+
+    /// One for analyses, whose questions have numbers from here on.
+    pub fn with_analyses(last: u64) -> Self {
+        Self { kind: Kind::Analyses, ..Self::from(last) }
+    }
+
+    /// Ends the engine, also in the middle of a question. Those who wait get no
+    /// answer.
+    pub fn end(&mut self) {
+        self.engine = None;
+        self.listening = None;
+        self.queue.busy = None;
+        self.queue.waiting.clear();
     }
 
     /// The number of the last question.
@@ -116,7 +131,7 @@ impl Helper {
             Shapes::default()
         });
         let engine = self.engine.get_or_insert_with(|| {
-            let (engine, mut events) = super::start();
+            let (engine, mut events) = super::start(self.kind);
             self.listening = Some(cx.spawn(async move |own, cx| {
                 while let Some(event) = events.next().await {
                     if own.update(cx, |own, cx| own.hear(event, cx)).is_err() {

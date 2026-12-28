@@ -65,9 +65,13 @@ pub fn optimise(
     problem: &DesignProblem,
     options: &OptimiseOptions,
 ) -> Outcome<Optimum> {
-    let models = Models::new(workshop, problem, options)?;
-    let asked = Asked { models: &models, options };
-    let found = if problem.goals.len() == 2 { asked.curve() } else { asked.single() };
+    solve(&Models::new(workshop, problem, options)?, options)
+}
+
+/// Finds the answer for models that are ready. The options are theirs.
+pub(super) fn solve(models: &Models, options: &OptimiseOptions) -> Outcome<Optimum> {
+    let asked = Asked { models, options };
+    let found = if models.problem.goals.len() == 2 { asked.curve() } else { asked.single() };
     // This is no early end that somebody wants a design from.
     poll(0.0)?;
     found

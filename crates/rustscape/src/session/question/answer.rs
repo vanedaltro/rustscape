@@ -2,25 +2,29 @@
 
 use std::fmt::Write;
 
-use rustscape::session::{
-    Coverage, Ending, FoundDesign, FoundParameter, Neighbour, Optimum, RangeEnd, Reading,
-};
 use serde_json::{Value, json};
 
-use super::problem::{Question, Scale};
-use crate::report::machine_readable;
+use super::{DesignQuestion, Scale};
+use crate::session::{
+    Coverage, Ending, FoundDesign, FoundParameter, Neighbour, Optimum, RangeEnd, Reading, severity,
+};
+use crate::{Diagnostic, Origin};
 
-/// How an answer is written.
-#[derive(Debug, Clone, Copy)]
-pub enum Format {
+/// How an answer about a design is written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum AnswerFormat {
+    /// Lines for people.
     Text,
+    /// A line for each design.
     Csv,
+    /// Everything that is known; `docs/command-line.md` describes it.
     Json,
 }
 
 /// An answer with what is needed to write it.
-pub struct Answer<'a> {
-    pub question: &'a Question,
+pub(super) struct Answer<'a> {
+    pub question: &'a DesignQuestion,
     pub found: &'a Optimum,
 }
 
@@ -84,11 +88,11 @@ fn plural(count: usize, one: &str) -> String {
 }
 
 impl Answer<'_> {
-    pub fn write(&self, format: Format) -> String {
+    pub fn write(&self, format: AnswerFormat) -> String {
         match format {
-            Format::Text => self.to_text(),
-            Format::Csv => self.to_csv(),
-            Format::Json => self.to_json(),
+            AnswerFormat::Text => self.to_text(),
+            AnswerFormat::Csv => self.to_csv(),
+            AnswerFormat::Json => self.to_json(),
         }
     }
 
@@ -422,6 +426,31 @@ impl Answer<'_> {
             "limits": limits.collect::<Vec<_>>(),
         })
     }
+}
+
+/// A message as described in `docs/command-line.md`.
+fn machine_readable(message: &Diagnostic) -> Value {
+    let labels: Vec<Value> = message
+        .labels
+        .iter()
+        .map(|(origin, text)| match origin {
+            Origin::Source { file, line, column } => {
+                json!({ "file": &**file, "line": line, "column": column, "text": text })
+            }
+            Origin::Generated { .. } => {
+                let text = format!("{origin}: {text}");
+                json!({ "file": null, "line": null, "column": null, "text": text })
+            }
+        })
+        .collect();
+    json!({
+        "severity": severity(message),
+        "code": message.code.as_deref(),
+        "message": message.message,
+        "labels": labels,
+        "excerpt": message.excerpt.as_deref(),
+        "help": message.help.as_deref(),
+    })
 }
 
 /// The value of a parameter for people, or the name of the part.

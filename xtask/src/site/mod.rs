@@ -31,7 +31,11 @@ pub const TARGET: &str = "wasm32-unknown-unknown";
 /// this was written. A visitor has to load it. Of these, 0.6 million bytes read
 /// CAD files and find their joints, which the model editor needs; a second
 /// engine for that alone would have most of this one in it once more.
-const LARGEST: usize = 9_500_000;
+const LARGEST: usize = 9_550_000;
+/// The most bytes of the engine with analyses, such as the search for the best
+/// design. The model editor loads it when somebody first asks for one of them,
+/// and nobody else does, so that the engine for all visitors stays small.
+const LARGEST_WITH_ANALYSES: usize = 10_000_000;
 
 pub use editor::{build as editor, tool as editor_tool};
 pub use licences::{program as program_licences, tools as tool_licences};
@@ -90,14 +94,16 @@ fn run_page(run: &Path, packages: &[Package]) -> Result<(), String> {
     }
     let examples = examples(&read(Path::new(EXAMPLES))?, packages)?;
     write(&run.join("examples.json"), examples.as_bytes())?;
-    let engine = engine()?;
+    let [engine, analyses] =
+        [engine(&[], LARGEST)?, engine(&["--features", "analyses"], LARGEST_WITH_ANALYSES)?];
     write(&run.join("engine.wasm"), &engine)?;
+    write(&run.join("analyses.wasm"), &analyses)?;
     // The page says what the engine is, not what it was.
     let page = run.join("index.html");
     let memory = most_memory(&engine).ok_or("the memory of the engine has no limit")?;
     let text = state(&read(&page)?, "size", engine.len().div_ceil(1_000_000))?;
     write(&page, state(&text, "megabytes", memory)?.as_bytes())?;
-    eprintln!("the engine has {} bytes", engine.len());
+    eprintln!("the engine has {} bytes, and {} with analyses", engine.len(), analyses.len());
     Ok(())
 }
 
@@ -228,11 +234,11 @@ pub fn for_strangers(command: &mut Command) {
     }
 }
 
-/// Compiles the engine and checks it.
-fn engine() -> Result<Vec<u8>, String> {
+/// Compiles the engine and checks it. It may have as many bytes as `largest`.
+fn engine(options: &[&str], largest: usize) -> Result<Vec<u8>, String> {
     let mut command = Command::new(env!("CARGO"));
     command.args(["build", "--locked", "--package", "rustscape-web", "--lib"]);
-    command.args(["--profile", "web", "--target", TARGET]);
+    command.args(["--profile", "web", "--target", TARGET]).args(options);
     without_home(&mut command);
     crate::execute(&mut command, "")?;
     let place = std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| "target".into(), PathBuf::from);
@@ -242,9 +248,9 @@ fn engine() -> Result<Vec<u8>, String> {
     if number(imports).is_some_and(|(count, _)| count > 0) {
         return Err("the engine asks the browser for functions; it should need none".to_owned());
     }
-    if bytes.len() > LARGEST {
+    if bytes.len() > largest {
         let size = bytes.len();
-        return Err(format!("the engine has {size} bytes, and visitors should load {LARGEST}"));
+        return Err(format!("the engine has {size} bytes, and visitors should load {largest}"));
     }
     Ok(bytes)
 }

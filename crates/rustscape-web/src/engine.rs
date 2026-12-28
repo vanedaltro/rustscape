@@ -122,6 +122,9 @@ enum Request {
     },
     /// Works on a CAD file that was given to the engine, by its path.
     Cad { path: String, action: cad::Action },
+    /// Works on a search for the best design.
+    #[cfg(feature = "analyses")]
+    Design { action: crate::design::Action },
 }
 
 /// A place in a text, in bytes of UTF-8.
@@ -162,10 +165,10 @@ fn check_path(path: &str) -> Outcome<()> {
 /// How to run a text. What is left out is as on the command line.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Plan {
-    text: String,
+pub(crate) struct Plan {
+    pub text: String,
     #[serde(default)]
-    files: Files,
+    pub files: Files,
     /// Such as `20 ms`, or in seconds.
     stop: Option<String>,
     rtol: Option<f64>,
@@ -183,7 +186,11 @@ struct Plan {
     energy: bool,
     /// Names of parameters with their values, as after `--set`.
     #[serde(default)]
-    parameters: Vec<(String, String)>,
+    pub parameters: Vec<(String, String)>,
+    /// Values that inputs have from the start in place of those in the text, each
+    /// with its unit, or none for the declared one. A search has them in its cases.
+    #[serde(default)]
+    inputs: Vec<(String, f64, Option<String>)>,
     /// Faults that parts have, as after `--fault`.
     #[serde(default)]
     faults: Vec<String>,
@@ -193,6 +200,24 @@ struct Plan {
     /// Seconds of the model in a second of the clock, for a run that somebody
     /// watches.
     pace: Option<f64>,
+}
+
+impl Plan {
+    /// The options of the run.
+    pub fn options(&self) -> Outcome<Options> {
+        let usual = Options::default();
+        Ok(Options {
+            stop: self.stop.as_deref().map_or(Ok(usual.stop), time)?,
+            rtol: self.rtol.unwrap_or(usual.rtol),
+            atol: self.atol.unwrap_or(usual.atol),
+            method: self.method.as_deref().map_or(Ok(usual.method), method)?,
+            max_step: self.max_step.as_deref().map(time).transpose()?,
+            fixed_step: self.fixed_step.as_deref().map(time).transpose()?,
+            interval: self.interval.as_deref().map(time).transpose()?,
+            energy: self.energy,
+            ..usual
+        })
+    }
 }
 
 /// Something that was begun.
@@ -219,6 +244,8 @@ pub struct Engine {
     /// CAD files, by the paths with which texts name them.
     files: rustscape::multibody::Files,
     cad: Cad,
+    #[cfg(feature = "analyses")]
+    pub(crate) search: Option<crate::design::Search>,
 }
 
 /// The name that a text defines.
@@ -267,6 +294,8 @@ impl Engine {
             run: None,
             files: rustscape::multibody::Files::new(),
             cad: Cad::new(),
+            #[cfg(feature = "analyses")]
+            search: None,
         }
     }
 
@@ -375,6 +404,8 @@ impl Engine {
                 Ok(self.editor.own(&self.packages, &own, &component, &way))
             }
             Request::Cad { path, action } => self.cad.answer(&self.files, &path, action),
+            #[cfg(feature = "analyses")]
+            Request::Design { action } => self.design(action),
         }
     }
 
@@ -384,7 +415,7 @@ impl Engine {
         })
     }
 
-    fn model(
+    pub(crate) fn model(
         &mut self,
         text: &str,
         files: &Files,
@@ -415,7 +446,7 @@ impl Engine {
         Ok((project, model))
     }
 
-    fn compile(
+    pub(crate) fn compile(
         &mut self,
         text: &str,
         files: &Files,
@@ -430,18 +461,7 @@ impl Engine {
     fn start(&mut self, plan: Plan) -> Outcome<Value> {
         // Its memory is needed for the new one.
         self.run = None;
-        let usual = Options::default();
-        let options = Options {
-            stop: plan.stop.as_deref().map_or(Ok(usual.stop), time)?,
-            rtol: plan.rtol.unwrap_or(usual.rtol),
-            atol: plan.atol.unwrap_or(usual.atol),
-            method: plan.method.as_deref().map_or(Ok(usual.method), method)?,
-            max_step: plan.max_step.as_deref().map(time).transpose()?,
-            fixed_step: plan.fixed_step.as_deref().map(time).transpose()?,
-            interval: plan.interval.as_deref().map(time).transpose()?,
-            energy: plan.energy,
-            ..usual
-        };
+        let options = plan.options()?;
         let (project, model, compiled) =
             self.compile(&plan.text, &plan.files, &plan.parameters, &plan.faults)?;
         let answer = json!({
@@ -452,6 +472,9 @@ impl Engine {
             "messages": reply::messages(&warnings(&model, &compiled)?)
         });
         let mut simulation = compiled.simulate(&options)?;
+        for (name, value, unit) in &plan.inputs {
+            simulation.set(name, *value, unit.as_deref())?;
+        }
         let watch = if plan.watch {
             let wanted = WatchOptions { pace: plan.pace, ..WatchOptions::default() };
             Some((simulation.watch(&wanted)?, f64::NEG_INFINITY))
