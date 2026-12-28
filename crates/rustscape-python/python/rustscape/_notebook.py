@@ -255,7 +255,7 @@ class _Decades(_Axis):
         steps = range(math.ceil(first - 1e-9), math.floor(last + 1e-9) + 1)
         every = max(1, math.ceil(len(steps) / count))
         self.ticks = [
-            (float(super(_Decades, self).places(np.array([k]))[0]), _number(10.0**k, 1))
+            (float(super(_Decades, self).places(np.array([float(k)]))[0]), _number(10.0**k, 1))
             for k in steps[::every]
         ]
 
