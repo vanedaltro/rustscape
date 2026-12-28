@@ -58,7 +58,7 @@ component field_effect_transistor
         v_gd = v_gs - v_ds;
         from_s = nozc(max(v_gs - V_th, {0, 'V'}));
         from_d = nozc(max(v_gs - v_ch - V_th, {0, 'V'}));
-        i_body = nozc(if v_ds < -V_diode, (v_ds + V_diode) / R_diode else {0, 'A'} end) + G_off * v_ds;
+        i_body = (if v_ds < -V_diode, (v_ds + V_diode) / R_diode else {0, 'A'} end) + G_off * v_ds;
     end
 
     intermediates(Access = private, Energy = stored)

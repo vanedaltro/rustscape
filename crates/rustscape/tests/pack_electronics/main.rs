@@ -11,6 +11,7 @@ mod faulty;
 
 mod board;
 mod brushless;
+mod circuits;
 mod data_sheets;
 mod drivers;
 mod gears;
