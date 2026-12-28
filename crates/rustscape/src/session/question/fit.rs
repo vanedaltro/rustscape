@@ -17,7 +17,7 @@ use crate::session::{
 };
 use crate::{Diagnostic, VariableKind};
 
-pub use trial::{FitPoint, FitSeries, FitTrial, PointUse};
+pub use trial::{FitInput, FitPoint, FitSeries, FitTrial, PointUse};
 
 /// A file with measurements and what to do with it, as texts.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

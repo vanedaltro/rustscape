@@ -17,8 +17,8 @@ use crate::units::{Registry, Temperature, Unit};
 
 pub use answer::AnswerFormat;
 pub use fit::{
-    FitError, FitPoint, FitQuestion, FitSeries, FitTexts, FitTrial, FittedSeries, FoundFit,
-    PointUse, TrialTexts,
+    FitError, FitInput, FitPoint, FitQuestion, FitSeries, FitTexts, FitTrial, FittedSeries,
+    FoundFit, PointUse, TrialTexts,
 };
 
 type Read<T> = Result<T, Diagnostic>;

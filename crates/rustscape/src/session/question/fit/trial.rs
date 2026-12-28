@@ -98,8 +98,20 @@ pub struct FitTrial {
     pub run: Simulation,
     /// The variables.
     pub series: Vec<FitSeries>,
-    /// The inputs that follow a column, with its position.
-    pub inputs: Vec<(String, usize)>,
+    /// The inputs that follow a column.
+    pub inputs: Vec<FitInput>,
+}
+
+/// An input that follows a column of a table.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct FitInput {
+    /// The input.
+    pub name: String,
+    /// The position of the column in the table.
+    pub column: usize,
+    /// How many rows have no value. Straight lines go past them.
+    pub missing: usize,
 }
 
 impl FitTrial {
@@ -226,8 +238,7 @@ impl Clock<'_> {
 
 /// An input that follows a column.
 struct Played {
-    name: String,
-    column: usize,
+    input: FitInput,
     /// Times from the start of the run with values in the SI unit.
     points: Vec<(f64, f64)>,
 }
@@ -280,11 +291,15 @@ impl Maker<'_> {
                     let text = format!("`{}` is an input, which is taken as exact", own.name);
                     return Err(Diagnostic::error("invalid-question", text).into());
                 }
+                let rows: Vec<_> = rows.collect();
                 let points: Vec<(f64, f64)> = rows
+                    .iter()
                     .filter(|((_, value), _)| !value.is_nan())
-                    .map(|((time, value), _)| (time - start, given.to_si(unit, *value)))
+                    .map(|((time, value), _)| (*time - start, given.to_si(unit, **value)))
                     .collect();
-                measured.push(Played { name: own.name.to_owned(), column: own.column, points });
+                let missing = rows.len() - points.len();
+                let input = FitInput { name: own.name.to_owned(), column: own.column, missing };
+                measured.push(Played { input, points });
                 continue;
             }
             let rows: Vec<_> = rows.filter(|((time, _), _)| **time >= start).collect();
@@ -321,7 +336,7 @@ impl Maker<'_> {
         notes.extend(
             table.notes.iter().filter(|own| own.severity != crate::Severity::Note).cloned(),
         );
-        let inputs = measured.into_iter().map(|own| (own.name, own.column)).collect();
+        let inputs = measured.into_iter().map(|own| own.input).collect();
         Ok(FitTrial { name, file: table.file.clone(), run, series, inputs })
     }
 
@@ -392,7 +407,7 @@ impl Maker<'_> {
             known.insert(name, "a value");
             run.set(name, self.names.value(name, value)?, None)?;
         }
-        for Played { name, points, .. } in measured {
+        for Played { input: FitInput { name, .. }, points } in measured {
             if known.insert(name, "a column").is_some() {
                 let text = format!("the input `{name}` has a value and a column");
                 return Err(Diagnostic::error("invalid-question", text).into());
@@ -421,7 +436,7 @@ fn remark(
         let text = format!("{gaps} rows of `{}` have no time and were left out", table.file);
         notes.push(Diagnostic::warning("missing-values", text));
     }
-    for Played { name: input, points, .. } in measured {
+    for Played { input: FitInput { name: input, .. }, points } in measured {
         let (Some((from, _)), Some((to, _))) = (points.first(), points.last()) else {
             continue;
         };

@@ -76,6 +76,10 @@ impl FitQuestion {
         text += "\nMeasurements:\n";
         for (trial, found) in self.trials.iter().zip(&found.trials) {
             let _ = writeln!(text, "  {}", trial.name);
+            for own in trial.inputs.iter().filter(|own| own.missing > 0) {
+                let (name, count) = (&own.name, own.missing);
+                let _ = writeln!(text, "    {name}: {count} missing, which straight lines pass");
+            }
             if found.is_empty() {
                 text += "    the run fails with these parameters\n";
             }
@@ -155,7 +159,9 @@ impl FitQuestion {
                 })
             });
             let inputs = trial.inputs.iter();
-            let inputs = inputs.map(|(name, column)| json!({ "name": name, "column": column + 1 }));
+            let inputs = inputs.map(
+                |own| json!({ "name": own.name, "column": own.column + 1, "missing": own.missing }),
+            );
             json!({
                 "name": trial.name,
                 "file": trial.file,

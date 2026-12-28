@@ -228,8 +228,8 @@ pub use places::{SplitPlace, SplitPlaces};
 pub use project::{Model, Project};
 pub use quantity::{density, hertz, seconds};
 pub use question::{
-    AnswerFormat, DesignQuestion, DesignTexts, FitError, FitPoint, FitQuestion, FitSeries,
-    FitTexts, FitTrial, FittedSeries, FoundFit, PointUse, TrialTexts,
+    AnswerFormat, DesignQuestion, DesignTexts, FitError, FitInput, FitPoint, FitQuestion,
+    FitSeries, FitTexts, FitTrial, FittedSeries, FoundFit, PointUse, TrialTexts,
 };
 pub use results::{Format, Results};
 pub use simulation::{Simulation, Snapshot};

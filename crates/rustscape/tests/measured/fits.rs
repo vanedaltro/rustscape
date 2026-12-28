@@ -101,10 +101,12 @@ fn a_measured_input_gives_the_known_parameters() {
     assert!((value("tau") - 0.8).abs() < 1e-6 && (value("a") - 2.0).abs() < 1e-6, "{found:?}");
     assert!(found.fit.converged && found.notes.is_empty(), "{:?}", found.notes);
     let own = &question.trials()[0];
-    assert_eq!((own.inputs[0].0.as_str(), own.run.options().stop), ("u", 6.0));
+    assert_eq!((own.inputs[0].name.as_str(), own.run.options().stop), ("u", 6.0));
+    assert_eq!(own.inputs[0].missing, 56);
     assert_eq!(own.series[0].unit(), "mV");
     let text = question.write(&found, AnswerFormat::Text);
     assert!(text.contains("tau = 0.8 s, between") && text.contains("61 values fitted"), "{text}");
+    assert!(text.contains("u: 56 missing"), "{text}");
     let curves = question.curves(&found);
     assert_eq!(curves.lines().count(), 62);
     let last = curves.lines().last().unwrap();

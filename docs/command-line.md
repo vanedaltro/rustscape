@@ -300,7 +300,7 @@ A run begins at time 0 of the table, or at its first row if it has times of the 
 
 `--leave-out "10 .. 20 s"` leaves a span out. `--check "8 .. 10 min"` uses it only to check the answer, and so does `--check-data` for a whole table. Each span is in the time of the table, includes both ends, and can be open at one, as in `60 s ..`.
 
-A measured input follows straight lines between its values, and keeps the first and the last one outside. **What happened between two values is lost**: if the true input changed faster than it was measured, as a switched voltage does, the parameters take the error. Each value also ends a step of the solver. With thousands of them, choose a smaller `--rtol`, such as `1e-6`.
+A measured input follows straight lines between its values, keeps the first and the last one outside, and passes over gaps, which the answer counts. **What happened between two values is lost**: if the true input changed faster than it was measured, as a switched voltage does, the parameters take the error. Each value also ends a step of the solver. With thousands of them, choose a smaller `--rtol`, such as `1e-6`.
 
 ### A file with the question
 
@@ -369,7 +369,7 @@ No warning does not mean that the model is right. Look at the curves: `--curves 
 | `trials` | Each with `name`, `file`, `stop` (the length of the run in seconds), `failed`, `inputs` and `variables` |
 | `notes` | What to know about the answer, as [diagnostics](#json) |
 
-Each of `variables` has `name`, `unit`, `column` (from 1), `missing` (how many rows have no value), `fitted` and `checked` (with `count`, the root of the mean square `mean`, and `largest`, or `null`), `fails_check`, and `correlation` if what is left is not random. Differences of temperatures have no offset.
+Each of `variables` has `name`, `unit`, `column` (from 1), `missing` (how many rows have no value), `fitted` and `checked` (with `count`, the root of the mean square `mean`, and `largest`, or `null`), `fails_check`, and `correlation` if what is left is not random. Each of `inputs` has `name`, `column` and `missing`. Differences of temperatures have no offset.
 
 With `--preview`, `--format json` writes `version` and `tables`. Each has `file`, `encoding`, `separator`, `decimal`, `names_line`, `units_line`, `first_line`, `last_line`, `rows`, `columns`, `questions` and `notes`. A column has `name`, `title`, `unit`, `unit_is_stated`, `kind` (`numbers`, `clock`, `text` or `empty`), `lowest`, `highest`, `missing`, `unreadable` and the first cells in `shown`. A question has the `choice` for `--reading`, possible `answers`, the numbers of the `columns` that depend on it, and a `message`.
 
