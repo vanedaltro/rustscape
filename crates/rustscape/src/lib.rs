@@ -136,3 +136,8 @@ struct Readme;
 #[cfg(doctest)]
 #[doc = include_str!("../../../docs/live-view.md")]
 struct LiveView;
+
+/// Tests the example of the page about bodies in water.
+#[cfg(doctest)]
+#[doc = include_str!("../../../docs/water.md")]
+struct Water;
