@@ -82,3 +82,9 @@ codegen-units = 1
 panic = "abort"
 # Without the list of features in it, wasm-bindgen cannot tell what it may use.
 strip = "debuginfo"
+
+# The page does without the time zones of the world, which would be 0.1 MB more
+# to load. The desktop keeps them.
+[patch.crates-io]
+jiff-tzdb-platform = { path = "zones" }
+earlier-tzdb-platform = { package = "jiff-tzdb-platform", path = "zones/earlier" }
