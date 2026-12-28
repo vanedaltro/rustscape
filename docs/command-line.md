@@ -337,7 +337,7 @@ Times are in seconds, other numbers in `unit`.
 
 | List | Fields |
 |---|---|
-| `parts` | `name`, `old_name`, `kind` (`part` or `port`), `changes` (some of `new`, `removed`, `changed`, `renamed`, `moved`), `component`, `old_component`, `values` (each with `name`, `old`, `new`; `null` is the default), `definition` (whether a definition behind the part differs), `old_position` and `new_position` (`place` and `turn`), `old_line` and `new_line` |
+| `parts` | `name`, `old_name`, `kind` (`part` or `port`), `changes` (some of `new`, `removed`, `changed`, `renamed`, `moved`), `component`, `old_component`, `values` (each with `name`, `old`, `new`; `null` if it is not set), `definition` (whether a definition behind the part differs), `old_position` and `new_position` (`place` and `turn`), `old_line` and `new_line` |
 | `connections` | `change` (`new`, `removed` or `changed`), `carrier` (the domain or `signal`), `ends` that stay, `added`, `removed`, `old_lines` and `new_lines` |
 | `others` | `section`, `name` or `null`, `old` and `new` (`text` and `line`, or `null`) |
 | `definitions` | Names of other definitions in the project that the component uses and that differ |

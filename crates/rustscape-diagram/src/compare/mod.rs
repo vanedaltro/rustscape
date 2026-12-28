@@ -57,7 +57,7 @@ pub struct Written {
 pub struct ValueDifference {
     /// The parameter, or `value` for what a port declares.
     pub name: String,
-    /// The old value as it is written, or nothing if it was the default.
+    /// The old value as it is written, or nothing if it was not set.
     pub old: Option<String>,
     /// The new value.
     pub new: Option<String>,

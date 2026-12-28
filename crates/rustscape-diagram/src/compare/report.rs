@@ -51,7 +51,7 @@ fn details(part: &PartDifference) -> Vec<(String, String, String)> {
         let (a, b) = if short(old) == short(new) { (old, new) } else { (short(old), short(new)) };
         found.push(("component".to_owned(), a.to_owned(), b.to_owned()));
     }
-    let shown = |value: &Option<String>| value.clone().unwrap_or_else(|| "default".to_owned());
+    let shown = |value: &Option<String>| value.clone().unwrap_or_else(|| "not set".to_owned());
     for value in &part.values {
         found.push((value.name.clone(), shown(&value.old), shown(&value.new)));
     }
