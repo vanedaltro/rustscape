@@ -261,7 +261,7 @@ int main(void) {
 | **Stiff systems** | Steps adapt to what happens: short after a switch, long when little changes |
 | **Units** | Checked everywhere and converted for you |
 | **Energy** | An account for each part of what it supplied, stored and lost, which shows errors in a model |
-| **Analyses** | Operating points, linear models with poles and frequency responses, sweeps on all cores, sensitivities, and fits to measurements |
+| **Analyses** | Operating points, linear models with poles and frequency responses, sweeps on all cores, sensitivities, and [fits to measurements](docs/command-line.md#parameters-from-measurements), also without a program |
 | **Real time** | Steps with a fixed cost, and C code without dynamic memory |
 
 ## Where it fits in engineering

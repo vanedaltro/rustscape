@@ -341,7 +341,7 @@ A simulation is also the pattern for analyses. They make runs of their own, from
 | `stimulated(output, analysis, frequencies)` | The oscillation that sources such as `ac_stim("ac", 1)` in Verilog-A cause together; `analysis` is `ac` if it is not given |
 | `logarithmic(lowest, highest, per_decade)` | A free function: frequencies in Hz that grow by a constant factor |
 | `sensitivities(outputs, parameters, times)` | Outputs and their derivatives |
-| `fit(measurements, unknowns, options)` | Parameters, deviations, intervals and residuals. Options: `evaluations` 100, `tolerance` 1e-8, `confidence` 0.95. A free function `fit` takes several simulations. In Python, `progress` is told how far it is and can end it; in Rust, `fit_with` |
+| `fit(measurements, unknowns, options)` | Parameters, deviations, intervals and residuals. Options: `evaluations` 100, `tolerance` 1e-8, `confidence` 0.95. A free function `fit` takes several simulations. In Python, `progress` is told how far it is and can end it; in Rust, `fit_with`. Warnings name parameters that hide each other, and differences that are not random. [`rustscape fit`](command-line.md#parameters-from-measurements) reads tables, which so far only Rust can do too, with `MeasuredTable` and `FitTexts` |
 | `optimise(problem, options)` | The [best design](#the-best-design) |
 
 A sample of a sweep that fails has its own error, with the original one of a function, and the others go on. Results do not depend on the number of threads.
