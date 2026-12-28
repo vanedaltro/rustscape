@@ -17,6 +17,7 @@ pub(crate) static WORDS: LazyLock<Vec<Word>> = LazyLock::new(|| {
     words.extend(constraints());
     words.extend(others());
     words.extend(waters());
+    words.extend(seas());
     words.extend(shapes());
     for word in &mut words {
         word.results = results(word.class, &word.name);
@@ -597,6 +598,7 @@ fn afloat() -> [Setting; 2] {
 }
 
 /// What water does to bodies.
+#[expect(clippy::too_many_lines, reason = "it is a list")]
 fn waters() -> Vec<Word> {
     const STIFFNESS: &[&str] = &["N/m"];
     let table =
@@ -641,6 +643,12 @@ fn waters() -> Vec<Word> {
         may("turn", three(ANGLE), &angles("the axes of the matrices on the body")),
         may("rest", three(LENGTH), "Where that point is at rest, seen from the ground."),
         may("rest_turn", three(ANGLE), &(angles("these axes at rest") + " Axis z points upwards.")),
+        may(
+            "size",
+            one(LENGTH),
+            "How large the body is. A run warns when it moves by more than a fifth of this. The \
+             smallest extent of its shape if left out.",
+        ),
         symmetric(),
     ];
     let mut memory = vec![
@@ -693,6 +701,110 @@ fn waters() -> Vec<Word> {
              the moment `moment*x + moment_v*v + moment_w*w`. The four last matrices have three \
              rows for each pair of bodies, as those of `added_mass`.",
             memory,
+        ),
+    ]
+}
+
+/// What waves, currents and drag do to bodies.
+fn seas() -> Vec<Word> {
+    let each = |unit| Wants::Numbers(unit, Count::Any);
+    let table =
+        |name: &str, unit, text: &str| may(name, Wants::Numbers(unit, Count::Rows(3)), text);
+    let [at, turn] = ["at", "turn"].map(|name| {
+        let (unit, text) = if name == "at" {
+            (LENGTH, "The point on the body about which this holds; its origin if left out.".into())
+        } else {
+            (ANGLE, angles("the axes of the matrices on the body"))
+        };
+        may(name, three(unit), &text)
+    });
+    let waves = vec![
+        may("bodies", Wants::Bodies, "The bodies that the waves push, as in `[float spar]`."),
+        may("frequencies", each(&["rad/s"]), "The angular frequency of each wave."),
+        may("amplitudes", each(LENGTH), "Half the height of each wave from trough to crest."),
+        may("phases", each(ANGLE), "The angle of each wave at the origin at the time zero."),
+        may(
+            "directions",
+            each(ANGLE),
+            "Where each wave goes, from x towards y, or one number for all; along x if left out.",
+        ),
+        may("depth", one(LENGTH), "How deep the water is; very deep if left out."),
+        may("soft_start", one(&["s"]), "The time in which the waves grow from nothing."),
+        table("force", SHIFTING.effort, "The largest force: for each body one row for each wave."),
+        table("force_phase", ANGLE, "Its angles at the time zero, in the same order."),
+        table("moment", TURNING.effort, "The largest moment, in the same order."),
+        table("moment_phase", ANGLE, "Its angles, in the same order."),
+        may(
+            "at",
+            Wants::Numbers(LENGTH, Count::Rows(3)),
+            "For each body a row: the point at which the forces act; its origin if left out.",
+        ),
+        may("current", three(&["m/s"]), "The velocity of a steady current at the surface."),
+        may("current_depth", one(LENGTH), "Below this depth there is no current."),
+        may(
+            "current_power",
+            one(NUMBER),
+            "At the height z, the current has the part `(1 + z/current_depth)^current_power`; 1 \
+             if left out.",
+        ),
+    ];
+    let drag = vec![
+        must("body", Wants::Body, "The body."),
+        table("force_v", SHIFTING.damping, "The force for a velocity."),
+        table("force_w", &["N*s/rad"], "The force for an angular velocity."),
+        table("moment_v", &["N*s"], "The moment for a velocity."),
+        table("moment_w", TURNING.damping, "The moment for an angular velocity."),
+        table("force_vv", &["N*s^2/m^2"], "The force for the square of a velocity."),
+        table("force_ww", &["N*s^2/rad^2"], "The force for the square of an angular velocity."),
+        table("moment_vv", &["N*s^2/m"], "The moment for the square of a velocity."),
+        table("moment_ww", &["N*m*s^2/rad^2"], "The moment for that of an angular velocity."),
+        at.clone(),
+        turn,
+    ];
+    let two = |unit| Wants::Numbers(unit, Count::Exactly(2));
+    let morison = vec![
+        must("body", Wants::Body, "The body."),
+        must("axis", three(NUMBER), "The direction of the piece on the body."),
+        may(
+            "drag",
+            two(&["kg/m"]),
+            "Along the axis and across it: half the density times the coefficient of drag times \
+             the area.",
+        ),
+        may("displaced", one(MASS), "The mass of the water that the piece displaces."),
+        may(
+            "added",
+            two(MASS),
+            "Along the axis and across it: the mass of water that the piece takes along, which is \
+             the coefficient of added mass times `displaced`.",
+        ),
+        at,
+    ];
+    vec![
+        word(
+            ItemClass::Contact,
+            "waves",
+            "The sea of a mechanism, a sum of waves, with the forces that it has on floating \
+             bodies and with a current. The surface at rest is at z = 0. Forces and moments are \
+             along x, y and z of the ground and are recorded as `fx` to `tz` behind the name of \
+             each body.",
+            waves,
+        ),
+        word(
+            ItemClass::Contact,
+            "drag",
+            "The force against the speed of a body in the water, less that of the current: \
+             `force_v*v + force_w*w + force_vv*(v.*abs(v)) + force_ww*(w.*abs(w))`, and the moment \
+             in the same way. Each matrix has three rows, along axes on the body, and is zero if \
+             left out.",
+            drag,
+        ),
+        word(
+            ItemClass::Contact,
+            "morison",
+            "The force on a short piece of a slender body, from the speed and the acceleration that \
+             the waves and the current have where it rests.",
+            morison,
         ),
     ]
 }
@@ -793,6 +905,15 @@ fn results(class: ItemClass, name: &str) -> Vec<(String, String)> {
         (ItemClass::Contact, "memory") => {
             add("x1", "Its first state; the others follow as `x2` and so on");
             add("power", "What it takes from the bodies");
+        }
+        (ItemClass::Contact, "waves") => {
+            add("surface", "Height of the waves at the origin");
+            add("power", "What the waves give to the bodies");
+        }
+        (ItemClass::Contact, "drag") => add("power", "What it takes from the body"),
+        (ItemClass::Contact, "morison") => {
+            along(&mut add, "f", force);
+            add("power", "What it takes from the body");
         }
         (ItemClass::Contact, "touch") => {
             add("gap", "Distance, below zero where the shapes overlap");

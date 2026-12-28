@@ -33,6 +33,7 @@ mod mesh;
 mod part;
 mod polytope;
 mod recording;
+mod sea;
 mod surface;
 mod symbol;
 mod urdf;
@@ -55,6 +56,7 @@ pub use mechanism::{BeamId, BodyId, JointId, Mechanism, Solid};
 pub use mesh::{Files, Mesh};
 pub use part::Mechanisms;
 pub use recording::Recording;
+pub use sea::{Drag, Morison, Waves};
 pub use urdf::{Drive, Import, Robot};
 pub use water::{AddedMass, Buoyancy, Memory};
 

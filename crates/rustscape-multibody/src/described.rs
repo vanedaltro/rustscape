@@ -9,6 +9,7 @@ use rustscape_ir::{
     Library, Mechanics, NodeRef, Origin, Word,
 };
 use rustscape_units::Unit;
+use rustscape_waves::{Harmonic, Sea, Wave};
 
 use crate::assembled::Assembled;
 use crate::beam::{Beam, Material, Profile};
@@ -21,6 +22,7 @@ use crate::mass::MassProperties;
 use crate::math::{Frame, Vector};
 use crate::mechanism::{BodyId, JointId, Mechanism, Solid, invalid};
 use crate::mesh::{Files, Mesh, within};
+use crate::sea::{Drag, Morison, Waves};
 use crate::water::{AddedMass, Buoyancy, Memory};
 use crate::words::WORDS;
 
@@ -957,6 +959,7 @@ impl Reader<'_> {
         let made = Buoyancy::new(self.body_named(body), own.frame("at", "turn"), matrix)
             .resting_at(own.frame("rest", "rest_turn"))
             .lifting(own.number("lift").unwrap_or(0.0));
+        let made = own.number("size").map_or(made.clone(), |size| made.of_size(size));
         let is_even = !own.truth("symmetric");
         self.own.buoyancy(&item.name, if is_even { made } else { made.made_symmetric() });
     }
@@ -990,11 +993,96 @@ impl Reader<'_> {
         self.own.memory(&item.name, Memory::new(&seats, a, b, c, d));
     }
 
+    /// A list with a number for each wave. A single one can count for all.
+    fn waved(&mut self, item: &Item, setting: &str, count: usize, single: bool) -> Vec<f64> {
+        let own = Settings(item).list(setting).unwrap_or_default();
+        match own {
+            [] => vec![0.0; count],
+            [only] if single => vec![*only; count],
+            _ if own.len() == count => own.to_vec(),
+            _ => {
+                let text = format!("`{setting}` has {} numbers for {count} waves", own.len());
+                self.wrong(item, setting, &text);
+                vec![0.0; count]
+            }
+        }
+    }
+
+    fn waves(&mut self, item: &Item) {
+        let own = Settings(item);
+        let frequencies = own.list("frequencies").unwrap_or_default();
+        let count = frequencies.len();
+        let [amplitudes, phases, directions] = ["amplitudes", "phases", "directions"]
+            .map(|setting| self.waved(item, setting, count, setting == "directions"));
+        let waves = (0..count).map(|k| Wave {
+            frequency: frequencies[k],
+            amplitude: amplitudes[k],
+            phase: phases[k],
+            direction: directions[k],
+        });
+        // Without weight, the length of the waves still needs a gravity.
+        let gravity = Some(crate::math::length(&self.own.gravity)).filter(|own| *own > 0.0);
+        let depth = own.number("depth").unwrap_or(f64::INFINITY);
+        let mut sea = Sea::of(waves.collect(), depth, gravity.unwrap_or(9.80665));
+        sea.soft_start = own.number("soft_start").unwrap_or(0.0);
+
+        let seats = self.afloat(item);
+        let tables = ["force", "force_phase", "moment", "moment_phase"]
+            .map(|setting| self.part(item, setting, count * seats.len()));
+        let force = |body: usize, motion: usize| {
+            let (sizes, phases) = (&tables[motion / 3 * 2], &tables[motion / 3 * 2 + 1]);
+            let one = |k: usize| Harmonic {
+                frequency: frequencies[k],
+                amplitude: sizes[body * count + k][motion % 3],
+                phase: phases[body * count + k][motion % 3],
+            };
+            (0..count).map(one).collect::<Vec<_>>()
+        };
+        let forces: Vec<_> = (0..6 * seats.len()).map(|k| force(k / 6, k % 6)).collect();
+        let points: Vec<_> = seats.iter().map(|(body, frame)| (*body, frame.position)).collect();
+        let mut made =
+            Waves::new(&sea).pushing(&points, &forces).with_current(own.vector_or("current", 0.0));
+        match (own.number("current_depth"), own.number("current_power")) {
+            (Some(depth), power) => made = made.fading(depth, power.unwrap_or(1.0)),
+            (None, Some(_)) => {
+                self.wrong(item, "current_power", "`current_power` needs `current_depth`");
+            }
+            (None, None) => {}
+        }
+        self.own.waves(&item.name, made);
+    }
+
+    fn drag(&mut self, item: &Item) {
+        let linear = ["force_v", "force_w", "moment_v", "moment_w"].map(Some);
+        let square = ["force_vv", "force_ww", "moment_vv", "moment_ww"].map(Some);
+        let [linear, square] = [linear, square].map(|parts| self.joined(item, 1, parts));
+        let own = Settings(item);
+        let body = self.body_named(own.names("body").first().map_or("", String::as_str));
+        self.own.drag(&item.name, Drag::new(body, own.frame("at", "turn"), linear, square));
+    }
+
+    fn morison(&mut self, item: &Item) {
+        let own = Settings(item);
+        let body = self.body_named(own.names("body").first().map_or("", String::as_str));
+        let pair = |name: &str| match own.list(name) {
+            Some([along, across]) => [*along, *across],
+            _ => [0.0; 2],
+        };
+        let ([drag, added], displaced) = (["drag", "added"].map(pair), own.number("displaced"));
+        let made = Morison::new(body, own.vector_or("at", 0.0), own.vector_or("axis", f64::NAN))
+            .with_drag(drag[0], drag[1])
+            .with_inertia(displaced.unwrap_or(0.0), added[0], added[1]);
+        self.own.morison(&item.name, made);
+    }
+
     fn contact(&mut self, item: &Item) {
         match item.kind.as_str() {
             "added_mass" => return self.added_mass(item),
             "buoyancy" => return self.buoyancy(item),
             "memory" => return self.memory(item),
+            "waves" => return self.waves(item),
+            "drag" => return self.drag(item),
+            "morison" => return self.morison(item),
             _ => {}
         }
         let own = Settings(item);

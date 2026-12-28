@@ -23,6 +23,7 @@ use crate::math::{
     Frame, Scalar, Spatial, Vector, add, constant, cross, dot, scale, sub, times, times_transposed,
 };
 use crate::mechanism::{BodyId, Mechanism, invalid};
+use crate::sea::{Drag, Morison, Waves};
 use crate::world::{Loads, Moving};
 
 type Six = [f64; 6];
@@ -101,12 +102,18 @@ impl AddedMass {
 /// centre of mass above it to both.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Buoyancy {
-    seat: (BodyId, Frame),
+    pub(crate) seat: (BodyId, Frame),
     matrix: Vec<Vec<f64>>,
-    rest: Frame,
+    pub(crate) rest: Frame,
     lift: f64,
     symmetric: bool,
+    size: Option<f64>,
 }
+
+/// From these parts of its size on, a motion gets a warning. The law of a
+/// sphere that floats half under water is wrong by 5 % at the first one: the
+/// force differs by the part `(z/r)^2/3` at the height `z`.
+const FAR: [(f64, &str); 3] = [(0.2, "a fifth of"), (0.5, "half"), (1.0, "all")];
 
 impl Buoyancy {
     /// Buoyancy from the six rows of its stiffness in N/m, N and N*m, for a
@@ -114,7 +121,14 @@ impl Buoyancy {
     #[must_use]
     pub fn new(body: BodyId, frame: Frame, stiffness: Vec<Vec<f64>>) -> Self {
         let rest = Frame::identity();
-        Self { seat: (body, frame), matrix: stiffness, rest, lift: 0.0, symmetric: false }
+        Self {
+            seat: (body, frame),
+            matrix: stiffness,
+            rest,
+            lift: 0.0,
+            symmetric: false,
+            size: None,
+        }
     }
 
     /// Where the frame is at rest, seen from the ground. Its axis z has to point
@@ -131,6 +145,52 @@ impl Buoyancy {
     pub fn lifting(mut self, force: f64) -> Self {
         self.lift = force;
         self
+    }
+
+    /// Sets the size of the body in metres, against which its motions have to be
+    /// small. A run warns when the body moves by more than a fifth of it. Without
+    /// this, the smallest extent of its shapes counts, if it has any, and a body
+    /// without both gets no warning.
+    #[must_use]
+    pub fn of_size(mut self, size: f64) -> Self {
+        self.size = Some(size);
+        self
+    }
+
+    /// The size that its motions are compared with.
+    fn extent(&self, mechanism: &Mechanism) -> Option<f64> {
+        let looks = mechanism.bodies[self.seat.0.0].looks.iter();
+        let largest = |own: f64, next: f64| own.max(next);
+        self.size.or_else(|| looks.filter_map(|(own, _)| own.shape.thinnest()).reduce(largest))
+    }
+
+    /// For each limit a number that is above zero when the body is beyond it, and
+    /// what to say then. A tilt counts by the way
+    /// of a point that is half the size away.
+    pub(crate) fn limits<T: Scalar>(
+        &self,
+        mechanism: &Mechanism,
+        place: &Frame<T>,
+    ) -> Vec<(T, String)> {
+        let Some(size) = self.extent(mechanism).filter(|own| *own > 0.0) else {
+            return Vec::new();
+        };
+        let ([x, y, z, roll, pitch, _], _) = self.moved(place);
+        let square = |own: [T; 3]| dot(&own, &own);
+        let turned = square([roll, pitch, T::from(0.0)]) * T::from(0.25 * size * size);
+        let way = square([x, y, z]) + turned;
+        let name = &mechanism.bodies[self.seat.0.0].name;
+        let one = |(part, words): (f64, &str)| {
+            let text = format!(
+                "`{name}` moves by more than {words} its size of {} m away from its rest; the \
+                 linear theory of its forces in the water is only for motions that are small \
+                 against the body",
+                crate::short(size)
+            );
+            let limit = part * size;
+            (way.clone() - T::from(limit * limit), text)
+        };
+        FAR.into_iter().map(one).collect()
     }
 
     /// Takes the mean of both sides of the diagonal. Otherwise a matrix that is
@@ -284,6 +344,20 @@ pub(crate) enum Water {
     Mass(AddedMass),
     Buoyancy(Buoyancy),
     Memory(Memory),
+    Waves(Waves),
+    Drag(Drag),
+    Morison(Box<Morison>),
+}
+
+impl Water {
+    /// The added mass that it has, if any.
+    fn mass(&self) -> Option<&AddedMass> {
+        match self {
+            Self::Mass(own) => Some(own),
+            Self::Morison(own) => Some(&own.mass),
+            _ => None,
+        }
+    }
 }
 
 /// Something in the water, with its name.
@@ -301,7 +375,7 @@ fn weighted<T: Scalar>(row: &[f64], values: &[T]) -> T {
 }
 
 /// Where a frame on a body is on its segment.
-fn seat_of(layout: &Layout, (body, frame): &(BodyId, Frame)) -> Seat {
+pub(crate) fn seat_of(layout: &Layout, (body, frame): &(BodyId, Frame)) -> Seat {
     let Seat { segment, frame: own } = layout.seats[body.0];
     Seat { segment, frame: own.then(frame) }
 }
@@ -353,7 +427,7 @@ fn brought(m: impl Fn(usize, usize) -> f64, row: &Frame, column: &Frame) -> [Six
 pub(crate) fn carried(mechanism: &Mechanism, layout: &Layout) -> Vec<Carried> {
     let mut found: Vec<Carried> = Vec::new();
     for wet in &mechanism.waters {
-        let Water::Mass(own) = &wet.water else { continue };
+        let Some(own) = wet.water.mass() else { continue };
         let seats: Vec<Seat> = own.seats.iter().map(|seat| seat_of(layout, seat)).collect();
         for (i, first) in seats.iter().enumerate() {
             for (k, second) in seats.iter().enumerate() {
@@ -457,11 +531,11 @@ pub(crate) fn negative(mechanism: &Mechanism, layout: &Layout) -> Option<Diagnos
         }
         !is_mass(sum, &parts)
     })?;
-    let is_wet = |own: &&Wet| matches!(own.water, Water::Mass(_));
+    let is_wet = |own: &&Wet| own.water.mass().is_some();
     let mut names: Vec<String> = Vec::new();
     let mut error = Diagnostic::error("negative-mass", "");
     for wet in mechanism.waters.iter().filter(is_wet) {
-        let Water::Mass(own) = &wet.water else { continue };
+        let Some(own) = wet.water.mass() else { continue };
         let here = |(body, _): &&(BodyId, Frame)| {
             layout.seats[body.0].segment.is_some_and(|own| bad.contains(&own))
         };
@@ -538,10 +612,15 @@ fn is_mass(mut m: Vec<Vec<f64>>, parts: &[f64]) -> bool {
 #[inline(never)]
 pub(crate) fn wet_segments(mechanism: &Mechanism, layout: &Layout) -> Vec<usize> {
     let floating = mechanism.waters.iter().filter_map(|own| match &own.water {
-        Water::Buoyancy(own) => layout.seats[own.seat.0.0].segment,
+        Water::Buoyancy(Buoyancy { seat, .. }) | Water::Drag(Drag { seat, .. }) => {
+            layout.seats[seat.0.0].segment
+        }
+        Water::Morison(own) => layout.seats[own.seat.0.0].segment,
         _ => None,
     });
-    layout.carried.iter().map(|own| own.row).chain(floating).collect()
+    let pushed = mechanism.sea().into_iter().flat_map(|(_, own)| &own.seats);
+    let pushed = pushed.filter_map(|(body, _)| layout.seats[body.0].segment);
+    layout.carried.iter().map(|own| own.row).chain(floating).chain(pushed).collect()
 }
 
 /// The place of the frame of a buoyancy, seen from the ground.
@@ -637,9 +716,15 @@ impl Mechanism {
                 Water::Mass(own) => &own.seats[..],
                 Water::Buoyancy(own) => std::slice::from_ref(&own.seat),
                 Water::Memory(own) => &own.seats[..],
+                Water::Waves(own) => &own.seats[..],
+                Water::Drag(Drag { seat, .. }) => std::slice::from_ref(seat),
+                Water::Morison(own) => std::slice::from_ref(&own.seat),
             };
             let before = found.len();
-            self.check_seats(wet, seats, found);
+            // A sea can be there for slender pieces alone.
+            if !(seats.is_empty() && matches!(water, Water::Waves(_))) {
+                self.check_seats(wet, seats, found);
+            }
             let size = 6 * seats.len();
             let mut table = |what: &str, own: &[Vec<f64>], rows: usize, columns: usize| {
                 let fits = own.len() == rows && own.iter().all(|row| row.len() == columns);
@@ -653,6 +738,14 @@ impl Mechanism {
                 found.push(invalid(&text, origin));
             };
             let even = match water {
+                Water::Waves(own) => {
+                    self.check_sea(own, wet, found);
+                    None
+                }
+                Water::Drag(_) | Water::Morison(_) => {
+                    Self::check_drag(wet, found);
+                    None
+                }
                 Water::Mass(own) => {
                     table("the matrix", &own.matrix, size, size);
                     (!own.symmetric).then_some(&own.matrix)
@@ -667,6 +760,12 @@ impl Mechanism {
                         let help = "at rest it may only be turned about the vertical; if the body \
                             has other axes, turn the frame on the body";
                         found.push(invalid(&text, origin).help(help));
+                    }
+                    if own.size.is_some_and(|size| !(size > 0.0 && size.is_finite())) {
+                        found.push(invalid(
+                            &format!("the size of `{name}` is not positive"),
+                            origin,
+                        ));
                     }
                     (!own.symmetric).then_some(&own.matrix)
                 }
@@ -688,7 +787,7 @@ impl Mechanism {
     }
 
     /// Whether the axis z of a frame points against gravity, if there is any.
-    fn is_upright(&self, frame: &Frame) -> bool {
+    pub(crate) fn is_upright(&self, frame: &Frame) -> bool {
         let up = times_transposed(&frame.rotation, &self.gravity.map(|x| -x));
         up[0].abs().max(up[1].abs()) <= UPRIGHT * up[2] || self.gravity == [0.0; 3]
     }

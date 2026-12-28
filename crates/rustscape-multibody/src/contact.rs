@@ -101,6 +101,28 @@ impl Shape {
         (!good).then(|| format!("the sizes of a {} must be positive", self.name()))
     }
 
+    /// The smallest extent along one of its axes, if it ends anywhere.
+    pub(crate) fn thinnest(&self) -> Option<f64> {
+        let box_of = |corners: &[Vector]| {
+            let extent = |axis: usize| {
+                let own = corners.iter().map(|corner| corner[axis]);
+                let ends = own.fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), x| {
+                    (low.min(x), high.max(x))
+                });
+                ends.1 - ends.0
+            };
+            extent(0).min(extent(1)).min(extent(2))
+        };
+        Some(match self {
+            Self::Plane => return None,
+            Self::Sphere { radius } | Self::Capsule { radius, .. } => 2.0 * radius,
+            Self::Cylinder { radius, height } => height.min(2.0 * radius),
+            Self::Block { size } => size[0].min(size[1]).min(size[2]),
+            Self::Hull { corners } => box_of(corners),
+            Self::Mesh(mesh) => box_of(mesh.corners()),
+        })
+    }
+
     /// An order of shapes that depends on nothing but themselves.
     fn compare(&self, other: &Self) -> Ordering {
         let numbers = |own: &Self| match own {
