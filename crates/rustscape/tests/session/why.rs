@@ -551,7 +551,7 @@ fn only_what_matters_is_behind_a_jump() {
     let change = run.explain_change("x", 0.1, 1.0).unwrap();
     near(part(&change, CauseKind::Event, "x > 0.5"), -0.5, 1e-6);
     assert_eq!(change.causes.len(), 2, "{change}");
-    let change = run.explain_change("s", 0.1, 1.0).unwrap();
+    let change = run.explain_change("s", 0.0, 0.2).unwrap();
     let cause = change.causes.iter().find(|own| own.name.contains("ceil")).unwrap();
     assert_eq!(cause.origin.to_string(), "crowd.scape:33:5");
 }
@@ -569,6 +569,9 @@ fn a_condition_of_several_equations_has_the_place_that_matters() {
     // Both equations matter here, and the answer says so.
     let change = run.explain_change("t", 0.1, 0.4).unwrap();
     near(change.causes[0].contribution, 21.0, 1e-9);
+    assert_eq!(change.causes[0].origin.to_string(), "crowd.scape:31:5");
+    assert!(change.causes[0].name.contains("together with"), "{change}");
+    assert!(change.causes[0].name.contains("crowd.scape:32:5"), "{change}");
 }
 
 #[test]

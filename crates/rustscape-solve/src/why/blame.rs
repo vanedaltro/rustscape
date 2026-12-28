@@ -220,8 +220,9 @@ impl Simulator {
         }
         let mut found = found.into_iter();
         let (mut text, component, origin) = found.next()?;
-        let others: Vec<String> =
-            found.map(|(text, component, _)| format!("{text} in `{component}`")).collect();
+        let others: Vec<String> = found
+            .map(|(text, component, origin)| format!("{text} in `{component}` ({origin})"))
+            .collect();
         if !others.is_empty() {
             let more = others.len().saturating_sub(NAMED);
             let shown = others[..others.len() - more].join(" and ");
