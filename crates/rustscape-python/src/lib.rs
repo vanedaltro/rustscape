@@ -26,6 +26,7 @@ mod exclusive;
 mod faults;
 mod functions;
 mod mixed;
+mod model_tests;
 mod netlist;
 mod notebook;
 mod optimise;
@@ -58,6 +59,8 @@ mod _native {
     use crate::faults::FaultTable;
     #[pymodule_export]
     use crate::mixed::{MixedModel, MixedSimulation, MixedSnapshot};
+    #[pymodule_export]
+    use crate::model_tests::{TestReport, run_tests};
     #[pymodule_export]
     use crate::netlist::{Netlist, NetlistTable};
     #[pymodule_export]

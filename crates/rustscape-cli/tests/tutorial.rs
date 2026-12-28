@@ -179,7 +179,7 @@ fn the_files_are_those_of_the_text() {
                 let path = entry.unwrap().path();
                 // Tests and their stored curves belong to another guide.
                 let shown_name = path.file_name().unwrap().to_str().unwrap();
-                if shown_name.ends_with(".test") || shown_name.ends_with(".test.toml") {
+                if shown_name.contains(".test") {
                     continue;
                 }
                 let text = std::fs::read_to_string(&path).unwrap().replace("\r\n", "\n");

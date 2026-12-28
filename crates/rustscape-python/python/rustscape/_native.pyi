@@ -50,6 +50,7 @@ from ._data import (
     SplitRun,
     StateSpace,
     Summary,
+    TestFile,
     Trace,
     Unknown,
 )
@@ -88,6 +89,7 @@ __all__ = [
     "Snapshot",
     "Stop",
     "Table",
+    "TestReport",
     "Watch",
     "array",
     "fit",
@@ -95,6 +97,7 @@ __all__ = [
     "logarithmic",
     "quantity",
     "read_changes",
+    "run_tests",
     "seconds",
     "time",
     "write_changes",
@@ -812,6 +815,33 @@ class FaultTable:
     def to_json(self, units: _Units = "declared") -> str: ...
     def to_text(self, units: _Units = "declared") -> str: ...
     def __len__(self) -> int: ...
+
+# --- Tests
+
+@final
+class TestReport:
+    __test__: ClassVar[bool]
+    @property
+    def files(self) -> list[TestFile]: ...
+    @property
+    def status(self) -> Literal["passed", "failed", "broken"]: ...
+    @property
+    def passed(self) -> bool: ...
+    @property
+    def stopped(self) -> bool: ...
+    def to_text(self) -> str: ...
+    def to_json(self) -> str: ...
+    def to_junit(self) -> str: ...
+
+def run_tests(
+    paths: _Path | Sequence[_Path] = ".",
+    *,
+    names: Sequence[str] = (),
+    update: bool = False,
+    threads: int = 0,
+    canceller: Stop | None = None,
+    progress: Callable[[int, int], object] | None = None,
+) -> TestReport: ...
 
 # --- Analyses
 

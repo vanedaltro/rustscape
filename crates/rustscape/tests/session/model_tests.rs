@@ -423,8 +423,7 @@ fn threads_change_nothing_and_a_stop_ends_all() {
     );
     let folder = heater("threads", &text);
     let report = |threads| {
-        let mut options = TestOptions::default();
-        options.runs.threads = threads;
+        let options = TestOptions { threads, ..TestOptions::default() };
         run_tests(&[&folder.0], &options).unwrap()
     };
     let one = report(1);
@@ -436,7 +435,7 @@ fn threads_change_nothing_and_a_stop_ends_all() {
     let options = TestOptions { names: vec!["c99".into()], ..TestOptions::default() };
     assert_eq!(run_tests(&[&folder.0], &options).unwrap_err().code(), "no-tests");
     let options = TestOptions::default();
-    options.runs.stop.stop();
+    options.stop.stop();
     let stopped = run_tests(&[&folder.0], &options).unwrap();
     assert!(stopped.stopped && !stopped.passed());
 }

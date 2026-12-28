@@ -14,7 +14,7 @@ use super::super::{
 use super::curve::{Curve, Difference, Stored, compare};
 use super::file::{ModelTest, ModelTests, TestCase, TestText, find_tests, plain};
 use super::report::{CheckKind, FileReport, TestCheck, TestReport, TestRun, TestStatus};
-use crate::analysis::{Observer, SweepOptions, in_parallel};
+use crate::analysis::{Observer, Progress, Stop, SweepOptions, in_parallel};
 use crate::packages::Project as Package;
 use crate::{Diagnostic, Origin, Severity, VariableKind};
 
@@ -31,9 +31,13 @@ pub struct TestOptions {
     pub update: bool,
     /// Finds the tests without running them.
     pub list: bool,
-    /// How many tests run at the same time, who is told, and what stops them. The
+    /// How many tests run at the same time, or zero for one on each processor. The
     /// report does not depend on it.
-    pub runs: SweepOptions,
+    pub threads: usize,
+    /// Is told how many tests have ended, and how many there are.
+    pub progress: Option<Progress>,
+    /// Stops the tests early, also from another thread.
+    pub stop: Stop,
 }
 
 /// Runs the tests in files and directories, several at the same time. One that
@@ -98,9 +102,14 @@ pub fn run_tests(paths: &[impl AsRef<Path>], options: &TestOptions) -> Outcome<T
         let text = format!("no test has `{}` in its name", options.names.join("` or `"));
         return Err(Diagnostic::error("no-tests", text).help("`--list` shows the names").into());
     }
-    let mut runs = in_parallel(jobs.len(), &options.runs, |index, thread| {
+    let how = SweepOptions {
+        threads: options.threads,
+        progress: options.progress.clone(),
+        stop: options.stop.clone(),
+    };
+    let mut runs = in_parallel(jobs.len(), &how, |index, thread| {
         let (position, bench, test, case) = jobs[index];
-        if options.runs.stop.is_stopped() {
+        if options.stop.is_stopped() {
             return None;
         }
         let began = Instant::now();
@@ -112,7 +121,7 @@ pub fn run_tests(paths: &[impl AsRef<Path>], options: &TestOptions) -> Outcome<T
         }
         Some((index, position, run))
     });
-    report.stopped = options.runs.stop.is_stopped();
+    report.stopped = options.stop.is_stopped();
     runs.sort_by_key(|(index, ..)| *index);
     for (_, position, run) in runs {
         report.files[position].runs.push(run);
@@ -548,7 +557,7 @@ impl Job<'_> {
 
     fn advance(&self, run: &mut super::super::Simulation) -> Outcome<()> {
         let canceller = run.canceller();
-        let stop = &self.options.runs.stop;
+        let stop = &self.options.stop;
         while stop.during(self.thread, canceller.clone(), || run.run())?
             == crate::solver::Progress::Paused
         {}

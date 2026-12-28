@@ -506,6 +506,40 @@ blocked(from = 5 s) done 1.213
 
 `model.stated_faults` lists the faults of the parts. A case that fails has no `values`; its error is in `case.error`. [bindings.md](../bindings.md#faults) has all options.
 
+## Tests of models
+
+`run_tests` runs the [tests that stand beside models](../model-tests.md), such as `motor.test.toml` beside `motor.scape`, like the command `rustscape test`:
+
+```python
+from pathlib import Path
+
+folder = Path("tank-tests")
+folder.mkdir(exist_ok=True)
+(folder / "tank.scape").write_text(TANK, encoding="utf-8")
+(folder / "tank.test.toml").write_text("""stop = "10 s"
+
+[[test]]
+name = "empties"
+cases = ["usual:", "tight: leak = 0.01 Hz"]
+limits = ["level <= 1 m"]
+""", encoding="utf-8")
+
+report = rustscape.run_tests(folder)
+print(report.status)
+for file in report.files:
+    for run in file.runs:
+        for check in run.checks:
+            print(run.test, run.case, check.status, f"{check.value:.3f} {check.unit}")
+```
+
+```text
+failed
+empties usual passed 0.736 m
+empties tight failed 1.810 m
+```
+
+A `TestCheck` says what was wanted, what came and when, as numbers and in words. `print(report)` shows what the command shows, and `report.to_junit()` is for services. In a test for pytest, `assert report.passed, report` is enough.
+
 ## The best design
 
 `optimise` finds values that make a measure of a run as small or as large as possible while limits hold. This load is pulled to its place by a spring with a damper. It should come there as early as possible, but never more than 5 cm too far, whether it is light or heavy:

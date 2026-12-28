@@ -72,7 +72,7 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
     let names = arguments.texts("--name")?.into_iter().map(ToOwned::to_owned).collect();
     let mut options =
         TestOptions { names, update: arguments.has("--update"), list, ..TestOptions::default() };
-    options.runs.threads = faults::threads(arguments)?;
+    options.threads = faults::threads(arguments)?;
     let report = run_tests(&paths, &options)?;
     if let Some(path) = junit
         && let Err(problem) = std::fs::write(&path, report.to_junit())

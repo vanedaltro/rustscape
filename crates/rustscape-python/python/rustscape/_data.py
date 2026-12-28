@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
+    from pathlib import Path
 
     import numpy as np
     from numpy.typing import ArrayLike, NDArray
@@ -1102,3 +1103,86 @@ class Optimum:
 
     def __str__(self) -> str:
         return self.text
+
+
+@dataclass(frozen=True)
+class TestDeviation:
+    """A moment at which a run was too far from a stored curve, in the unit of the
+    `TestCheck`. The `difference` is what is left if times may differ as the test
+    allows."""
+
+    __test__ = False  # for pytest
+
+    time: float
+    stored: float
+    value: float
+    difference: float
+
+
+@dataclass(frozen=True)
+class TestCheck:
+    """One thing that a test wanted, and what came.
+
+    `text` is that of the file, such as `max(T) <= 80 degC`, at `line` and `column`.
+    `value`, `lower` and `upper` are in `unit`, and times in seconds. `value` is the
+    measure, which is None for a time that never came, or where the run first left the
+    stored curve. `first` and `largest` are the first and the largest difference from
+    it, and `ends` the times at which the stored curve and the run end, if they
+    differ. `updated` says that the curve was stored and not compared. `message` says
+    all this in words.
+    """
+
+    __test__ = False  # for pytest
+
+    kind: Literal["limit", "curve", "error"]
+    text: str
+    line: int
+    column: int
+    status: Literal["passed", "failed", "broken"]
+    variable: str
+    unit: str
+    lower: float | None
+    upper: float | None
+    value: float | None
+    time: float | None
+    first: TestDeviation | None
+    largest: TestDeviation | None
+    ends: tuple[float, float] | None
+    updated: bool
+    message: str
+
+
+@dataclass(frozen=True)
+class TestRun:
+    """One run of a test, in one of its cases if it has some.
+
+    `status` is `broken` if it could not run, which `messages` explain. `line` and
+    `column` are those of its name, and `seconds` says how long it took.
+    """
+
+    __test__ = False  # for pytest
+
+    test: str
+    case: str | None
+    line: int
+    column: int
+    status: Literal["passed", "failed", "broken"]
+    checks: list[TestCheck]
+    messages: list[Message]
+    seconds: float
+
+
+@dataclass(frozen=True)
+class TestFile:
+    """The runs of a file with tests.
+
+    `messages` are the mistakes of the file, because of which none of its tests ran.
+    `unused` are files with stored curves that no test uses.
+    """
+
+    __test__ = False  # for pytest
+
+    path: Path
+    runs: list[TestRun]
+    messages: list[Message]
+    unused: list[Path]
