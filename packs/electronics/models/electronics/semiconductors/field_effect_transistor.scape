@@ -4,8 +4,8 @@ component field_effect_transistor
     %
     % Assumptions: the current rises with the square of the voltage above V_th, and nothing flows below it. The capacitances
     % do not depend on the voltage, and the temperature does not matter. There is no breakdown.
-    % Equations: the channel follows C.-T. Sah, IEEE Transactions on Electron Devices 11, 324 (1964). With u = v_gs - V_th > 0 and a voltage v of
-    % the channel, i = K (u m - m^2/2)(1 + lambda v) with m = min(v, u). For a negative v, drain and source change places. R_d lies in
+    % Equations: the channel follows C.-T. Sah, IEEE Transactions on Electron Devices 11, 324 (1964): i = K/2 (max(v_gs - V_th, 0)^2 - max(v_gd - V_th, 0)^2)(1 + lambda |v|), where v = v_gs - v_gd is the voltage of
+    % the channel. This is K (u v - v^2/2) while it is below u = v_gs - V_th, and K u^2/2 beyond. R_d lies in
     % series. The body diode conducts (-v_ds - V_diode)/R_diode from source to drain. C_iss = C_gs + C_gd,
     % C_rss = C_gd and C_oss = C_ds + C_gd as in data sheets. For a p-channel transistor all voltages and currents have the other sign.
     % Energy: stores that of the capacitances; the rest is heat.
@@ -40,7 +40,7 @@ component field_effect_transistor
         i_g = {0, 'A'};                                       % Current into the gate
         i_d = {0, 'A'};                                       % Current into the drain
         v_gs = {value = {0, 'V'}, priority = priority.high};  % Voltage of the gate, inside
-        v_ds = {value = {0, 'V'}, priority = priority.high};  % Voltage of the drain; both have the other sign for a p-channel
+        v_ds = {value = {0, 'V'}, priority = priority.low};   % Voltage of the drain; both have the other sign for a p-channel
         i_ch = {0, 'A'};                                      % Current of the channel
     end
 
@@ -56,9 +56,8 @@ component field_effect_transistor
     intermediates(Access = private)
         v_ch = v_ds - R_d * i_ch;
         v_gd = v_gs - v_ds;
-        above = nozc(max((if v_ch >= {0, 'V'}, v_gs else v_gs - v_ch end) - V_th, {0, 'V'}));  % Measured at the end that acts as source
-        size = nozc(abs(v_ch));
-        m = nozc(min(size, above));
+        from_s = nozc(max(v_gs - V_th, {0, 'V'}));
+        from_d = nozc(max(v_gs - v_ch - V_th, {0, 'V'}));
         i_body = nozc(if v_ds < -V_diode, (v_ds + V_diode) / R_diode else {0, 'A'} end) + G_off * v_ds;
     end
 
@@ -79,7 +78,7 @@ component field_effect_transistor
         assert(G_off > {0, '1/Ohm'}, 'G_off must be greater than 0 1/Ohm');
         gate : sign * (g.v - s.v) == v_gs + R_g * sign * i_g;
         sign * (d.v - s.v) == v_ds;
-        channel : i_ch == nozc(sign_of(v_ch)) * K * (above * m - m^2 / 2) * (1 + lambda * size);
+        channel : i_ch == K / 2 * (from_s^2 - from_d^2) * (1 + lambda * nozc(abs(v_ch)));
         sign * i_g == C_iss * der(v_gs) - C_rss * der(v_ds);
         sign * i_d == i_ch + i_body + C_oss * der(v_ds) - C_rss * der(v_gs);
     end
@@ -101,11 +100,5 @@ component field_effect_transistor
                 channel : i_ch == v_ds / resistance;
             end
         end
-    end
-end
-
-function y = sign_of(x)
-    definitions
-        y = if x >= {0, 'V'}, 1 else -1 end;
     end
 end

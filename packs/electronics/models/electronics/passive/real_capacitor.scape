@@ -20,7 +20,7 @@ component real_capacitor < foundation.electrical.branch
 
     variables
         v_c = {value = {0, 'V'}, priority = priority.high};  % Voltage of the plates
-        i_l = {value = {0, 'A'}, priority = priority.high};  % Current of the inductance
+        i_l = {value = {0, 'A'}, priority = priority.low};   % Current of the inductance
     end
 
     intermediates(Access = private)

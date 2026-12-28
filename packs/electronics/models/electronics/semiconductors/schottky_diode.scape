@@ -23,8 +23,8 @@ component schottky_diode < foundation.electrical.branch
     end
 
     variables
-        v_c = {value = {0, 'V'}, priority = priority.high};  % Voltage of the capacitance
-        i_d = {0, 'A'};                                      % Current besides that of the capacitance
+        v_c = {value = {0, 'V'}, priority = priority.low};  % Voltage of the capacitance
+        i_d = {0, 'A'};                                     % Current besides that of the capacitance
     end
 
     parameters(Access = private)

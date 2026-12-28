@@ -40,7 +40,7 @@ component bipolar_transistor
         i_b = {0, 'A'};                                       % Current into the base
         i_c = {0, 'A'};                                       % Current into the collector
         v_be = {value = {0, 'V'}, priority = priority.high};  % Voltage of the emitter junction, positive if it conducts
-        v_bc = {value = {0, 'V'}, priority = priority.high};  % Voltage of the collector junction, positive if it conducts
+        v_bc = {value = {0, 'V'}, priority = priority.low};   % Voltage of the collector junction, positive if it conducts
     end
 
     branches

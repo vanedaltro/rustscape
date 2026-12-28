@@ -9,17 +9,21 @@ mod faults;
 #[path = "../pack_bench/faults.rs"]
 mod faulty;
 
+mod board;
 mod brushless;
 mod data_sheets;
 mod drivers;
 mod gears;
 mod limits;
+mod passive;
 mod protection;
 mod published;
 mod robot;
+mod semiconductors;
 mod sensors;
 mod stepper;
 mod supplies;
+mod transducers;
 
 use rustscape::solver::Settings;
 
