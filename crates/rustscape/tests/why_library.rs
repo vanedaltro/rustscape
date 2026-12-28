@@ -3,6 +3,7 @@
 #![allow(clippy::unwrap_used)]
 
 use std::collections::BTreeMap;
+use std::fmt::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -80,7 +81,7 @@ impl Seen {
         if determined && own.equation.is_none() {
             wrong("no equation");
         }
-        if !(own.remainder.abs() <= accurate) {
+        if own.remainder.is_nan() || own.remainder.abs() > accurate {
             wrong("the terms do not add up");
         }
         if own.equation.as_ref().is_some_and(|equation| equation.component.is_empty()) {
@@ -91,7 +92,8 @@ impl Seen {
             let sum: f64 = group.shares.iter().map(|own| own.1).sum();
             let size = group.shares.iter().fold(0.0_f64, |size, own| size.max(own.1.abs()));
             if !group.shares.is_empty()
-                && !((sum - own.value).abs() <= 1e-6 * size + 1e-7 * own.quantity.size)
+                && (sum.is_nan()
+                    || (sum - own.value).abs() > 1e-6 * size + 1e-7 * own.quantity.size)
             {
                 wrong("the shares of the group do not add up");
             }
@@ -294,16 +296,15 @@ fn bench(sources: &BTreeMap<String, String>, name: &str, without: &[String]) -> 
 end"
             );
             project = project.source(format!("end_{k}.scape"), text);
-            parts += &format!("  stop_{k} = end_{k};\n");
+            writeln!(parts, "  stop_{k} = end_{k};").unwrap();
         } else if let Some(fluid) = FLUIDS.iter().find(|own| short.starts_with(**own)) {
             let pressure = 101_325 + 1000 * k;
-            parts += &format!(
-                "  stop_{k} = foundation.{fluid}.elements.reservoir(p0 = {{{pressure}, 'Pa'}});\n"
-            );
+            let part = format!("foundation.{fluid}.elements.reservoir");
+            writeln!(parts, "  stop_{k} = {part}(p0 = {{{pressure}, 'Pa'}});").unwrap();
         } else {
             continue;
         }
-        wires += &format!("  connect(part.{node}, stop_{k}.A);\n");
+        writeln!(wires, "  connect(part.{node}, stop_{k}.A);").unwrap();
     }
     let text =
         format!("component bench\n components\n{parts} end\n connections\n{wires} end\nend\n");
@@ -341,7 +342,7 @@ fn every_value_in_single_parts_is_explained() {
         let mut without: Vec<String> = Vec::new();
         let result = loop {
             let (project, bench) = bench(&sources, name, &without);
-            let project = roots.iter().fold(project, |all, path| all.root(path));
+            let project = roots.iter().fold(project, Project::root);
             let result = seen.run(name, &project.source("bench.scape", bench), "bench", 0.01);
             let missing = result.as_ref().err().and_then(|error| {
                 error.lines().next()?.split_once("` has no member `")?.1.split('`').next()

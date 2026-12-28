@@ -155,7 +155,7 @@ pub struct rustscape_reason {
 
 fn ask(
     simulation: In<rustscape_simulation>,
-    explanation: Made<rustscape_explanation>,
+    explanation: &Made<rustscape_explanation>,
     question: impl FnOnce(&Simulation) -> Outcome<Explanation>,
 ) -> rustscape_status {
     call(|| {
@@ -176,7 +176,7 @@ pub extern "C" fn rustscape_simulation_explain_value(
     time: f64,
     explanation: Made<rustscape_explanation>,
 ) -> rustscape_status {
-    ask(simulation, explanation, |run| Ok((&run.explain_value(name.get("name")?, time)?).into()))
+    ask(simulation, &explanation, |run| Ok((&run.explain_value(name.get("name")?, time)?).into()))
 }
 
 /// Says what a change of a variable over a span comes from: states that were
@@ -190,7 +190,7 @@ pub extern "C" fn rustscape_simulation_explain_change(
     to: f64,
     explanation: Made<rustscape_explanation>,
 ) -> rustscape_status {
-    ask(simulation, explanation, |run| {
+    ask(simulation, &explanation, |run| {
         Ok((&run.explain_change(name.get("name")?, from, to)?).into())
     })
 }
@@ -205,7 +205,7 @@ pub extern "C" fn rustscape_simulation_explain_slow(
     to: f64,
     explanation: Made<rustscape_explanation>,
 ) -> rustscape_status {
-    ask(simulation, explanation, |run| Ok((&run.explain_slow(from, to)?).into()))
+    ask(simulation, &explanation, |run| Ok((&run.explain_slow(from, to)?).into()))
 }
 
 /// Gives the head of an answer.

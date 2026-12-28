@@ -102,7 +102,7 @@ fn moment(arguments: &Arguments, name: &str) -> Outcome<Option<f64>> {
     time(arguments, name)
 }
 
-fn question<'a>(arguments: &'a Arguments, stop: f64) -> Outcome<Question<'a>> {
+fn question(arguments: &Arguments, stop: f64) -> Outcome<Question<'_>> {
     let at = moment(arguments, "--at")?;
     let span = (moment(arguments, "--from")?, moment(arguments, "--to")?);
     let span = match span {

@@ -63,7 +63,7 @@ fn two_inputs_share_a_change_as_in_closed_form() {
     let e = |t: f64| (-t).exp();
     near(part(&change, CauseKind::State, "x"), 2.0 * e(1.0) * (1.0 - e(2.0)), 1e-4);
     near(part(&change, CauseKind::Input, "b"), 4.0 * (1.0 - e(2.0)), 1e-4);
-    near(part(&change, CauseKind::Input, "a"), -1.0 * (1.0 - e(1.0)), 1e-4);
+    near(part(&change, CauseKind::Input, "a"), e(1.0) - 1.0, 1e-4);
     near(change.remainder, 0.0, 1e-4);
 }
 

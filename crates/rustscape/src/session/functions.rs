@@ -9,6 +9,7 @@ use crate::units::Unit;
 use crate::{Diagnostic, HostError, HostId};
 
 type Evaluate = Arc<dyn Fn(&[f64]) -> Result<f64, HostError> + Send + Sync>;
+type WeakEvaluate = Weak<dyn Fn(&[f64]) -> Result<f64, HostError> + Send + Sync>;
 
 /// A function that takes part in the equations of a model.
 ///
@@ -33,7 +34,7 @@ impl HostFunction {
 
 /// A function that is only known as long as somebody else keeps it.
 #[derive(Clone)]
-pub(super) struct WeakHostFunction(Weak<dyn Fn(&[f64]) -> Result<f64, HostError> + Send + Sync>);
+pub(super) struct WeakHostFunction(WeakEvaluate);
 
 impl HostFunction {
     pub(super) fn downgrade(&self) -> WeakHostFunction {
