@@ -84,7 +84,9 @@ fn name(pack: &Path) -> String {
 }
 
 fn rustscape(arguments: &[&str]) -> Result<(), String> {
-    let program = ["run", "--quiet", "--locked", "--package", "rustscape-cli", "--"];
+    // The examples take many minutes without the optimisation that tests have.
+    let program =
+        ["run", "--quiet", "--locked", "--profile", "test", "--package", "rustscape-cli", "--"];
     crate::cargo(&[&program[..], arguments].concat())
 }
 

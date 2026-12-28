@@ -12,7 +12,7 @@ checksum = "sha256:56513bbe2c14d7e56247c2ed34ad2ebb4a5051ff9099405ec5dd502b96054
 name = "driveline"
 version = "0.1.0"
 path = "../driveline"
-checksum = "sha256:b9354b54e8719eaae6cd3068a06ae14ef5143b86077e3ea38c1450102e655453"
+checksum = "sha256:0e26104e5ed829786fe2b1d8f803c2038514780f533a8f64abd6f54c6ee31b24"
 
 [[package]]
 name = "electrical"

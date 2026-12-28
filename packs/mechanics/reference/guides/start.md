@@ -36,7 +36,7 @@ Gears, clutches, belts, screws, winches and brakes are in the package driveline,
 
 ## Dead points
 
-A linkage passes on all power at each moment. Where a crank and its rod lie in one line, the slide has no speed and no force on it turns the crank. Only something that turns on the shaft carries it through: put an inertia on `S`, such as a [flywheel](#).
+A linkage passes on all power at each moment. Where a crank and its rod lie in one line, the slide has no speed and no force on it turns the crank. Only something that turns on the shaft carries it through: put an inertia on `S`, such as a flywheel, `driveline.shafts.flywheel`.
 
 An inertia on the shaft and a mass on the slide move as one, so only one of their speeds can be chosen for the start. Set the other one free with `v.priority = priority.low`, or there is a warning.
 
