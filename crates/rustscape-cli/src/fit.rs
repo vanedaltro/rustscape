@@ -47,8 +47,8 @@ pub const COMMAND: Command = Command {
             "CHOICE=VALUE",
             "how tables are written, if that is not clear: `separator` (a character, `tab`,\n\
              `space`), `decimal` (`.` or `,`), `names` (their line, or 0), `dates` (`day\n\
-             first`, `month first`), `clock` (`h:mm`, `mm:ss`), `missing` (a text such as\n\
-             -999)",
+             first`, `month first`, `year first`), `clock` (`h:mm`, `mm:ss`), `missing` (a\n\
+             text such as -999)",
         ),
         Flag::switch("--preview", "only show how the tables were understood; needs no model"),
         Flag::with("--problem", "FILE", "read the question from a file in JSON; see the guide"),

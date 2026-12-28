@@ -510,6 +510,36 @@ fn pairs_that_hide_each_other_are_named_as_pairs() {
     }
 }
 
+/// The first one of a pair ends at its bound, which says nothing about the other one.
+#[test]
+fn a_bound_does_not_determine_what_hides_behind_it() {
+    let truth = experiment(&charging(), &["R", "C"]);
+    for seed in 0..10 {
+        let data = measured(&truth, "v", &regular(40, 0.02), 0.01, seed);
+        let trial = Trial { experiment: truth.clone(), measurements: vec![data] };
+        let unknowns =
+            [Unknown::new("R").from(800.0).within(100.0, 1000.0), Unknown::new("C").from(1e-6)];
+        let found = fit(&[trial], &unknowns, &FitOptions::default()).unwrap();
+        assert_eq!(found.undetermined, [["R", "C"]], "{seed}: {found}");
+        assert!(found.parameters.iter().all(|own| own.interval.is_none()), "{seed}: {found}");
+        let codes: Vec<_> = found.warnings.iter().map(|own| own.code.as_deref()).collect();
+        assert_eq!(codes, [Some("not-determined")], "{seed}: {found}");
+    }
+}
+
+/// Not many values are needed to see that a model is too low in the middle.
+#[test]
+fn a_pattern_is_found_in_few_values() {
+    let truth = experiment(&charging(), &["R"]);
+    let mut data = measured(&truth, "v", &regular(26, 0.04), 0.001, 5);
+    for (time, value) in &mut data.points {
+        *value += 0.3 * (*time - 0.3) * (0.8 - *time);
+    }
+    let trial = Trial { experiment: truth, measurements: vec![data] };
+    let found = fit(&[trial], &[Unknown::new("R")], &FitOptions::default()).unwrap();
+    assert_eq!(found.patterns.len(), 1, "{:?}", found.residuals);
+}
+
 /// Something swings that is not in the model.
 #[test]
 fn a_model_that_cannot_follow_is_found() {

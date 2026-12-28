@@ -114,7 +114,7 @@ pub(super) fn number(text: &str, decimal: char) -> Option<f64> {
     plain.parse().ok().filter(|value: &f64| value.is_finite())
 }
 
-/// What the first of two numbers in a date is, if the year is the last one.
+/// What the numbers in a date such as `01/02/2026` or `26-01-02` are.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum DateOrder {
@@ -122,6 +122,21 @@ pub enum DateOrder {
     DayFirst,
     /// The month, as in `12/31/2026`.
     MonthFirst,
+    /// The year, as in `26-12-31`.
+    YearFirst,
+}
+
+impl DateOrder {
+    pub(super) const ALL: [Self; 3] = [Self::DayFirst, Self::MonthFirst, Self::YearFirst];
+
+    /// Its name, as `TableReading::set` takes it.
+    pub(super) const fn name(self) -> &'static str {
+        match self {
+            Self::DayFirst => "day first",
+            Self::MonthFirst => "month first",
+            Self::YearFirst => "year first",
+        }
+    }
 }
 
 /// What a time with two numbers such as `12:30` has.
@@ -138,8 +153,9 @@ pub enum ClockForm {
 enum Date {
     /// Days since a fixed one.
     Known(i64),
-    /// Two numbers of which one is the month, and the year.
-    Either(u32, u32, u32),
+    /// Its days if the day, the month or the year is the first number, as far as there
+    /// is such a date.
+    Open([Option<i64>; 3]),
 }
 
 /// A time of the clock, perhaps with a date.
@@ -154,6 +170,8 @@ pub(super) struct Clock {
     half: Option<f64>,
     /// Seconds that the clock is ahead of UTC.
     zone: Option<f64>,
+    /// Whether the last number has decimals, as only seconds have.
+    has_decimals: bool,
 }
 
 const MONTHS: [&str; 12] =
@@ -206,7 +224,11 @@ fn date(text: &str) -> Option<Date> {
     if mark == '.' {
         return days(year, b, a).map(Date::Known);
     }
-    (days(year, b, a).is_some() || days(year, a, b).is_some()).then_some(Date::Either(a, b, year))
+    // `26-01-02` can also be a short form of `2026-01-02`.
+    let is_short = mark == '-' && c.len() == 2 && parts[0].len() == 2;
+    let last = if is_short { days(2000 + a, b, year - 2000) } else { None };
+    let all = [days(year, b, a), days(year, a, b), last];
+    all.iter().any(Option::is_some).then_some(Date::Open(all))
 }
 
 /// Seconds that a zone such as `Z` or `+02:00` is ahead of UTC.
@@ -231,8 +253,15 @@ impl Clock {
         if !text.contains([':', '-', '/', '.', ' ']) || text.len() > 64 {
             return None;
         }
-        let nothing =
-            Self { date: None, first: 0.0, second: 0.0, third: None, half: None, zone: None };
+        let nothing = Self {
+            date: None,
+            first: 0.0,
+            second: 0.0,
+            third: None,
+            half: None,
+            zone: None,
+            has_decimals: false,
+        };
         let Some(colon) = text.find(':') else {
             return date(text).map(|date| Self { date: Some(date), ..nothing });
         };
@@ -277,10 +306,16 @@ impl Clock {
         if second >= 60.0 || third.is_some_and(|own| own >= 61.0) {
             return None;
         }
+        let has_decimals = rest.contains(['.', ',']);
+        // `12:30.5` has minutes and seconds, which no time of a day has alone.
+        if has_decimals && third.is_none() && (known.is_some() || half.is_some()) {
+            return None;
+        }
         if known.is_some() && first > 24 || half.is_some() && !(1..=12).contains(&first) {
             return None;
         }
-        Some(Self { date: known, first: first.into(), second, third, half, zone: ahead })
+        let first = first.into();
+        Some(Self { date: known, first, second, third, half, zone: ahead, has_decimals })
     }
 
     pub fn has_date(&self) -> bool {
@@ -291,24 +326,27 @@ impl Clock {
         self.zone.is_some()
     }
 
+    /// Whether it can only be minutes and seconds, as in `12:30.0`.
+    pub fn is_short(&self) -> bool {
+        self.third.is_none() && self.has_decimals
+    }
+
     /// Whether it is not clear what its two numbers are.
     pub fn is_open(&self) -> bool {
         self.third.is_none()
+            && !self.has_decimals
             && self.date.is_none()
             && self.half.is_none()
             && self.zone.is_none()
-            && self.second.fract() == 0.0
             && (self.first, self.second) != (0.0, 0.0)
     }
 
-    /// The order of its date, if only one makes sense, and whether both do.
-    pub fn order(&self) -> (Option<DateOrder>, bool) {
-        let Some(Date::Either(a, b, year)) = self.date else { return (None, false) };
-        match (days(year, b, a).is_some(), days(year, a, b).is_some()) {
-            (true, false) => (Some(DateOrder::DayFirst), false),
-            (false, true) => (Some(DateOrder::MonthFirst), false),
-            // The 5th of May is the same in both.
-            _ => (None, a != b),
+    /// The day for each of `DateOrder::ALL` that its date can have, or nothing if it is
+    /// clear.
+    pub fn dates(&self) -> Option<[Option<i64>; 3]> {
+        match self.date {
+            Some(Date::Open(all)) => Some(all),
+            _ => None,
         }
     }
 
@@ -317,13 +355,13 @@ impl Clock {
         let day = match self.date {
             None => 0,
             Some(Date::Known(day)) => day,
-            Some(Date::Either(a, b, year)) => match order {
-                DateOrder::DayFirst => days(year, b, a)?,
-                DateOrder::MonthFirst => days(year, a, b)?,
+            Some(Date::Open([day, month, year])) => match order {
+                DateOrder::DayFirst => day?,
+                DateOrder::MonthFirst => month?,
+                DateOrder::YearFirst => year?,
             },
         };
-        let has_decimals = self.third.is_none() && self.second.fract() != 0.0;
-        let is_short = has_decimals || self.is_open() && form == ClockForm::MinutesSeconds;
+        let is_short = self.is_short() || self.is_open() && form == ClockForm::MinutesSeconds;
         let seconds = if is_short {
             60.0 * self.first + self.second
         } else {
@@ -416,6 +454,7 @@ mod tests {
             ("12:30:05,25", 45005.25),
             ("0:01", 60.0),
             ("1:30.5", 90.5),
+            ("1:30.0", 90.0),
             ("100:00:01", 360_001.0),
             ("12:30 am", 1800.0),
             ("1:30:00 PM", 48600.0),
@@ -455,10 +494,17 @@ mod tests {
         {
             assert_eq!(moment(text), None, "{text}");
         }
-        let order = |text| Clock::read(text).unwrap().order();
-        assert_eq!(order("13/01/2024"), (Some(DateOrder::DayFirst), false));
-        assert_eq!(order("01/13/2024"), (Some(DateOrder::MonthFirst), false));
-        assert_eq!(order("02/01/2024"), (None, true));
-        assert_eq!(order("05/05/2024"), (None, false));
+        let orders = |text| Clock::read(text).unwrap().dates().unwrap().map(|own| own.is_some());
+        assert_eq!(orders("13/01/2024"), [true, false, false]);
+        assert_eq!(orders("01/13/2024"), [false, true, false]);
+        assert_eq!(orders("02/01/2024"), [true, true, false]);
+        assert_eq!(orders("24-01-02"), [true, false, true]);
+        assert_eq!(orders("24-01-31"), [true, false, true]);
+        assert_eq!(orders("24/01/02"), [true, false, false]);
+        assert!(Clock::read("2024-01-02").unwrap().dates().is_none());
+        let [day, month, _] = Clock::read("05/05/2024").unwrap().dates().unwrap();
+        assert_eq!(day, month);
+        // Minutes and seconds have no date.
+        assert_eq!(moment("2024-01-02 12:30.5"), None);
     }
 }

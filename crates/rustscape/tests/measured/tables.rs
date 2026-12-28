@@ -99,6 +99,7 @@ fn files_of_usual_programs_are_read() {
     let old = read(old, &[]);
     check(&old, &[("t [ms]", &[1.0, 2.0]), ("T [degC]", &[20.5, 21.0]), ("column 3", &[7.0, 8.0])]);
     assert_eq!((old.encoding, old.separator), ("Windows-1252", '\t'));
+    assert_eq!(old.questions, []);
     assert_eq!(old.notes[0].code.as_deref(), Some("table-reading"));
 
     // Numbers as names.
@@ -188,6 +189,53 @@ fn times_of_the_clock_become_seconds() {
     let short = ["10:00", "10:01", "11:00"];
     assert_eq!(seconds(short, &[("clock", "mm:ss")]), [0.0, 1.0, 60.0]);
     assert_eq!(seconds(short, &[("clock", "h:mm")]), [0.0, 60.0, 3600.0]);
+}
+
+/// Spaces divide such files too, but only one reading makes sense.
+#[test]
+fn tabs_are_no_question() {
+    let own = read("t [s]\tx [V]\ty\n0\t\t1\n1\t3\t2\n2\t4\t\n", &[]);
+    assert_eq!((own.separator, own.questions.len()), ('\t', 0));
+    check(
+        &own,
+        &[("t [s]", &[0.0, 1.0, 2.0]), ("x [V]", &[GAP, 3.0, 4.0]), ("y", &[1.0, 2.0, GAP])],
+    );
+    let own = read("t\tx\n2026-01-01 12:00:00\t1\n2026-01-01 12:00:05\t2\n", &[]);
+    assert_eq!(own.questions, []);
+    check(&own, &[("t", &[0.0, 5.0]), ("x", &[1.0, 2.0])]);
+    // Here both make sense.
+    let own = read("1 000\t2\n2 000\t3\n", &[]);
+    assert_eq!(own.questions[0].answers, ["tab", "space"]);
+}
+
+/// Nobody can say which value of a row is missing if only spaces divide them.
+#[test]
+fn gaps_between_spaces_do_not_move_values() {
+    let own = read("t x y\n0 1 5\n1   6\n2 3 7\n3 4 8\n", &[]);
+    check(&own, &[("t", &[0.0, 2.0, 3.0]), ("x", &[1.0, 3.0, 4.0]), ("y", &[5.0, 7.0, 8.0])]);
+    assert!(own.notes[0].message.contains("line 3 was left out: it has 2 values"), "{own:?}");
+}
+
+#[test]
+fn minutes_with_tenths_of_seconds_are_no_hours() {
+    let own = read("t;x\n12:29.5;1\n12:30.0;2\n12:30.5;3\n12:31;4\n", &[]);
+    assert_eq!(own.questions, []);
+    assert_eq!(own.columns[0].values, [0.0, 0.5, 1.0, 1.5]);
+}
+
+#[test]
+fn short_dates_can_begin_with_the_year() {
+    let file = "t;x\n26-01-02;1\n26-01-03;2\n";
+    let own = read(file, &[]);
+    assert_eq!(own.questions[0].answers, ["day first", "year first"]);
+    let day = 86400.0;
+    assert_eq!(read(file, &[("dates", "year first")]).columns[0].values, [0.0, day]);
+    assert_eq!(read(file, &[("dates", "day first")]).columns[0].values, [0.0, 365.0 * day]);
+    let own = read("t;x\n26-01-31;1\n26-02-01;2\n32-02-01;2\n", &[]);
+    assert_eq!((own.questions.len(), own.columns[0].values[1]), (0, day));
+    // The day is first in one line and the month in another one.
+    let own = read("t;x\n13/01/2026;1\n01/14/2026;2\n", &[]);
+    assert!(own.questions[0].message.message.contains("`01/14/2026` in line 3"), "{own:?}");
 }
 
 #[test]

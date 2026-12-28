@@ -1,6 +1,7 @@
 //! Questions about parameters that measurements tell, and what is measured.
 
 mod answer;
+mod chance;
 mod trial;
 
 use std::collections::BTreeMap;
@@ -327,8 +328,7 @@ impl FitError {
 }
 
 /// Whether an error in new data is more than twice that in the fitted data, and too
-/// large for chance. The logarithm of the ratio of two variances is nearly normal
-/// (Fisher 1924), and 4 standard deviations occur once in 30000 times.
+/// large for chance: a ratio of two variances is that large once in 30000 times.
 fn is_much_larger(checked: FitError, fitted: FitError, parameters: usize) -> bool {
     #[allow(clippy::cast_precision_loss)]
     let (new, known) = (checked.count as f64, fitted.count as f64);
@@ -339,9 +339,7 @@ fn is_much_larger(checked: FitError, fitted: FitError, parameters: usize) -> boo
         return checked.mean > 0.0;
     }
     let ratio = checked.mean / deviation;
-    let shift = 0.5 * (1.0 / freedom - 1.0 / new);
-    let spread = f64::midpoint(1.0 / freedom, 1.0 / new).sqrt();
-    ratio > 2.0 && (ratio.ln() - shift) / spread > 4.0
+    ratio > 2.0 && chance::of_ratio(ratio * ratio, new, freedom) < 1.0 / 30_000.0
 }
 
 /// How well the model follows one measured variable.

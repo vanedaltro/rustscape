@@ -284,11 +284,11 @@ How it was found:
 
 A table is a text whose first lines can have names, units and remarks. The command finds out what separates the columns (`;`, a tab, `,`, `|` or spaces) and what begins the decimals, reads UTF-8, UTF-16 and Windows-1252, and knows quoted fields and the line ends of all systems. Lines that begin with `#`, `%` or `//` are remarks; the last one before the rows can have the names. A file of a spreadsheet such as `.xlsx` has to be saved as CSV first.
 
-- **Two meanings.** `1,234` can be 1.234 or 1234. If no other cell of the file decides it, the command says so and stops. The same holds for dates such as `01/02/2026`, for times such as `10:30`, and for separators. `--reading` answers: `decimal=,`, `separator=tab`, `dates=day first`, `clock=mm:ss`. `names=3` chooses the line of the names, and `names=0` says that there are none.
+- **Two meanings.** `1,234` can be 1.234 or 1234. If no other cell of the file decides it, the command says so and stops. The same holds for dates such as `01/02/2026` or `26-01-02`, for times such as `10:30`, and for separators. `--reading` answers: `decimal=,`, `separator=tab`, `dates=day first` (or `month first`, `year first`), `clock=mm:ss` (or `h:mm`). `names=3` chooses the line of the names, and `names=0` says that there are none.
 - **Names.** Write a column with its name, with all that stands at its head, or by its number, as in `T = column 3`.
 - **Units.** A unit in brackets, or in a line of its own, is used. Others, as in `voltage_V`, are only a proposal, which the preview shows with a question mark. Write such units out, as in `v = voltage_V in V`. A unit of another dimension than the variable is an error. A number without a unit is right only for something without a unit.
 - **Times** are numbers with a unit, times of the clock such as `23:59:58.5`, or dates with times. After midnight, a clock without dates goes on with the next day. Times must not decrease.
-- **Gaps.** An empty cell, `NaN`, `N/A`, `-` or `null` is a missing value. `--reading missing=-999` adds a text. The other values of the row are used, and the answer counts the missing ones. A cell that cannot be read stops the command, which names its line.
+- **Gaps.** An empty cell, `NaN`, `N/A`, `-` or `null` is a missing value. `--reading missing=-999` adds a text. The other values of the row are used, and the answer counts the missing ones. If only spaces divide the columns, nobody can say which value of a short row is missing, so such rows are left out with a warning. A cell that cannot be read stops the command, which names its line.
 
 ### The question
 
@@ -347,7 +347,7 @@ An interval contains the true value with the probability of `--confidence`, if e
 | `too-few-values` | There are not more values than parameters, so nothing is known about errors |
 | `at-bound` | A parameter ended at the end of its range |
 | `uncertain` | An interval is so wide that it says little; a note |
-| `not-random` | Neighbouring differences between measurement and model are alike. The model does not follow the measurement, or its errors depend on each other. This needs about 20 values, and stays silent for fewer |
+| `not-random` | Neighbouring differences between measurement and model are alike. The model does not follow the measurement, or its errors depend on each other. This needs at least 16 values, and stays silent for fewer |
 | `check-failed` | The error in the data that only check is more than twice that in the fitted data, and larger than by chance, or the run fails there |
 | `search-stopped` | The search ended before it was at a minimum; the exit code is 1 |
 

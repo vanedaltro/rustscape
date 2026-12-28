@@ -94,7 +94,7 @@ Used by the package `packs/battery`:
 ## Fits to measurements
 
 - Differences that are not random: a bound for sums of independent signs from W. Hoeffding, J. Am. Stat. Assoc. 58, 13 (1963). The test itself is our own.
-- An error that is larger in new data than by chance: the logarithm of the ratio of two variances, by R. A. Fisher (1924), in textbooks of statistics.
+- An error that is larger in new data than by chance: the distribution of the ratio of two variances, by R. A. Fisher (1924), with the series 26.5.4 of M. Abramowitz and I. A. Stegun, Handbook of Mathematical Functions (1964).
 
 ## Fluids
 

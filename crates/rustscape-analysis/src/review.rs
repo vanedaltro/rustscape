@@ -44,14 +44,15 @@ impl Pattern {
 /// The test compares the sum of the products of neighbours with the root of the sum of
 /// their squares. If errors are independent and symmetric, the signs of these products
 /// are too, so the chance that the ratio is above `x` is below `exp(-x^2/2)`, whatever
-/// the sizes of the errors are (Hoeffding 1963). The same holds for the signs alone,
-/// which find a pattern that is large in one place only. It needs about twenty values
-/// to find anything.
+/// the sizes of the errors are (Hoeffding 1963). The signs alone find a pattern that is
+/// large in one place only: how often they change is like tossing a coin. This needs at
+/// least 16 values to find anything.
 pub(crate) fn patterns(residuals: &[Residual], precision: f64) -> Vec<Pattern> {
     let same = |a: &Residual, b: &Residual| (a.trial, a.measurement) == (b.trial, b.measurement);
     let series: Vec<&[Residual]> = residuals.chunk_by(same).collect();
     #[allow(clippy::cast_precision_loss)]
-    let limit = (2.0 * (2.0 * series.len() as f64 / CHANCE).ln()).sqrt();
+    let chance = CHANCE / (2.0 * series.len() as f64);
+    let limit = (-2.0 * chance.ln()).sqrt();
     let find = |own: &&[Residual]| {
         let mut own = own.to_vec();
         own.sort_by(|a, b| a.time.total_cmp(&b.time));
@@ -64,9 +65,10 @@ pub(crate) fn patterns(residuals: &[Residual], precision: f64) -> Vec<Pattern> {
             return None;
         }
         let products = || errors.windows(2).map(|pair| pair[0] * pair[1]);
-        let signs = || products().filter(|own| *own != 0.0).map(f64::signum);
+        let changes = products().filter(|own| *own < 0.0).count();
+        let equal = products().filter(|own| *own > 0.0).count();
         let is_pattern = products().sum::<f64>() > limit * square(&mut products()).sqrt()
-            || signs().sum::<f64>() > limit * square(&mut signs()).sqrt();
+            || at_most(changes, changes + equal) < chance;
         #[allow(clippy::cast_precision_loss)]
         let count = errors.len() as f64;
         is_pattern.then(|| Pattern {
@@ -77,6 +79,19 @@ pub(crate) fn patterns(residuals: &[Residual], precision: f64) -> Vec<Pattern> {
         })
     };
     series.iter().filter_map(find).collect()
+}
+
+/// The probability that a coin falls on one side at most `count` times of `all`.
+#[allow(clippy::cast_precision_loss)]
+fn at_most(count: usize, all: usize) -> f64 {
+    // Each term from the one before it, as logarithms, since the first ones are tiny.
+    let mut term = -(all as f64) * std::f64::consts::LN_2;
+    let mut sum = term.exp();
+    for k in 1..=count {
+        term += ((all - k + 1) as f64 / k as f64).ln();
+        sum += term.exp();
+    }
+    sum
 }
 
 /// Which columns of a matrix hide each other, from the directions in which it does not
@@ -138,7 +153,14 @@ pub(crate) fn uncertain(parameters: &[Estimate], covariance: &Matrix) -> Vec<Dia
 
 #[cfg(test)]
 mod tests {
-    use super::groups;
+    use super::{at_most, groups};
+
+    #[test]
+    fn coins_have_their_probabilities() {
+        assert!((at_most(2, 25) * 2.0_f64.powi(25) - 326.0).abs() < 1e-9);
+        assert!((at_most(500, 1001) - 0.5).abs() < 1e-10);
+        assert!((at_most(4000, 4000) - 1.0).abs() < 1e-9 && at_most(0, 4000) == 0.0);
+    }
 
     #[test]
     fn pairs_are_separate_however_directions_mix_them() {

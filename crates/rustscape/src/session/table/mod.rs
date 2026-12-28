@@ -14,6 +14,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use super::Outcome;
+use super::question::answer::plural;
 use crate::{Diagnostic, Origin};
 
 use cell::{Clock, Marks, is_missing, marks, number};
@@ -46,7 +47,7 @@ pub struct TableReading {
     pub decimal: Option<char>,
     /// The line with the names, counted from one, or zero if there are none.
     pub names: Option<usize>,
-    /// The order of dates such as `05/01/2026`.
+    /// The order of dates such as `05/01/2026` or `26-01-05`.
     pub dates: Option<DateOrder>,
     /// What times such as `12:30` have.
     pub clock: Option<ClockForm>,
@@ -56,8 +57,8 @@ pub struct TableReading {
 
 impl TableReading {
     /// Sets a choice by its name: `separator` (a character, `tab` or `space`), `decimal`
-    /// (`.` or `,`), `names` (a line, or 0), `dates` (`day first` or `month first`),
-    /// `clock` (`h:mm` or `mm:ss`) or `missing` (one more text).
+    /// (`.` or `,`), `names` (a line, or 0), `dates` (`day first`, `month first` or
+    /// `year first`), `clock` (`h:mm` or `mm:ss`) or `missing` (one more text).
     ///
     /// # Errors
     ///
@@ -91,11 +92,10 @@ impl TableReading {
                 Err(_) => return wrong("the number of a line, or 0 for none"),
             },
             "dates" => {
-                self.dates = match value {
-                    "day first" => Some(DateOrder::DayFirst),
-                    "month first" => Some(DateOrder::MonthFirst),
-                    _ => return wrong("`day first` or `month first`"),
-                };
+                self.dates = DateOrder::ALL.into_iter().find(|own| own.name() == value);
+                if self.dates.is_none() {
+                    return wrong("`day first`, `month first` or `year first`");
+                }
             }
             "clock" => {
                 self.clock = match value {
@@ -188,6 +188,9 @@ pub struct TableColumn {
     /// The day and second of the first time of the clock.
     begin: Option<(i64, f64)>,
     has_dates: bool,
+    has_zones: bool,
+    order: DateOrder,
+    form: ClockForm,
 }
 
 impl TableColumn {
@@ -300,12 +303,15 @@ struct Seen {
     numbers: usize,
     clocks: usize,
     others: usize,
-    /// The first dates that have only one meaning: day or month first.
-    orders: [Option<(usize, String)>; 2],
+    /// The first date for which each of `DateOrder::ALL` makes no sense.
+    refuted: [Option<(usize, String)>; 3],
+    /// The first date that is another one in another order.
     open_date: Option<(usize, String)>,
     /// Whether there are different dates among those with two meanings.
     dates_differ: bool,
     open_clock: Option<(usize, String)>,
+    /// Whether there are times that can only be minutes and seconds.
+    is_short: bool,
     has_date: bool,
 }
 
@@ -398,19 +404,15 @@ impl MeasuredTable {
     }
 
     /// The seconds from the first time of a column with times of the clock to the one
-    /// that a text has. A column without dates has none in the text either.
-    pub(super) fn since_begin(
-        &self,
-        column: usize,
-        text: &str,
-        reading: &TableReading,
-    ) -> Option<f64> {
+    /// that a text has, which is read like the column. Without dates or zones there, it has
+    /// none either.
+    pub(super) fn since_begin(&self, column: usize, text: &str) -> Option<f64> {
         let own = &self.columns[column];
         let (day, seconds) = own.begin?;
-        let clock = Clock::read(text).filter(|clock| clock.has_date() == own.has_dates)?;
-        let order = reading.dates.or(clock.order().0).unwrap_or(DateOrder::DayFirst);
-        let form = reading.clock.unwrap_or(ClockForm::HoursMinutes);
-        let (other, later) = clock.moment(order, form)?;
+        let is_like =
+            |clock: &Clock| (clock.has_date(), clock.has_zone()) == (own.has_dates, own.has_zones);
+        let clock = Clock::read(text).filter(is_like)?;
+        let (other, later) = clock.moment(own.order, own.form)?;
         let time = difference((day, seconds), (other, later));
         // Without dates, long before the first row means after midnight.
         Some(if !own.has_dates && time < -43200.0 { time + 86400.0 } else { time })
@@ -474,6 +476,12 @@ impl Reader<'_> {
         if fields.len() < count && record.is_cut {
             return Some("the file ends within it".to_owned());
         }
+        if fields.len() < count && self.layout.separator == ' ' {
+            let has = plural(fields.len(), "value");
+            return Some(format!(
+                "it has {has} instead of {count}, and spaces do not show which is missing"
+            ));
+        }
         let readable = |k: &usize| {
             fields.get(*k).is_some_and(|own| {
                 is_missing(&own.text, &self.reading.missing) || layout::is_value(&own.text)
@@ -530,23 +538,24 @@ impl Reader<'_> {
                 if clock.is_open() && seen.open_clock.is_none() {
                     seen.open_clock = here();
                 }
-                match clock.order() {
-                    (Some(order), _) => {
-                        let own = &mut seen.orders[usize::from(order == DateOrder::MonthFirst)];
-                        *own = own.take().or_else(here);
-                    }
-                    (None, is_open) => {
-                        // Even the 2nd of February tells that the date has changed.
-                        let date = text.split([' ', 'T']).next().unwrap_or_default();
-                        let last = &mut last_dates[k];
-                        seen.dates_differ |= last.as_ref().is_some_and(|last| last != date);
-                        if last.as_deref() != Some(date) {
-                            *last = Some(date.to_owned());
-                        }
-                        if is_open && seen.open_date.is_none() {
-                            seen.open_date = here();
-                        }
-                    }
+                seen.is_short |= clock.is_short();
+                let Some(dates) = clock.dates() else { continue };
+                for (refuted, _) in
+                    seen.refuted.iter_mut().zip(&dates).filter(|(_, day)| day.is_none())
+                {
+                    *refuted = refuted.take().or_else(here);
+                }
+                // Even the 2nd of February tells that the date has changed.
+                let date = text.split([' ', 'T']).next().unwrap_or_default();
+                let last = &mut last_dates[k];
+                seen.dates_differ |= last.as_ref().is_some_and(|last| last != date);
+                if last.as_deref() != Some(date) {
+                    *last = Some(date.to_owned());
+                }
+                let mut days = dates.into_iter().flatten();
+                let first = days.next();
+                if seen.open_date.is_none() && days.any(|own| Some(own) != first) {
+                    seen.open_date = here();
                 }
             }
         })?;
@@ -617,28 +626,34 @@ impl Reader<'_> {
         seen: &Seen,
         questions: &mut Vec<TableQuestion>,
     ) -> (DateOrder, ClockForm) {
-        let order = match (self.reading.dates, &seen.orders, &seen.open_date) {
+        let possible = DateOrder::ALL.into_iter().zip(&seen.refuted);
+        let possible = possible.filter(|(_, refuted)| refuted.is_none()).map(|(own, _)| own);
+        let possible: Vec<DateOrder> = possible.collect();
+        let order = match (self.reading.dates, possible.as_slice(), &seen.open_date) {
             (Some(own), ..) => own,
-            (_, [Some(day), Some(month)], _) => {
-                let meanings = format!(
-                    "begins with the day, but `{}` in line {} with the month",
-                    month.1, month.0
-                );
-                let answers = ["day first", "month first"];
-                questions.push(self.question("dates", &answers, vec![k], day, &meanings));
+            (_, [], _) => {
+                // The year is first only if nothing speaks against it.
+                let answers = [DateOrder::DayFirst, DateOrder::MonthFirst].map(DateOrder::name);
+                if let [Some(month), Some(day), _] = &seen.refuted {
+                    let meanings = format!(
+                        "cannot begin with the month, but `{}` in line {} not with the day",
+                        month.1, month.0
+                    );
+                    questions.push(self.question("dates", &answers, vec![k], day, &meanings));
+                }
                 DateOrder::DayFirst
             }
-            (_, [None, Some(_)], _) => DateOrder::MonthFirst,
-            (_, [None, None], Some(cell)) if seen.dates_differ => {
-                let answers = ["day first", "month first"];
-                let meanings = "can begin with the day or the month";
+            (_, [first, _, ..], Some(cell)) if seen.dates_differ => {
+                let answers: Vec<&str> = possible.iter().map(|own| own.name()).collect();
+                let meanings = "is another date in another order";
                 questions.push(self.question("dates", &answers, vec![k], cell, meanings));
-                DateOrder::DayFirst
+                *first
             }
-            _ => DateOrder::DayFirst,
+            (_, [first, ..], _) => *first,
         };
         let form = match (self.reading.clock, &seen.open_clock) {
             (Some(own), _) => own,
+            (None, _) if seen.is_short => ClockForm::MinutesSeconds,
             (None, Some(cell)) => {
                 let meanings = "can be hours and minutes or minutes and seconds";
                 let answers = ["h:mm", "mm:ss"];
@@ -694,8 +709,11 @@ impl Reader<'_> {
                 shown: Vec::new(),
                 begin: None,
                 has_dates: seen.has_date,
+                has_zones: false,
+                order,
+                form,
             };
-            columns.push(Filling { column, order, form, days: 0.0, last: None, zone: None });
+            columns.push(Filling { column, days: 0.0, last: None });
         }
         let mut lines = Vec::new();
         let [mut rows, mut short_rows, mut cells] = [(); 3].map(|()| Messages::default());
@@ -766,14 +784,10 @@ impl Reader<'_> {
 /// A column that is being read.
 struct Filling {
     column: TableColumn,
-    order: DateOrder,
-    form: ClockForm,
     /// Seconds of the days for which a clock without dates has begun again.
     days: f64,
     /// The last time of the clock.
     last: Option<f64>,
-    /// Whether times have a zone.
-    zone: Option<bool>,
 }
 
 impl Filling {
@@ -800,11 +814,11 @@ impl Filling {
     /// The seconds from the first time.
     fn time(&mut self, text: &str) -> Option<f64> {
         let clock = Clock::read(text).filter(|own| own.has_date() == self.column.has_dates)?;
-        if *self.zone.get_or_insert(clock.has_zone()) != clock.has_zone() {
-            return None;
+        let own = clock.moment(self.column.order, self.column.form)?;
+        if self.column.begin.is_none() {
+            (self.column.begin, self.column.has_zones) = (Some(own), clock.has_zone());
         }
-        let own = clock.moment(self.order, self.form)?;
-        let begin = *self.column.begin.get_or_insert(own);
+        let begin = self.column.begin.filter(|_| self.column.has_zones == clock.has_zone())?;
         let mut value = difference(begin, own) + self.days;
         // Without a date, a new day begins the clock again.
         if !self.column.has_dates && self.last.is_some_and(|last| last - value > 43200.0) {

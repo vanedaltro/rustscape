@@ -190,6 +190,27 @@ fn a_wrong_model_fails_where_it_was_not_fitted() {
     assert!(text.contains("36 values for checking") && text.contains("1 value left out"), "{text}");
 }
 
+/// With few values, the error of a good fit is small by chance now and then, so that
+/// others look much larger.
+#[test]
+fn few_values_are_no_reason_to_blame_the_model() {
+    let mut state = 7;
+    for round in 0..300 {
+        let mut file = String::from("t [s];y [V]\n");
+        for k in 0..42 {
+            // Long after the step, only the gain matters.
+            let time = 20.0 + f64::from(k);
+            writeln!(file, "{time};{}", 3.0 + 0.1 * noise(&mut state)).unwrap();
+        }
+        let mut own = trial(&["time = t", "y = y"]);
+        own.check = vec!["21.5 ..".to_owned()];
+        own.start = Some("0".to_owned());
+        let (_, found) = solve(&["a from 1.9"], vec![own], &[&file]);
+        assert_eq!(found.trials[0][0].fitted.unwrap().count, 2);
+        assert!(!found.trials[0][0].fails_check, "{round}: {found:?}");
+    }
+}
+
 #[test]
 fn trials_have_their_own_values() {
     let file = |gain: f64| {
@@ -260,6 +281,16 @@ fn runs_begin_where_the_question_says() {
     assert_eq!(start(clock, Some("00:00:01")).unwrap().0, [0.0, 1.0]);
     assert_eq!(start(clock, Some("23:59:58")).unwrap().0, [1.0, 3.0, 4.0]);
     assert!(start(clock, Some("1 s")).unwrap_err().help().unwrap().contains("`23:59:59`"));
+    // A start is read like the column.
+    let months =
+        "t;y [V];u [V]\n02/03/2026 12:00;0;1\n02/04/2026 12:00;1;1\n02/13/2026 12:00;2;1\n";
+    let day = 86400.0;
+    assert_eq!(start(months, Some("02/04/2026 12:00")).unwrap().0, [0.0, 9.0 * day]);
+    let short = "t;y [V];u [V]\n9:59.5;0;1\n10:00.0;1;1\n10:00.5;2;1\n";
+    assert_eq!(start(short, Some("10:00")).unwrap().0, [0.0, 0.5]);
+    let zones = "t;y [V];u [V]\n2026-01-01T10:00:00+02:00;0;1\n2026-01-01T10:00:01+02:00;1;1\n";
+    assert_eq!(start(zones, Some("2026-01-01T08:00:01Z")).unwrap().0, [0.0]);
+    assert_eq!(start(zones, Some("2026-01-01T10:00:00")).unwrap_err().code(), "invalid-question");
 }
 
 #[test]

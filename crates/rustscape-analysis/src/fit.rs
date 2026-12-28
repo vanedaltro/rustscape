@@ -143,7 +143,8 @@ pub struct Estimate {
     pub deviation: Option<f64>,
     /// The confidence interval, under the same conditions.
     pub interval: Option<(f64, f64)>,
-    /// Whether it ended at a bound.
+    /// Whether it ended at a bound, beyond which the measurements ask for a value. It is
+    /// not set for one that they do not determine.
     pub is_at_bound: bool,
 }
 
@@ -580,15 +581,15 @@ impl Search<'_> {
             ));
         }
         let moving = self.moving(values, &now);
-        let is_at_bound = |k: usize| !moving.contains(&k);
+        let undetermined = self.undetermined(values, &now, &moving, precision);
+        let is_open = |k: &usize| undetermined.iter().flatten().any(|own| own == k);
+        let is_at_bound = |k: usize| !moving.contains(&k) && !is_open(&k);
         for k in (0..values.len()).filter(|k| is_at_bound(*k)) {
             let text = format!("`{}` ended at its bound {}", self.names[k], values[k]);
             let help = "the measurements may ask for a value beyond it";
             warnings.push(warning(text).with_code("at-bound").help(help));
         }
-        let undetermined = self.undetermined(values, &now, &moving, precision);
         warnings.extend(undetermined.iter().map(|group| self.not_determined(group)));
-        let is_open = |k: &usize| undetermined.iter().flatten().any(|own| own == k);
         let determined: Vec<usize> = moving.iter().copied().filter(|k| !is_open(k)).collect();
 
         // Each singular value tells how well one combination is known.
@@ -650,6 +651,9 @@ impl Search<'_> {
 
     /// The parameters that the measurements do not determine, those that hide each
     /// other together.
+    ///
+    /// One at a bound can hide another one too: that is then known only for this value
+    /// of the first, which the measurements did not choose.
     fn undetermined(
         &self,
         values: &[f64],
@@ -665,7 +669,7 @@ impl Search<'_> {
             let influence = size(*k) * self.sizes[*k].max(values[*k].abs());
             influence > limit * now.extent && influence > 0.0
         };
-        let (own, idle): (Vec<usize>, Vec<usize>) = moving.iter().partition(|k| has_influence(k));
+        let (own, idle): (Vec<usize>, Vec<usize>) = (0..values.len()).partition(has_influence);
         let unit = |k: &usize| now.columns[*k].iter().map(|value| value / size(*k)).collect();
         let parts = decompose(own.iter().map(unit).collect());
         let largest = parts.sizes.first().copied().unwrap_or(0.0);
@@ -674,7 +678,9 @@ impl Search<'_> {
             .map(|(_, right)| right)
             .collect();
         let groups = review::groups(&hidden, own.len());
-        let groups = groups.into_iter().map(|group| group.into_iter().map(|k| own[k]).collect());
+        let groups =
+            groups.into_iter().map(|group| group.into_iter().map(|k| own[k]).collect::<Vec<_>>());
+        let groups = groups.filter(|group| group.iter().any(|k| moving.contains(k)));
         idle.into_iter().map(|k| vec![k]).chain(groups).collect()
     }
 

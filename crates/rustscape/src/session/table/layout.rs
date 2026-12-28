@@ -74,6 +74,8 @@ struct Candidate {
     good: Vec<usize>,
     /// The part of the columns that have numbers or times.
     share: f64,
+    /// Whether there are numbers with spaces in them, such as `1 234`.
+    has_spaces: bool,
     rows: Vec<Row>,
 }
 
@@ -81,12 +83,17 @@ impl Candidate {
     fn new(text: &str, separator: char, reading: &TableReading, from: usize) -> Read<Option<Self>> {
         let mut records = Records::new(text, separator);
         let (mut rows, mut fields) = (Vec::new(), Vec::new());
+        let mut has_spaces = false;
         while rows.len() < SAMPLE
             && let Some(record) = records.next(&mut fields)?
         {
             if !record.is_idle && !record.is_damaged && record.line >= from {
-                let cell = |own: &Field| classify(&own.text, &reading.missing);
-                rows.push(Row { line: record.line, cells: fields.iter().map(cell).collect() });
+                let mut cell = |own: &Field| {
+                    let found = classify(&own.text, &reading.missing);
+                    has_spaces |= found == Cell::Number && own.text.contains(' ');
+                    found
+                };
+                rows.push(Row { line: record.line, cells: fields.iter().map(&mut cell).collect() });
             }
         }
         // Names and remarks before the rows seldom have two values. Those of long files are
@@ -124,7 +131,7 @@ impl Candidate {
         let filled = (0..count).filter(|k| number_of(*k, &[Cell::Missing]) < run.len()).count();
         #[allow(clippy::cast_precision_loss)]
         let share = good.len() as f64 / filled as f64;
-        Ok(Some(Self { separator, count, good, share, rows }))
+        Ok(Some(Self { separator, count, good, share, has_spaces, rows }))
     }
 
     /// Whether a line can be a row: nothing but values and gaps where there are numbers.
@@ -192,6 +199,11 @@ impl Layout {
         }
         let best = found.iter().map(|own| own.share).fold(0.0, f64::max);
         found.retain(|own| own.share >= best);
+        // Spaces divide a table with tabs too, but pass over its gaps and take dates from
+        // their times. Only numbers such as `1 234` can be two.
+        if found.iter().any(|own| own.separator == '\t' && !own.has_spaces) {
+            found.retain(|own| own.separator != ' ');
+        }
         let answers: Vec<String> = found.iter().map(|own| separator_name(own.separator)).collect();
         if found.is_empty() {
             return Err(broken("there is no table with two columns of numbers or times").help(

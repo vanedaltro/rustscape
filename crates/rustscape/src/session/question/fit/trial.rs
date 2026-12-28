@@ -171,15 +171,12 @@ impl Clock<'_> {
     fn moment(&self, names: &Names, text: &str) -> Read<f64> {
         let text = text.trim();
         if self.is_clock() {
-            return self.table.since_begin(self.column, text, &self.texts.reading).ok_or_else(
-                || {
-                    let shown = &self.table.columns[self.column].shown;
-                    let text =
-                        format!("`{text}` is not a time like those of `{}`", self.table.file);
-                    let help = format!("write it like `{}`", shown.first().map_or("", |own| own));
-                    Diagnostic::error("invalid-question", text).help(help)
-                },
-            );
+            return self.table.since_begin(self.column, text).ok_or_else(|| {
+                let shown = &self.table.columns[self.column].shown;
+                let text = format!("`{text}` is not a time like those of `{}`", self.table.file);
+                let help = format!("write it like `{}`", shown.first().map_or("", |own| own));
+                Diagnostic::error("invalid-question", text).help(help)
+            });
         }
         match split(text) {
             Some((value, "")) => Ok(self.unit.difference(value)),
