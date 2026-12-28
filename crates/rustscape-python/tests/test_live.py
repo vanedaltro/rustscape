@@ -444,6 +444,12 @@ end"""
     hooks[0](SimpleNamespace(error_in_exec=KeyboardInterrupt(), error_before_exec=None))
     html = list(cells.values())[-1]
     assert "3 runs, 1 failed, best goal 5, all limits hold. The search ended early" in html
+    # The goal of a design that broke a limit is no longer in the curve.
+    view(SearchProgress(1, 0, 0.5, False, {"rows": 1.0}))
+    view(SearchProgress(2, 0, 7.0, True, {"rows": 3.0}))
+    view(SearchProgress(3, 0, 6.0, True, {"rows": 2.0}))
+    assert np.isnan(view._bests[0]) and view._bests[1:] == [7, 6]
+    view(SearchProgress(7, 0, 1.0, True, {"rows": 1.0}))
     # Fewer runs, or other parameters, belong to another search.
     for state in (
         SearchProgress(5, 0, 1.0, True, {"rows": 1.0}),
@@ -451,7 +457,7 @@ end"""
         SearchProgress(9, 0, 1.0, True, {"price": 1.0}),
     ):
         view(state)
-    assert len(cells) == 6 and len(hooks) == 1
+    assert len(cells) == 7 and len(hooks) == 1
 
 
 def test_stopping_a_cell_ends_its_fit(lag: CompiledModel) -> None:

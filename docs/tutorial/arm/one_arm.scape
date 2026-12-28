@@ -1,0 +1,25 @@
+component one_arm
+    % An arm that turns in its shoulder and holds its other joints
+    parameters
+        load = {1, 'kg'};
+        ratio = 100;
+        Kp = {150, 'V/rad'};
+    end
+    inputs
+        wanted = {0, 'rad'};  % wanted:left
+    end
+    components
+        robot = loaded_arm(load = load);
+        shoulder = shoulder_drive(ratio = ratio, Kp = Kp);
+        elbow = joint_drive;
+        wrist = joint_drive;
+        rest = foundation.signal.sources.constant(c = {0, 'rad'});
+    end
+    connections
+        connect(wanted, shoulder.wanted);
+        connect(rest.y, elbow.wanted, wrist.wanted);
+        connect(shoulder.J, robot.shoulder_motor);
+        connect(elbow.J, robot.elbow_motor);
+        connect(wrist.J, robot.wrist_motor);
+    end
+end

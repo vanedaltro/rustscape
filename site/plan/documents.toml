@@ -8,6 +8,8 @@ pages = [
     "docs/install.md",
     "docs/tutorial/README.md",
     "docs/tutorial/verilog-a.md",
+    "docs/tutorial/robot-arm.md",
+    "docs/tutorial/notebook.md",
     "docs/command-line.md",
     "docs/debugging.md",
     "docs/model-editor.md",

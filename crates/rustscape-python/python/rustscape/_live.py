@@ -656,6 +656,9 @@ class ProgressView:
         own = _Search(state)
         if self._counts and self.state is not None and not own.follows(_Search(self.state)):
             self._close("")
+        if own.kept and self.state is not None and not _Search(self.state).kept:
+            # Goals of designs that break a limit can be better, and the curve would rise.
+            self._bests = [math.nan] * len(self._bests)
         self.state = state
         self._counts.append(own.count)
         self._bests.append(math.nan if own.best is None else own.best)

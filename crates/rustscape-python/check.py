@@ -2,6 +2,8 @@
 
     python check.py                  builds a wheel into target/python/wheels
     python check.py --wheels FOLDER  tests a wheel that exists
+    python check.py --notebook       computes the notebook of the tutorial with a
+                                     kernel of Jupyter, instead of the other tests
 
 Everything goes below `target/python`. `just scenario` must run before, so that
 the numbers can be compared with those of Rust. It installs tools from PyPI,
@@ -22,6 +24,11 @@ TARGET = CRATE.parents[1] / "target" / "python"
 MATURIN = "maturin==1.17.0"
 # Not all of these exist for the newest Python yet. Tests without them are skipped.
 OPTIONAL = ["mypy>=2.5,<3", "pandas>=2", "pandas-stubs", "anywidget>=0.9.13,<1"]
+
+
+# What the notebook of the tutorial needs beside the package.
+KERNEL = ["numpy", "anywidget>=0.9.13,<1", "nbclient>=0.10,<1", "ipykernel>=6.29,<8"]
+INSTALL = ["-m", "pip", "install", "-q", "--only-binary", ":all:"]
 
 
 def run(*command: object, **options: object) -> bool:
@@ -71,14 +78,35 @@ def tells_nothing(wheels: Path) -> None:
                     sys.exit(f"{wheel.name}: {name} names your home directory")
 
 
+def notebook(wheels: Path, write: bool) -> None:
+    """Computes the notebook of the tutorial with a kernel."""
+    python = environment("notebook")
+    own = ["--no-index", "--no-deps", "--find-links", wheels, "rustscape"]
+    if not run(python, *INSTALL, *KERNEL) or not run(python, *INSTALL, *own):
+        sys.exit("the package or Jupyter was not installed")
+    # The kernel must be that of this environment, and nobody's settings count.
+    kept = {key: value for key, value in os.environ.items() if not key.startswith("JUPYTER_")}
+    folder = python.parents[1]
+    places = {f"JUPYTER_{name}_DIR": str(folder / name.lower()) for name in ("CONFIG", "RUNTIME")}
+    variables = {**kept, **places, "IPYTHONDIR": str(folder / "ipython")}
+    options = ["--write"] if write else []
+    if not run(python, CRATE / "notebook.py", *options, env=variables):
+        sys.exit(1)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Builds and tests the Python package.")
     parser.add_argument("--wheels", type=Path, help="a folder with a wheel to test")
+    parser.add_argument("--notebook", action="store_true", help="only compute the notebook")
+    parser.add_argument("--write", action="store_true", help="save the outputs of the notebook")
     parser.add_argument("--strict", action="store_true", help="fail without the optional tools")
     options = parser.parse_args()
     wheels = options.wheels or build()
+    if options.notebook or options.write:
+        notebook(wheels, options.write)
+        return
     python = environment("test")
-    install = [python, "-m", "pip", "install", "-q", "--only-binary", ":all:"]
+    install = [python, *INSTALL]
     if not run(*install, "numpy", "pytest>=9,<10"):
         sys.exit("NumPy and pytest were not installed")
     # Nothing but the wheel itself may come from the folder.

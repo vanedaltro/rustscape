@@ -6,7 +6,7 @@ It needs CPython 3.11 or later and NumPy. One wheel for each platform serves all
 
 The package is not published yet, so [build it](#build-it) first.
 
-The examples on this page belong together, and a test runs them.
+The examples on this page belong together, and a test runs them. [A tutorial as a notebook](../tutorial/notebook.md) goes from a model to its best design.
 
 ## Build it
 
@@ -207,6 +207,21 @@ reached 20.0 degC
 - **Long and fast runs:** a view gets at most 30 messages in a second, and about 400 kB. Its curves keep the smallest and largest values of what it was shown. Short peaks between two pictures are only in the picture at the end.
 - **Safety:** the package brings the script of the view, and it loads nothing from a network. Names and titles are only text, as in all pictures.
 - **Where Jupyter runs:** if JupyterLab is in another environment than your kernel, install `anywidget` there too.
+
+## Which notebooks show it
+
+[The tutorial as a notebook](../tutorial/notebook.md) was computed in the first three, with a light and a dark theme, on macOS with Python 3.13, ipykernel 7.4.0, anywidget 0.11.0 and ipywidgets 8.1.9:
+
+| | Pictures, tables | Motion | Live view with sliders | Progress | Tried with |
+|---|---|---|---|---|---|
+| JupyterLab | Yes | Yes | Yes | Yes | 4.7.0 in Chromium |
+| Jupyter Notebook | Yes | Yes | Yes | Yes | 7.7.0 in Chromium, and light in Firefox |
+| VS Code | Yes | Yes | Yes | Yes | 1.148.0 with the extension Jupyter 2025.9.1 |
+| Google Colab | Expected | Expected | Expected | Expected | **Not tried** |
+
+- **VS Code** shows an output when it comes into sight, so a short run can be over before you see it. The live view is dark with a dark theme. Diagrams, curves and motions follow the setting of the computer instead, so they can be light in a dark window.
+- **Google Colab:** the first four columns are what its parts promise, not what was seen. `anywidget` names Colab among the places where it runs, and allows widgets of other packages there by itself. Pictures and motions are ordinary HTML, but how Colab treats the frame of a motion was not found in its documentation. The package is not at PyPI yet, so you would have to upload a wheel for Linux. The run is on a computer of Google, so the controls answer later.
+- **Others,** such as marimo or Safari, were not tried with the live view. A notebook that shows HTML shows at least the pictures.
 
 ## Functions
 

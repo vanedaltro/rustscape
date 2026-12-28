@@ -1,0 +1,13 @@
+{
+  "vary": ["Kp = 50 .. 1000 V/rad"],
+  "goals": ["smallest integral(loaded.shoulder.heat)"],
+  "limits": [
+    "max(empty.shoulder.deviation) <= 0.5 deg",
+    "min(empty.shoulder.deviation) >= -0.5 deg",
+    "max(loaded.shoulder.deviation) <= 0.5 deg",
+    "min(loaded.shoulder.deviation) >= -0.5 deg",
+    "max(loaded.shoulder.current) <= 4 A",
+    "max(loaded.shoulder.speed) <= 6000 rpm",
+    "max(loaded.shoulder.voltage) <= 24 V"
+  ]
+}

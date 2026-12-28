@@ -374,6 +374,36 @@ fn a_rectified_wave_is_followed_through_its_kinks() {
 }
 
 #[test]
+fn slopes_that_jump_with_a_kink_do_not_end_the_run() {
+    // x' = u with u = min(k (1 - x), 1/2): first a straight line up to the kink at
+    // 1 - x = 1/(2 k), and then x = 1 - e^(-k (t - t1)) / (2 k).
+    let model = single(|c| {
+        let gain = c.parameter("k", 4.0, "1")?;
+        let (x, u) = (c.variable("x", "1")?, c.variable("u", "1")?);
+        let heat = c.variable("heat", "1")?;
+        c.initial(&x, 0.0, Priority::High)?;
+        let wanted = gain * (1.0 - &x);
+        c.equation(&u, wanted.combine(BinaryOp::Minimum, 0.5))?;
+        // It is no state, and its slope jumps from zero.
+        c.equation(&heat, &u * &u)?;
+        c.equation(seconds() * x.der(), &u)
+    });
+    let model = adjustable(&model, &["k"]);
+    let mut run = followed(&model, tight(1e-8), &["k"]);
+    let (k, time) = (4.0_f64, 2.5);
+    let since = time - (2.0 - 1.0 / k);
+    run.advance(time).unwrap();
+    let rest = (-k * since).exp() / (2.0 * k);
+    near(run.value("x").unwrap(), 1.0 - rest, 1e-7);
+    // A larger k is quicker after the kink, but this comes later by 1/k^2.
+    let slope = rest * since;
+    near(run.sensitivity("x", "k").unwrap(), slope, 1e-4);
+    let current = k * rest;
+    let falls = rest - k * slope;
+    near(run.sensitivity("heat", "k").unwrap(), 2.0 * current * falls, 1e-4);
+}
+
+#[test]
 fn mistakes_are_explained() {
     let model = adjustable(&charging(), &["T"]);
     let mut run = Simulator::new(Arc::clone(&model), Settings::default()).unwrap();

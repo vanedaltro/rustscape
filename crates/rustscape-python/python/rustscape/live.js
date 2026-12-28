@@ -145,6 +145,9 @@ function plot(parent, { name, unit }, clock) {
 
 /** Whether the page behind an element is dark. */
 function isDark(element) {
+  // Outputs in VS Code have no background, but their page names the theme.
+  const kind = document.body.dataset.vscodeThemeKind;
+  if (kind) return kind === "vscode-dark" || kind === "vscode-high-contrast";
   for (let own = element; own; own = own.parentElement) {
     const [r, g, b, a = 1] = (getComputedStyle(own).backgroundColor.match(/[\d.]+/g) ?? [0, 0, 0, 0]).map(Number);
     if (a > 0.5) return 0.3 * r + 0.6 * g + 0.1 * b < 128;

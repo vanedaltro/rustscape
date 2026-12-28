@@ -1,0 +1,15 @@
+component shoulder_test
+    % Two equal arms make the same move, one of them with a load
+    parameters
+        ratio = 100;          % Of the gears at both shoulders
+        Kp = {150, 'V/rad'};  % Gain of both controllers
+    end
+    components
+        move = smooth_move;
+        empty = one_arm(load = {1, 'g'}, ratio = ratio, Kp = Kp);
+        loaded = one_arm(load = {1, 'kg'}, ratio = ratio, Kp = Kp);
+    end
+    connections
+        connect(move.y, empty.wanted, loaded.wanted);
+    end
+end

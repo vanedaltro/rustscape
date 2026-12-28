@@ -262,6 +262,49 @@ fn parts_and_lists_are_chosen_together_with_a_range() {
 }
 
 #[test]
+fn a_limit_that_only_rules_out_another_choice_has_no_price() {
+    // The error is the ratio, and only 3 is beyond 2.5. More room up to 3 brings
+    // nothing, so nobody can say what a unit of it is worth.
+    let names = [("ratio", 1.0, "1"), ("gain", 1.0, "1")];
+    let base = formulas(&names, &[("heat", "1"), ("error", "1")], |x| {
+        vec![6.0 / &x[0] + 1.0 / &x[1], x[0].clone()]
+    });
+    let parameters = vec![
+        DesignParameter::list("ratio", &[1.0, 2.0, 3.0]),
+        DesignParameter::between("gain", 1.0, 10.0),
+    ];
+    let problem = DesignProblem::new(parameters, Goal::small(end("heat")))
+        .subject_to(Limit::at_most(end("error"), 2.5));
+    let found = solve(&base, &problem);
+    let best = found.best();
+    assert_eq!(best.value("ratio"), Some(2.0), "{found}");
+    assert!(best.limits[0].decides && best.limits[0].price.is_none(), "{found}");
+}
+
+#[test]
+fn a_limit_keeps_its_price_in_one_case_if_it_rules_out_a_choice_in_another() {
+    // The error is the gain in one case and the ratio in the other. A unit more of
+    // the gain, which is at 2.5, saves 1 / 2.5^2, whatever the ratio does.
+    let names = [("ratio", 1.0, "1"), ("gain", 1.0, "1"), ("other", 0.0, "1")];
+    let base = formulas(&names, &[("heat", "1"), ("error", "1")], |x| {
+        vec![6.0 / &x[0] + 1.0 / &x[1], &x[2] * &x[0] + (1.0 - &x[2]) * &x[1]]
+    });
+    let parameters = vec![
+        DesignParameter::list("ratio", &[1.0, 2.0, 3.0]),
+        DesignParameter::between("gain", 1.0, 10.0),
+    ];
+    let problem = DesignProblem::new(parameters, Goal::small(end("heat")))
+        .subject_to(Limit::at_most(end("error"), 2.5))
+        .in_case(DesignCase::new("gain", &[("other", 0.0)]))
+        .in_case(DesignCase::new("ratio", &[("other", 1.0)]));
+    let found = solve(&base, &problem);
+    let best = found.best();
+    assert_eq!(best.value("ratio"), Some(2.0), "{found}");
+    near(best.value("gain").unwrap(), 2.5, 1e-4);
+    near(best.limits[0].price.expect("a price"), -0.16, 1e-3);
+}
+
+#[test]
 fn a_design_works_with_a_light_and_a_heavy_load() {
     // A rod with a cross section `a` stretches by F / a and weighs `a`.
     let base = formulas(
