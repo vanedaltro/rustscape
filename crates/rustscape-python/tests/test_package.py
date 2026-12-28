@@ -80,6 +80,7 @@ def test_everything_has_a_description() -> None:
 @pytest.mark.parametrize("page", PAGES, ids=lambda page: page.name)
 def test_the_examples_of_the_documentation(page: Path, tmp_path: Path) -> None:
     pytest.importorskip("pandas")
+    pytest.importorskip("anywidget")
     text = page.read_text(encoding="utf-8")
     blocks = re.findall(r"```(python|text)\n(.*?)```", text, re.DOTALL)
     programs = [body for kind, body in blocks if kind == "python"]

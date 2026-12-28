@@ -48,6 +48,7 @@ Names are those of the model: `motor.i`, and `der(x)` for a derivative that the 
 | | `components`, `check` | Names that can be built; mistakes in all files |
 | | `model(component, overrides, faults)` | Builds a component; without a name the only one. `faults` are texts that choose [faults](#faults) |
 | | `fault_study(...)` | Compares [faults](#faults) |
+| | `optimise(...)` | Finds the [best design](#the-best-design) |
 | Model | `name`, `warnings`, `parameters` | |
 | | `stated_faults` | The [faults](#faults) that its parts state |
 | | `compile(options)` | |
@@ -340,9 +341,64 @@ A simulation is also the pattern for analyses. They make runs of their own, from
 | `stimulated(output, analysis, frequencies)` | The oscillation that sources such as `ac_stim("ac", 1)` in Verilog-A cause together; `analysis` is `ac` if it is not given |
 | `logarithmic(lowest, highest, per_decade)` | A free function: frequencies in Hz that grow by a constant factor |
 | `sensitivities(outputs, parameters, times)` | Outputs and their derivatives |
-| `fit(measurements, unknowns, options)` | Parameters, deviations, intervals and residuals. Options: `evaluations` 100, `tolerance` 1e-8, `confidence` 0.95. A free function `fit` takes several simulations |
+| `fit(measurements, unknowns, options)` | Parameters, deviations, intervals and residuals. Options: `evaluations` 100, `tolerance` 1e-8, `confidence` 0.95. A free function `fit` takes several simulations. In Python, `progress` is told how far it is and can end it; in Rust, `fit_with` |
+| `optimise(problem, options)` | The [best design](#the-best-design) |
 
 A sample of a sweep that fails has its own error, with the original one of a function, and the others go on. Results do not depend on the number of threads.
+
+### The best design
+
+`optimise` finds values that make a measure of a run as small or as large as possible while limits hold. The answer is the same in every language and for every number of threads.
+
+| On | Operation | Meaning |
+|---|---|---|
+| Simulation | `optimise(problem, options)` | Chooses values of inputs and adjustable parameters. The runs begin like this simulation |
+| Project | `optimise(component, problem, options)` | Makes adjustable what can be chosen, and builds a model for each choice of what cannot be, such as the size of an array. Such lists should be short. It also has the options for [compiling](#compiling) and [running](#running), and `overrides` |
+
+A problem consists of these. All numbers are in SI units.
+
+| Part | Is |
+|---|---|
+| Parameters | What can be chosen: any value `between` two, a `whole` number between two, one from a `list`, or one of several `parts`. A part has a name, `values` of parameters and inputs, and `settings`, which are texts with units as for `overrides` and need a project. `guess` says where the first search begins |
+| Goals | One measure that shall be small or large, or two for a curve of designs of which none is better than another in both. With several cases, the worst counts, or their mean, or a single one |
+| Limits | A measure with a lower or an upper value or both, how far it may be beyond (`tolerance`, by default a part of 1e-5), and the only case for which this must hold |
+| Cases | Names with values of parameters and inputs, such as a light and a heavy load. The design has to work in all of them |
+
+A measure is the value of a variable at the `end` of a run, its `largest` or `smallest` value also between the steps, its `mean`, its `integral` over time, or the time when it `reaches` a value from either side, `rising` or `falling`. Rust and Python also take a function of the finished run. A search with a function has no derivatives and needs many more runs.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `starts` | 8 | From how many places the search starts |
+| `seed` | 1 | Chooses the random numbers |
+| `runs` | 20000 | About how many runs it may take |
+| `combinations` | 10000 | Up to so many combinations of whole numbers, lists and parts are all computed |
+| `points` | 11 | How many designs a curve has |
+| `tolerance` | 1e-6 | The search ends when parameters change by less than this part of their range |
+| `threads` | 0 | 0 for all cores |
+| `stop`, or `canceller` in C, C++ and for a project | none | Ends the search early, with the best design so far |
+| `progress` | none | A function that gets the number of runs and of those that failed, the first goal of the best design so far, whether this keeps all limits, and its parameters. A goal is missing if it is a time that never came |
+
+If `progress` fails, the search ends and the program gets this error. A `stop` or `canceller` that was given is then used up, and would end another search at once. Rust, C and C++ call it from any thread, but only one at a time; Python and Lua from the thread that called `optimise`. If a function of the model fails, only that design counts as failed.
+
+The answer has:
+
+| Field | Content |
+|---|---|
+| `designs` | The best design or the curve. If none keeps all limits, this is no error: `kept` is false, and the design is the one that comes closest |
+| `conflict` | The positions of limits that cannot be kept together |
+| `ending` | `complete` if all was computed, `settled` if nothing better was near, `runs-used` or `stopped` |
+| `coverage`, `combinations` | `all` if every combination was computed, so that no better design exists; `each` if the ranges were searched for each combination; `searched` if a better one can exist |
+| `starts`, `reached` | How many searches there were, and how many ended at a design as good as the answer |
+| `runs`, `failed`, `failures` | How many runs there were and how many failed; some of the designs that did, with their errors |
+| `notes`, `text` | What to know about the answer; everything for people |
+
+| Of a design | Fields |
+|---|---|
+| Parameter | `name`, `unit`, `value`, the name of the `part`, and whether it is `at` the lowest or highest end of its range. `slopes` says how much each goal changes for each unit, unless a goal is a time that never came. Whole numbers, lists and parts have `neighbours` instead: what the nearest other choices would give, except in a curve |
+| Goal | `value`, the case that it belongs to, and what was measured in each case |
+| Limit | `text`, what was measured in each case, `kept`, the case that is closest to its value with the `margin` to it, `decides` if the goal would be better without it, and `price`, how much the first goal changes for each unit by which the value of the limit grows |
+
+Positions and numbers of parts begin with 0, but with 1 in Lua.
 
 ## Threads
 
@@ -351,6 +407,6 @@ A sample of a sweep that fails has its own error, with the original one of a fun
 - A watch can be used from any thread at any time, also while the simulation is in use. Only one thread at a time can take pictures from it.
 - The canceller can be used from any thread at any time. A run ends after its current step, says so with `cancelled` instead of an error, and can go on. If nothing is running, the next advance stops at once.
 - `interruptible(check, work)` asks a function of the program between the steps of all runs that `work` makes on this thread, also in analyses. If it fails, everything ends with the code `interrupted` and its error as `original`. A binding uses it for what must be noticed on the calling thread, such as Ctrl-C.
-- `sweep` calls functions of the program and `progress` from its own threads. Functions can be called at the same time, `progress` only by one thread at a time.
+- `sweep` and `optimise` call functions of the program and `progress` from threads of their own. Functions can be called at the same time, `progress` only by one thread at a time.
 - Bindings release a global lock of their language while they compute, and take it for each call of a function.
 - With one thread, `sweep` calls functions and `progress` only from the thread of its caller, as all other operations do. A language whose lock cannot be released during a call, such as Lua, must use one thread as soon as a function or `progress` belongs to it; with more, they would wait for the lock forever.

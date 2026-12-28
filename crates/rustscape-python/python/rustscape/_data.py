@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
     import numpy as np
     from numpy.typing import ArrayLike, NDArray
@@ -714,6 +714,16 @@ class Residual:
     computed: float
 
 
+@dataclass(frozen=True)
+class FitProgress:
+    """How far a fit has come: the best parameters so far, by name and in SI units,
+    their sum of squares, and how often all runs were computed."""
+
+    evaluations: int
+    sum_of_squares: float
+    values: dict[str, float]
+
+
 @dataclass(frozen=True, eq=False)
 class Fit:
     """The parameters that agree best with measurements."""
@@ -789,6 +799,306 @@ class SplitPlaces:
     gain: float
     reason: str | None
     text: str
+
+    def __str__(self) -> str:
+        return self.text
+
+
+@dataclass(frozen=True)
+class Part:
+    """Something that is chosen as a whole, such as a motor from a catalogue.
+
+    Args:
+        name: Its name.
+        values: Parameters and inputs with their values in SI units.
+        settings: Parameters with texts as values, such as `{"R": "4.7 kOhm"}`.
+            They need `Project.optimise`.
+    """
+
+    name: str
+    values: Mapping[str, float] = field(default_factory=dict)
+    settings: Mapping[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class DesignParameter:
+    """Something that can be chosen. Use the methods below to make one.
+
+    `guess` is where the first search begins; the present value if it is not
+    given. For parts, it is the name of one.
+    """
+
+    name: str
+    kind: Literal["between", "whole", "list", "parts"]
+    values: tuple[Any, ...]
+    guess: float | str | None = None
+
+    @staticmethod
+    def between(
+        name: str, lower: float, upper: float, *, guess: float | None = None
+    ) -> DesignParameter:
+        """Any value from one to another, in SI units."""
+        return DesignParameter(name, "between", (lower, upper), guess)
+
+    @staticmethod
+    def whole(name: str, lower: int, upper: int, *, guess: int | None = None) -> DesignParameter:
+        """A whole number from one to another."""
+        return DesignParameter(name, "whole", (lower, upper), guess)
+
+    @staticmethod
+    def list(
+        name: str, values: Sequence[float], *, guess: float | None = None
+    ) -> DesignParameter:
+        """One of some values in SI units."""
+        return DesignParameter(name, "list", tuple(values), guess)
+
+    @staticmethod
+    def parts(name: str, parts: Sequence[Part], *, guess: str | None = None) -> DesignParameter:
+        """One of some parts. The name is only a name for this choice."""
+        return DesignParameter(name, "parts", tuple(parts), guess)
+
+
+@dataclass(frozen=True)
+class Measure:
+    """A number that sums up a run, in SI units. Use the methods below to make one."""
+
+    kind: Literal["end", "largest", "smallest", "mean", "integral", "reaches"]
+    name: str
+    level: float = 0.0
+    way: Literal["either", "rising", "falling"] = "either"
+
+    @staticmethod
+    def end(name: str) -> Measure:
+        """The value of a variable or adjustable parameter at the end of the run."""
+        return Measure("end", name)
+
+    @staticmethod
+    def largest(name: str) -> Measure:
+        """Its largest value at any time, also between the steps."""
+        return Measure("largest", name)
+
+    @staticmethod
+    def smallest(name: str) -> Measure:
+        """Its smallest value at any time."""
+        return Measure("smallest", name)
+
+    @staticmethod
+    def mean(name: str) -> Measure:
+        """Its mean over the time of the run."""
+        return Measure("mean", name)
+
+    @staticmethod
+    def integral(name: str) -> Measure:
+        """Its integral over the time of the run."""
+        return Measure("integral", name)
+
+    @staticmethod
+    def reaches(
+        name: str, level: float, way: Literal["either", "rising", "falling"] = "either"
+    ) -> Measure:
+        """The time in seconds at which it first meets a value."""
+        return Measure("reaches", name, level, way)
+
+
+@dataclass(frozen=True)
+class Goal:
+    """What a design is for.
+
+    Args:
+        measure: A `Measure`, or a function that gets the finished `Simulation` and
+            returns a number. With a function, the search has no derivatives and
+            needs many more runs. Several threads call it.
+        large: Whether it shall be large and not small.
+        over: Whether the worst of several cases counts, or their mean.
+        in_case: The only case that counts.
+    """
+
+    measure: Measure | Callable[[Simulation], float]
+    large: bool = False
+    over: Literal["worst", "mean"] = "worst"
+    in_case: str | None = None
+
+
+@dataclass(frozen=True)
+class Limit:
+    """What must hold for a design.
+
+    Args:
+        measure: A `Measure` or a function, as for a `Goal`.
+        lower: Its lowest value, if it has one.
+        upper: Its highest value, if it has one.
+        tolerance: How far it may be beyond nevertheless; by default a part of 1e-5
+            of the value.
+        only_in: The only case for which this must hold; all if it is not given.
+    """
+
+    measure: Measure | Callable[[Simulation], float]
+    lower: float | None = None
+    upper: float | None = None
+    tolerance: float | None = None
+    only_in: str | None = None
+
+
+@dataclass(frozen=True)
+class SearchProgress:
+    """How far a search has come.
+
+    `runs` have ended, of which `failed` gave nothing. `goal` is the first goal of
+    the best design so far, `kept` says whether this keeps all limits, and `design`
+    has its parameters by name, with the names of parts. Both are `None` before the
+    first design, and `goal` also if it is a time that never came.
+    """
+
+    runs: int
+    failed: int
+    goal: float | None
+    kept: bool
+    design: dict[str, float | str] | None
+
+
+@dataclass(frozen=True)
+class Reading:
+    """What was measured in one case.
+
+    `value` is `None` if a variable never met the value whose time was asked for.
+    `time` is when an extreme or a crossing was.
+    """
+
+    value: float | None
+    time: float | None
+
+
+@dataclass(frozen=True)
+class Neighbour:
+    """A design in which only one parameter differs.
+
+    `value` is that of this parameter, or the number of the part from 0 on. `goals`
+    is empty if a run failed.
+    """
+
+    value: float
+    part: str | None
+    goals: list[float]
+    kept: bool
+
+
+@dataclass(frozen=True)
+class FoundParameter:
+    """A parameter of a design that was found.
+
+    `value` is in SI units; for a choice of parts, it is the number of the part from
+    0 on, and `part` its name. `at` says that it is at an end of its range. `slopes`
+    says how much each goal changes for each unit of the parameter; it is empty for
+    whole numbers, lists and parts, which have `neighbours` instead, and if a goal is
+    a time that never came.
+    """
+
+    name: str
+    unit: str
+    value: float
+    part: str | None
+    at: Literal["lowest", "highest"] | None
+    slopes: list[float]
+    neighbours: list[Neighbour]
+
+
+@dataclass(frozen=True)
+class FoundGoal:
+    """A goal of a design that was found.
+
+    `case` is the position of the case that `value` belongs to, or `None` for a
+    mean. `readings` has the measure in each case.
+    """
+
+    value: float | None
+    case: int | None
+    readings: list[Reading]
+
+
+@dataclass(frozen=True)
+class FoundLimit:
+    """A limit of a design that was found.
+
+    `margin` is how far the measure is from a value that is not allowed, in the case
+    with this position, or below zero if it is beyond. `decides` says that the goal
+    would be better without this limit, and `price` how much the first goal changes
+    for each unit by which the value of the limit grows, if this is known.
+    """
+
+    text: str
+    readings: list[Reading]
+    kept: bool
+    case: int
+    margin: float | None
+    decides: bool
+    price: float | None
+
+
+@dataclass(frozen=True)
+class FoundDesign:
+    """A design that was found. `design["R"]` is the value of a parameter, or the
+    name of the part that was chosen."""
+
+    parameters: list[FoundParameter]
+    goals: list[FoundGoal]
+    limits: list[FoundLimit]
+    kept: bool
+
+    @property
+    def values(self) -> dict[str, float | str]:
+        """All parameters by name."""
+        return {own.name: own.value if own.part is None else own.part for own in self.parameters}
+
+    def __getitem__(self, name: str) -> float | str:
+        return self.values[name]
+
+
+@dataclass(frozen=True)
+class FailedDesign:
+    """A design that could not be computed, with the position of the case."""
+
+    design: dict[str, float | str]
+    case: int
+    errors: list[Message]
+
+
+@dataclass(frozen=True)
+class Optimum:
+    """The answer to a question about a design, in SI units.
+
+    `designs` has the best design, or a curve for two goals. If no design keeps all
+    limits, it is the one that comes closest, and `conflict` has the positions of
+    limits that cannot all be kept together.
+
+    `ending` says why the search ended: all was computed, nothing better was found,
+    `runs` were used up, or somebody stopped it. `coverage` is `all` if every one of
+    the `combinations` was computed, so that no better design exists, `each` if the
+    best continuous parameters were searched for each, and `searched` otherwise.
+    `reached` of the `starts` searches ended at a design as good as the answer.
+    """
+
+    designs: list[FoundDesign]
+    conflict: list[int]
+    ending: Literal["complete", "settled", "runs-used", "stopped"]
+    coverage: Literal["searched", "all", "each"]
+    combinations: int | None
+    starts: int
+    reached: int
+    runs: int
+    failed: int
+    failures: list[FailedDesign]
+    notes: list[Message]
+    text: str
+
+    @property
+    def best(self) -> FoundDesign:
+        """The best design; with two goals, that with the best first goal."""
+        return self.designs[0]
+
+    @property
+    def kept(self) -> bool:
+        """Whether the best design keeps all limits."""
+        return self.best.kept
 
     def __str__(self) -> str:
         return self.text

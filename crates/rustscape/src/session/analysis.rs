@@ -1,10 +1,12 @@
 //! Analyses that begin from a simulation.
 
+use std::ops::ControlFlow;
+
 use super::{Channel, CompiledModel, Error, Options, Outcome, Results, Simulation, UnitKind};
 use crate::Diagnostic;
 use crate::analysis::{
-    self, Analysis, Completion, Design, FitOptions, MOST_STATES, Measurement, NoiseSource,
-    Progress, Residual, Stop, Trial, Trim, Unknown,
+    self, Analysis, Completion, Design, FitOptions, FitProgress, MOST_STATES, Measurement,
+    NoiseSource, Progress, Residual, Stop, Trial, Trim, Unknown,
 };
 use crate::solver::{Progress as Ended, Start};
 
@@ -515,6 +517,54 @@ pub fn fit(
     unknowns: &[Unknown],
     options: &FitOptions,
 ) -> Outcome<Fit> {
+    fit_with(trials, unknowns, options, &mut |_| ControlFlow::Continue(()))
+}
+
+/// Like [`fit`], but tells after each computation of all runs how far the search
+/// has come. If `report` answers with a break, the search ends, and the best
+/// parameters so far are the result, which has not converged.
+///
+/// ```
+/// use std::ops::ControlFlow;
+///
+/// use rustscape::analysis::{FitOptions, Measurement, Unknown};
+/// use rustscape::session::{CompileOptions, Options, Project, fit_with};
+///
+/// let text = "component lag
+///   parameters
+///     tau = {2, 's'};
+///   end
+///   variables
+///     x = {value = {1, '1'}, priority = priority.high};
+///   end
+///   equations
+///     tau*der(x) == -x;
+///   end
+/// end";
+/// let model = Project::from_text("lag.scape", text).model(None, &[])?;
+/// let options = CompileOptions { adjustable: vec!["tau".to_owned()], ..Default::default() };
+/// let run = model.compile(&options)?.simulate(&Options::until(3.0))?;
+/// let points = [1.0_f64, 2.0, 3.0].map(|time| (time, (-time / 3.0).exp())).to_vec();
+/// let trials = [(&run, vec![Measurement::new("x", points)])];
+/// let mut seen = Vec::new();
+/// let found = fit_with(&trials, &[Unknown::new("tau")], &FitOptions::default(), &mut |own| {
+///     seen.push(own.sum_of_squares);
+///     if own.evaluations < 3 { ControlFlow::Continue(()) } else { ControlFlow::Break(()) }
+/// })?;
+/// assert!(seen.len() == 3 && seen[2] < seen[0]);
+/// assert!(found.evaluations == 3 && !found.converged);
+/// # Ok::<(), rustscape::session::Error>(())
+/// ```
+///
+/// # Errors
+///
+/// Fails like [`fit`].
+pub fn fit_with(
+    trials: &[(&Simulation, Vec<Measurement>)],
+    unknowns: &[Unknown],
+    options: &FitOptions,
+    report: &mut dyn FnMut(&FitProgress) -> ControlFlow<()>,
+) -> Outcome<Fit> {
     let explain = |errors: Vec<Diagnostic>| match trials.first() {
         Some((first, _)) => first.model().source().explain(errors),
         None => errors.into(),
@@ -524,7 +574,7 @@ pub fn fit(
         Ok(Trial { experiment, measurements: measurements.clone() })
     };
     let list = trials.iter().map(trial).collect::<Result<Vec<_>, _>>().map_err(explain)?;
-    let found = analysis::fit(&list, unknowns, options).map_err(explain)?;
+    let found = analysis::fit_with(&list, unknowns, options, report).map_err(explain)?;
     let estimate = |own: analysis::Estimate| Estimate {
         name: own.name,
         unit: own.unit.to_string(),

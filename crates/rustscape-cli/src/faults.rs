@@ -179,7 +179,8 @@ fn to_file(path: &Path) -> Outcome<(PathBuf, Written)> {
     }
 }
 
-fn threads(arguments: &Arguments) -> Outcome<usize> {
+/// How many runs go on at the same time, or zero for one on each core.
+pub fn threads(arguments: &Arguments) -> Outcome<usize> {
     let Some(text) = arguments.text("--threads")? else { return Ok(0) };
     match text.trim().parse() {
         Ok(number) if number > 0 => Ok(number),

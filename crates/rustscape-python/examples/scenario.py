@@ -15,15 +15,23 @@ from rustscape import (
     Assembly,
     CompiledModel,
     Design,
+    DesignParameter,
     Distribution,
     Edge,
     End,
     Error,
+    FoundGoal,
+    FoundLimit,
+    Goal,
     JointChoice,
+    Limit,
+    Measure,
     Measurement,
     ModelMessage,
     Netlist,
     NetlistTable,
+    Optimum,
+    Part,
     Project,
     Simulation,
     Unknown,
@@ -551,6 +559,110 @@ def watched(record: Record, directory: Path) -> None:
     record.column("arm.shoulder.q", again.results["arm.shoulder.q"])
 
 
+def known(value: float | None) -> float:
+    return -1.0 if value is None else value
+
+
+def optimum(record: Record, found: Optimum) -> None:
+    """Everything about the best design."""
+
+    def readings(own: FoundGoal | FoundLimit) -> None:
+        record.column("readings", [known(v) for r in own.readings for v in (r.value, r.time)])
+
+    words = {True: "kept", False: "missed"}
+    counts = (found.combinations or 0, found.starts, found.reached, found.runs, found.failed)
+    record.text("found", " ".join(map(str, (found.ending, found.coverage, *counts))))
+    for position in found.conflict:
+        record.text("conflict", position)
+    for design in found.designs:
+        record.text("design", words[design.kept])
+        for own in design.parameters:
+            at = own.at or "-"
+            record.text("parameter", f"{own.name} {own.unit or '-'} {own.part or '-'} {at}")
+            record.value("value", own.value)
+            record.column("slopes", own.slopes)
+            for other in own.neighbours:
+                record.text("neighbour", f"{other.part or '-'} {words[other.kept]}")
+                record.value("value", other.value)
+                record.column("goals", other.goals)
+        for goal in design.goals:
+            record.text("goal", "mean" if goal.case is None else goal.case)
+            record.value("value", known(goal.value))
+            readings(goal)
+        for limit in design.limits:
+            record.text("limit", limit.text)
+            decides = "decides" if limit.decides else "-"
+            record.text("state", f"{words[limit.kept]} {decides} {limit.case}")
+            record.value("margin", known(limit.margin))
+            record.value("price", known(limit.price))
+            readings(limit)
+    for failure in found.failures:
+        record.text("failure", f"{failure.case} {failure.errors[0].code or '-'}")
+        # Parts are named here, and numbered in the file.
+        numbers = {own.name: own for own in found.best.parameters}
+        parts = {"broken": 0.0, "small": 1.0, "big": 2.0}
+        values = [
+            value if numbers[name].part is None else parts[str(value)]
+            for name, value in failure.design.items()
+        ]
+        record.column("values", [float(value) for value in values])
+    for note in found.notes:
+        record.text("note", note.code or "-")
+
+
+def designs(record: Record, directory: Path) -> None:
+    project = Project(directory / "lift.scape")
+    options: dict[str, Any] = {"stop": 1, "rtol": 1e-8, "atol": 1e-10}
+    compiled = project.model().compile(adjustable=["damping", "stiffness", "load"])
+    run = compiled.simulate(**options)
+    highest = Limit(Measure.largest("x"), upper=1.05)
+    limits = [
+        highest,
+        Limit(Measure.end("v"), upper=0.2, tolerance=0.001, only_in="heavy"),
+        Limit(Measure.integral("v"), 0.9, 1.1),
+    ]
+    cases = {"light": {"load": 1.0}, "heavy": {"load": 1.5}}
+    parameters = [
+        DesignParameter.between("damping", 1, 40, guess=10),
+        DesignParameter.list("stiffness", [50, 100, 200]),
+    ]
+    goal = Goal(Measure.reaches("x", 0.9))
+    found = run.optimise(parameters, goal, limits, cases=cases, starts=2, seed=3, threads=2)
+    record.section("design")
+    optimum(record, found)
+
+    parameters = [
+        DesignParameter.whole("filters", 2, 3),
+        DesignParameter.list("damping", [10, 15, 25]),
+        DesignParameter.parts(
+            "motor",
+            [
+                Part("broken", {"price": -1}),
+                Part("small", {"price": 1}, {"strength": "1"}),
+                Part("big", {"price": 2}, {"strength": "2.5"}),
+            ],
+        ),
+    ]
+    found = project.optimise(
+        parameters,
+        [Goal(Measure.end("cost")), Goal(Measure.reaches("x", 0.9, "rising"))],
+        [highest, Limit(Measure.end("noise"), upper=1.5)],
+        component="lift",
+        overrides={"lag": "4 ms"},
+        points=4,
+        threads=2,
+        **options,
+    )
+    record.section("design-curve")
+    optimum(record, found)
+
+    parameters = [DesignParameter.between("damping", 1, 3)]
+    goal = Goal(Measure.mean("x"), large=True, over="mean")
+    found = run.optimise(parameters, goal, limits, cases=cases, starts=2, seed=3, threads=2)
+    record.section("design-conflict")
+    optimum(record, found)
+
+
 def compute(directory: Path) -> str:
     """Computes everything and returns the text of the file."""
     model = Project(directory / "boiler.scape").model(overrides={"C": "8 kJ/K"})
@@ -575,6 +687,7 @@ def compute(directory: Path) -> str:
     faults(record, directory)
     assembly(record, directory)
     watched(record, directory)
+    designs(record, directory)
     record.lines.append("end")
     return "\n".join(record.lines) + "\n"
 

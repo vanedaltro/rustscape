@@ -132,6 +132,23 @@ fn a_page_can_have_a_limit() {
 }
 
 #[test]
+fn a_stage_draws_the_bodies_for_another_page() {
+    // It starts the run and changes nothing.
+    let mut own = run(&Options::until(0.2));
+    let (time, count) = (own.time(), own.results().len());
+    let stage = own.stage_within(1_000_000).unwrap();
+    assert_eq!((own.time(), own.results().len()), (time, count));
+    assert_eq!(stage.left_out, [] as [String; 0]);
+    for part in ["\"stage\":true", "\"name\":\"left.rod\"", "default-src 'none'"] {
+        assert!(stage.page.contains(part), "{part}");
+    }
+    assert_eq!(moments(&stage.page), 1);
+    assert!(!own.view(&ViewOptions::default()).unwrap().contains("\"stage\":true"));
+    let error = own.stage_within(10_000).unwrap_err();
+    assert_eq!(error.code(), "too-large");
+}
+
+#[test]
 fn a_body_that_is_too_far_away_is_named() {
     let text = "mechanism far
       bodies
@@ -178,6 +195,9 @@ fn large_shapes_become_boxes_where_there_is_a_limit() {
     assert_eq!(own.left_out, ["Boxes stand for the shapes of large."]);
     let whole = run.view_within(&ViewOptions::default(), 5_000_000).unwrap();
     assert_eq!(whole.left_out, [] as [String; 0]);
+    let stage = run.stage_within(500_000).unwrap();
+    assert!(stage.page.len() < 100_000, "{}", stage.page.len());
+    assert_eq!(stage.left_out, own.left_out);
 }
 
 /// Old values move to a file if the memory has a limit.

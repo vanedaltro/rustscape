@@ -73,7 +73,8 @@ pub struct FoundParameter {
     /// better design.
     pub at: Option<RangeEnd>,
     /// How much each goal changes for each unit of the parameter if nothing else
-    /// changes. Empty for whole numbers, lists and parts.
+    /// changes. Empty for whole numbers, lists and parts, and if a goal is a time
+    /// that never came.
     pub slopes: Vec<f64>,
     /// The nearest other choices of a whole number or from a list, and all other
     /// parts, up to [`MOST_NEIGHBOURS`].

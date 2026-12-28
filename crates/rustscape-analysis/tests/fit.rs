@@ -3,12 +3,14 @@
 
 mod common;
 
+use std::ops::ControlFlow;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use common::{close, experiment, near, q, single, text, tight};
 use rustscape_analysis::{
-    Distribution, Draws, Experiment, FitOptions, Measurement, Trial, Unknown, fit, sensitivities,
+    Distribution, Draws, Experiment, FitOptions, FitProgress, Measurement, Trial, Unknown, fit,
+    fit_with, sensitivities,
 };
 use rustscape_ir::{Expr, HostError, Model, Operator, Priority, UnaryOp};
 use rustscape_solve::{InputFunction, Start};
@@ -350,6 +352,40 @@ fn a_search_that_ends_early_says_so() {
     let options = FitOptions { evaluations: 2, ..FitOptions::default() };
     let found = fit(&[trial], &[Unknown::new("R").from(500.0)], &options).unwrap();
     assert!(!found.converged && found.evaluations == 2);
+}
+
+#[test]
+fn progress_changes_nothing_and_can_end_a_fit() {
+    let truth = experiment(&charging(), &["R"]);
+    let data = measured(&truth, "v", &regular(20, 0.03), 0.01, 3);
+    let trials = [Trial { experiment: truth, measurements: vec![data] }];
+    let (unknowns, options) = ([Unknown::new("R").from(500.0)], FitOptions::default());
+    let alone = fit(&trials, &unknowns, &options).unwrap();
+    let mut seen: Vec<FitProgress> = Vec::new();
+    let found = fit_with(&trials, &unknowns, &options, &mut |own| {
+        seen.push(own.clone());
+        ControlFlow::Continue(())
+    })
+    .unwrap();
+    assert_eq!(found, alone);
+    // One report for each computation, and never a worse one.
+    let counts: Vec<usize> = seen.iter().map(|own| own.evaluations).collect();
+    assert_eq!(counts, (1..=alone.evaluations).collect::<Vec<_>>());
+    assert!(seen.windows(2).all(|own| own[1].sum_of_squares <= own[0].sum_of_squares));
+    let (first, last) = (&seen[0], seen.last().unwrap());
+    assert_eq!((first.values[0], last.values[0]), (500.0, alone.parameters[0].value));
+    assert_eq!(last.sum_of_squares, alone.sum_of_squares);
+
+    for count in 1..3 {
+        let mut stop = |own: &FitProgress| match own.evaluations {
+            own if own < count => ControlFlow::Continue(()),
+            _ => ControlFlow::Break(()),
+        };
+        let early = fit_with(&trials, &unknowns, &options, &mut stop).unwrap();
+        assert!(!early.converged && early.evaluations == count);
+        assert_eq!(early.parameters[0].value, seen[count - 1].values[0]);
+        assert!(text(&early.warnings).contains("was stopped after"));
+    }
 }
 
 /// `y = a + b t`.

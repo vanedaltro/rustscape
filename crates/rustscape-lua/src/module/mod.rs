@@ -10,6 +10,7 @@ mod linear;
 mod mixed;
 mod netlist;
 mod object;
+mod optimise;
 mod project;
 mod results;
 mod simulation;

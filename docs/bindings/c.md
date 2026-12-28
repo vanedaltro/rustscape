@@ -463,6 +463,75 @@ open(coil.p) began at 0.006 s
 
 `rustscape_model_faults` lists the faults that the parts state. `rustscape_project_fault_study` runs a `rustscape_fault_study` and gives a `rustscape_fault_table`, which has the values and errors of all cases and can be read as CSV, JSON or text. [bindings.md](../bindings.md#faults) describes both.
 
+## The best design
+
+A `rustscape_design_problem` says what can be chosen, what for, and what must hold. This [load](../../bindings/scenario/lift.scape) should come to its place as early as possible, but never more than 5 cm too far:
+
+```c
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+#include <rustscape.h>
+
+static void must(rustscape_status status) {
+  if (status != RUSTSCAPE_STATUS_OK) {
+    fprintf(stderr, "%s\n", rustscape_last_error_text());
+    exit(1);
+  }
+}
+
+int main(void) {
+  static const double springs[] = {50.0, 100.0, 200.0};
+  rustscape_project *project = NULL;
+  rustscape_design_problem *problem = NULL;
+  rustscape_optimum *optimum = NULL;
+  rustscape_measure soon, highest;
+  rustscape_design_parameter found;
+  rustscape_design_limit limit;
+  rustscape_options options;
+  size_t index;
+
+  must(rustscape_measure_init(&soon, sizeof soon, "x", RUSTSCAPE_MEASURE_KIND_REACHES));
+  soon.level = 0.9;
+  must(rustscape_measure_init(&highest, sizeof highest, "x", RUSTSCAPE_MEASURE_KIND_LARGEST));
+  must(rustscape_design_problem_new(&problem));
+  must(rustscape_design_problem_between(problem, "damping", 1.0, 40.0));
+  must(rustscape_design_problem_list(problem, "stiffness", springs, 3));
+  must(rustscape_design_problem_goal(problem, &soon, 0, RUSTSCAPE_OVER_WORST, NULL));
+  must(rustscape_design_problem_limit(problem, &highest, -INFINITY, 1.05, -1.0, NULL));
+
+  must(rustscape_options_init(&options, sizeof options));
+  options.stop = 1.0;
+  must(rustscape_project_open("../bindings/scenario/lift.scape", &project));
+  must(rustscape_project_optimise(project, NULL, NULL, NULL, 0, problem, NULL, &options, NULL,
+                                  &optimum));
+  for (index = 0; index < 2; ++index) {
+    found.size = sizeof found;
+    must(rustscape_optimum_parameter(optimum, 0, index, &found));
+    printf("%s = %.2f %s\n", found.name, found.value, found.unit);
+  }
+  limit.size = sizeof limit;
+  must(rustscape_optimum_limit(optimum, 0, 0, &limit));
+  printf("the limit %s\n", limit.decides ? "decides" : "does not matter");
+
+  must(rustscape_optimum_release(optimum));
+  must(rustscape_design_problem_release(problem));
+  must(rustscape_project_release(project));
+  return 0;
+}
+```
+
+```text
+damping = 21.65 N*s/m
+stiffness = 200.00 N/m
+the limit decides
+```
+
+`rustscape_simulation_optimise` does the same with the adjustable parameters of a simulation. The text of `rustscape_optimum_text` has everything for people. If no design keeps all limits, the call succeeds nevertheless; ask `rustscape_optimum_is_kept`.
+
+The option `progress` takes a function. If it returns something other than 0, the search ends, and the call fails with the code `host-function-failed` and what the function gave to `rustscape_callback_error`. To end a search with the best design so far, make a canceller with `rustscape_canceller_new`, set it as `canceller`, and cancel it from this function or another thread. [bindings.md](../bindings.md#the-best-design) describes the problem, the options and the answer.
+
 ## Verilog
 
 `rustscape_project_open` also opens programs in Verilog-A and digital Verilog, and `rustscape_project_add_verilog` adds modules in Verilog-A to components. `rustscape_simulation_take_messages` gives what a program wrote. A [digital design](../bindings.md#digital-verilog) has functions of its own, from `rustscape_project_digital` to `rustscape_digital_save`. This program runs a [counter](../../bindings/scenario/counter.v) whose clock rises at 2.5 ns and every 5 ns after it:

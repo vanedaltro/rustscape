@@ -169,6 +169,45 @@ print(motion, motion.notes[1])
 - **Safety:** names and titles of a model are only text. Pictures are images, which run nothing, and the page with the motion has a frame of its own that cannot reach the notebook, the network or your files.
 - **Dark notebooks:** diagrams and curves follow the theme of JupyterLab in Chrome and Firefox. In Safari, in an exported page, and for the motion, the setting of the browser can count instead. Each has a background of its own, so it can be read on any page.
 
+## A run that a notebook shows while it goes on
+
+`live` starts a run and shows it while it goes on: curves that grow, a mechanism in motion, and controls to pause, choose the pace and stop. Each input that you name gets a slider between its limits. This needs `anywidget`, which the extra `notebook` installs:
+
+```sh
+pip install 'rustscape[notebook]'
+```
+
+```python
+run = compiled.simulate(stop=600)
+view = run.live(["T"], inputs={"heater": (0, 800), "room": (10, 30, "degC")}, pace=600)
+view
+```
+
+Limits are in SI units or in the unit that you name. Parameters that are `adjustable` can have sliders too. Without names of variables, the view chooses up to six of the outermost parts. Without `pace`, the run is as fast as it can be, and `paused=True` lets it wait for your first click.
+
+**Results:** the run stays in Python, in a thread of its own, and the page only looks at it. If nobody changes an input, the results are the same to the last bit as those of `run()`. `run.changes` has what was changed, and `repeat` lets it happen again without anybody.
+
+**Waiting:** the cell above ends at once, and the run goes on. So the controls work, and you can compute other cells meanwhile. The simulation itself is in use until the run has ended. A cell that needs the results waits for them:
+
+```python
+print(view.wait(), f"{run.results.values('T', 'degC').max():.1f} degC")
+```
+
+```text
+reached 20.0 degC
+```
+
+`wait` returns `"reached"`, or `"cancelled"` if somebody has stopped the run, and raises the error of a run that failed. `run.live().wait()` in one cell shows the run and waits for it. While a cell waits, the kernel does not hear the page in most notebooks: curves and motion go on, but the controls answer only after the cell. Stop the cell instead, with **Interrupt the kernel**. This ends the run, which keeps its results until then, and later cells do not start. If no cell waits, use **Stop** in the view or `view.stop()`. A run that was stopped can go on with `run.run()`.
+
+**After the end,** a picture takes the place of the view, with all recorded values of the curves and, for a mechanism, with its motion. It stays in the saved notebook and needs neither Python nor the extra.
+
+- **Closing the view or the page** does not disturb the run. If you load the page again, the view goes on with its curves. But a page that was loaded again before the end does not get the picture: compute a cell with `view` once more before you save the notebook.
+- **The same view twice:** a second cell with `view` shows the same run, and its controls do the same. A second `live` of a simulation whose run goes on is an error.
+- **A cell that you compute again** ends the run that it had started before. Restarting the kernel ends all runs, and the views say so.
+- **Long and fast runs:** a view gets at most 30 messages in a second, and about 400 kB. Its curves keep the smallest and largest values of what it was shown. Short peaks between two pictures are only in the picture at the end.
+- **Safety:** the package brings the script of the view, and it loads nothing from a network. Names and titles are only text, as in all pictures.
+- **Where Jupyter runs:** if JupyterLab is in another environment than your kernel, install `anywidget` there too.
+
 ## Functions
 
 A Python function can supply an input. Its argument is the time in seconds:
@@ -353,6 +392,20 @@ G = 2.00 W/K
 
 `sweep_with(design, function)` calls a function with a simulation for each sample, for example to linearise each of them. What it returns is the `value` of the sample. If it raises an exception, only its sample fails, which gets the exception as `error`. `rustscape.fit` fits several simulations at once.
 
+`progress` of a fit is a function that gets a `FitProgress` each time that all runs are computed: `evaluations`, the best `sum_of_squares` so far, and the `values` that belong to it. A `ProgressView` is such a function. It draws this in the cell and needs no extra:
+
+```python
+view = rustscape.ProgressView("Losses of the oven")
+fit = simulation.fit([measurement], ["G"], progress=view)
+print(fit.evaluations == view.state.evaluations)
+```
+
+```text
+True
+```
+
+Stopping the cell ends the fit with `KeyboardInterrupt`, and the picture keeps the best values so far. An exception in your own function ends the fit too, and comes back as it is.
+
 `noise(output, frequencies, input=None)`, `noise_total(output, lowest, highest)` and `stimulated(output, frequencies, analysis="ac")` look at small signals around the present point. Ask the `simulation` of `operating_point_for("noise")` or `operating_point_for("frequency")`.
 
 ## Amplitudes at one frequency
@@ -437,6 +490,96 @@ blocked(from = 5 s) done 1.213
 ```
 
 `model.stated_faults` lists the faults of the parts. A case that fails has no `values`; its error is in `case.error`. [bindings.md](../bindings.md#faults) has all options.
+
+## The best design
+
+`optimise` finds values that make a measure of a run as small or as large as possible while limits hold. This load is pulled to its place by a spring with a damper. It should come there as early as possible, but never more than 5 cm too far, whether it is light or heavy:
+
+```python
+from rustscape import DesignParameter, Goal, Limit, Measure
+
+LIFT = """component lift
+  parameters
+    load = {1, 'kg'};
+    damping = {5, 'N*s/m'};
+    stiffness = {100, 'N/m'};
+  end
+  variables
+    x = {value = {0, 'm'}, priority = priority.high};
+    v = {value = {0, 'm/s'}, priority = priority.high};
+  end
+  equations
+    der(x) == v;
+    load*der(v) == stiffness*({1, 'm'} - x) - damping*v;
+  end
+end
+"""
+lift = rustscape.Project.from_text("lift.scape", LIFT)
+
+
+def show(progress):
+    # Called now and then. An exception would end the search.
+    assert progress.goal is None or progress.design["damping"] > 0
+
+
+found = lift.optimise(
+    [
+        DesignParameter.between("damping", 1, 40),
+        DesignParameter.list("stiffness", [50, 100, 200]),
+    ],
+    Goal(Measure.reaches("x", 0.9)),
+    [Limit(Measure.largest("x"), upper=1.05)],
+    cases={"light": {"load": 1}, "heavy": {"load": 1.5}},
+    stop=3,
+    progress=show,
+)
+best = found.best
+print(f"damping {best['damping']:.2f}, stiffness {best['stiffness']:.0f}")
+print(f"there after {best.goals[0].value:.3f} s")
+print(best.limits[0].text, "decides" if best.limits[0].decides else "does not matter")
+```
+
+```text
+damping 23.91, stiffness 200
+there after 0.225 s
+the largest value of `x` <= 1.05 decides
+```
+
+`simulation.optimise` does the same with the adjustable parameters of a compiled model. `print(found)` shows everything. `DesignParameter.whole` and `DesignParameter.parts` choose whole numbers and parts, and a list of two goals gives a curve in `found.designs`. If no design keeps all limits, `found.kept` is false and `found.conflict` names those that cannot be kept together.
+
+A goal or a limit can also be a function that gets the finished `Simulation`, for what no measure expresses. The search then has no derivatives and needs many more runs. Several threads call the function; what the run recorded is in `run.results`:
+
+```python
+def effort(run):
+    force = 100 * (1 - run.results["x"]) - run.value("damping") * run.results["v"]
+    return float(np.sqrt(np.mean(force**2)))
+
+
+pattern = lift.model().compile(adjustable=["damping"]).simulate(stop=3, interval=0.01)
+choice = DesignParameter.list("damping", [5, 10, 20])
+gentle = pattern.optimise([choice], Goal(effort), [Limit(Measure.reaches("x", 0.9), upper=0.4)])
+print(gentle.best["damping"], gentle.coverage)
+```
+
+```text
+20.0 all
+```
+
+An exception of such a function, or of `progress`, ends the search and is raised as it is. `progress` gets a `SearchProgress` with `runs`, `failed`, `goal`, `kept` and `design`, always in the thread that called `optimise`; while it works, the search goes on, and it is then called with the latest state. Ctrl-C raises `KeyboardInterrupt`. A `Stop`, given as `stop` or, for a project, as `canceller`, ends the search with the best design so far. [bindings.md](../bindings.md#the-best-design) describes all options and the answer.
+
+A `ProgressView` shows this in the cell of a notebook, as for a fit: the runs, the goal of the best design so far, whether it keeps all limits, and its parameters.
+
+```python
+view = rustscape.ProgressView("Damper of the lift")
+found = pattern.optimise([choice], Goal(Measure.reaches("x", 0.9)), progress=view)
+print(view.state.design == found.best.values, view.state.kept)
+```
+
+```text
+True True
+```
+
+Stopping the cell ends the search with `KeyboardInterrupt`. There is no answer then, but the picture and `view.state` keep the best design so far. If you want the answer, use a `Stop` instead. A search that ends by itself can still make its best design slightly better, so the answer counts and not the picture.
 
 ## Verilog
 

@@ -2,9 +2,12 @@
 
 use std::collections::BTreeSet;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
-use super::{MOMENTS, PAGE, PLACES, Simulation, ViewOptions, distinct, page, wrong};
+use super::{
+    MOMENTS, PAGE, PLACES, Simulation, ViewOptions, distinct, doubles, length, numbers, page,
+    singles, wrong,
+};
 use crate::session::Outcome;
 use crate::{Facets, Figure};
 
@@ -65,6 +68,30 @@ pub(super) fn boxed(own: &Facets) -> Facets {
     result
 }
 
+/// The facets, counted through all of them, for which a box must be enough so that
+/// all need at most `room` bytes. The largest come first. `shapes` is what all
+/// need, before and after.
+fn simpler(facets: &[(&str, &Facets)], shapes: &mut usize, room: usize) -> BTreeSet<usize> {
+    let mut heavy: Vec<usize> = (0..facets.len()).filter(|k| !facets[*k].1.endless).collect();
+    heavy.sort_by_key(|k| size(facets[*k].1));
+    let (mut boxes, small) = (BTreeSet::new(), size(&boxed(&Facets::default())));
+    while *shapes > room
+        && let Some(next) = heavy.pop()
+        && size(facets[next].1) > small
+    {
+        *shapes = *shapes - size(facets[next].1) + small;
+        boxes.insert(next);
+    }
+    boxes
+}
+
+/// Says for which shapes boxes stand.
+fn replaced(facets: &[(&str, &Facets)], boxes: &BTreeSet<usize>) -> Option<String> {
+    let mut names: Vec<String> = boxes.iter().map(|k| facets[*k].0.to_owned()).collect();
+    names.dedup();
+    (!names.is_empty()).then(|| format!("Boxes stand for the shapes of {}.", listed(&names)))
+}
+
 /// Names for people: the first ones, and how many others there are.
 fn listed(names: &[String]) -> String {
     const SHOWN: usize = 5;
@@ -80,6 +107,64 @@ fn listed(names: &[String]) -> String {
 }
 
 impl Simulation {
+    /// All bodies with their names.
+    fn figures(&self) -> Vec<(String, Figure)> {
+        let scenes = self.model().inner().model().scenes.iter();
+        let all = scenes.flat_map(|scene| {
+            let name = |own: &Figure| super::super::live::body(&scene.path, &own.name);
+            scene.scenery.figures(1.0).into_iter().map(move |own| (name(&own), own))
+        });
+        all.collect()
+    }
+
+    /// A page of at most so many bytes that only draws the mechanisms, where they
+    /// are now. It is for a program that shows it in a frame, such as a notebook,
+    /// and tells it with messages where the bodies are while the run goes on.
+    /// Shapes with many triangles become boxes if there is no room for them.
+    ///
+    /// The page sends the message `ready` to the page around it. Then it accepts
+    /// objects from there: `places` is an `ArrayBuffer` with the numbers of
+    /// [`Picture::to_json`](crate::session::Picture::to_json), and `dark` says
+    /// whether it is on a dark page.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the model has no mechanism, the run cannot start, or not even
+    /// boxes are small enough.
+    pub fn stage_within(&mut self, bytes: usize) -> Outcome<BoundedView> {
+        let places = self.places_now()?;
+        let reach = places.iter().map(|own| length(&own.position)).fold(0.0, f64::max);
+        let figures = self.figures();
+        let facets: Vec<(&str, &Facets)> = figures
+            .iter()
+            .flat_map(|(name, own)| own.facets.iter().map(move |facet| (&**name, facet)))
+            .collect();
+        let mut shapes: usize = facets.iter().map(|(_, own)| size(own)).sum();
+        let mut fixed = PAGE.len() + 500 + figures.len() * 200;
+        loop {
+            let boxes = simpler(&facets, &mut shapes, bytes.saturating_sub(fixed));
+            let data = json!({
+                "stage": true,
+                "times": doubles(&[self.time()]),
+                "poses": singles(numbers(&places)),
+                "bodies": self.bodies(2.0 * reach, &boxes),
+                "plots": []
+            });
+            let page = page(self.model().name(), "", &data);
+            if page.len() <= bytes {
+                let left_out = replaced(&facets, &boxes).into_iter().collect();
+                return Ok(BoundedView { page, left_out });
+            }
+            if fixed + shapes > bytes {
+                let text = format!("the bodies need {} bytes, and {bytes} are allowed", page.len());
+                return Err(wrong("too-large", text).into());
+            }
+            // Signs of names can need more room than was expected.
+            fixed += page.len() - bytes;
+            shapes = facets.iter().map(|(_, own)| size(own)).sum();
+        }
+    }
+
     /// Like [`view`](Self::view), with a page of at most so many bytes, for places
     /// that keep it, such as notebooks.
     ///
@@ -93,16 +178,8 @@ impl Simulation {
     /// moments is small enough.
     pub fn view_within(&self, options: &ViewOptions, bytes: usize) -> Outcome<BoundedView> {
         self.check_view(options)?;
-        let model = self.model().inner().model();
-        let title = options.title.as_deref().unwrap_or(&model.name);
-        let figures: Vec<(String, Figure)> = model
-            .scenes
-            .iter()
-            .flat_map(|scene| {
-                let name = |own: &Figure| super::super::live::body(&scene.path, &own.name);
-                scene.scenery.figures(1.0).into_iter().map(move |own| (name(&own), own))
-            })
-            .collect();
+        let title = options.title.as_deref().unwrap_or(&self.model().inner().model().name);
+        let figures = self.figures();
         let count = figures.len().max(1);
         let recorded = distinct(&self.results.times()?).count();
         let wanted = recorded.min(MOMENTS).min(PLACES / count).max(2);
@@ -119,16 +196,8 @@ impl Simulation {
             .flat_map(|(name, own)| own.facets.iter().map(move |facet| (&**name, facet)))
             .collect();
         let mut shapes: usize = facets.iter().map(|(_, own)| size(own)).sum();
-        let mut heavy: Vec<usize> = (0..facets.len()).filter(|k| !facets[*k].1.endless).collect();
-        heavy.sort_by_key(|k| size(facets[*k].1));
-        let (mut boxes, small) = (BTreeSet::new(), size(&boxed(&Facets::default())));
-        while fixed + shapes + wanted.min(FEWEST_MOMENTS) * frame > bytes
-            && let Some(next) = heavy.pop()
-            && size(facets[next].1) > small
-        {
-            shapes = shapes - size(facets[next].1) + small;
-            boxes.insert(next);
-        }
+        let room = bytes.saturating_sub(fixed + wanted.min(FEWEST_MOMENTS) * frame);
+        let boxes = simpler(&facets, &mut shapes, room);
 
         let mut most = (bytes.saturating_sub(fixed + shapes) / frame).min(wanted);
         let mut least = fixed + shapes + 2 * frame;
@@ -146,12 +215,7 @@ impl Simulation {
             if shown < recorded {
                 left_out.push(format!("{shown} of {recorded} recorded moments are shown."));
             }
-            if !boxes.is_empty() {
-                let mut names: Vec<String> =
-                    boxes.iter().map(|k| facets[*k].0.to_owned()).collect();
-                names.dedup();
-                left_out.push(format!("Boxes stand for the shapes of {}.", listed(&names)));
-            }
+            left_out.extend(replaced(&facets, &boxes));
             let rows = self.results().len();
             if curves > 0 && points < rows.min(MOMENTS) {
                 let text = "values are plotted, among them the smallest and the largest.";

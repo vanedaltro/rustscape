@@ -27,6 +27,7 @@ classifiers = [
 
 [project.optional-dependencies]
 pandas = ["pandas>=2.0"]
+notebook = ["anywidget>=0.9.13,<1"]
 
 [project.urls]
 Source = "https://github.com/vanedaltro/rustscape"

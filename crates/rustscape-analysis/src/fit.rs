@@ -4,6 +4,7 @@
 //! Marquardt with derivatives from the sensitivities of the model.
 
 use std::fmt;
+use std::ops::ControlFlow;
 
 use rustscape_ir::Diagnostic;
 use rustscape_units::Unit;
@@ -112,6 +113,19 @@ impl Default for FitOptions {
     fn default() -> Self {
         Self { evaluations: 100, tolerance: 1e-8, confidence: 0.95 }
     }
+}
+
+/// How far a search has come.
+#[derive(Debug, Clone, PartialEq, Default)]
+#[non_exhaustive]
+pub struct FitProgress {
+    /// How often all trials were computed.
+    pub evaluations: usize,
+    /// The smallest sum of squares so far.
+    pub sum_of_squares: f64,
+    /// The parameters that belong to it, in the order of the question and in SI
+    /// units.
+    pub values: Vec<f64>,
 }
 
 /// A parameter that was found.
@@ -239,8 +253,29 @@ struct Search<'a> {
 ///
 /// Fails if something is not valid or a trial fails with the first guesses.
 pub fn fit(trials: &[Trial], unknowns: &[Unknown], options: &FitOptions) -> Outcome<Fit> {
+    fit_with(trials, unknowns, options, &mut |_| ControlFlow::Continue(()))
+}
+
+/// Like [`fit`], but tells after each computation of all trials how far the
+/// search has come. If `report` answers with a break, the search ends, and the best
+/// parameters so far are the result, which has not converged.
+///
+/// # Errors
+///
+/// Fails like [`fit`].
+pub fn fit_with(
+    trials: &[Trial],
+    unknowns: &[Unknown],
+    options: &FitOptions,
+    report: &mut dyn FnMut(&FitProgress) -> ControlFlow<()>,
+) -> Outcome<Fit> {
     let (mut search, mut values) = prepare(trials, unknowns, options)?;
     let mut now = search.evaluate(&values)?;
+    let mut tell = |evaluations: usize, now: &Evaluation, values: &[f64]| {
+        let (sum_of_squares, values) = (now.sum(), values.to_vec());
+        report(&FitProgress { evaluations, sum_of_squares, values }).is_break()
+    };
+    let mut stopped = tell(search.evaluations, &now, &values);
     let precision = trials.iter().map(|trial| trial.experiment.settings.relative_tolerance);
     let precision = precision.fold(0.0, f64::max);
     let mut damping: Option<f64> = None;
@@ -249,7 +284,7 @@ pub fn fit(trials: &[Trial], unknowns: &[Unknown], options: &FitOptions) -> Outc
     // Whether steps are short because longer ones led to parameters with which
     // a trial fails.
     let mut blocked = false;
-    while search.evaluations < options.evaluations {
+    while !stopped && search.evaluations < options.evaluations {
         // Differences as small as the errors of the simulation say nothing.
         if now.sum().sqrt() <= precision * now.extent {
             converged = true;
@@ -292,6 +327,7 @@ pub fn fit(trials: &[Trial], unknowns: &[Unknown], options: &FitOptions) -> Outc
                 growth *= 2.0;
             }
         }
+        stopped = tell(search.evaluations, &now, &values);
     }
     Ok(search.finish(&values, now, converged, precision, options))
 }

@@ -1122,6 +1122,78 @@ void assemblies() {
   FAILS("invalid-argument", moved.bodies());
 }
 
+void best_designs() {
+  const Project project = Project::from_text("tank.scape", TANK);
+  Options options;
+  options.stop = 100.0;
+  options.rtol = 1e-9;
+  options.atol = 1e-12;
+  Simulation run = project.model().compile({{"drain"}, {}}).simulate(options);
+  run.set("inflow", 0.01);
+  DesignProblem problem;
+  problem.between("drain", 10.0, 500.0)
+      .minimise(Measure::end("drain"))
+      .at_least(Measure::end("level"), 0.3);
+  const Optimum found = run.optimise(problem);
+  const FoundDesign &best = found.best();
+  CHECK(found.kept() && found.coverage == Coverage::searched && !found.text.empty());
+  const double drain = best.value("drain");
+  CLOSE(0.01 * drain * (1.0 - std::exp(-100.0 / (2.0 * drain))), 0.3, 1e-5);
+  CHECK(best.limits[0].decides && best.limits[0].price && !best.goals[0].readings[0].time);
+  CHECK(best.goals[0].in_case == std::size_t{0} && !best.parameters[0].at);
+
+  // An exception of the function for progress reaches the caller.
+  OptimiseOptions search;
+  search.progress = [](const SearchProgress &own) {
+    if (own.goal && own.design.size() == 1) {
+      throw std::runtime_error("enough");
+    }
+  };
+  int thrown = 0;
+  try {
+    run.optimise(problem, search);
+  } catch (const std::runtime_error &error) {
+    thrown += std::string(error.what()) == "enough" ? 1 : 0;
+  }
+  CHECK(thrown == 1);
+  // A canceller keeps the best design so far.
+  const Canceller canceller;
+  search.canceller = &canceller;
+  search.progress = [&canceller](const SearchProgress &own) {
+    if (own.goal) {
+      canceller.cancel();
+    }
+  };
+  CHECK(run.optimise(problem, search).ending == Ending::stopped);
+
+  // Whole numbers and parts, for which a project makes the models.
+  DesignProblem parts;
+  parts.whole("area", 1, 2)
+      .parts("pipe", {{"narrow", {}, {{"drain", "100 s/m^2"}}}, {"wide", {{"drain", 50.0}}}})
+      .guess("pipe", 1.0)
+      .maximise_in("full", Measure::end("level"))
+      .limit(Measure::largest("level"), std::nullopt, 0.5, 0.0, "full")
+      .in_case("full", {{"inflow", 0.01}})
+      .in_case("empty", {{"inflow", 0.0}});
+  DesignStudy study;
+  study.run = options;
+  const Optimum chosen = project.optimise(parts, study);
+  CHECK(chosen.coverage == Coverage::all && chosen.combinations == 4 && chosen.kept());
+  CHECK(chosen.best().parameters[1].part == "wide" && chosen.best().value("area") == 1.0);
+  CHECK(chosen.best().parameters[0].at == RangeEnd::lower);
+  CHECK(chosen.best().parameters[1].neighbours.at(0).part == "narrow");
+
+  DesignProblem wrong;
+  wrong.between("drain", 10.0, 500.0).minimise(Measure::end("depth"));
+  FAILS("general", run.optimise(wrong));
+  FAILS("unknown-name", found.best().value("area"));
+  DesignProblem negative;
+  negative.between("drain", 10.0, 500.0)
+      .minimise(Measure::end("drain"))
+      .limit(Measure::end("level"), 0.3, std::nullopt, -1.0);
+  FAILS("general", run.optimise(negative));
+}
+
 }  // namespace
 
 int main() {
@@ -1156,6 +1228,7 @@ int main() {
     faults();
     watching();
     assemblies();
+    best_designs();
   } catch (const std::exception &error) {
     ++failures;
     std::printf("an exception was not expected: %s\n", error.what());

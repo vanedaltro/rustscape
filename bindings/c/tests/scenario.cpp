@@ -725,6 +725,124 @@ void watched(Record &record, const std::string &directory) {
   record.column("arm.shoulder.q", results.column("arm.shoulder.q"));
 }
 
+const char *word(bool kept) { return kept ? "kept" : "missed"; }
+
+std::vector<double> flat(const std::vector<Reading> &readings) {
+  std::vector<double> list;
+  for (const Reading &own : readings) {
+    list.push_back(own.value.value_or(-1.0));
+    list.push_back(own.time.value_or(-1.0));
+  }
+  return list;
+}
+
+std::string code(const Message &own) { return own.code == "general" ? "-" : own.code; }
+
+// Everything about the best design.
+void optimum(Record &record, const Optimum &found) {
+  static const char *const endings[] = {"complete", "settled", "runs-used", "stopped"};
+  static const char *const coverages[] = {"searched", "all", "each"};
+  std::ostringstream text;
+  text << endings[static_cast<std::size_t>(found.ending)] << ' '
+       << coverages[static_cast<std::size_t>(found.coverage)] << ' ' << found.combinations << ' '
+       << found.starts << ' ' << found.reached << ' ' << found.runs << ' ' << found.failed;
+  record.text("found", text.str());
+  for (std::size_t position : found.conflict) {
+    record.text("conflict", position);
+  }
+  for (const FoundDesign &design : found.designs) {
+    record.text("design", word(design.kept));
+    for (const FoundParameter &own : design.parameters) {
+      const char *at = !own.at ? "-" : *own.at == RangeEnd::lower ? "lowest" : "highest";
+      record.text("parameter", own.name + ' ' + (own.unit.empty() ? "-" : own.unit) + ' ' +
+                                   own.part.value_or("-") + ' ' + at);
+      record.value("value", own.value);
+      record.column("slopes", own.slopes);
+      for (const Neighbour &other : own.neighbours) {
+        record.text("neighbour", other.part.value_or("-") + ' ' + word(other.kept));
+        record.value("value", other.value);
+        record.column("goals", other.goals);
+      }
+    }
+    for (const FoundGoal &own : design.goals) {
+      record.text("goal", own.in_case ? std::to_string(*own.in_case) : "mean");
+      record.value("value", own.value.value_or(-1.0));
+      record.column("readings", flat(own.readings));
+    }
+    for (const FoundLimit &own : design.limits) {
+      record.text("limit", own.text);
+      record.text("state", std::string(word(own.kept)) + (own.decides ? " decides " : " - ") +
+                               std::to_string(own.in_case));
+      record.value("margin", own.margin.value_or(-1.0));
+      record.value("price", own.price.value_or(-1.0));
+      record.column("readings", flat(own.readings));
+    }
+  }
+  for (const FailedDesign &own : found.failures) {
+    record.text("failure", std::to_string(own.in_case) + ' ' + code(own.errors.at(0)));
+    record.column("values", own.values);
+  }
+  for (const Message &own : found.notes) {
+    record.text("note", code(own));
+  }
+}
+
+// The limits and cases of the sections `design` and `design-conflict`.
+void add_limits(DesignProblem &problem) {
+  problem.at_most(Measure::largest("x"), 1.05)
+      .limit(Measure::end("v"), std::nullopt, 0.2, 0.001, "heavy")
+      .limit(Measure::integral("v"), 0.9, 1.1)
+      .in_case("light", {{"load", 1.0}})
+      .in_case("heavy", {{"load", 1.5}});
+}
+
+void designs(Record &record, const std::string &directory) {
+  const Project project = Project::open(directory + "/lift.scape");
+  Options options;
+  options.stop = 1.0;
+  options.rtol = 1e-8;
+  options.atol = 1e-10;
+  const Simulation run =
+      project.model().compile({{"damping", "stiffness", "load"}, {}}).simulate(options);
+  OptimiseOptions search;
+  search.starts = 2;
+  search.seed = 3;
+  search.threads = 2;
+  DesignProblem problem;
+  problem.between("damping", 1.0, 40.0)
+      .guess("damping", 10.0)
+      .list("stiffness", {50.0, 100.0, 200.0})
+      .minimise(Measure::reaches("x", 0.9));
+  add_limits(problem);
+  record.section("design");
+  optimum(record, run.optimise(problem, search));
+
+  DesignProblem curve;
+  curve.whole("filters", 2, 3)
+      .list("damping", {10.0, 15.0, 25.0})
+      .parts("motor", {{"broken", {{"price", -1.0}}},
+                       {"small", {{"price", 1.0}}, {{"strength", "1"}}},
+                       {"big", {{"price", 2.0}}, {{"strength", "2.5"}}}})
+      .minimise(Measure::end("cost"))
+      .minimise(Measure::reaches("x", 0.9, Way::rising))
+      .at_most(Measure::largest("x"), 1.05)
+      .at_most(Measure::end("noise"), 1.5);
+  DesignStudy study;
+  study.component = "lift";
+  study.overrides = {{"lag", "4 ms"}};
+  study.run = options;
+  study.search.points = 4;
+  study.search.threads = 2;
+  record.section("design-curve");
+  optimum(record, project.optimise(curve, study));
+
+  DesignProblem conflict;
+  conflict.between("damping", 1.0, 3.0).maximise_mean(Measure::mean("x"));
+  add_limits(conflict);
+  record.section("design-conflict");
+  optimum(record, run.optimise(conflict, search));
+}
+
 std::string compute(const std::string &directory) {
   std::ifstream file(directory + "/wrong.scape", std::ios::binary);
   const std::string wrong((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
@@ -751,6 +869,7 @@ std::string compute(const std::string &directory) {
   faults(record, directory);
   assembly(record, directory);
   watched(record, directory);
+  designs(record, directory);
   return record.finish();
 }
 

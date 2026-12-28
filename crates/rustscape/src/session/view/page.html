@@ -11,7 +11,13 @@
   --page: #f4f4f1; --panel: #fcfcfb; --ink: #1a1a19; --soft: #5c5b57; --line: #dcdbd6; --mark: #257de0;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --page: #111110; --panel: #1a1a19; --ink: #f2f1ed; --soft: #a9a8a2; --line: #3a3936; --mark: #338ced; }
+  :root:not(.light) { --page: #111110; --panel: #1a1a19; --ink: #f2f1ed; --soft: #a9a8a2; --line: #3a3936; --mark: #338ced; }
+}
+/* A page around this one can have other colours than the system. */
+:root.light { color-scheme: light; }
+:root.dark {
+  color-scheme: dark;
+  --page: #111110; --panel: #1a1a19; --ink: #f2f1ed; --soft: #a9a8a2; --line: #3a3936; --mark: #338ced;
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
@@ -47,6 +53,7 @@ button, select { font: inherit; color: inherit; background: var(--page); border:
 #inputs input { width: 110px; font: inherit; color: inherit; background: var(--page); border: 1px solid var(--line); border-radius: 5px; padding: 3px 6px; }
 #inputs input:invalid { border-color: #d03b3b; }
 #inputs p { margin: 4px 0; }
+.stage footer { padding: 4px 8px; }
 [hidden] { display: none !important; }
 @media (max-width: 760px) {
   main { flex-direction: column; }
@@ -594,10 +601,27 @@ function begin() {
   follow();
 }
 
+/** Another page has this one in a frame and tells where the bodies are. */
+function follower() {
+  document.body.className = "stage";
+  document.querySelector("h1").hidden = true;
+  for (const id of ["plots", "play", "time", "clock", "speeds"]) $(id).hidden = true;
+  window.addEventListener("message", ({ source, data: own }) => {
+    if (source !== window.parent || typeof own !== "object" || !own) return;
+    if (own.places instanceof ArrayBuffer && own.places.byteLength === 28 * bodies.length) {
+      poses = new Float32Array(own.places);
+      dirty = true;
+    }
+    if ("dark" in own) document.documentElement.className = own.dark ? "dark" : "light";
+  });
+  window.parent.postMessage("ready", "*");
+}
+
 measure();
 reset();
 go(first);
 if (live) begin();
+if (data.stage) follower();
 function step(moment) {
   if (playing) {
     if (before) go(now + (moment - before) / 1000 * Number($("speed").value));

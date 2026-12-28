@@ -18,6 +18,7 @@ from ._data import (
     Channel,
     Converter,
     Descriptor,
+    DesignParameter,
     DigitalSignal,
     Edge,
     End,
@@ -26,9 +27,12 @@ from ._data import (
     FaultCase,
     FaultChange,
     Fit,
+    FitProgress,
     FrequencyResponse,
+    Goal,
     InputChange,
     JointChoice,
+    Limit,
     Measurement,
     Message,
     ModeChange,
@@ -36,8 +40,10 @@ from ._data import (
     NoiseSpectrum,
     NoiseTotal,
     OperatingPoint,
+    Optimum,
     Picture,
     Sample,
+    SearchProgress,
     Sensitivities,
     Signature,
     SplitPlaces,
@@ -47,6 +53,7 @@ from ._data import (
     Trace,
     Unknown,
 )
+from ._live import LiveRun
 from ._notebook import Figure, Motion
 
 __all__ = [
@@ -163,6 +170,35 @@ class Project:
         canceller: Stop | None = None,
         progress: Callable[[int, int], object] | None = None,
     ) -> FaultTable: ...
+    def optimise(
+        self,
+        parameters: Iterable[DesignParameter],
+        goals: Goal | Iterable[Goal],
+        limits: Iterable[Limit] = (),
+        *,
+        cases: Mapping[str, Mapping[str, float]] | None = None,
+        component: str | None = None,
+        overrides: Mapping[str, str] | None = None,
+        input_derivatives: Mapping[str, str] | None = None,
+        phasor: float | str | None = None,
+        rotating: Sequence[str] = (),
+        stop: float = 10.0,
+        rtol: float = 1e-6,
+        atol: float = 1e-9,
+        method: _Method = "bdf",
+        max_step: float | None = None,
+        record: Sequence[str] | None = None,
+        conserve_impulses: bool = False,
+        starts: int = 8,
+        seed: int = 1,
+        runs: int = 20000,
+        combinations: int = 10000,
+        points: int = 11,
+        tolerance: float = 1e-6,
+        threads: int = 0,
+        canceller: Stop | None = None,
+        progress: Callable[[SearchProgress], object] | None = None,
+    ) -> Optimum: ...
     @property
     def is_digital(self) -> bool: ...
     def digital(
@@ -351,6 +387,16 @@ class Simulation:
         pace: float | None = None,
         paused: bool = False,
     ) -> Watch: ...
+    def live(
+        self,
+        variables: Sequence[str] | None = None,
+        *,
+        inputs: Mapping[str, tuple[float, float] | tuple[float, float, str]] | None = None,
+        pace: float | None = None,
+        paused: bool = False,
+        title: str | None = None,
+    ) -> LiveRun: ...
+    def _stage(self, limit: int) -> tuple[str, list[str]]: ...
     @property
     def changes(self) -> list[InputChange]: ...
     def repeat(self, changes: Sequence[InputChange]) -> None: ...
@@ -408,7 +454,25 @@ class Simulation:
         evaluations: int = 100,
         tolerance: float = 1e-8,
         confidence: float = 0.95,
+        progress: Callable[[FitProgress], object] | None = None,
     ) -> Fit: ...
+    def optimise(
+        self,
+        parameters: Iterable[DesignParameter],
+        goals: Goal | Iterable[Goal],
+        limits: Iterable[Limit] = (),
+        *,
+        cases: Mapping[str, Mapping[str, float]] | None = None,
+        starts: int = 8,
+        seed: int = 1,
+        runs: int = 20000,
+        combinations: int = 10000,
+        points: int = 11,
+        tolerance: float = 1e-6,
+        threads: int = 0,
+        stop: Stop | None = None,
+        progress: Callable[[SearchProgress], object] | None = None,
+    ) -> Optimum: ...
 
 @final
 class Snapshot:
@@ -800,6 +864,7 @@ def fit(
     evaluations: int = 100,
     tolerance: float = 1e-8,
     confidence: float = 0.95,
+    progress: Callable[[FitProgress], object] | None = None,
 ) -> Fit: ...
 def logarithmic(lowest: float, highest: float, per_decade: int) -> _Floats: ...
 def hertz(text: str) -> float: ...

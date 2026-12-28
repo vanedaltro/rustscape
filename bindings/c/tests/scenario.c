@@ -1393,6 +1393,242 @@ static void watched(const char *directory) {
   must(rustscape_project_release(project));
 }
 
+/* A number, or -1 if there is none. */
+static double known(double value) {
+  return isnan(value) ? -1.0 : value;
+}
+
+static const char *kept_word(int32_t kept) {
+  return kept ? "kept" : "missed";
+}
+
+/* What was measured in each case: values and times in turn. */
+static void write_readings(const double *values, const double *times, size_t count) {
+  size_t index;
+  fprintf(record, "column readings %lu\n", (unsigned long)(2 * count));
+  for (index = 0; index < count; ++index) {
+    line(known(values[index]));
+    line(known(times[index]));
+  }
+}
+
+static void write_parameter(const rustscape_optimum *optimum, size_t design, size_t index) {
+  rustscape_design_parameter own;
+  rustscape_design_neighbour other;
+  size_t number;
+  own.size = sizeof own;
+  must(rustscape_optimum_parameter(optimum, design, index, &own));
+  fprintf(record, "text parameter %s %s %s %s\n", own.name, own.unit[0] == '\0' ? "-" : own.unit,
+          own.part == NULL ? "-" : own.part,
+          own.range_end < 0 ? "lowest" : own.range_end > 0 ? "highest" : "-");
+  write_value("value", own.value);
+  write_column("slopes", own.slopes, own.slope_count);
+  for (number = 0; number < own.neighbour_count; ++number) {
+    other.size = sizeof other;
+    must(rustscape_optimum_neighbour(optimum, design, index, number, &other));
+    fprintf(record, "text neighbour %s %s\n", other.part == NULL ? "-" : other.part,
+            kept_word(other.kept));
+    write_value("value", other.value);
+    write_column("goals", other.goals, other.goal_count);
+  }
+}
+
+static void write_design(const rustscape_optimum *optimum, size_t design,
+                         const rustscape_optimum_summary *summary) {
+  rustscape_design_goal goal;
+  rustscape_design_limit limit;
+  int32_t kept = 0;
+  size_t index;
+  must(rustscape_optimum_is_kept(optimum, design, &kept));
+  fprintf(record, "text design %s\n", kept_word(kept));
+  for (index = 0; index < summary->parameter_count; ++index) {
+    write_parameter(optimum, design, index);
+  }
+  for (index = 0; index < summary->goal_count; ++index) {
+    goal.size = sizeof goal;
+    must(rustscape_optimum_goal(optimum, design, index, &goal));
+    if (goal.case_index < 0) {
+      fprintf(record, "text goal mean\n");
+    } else {
+      fprintf(record, "text goal %ld\n", (long)goal.case_index);
+    }
+    write_value("value", known(goal.value));
+    write_readings(goal.values, goal.times, goal.case_count);
+  }
+  for (index = 0; index < summary->limit_count; ++index) {
+    limit.size = sizeof limit;
+    must(rustscape_optimum_limit(optimum, design, index, &limit));
+    fprintf(record, "text limit %s\ntext state %s %s %lu\n", limit.text, kept_word(limit.kept),
+            limit.decides ? "decides" : "-", (unsigned long)limit.case_index);
+    write_value("margin", known(limit.margin));
+    write_value("price", known(limit.price));
+    write_readings(limit.values, limit.times, limit.case_count);
+  }
+}
+
+/* The code of a message, or `-`. */
+static const char *code_of(const rustscape_messages *messages, size_t index) {
+  rustscape_message own;
+  own.size = sizeof own;
+  must(rustscape_messages_get(messages, index, &own));
+  return strcmp(own.code, "general") == 0 ? "-" : own.code;
+}
+
+/* Everything about the best design. Releases the answer. */
+static void write_optimum(rustscape_optimum *optimum) {
+  static const char *const endings[] = {"complete", "settled", "runs-used", "stopped"};
+  static const char *const coverages[] = {"searched", "all", "each"};
+  rustscape_optimum_summary summary;
+  rustscape_failed_design failure;
+  rustscape_messages *messages = NULL;
+  size_t index, count = 0;
+  summary.size = sizeof summary;
+  must(rustscape_optimum_get(optimum, &summary));
+  fprintf(record, "text found %s %s %lu %lu %lu %lu %lu\n", endings[summary.ending],
+          coverages[summary.coverage], (unsigned long)summary.combinations,
+          (unsigned long)summary.starts, (unsigned long)summary.reached,
+          (unsigned long)summary.runs, (unsigned long)summary.failed);
+  for (index = 0; index < summary.conflict_count; ++index) {
+    fprintf(record, "text conflict %lu\n", (unsigned long)summary.conflict[index]);
+  }
+  for (index = 0; index < summary.design_count; ++index) {
+    write_design(optimum, index, &summary);
+  }
+  for (index = 0; index < summary.failure_count; ++index) {
+    failure.size = sizeof failure;
+    must(rustscape_optimum_failure(optimum, index, &failure, &messages));
+    fprintf(record, "text failure %lu %s\n", (unsigned long)failure.case_index,
+            code_of(messages, 0));
+    write_column("values", failure.values, failure.value_count);
+    must(rustscape_messages_release(messages));
+  }
+  must(rustscape_optimum_notes(optimum, &messages));
+  must(rustscape_messages_count(messages, &count));
+  for (index = 0; index < count; ++index) {
+    fprintf(record, "text note %s\n", code_of(messages, index));
+  }
+  must(rustscape_messages_release(messages));
+  must(rustscape_optimum_release(optimum));
+}
+
+static rustscape_measure measured(const char *name, rustscape_measure_kind kind) {
+  rustscape_measure own;
+  must(rustscape_measure_init(&own, sizeof own, name, (int32_t)kind));
+  return own;
+}
+
+/* The limits and cases of the sections `design` and `design-conflict`. */
+static void add_limits(rustscape_design_problem *problem) {
+  static const char *const names[] = {"load"};
+  static const double light[] = {1.0}, heavy[] = {1.5};
+  const rustscape_measure highest = measured("x", RUSTSCAPE_MEASURE_KIND_LARGEST);
+  const rustscape_measure speed = measured("v", RUSTSCAPE_MEASURE_KIND_END);
+  const rustscape_measure way = measured("v", RUSTSCAPE_MEASURE_KIND_INTEGRAL);
+  must(rustscape_design_problem_limit(problem, &highest, -INFINITY, 1.05, -1.0, NULL));
+  must(rustscape_design_problem_limit(problem, &speed, -INFINITY, 0.2, 0.001, "heavy"));
+  must(rustscape_design_problem_limit(problem, &way, 0.9, 1.1, -1.0, NULL));
+  must(rustscape_design_problem_case(problem, "light", names, light, 1));
+  must(rustscape_design_problem_case(problem, "heavy", names, heavy, 1));
+}
+
+/* Section `design-curve`. */
+static void curve(const rustscape_project *project, const rustscape_options *options) {
+  static const double dampings[] = {10.0, 15.0, 25.0};
+  static const char *const motors[] = {"broken", "small", "big"};
+  static const double prices[] = {-1.0, 1.0, 2.0};
+  static const char *const strengths[] = {NULL, "1", "2.5"};
+  static const char *const price[] = {"price"}, *const strength[] = {"strength"};
+  static const char *const names[] = {"lag"}, *const values[] = {"4 ms"};
+  rustscape_measure cost = measured("cost", RUSTSCAPE_MEASURE_KIND_END);
+  rustscape_measure soon = measured("x", RUSTSCAPE_MEASURE_KIND_REACHES);
+  rustscape_measure highest = measured("x", RUSTSCAPE_MEASURE_KIND_LARGEST);
+  rustscape_measure noise = measured("noise", RUSTSCAPE_MEASURE_KIND_END);
+  rustscape_design_problem *problem = NULL;
+  rustscape_optimise_options search;
+  rustscape_optimum *optimum = NULL;
+  size_t index;
+  soon.level = 0.9;
+  soon.way = RUSTSCAPE_WAY_RISING;
+  must(rustscape_design_problem_new(&problem));
+  must(rustscape_design_problem_whole(problem, "filters", 2, 3));
+  must(rustscape_design_problem_list(problem, "damping", dampings, 3));
+  for (index = 0; index < 3; ++index) {
+    must(rustscape_design_problem_part(problem, "motor", motors[index], price, &prices[index], 1,
+                                       strength, &strengths[index], index == 0 ? 0 : 1));
+  }
+  must(rustscape_design_problem_goal(problem, &cost, 0, RUSTSCAPE_OVER_WORST, NULL));
+  must(rustscape_design_problem_goal(problem, &soon, 0, RUSTSCAPE_OVER_WORST, NULL));
+  must(rustscape_design_problem_limit(problem, &highest, -INFINITY, 1.05, -1.0, NULL));
+  must(rustscape_design_problem_limit(problem, &noise, -INFINITY, 1.5, -1.0, NULL));
+  must(rustscape_optimise_options_init(&search, sizeof search));
+  search.points = 4;
+  search.threads = 2;
+  must(rustscape_project_optimise(project, "lift", names, values, 1, problem, NULL, options,
+                                  &search, &optimum));
+  fprintf(record, "section design-curve\n");
+  write_optimum(optimum);
+  must(rustscape_design_problem_release(problem));
+}
+
+/* Sections `design`, `design-curve` and `design-conflict`. */
+static void designs(const char *directory) {
+  static const char *const adjustable[] = {"damping", "stiffness", "load"};
+  static const double springs[] = {50.0, 100.0, 200.0};
+  rustscape_measure soon = measured("x", RUSTSCAPE_MEASURE_KIND_REACHES);
+  const rustscape_measure mean = measured("x", RUSTSCAPE_MEASURE_KIND_MEAN);
+  rustscape_project *project = NULL;
+  rustscape_model *model = NULL;
+  rustscape_compiled *compiled = NULL;
+  rustscape_simulation *run = NULL;
+  rustscape_design_problem *problem = NULL;
+  rustscape_optimum *optimum = NULL;
+  rustscape_compile_options compile;
+  rustscape_options options;
+  rustscape_optimise_options search;
+  must(rustscape_project_open(in(directory, "lift.scape"), &project));
+  must(rustscape_project_model(project, NULL, NULL, NULL, 0, &model));
+  must(rustscape_compile_options_init(&compile, sizeof compile));
+  compile.adjustable = adjustable;
+  compile.adjustable_count = 3;
+  must(rustscape_model_compile(model, &compile, &compiled));
+  must(rustscape_options_init(&options, sizeof options));
+  options.stop = 1.0;
+  options.rtol = 1e-8;
+  options.atol = 1e-10;
+  must(rustscape_compiled_simulate(compiled, &options, &run));
+  must(rustscape_optimise_options_init(&search, sizeof search));
+  search.starts = 2;
+  search.seed = 3;
+  search.threads = 2;
+
+  soon.level = 0.9;
+  must(rustscape_design_problem_new(&problem));
+  must(rustscape_design_problem_between(problem, "damping", 1.0, 40.0));
+  must(rustscape_design_problem_guess(problem, "damping", 10.0));
+  must(rustscape_design_problem_list(problem, "stiffness", springs, 3));
+  must(rustscape_design_problem_goal(problem, &soon, 0, RUSTSCAPE_OVER_WORST, NULL));
+  add_limits(problem);
+  must(rustscape_simulation_optimise(run, problem, &search, &optimum));
+  fprintf(record, "section design\n");
+  write_optimum(optimum);
+  must(rustscape_design_problem_release(problem));
+
+  curve(project, &options);
+
+  must(rustscape_design_problem_new(&problem));
+  must(rustscape_design_problem_between(problem, "damping", 1.0, 3.0));
+  must(rustscape_design_problem_goal(problem, &mean, 1, RUSTSCAPE_OVER_MEAN, NULL));
+  add_limits(problem);
+  must(rustscape_simulation_optimise(run, problem, &search, &optimum));
+  fprintf(record, "section design-conflict\n");
+  write_optimum(optimum);
+  must(rustscape_design_problem_release(problem));
+  must(rustscape_simulation_release(run));
+  must(rustscape_compiled_release(compiled));
+  must(rustscape_model_release(model));
+  must(rustscape_project_release(project));
+}
+
 int main(int count, char **arguments) {
   char path[4096], wrong[4096];
   rustscape_compiled *compiled;
@@ -1441,6 +1677,7 @@ int main(int count, char **arguments) {
   faulty(arguments[1]);
   assembly(arguments[1]);
   watched(arguments[1]);
+  designs(arguments[1]);
   fprintf(record, "end\n");
   return fclose(record) == 0 ? 0 : 1;
 }

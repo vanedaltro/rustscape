@@ -16,6 +16,15 @@ pub const LIMIT: usize = 2_000_000;
 /// What a cell has around the page: the frame and the notes.
 const FRAME: usize = 4000;
 
+/// Calls a function of `_live.py`.
+pub fn live<'py>(
+    py: Python<'py>,
+    function: &str,
+    arguments: impl PyCallArgs<'py>,
+) -> PyResult<Bound<'py, PyAny>> {
+    py.import("rustscape._live")?.getattr(function)?.call1(arguments)
+}
+
 /// Calls a function of `_notebook.py`.
 pub fn call<'py>(
     py: Python<'py>,

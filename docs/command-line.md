@@ -7,6 +7,7 @@
 | `rustscape check [PATH ...]` | Looks for mistakes without simulating |
 | `rustscape run PATH [COMPONENT]` | Simulates a model and writes a table, or runs [digital Verilog](language/verilog.md) and writes waveforms |
 | `rustscape faults PATH [COMPONENT]` | Compares a model with and without [faults](faults.md#studies), or lists them with `--list` |
+| `rustscape optimise PATH [COMPONENT]` | Searches [the best values of parameters](#the-best-design) while limits hold |
 | `rustscape explain PATH [COMPONENT]` | Says [why a model does not start](debugging.md#why-a-model-does-not-start) from the wanted values |
 | `rustscape realtime PATH [COMPONENT]` | Recommends step size and iterations for [steps with a fixed cost](realtime.md) |
 | `rustscape generate PATH [COMPONENT]` | Writes [C source](realtime.md#c-source) for steps with a fixed cost |
@@ -66,12 +67,154 @@ A new text goes to standard output. `--output TEXT` writes it into a file that m
 
 The text names the STEP file by its path from the folder of the text, which it cannot leave. If the file is elsewhere, the command refuses, unless `--file` says where it will be.
 
+## The best design
+
+`rustscape optimise` searches the values of parameters and inputs that make a measure of a run as small or as large as possible while limits hold. This load is pulled to its place by a spring with a damper:
+
+```scape
+component positioner
+  parameters
+    damping = {2, 'N*s/m'};
+    stiffness = {100, 'N/m'};
+    load = {1, 'kg'};
+  end
+  variables
+    x = {value = {0, 'm'}, priority = priority.high};
+    v = {value = {0, 'm/s'}, priority = priority.high};
+  end
+  equations
+    der(x) == v;
+    load*der(v) == stiffness*({1, 'm'} - x) - damping*v;
+  end
+end
+```
+
+It should reach 0.9 m as early as possible, and never pass 1.05 m:
+
+```console
+$ rustscape optimise positioner.scape --stop "3 s" --vary "damping = 1 .. 40 N*s/m" --goal "smallest reaches(x, 0.9 m)" --limit "max(x) <= 1.05 m"
+The best design that keeps all limits:
+  damping = 13.8021 N*s/m
+
+Goal:
+  smallest reaches(x, 0.9 m): 0.260037 s
+
+Limits:
+  max(x) <= 1.05 m: 1.05 m, decides
+
+If something changes:
+  damping by 1 N*s/m more: goal +0.0153235 s
+  max(x) <= 1.05 m, with 1 m more: goal -0.739534 s
+
+How it was found:
+  searched, so a better design can exist
+  8 of 8 searches ended at a design as good as this
+  the search ended because nothing better was near
+  54 runs, of which 0 failed
+```
+
+A limit that decides is one without which the goal would be better. The answer is the same for any number of cores.
+
+| Option | Says |
+|---|---|
+| `--vary "R = 1 .. 40 kOhm"` | Any value in this range |
+| `--vary "R = 1, 2.2, 4.7 kOhm"` | One of these values |
+| `--vary "teeth = whole 12 .. 40"` | A whole number, for a parameter without a unit. It may decide the shape of the model, such as the size of an array |
+| `--vary "R = 1 .. 40 kOhm from 5 kOhm"` | Where the first search starts, instead of the value in the model |
+| `--goal "smallest MEASURE"`, `--goal "largest MEASURE"` | What the design is for. With two goals, the answer is a curve of designs of which none is better than another in both |
+| `--limit "MEASURE <= 3 m"`, with `>=`, `=` or `= 1 .. 3 m` | What must hold. ` within 1 mm` after it says how far a measure may be beyond |
+| `--case "heavy: load = 5 kg"` | A situation in which the design has to work. Limits hold in all of them, and a goal counts in the worst, unless ` in heavy` or, for a goal, ` on average` follows |
+
+A measure is one of these. All of them see the whole run, also between the steps that are recorded.
+
+| Measure | Is |
+|---|---|
+| `x` | The value at the end of the run |
+| `max(x)`, `min(x)`, `mean(x)`, `integral(x)` | The largest, smallest or mean value during the run, or the integral over time |
+| `reaches(x, 3 m)` | The time at which `x` first meets this value; `rises` and `falls` count only one direction |
+
+Values need units, unless what they belong to has none. A larger problem stands in a file with the same texts. Only there, one can choose among parts, each with several values:
+
+```json
+{
+  "vary": [
+    "damping = 1 .. 40 N*s/m",
+    {
+      "name": "spring",
+      "parts": [
+        { "name": "soft", "values": { "stiffness": "50 N/m" } },
+        { "name": "stiff", "values": { "stiffness": "200 N/m" } }
+      ]
+    }
+  ],
+  "goals": ["smallest reaches(x, 0.9 m)"],
+  "limits": ["max(x) <= 1.05 m", "x = 0.99 .. 1.01 m in heavy"],
+  "cases": ["light: load = 1 kg", "heavy: load = 1.5 kg"]
+}
+```
+
+```console
+$ rustscape optimise positioner.scape --stop "3 s" --problem problem.json
+The best design that keeps all limits:
+  damping = 23.906 N*s/m
+  spring = stiff
+
+Goal:
+  smallest reaches(x, 0.9 m): 0.225199 s in heavy
+
+Limits:
+  max(x) <= 1.05 m: 1.05 m in heavy, decides
+  x = 0.99 .. 1.01 m in heavy: 1 m in heavy
+
+If something changes:
+  damping by 1 N*s/m more: goal +0.00766175 s
+  spring = soft: goal 1.04326 s
+  max(x) <= 1.05 m, with 1 m more: goal -0.640455 s
+
+How it was found:
+  searched for each of 2 combinations
+  8 of 16 searches ended at a design as good as this
+  the search ended because nothing better was near
+  202 runs, of which 0 failed
+```
+
+`"from"` beside `"parts"` names the part with which the search starts. A value that is no number with a unit, such as a member of an enumeration, is written as for `--set`. Options add to what the file says.
+
+If no design keeps all limits, the answer is the one that comes closest, with the limits that cannot be kept together, and the exit code is 1.
+
+`--format csv` writes a line for each design with its parameters, its goals, the measure of each limit where it is closest to its value, `kept`, and in `decides` the limits that decide. `--format json` writes one object with everything that is known. Units are those of the declarations, or SI units with `--si`.
+
+| Field | Content |
+|---|---|
+| `version` | The version of this format, as for `check` |
+| `kept` | Whether the best design keeps all limits |
+| `ending` | `complete` if every combination was computed, `settled` if nothing better was near, `runs-used` or `stopped` |
+| `coverage` | `kind` is `all` if all of `count` combinations were computed, so that no better one exists, `each` if the ranges were searched for each combination, or `searched` if a better design can exist |
+| `starts`, `reached` | How many searches there were, and how many ended at a design as good as this |
+| `runs`, `failed` | How many runs there were, and how many of them failed |
+| `cases` | The names of the cases. `case` in other fields is a position in this list, beginning with 0, or `null` for a mean. Without cases there is one, without a name |
+| `conflict` | The positions of limits that cannot be kept together |
+| `designs` | The best design, or those of the curve, each with `kept`, `parameters`, `goals` and `limits` |
+| `failures` | Some of the designs that failed, with `values`, `case` and `errors` |
+| `notes` | What to know about the answer, as [diagnostics](#json) |
+
+| Of | Field | Content |
+|---|---|---|
+| `parameters` | `name`, `unit`, `value`, `part` | What was chosen. For a part, `value` is its position |
+| | `at` | `lowest` or `highest` if it is at an end of its range, or `null` |
+| | `slopes` | How much each goal changes for one unit more; empty for lists, whole numbers and parts, and if a goal is a time that never came |
+| | `neighbours` | What the nearest other choices, or all other parts, would give: `value`, `part`, `goals` (empty if there is no result) and `kept` |
+| `goals` | `goal`, `unit`, `value`, `case`, `readings` | The value, the case that it comes from, and the measure in each case with its `time`. `null` is a time that never came |
+| `limits` | `limit`, `unit`, `kept`, `readings` | As for goals |
+| | `case`, `margin` | Where the measure is closest to its value, and how far it is from there; below zero if it is beyond |
+| | `decides`, `price` | Whether the goal would be better without the limit, and how much the first goal changes if the value of the limit grows by one unit, or `null` if this is not known |
+
 ## Exit codes
 
 | Code | Meaning |
 |---|---|
 | 0 | Success. Warnings and notes do not change this |
-| 1 | A model has errors, a component, parameter or variable that was named does not exist or cannot have the value, a run failed, `realtime` found no step with the accuracy, `generate` found something without a fixed cost, `explain` found a reason, a run of `faults` failed, `export` cannot make the wanted kind of unit or use a library named by `--runtime`, packages do not fit together or are not what they were, `doc` found a broken link, a failing example or, with `--check`, a page that is not up to date, `cad` got a damaged file, a part that cannot be computed, or the name of a part or body that is not there, or `fmt` found a file with syntax errors or, with `--check`, one to be formatted |
+| 1 | A model has errors, a component, parameter or variable that was named does not exist or cannot have the value, a run failed, `realtime` found no step with the accuracy, `generate` found something without a fixed cost, `explain` found a reason, a run of `faults` failed, `optimise` found no design that keeps all limits, `export` cannot make the wanted kind of unit or use a library named by `--runtime`, packages do not fit together or are not what they were, `doc` found a broken link, a failing example or, with `--check`, a page that is not up to date, `cad` got a damaged file, a part that cannot be computed, or the name of a part or body that is not there, or `fmt` found a file with syntax errors or, with `--check`, one to be formatted |
 | 2 | The command could not do its work: wrong arguments, a missing file, no installed library for `export`, no density for a part in `cad`, or an output that cannot be written |
 
 With code 2, the reason is on standard error.
@@ -88,6 +231,7 @@ With code 2, the reason is on standard error.
 | `run --split` | The table | Errors and warnings; the [pieces and the error of each coupler](large-networks.md#pieces) |
 | `run --places` | Where [a coupler would help](large-networks.md#finding-places), and nothing else | Errors and warnings |
 | `faults` | The table and the reasons of runs that failed, or with `--list` the faults | Errors and warnings; the number of runs that failed |
+| `optimise` | The answer | Errors and warnings; notes about the search, the reason of the first run that failed, and whether no design keeps all limits |
 | `explain` | The explanation | Mistakes that prevent any run |
 | `realtime` | The error for each step size and the recommendation; with `--split` also the parts | Errors and warnings |
 | `generate` | The files that were written | Errors and warnings |

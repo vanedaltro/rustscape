@@ -1925,6 +1925,388 @@ struct Fit {
   std::vector<Message> warnings;
 };
 
+/// How a variable meets a value.
+enum class Way : std::int32_t {
+  either = RUSTSCAPE_WAY_EITHER,
+  rising = RUSTSCAPE_WAY_RISING,
+  falling = RUSTSCAPE_WAY_FALLING,
+};
+
+/// A number that sums up a run, in SI units.
+class Measure {
+ public:
+  /// The value of a variable or adjustable parameter at the end of the run.
+  static Measure end(std::string name) { return {std::move(name), RUSTSCAPE_MEASURE_KIND_END}; }
+  /// Its largest value at any time, also between the steps.
+  static Measure largest(std::string name) {
+    return {std::move(name), RUSTSCAPE_MEASURE_KIND_LARGEST};
+  }
+  /// Its smallest value at any time.
+  static Measure smallest(std::string name) {
+    return {std::move(name), RUSTSCAPE_MEASURE_KIND_SMALLEST};
+  }
+  /// Its mean over the time of the run.
+  static Measure mean(std::string name) { return {std::move(name), RUSTSCAPE_MEASURE_KIND_MEAN}; }
+  /// Its integral over the time of the run.
+  static Measure integral(std::string name) {
+    return {std::move(name), RUSTSCAPE_MEASURE_KIND_INTEGRAL};
+  }
+  /// The time in seconds at which it first meets a value.
+  static Measure reaches(std::string name, double level, Way way = Way::either) {
+    Measure own(std::move(name), RUSTSCAPE_MEASURE_KIND_REACHES);
+    own.level_ = level;
+    own.way_ = way;
+    return own;
+  }
+
+  /// The struct of the C interface. It needs this object for its name.
+  rustscape_measure native() const {
+    rustscape_measure own{};
+    detail::check(rustscape_measure_init(&own, sizeof own, detail::text(name_),
+                                         static_cast<std::int32_t>(kind_)));
+    own.level = level_;
+    own.way = static_cast<std::int32_t>(way_);
+    return own;
+  }
+
+ private:
+  Measure(std::string name, rustscape_measure_kind kind) : name_(std::move(name)), kind_(kind) {}
+
+  std::string name_;
+  rustscape_measure_kind kind_;
+  double level_ = 0.0;
+  Way way_ = Way::either;
+};
+
+/// Something that is chosen as a whole, such as a motor from a catalogue.
+struct Part {
+  std::string name;
+  /// Parameters and inputs with their values in SI units.
+  std::vector<std::pair<std::string, double>> values;
+  /// Parameters with texts as values, such as `{"R", "4.7 kOhm"}`. These need
+  /// `Project::optimise`.
+  std::vector<std::pair<std::string, std::string>> settings = {};
+};
+
+/// A question about a design: what can be chosen, what it is for, and what must
+/// hold. All numbers are in SI units.
+class DesignProblem {
+ public:
+  DesignProblem() { detail::check(rustscape_design_problem_new(handle_.out())); }
+
+  /// A parameter or input can have any value from one to another.
+  DesignProblem &between(const std::string &name, double lower, double upper) {
+    detail::check(rustscape_design_problem_between(native(), detail::text(name), lower, upper));
+    return *this;
+  }
+  /// A parameter is a whole number from one to another.
+  DesignProblem &whole(const std::string &name, std::int64_t lower, std::int64_t upper) {
+    detail::check(rustscape_design_problem_whole(native(), detail::text(name), lower, upper));
+    return *this;
+  }
+  /// A parameter has one of some values.
+  DesignProblem &list(const std::string &name, const std::vector<double> &values) {
+    detail::check(rustscape_design_problem_list(native(), detail::text(name), values.data(),
+                                                values.size()));
+    return *this;
+  }
+  /// One of some parts is chosen.
+  DesignProblem &parts(const std::string &name, const std::vector<Part> &parts) {
+    for (const Part &part : parts) {
+      const Values values(part.values);
+      const detail::Pairs settings(part.settings);
+      detail::check(rustscape_design_problem_part(
+          native(), detail::text(name), detail::text(part.name), values.names.data(),
+          values.numbers.data(), values.numbers.size(), settings.names(), settings.values(),
+          settings.size()));
+    }
+    return *this;
+  }
+  /// The first start begins with this value of a parameter that was added, or
+  /// with the part that has this number, and not with the present value.
+  DesignProblem &guess(const std::string &name, double value) {
+    detail::check(rustscape_design_problem_guess(native(), detail::text(name), value));
+    return *this;
+  }
+
+  /// A measure shall be small. With several cases, the worst one counts. With two
+  /// goals, the answer is a curve of designs of which none is better than
+  /// another in both.
+  DesignProblem &minimise(const Measure &measure) {
+    return goal(measure, false, RUSTSCAPE_OVER_WORST, {});
+  }
+  /// The mean of all cases shall be small.
+  DesignProblem &minimise_mean(const Measure &measure) {
+    return goal(measure, false, RUSTSCAPE_OVER_MEAN, {});
+  }
+  /// A measure shall be small in one case.
+  DesignProblem &minimise_in(const std::string &name, const Measure &measure) {
+    return goal(measure, false, RUSTSCAPE_OVER_CASE, name);
+  }
+  /// A measure shall be large.
+  DesignProblem &maximise(const Measure &measure) {
+    return goal(measure, true, RUSTSCAPE_OVER_WORST, {});
+  }
+  /// The mean of all cases shall be large.
+  DesignProblem &maximise_mean(const Measure &measure) {
+    return goal(measure, true, RUSTSCAPE_OVER_MEAN, {});
+  }
+  /// A measure shall be large in one case.
+  DesignProblem &maximise_in(const std::string &name, const Measure &measure) {
+    return goal(measure, true, RUSTSCAPE_OVER_CASE, name);
+  }
+
+  /// A measure must be between two values, each of which can be missing.
+  ///
+  /// `tolerance` is how far it may be beyond nevertheless, and by default a part
+  /// of 1e-5 of the value. `only_in` names the only case for which this must
+  /// hold; if it is empty, all do.
+  DesignProblem &limit(const Measure &measure, std::optional<double> lower,
+                       std::optional<double> upper, std::optional<double> tolerance = std::nullopt,
+                       const std::string &only_in = {}) {
+    constexpr double infinity = std::numeric_limits<double>::infinity();
+    // A tolerance below zero is a mistake, and stands for none in C.
+    const double wrong = std::numeric_limits<double>::quiet_NaN();
+    const double within = tolerance ? (*tolerance < 0.0 ? wrong : *tolerance) : -1.0;
+    const rustscape_measure own = measure.native();
+    detail::check(rustscape_design_problem_limit(native(), &own, lower.value_or(-infinity),
+                                                 upper.value_or(infinity), within,
+                                                 detail::text_or_null(only_in)));
+    return *this;
+  }
+  /// A measure must not be above a value.
+  DesignProblem &at_most(const Measure &measure, double upper) {
+    return limit(measure, std::nullopt, upper);
+  }
+  /// A measure must not be below a value.
+  DesignProblem &at_least(const Measure &measure, double lower) {
+    return limit(measure, lower, std::nullopt);
+  }
+
+  /// The design has to work also with these values of parameters and inputs.
+  DesignProblem &in_case(const std::string &name,
+                         const std::vector<std::pair<std::string, double>> &given) {
+    const Values values(given);
+    detail::check(rustscape_design_problem_case(native(), detail::text(name), values.names.data(),
+                                                values.numbers.data(), values.numbers.size()));
+    return *this;
+  }
+
+  /// The object of the C interface.
+  rustscape_design_problem *native() const noexcept { return handle_.get(); }
+
+ private:
+  struct Values {
+    explicit Values(const std::vector<std::pair<std::string, double>> &own)
+        : names(own, [](const auto &pair) -> const std::string & { return pair.first; }) {
+      for (const auto &pair : own) {
+        numbers.push_back(pair.second);
+      }
+    }
+    detail::Texts names;
+    std::vector<double> numbers;
+  };
+
+  DesignProblem &goal(const Measure &measure, bool large, rustscape_over over,
+                      const std::string &name) {
+    const rustscape_measure own = measure.native();
+    detail::check(rustscape_design_problem_goal(native(), &own, large ? 1 : 0,
+                                                static_cast<std::int32_t>(over),
+                                                detail::text(name)));
+    return *this;
+  }
+
+  detail::Handle<rustscape_design_problem, rustscape_design_problem_release> handle_;
+};
+
+/// How far a search has come.
+struct SearchProgress {
+  /// How many runs have ended, and how many of them failed.
+  std::size_t runs = 0;
+  std::size_t failed = 0;
+  /// The first goal of the best design so far, if there is one and it is not a
+  /// time that never came.
+  std::optional<double> goal;
+  /// Whether this design keeps all limits.
+  bool kept = false;
+  /// Its parameters in the order of the question, or the numbers of parts. Empty
+  /// before the first design.
+  std::vector<double> design;
+};
+
+/// How to search. `threads`, `progress` and `canceller` do not change the
+/// answer, unless the search is cancelled.
+struct OptimiseOptions {
+  /// From how many places the search with derivatives starts.
+  std::size_t starts = 8;
+  /// Chooses the random numbers.
+  std::uint64_t seed = 1;
+  /// About how many runs the search may take.
+  std::size_t runs = 20000;
+  /// Up to so many combinations of whole numbers, lists and parts are all
+  /// computed.
+  std::size_t combinations = 10000;
+  /// How many designs a curve for two goals has.
+  std::size_t points = 11;
+  /// A search ends when parameters change by less than this part of their range.
+  double tolerance = 1e-6;
+  /// Number of threads, or 0 for one on each processor.
+  std::size_t threads = 0;
+  /// Ends the search early, from another thread or from `progress`. The best
+  /// design so far is then the answer.
+  const Canceller *canceller = nullptr;
+  /// Is told how far the search has come, by one thread at a time, which need not
+  /// be the one that began it. If it throws, the search ends and the caller gets
+  /// the exception.
+  std::function<void(const SearchProgress &)> progress;
+};
+
+/// What was measured in one case.
+struct Reading {
+  /// Nothing if a variable never met the value whose time was asked for.
+  std::optional<double> value;
+  /// The time to which it belongs, for an extreme or a time.
+  std::optional<double> time;
+};
+
+/// An end of the range of a parameter.
+enum class RangeEnd : std::int32_t { lower = -1, upper = 1 };
+
+/// A design in which only one parameter differs.
+struct Neighbour {
+  /// The value of this parameter, or the number of the part.
+  double value = 0.0;
+  /// The name of the part.
+  std::optional<std::string> part;
+  /// All goals; empty if a run failed or a time never came.
+  std::vector<double> goals;
+  bool kept = false;
+};
+
+/// A parameter of a design that was found.
+struct FoundParameter {
+  std::string name;
+  /// Its SI unit; empty for a choice of parts.
+  std::string unit;
+  /// Its value, or the number of the part.
+  double value = 0.0;
+  std::optional<std::string> part;
+  /// The end of its range at which it is.
+  std::optional<RangeEnd> at;
+  /// How much each goal changes for each unit of the parameter. Empty for whole
+  /// numbers, lists and parts, and if a goal is a time that never came.
+  std::vector<double> slopes;
+  /// The nearest other choices, or all other parts.
+  std::vector<Neighbour> neighbours;
+};
+
+/// A goal of a design that was found.
+struct FoundGoal {
+  /// Nothing for a time that never came.
+  std::optional<double> value;
+  /// The position of the case that it belongs to, or nothing for a mean.
+  std::optional<std::size_t> in_case;
+  /// The measure in each case.
+  std::vector<Reading> readings;
+};
+
+/// A limit of a design that was found.
+struct FoundLimit {
+  /// The limit in words.
+  std::string text;
+  /// The measure in each case.
+  std::vector<Reading> readings;
+  bool kept = false;
+  /// The position of the case in which the measure is closest to a value that is
+  /// not allowed, or farthest beyond it.
+  std::size_t in_case = 0;
+  /// How far it is from there, or below zero if it is beyond.
+  std::optional<double> margin;
+  /// Whether the goal would be better without the limit.
+  bool decides = false;
+  /// How much the first goal changes for each unit by which the value of the
+  /// limit grows, if this is known.
+  std::optional<double> price;
+};
+
+/// A design that was found.
+struct FoundDesign {
+  std::vector<FoundParameter> parameters;
+  std::vector<FoundGoal> goals;
+  std::vector<FoundLimit> limits;
+  /// Whether it keeps all limits.
+  bool kept = false;
+
+  /// The value of a parameter, or the number of the part.
+  double value(const std::string &name) const {
+    for (const FoundParameter &own : parameters) {
+      if (own.name == name) {
+        return own.value;
+      }
+    }
+    throw detail::simple_error("unknown-name", "nothing was chosen for `" + name + "`");
+  }
+};
+
+/// A design that could not be computed.
+struct FailedDesign {
+  std::vector<double> values;
+  /// The position of the case.
+  std::size_t in_case = 0;
+  std::vector<Message> errors;
+};
+
+/// Why a search ended.
+enum class Ending : std::int32_t {
+  complete = RUSTSCAPE_ENDING_COMPLETE,
+  settled = RUSTSCAPE_ENDING_SETTLED,
+  runs_used = RUSTSCAPE_ENDING_RUNS_USED,
+  stopped = RUSTSCAPE_ENDING_STOPPED,
+};
+
+/// How much of all possible designs was seen.
+enum class Coverage : std::int32_t {
+  /// Only some designs were computed. A better one can exist.
+  searched = RUSTSCAPE_COVERAGE_SEARCHED,
+  /// All combinations were computed, so no better one exists.
+  all = RUSTSCAPE_COVERAGE_ALL,
+  /// The best continuous parameters were searched for each combination.
+  each = RUSTSCAPE_COVERAGE_EACH,
+};
+
+/// The answer to a question about a design, in SI units.
+struct Optimum {
+  /// The best design, or a curve for two goals. If no design keeps all limits, it
+  /// is the one that comes closest.
+  std::vector<FoundDesign> designs;
+  /// The positions of limits that cannot all be kept together, if no design was
+  /// found that does.
+  std::vector<std::size_t> conflict;
+  Ending ending = Ending::settled;
+  Coverage coverage = Coverage::searched;
+  /// How many combinations of whole numbers, lists and parts there are, unless
+  /// designs were only searched.
+  std::size_t combinations = 0;
+  /// How many searches were started, and how many ended at a design as good as
+  /// the answer.
+  std::size_t starts = 0;
+  std::size_t reached = 0;
+  /// How many runs were made, and how many of them failed.
+  std::size_t runs = 0;
+  std::size_t failed = 0;
+  /// Some of the designs that failed.
+  std::vector<FailedDesign> failures;
+  /// What to know about the answer.
+  std::vector<Message> notes;
+  /// Everything for people.
+  std::string text;
+
+  /// The best design; with two goals, that with the best first goal.
+  const FoundDesign &best() const { return designs.front(); }
+  /// Whether the best design keeps all limits.
+  bool kept() const { return best().kept; }
+};
+
 struct OperatingPoint;
 
 namespace detail {
@@ -2200,6 +2582,12 @@ class Simulation {
   /// measurements.
   Fit fit(const std::vector<Measurement> &measurements, const std::vector<Unknown> &unknowns,
           const FitOptions &options = FitOptions()) const;
+
+  /// Finds values of adjustable parameters and inputs that make a measure of a
+  /// run as small or as large as possible while limits hold. The runs begin like
+  /// this one, with its options, functions and present values.
+  Optimum optimise(const DesignProblem &problem,
+                   const OptimiseOptions &options = OptimiseOptions()) const;
 
   /// The object of the C interface.
   rustscape_simulation *native() const noexcept { return handle_.get(); }
@@ -2648,6 +3036,192 @@ inline Fit Simulation::fit(const std::vector<Measurement> &measurements,
                            const std::vector<Unknown> &unknowns, const FitOptions &options) const {
   return rustscape::fit({{this, measurements}}, unknowns, options);
 }
+
+namespace detail {
+
+/// Something that is NaN if it is missing.
+inline std::optional<double> known(double value) noexcept {
+  // Only numbers that are not NaN equal themselves.
+  return value == value ? std::optional<double>(value) : std::nullopt;
+}
+
+inline std::vector<Reading> readings(const double *values, const double *times,
+                                     std::size_t count) {
+  std::vector<Reading> list;
+  list.reserve(count);
+  for (std::size_t index = 0; index < count; ++index) {
+    list.push_back({known(values[index]), known(times[index])});
+  }
+  return list;
+}
+
+extern "C" {
+inline std::int32_t rustscape_hpp_search(void *user, const rustscape_search_progress *progress) {
+  try {
+    const Numbers design(progress->design, progress->design_count);
+    SearchProgress own;
+    own.runs = progress->runs;
+    own.failed = progress->failed;
+    own.goal = known(progress->goal);
+    own.kept = progress->kept != 0;
+    own.design.assign(design.begin(), design.end());
+    (*static_cast<const std::function<void(const SearchProgress &)> *>(user))(own);
+    return 0;
+  } catch (...) {
+    return pass_exception();
+  }
+}
+}
+
+/// The options and the answer of a search. The original must stay alive.
+class Search {
+ public:
+  explicit Search(const OptimiseOptions &options) : progress_(options.progress) {
+    check(rustscape_optimise_options_init(&own_, sizeof own_));
+    own_.starts = options.starts;
+    own_.seed = options.seed;
+    own_.runs = options.runs;
+    own_.combinations = options.combinations;
+    own_.points = options.points;
+    own_.tolerance = options.tolerance;
+    own_.threads = options.threads;
+    if (options.canceller != nullptr) {
+      own_.canceller = options.canceller->native();
+      if (own_.canceller == nullptr) {
+        throw simple_error("invalid-argument", "the canceller was moved away");
+      }
+    }
+    if (progress_) {
+      own_.progress = rustscape_hpp_search;
+      own_.user = &progress_;
+    }
+  }
+  Search(const Search &) = delete;
+  Search &operator=(const Search &) = delete;
+
+  const rustscape_optimise_options *get() const noexcept { return &own_; }
+  /// Where the library puts the answer.
+  rustscape_optimum **out() noexcept { return handle_.out(); }
+
+  Optimum answer() const {
+    auto summary = sized<rustscape_optimum_summary>();
+    check(rustscape_optimum_get(handle_.get(), &summary));
+    Optimum found;
+    for (std::size_t index = 0; index < summary.design_count; ++index) {
+      found.designs.push_back(design(index, summary));
+    }
+    for (std::size_t index = 0; index < summary.conflict_count; ++index) {
+      found.conflict.push_back(summary.conflict[index]);
+    }
+    found.ending = static_cast<Ending>(summary.ending);
+    found.coverage = static_cast<Coverage>(summary.coverage);
+    found.combinations = summary.combinations;
+    found.starts = summary.starts;
+    found.reached = summary.reached;
+    found.runs = summary.runs;
+    found.failed = summary.failed;
+    for (std::size_t index = 0; index < summary.failure_count; ++index) {
+      auto own = sized<rustscape_failed_design>();
+      MessagesHandle messages;
+      check(rustscape_optimum_failure(handle_.get(), index, &own, messages.out()));
+      const Numbers values(own.values, own.value_count);
+      found.failures.push_back({{values.begin(), values.end()}, own.case_index, read(messages)});
+    }
+    MessagesHandle notes;
+    check(rustscape_optimum_notes(handle_.get(), notes.out()));
+    found.notes = read(notes);
+    const char *text = nullptr;
+    check(rustscape_optimum_text(handle_.get(), &text));
+    found.text = text;
+    return found;
+  }
+
+ private:
+  FoundDesign design(std::size_t position, const rustscape_optimum_summary &summary) const {
+    FoundDesign found;
+    std::int32_t kept = 0;
+    check(rustscape_optimum_is_kept(handle_.get(), position, &kept));
+    found.kept = kept != 0;
+    for (std::size_t index = 0; index < summary.parameter_count; ++index) {
+      found.parameters.push_back(parameter(position, index));
+    }
+    for (std::size_t index = 0; index < summary.goal_count; ++index) {
+      auto own = sized<rustscape_design_goal>();
+      check(rustscape_optimum_goal(handle_.get(), position, index, &own));
+      FoundGoal goal;
+      goal.value = known(own.value);
+      if (own.case_index >= 0) {
+        goal.in_case = static_cast<std::size_t>(own.case_index);
+      }
+      goal.readings = readings(own.values, own.times, own.case_count);
+      found.goals.push_back(std::move(goal));
+    }
+    for (std::size_t index = 0; index < summary.limit_count; ++index) {
+      auto own = sized<rustscape_design_limit>();
+      check(rustscape_optimum_limit(handle_.get(), position, index, &own));
+      FoundLimit limit;
+      limit.text = own.text;
+      limit.readings = readings(own.values, own.times, own.case_count);
+      limit.kept = own.kept != 0;
+      limit.in_case = own.case_index;
+      limit.margin = known(own.margin);
+      limit.decides = own.decides != 0;
+      limit.price = known(own.price);
+      found.limits.push_back(std::move(limit));
+    }
+    return found;
+  }
+
+  FoundParameter parameter(std::size_t position, std::size_t index) const {
+    auto own = sized<rustscape_design_parameter>();
+    check(rustscape_optimum_parameter(handle_.get(), position, index, &own));
+    FoundParameter found;
+    found.name = own.name;
+    found.unit = own.unit;
+    found.value = own.value;
+    found.part = optional_text(own.part);
+    if (own.range_end != 0) {
+      found.at = static_cast<RangeEnd>(own.range_end);
+    }
+    const Numbers slopes(own.slopes, own.slope_count);
+    found.slopes.assign(slopes.begin(), slopes.end());
+    for (std::size_t number = 0; number < own.neighbour_count; ++number) {
+      auto other = sized<rustscape_design_neighbour>();
+      check(rustscape_optimum_neighbour(handle_.get(), position, index, number, &other));
+      const Numbers goals(other.goals, other.goal_count);
+      found.neighbours.push_back({other.value,
+                                  optional_text(other.part),
+                                  {goals.begin(), goals.end()},
+                                  other.kept != 0});
+    }
+    return found;
+  }
+
+  std::function<void(const SearchProgress &)> progress_;
+  rustscape_optimise_options own_{};
+  Handle<rustscape_optimum, rustscape_optimum_release> handle_;
+};
+
+}  // namespace detail
+
+inline Optimum Simulation::optimise(const DesignProblem &problem,
+                                    const OptimiseOptions &options) const {
+  detail::Search search(options);
+  detail::check(
+      rustscape_simulation_optimise(native(), problem.native(), search.get(), search.out()));
+  return search.answer();
+}
+
+/// A question about a design whose models may have to be built for it.
+struct DesignStudy {
+  /// The component. An empty name stands for the only one.
+  std::string component;
+  /// Values of other parameters, such as `{"R", "4.7 kOhm"}`.
+  std::vector<std::pair<std::string, std::string>> overrides;
+  CompileOptions compile;
+  Options run;
+  OptimiseOptions search;
+};
 
 /// A function that the equations of a model call.
 struct Signature {
@@ -4340,6 +4914,19 @@ class Project {
       table.cases.push_back(fault_case(found, index));
     }
     return table;
+  }
+
+  /// Finds the best design of a component like `Simulation::optimise`, and builds
+  /// models again for what cannot change in one that is ready to run, such as the
+  /// size of an array. What can be chosen becomes adjustable by itself.
+  Optimum optimise(const DesignProblem &problem, const DesignStudy &study = DesignStudy()) const {
+    const detail::Pairs pairs(study.overrides);
+    detail::Search search(study.search);
+    detail::check(rustscape_project_optimise(
+        native(), detail::text_or_null(study.component), pairs.names(), pairs.values(),
+        pairs.size(), problem.native(), detail::CompileChoices(study.compile).get(),
+        detail::RunChoices(study.run).get(), search.get(), search.out()));
+    return search.answer();
   }
 
   /// Whether this is a design in digital Verilog.
