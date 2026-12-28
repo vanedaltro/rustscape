@@ -276,6 +276,17 @@ These occur while a model is simulated, and name the time.
 |---|---|
 | `invalid-question` | A parameter, goal, limit or case is not written like one, or a number needs a unit |
 
+## Tests of models
+
+[Tests](../model-tests.md) also use `invalid-question`, `unknown-name`, `invalid-unit` and `unit-mismatch` from above. These say why a test could not run:
+
+| Code | Meaning |
+|---|---|
+| `invalid-test` | Something in a file with tests has no meaning or is missing |
+| `invalid-toml` | A file with tests is not TOML |
+| `no-stored-curve` | A curve has not been stored yet, or its file is damaged |
+| `no-tests` | No file with tests was found, or none has a test with this name |
+
 ## Packages and their pages
 
 [Packages](../packages.md) are installed by `rustscape package` and described by `rustscape doc`.
@@ -297,6 +308,7 @@ These occur while a model is simulated, and name the time.
 | `refused-content` | A package has something that is not allowed, such as a link, or a path that leads out of it |
 | `source-conflict` | Packages take one package from different places |
 | `undocumented` | A public component, port or parameter has no description; a warning |
+| `unknown-revision` | A repository has no commit, branch or tag with this name |
 | `version-conflict` | No version of a package suits everything that needs it |
 
 ## SPICE netlists

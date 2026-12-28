@@ -129,8 +129,9 @@ fn packages() -> Vec<(String, std::path::PathBuf)> {
 }
 
 /// The command works offline because nothing in it can open a connection. Only
-/// `rustscape package` starts other programs, which fetch packages, and only
-/// `run --watch` listens, to nobody but this computer.
+/// `rustscape package` starts other programs that fetch packages, `diff` starts a
+/// Git that may use no protocol, and only `run --watch` listens, to nobody but
+/// this computer.
 #[test]
 fn no_dependency_uses_the_network() {
     const SOCKETS: [&str; 6] =
@@ -168,14 +169,20 @@ fn no_dependency_uses_the_network() {
     assert!(!watch.iter().any(|own| own.contains("connect")), "{}", watch.join("\n"));
     for (name, directory) in packages.iter().filter(|(name, _)| name.starts_with("rustscape")) {
         search(&directory.join("src"), &["Command::new"], &mut found);
-        // A `git` and a `curl`, and on Windows what ends them with all that they
-        // started; the process around an isolated simulation unit; and nowhere
-        // else anything.
+        // A `git` and a `curl` for packages, a `git` that reads commits, and on
+        // Windows what ends them with all that they started; the process around an
+        // isolated simulation unit; and nowhere else anything.
         let expected = match name.as_str() {
-            "rustscape-pkg" => 3,
+            "rustscape-pkg" => 4,
             "rustscape-fmi" => 1,
             _ => 0,
         };
+        if name == "rustscape-pkg" {
+            let text = std::fs::read_to_string(directory.join("src/revision.rs")).unwrap();
+            assert_eq!(text.matches("Command::new").count(), 1);
+            assert!(text.contains(".env(\"GIT_ALLOW_PROTOCOL\", \"none\")"));
+            assert!(text.contains(".env(\"GIT_NO_LAZY_FETCH\", \"1\")"));
+        }
         assert_eq!(found.len(), expected, "{name}: {}", found.join("\n"));
         found.clear();
     }

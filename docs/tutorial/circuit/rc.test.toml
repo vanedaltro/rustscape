@@ -1,0 +1,17 @@
+stop = "10 ms"
+
+[[test]]
+name = "charging"
+# After one time constant, the voltage has reached 1 - 1/e of 9 V.
+cases = ["usual: R = 2 kOhm", "slow: R = 4.7 kOhm"]
+limits = [
+  "reaches(store.vc, 5.689 V) = 1.99 .. 2.01 ms in usual",
+  "reaches(store.vc, 5.689 V) = 4.69 .. 4.71 ms in slow",
+  "max(store.vc) <= 9 V",
+]
+curves = ["store.vc within 5 mV"]
+
+[[test]]
+name = "a resistance has no unit of a current"
+set = "R = 5 mA"
+error = "unit-mismatch"

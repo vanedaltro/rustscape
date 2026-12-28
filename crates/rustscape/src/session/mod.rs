@@ -113,6 +113,18 @@
 //! built with. [`Project::search`] does this in steps, and [`DesignTexts`] reads
 //! questions that people write.
 //!
+//! # Tests
+//!
+//! [`run_tests`] runs the tests that stand beside models in files such as
+//! `motor.test.toml`, and says what was wanted, what came and when. See
+//! `docs/model-tests.md`.
+//!
+//! # Two versions
+//!
+//! [`Project::difference`] compares two versions of a model by its parts and
+//! connections and draws what differs, and [`Project::add_revision`] reads one of
+//! them from a commit. See `docs/model-tests.md`.
+//!
 //! # Functions of the program
 //!
 //! An input can follow a function. If it fails, the run stops and the error
@@ -169,6 +181,7 @@
 mod analysis;
 mod assembly;
 mod compiled;
+mod difference;
 mod digital;
 mod digital_run;
 mod error;
@@ -178,6 +191,7 @@ mod faults;
 mod functions;
 mod live;
 mod mixed;
+mod model_tests;
 mod netlist;
 mod optimise;
 mod options;
@@ -217,6 +231,10 @@ pub use live::{
 pub use mixed::{
     Edge, End, Link, MixedModel, MixedOptions, MixedSimulation, MixedSnapshot, Written,
 };
+pub use model_tests::{
+    CheckKind, Deviation, FileReport, ModelTest, ModelTests, TestCase, TestCheck, TestOptions,
+    TestReport, TestRun, TestSettings, TestStatus, TestText, find_tests, run_tests,
+};
 pub use netlist::{Column, Computed, Netlist, Table, dialect};
 pub use optimise::{DesignSearch, DesignStudy, RunFunction};
 pub use options::{CompileOptions, Options, input_derivative, method};
@@ -239,6 +257,10 @@ pub use crate::analysis::{
     SearchProgress, SearchReport, SearchStep, Way,
 };
 pub use crate::compiler::Phasor;
+pub use crate::diagram::{
+    ChangeKind, Comparison, ConnectionDifference, OtherDifference, PartDifference, Position,
+    ValueDifference, Written as WrittenText,
+};
 pub use crate::documentation::{Diagram, Pages};
 pub use crate::fmi::import::{
     Imported as Unit, Isolation, Kind as UnitKind, UnitOptions, UnitPort,

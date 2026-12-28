@@ -17,6 +17,7 @@ use rustscape::session::{
 use crate::analysis::{Stop, Study, borrowed};
 use crate::compiled::{Choices, CompiledModel};
 use crate::data::{channels, make};
+use crate::difference::Comparison;
 use crate::digital::DigitalModel;
 use crate::error::{messages, panicked, raise, refuse};
 use crate::faults::{FaultTable, stated};
@@ -231,6 +232,37 @@ impl Project {
     /// a list of `Message`.
     fn check<'py>(&self, py: Python<'py>) -> PyResult<Vec<Bound<'py, PyAny>>> {
         messages(py, &self.read(py, session::Project::check)?)
+    }
+
+    /// Adds the model files at a path as they are in a commit of the Git repository
+    /// around it, and returns the full name of the commit. The files and the index
+    /// of the repository stay as they are.
+    ///
+    /// Args:
+    ///     path: A model file or a directory.
+    ///     revision: A name that Git knows, such as `HEAD~1`, `main` or a tag.
+    fn add_revision(&self, py: Python<'_>, path: PathBuf, revision: &str) -> PyResult<String> {
+        self.change(py, |own| own.add_revision(path, revision))
+    }
+
+    /// Compares a component with the one in a newer version of the project, by its
+    /// parts and connections. Spaces, comments and the order of declarations make
+    /// no difference.
+    ///
+    /// Args:
+    ///     newer: The other version.
+    ///     component: Its name. It can be left out if each version has only one.
+    #[pyo3(signature = (newer, component=None))]
+    fn difference(
+        &self,
+        py: Python<'_>,
+        newer: PyRef<'_, Self>,
+        component: Option<&str>,
+    ) -> PyResult<Comparison> {
+        // Only one lock at a time, since both can be the same project.
+        let newer = newer.read(py, Clone::clone)?;
+        let found = self.read(py, |own| own.difference(&newer, component))?;
+        found.map(Comparison).map_err(|error| raise(py, &error))
     }
 
     /// Builds a component with everything it contains.

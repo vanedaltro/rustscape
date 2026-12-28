@@ -20,12 +20,14 @@ mod assembly;
 mod build;
 mod compiled;
 mod data;
+mod difference;
 mod digital;
 mod error;
 mod exclusive;
 mod faults;
 mod functions;
 mod mixed;
+mod model_tests;
 mod netlist;
 mod notebook;
 mod optimise;
@@ -53,11 +55,15 @@ mod _native {
     #[pymodule_export]
     use crate::compiled::CompiledModel;
     #[pymodule_export]
+    use crate::difference::Comparison;
+    #[pymodule_export]
     use crate::digital::{DigitalModel, DigitalSimulation, DigitalSnapshot};
     #[pymodule_export]
     use crate::faults::FaultTable;
     #[pymodule_export]
     use crate::mixed::{MixedModel, MixedSimulation, MixedSnapshot};
+    #[pymodule_export]
+    use crate::model_tests::{TestReport, run_tests};
     #[pymodule_export]
     use crate::netlist::{Netlist, NetlistTable};
     #[pymodule_export]

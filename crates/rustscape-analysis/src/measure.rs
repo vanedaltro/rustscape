@@ -352,6 +352,53 @@ pub(crate) struct Meter {
     constants: Vec<Option<(String, bool)>>,
 }
 
+/// Watches a run that a program drives itself, and measures it.
+///
+/// ```no_run
+/// # use rustscape_analysis::{Experiment, Measure, Observer};
+/// # fn measure(experiment: &Experiment) -> Result<(), Vec<rustscape_ir::Diagnostic>> {
+/// let mut run = experiment.simulator()?;
+/// let observer = Observer::new(&mut run, &[Measure::largest("i")])?;
+/// run.start(&experiment.start)?;
+/// run.advance(experiment.stop)?;
+/// println!("{:?}", observer.readings(&run, experiment.stop)?[0].value);
+/// # Ok(())
+/// # }
+/// ```
+pub struct Observer(Meter);
+
+impl Observer {
+    /// Begins to watch a run that has not started. It takes the place of another
+    /// watcher of this run.
+    ///
+    /// # Errors
+    ///
+    /// Fails if a measure is of something that is neither computed nor an
+    /// adjustable parameter, or is a function of the program.
+    pub fn new(run: &mut Simulator, measures: &[Measure]) -> Outcome<Self> {
+        let unknown = |own: &&Measure| {
+            let known = run.symbol(&own.variable).is_some();
+            own.kind == MeasureKind::Function || !known && !is_constant(run.model(), &own.variable)
+        };
+        let errors: Vec<Diagnostic> = measures
+            .iter()
+            .filter(unknown)
+            .map(|own| error(format!("there is nothing to measure for {own}")))
+            .collect();
+        if errors.is_empty() { Ok(Self(Meter::attach(run, measures))) } else { Err(errors) }
+    }
+
+    /// What was measured, in the order of the request, after the run has ended.
+    /// `stop` is the time that it was meant to reach.
+    ///
+    /// # Errors
+    ///
+    /// Fails if a value is not finite.
+    pub fn readings(&self, run: &Simulator, stop: f64) -> Outcome<Vec<Reading>> {
+        Ok(self.0.finish(run, stop, &[])?.into_iter().map(|own| own.reading).collect())
+    }
+}
+
 /// Whether a name is that of a parameter, which keeps its value during a run.
 fn is_constant(model: &CompiledModel, name: &str) -> bool {
     model.adjustable().iter().any(|(own, _)| own == name)

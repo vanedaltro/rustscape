@@ -71,7 +71,7 @@ pub fn collect(roots: &[PathBuf]) -> Outcome<Vec<PathBuf>> {
     let mut files = Vec::new();
     for root in roots {
         if root.is_dir() {
-            directory(root, &is_model, &mut files)?;
+            directory(root, &is_scape, &mut files)?;
         } else {
             files.push(root.clone());
         }
@@ -86,7 +86,8 @@ pub fn collect(roots: &[PathBuf]) -> Outcome<Vec<PathBuf>> {
     Ok(files)
 }
 
-fn is_model(path: &Path) -> bool {
+/// Whether a file is a model in Scape, by its ending.
+pub fn is_scape(path: &Path) -> bool {
     path.extension().is_some_and(|ending| ending == "scape" || ending == "ssc")
 }
 

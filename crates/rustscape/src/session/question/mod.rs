@@ -2,6 +2,7 @@
 //! for people and programs.
 
 mod answer;
+mod similar;
 
 use std::collections::BTreeMap;
 
@@ -15,6 +16,8 @@ use crate::Diagnostic;
 use crate::units::{Registry, Temperature, Unit};
 
 pub use answer::AnswerFormat;
+pub(super) use answer::{quantity, short};
+pub(super) use similar::similar;
 
 type Read<T> = Result<T, Diagnostic>;
 
@@ -161,8 +164,8 @@ impl DesignTexts {
 
 /// The unit of something and how its values are shown.
 #[derive(Debug, Clone)]
-struct Scale {
-    unit: String,
+pub(super) struct Scale {
+    pub unit: String,
     own: Option<Unit>,
 }
 
@@ -180,12 +183,12 @@ impl Scale {
     }
 
     /// Converts a value from SI units.
-    fn show(&self, value: f64) -> f64 {
+    pub fn show(&self, value: f64) -> f64 {
         self.own.as_ref().map_or(value, |own| own.from_si(value, kind(own, own)))
     }
 
     /// Converts a difference of two values from SI units.
-    fn difference(&self, value: f64) -> f64 {
+    pub fn difference(&self, value: f64) -> f64 {
         self.own.as_ref().map_or(value, |own| own.from_si(value, Temperature::Difference))
     }
 }
@@ -200,7 +203,7 @@ fn kind(from: &Unit, to: &Unit) -> Temperature {
 }
 
 /// What can be named in a question, with units.
-struct Names {
+pub(super) struct Names {
     registry: Registry,
     /// The declared unit and the text of the SI unit.
     units: BTreeMap<String, (Unit, String)>,
@@ -263,7 +266,7 @@ impl DesignQuestion {
 }
 
 impl Names {
-    fn new(model: &Model, compiled: &CompiledModel, only_si: bool) -> Self {
+    pub fn new(model: &Model, compiled: &CompiledModel, only_si: bool) -> Self {
         let registry = Registry::standard();
         let mut units = BTreeMap::new();
         for own in
@@ -311,11 +314,15 @@ impl Names {
     fn unit(&self, name: &str) -> Read<&(Unit, String)> {
         self.units.get(name).ok_or_else(|| {
             let text = format!("there is no parameter, input or variable `{name}`");
-            Diagnostic::error("unknown-name", text)
+            let error = Diagnostic::error("unknown-name", text);
+            match similar(name, self.units.keys().map(String::as_str)).as_slice() {
+                [] => error,
+                near => error.help(format!("similar names: `{}`", near.join("`, `"))),
+            }
         })
     }
 
-    fn scale(&self, name: &str) -> Read<Scale> {
+    pub fn scale(&self, name: &str) -> Read<Scale> {
         let (own, si) = self.unit(name)?;
         Ok(Scale::new(own, si, self.only_si))
     }
@@ -341,9 +348,24 @@ impl Names {
         })
     }
 
-    fn scale_of(&self, measure: &Measure) -> Read<Scale> {
+    pub fn scale_of(&self, measure: &Measure) -> Read<Scale> {
         let (own, si) = self.measured(measure)?;
         Ok(Scale::new(&own, &si, self.only_si))
+    }
+
+    /// How the values of a limit are shown: in the unit that its text ends with, or
+    /// else in that of the measure.
+    pub fn scale_in(&self, text: &str, measure: &Measure) -> Read<Scale> {
+        let usual = self.scale_of(measure)?;
+        let (own, _) = self.measured(measure)?;
+        let rest = text.split_once(" within ").map_or(text, |(rest, _)| rest);
+        let value = rest.rsplit_once('=').map_or("", |(_, value)| value);
+        let last = value.rsplit("..").next().unwrap_or(value);
+        let unit = split(last).filter(|(_, unit)| !unit.is_empty());
+        let unit = unit.and_then(|(_, unit)| self.registry.parse(unit).ok());
+        let fits = |unit: &Unit| unit.is_commensurate(&own) && kind(&own, unit) == kind(unit, unit);
+        let unit = unit.filter(|unit| !self.only_si && fits(unit));
+        Ok(unit.map_or(usual, |unit| Scale::new(&unit, "", false)))
     }
 
     /// Numbers of which each has a unit, or that of the last one, in SI units.
@@ -379,9 +401,35 @@ impl Names {
         parts.iter().map(convert).collect()
     }
 
-    fn value(&self, name: &str, text: &str) -> Read<f64> {
+    pub fn value(&self, name: &str, text: &str) -> Read<f64> {
         let (own, _) = self.unit(name)?;
         Ok(self.values(&[text], own, &format!("`{name}`"))?[0])
+    }
+
+    /// How far something in a unit may be away, in SI units.
+    fn far(&self, text: &str, own: &Unit, what: &str) -> Read<f64> {
+        let zero = self.values(&[&zero_like(text)], own, what)?[0];
+        // The difference to zero has no offset.
+        Ok(self.values(&[text], own, what)?[0] - zero)
+    }
+
+    /// How far a variable may be away from something, in SI units.
+    pub fn distance(&self, name: &str, text: &str) -> Read<f64> {
+        self.far(text, &self.unit(name)?.0, &format!("`{name}`"))
+    }
+
+    /// Converts values in a unit, such as that of a file, to SI units.
+    pub fn values_in(&self, name: &str, unit: &str, values: &mut [f64]) -> Read<()> {
+        let (own, _) = self.unit(name)?;
+        let from = self.registry.parse(unit).ok().filter(|from| from.is_commensurate(own));
+        let Some(from) = from else {
+            let text = format!("`{name}` is in `{own}`, which cannot be converted to `{unit}`");
+            return Err(Diagnostic::error("unit-mismatch", text));
+        };
+        for value in values {
+            *value = from.to_si(*value, kind(own, &from));
+        }
+        Ok(())
     }
 
     /// A parameter such as `damping = 1 .. 40 N*s/m from 5 N*s/m`, `R = 1, 2.2, 4.7
@@ -480,15 +528,9 @@ impl Names {
 
     /// A case such as `heavy: load = 5 kg, u = 2 V`.
     fn case(&self, text: &str) -> Read<DesignCase> {
-        let form = || badly_written(format!("`{text}` is no case such as `heavy: load = 5 kg`"));
-        let (name, values) = text.split_once(':').ok_or_else(form)?;
-        if name.trim().is_empty() {
-            return Err(form());
-        }
-        let mut found = DesignCase::new(name.trim(), &[]);
-        for own in outside(values).into_iter().filter(|own| !own.trim().is_empty()) {
-            let (name, value) = own.split_once('=').ok_or_else(form)?;
-            let name = name.trim();
+        let (name, values) = case_texts(text)?;
+        let mut found = DesignCase::new(name, &[]);
+        for (name, value) in values {
             found.values.push((name.to_owned(), self.value(name, value)?));
         }
         Ok(found)
@@ -544,7 +586,7 @@ impl Names {
     }
 
     /// A limit such as `max(x) <= 1.05 m within 1 mm in heavy` or `T = 20 .. 30 K`.
-    fn limit(&self, text: &str, cases: &[DesignCase]) -> Read<Limit> {
+    pub fn limit(&self, text: &str, cases: &[DesignCase]) -> Read<Limit> {
         let (rest, case) = in_case(text, cases);
         let (rest, tolerance) = match rest.split_once(" within ") {
             Some((rest, tolerance)) => (rest, Some(tolerance)),
@@ -573,14 +615,25 @@ impl Names {
             _ => Limit::between(measure, values[0], values[values.len() - 1]),
         };
         if let Some(tolerance) = tolerance {
-            let zero = self.values(&[&zero_like(tolerance)], &own, &what)?[0];
-            let far = self.values(&[tolerance], &own, &what)?[0];
-            // The difference to zero has no offset.
-            found.tolerance = Some(far - zero);
+            found.tolerance = Some(self.far(tolerance, &own, &what)?);
         }
         found.case = case;
         Ok(found)
     }
+}
+
+/// The name of a case such as `heavy: load = 5 kg, u = 2 V`, and its names with
+/// their values as they are written.
+pub(super) fn case_texts(text: &str) -> Read<(&str, Vec<(&str, &str)>)> {
+    let form = || badly_written(format!("`{text}` is no case such as `heavy: load = 5 kg`"));
+    let (name, values) = text.split_once(':').ok_or_else(form)?;
+    if name.trim().is_empty() {
+        return Err(form());
+    }
+    let own = outside(values).into_iter().filter(|own| !own.trim().is_empty());
+    let own = own
+        .map(|own| own.split_once('=').map(|(name, value)| (name.trim(), value)).ok_or_else(form));
+    Ok((name.trim(), own.collect::<Read<_>>()?))
 }
 
 /// Whether numbers in a unit need no unit after them.
@@ -588,13 +641,13 @@ fn is_plain(unit: &Unit) -> bool {
     unit.dimension() == Unit::one().dimension() && unit.scale() == 1.0
 }
 
-/// The parts of a text between commas, except those in names such as `k(1,2)`.
+/// The parts of a text between commas, except those in brackets, as in `k(1,2)`.
 fn outside(text: &str) -> Vec<&str> {
     let (mut parts, mut start, mut depth) = (Vec::new(), 0, 0_i32);
     for (place, letter) in text.char_indices() {
         match letter {
-            '(' => depth += 1,
-            ')' => depth -= 1,
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
             ',' if depth <= 0 => {
                 parts.push(&text[start..place]);
                 start = place + 1;
@@ -613,7 +666,7 @@ fn zero_like(text: &str) -> String {
 
 /// Takes the name of a case from the end of a text. It must be a known one, since
 /// `in` is also a unit.
-fn in_case<'t>(text: &'t str, cases: &[DesignCase]) -> (&'t str, Option<String>) {
+pub(super) fn in_case<'t>(text: &'t str, cases: &[DesignCase]) -> (&'t str, Option<String>) {
     for own in cases {
         let rest = text.trim_end().strip_suffix(&*own.name).and_then(|rest| {
             rest.trim_end().strip_suffix(" in").filter(|own| own.len() + 3 < rest.len())
@@ -636,7 +689,7 @@ fn split(text: &str) -> Option<(f64, &str)> {
 }
 
 /// A text with single spaces.
-fn tidy(text: &str) -> String {
+pub(super) fn tidy(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 

@@ -47,7 +47,7 @@ fn carried(carrier: &Carrier) -> &str {
 
 /// Text that cannot be read as marks. Characters that XML does not allow are
 /// left out.
-fn escape(text: &str) -> String {
+pub fn escape(text: &str) -> String {
     let mut result = String::with_capacity(text.len());
     for letter in text.chars() {
         match letter {
@@ -64,7 +64,7 @@ fn escape(text: &str) -> String {
 }
 
 /// Shortens a text that is longer than the layout allows for.
-fn cut(text: &str) -> String {
+pub fn cut(text: &str) -> String {
     if text.chars().count() <= 200 {
         return escape(text);
     }

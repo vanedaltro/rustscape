@@ -191,7 +191,7 @@ pub use fit::{
 };
 pub use linear::{DelayedTerms, Linear, linearise};
 pub use matrix::{Matrix, SparseMatrix};
-pub use measure::{Measure, MeasureKind, Measured, Reading, Way, measure};
+pub use measure::{Measure, MeasureKind, Measured, Observer, Reading, Way, measure};
 pub use names::{Channel, si_unit};
 pub use noise::{NoiseSource, NoiseSpectrum, NoiseTotal, noise, noise_total, stimulated};
 pub use optimise::{

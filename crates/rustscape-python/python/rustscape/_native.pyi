@@ -50,6 +50,7 @@ from ._data import (
     SplitRun,
     StateSpace,
     Summary,
+    TestFile,
     Trace,
     Unknown,
 )
@@ -60,6 +61,7 @@ __all__ = [
     "Assembly",
     "Canceller",
     "Child",
+    "Comparison",
     "CompiledModel",
     "Component",
     "Definition",
@@ -88,6 +90,7 @@ __all__ = [
     "Snapshot",
     "Stop",
     "Table",
+    "TestReport",
     "Watch",
     "array",
     "fit",
@@ -95,6 +98,7 @@ __all__ = [
     "logarithmic",
     "quantity",
     "read_changes",
+    "run_tests",
     "seconds",
     "time",
     "write_changes",
@@ -141,6 +145,8 @@ class Project:
     def set_dialect(self, name: _Dialect) -> None: ...
     def components(self) -> list[str]: ...
     def check(self) -> list[Message]: ...
+    def add_revision(self, path: _Path, revision: str) -> str: ...
+    def difference(self, newer: Project, component: str | None = None) -> Comparison: ...
     def model(
         self,
         component: str | None = None,
@@ -812,6 +818,42 @@ class FaultTable:
     def to_json(self, units: _Units = "declared") -> str: ...
     def to_text(self, units: _Units = "declared") -> str: ...
     def __len__(self) -> int: ...
+
+# --- Tests
+
+@final
+class Comparison:
+    @property
+    def same(self) -> bool: ...
+    def to_text(self) -> str: ...
+    def to_json(self) -> str: ...
+    def svg(self, *, adaptive: bool = True) -> str: ...
+    def _repr_svg_(self) -> str: ...
+
+@final
+class TestReport:
+    __test__: ClassVar[bool]
+    @property
+    def files(self) -> list[TestFile]: ...
+    @property
+    def status(self) -> Literal["passed", "failed", "broken"]: ...
+    @property
+    def passed(self) -> bool: ...
+    @property
+    def stopped(self) -> bool: ...
+    def to_text(self) -> str: ...
+    def to_json(self) -> str: ...
+    def to_junit(self) -> str: ...
+
+def run_tests(
+    paths: _Path | Sequence[_Path] = ".",
+    *,
+    names: Sequence[str] = (),
+    update: bool = False,
+    threads: int = 0,
+    canceller: Stop | None = None,
+    progress: Callable[[int, int], object] | None = None,
+) -> TestReport: ...
 
 # --- Analyses
 

@@ -12,6 +12,7 @@ mod faults;
 mod functions;
 mod live;
 mod loading;
+mod model_tests;
 mod optimise;
 mod packages;
 mod profiling;

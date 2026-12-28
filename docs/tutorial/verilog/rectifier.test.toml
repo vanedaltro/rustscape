@@ -1,0 +1,11 @@
+stop = "60 ms"
+
+[[test]]
+name = "load"
+cases = ["light:", "heavy: load = 100, d.n = 2"]
+limits = ["out.V = 3.7 .. 3.72 V in light", "out.V = 0.82 .. 0.84 V in heavy"]
+
+[[test]]
+name = "a factor of zero is refused"
+set = "d.n = 0"
+error = "parameter-range"

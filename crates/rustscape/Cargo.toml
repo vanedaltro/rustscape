@@ -41,6 +41,9 @@ rustscape-units.workspace = true
 rustscape-vams.workspace = true
 serde_json.workspace = true
 
+[dev-dependencies]
+roxmltree.workspace = true
+
 [[bench]]
 name = "networks"
 harness = false

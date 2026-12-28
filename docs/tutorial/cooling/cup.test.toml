@@ -1,0 +1,9 @@
+stop = "1 hr"
+
+[[test]]
+name = "tea"
+cases = ["thick: china.G = 0.5 W/K", "thin: china.G = 1 W/K"]
+limits = [
+  "tea.T = 36 .. 37 degC in thick",
+  "tea.T = 23 .. 25 degC in thin",
+]

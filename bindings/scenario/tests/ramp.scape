@@ -1,0 +1,24 @@
+component ramp
+    % Grows at a constant rate, and jumps once
+    inputs
+        push = {0, 'V'};
+    end
+    parameters
+        rate = {2, 'V/s'};
+        most = {100, 'V'};    % More is an error
+        moment = {0.5, 's'};  % Time of the jump
+    end
+    variables
+        x = {value = {0, 'V'}, priority = priority.high};
+        y = {0, 'mV'};
+    end
+    equations
+        assert(x < most, 'x is too large');
+        der(x) == rate;
+        if time < moment
+            y == x + push;
+        else
+            y == x + push + {1, 'V'};
+        end
+    end
+end

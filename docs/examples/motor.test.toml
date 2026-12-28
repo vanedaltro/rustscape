@@ -1,0 +1,11 @@
+stop = "1 s"
+
+[[test]]
+name = "start"
+cases = ["light: drag = 0.1 mN*m*s/rad", "heavy: drag = 0.5 mN*m*s/rad"]
+limits = [
+  "max(winding.i) <= 24 A",
+  "rotor.w >= 170 rad/s",
+  "reaches(rotor.w, 100 rad/s) <= 100 ms",
+]
+curves = ["rotor.w within 0.5 rad/s and 1 ms"]
