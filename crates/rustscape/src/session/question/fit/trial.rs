@@ -526,6 +526,14 @@ fn given_unit(table: &MeasuredTable, own: &Use, unit: &Unit) -> Read<Given> {
             return Err(Diagnostic::error("unknown-unit", text).help(help));
         }
     };
+    // `1/min` counts turns at a motor, but is a number of radians for the units.
+    let turns = |text: &str| ["rad", "rev", "rpm", "deg"].iter().any(|own| text.contains(own));
+    if own.unit.is_none() && turns(&unit.to_string()) && !turns(text) {
+        let about = format!("column `{title}` of `{}` is in `{text}`", table.file);
+        let text = format!("{about}, which can count turns or radians");
+        let help = format!("write `{name} = {title} in rpm`, or in another unit of an angle");
+        return Err(Diagnostic::error("unknown-unit", text).help(help));
+    }
     let (given, factor) = match text {
         "%" => (Unit::one(), 0.01),
         _ => (crate::session::quantity::parse(text)?, 1.0),

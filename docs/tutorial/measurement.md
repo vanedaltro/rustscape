@@ -2,7 +2,7 @@
 
 How well does a battery cell get rid of its heat? This page finds it from a public measurement, and shows how to see what a measurement does not tell. It takes about 15 minutes. Work in a copy of the folder [`measurement`](measurement), which has all the files.
 
-The cells are of the type LG M50. After a discharge with 5 A they were about 43 degrees Celsius warm, and then rested in a chamber for two hours. `measurement/cell-2.csv`, `measurement/cell-3.csv` and `measurement/cell-4.csv` have the temperatures of three of them. The data are from C.-H. Chen et al., J. Electrochem. Soc. 167, 080534 (2020), [published](https://doi.org/10.5281/zenodo.4032561) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); only some rows and columns were kept.
+The cells are of the type LG M50. After a discharge with 5 A they were between 42 and 46 degrees Celsius warm, and then rested in a chamber for two hours. `measurement/cell-2.csv`, `measurement/cell-3.csv` and `measurement/cell-4.csv` have the temperatures of three of them. The data are from C.-H. Chen et al., J. Electrochem. Soc. 167, 080534 (2020), [published](https://doi.org/10.5281/zenodo.4032561) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); only some rows and columns were kept.
 
 ## 1. Look at the table
 
@@ -134,19 +134,22 @@ Measurements:
 How it was found:
   the search ended at a minimum after 5 computations of all runs
   each interval has the true value in 95 % of all cases
+warning[not-random]: what is left of `surface` in `cell-2.csv` is not random
+  help: the model does not follow the measurement, or its errors depend on each other; the intervals are too narrow
 ```
 
-The error for the other cells is about twice as large. The command warns only if it is more than twice as large, and too large for chance.
+The error for cell 3 is twice as large, and that for cell 4 is a little larger. The command warns about such an error only if it is more than twice as large, and too large for chance. But it warns that the model does not follow even the cell that it was fitted to.
 
 ## What the model does not explain
 
 `--curves curves.csv` writes the measured and the computed values side by side. They show what is left:
 
 - In the first half minute the surface becomes a little warmer, although no current flows. Heat still comes from the warmer middle of the cell. A model with one temperature begins to cool at once, and is up to 0.7 K too cold in the first minutes.
-- At the end, the sensors of cells 3 and 4 show 0.3 K less than the chamber. No resistance leads to that; the sensors do not agree that well. The fit takes this error as if it were cooling.
+- Cell 3 cools faster than the model, which is up to 1.1 K too warm there after 20 minutes. One value of `R` does not hold for each cell and its place in the chamber.
+- At the end, the sensors of cells 3 and 4 show 0.3 K less than the chamber. No resistance leads to that; the sensors do not agree that well.
 - Some heat probably leaves through the holder and the cables. It is in `R` too, so the value belongs to this test and not to the cell alone.
 
-The interval of `R` says nothing about any of this. It holds only for errors that are random and a model that is right. The command also tests whether what is left is random, but 26 values are few for this test, so that it says nothing here. The curves do.
+The interval of `R` says nothing about any of this. It holds only for errors that are random and a model that is right, and the warning says that this is not so here: the true uncertainty is larger. The warning did not come in step 3, where the fit could choose the first temperature and so hide a part of the difference. No warning does not mean that a model is right, so look at the curves.
 
 Two temperatures, for the middle and the surface, would follow the first minutes. They need two more parameters, and with them a measurement that determines these.
 

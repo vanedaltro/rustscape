@@ -339,6 +339,46 @@ fn mistakes_are_refused_with_a_reason() {
     }
 }
 
+/// At a motor, `1/min` has turns, but for the units it is a number of radians.
+#[test]
+fn turns_are_not_taken_for_radians() {
+    let text = "component motor
+  parameters
+    k = {1, '1'};
+  end
+  variables
+    w = {0, 'rad/s'};
+    f = {0, 'Hz'};
+  end
+  equations
+    w == k*{100, 'rad/s'};
+    f == k*{100, 'Hz'};
+  end
+end";
+    let model = Project::from_text("motor.scape", text).model(None, &[]).unwrap();
+    let ask = |column: &str| {
+        let trials = vec![trial(&["time = t", column])];
+        let texts = FitTexts { vary: vec!["k".to_owned()], trials };
+        let file = "t [s];n [1/min];m [rpm]\n0;1000;1000\n1;1000;1000\n";
+        let mut load = |_: &str| Ok(file.as_bytes().to_vec());
+        let (compile, run) = (CompileOptions::default(), Options::default());
+        let question = texts.question(&model, &compile, &run, false, &mut load)?;
+        Ok::<f64, Error>(question.trials()[0].series[0].points[0].measured)
+    };
+    let error = ask("w = n").unwrap_err();
+    assert_eq!(error.code(), "unknown-unit");
+    assert!(error.help().unwrap().contains("`w = n in rpm`"), "{error}");
+    let speed = 1000.0 * std::f64::consts::TAU / 60.0;
+    for (column, expected) in [
+        ("w = n in rpm", speed),
+        ("w = m", speed),
+        ("w = n in 1/min", 1000.0 / 60.0),
+        ("f = n", 1000.0 / 60.0),
+    ] {
+        assert!((ask(column).unwrap() / expected - 1.0).abs() < 1e-14, "{column}");
+    }
+}
+
 #[test]
 fn files_with_questions_are_read() {
     let mut texts = FitTexts::default();
