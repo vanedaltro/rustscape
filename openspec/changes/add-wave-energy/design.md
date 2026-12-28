@@ -40,10 +40,14 @@ What it teaches:
 ## Decisions
 
 - **Added mass belongs to the inertia.** `A_inf` is a full matrix of 6 by 6 for each body and couples bodies. It is added to the equations of motion, not applied as a force that depends on the acceleration.
+- **The added mass turns with the body.** Its matrix is constant in a frame on the body, and the equations have the velocity terms of Kirchhoff, also between bodies, so energy and momentum of the whole are kept. The pages of WEC-Sim name no such terms, so the comparison in 3.4 can differ for fast or large turns.
+- **The weight counts once.** Programs for potential flow put a part of the weight into the stiffness against roll and pitch. Here gravity pulls at the body, so an importer places the buoyancy at the centre of mass, or corrects roll and pitch. A rest position that is not upright is refused.
+- **A place that a file does not state is asked for.** Moments and forces between directions depend on it. The importer never takes the origin instead.
 - **Memory as states.** A fit in the time domain gives a linear system, made passive. Its error against the table is reported, and the number of states follows from the wanted error. A convolution is kept in the tests as the reference.
 - **Check first.** An importer reports false bands, damping below zero, tables that end too early and matrices that are not symmetric. It repairs nothing without being told.
 - **Waves are data of the model.** Phases come from a seed that is stored, so a sea can be repeated in every language to the last bit.
 - **Formats.** The HDF5 files of WEC-Sim come first. A reader in Rust without a library in C is needed for the browser; which one is decided in 2.3.
+- **The reference for RM3 and OSWEC** are the files of WEC-Sim's own cases, `rm3.h5` and `oswec.h5`. Tables of different programs differ by more than 2 percent near narrow resonances, and the public files of Aqwa for these devices are far from all others, for a reason that is not known. The reader for Aqwa is confirmed for one body at the origin only.
 - **RM3 is the first complete device,** a float on a spar with a plate. OSWEC, a flap with a hinge, is the second.
 
 ## Risks / Trade-offs
