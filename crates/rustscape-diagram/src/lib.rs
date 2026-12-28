@@ -5,6 +5,9 @@
 //! connection stands in the text, and turns an [`Action`] into a few small
 //! [`Edit`]s of that text, or says why it cannot be done.
 //!
+//! [`Comparison`] says what differs between two versions of a component and draws
+//! it.
+//!
 //! ```
 //! use std::sync::Arc;
 //!
@@ -51,6 +54,7 @@
 mod action;
 pub mod chain;
 mod change;
+mod compare;
 mod edit;
 mod hints;
 mod layout;
@@ -64,6 +68,10 @@ mod wiring;
 
 pub use action::Action;
 pub use change::Change;
+pub use compare::{
+    ChangeKind, Comparison, ConnectionDifference, OtherDifference, PartDifference, Position,
+    ValueDifference, Written,
+};
 pub use edit::{Edit, apply};
 pub use hints::without_hints;
 pub use picture::{Block, BlockKind, BlockPort, Carrier, Cell, Diagram, End, Role, Side, Wire};

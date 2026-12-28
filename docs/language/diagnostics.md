@@ -308,6 +308,7 @@ These occur while a model is simulated, and name the time.
 | `refused-content` | A package has something that is not allowed, such as a link, or a path that leads out of it |
 | `source-conflict` | Packages take one package from different places |
 | `undocumented` | A public component, port or parameter has no description; a warning |
+| `unknown-revision` | A repository has no commit, branch or tag with this name |
 | `version-conflict` | No version of a package suits everything that needs it |
 
 ## SPICE netlists

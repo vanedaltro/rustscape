@@ -546,7 +546,7 @@ impl Project {
         self.shared()
     }
 
-    fn shared(&self) -> &Arc<Files> {
+    pub(super) fn shared(&self) -> &Arc<Files> {
         self.files
             .get_or_init(|| Arc::new(self.read(&self.libraries, &self.modules, &self.mechanisms)))
     }

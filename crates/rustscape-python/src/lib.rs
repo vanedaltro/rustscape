@@ -20,6 +20,7 @@ mod assembly;
 mod build;
 mod compiled;
 mod data;
+mod difference;
 mod digital;
 mod error;
 mod exclusive;
@@ -53,6 +54,8 @@ mod _native {
     };
     #[pymodule_export]
     use crate::compiled::CompiledModel;
+    #[pymodule_export]
+    use crate::difference::Comparison;
     #[pymodule_export]
     use crate::digital::{DigitalModel, DigitalSimulation, DigitalSnapshot};
     #[pymodule_export]

@@ -84,6 +84,7 @@ from ._live import LiveRun, ProgressView
 from ._native import (
     Assembly,
     Canceller,
+    Comparison,
     CompiledModel,
     Design,
     DigitalModel,
@@ -127,6 +128,7 @@ __all__ = [
     "AssemblyText",
     "Canceller",
     "Channel",
+    "Comparison",
     "CompiledModel",
     "Converter",
     "CouplerError",

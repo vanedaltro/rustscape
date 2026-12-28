@@ -25,6 +25,7 @@ pages = [
     "docs/cad.md",
     "docs/faults.md",
     "docs/fault-studies.md",
+    "docs/model-tests.md",
     "docs/packages.md",
     "docs/large-networks.md",
     "docs/realtime.md",

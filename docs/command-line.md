@@ -6,6 +6,7 @@
 |---|---|
 | `rustscape check [PATH ...]` | Looks for mistakes without simulating |
 | `rustscape run PATH [COMPONENT]` | Simulates a model and writes a table, or runs [digital Verilog](language/verilog.md) and writes waveforms |
+| `rustscape test [PATH ...]` | Runs [the tests that stand beside models](model-tests.md) |
 | `rustscape faults PATH [COMPONENT]` | Compares a model with and without [faults](faults.md#studies), or lists them with `--list` |
 | `rustscape optimise PATH [COMPONENT]` | Searches [the best values of parameters](#the-best-design) while limits hold |
 | `rustscape explain PATH [COMPONENT]` | Says [why a model does not start](debugging.md#why-a-model-does-not-start) from the wanted values |
@@ -19,12 +20,13 @@
 | `rustscape package install\|update\|list` | Installs and lists the [packages](packages.md) that a project uses |
 | `rustscape doc [DIRECTORY]` | Writes [reference pages](packages.md#reference-pages) for a package |
 | `rustscape diagram PATH [COMPONENT]` | Draws the parts and connections of a component [as SVG](packages.md#diagrams) |
+| `rustscape diff OLD NEW [COMPONENT]` | Shows [what differs](model-tests.md#two-versions-of-a-model) between two versions of a model, also between commits |
 
 A path is a model file or a directory. A directory is the root of the names in it: with `rustscape run models pumps.gear`, the model is in `models/pumps/gear.scape`. Definitions elsewhere are found with `--library DIRECTORY`.
 
 If a path lies in a directory with `rustscape.toml`, the packages that this file names can be used as well, once they are installed. The directory itself stands for the models in it.
 
-Except for `fmt`, `doc` and `diagram`, the commands for models also take files in [Verilog-A](language/verilog-a.md), which end in `.va`. Each is a program of its own. `COMPONENT` is then a module, `--library` a directory for included files, and what the program displays in `run` goes to standard error.
+Except for `fmt`, `doc`, `diagram` and `diff`, the commands for models also take files in [Verilog-A](language/verilog-a.md), which end in `.va`. Each is a program of its own. `COMPONENT` is then a module, `--library` a directory for included files, and what the program displays in `run` goes to standard error.
 
 Modules in Verilog-A that belong to a project are given with `--verilog FILE.va`, also several times. Then components can use them, and `COMPONENT` can be a module. `--discipline NAME=DOMAIN` names the domain for a discipline that has none of its own. [Both languages in one project](language/verilog-a.md#both-languages-in-one-project) has the rules.
 
@@ -214,8 +216,9 @@ If no design keeps all limits, the answer is the one that comes closest, with th
 | Code | Meaning |
 |---|---|
 | 0 | Success. Warnings and notes do not change this |
-| 1 | A model has errors, a component, parameter or variable that was named does not exist or cannot have the value, a run failed, `realtime` found no step with the accuracy, `generate` found something without a fixed cost, `explain` found a reason, a run of `faults` failed, `optimise` found no design that keeps all limits, `export` cannot make the wanted kind of unit or use a library named by `--runtime`, packages do not fit together or are not what they were, `doc` found a broken link, a failing example or, with `--check`, a page that is not up to date, `cad` got a damaged file, a part that cannot be computed, or the name of a part or body that is not there, or `fmt` found a file with syntax errors or, with `--check`, one to be formatted |
-| 2 | The command could not do its work: wrong arguments, a missing file, no installed library for `export`, no density for a part in `cad`, or an output that cannot be written |
+| 1 | A model has errors, a component, parameter or variable that was named does not exist or cannot have the value, a run failed, `realtime` found no step with the accuracy, `generate` found something without a fixed cost, `explain` found a reason, a run of `faults` failed, `optimise` found no design that keeps all limits, `export` cannot make the wanted kind of unit or use a library named by `--runtime`, packages do not fit together or are not what they were, `doc` found a broken link, a failing example or, with `--check`, a page that is not up to date, a test of `test` failed, `cad` got a damaged file, a part that cannot be computed, or the name of a part or body that is not there, or `fmt` found a file with syntax errors or, with `--check`, one to be formatted |
+| 2 | The command could not do its work: wrong arguments, a missing file, no installed library for `export`, no density for a part in `cad`, no test for `test`, or an output that cannot be written |
+| 3 | In `test`, no test failed, but at least one could not run |
 
 With code 2, the reason is on standard error.
 
@@ -242,6 +245,8 @@ With code 2, the reason is on standard error.
 | `package` | The packages with versions and sources | Errors; packages with native code |
 | `doc` | The number of files, or with `--check` those not up to date | Errors, warnings and links to the web |
 | `diagram` | The picture, without `--output` | Errors |
+| `test` | The report, or the names with `--list` | |
+| `diff` | The differences, or the picture with `--output -` | Errors |
 
 `run --energy` prints what each part supplied, stored and dissipated, and what left as heat through thermal ports. [What ports carry](language/reference.md#energy) tells which ports count. It also warns if what a component [says about its energy](language/reference.md#energy) does not agree with its equations.
 
@@ -315,3 +320,25 @@ With exit code 2, nothing is written to standard output.
 | those that make a text | `text`, `changed` (whether it differs from the old text), `changes` (each with `kind`, `bodies` and `text`), and `written`, the name of the file or `null` |
 
 If a file cannot be read at all, `cad` writes the errors to standard error in both formats, and nothing to standard output.
+
+`rustscape test --format json` writes an object with `version`, `status` (`passed`, `failed` or `broken`), the numbers `passed`, `failed` and `broken` of tests, and `files`. A test that could not run is `broken`.
+
+| Part | Fields |
+|---|---|
+| `files` | `path`, `tests`, `messages` (diagnostics as above, if the file has mistakes) and `unused`, the stored curves that no test uses |
+| `tests` | `name`, `case` or `null`, `line`, `column`, `status`, `checks` and `messages` |
+| `checks` | `kind` (`limit`, `curve` or `error`), `text`, `line`, `column`, `status`, `variable`, `unit`, `message` in words, and `updated`, whether a curve was stored |
+| | For limits: `lower` and `upper`, one of which can be `null`, the `value` that came and its `time` |
+| | For curves: `first` and `largest`, where the run left the band, each with `time`, `stored`, `value` and `difference`, and `ends`, the last times of the stored curve and of the run if they differ |
+
+Times are in seconds, other numbers in `unit`.
+
+`rustscape diff --format json` writes an object with `version`, `same`, `old` and `new` (the names of the component, or `null` for a version that lacks it), and these lists. `same` is true if nothing differs, or parts were only `moved`.
+
+| List | Fields |
+|---|---|
+| `parts` | `name`, `old_name`, `kind` (`part` or `port`), `changes` (some of `new`, `removed`, `changed`, `renamed`, `moved`), `component`, `old_component`, `values` (each with `name`, `old`, `new`; `null` is the default), `definition` (whether a definition behind the part differs), `old_position` and `new_position` (`place` and `turn`), `old_line` and `new_line` |
+| `connections` | `change` (`new`, `removed` or `changed`), `carrier` (the domain or `signal`), `ends` that stay, `added`, `removed`, `old_lines` and `new_lines` |
+| `others` | `section`, `name` or `null`, `old` and `new` (`text` and `line`, or `null`) |
+| `definitions` | Names of other definitions in the project that the component uses and that differ |
+| `unread` | Names of parts in other languages, which are not compared |

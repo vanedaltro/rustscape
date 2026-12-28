@@ -18,7 +18,7 @@ use crate::process::stop;
 use crate::source::{Location, below};
 
 /// Settings of a caller that would lead Git to another repository.
-const FOREIGN: [&str; 7] = [
+pub(crate) const FOREIGN: [&str; 7] = [
     "GIT_DIR",
     "GIT_WORK_TREE",
     "GIT_INDEX_FILE",
@@ -36,10 +36,10 @@ const SETTINGS: &str = "[core]\n\trepositoryformatversion = 0\n\tbare = true\n";
 const STRANGE: [&str; 3] = ["hooks", "commondir", "config.worktree"];
 
 /// The most files and directories in a commit, also those that are left out.
-const MOST_ENTRIES: usize = 200_000;
+pub(crate) const MOST_ENTRIES: usize = 200_000;
 
 /// The most bytes in the list of them.
-const LONGEST_LIST: u64 = 256 << 20;
+pub(crate) const LONGEST_LIST: u64 = 256 << 20;
 
 /// A repository on this computer that holds what was fetched.
 #[derive(Debug, Clone)]
@@ -273,42 +273,47 @@ impl Repository {
 
     /// Reads objects, each for a path.
     fn objects(&self, wanted: Vec<(String, String)>) -> Outcome<Vec<(String, Vec<u8>)>> {
-        let bad = |error: std::io::Error| failed(&self.address, error);
-        let mut child = self
-            .command(false)
-            .args(["cat-file", "--batch"])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(bad)?;
-        let (input, output) = (child.stdin.take(), child.stdout.take());
-        let names: String = wanted.iter().flat_map(|(object, _)| [object, "\n"]).collect();
-        // Git answers while it reads, so both must happen at the same time.
-        let ask = std::thread::spawn(move || {
-            input.map_or(Ok(()), |mut input| input.write_all(names.as_bytes()))
-        });
-        let read = || -> std::io::Result<Vec<(String, Vec<u8>)>> {
-            let mut output = BufReader::new(output.ok_or(std::io::ErrorKind::BrokenPipe)?);
-            let mut found = Vec::new();
-            for (_, path) in wanted {
-                let mut line = String::new();
-                output.read_line(&mut line)?;
-                let size = line.split_ascii_whitespace().nth(2).and_then(|s| s.parse().ok());
-                let size: usize = size.ok_or(std::io::ErrorKind::InvalidData)?;
-                let mut bytes = vec![0; size];
-                output.read_exact(&mut bytes)?;
-                output.read_exact(&mut [0])?;
-                found.push((path, bytes));
-            }
-            Ok(found)
-        };
-        let found = read();
-        let _ = ask.join();
-        if found.is_err() {
-            stop(&mut child);
-        }
-        child.wait().map_err(bad)?;
-        found.map_err(bad)
+        read_objects(self.command(false), wanted).map_err(|error| failed(&self.address, error))
     }
+}
+
+/// Reads objects, each for a path, with a command that knows the repository.
+pub(crate) fn read_objects(
+    mut command: Command,
+    wanted: Vec<(String, String)>,
+) -> std::io::Result<Vec<(String, Vec<u8>)>> {
+    let mut child = command
+        .args(["cat-file", "--batch"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let (input, output) = (child.stdin.take(), child.stdout.take());
+    let names: String = wanted.iter().flat_map(|(object, _)| [object, "\n"]).collect();
+    // Git answers while it reads, so both must happen at the same time.
+    let ask = std::thread::spawn(move || {
+        input.map_or(Ok(()), |mut input| input.write_all(names.as_bytes()))
+    });
+    let read = || -> std::io::Result<Vec<(String, Vec<u8>)>> {
+        let mut output = BufReader::new(output.ok_or(std::io::ErrorKind::BrokenPipe)?);
+        let mut found = Vec::new();
+        for (_, path) in wanted {
+            let mut line = String::new();
+            output.read_line(&mut line)?;
+            let size = line.split_ascii_whitespace().nth(2).and_then(|s| s.parse().ok());
+            let size: usize = size.ok_or(std::io::ErrorKind::InvalidData)?;
+            let mut bytes = vec![0; size];
+            output.read_exact(&mut bytes)?;
+            output.read_exact(&mut [0])?;
+            found.push((path, bytes));
+        }
+        Ok(found)
+    };
+    let found = read();
+    let _ = ask.join();
+    if found.is_err() {
+        stop(&mut child);
+    }
+    child.wait()?;
+    found
 }

@@ -7,6 +7,7 @@ mod arguments;
 mod cad;
 mod check;
 mod diagram;
+mod diff;
 mod digital;
 mod doc;
 mod explain;
@@ -68,7 +69,7 @@ impl From<rustscape::session::Error> for Refusal {
 /// Stack for the work, the same on every system.
 const STACK: usize = 64 << 20;
 
-const COMMANDS: [&Command; 16] = [
+const COMMANDS: [&Command; 17] = [
     &check::COMMAND,
     &run::COMMAND,
     &test::COMMAND,
@@ -85,6 +86,7 @@ const COMMANDS: [&Command; 16] = [
     &package::COMMAND,
     &doc::COMMAND,
     &diagram::COMMAND,
+    &diff::COMMAND,
 ];
 
 fn main() -> ExitCode {

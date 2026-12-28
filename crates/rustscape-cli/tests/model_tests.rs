@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{Directory, repository};
+use common::{Directory, check_page, repository};
 use serde_json::Value;
 
 /// `y` is twice the time.
@@ -163,4 +163,15 @@ fn the_examples_of_the_documentation_pass() {
     let done = Directory::new().run(&["test", repository().join("docs").to_str().unwrap()]);
     let done = done.with(0);
     assert!(!done.output.contains("note:"), "{done:?}");
+}
+
+#[test]
+fn the_guide_shows_what_the_commands_print() {
+    let page = std::fs::read_to_string(repository().join("docs/model-tests.md")).unwrap();
+    let model = page.replace("\r\n", "\n");
+    let model = model.split("```scape\n").nth(1).unwrap().split("```").next().unwrap();
+    let old = model.replace("{40, 'W/(m^2*K)'}", "{25, 'W/(m^2*K)'}");
+    assert_ne!(old, model);
+    let here = Directory::with(&[("old/motor.scape", &old)]);
+    check_page("model-tests.md", 3, &here, &here.0);
 }

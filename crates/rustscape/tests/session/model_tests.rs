@@ -501,7 +501,7 @@ fn notes_for_github_cannot_be_forged() {
     assert_eq!(
         lines,
         [
-            "::error file=heater.test.toml,line=6,col=3,title=Failed%3A 100%25%2C a%3A%3Ab%3A%3Aerror%3A%3Ac::T <= 1 K%0Awanted at most -272.15 degC, but got 27.613 degC"
+            "::error file=heater.test.toml,line=6,col=3,title=Failed%3A 100%25%2C a%3A%3Ab%3A%3Aerror%3A%3Ac::T <= 1 K%0Awanted at most 1 K, but got 300.763 K"
         ]
     );
     let (begin, end) = TestReport::github_pause("abc");

@@ -540,6 +540,21 @@ empties tight failed 1.810 m
 
 A `TestCheck` says what was wanted, what came and when, as numbers and in words. `print(report)` shows what the command shows, and `report.to_junit()` is for services. In a test for pytest, `assert report.passed, report` is enough.
 
+`Project.difference` compares [two versions of a model](../model-tests.md#two-versions-of-a-model) like the command `rustscape diff`, and `Project.add_revision` reads one from a commit:
+
+```python
+old = rustscape.Project.from_text("tank.scape", TANK)
+new = rustscape.Project.from_text("tank.scape", TANK.replace("drain", "outflow"))
+
+found = old.difference(new)
+print(found.same)
+Path("changes.svg").write_text(found.svg(), encoding="utf-8")
+```
+
+```text
+False
+```
+
 ## The best design
 
 `optimise` finds values that make a measure of a run as small or as large as possible while limits hold. This load is pulled to its place by a spring with a damper. It should come there as early as possible, but never more than 5 cm too far, whether it is light or heavy:

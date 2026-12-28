@@ -300,17 +300,16 @@ struct Channel {
 fn order(wires: &BTreeMap<usize, Vec<(i32, bool)>>) -> Option<Channel> {
     let mut before: BTreeMap<usize, BTreeSet<usize>> =
         wires.keys().map(|wire| (*wire, BTreeSet::new())).collect();
-    let mut heights: BTreeMap<i32, [Option<usize>; 2]> = BTreeMap::new();
+    // Only a picture of two versions has several wires at one port.
+    let mut heights: BTreeMap<i32, [BTreeSet<usize>; 2]> = BTreeMap::new();
     for (wire, ends) in wires {
         for (y, right) in ends {
-            heights.entry(*y).or_default()[usize::from(*right)] = Some(*wire);
+            heights.entry(*y).or_default()[usize::from(*right)].insert(*wire);
         }
     }
-    for sides in heights.values() {
-        if let [Some(left), Some(right)] = sides
-            && left != right
-        {
-            before.get_mut(right)?.insert(*left);
+    for [lefts, rights] in heights.values() {
+        for right in rights {
+            before.get_mut(right)?.extend(lefts.iter().filter(|left| *left != right));
         }
     }
     let mut channel = Channel::default();
@@ -336,13 +335,19 @@ pub fn cells(diagram: &Diagram) -> (Vec<usize>, Vec<usize>, Vec<bool>) {
 }
 
 pub fn arrange(diagram: &Diagram) -> Layout {
+    arrange_with(diagram, &[])
+}
+
+/// Like [`arrange`] with room for notes at the bottom of each block: their
+/// width and height.
+pub fn arrange_with(diagram: &Diagram, notes: &[(i32, i32)]) -> Layout {
     let (columns, rows, turned) = cells(diagram);
     let mut layout = Layout { turned, ..Layout::default() };
     layout.inside =
         diagram.blocks.iter().map(|block| block.inside.as_deref().map(arrange)).collect();
     // Ports at different heights cannot be in each other's way.
-    if !place(diagram, &columns, &rows, false, &mut layout) {
-        place(diagram, &columns, &rows, true, &mut layout);
+    if !place(diagram, (&columns, &rows), notes, false, &mut layout) {
+        place(diagram, (&columns, &rows), notes, true, &mut layout);
     }
     layout
 }
@@ -359,13 +364,17 @@ fn crossing(diagram: &Diagram, wire: usize, rows: &[usize]) -> usize {
 /// is certain if the ports are `staggered`.
 fn place(
     diagram: &Diagram,
-    columns: &[usize],
-    rows: &[usize],
+    (columns, rows): (&[usize], &[usize]),
+    notes: &[(i32, i32)],
     staggered: bool,
     layout: &mut Layout,
 ) -> bool {
     let sizes: Vec<(i32, i32)> = (0..columns.len())
-        .map(|block| size(diagram, block, layout.inside[block].as_ref()))
+        .map(|block| {
+            let (width, height) = size(diagram, block, layout.inside[block].as_ref());
+            let (wide, high) = notes.get(block).copied().unwrap_or_default();
+            (width.max(wide), height + high)
+        })
         .collect();
     let (wide, high) = (count(columns), count(rows));
     let mut widths = vec![0; wide];

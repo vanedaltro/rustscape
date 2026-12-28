@@ -119,6 +119,12 @@
 //! `motor.test.toml`, and says what was wanted, what came and when. See
 //! `docs/model-tests.md`.
 //!
+//! # Two versions
+//!
+//! [`Project::difference`] compares two versions of a model by its parts and
+//! connections and draws what differs, and [`Project::add_revision`] reads one of
+//! them from a commit. See `docs/model-tests.md`.
+//!
 //! # Functions of the program
 //!
 //! An input can follow a function. If it fails, the run stops and the error
@@ -175,6 +181,7 @@
 mod analysis;
 mod assembly;
 mod compiled;
+mod difference;
 mod digital;
 mod digital_run;
 mod error;
@@ -250,6 +257,10 @@ pub use crate::analysis::{
     SearchProgress, SearchReport, SearchStep, Way,
 };
 pub use crate::compiler::Phasor;
+pub use crate::diagram::{
+    ChangeKind, Comparison, ConnectionDifference, OtherDifference, PartDifference, Position,
+    ValueDifference, Written as WrittenText,
+};
 pub use crate::documentation::{Diagram, Pages};
 pub use crate::fmi::import::{
     Imported as Unit, Isolation, Kind as UnitKind, UnitOptions, UnitPort,

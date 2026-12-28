@@ -449,7 +449,9 @@ impl Job<'_> {
                 continue;
             }
             let read = names.limit(&place.text, &cases);
-            match read.and_then(|own| Ok((names.scale_of(&own.measure)?, own))) {
+            match read.and_then(|own| {
+                Ok((names.scale_in(in_case(&place.text, &cases).0, &own.measure)?, own))
+            }) {
                 Ok((scale, limit)) => found.push(OwnLimit { place, limit, scale }),
                 Err(error) => errors.push(self.bench.file.placed(place, error)),
             }

@@ -353,6 +353,21 @@ impl Names {
         Ok(Scale::new(&own, &si, self.only_si))
     }
 
+    /// How the values of a limit are shown: in the unit that its text ends with, or
+    /// else in that of the measure.
+    pub fn scale_in(&self, text: &str, measure: &Measure) -> Read<Scale> {
+        let usual = self.scale_of(measure)?;
+        let (own, _) = self.measured(measure)?;
+        let rest = text.split_once(" within ").map_or(text, |(rest, _)| rest);
+        let value = rest.rsplit_once('=').map_or("", |(_, value)| value);
+        let last = value.rsplit("..").next().unwrap_or(value);
+        let unit = split(last).filter(|(_, unit)| !unit.is_empty());
+        let unit = unit.and_then(|(_, unit)| self.registry.parse(unit).ok());
+        let fits = |unit: &Unit| unit.is_commensurate(&own) && kind(&own, unit) == kind(unit, unit);
+        let unit = unit.filter(|unit| !self.only_si && fits(unit));
+        Ok(unit.map_or(usual, |unit| Scale::new(&unit, "", false)))
+    }
+
     /// Numbers of which each has a unit, or that of the last one, in SI units.
     fn values(&self, texts: &[&str], own: &Unit, what: &str) -> Read<Vec<f64>> {
         let mut parts = Vec::new();

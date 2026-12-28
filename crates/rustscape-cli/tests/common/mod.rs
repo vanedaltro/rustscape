@@ -119,14 +119,18 @@ pub fn check_page(name: &str, least: usize, here: &Directory, folder: &Path) {
     let path = repository().join("docs").join(name);
     let page = std::fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
     let mut written = String::new();
-    let mut commands = 0;
+    let (mut commands, mut model) = (0, "");
     for (index, part) in page.split("```").enumerate() {
         if index > 0 {
             written.push_str("```");
         }
-        if let Some(model) = part.strip_prefix("scape\n") {
-            let name = model.strip_prefix("component ").unwrap().lines().next().unwrap();
-            here.write(&format!("{name}.scape"), model);
+        if let Some(text) = part.strip_prefix("scape\n") {
+            model = text.strip_prefix("component ").unwrap().lines().next().unwrap();
+            here.write(&format!("{model}.scape"), text);
+        }
+        // The tests of the model before them.
+        if let Some(tests) = part.strip_prefix("toml\n").filter(|own| own.contains("[[test]]")) {
+            here.write(&format!("{model}.test.toml"), tests);
         }
         if let Some(problem) = part.strip_prefix("json\n").filter(|own| own.contains("\"vary\"")) {
             here.write("problem.json", problem);
