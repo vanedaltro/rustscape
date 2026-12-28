@@ -45,7 +45,7 @@ fn an_empty_tank_gives_nothing_and_keeps_its_level_above_zero() {
 
 #[test]
 fn a_full_tank_runs_over_like_a_weir() {
-    let mut run = quick(
+    let mut run = bench(
         &format!(
             "{WATER} x = piping.storage.open_tank(level_start = {{0.95, 'm'}}); shut = TL.cap; q = TLS.constant_mass_flow(mdot0 = {{2, 'kg/s'}}); r1 = TL.reservoir;"
         ),
@@ -60,7 +60,9 @@ fn a_full_tank_runs_over_like_a_weir() {
     let above = (2.0 / 1000.0 / (0.62 * 2.0 / 3.0 * rim * (2.0 * G).sqrt())).powf(2.0 / 3.0);
     near(run.value("x.level") - 1.0, above, 1e-3);
     assert!(warnings(&run).contains("runs over"));
-    closes(&mut run, &["q", "x.rim", "x.inlet"]);
+    // The heat of 200 kg of water counts from 0 K, and its digits end at some millijoules.
+    let held = 200.0 * 4200.0 * 293.15;
+    run.audit_beside(&["q", "r1", "x.rim", "x.inlet"], held);
 }
 
 #[test]
@@ -90,7 +92,7 @@ fn an_expansion_vessel_follows_boyle() {
     // Pressure times volume of the gas stays that of the empty vessel.
     let empty = 101_325.0 + 1e5;
     let gas = |p: f64| empty / p;
-    near(run.value("x.fill"), 0.01 + 1.0 - gas(2.5e5), 1e-9);
+    near(run.to(1e-9).value("x.fill"), 0.01 + 1.0 - gas(2.5e5), 1e-9);
     run.to(300.0);
     let p = empty / (gas(2.5e5) - 3.0 / 25.0);
     near(run.value("x.bag.p"), p, 1e-3);

@@ -33,7 +33,8 @@ fn the_robot_drives_to_the_wall_and_stops() {
     assert!((run.value("r.left.counter.count") - 80.0 * turns).abs() <= 1.0);
     // The cells hold two times 2.5 A*hr at about 3.7 V, of which the robot takes 9 J.
     let held = 2.0 * 2.5 * 3600.0 * 3.7;
-    let report = run.audit_beside(&["r.cells.row.store"], held);
+    // Its thermistor stays as warm as the air, so all that it takes is the solver's noise.
+    let report = run.audit_beside(&["r.cells.row.store", "r.warmth"], held);
     assert!(report.total().exchanged > 1.0, "{report}");
     assert!(text(run.run.warnings()).is_empty(), "{}", text(run.run.warnings()));
 }

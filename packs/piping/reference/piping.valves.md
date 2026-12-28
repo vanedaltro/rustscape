@@ -98,6 +98,14 @@ intermediates
     most = piping.valves.kv_flow(Kv_now, dp_choked, rho, dp_choked, dp_laminar);
 end
 
+intermediates(Access = private, Energy = stored)
+    nothing = {0, 'J'};  % The states belong to stems and sensors
+end
+
+intermediates(Access = private, Energy = lost)
+    none = {0, 'W'};
+end
+
 equations
     assert(leak > 0 && leak < 1, 'leak must be between 0 and 1');
     assert(F_L > 0 && F_L <= 1, 'F_L must be above 0 and at most 1');
@@ -237,6 +245,14 @@ intermediates
     F_F = 0.96 - 0.28 * sqrt(p_vapor / p_critical);
     dp_choked = F_L^2 * nozc(max(p_in - F_F * p_vapor, {1, 'Pa'}));
     most = piping.valves.kv_flow(Kv_now, dp_choked, rho, dp_choked, dp_laminar);
+end
+
+intermediates(Access = private, Energy = stored)
+    nothing = {0, 'J'};  % The states belong to stems and sensors
+end
+
+intermediates(Access = private, Energy = lost)
+    none = {0, 'W'};
 end
 
 equations
@@ -659,6 +675,14 @@ intermediates
     most = piping.valves.kv_flow(Kv_now, dp_choked, rho, dp_choked, dp_laminar);
 end
 
+intermediates(Access = private, Energy = stored)
+    nothing = {0, 'J'};  % The states belong to stems and sensors
+end
+
+intermediates(Access = private, Energy = lost)
+    none = {0, 'W'};
+end
+
 equations
     assert(leak > 0 && leak < 1, 'leak must be between 0 and 1');
     assert(F_L > 0 && F_L <= 1, 'F_L must be above 0 and at most 1');
@@ -791,6 +815,14 @@ intermediates
     F_F = 0.96 - 0.28 * sqrt(p_vapor / p_critical);
     dp_choked = F_L^2 * nozc(max(p_in - F_F * p_vapor, {1, 'Pa'}));
     most = piping.valves.kv_flow(Kv_now, dp_choked, rho, dp_choked, dp_laminar);
+end
+
+intermediates(Access = private, Energy = stored)
+    nothing = {0, 'J'};  % The states belong to stems and sensors
+end
+
+intermediates(Access = private, Energy = lost)
+    none = {0, 'W'};
 end
 
 equations

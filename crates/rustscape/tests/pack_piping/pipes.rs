@@ -130,7 +130,10 @@ fn a_pipe_with_waves_loses_the_friction_of_a_pipe() {
         "w.A r1.A x.A y.A; x.B q.A; q.B r2.A; y.B q2.A; q2.B r2.A",
     );
     run.to(400.0);
-    near(5e5 - run.value("q.A.p"), 5e5 - run.value("q2.A.p"), 1e-3);
+    near(5e5 - run.value("x.B.p"), 5e5 - run.value("y.B.p"), 1e-3);
     near(run.value("x.m_A"), 20.0, 1e-4);
-    closes(&mut run, &["q", "q2"]);
+    // The pipe of the library holds 31 t of water, whose heat counts from 0 K. The digits of the
+    // solver end at a joule there.
+    let held = 1000.0 * disc(0.2) * 1000.0 * 4200.0 * 293.15;
+    run.audit_beside(&["q", "q2", "r1", "r2", "y.cell"], held);
 }

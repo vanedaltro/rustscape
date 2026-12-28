@@ -16,7 +16,7 @@ fn tee(options: &str, [a, b, c]: [f64; 3]) -> [f64; 3] {
     closes(&mut run, &["qb", "qc"]);
     let whole = a.abs().max(b.abs()).max(c.abs());
     let dynamic = (whole / disc(0.025)).powi(2) / 2000.0;
-    [run.value("x.A.p"), run.value("x.B.p"), run.value("x.C.p")].map(|p| (p - 9e5) / dynamic)
+    [run.value("w.A.p"), run.value("x.B.p"), run.value("x.C.p")].map(|p| (p - 9e5) / dynamic)
 }
 
 /// Gardel for a flow that divides: loss to the run and to the branch.

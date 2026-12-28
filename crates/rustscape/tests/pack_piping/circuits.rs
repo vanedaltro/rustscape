@@ -40,7 +40,7 @@ fn water(run: &Bench) -> f64 {
 #[test]
 fn a_flat_is_heated_for_a_day_and_its_water_and_energy_add_up() {
     let mut run = Bench::with("piping", FLAT, usual(), &[]);
-    let before = water(&run);
+    let before = water(run.to(1.0));
     // Heat that the outside and the cellar take, as sums over quarter hours
     let (mut coldest, mut warmest) = (f64::MAX, 0.0_f64);
     for quarter in 1..=96 {

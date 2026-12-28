@@ -35,7 +35,7 @@ const CASES: &[Case] = &[
         "p n",
         &[
             ("V_z = {0, 'V'}", "V_z, I_z"),
-            ("T_j = {0, 'K'}", "T_j must be"),
+            ("T_j = {0, 'K'}", "T_j and C"),
             ("R_s = {200, 'Ohm'}", "V_f greater"),
             ("V_k = {2, 'V'}", "V_z must be"),
             ("C = {0, 'F'}", "T_j and C"),

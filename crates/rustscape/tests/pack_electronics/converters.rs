@@ -321,7 +321,7 @@ fn a_charger_charges_with_a_current_and_then_with_a_voltage() {
     run.to(12_000.0);
     assert!(run.value("b.level") > 0.97, "{}", run.value("b.level"));
     assert!(run.value("x.stage.i_L").abs() < 1e-4);
-    run.audit(&["s", "b"]);
+    run.audit(&["s", "b.row.store"]);
     // With pulses it charges with the same current.
     let mut run = run_with(usual(), &charger(PULSES, 0.3));
     run.to(4e-3);

@@ -69,7 +69,7 @@ fn a_duct_has_the_laminar_friction_of_its_shape() {
         let hydraulic = 2.0 * width * height / (width + height);
         let speed = flow / RHO / (width * height);
         let fall = shape / 2.0 * 18.24e-6 * speed * 20.0 / hydraulic.powi(2);
-        near(run.value("q.B.p") - 101_325.0, fall, 2e-3);
+        near(run.value("x.A.p") - 101_325.0, fall, 2e-3);
     }
 }
 

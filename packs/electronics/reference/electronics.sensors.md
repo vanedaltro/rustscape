@@ -909,7 +909,7 @@ temperature at H, and the current that measures it warms it.
 
 **Equations:** v = R(T) i with R(T) = R\_25 exp(B (1/T - 1/298.15 K)), and
 C\_th dT/dt = v i + G\_th (T\_H - T).
-Energy: stores none for the circuit; v i becomes heat, which leaves at H.
+Energy: v i becomes heat. The heat capacity stores it, and it leaves at H.
 Limits: real sensors deviate by up to some 1 K at 0 and 100 degC, because B changes, and by about 3 K at -40 degC.
 The default values are typical of a bead with 10 kOhm. electronics.data\_sheets.thermistor\_constant
 finds B from two points.
@@ -964,11 +964,11 @@ branches
 end
 
 intermediates(Access = private, Energy = stored)
-    nothing = {0, 'J'};
+    warm = C_th * T;
 end
 
 intermediates(Access = private, Energy = lost)
-    warmth = v * i;
+    warmth = -Q;
 end
 
 equations
@@ -1081,11 +1081,11 @@ branches
 end
 
 intermediates(Access = private, Energy = stored)
-    nothing = {0, 'J'};
+    warm = C_th * T;
 end
 
 intermediates(Access = private, Energy = lost)
-    warmth = v * i;
+    warmth = -Q - Q_C;
 end
 
 equations

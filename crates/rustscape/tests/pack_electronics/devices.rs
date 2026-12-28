@@ -66,7 +66,8 @@ fn a_thermostat_keeps_water_warm() {
     }
     // The sensor needs 10 s to follow, so it goes a little farther.
     assert!(low > 309.5 && high < 311.2, "{low} {high}");
-    run.audit(&["cells.row.store", "room", "x.pump"]);
+    // The bench holds the end of the room, from which the cold side takes heat.
+    run.audit(&["bench", "cells.row.store", "room", "x.pump"]);
 }
 
 #[test]

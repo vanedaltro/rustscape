@@ -26,7 +26,8 @@ fn calling(function: &str, arguments: &str, units: &[&str]) -> String {
 #[track_caller]
 fn gives(function: &str, arguments: &str, wanted: &[(&str, f64)], share: f64) {
     let units: Vec<&str> = wanted.iter().map(|(unit, _)| *unit).collect();
-    let run = Bench::new("piping", &calling(function, arguments, &units));
+    let mut run = Bench::new("piping", &calling(function, arguments, &units));
+    run.to(1e-9);
     for (k, (_, value)) in wanted.iter().enumerate() {
         near(run.value(&format!("xp{}", k + 1)), *value, share);
     }

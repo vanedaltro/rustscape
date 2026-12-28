@@ -233,7 +233,8 @@ fn a_constant_gate_current_needs_the_time_of_the_plateau() {
         ],
         "g.n t.g z.n; load.n t.d d.p; d.n s.p load.p; g.p t.s s.n z.p 0",
     ));
-    let begins = passes(&mut run, "t.d.v", 18.0, 1e-9, 1e-9);
+    // The load lifts the drain from 0 V within some nanoseconds first.
+    let begins = passes(&mut run, "t.d.v", 18.0, 1e-8, 1e-9);
     let ends = passes(&mut run, "t.d.v", 2.0, begins + 1e-9, 1e-9);
     // The channel also takes the current of C_oss, which bends the plateau a little.
     near(ends - begins, 60e-12 * 16.0 / 1e-3, 0.02);

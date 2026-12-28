@@ -36,11 +36,11 @@ component thermocouple < foundation.electrical.branch
     end
 
     intermediates(Access = private, Energy = stored)
-        nothing = {0, 'J'};
+        warm = C_th * T;
     end
 
     intermediates(Access = private, Energy = lost)
-        warmth = v * i;
+        warmth = -Q - Q_C;
     end
 
     equations
