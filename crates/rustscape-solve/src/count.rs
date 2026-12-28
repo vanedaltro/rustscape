@@ -1,10 +1,10 @@
 //! Counts what a run does and what interrupts it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::time::Duration;
 
-use rustscape_compile::SymbolId;
-use rustscape_ir::{ExprId, Model, Op, Origin, UnaryOp};
+use rustscape_compile::{SymbolId, System};
+use rustscape_ir::{ExprId, Graph, Model, Op, Origin, UnaryOp};
 
 use crate::event::Cause;
 use crate::profile::Shared;
@@ -88,6 +88,37 @@ impl Counts {
     }
 }
 
+/// A condition without a text.
+const NAMELESS: &str = "a condition";
+
+/// Whether two expressions of different graphs are the same.
+fn alike(one: (&Graph, ExprId), other: (&Graph, ExprId)) -> bool {
+    let mut pending = vec![(one.1, other.1)];
+    let mut seen = HashSet::new();
+    while let Some((a, b)) = pending.pop() {
+        if !seen.insert((a, b)) {
+            continue;
+        }
+        let (a, b) = (one.0.op(a), other.0.op(b));
+        let (left, right) = (a.operands(), b.operands());
+        if left.len() != right.len() || std::mem::discriminant(a) != std::mem::discriminant(b) {
+            return false;
+        }
+        let same = match (a, b) {
+            (Op::Unary(a, _), Op::Unary(b, _)) => a == b,
+            (Op::Binary(a, ..), Op::Binary(b, ..)) => a == b,
+            (Op::Element(_, a), Op::Element(_, b)) => a == b,
+            // Without operands, an operation is all there is to compare.
+            _ => !left.is_empty() || a == b,
+        };
+        if !same {
+            return false;
+        }
+        pending.extend(left.into_iter().zip(right));
+    }
+    true
+}
+
 /// The conditions of the conditionals in an expression of the model, as text.
 /// Generated equations can have hundreds of them, and long ones.
 fn conditions_text(model: &Model, root: ExprId) -> String {
@@ -108,7 +139,7 @@ fn conditions_text(model: &Model, root: ExprId) -> String {
         }
     }
     match (texts.as_slice(), others) {
-        ([], 0) => "a condition".to_owned(),
+        ([], 0) => NAMELESS.to_owned(),
         ([], _) => "the condition `...`".to_owned(),
         ([only], 0) => format!("the condition `{only}`"),
         (_, 0) => format!("one of the conditions `{}`", texts.join("`, `")),
@@ -185,6 +216,33 @@ impl Simulator {
         }
     }
 
+    /// The equation of the model that contains a condition of a system.
+    fn behind_condition(
+        &self,
+        system: &System,
+        graph: &Graph,
+        condition: ExprId,
+    ) -> Option<&rustscape_ir::Equation> {
+        let own = self.model.graph();
+        for (row, root) in self.model.residuals().into_iter().enumerate() {
+            let choices = own.reachable(&[root]).into_iter();
+            let found: Vec<ExprId> = choices
+                .filter_map(|id| match own.op(id) {
+                    Op::Select(condition, ..) => Some(*condition),
+                    _ => None,
+                })
+                .collect();
+            if found.is_empty() {
+                continue;
+            }
+            let (put, found) = system.express(&found);
+            if found.into_iter().any(|id| alike((&put, id), (graph, condition))) {
+                return self.model.equation_behind(row);
+            }
+        }
+        None
+    }
+
     pub(crate) fn describe_source(&self, source: Counted) -> (String, String, Origin) {
         let model = self.model.model();
         let equation = |equation: &rustscape_ir::Equation| {
@@ -201,7 +259,7 @@ impl Simulator {
         let unknown = || {
             let origin =
                 Origin::Generated { reason: "equations".into(), from: vec![model.name.clone()] };
-            ("a condition".to_owned(), model.name.clone(), origin)
+            (NAMELESS.to_owned(), model.name.clone(), origin)
         };
         match source {
             Counted::Cause(cause) => {
@@ -213,7 +271,14 @@ impl Simulator {
                 let (system, condition) = (&plan.system, plan.conditions[k]);
                 let mut rows = system.equations().iter().enumerate();
                 let row = rows.find(|(_, row)| uses(plan.graph(), **row, condition));
-                row.and_then(|(row, _)| system.source(row)).map_or_else(unknown, equation)
+                let source = row.and_then(|(row, _)| system.source(row));
+                let direct = source.map_or_else(unknown, equation);
+                if direct.0 != NAMELESS {
+                    return direct;
+                }
+                // The equation with the condition was put into another one.
+                let behind = self.behind_condition(system, plan.graph(), condition);
+                behind.map_or(direct, equation)
             }
             Counted::Signal(k) => {
                 let graph = self.model.graph();
