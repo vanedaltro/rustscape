@@ -525,7 +525,8 @@ impl FitQuestion {
                 format!(", much larger than that of {} in the fitted data", shown(own.mean))
             });
             let error = shown(checked.mean);
-            let text = format!("the error of `{name}` in the check data{place} is {error}{fitted}");
+            let of = place.replacen(" in ", " of ", 1);
+            let text = format!("the error of `{name}` in the check data{of} is {error}{fitted}");
             notes.push(Diagnostic::warning("check-failed", text).help(
                 "the parameters or the model do not hold there; look at the curves before you \
                  use them",

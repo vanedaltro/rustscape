@@ -1,0 +1,17 @@
+component cooling
+% A cell that cools in a chamber
+  inputs
+    chamber = {27, 'degC'};
+  end
+  parameters
+    R = {5, 'K/W'};         % between the cell and the air
+    C = {60, 'J/K'};        % heat capacity of the cell
+    start = {43, 'degC'};   % temperature at the beginning
+  end
+  variables
+    surface = {value = start, priority = priority.high};
+  end
+  equations
+    R*C*der(surface) == chamber - surface;
+  end
+end

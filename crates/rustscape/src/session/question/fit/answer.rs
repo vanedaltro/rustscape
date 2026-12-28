@@ -9,10 +9,18 @@ use super::super::answer::{machine_readable, plural, quote, short};
 use super::{FitError, FitQuestion, FittedSeries, FoundFit};
 use crate::session::{AnswerFormat, Estimate, FitSeries, PointUse};
 
-/// A difference for people with its unit.
+/// A difference for people with its unit. Of an error, three digits matter.
 pub(super) fn difference(value: f64, scale: &Scale) -> String {
-    let unit = if scale.unit == "1" { "" } else { &scale.unit };
-    format!("{} {unit}", short(scale.difference(value))).trim_end().to_owned()
+    let unit = match &*scale.unit {
+        "1" => "",
+        // Not a point on the scale.
+        "degC" => "K",
+        "degF" => "deltadegF",
+        unit => unit,
+    };
+    let value = scale.difference(value);
+    let rounded = format!("{value:.2e}").parse().unwrap_or(value);
+    format!("{} {unit}", short(rounded)).trim_end().to_owned()
 }
 
 /// What is known about a parameter, for programs.

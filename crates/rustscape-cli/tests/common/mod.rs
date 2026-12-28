@@ -128,6 +128,9 @@ pub fn check_page(name: &str, least: usize, here: &Directory, folder: &Path) {
             let name = model.strip_prefix("component ").unwrap().lines().next().unwrap();
             here.write(&format!("{name}.scape"), model);
         }
+        if let Some(table) = part.strip_prefix("csv\n") {
+            here.write("measured.csv", table);
+        }
         if let Some(problem) = part.strip_prefix("json\n").filter(|own| own.contains("\"vary\"")) {
             here.write("problem.json", problem);
         }

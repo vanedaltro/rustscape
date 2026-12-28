@@ -381,6 +381,7 @@ $ rustscape fmt circuit charger cooling --check
 
 - [The tutorial for users of Verilog-A](verilog-a.md) uses modules in Verilog-A, alone and as parts of a circuit.
 - [Gears and a controller for a robot arm](robot-arm.md) lets the command find the best design, and explains the answer.
+- [Parameters from a measurement](measurement.md) finds the thermal resistance of a battery cell, and what the measurement does not tell.
 - [A crane in a notebook](notebook.md) builds, runs, fits and improves a model in Python, with sliders for a run that goes on.
 - [How models are written](../language/reference.md) explains the whole language.
 - [The command line](../command-line.md) describes exit codes and output for scripts.

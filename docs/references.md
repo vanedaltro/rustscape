@@ -89,7 +89,7 @@ Used by the package `packs/battery`:
 
 - Heat of a cell: D. Bernardi, E. Pawlikowski and J. Newman, J. Electrochem. Soc. 132, 5 (1985), without the terms for mixing and phase changes.
 - Wear: capacity falls with a power of the charge that passed, as in J. Wang et al., J. Power Sources 196, 3942 (2011), and with the square root of time by the growth of a layer, as in M. Broussely et al., J. Power Sources 97-98, 13 (2001). The numbers are our own typical values.
-- Measured discharges: C.-H. Chen et al., J. Electrochem. Soc. 167, 080534 (2020), with the [data](https://doi.org/10.5281/zenodo.4032561) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). `cargo xtask battery-data DIRECTORY` fetches them and writes the shortened copy `packs/battery/data/lg_m50.csv`.
+- Measured discharges: C.-H. Chen et al., J. Electrochem. Soc. 167, 080534 (2020), with the [data](https://doi.org/10.5281/zenodo.4032561) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). `cargo xtask battery-data DIRECTORY` fetches them and writes the shortened copy `packs/battery/data/lg_m50.csv`. The [tutorial about measurements](tutorial/measurement.md) uses a part of it, in `docs/tutorial/measurement/cell-2.csv`, `cell-3.csv` and `cell-4.csv`.
 
 ## Fluids
 
