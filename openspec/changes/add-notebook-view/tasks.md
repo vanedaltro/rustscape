@@ -7,8 +7,8 @@
 
 ## 2. Live
 
-- [ ] 2.1 Add the extra `notebook` with the view of a run, with pause, pace and sliders for inputs, and verify that results are those of a run without it
-- [ ] 2.2 Show the progress of fits and of searches for a design, and verify that stopping a cell ends them
+- [x] 2.1 Add the extra `notebook` with the view of a run, with pause, pace and sliders for inputs, and verify that results are those of a run without it
+- [x] 2.2 Show the progress of fits and of searches for a design, and verify that stopping a cell ends them
 
 ## 3. Use
 

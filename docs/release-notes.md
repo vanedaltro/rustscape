@@ -28,6 +28,7 @@ Each of these can happen in a run that ends without an error. "Warns" says wheth
 | An analysis of [noise](bindings.md#analyses) of a circuit with parts of the library or of a SPICE netlist | Their noise is missing, also that of resistors, and `kf`, `af` and `nlev` do nothing. Without other sources the result is zero. Only sources in Verilog-A and in compiled compact models count | no | Write the parts whose noise matters in Verilog-A, and look at the list of sources in the result |
 | The mass of a [mesh](multibody.md) with a density, if its surface cuts through itself | Mass, centre and inertia | no | Repair the mesh, or give the mass as numbers |
 | A network is split with a [coupler](large-networks.md) whose delay is too long | Everything near the coupler | the report has the largest error; the run ends only if the coupler has a `limit` | Set `limit`, or compare with a run in one piece |
+| A [search for the best design](bindings.md#the-best-design) among more whole numbers and lists than it computes | A better design can exist. In a test with 5.8 million combinations the search missed the best one | the answer says that it only searched | Allow more combinations, or search again with fewer choices |
 | Sensitivities after an event | They may be wrong | `uncertain-sensitivity` | Compare with two runs |
 
 These differences are intended, but can surprise:
@@ -58,6 +59,8 @@ These differences are intended, but can surprise:
 | [Compiled compact models](osdi.md) | A library that the tests build, and by hand those of OpenVAF | A library that a compiler wrote in version 0.4 or 0.5. The comparison with the same models in Verilog-A is not finished |
 | [FMI](fmi.md) | Export and import again in the tests; by hand, the reference units of the Modelica Association | See 0.6 below |
 | [Analyses](bindings.md): operating points, linear models, sweeps, sensitivities, fits, noise | Closed forms | Noise of the parts of the library and of SPICE netlists, see above |
+| [Search for the best design](bindings.md#the-best-design) | Published problems whose best place is known, and closed forms; the same bits in all languages | |
+| [Notebooks](bindings/python.md#in-a-notebook) | JupyterLab in Chromium and Firefox on macOS | Notebook 7, VS Code, Colab, Linux and Windows |
 | [Large networks](large-networks.md), with threads and in pieces | The same results with 1 to 16 threads. Pieces are compared with the same network in one piece | There are no couplers for fluids other than isothermal liquids |
 | [Fixed steps and C code](realtime.md) | The engine itself on all conformance cases that allow it, and [an ESP32](realtime-boards.md) | Other boards. Two of six models are too slow for real time there |
 | [C, C++, Python and Lua](bindings.md) | One scenario that must give the same bits as in Rust | See 0.3 below |

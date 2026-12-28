@@ -7,7 +7,7 @@ Finds the parameters with which a model reaches a goal best and keeps the limits
 ## ADDED Requirements
 
 ### Requirement: Best design
-The system SHALL find values of chosen parameters, within their limits, that make a goal as small or as large as possible while all stated limits hold. Goals and limits SHALL be the end, the largest or smallest value, the mean or the integral of a variable, or the time when it reaches a value. A time that never comes SHALL be reported as such and not as a number. If a model ends its run early, means and integrals SHALL go to that end.
+The system SHALL find values of chosen parameters, within their limits, that make a goal as small or as large as possible while all stated limits hold.
 
 #### Scenario: Known optimum
 - **WHEN** a published test problem with limits is solved
@@ -16,6 +16,13 @@ The system SHALL find values of chosen parameters, within their limits, that mak
 #### Scenario: Limit along a run
 - **WHEN** a variable must stay below a value during the whole run
 - **THEN** it does so between the recorded times too
+
+### Requirement: Goals and limits
+Goals and limits SHALL be the end, the largest or smallest value, the mean or the integral of a variable, or the time when it reaches a value. Rust and Python SHALL also accept a function of a finished run. If a model ends its run early, means and integrals SHALL go to that end.
+
+#### Scenario: Time that never comes
+- **WHEN** a goal is the time when a variable reaches a value, and it never does
+- **THEN** the progress and the answer say so and give no number
 
 ### Requirement: Whole numbers and lists
 The system SHALL accept parameters that are whole numbers and those chosen from a list of values or parts. It SHALL compute all combinations up to a number that the user can set, and SHALL say in the answer when it only searched among them.
@@ -46,7 +53,7 @@ The system SHALL say which limits decide the design, how strongly the goal react
 - **THEN** the system names limits that conflict and the design that comes closest
 
 ### Requirement: Repeatable answers
-The system SHALL give identical answers for every number of threads and in every language.
+The system SHALL give identical answers for every number of threads, in every language and on the command line.
 
 #### Scenario: One and many threads
 - **WHEN** a search is done with 1, 4 and 16 threads

@@ -18,7 +18,7 @@ The system SHALL show the diagram of a model, the curves of results and the moti
 - **THEN** its text is as before
 
 ### Requirement: Saved notebooks
-Pictures SHALL stay visible in a saved notebook that is opened without a network and without the package.
+Pictures SHALL stay visible in a saved notebook that is opened without a network and without the package. If a page was loaded again during a run, the user SHALL be able to get the last picture by showing the view in a cell again.
 
 #### Scenario: Notebook of somebody else
 - **WHEN** a saved notebook with motion is opened on a computer without the package
@@ -39,7 +39,7 @@ Names and texts of a model SHALL never run as code in a notebook.
 - **THEN** the notebook shows it as text
 
 ### Requirement: Live view
-The system SHALL offer an extra that shows a run while it goes on, and lets the user pause it, choose its pace and change its inputs.
+The system SHALL offer an extra that shows a run while it goes on, and lets the user pause it, choose its pace and change its inputs. The system SHALL show the progress of fits and of searches for a design without that extra. While a cell waits for a run, the view SHALL say that controls answer after the cell.
 
 #### Scenario: Same results
 - **WHEN** a run is shown and nobody changes an input
@@ -48,3 +48,7 @@ The system SHALL offer an extra that shows a run while it goes on, and lets the 
 #### Scenario: Stopped cell
 - **WHEN** the user stops the cell of a run
 - **THEN** the run ends and keeps its results up to then
+
+#### Scenario: Stopped search
+- **WHEN** the user stops the cell of a search for a design
+- **THEN** the search ends, and the view keeps the best design so far
