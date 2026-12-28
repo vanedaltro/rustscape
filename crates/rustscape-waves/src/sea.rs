@@ -156,6 +156,14 @@ fn draws(seed: u64, what: Draw) -> Random {
 }
 
 impl Sea {
+    /// A sea of waves that are known one by one, in water with a depth in metres
+    /// and with gravity in m/s^2. It has no soft start.
+    #[must_use]
+    pub fn of(waves: Vec<Wave>, depth: f64, gravity: f64) -> Self {
+        let repeats = if let [only] = waves[..] { Some(2.0 * PI / only.frequency) } else { None };
+        Self { waves, depth, gravity, soft_start: 0.0, left_out: 0.0, repeats }
+    }
+
     /// One regular wave with a height from trough to crest in metres and a period
     /// in seconds. It has a crest at the origin at the time zero.
     ///

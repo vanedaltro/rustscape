@@ -550,7 +550,15 @@ impl<'p> Elaborator<'_, 'p> {
         let fits = |own: &&&str| {
             super::units().parse(own).is_ok_and(|wanted| wanted.is_commensurate(unit))
         };
-        if units.iter().any(|own| fits(&own)) {
+        if let Some(own) = units.iter().find(|own| fits(own)) {
+            if super::units().parse(own).is_ok_and(|wanted| wanted.mixes_cycles_and_angle(unit)) {
+                let message =
+                    format!("`{unit}` and `{own}` differ by a factor of 2*pi that is not applied");
+                let warning = Diagnostic::warning("suspicious-value", message)
+                    .at(&self.origin(span), format!("has unit {unit}"))
+                    .help("multiply the frequency by 2*pi to get an angular velocity");
+                self.report(warning);
+            }
             return Ok(());
         }
         let message = format!("`{}` must have the unit {}", setting.name, listed(units));

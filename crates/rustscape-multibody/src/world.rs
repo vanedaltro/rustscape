@@ -33,13 +33,13 @@ impl<T: Scalar> Moving<T> {
     }
 
     /// The velocity of a place.
-    fn at(&self, place: &Vector<T>) -> Vector<T> {
+    pub fn at(&self, place: &Vector<T>) -> Vector<T> {
         let Spatial { angular, linear } = &self.speed;
         moving_with(&self.pose.position, (angular, linear), place)
     }
 
     /// A force at a place as the segment itself sees it.
-    fn load(&self, place: &Vector<T>, force: &Vector<T>) -> Spatial<T> {
+    pub fn load(&self, place: &Vector<T>, force: &Vector<T>) -> Spatial<T> {
         let arm = sub(place, &self.pose.position);
         Spatial {
             angular: times_transposed(&self.pose.rotation, &cross(&arm, force)),
@@ -99,7 +99,7 @@ pub(crate) fn moving<T: Scalar>(
 }
 
 /// The motion of what a body is fixed to.
-fn carrier<T: Scalar>(moving: &[Option<Moving<T>>], seat: &Seat) -> Moving<T> {
+pub(crate) fn carrier<T: Scalar>(moving: &[Option<Moving<T>>], seat: &Seat) -> Moving<T> {
     let own = seat.segment.and_then(|segment| moving[segment].clone());
     own.unwrap_or_else(Moving::ground)
 }

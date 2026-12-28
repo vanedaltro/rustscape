@@ -1438,11 +1438,13 @@ dependencies = [
 name = "rustscape-multibody"
 version = "0.1.0"
 dependencies = [
+ "libm",
  "roxmltree",
  "rustscape-compile",
  "rustscape-ir",
  "rustscape-solve",
  "rustscape-units",
+ "rustscape-waves",
  "serde_json",
 ]
 

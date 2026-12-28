@@ -276,7 +276,7 @@ A closed loop whose bars all lie in one line, such as a flat parallelogram, can 
 
 ## Bodies in water
 
-Linear theory describes a floating body by matrices with six rows, which programs for potential flow compute. A mechanism takes three kinds of them. This sphere of 10 m floats half under water, is let go 1 m above its rest and makes waves:
+Linear theory describes a floating body by matrices with six rows, which programs for potential flow compute. [`rustscape waves write --mechanism`](water.md#several-bodies-in-all-motions) makes a mechanism from their files. It takes three kinds of matrices. This sphere of 10 m floats half under water, is let go 1 m above its rest and makes waves:
 
 ```scape
 mechanism buoy
@@ -327,7 +327,55 @@ WEC-Sim, whose files have the same matrices, multiplies the added mass by the ac
 
 A mechanism with water and ports tells an [account of energy](language/reference.md#energy) what it stores and loses. All that contacts, stops, beams, given motions and the memory take counts as lost, and as a gain when they give it back.
 
-Not here yet: waves, drag and currents.
+**Size.** Linear theory is for motions that are small against the body. A run warns once when a body with buoyancy moves by more than a fifth of its size away from rest, and again at half and at the whole size. Tilting counts as the way of a point that is half the size away. The size is the smallest extent of the shapes of the body, unless `size`, or `of_size`, says it. A body without both gets no warning.
+
+### Waves, currents and drag
+
+A mechanism can have one sea. Its waves push bodies and move the water around slender parts:
+
+```scape
+mechanism pile
+% A round pile in a wave and a current
+  parameters
+    rho = {1025, 'kg/m^3'};              % Density of the water
+    d = {1, 'm'};                        % Diameter
+    l = {2, 'm'};                        % Length of the piece
+  end
+  bodies
+    pile = cylinder({3, 't'}, d/2, l);
+  end
+  joints
+    clamp = fixed(ground, pile, on_parent = {[0 0 -5], 'm'});
+  end
+  contacts
+    sea = waves(frequencies = {0.8, 'rad/s'}, amplitudes = {1, 'm'}, ...
+        depth = {20, 'm'}, soft_start = {10, 's'}, ...
+        current = {[0.5 0 0], 'm/s'}, current_depth = {20, 'm'}, current_power = 1/7);
+    water = morison(pile, [0 0 1], drag = rho/2 * d * l * [0 1.2], ...
+        displaced = rho * pi/4 * d^2 * l, added = rho * pi/4 * d^2 * l * [0 1]);
+  end
+end
+```
+
+| Text | Rust | Is |
+|---|---|---|
+| `waves` | `waves`, `Waves` | The sea, the forces of its waves on bodies, and a current |
+| `drag` | `drag`, `Drag` | A linear and a quadratic matrix against the velocity of a body |
+| `morison` | `morison`, `Morison` | The force on a piece of a slender body, from the speed and the acceleration of the water there |
+
+**Waves** are a sum of cosines. For each body and each wave there are the size and the angle of a force and a moment, as programs for potential flow give them for the place where the body rests. They act along the axes of the ground. Each wave needs one cosine and one sine at a time, however many bodies there are. During `soft_start`, heights, forces and the motion of the water grow together.
+
+**The current** is steady and level. It is that of the surface everywhere, or it changes with the depth as `(1 + z/current_depth)^current_power`, with nothing below. It acts on `drag` and `morison` only. It does not change the waves, and `added_mass` counts the speed against the ground also in a current: a long body with a large `added_mass` that drifts fast and at an angle feels a moment that a current would not cause.
+
+**`drag`** counts the velocity against the current and not against the waves, because the forces of the waves have the motion of the water in them already. The quadratic matrix is multiplied by `v*abs(v)`, each velocity by itself.
+
+**`morison`** is for parts that are thin against the length of the waves. It has the speed and the acceleration of the water against those of the part, along its axis and across it. Its added mass is inertia as well, but without the products of velocities of `added_mass`, which the formula of Morison does not have. Do not give a body both this and the matrices for the same volume, or the water counts twice. Several pieces make a long part. The lift of water at rest is not in it, also not with `displaced`; that is `buoyancy`. Three more things are left out:
+
+- The water at rest ends at `z = 0`, and the force is that of the place where the piece rests. A piece that rests above the surface, or in the seabed, is an error if there are waves. So a pile gets no force between the surface at rest and the crest.
+- Products of the speed of the water and its slope, and waves that a current stretches.
+- The lift from eddies that leave the part to its sides.
+
+A body rests where its `buoyancy` says, or where it starts if it has none.
 
 ## Moments without a run
 

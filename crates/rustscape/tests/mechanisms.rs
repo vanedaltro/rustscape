@@ -379,6 +379,9 @@ fn listed_results_are_the_real_ones() {
             (ItemClass::Contact, "added_mass") => ("contacts", "added_mass(d)".into()),
             (ItemClass::Contact, "buoyancy") => ("contacts", "buoyancy(d)".into()),
             (ItemClass::Contact, "memory") => ("contacts", "memory(d, rates = {-1, '1/s'})".into()),
+            (ItemClass::Contact, "waves") => ("contacts", "waves()".into()),
+            (ItemClass::Contact, "drag") => ("contacts", "drag(d)".into()),
+            (ItemClass::Contact, "morison") => ("contacts", "morison(d, [0 0 1])".into()),
             (ItemClass::Contact, name) => ("contacts", format!("{name}(ground, d)")),
             (ItemClass::Constraint, "rod") => ("constraints", "rod(c, d, {1, 'm'})".into()),
             (ItemClass::Constraint, "gear") => ("constraints", "gear(jb, ja, 2)".into()),
@@ -628,6 +631,17 @@ fn settings_that_cannot_work_are_reported() {
     let found = joint("start = {1, 'm'}, follow = {2, 'm'} * cos({1, 'rad/s'} * time)");
     check(&found, "[start-not-met] warning: `ja` starts where its given motion does, at 2 m");
     assert_eq!(joint("start = {2, 'm'}, follow = {2, 'm'} * cos({1, 'rad/s'} * time)"), "");
+
+    // Waves without a height, and a frequency that counts turns.
+    let slide = "ja = prismatic(ground, a, [0 0 1]);";
+    let sea = |frequency: &str| {
+        with(slide, &format!("contacts\nsea = waves(frequencies = {frequency});\nend"))
+    };
+    check(&sea("{1, 'rad/s'}"), "`frequencies` need `amplitudes`, one for each wave");
+    let found = sea("{0.1, 'Hz'}, amplitudes = {1, 'm'}");
+    check(&found, "warning: `Hz` and `rad/s` differ by a factor of 2*pi that is not applied");
+    assert_eq!(sea("{1, 'rad/s'}, amplitudes = {1, 'm'}"), "");
+    assert_eq!(sea("2*pi * {0.1, 'Hz'}, amplitudes = {1, 'm'}"), "");
 
     // A mass at a point cannot turn, also if another motion of its joint is
     // given.
@@ -1141,12 +1155,29 @@ fn swing(time: f64) -> f64 {
     y[0]
 }
 
+/// The force on the pile in the guide, 5 m below the surface.
+fn pushed(time: f64) -> f64 {
+    let (w, depth, z) = (0.8_f64, 20.0, -5.0);
+    let mut k = w * w / G;
+    for _ in 0..200 {
+        k = w * w / (G * (k * depth).tanh());
+    }
+    let part = (k * (z + depth)).cosh() / (k * depth).sinh();
+    let current = 0.5 * (1.0 + z / depth).powf(1.0 / 7.0);
+    let speed = w * part * (w * time).cos() + current;
+    let change = -w * w * part * (w * time).sin();
+    let drag = 0.5 * 1025.0 * 1.2 * 2.0 * speed * speed.abs();
+    drag + 2.0 * 1025.0 * TAU / 8.0 * 2.0 * change
+}
+
 #[test]
 fn examples_in_the_guide_run() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/multibody.md");
     let page = std::fs::read_to_string(path).unwrap().replace("\r\n", "\n");
     let blocks: Vec<&str> = page.split("```scape\n").skip(1).collect();
-    let [arm, board, wiper, buoy, lever] = blocks[..] else { panic!("{} examples", blocks.len()) };
+    let [arm, board, wiper, buoy, pile, lever] = blocks[..] else {
+        panic!("{} examples", blocks.len())
+    };
     let run = done(arm.split("```").next().unwrap(), "arm", 0.0);
     // The tip of a link of 0.5 m that hangs 60 degrees below x.
     near(run.value("tip.z", None).unwrap(), -0.5 * (TAU / 6.0).sin(), 1e-9);
@@ -1165,6 +1196,8 @@ fn examples_in_the_guide_run() {
     let height = swing(10.0);
     near(found.value("heave.q", None).unwrap(), height, 1e-5);
     assert!(height.abs() < 0.9);
+    let run = done(pile.split("```").next().unwrap(), "pile", 12.0);
+    near(run.value("water.fx", None).unwrap(), pushed(12.0), 1e-3);
     // The corner of a cube with edges of 1 m, cut off: its middle is at a
     // quarter of each edge, and about each edge the square of its radius of
     // gyration is 0.2 m^2.

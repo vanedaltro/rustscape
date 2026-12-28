@@ -18,9 +18,11 @@ default = ["water"]
 water = []
 
 [dependencies]
+libm.workspace = true
 roxmltree.workspace = true
 rustscape-ir.workspace = true
 rustscape-units.workspace = true
+rustscape-waves.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]

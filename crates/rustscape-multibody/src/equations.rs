@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use rustscape_ir::{
     Action, BinaryOp, Component, ComponentBuilder, Diagnostic, DomainBuilder, DomainId, Expr,
-    ExprKind, Library, NodeRef, Origin, Priority, Shape, UnaryOp,
+    ExprKind, Library, NodeRef, Origin, Priority, Shape, Trigger, UnaryOp,
 };
 use rustscape_units::Unit;
 
@@ -23,6 +23,7 @@ use crate::dynamics::{Naming, Quantity, accelerations, frames, loads, velocities
 use crate::joint::Motion;
 use crate::math::{Frame, Spatial, quaternion_product};
 use crate::mechanism::PortKind;
+use crate::sea::{Seen, flows};
 use crate::symbol::Symbol;
 use crate::water::{Water, afloat, still};
 use crate::world::{self, Access};
@@ -439,6 +440,15 @@ impl Assembled {
             }
             states = rest;
         }
+        for felt in flows(self, &moving, &0.0, &mut |x| x) {
+            for (segment, load) in felt.loads {
+                outside[segment] = outside[segment].plus(&load);
+            }
+            let result = |(name, _, value): (String, Seen, f64)| {
+                (format!("{}.{name}", felt.wet.name), value)
+            };
+            naming.values.extend(felt.seen.into_iter().map(result));
+        }
         world::efforts(&self.mechanism, layout, (&positions, &rates), &mut naming);
         let states = (&positions[..], &rates[..], &changes[..]);
         let moved = accelerations(layout, &frames, &speeds, states, gravity, &mut naming);
@@ -549,6 +559,9 @@ impl Assembled {
             push(still(mechanism, layout, &moving, &mut |x| w.keep(x)));
             w.done()?;
             let (loads, power) = self.memories(&mut w, &speeds)?;
+            push(loads);
+            taken = taken + power;
+            let (loads, power) = self.streams(&mut w, &moving)?;
             push(loads);
             taken = taken + power;
             let stored = self.floats(&mut w, &moving)?;
@@ -839,6 +852,37 @@ impl Assembled {
         Ok((loads, taken))
     }
 
+    /// Adds what waves, currents and drag do. Returns the forces and the power that
+    /// they take.
+    #[inline(never)]
+    fn streams(
+        &self,
+        w: &mut Writer,
+        moving: &[Option<world::Moving<Symbol>>],
+    ) -> Built<(world::Loads<Symbol>, Symbol)> {
+        let (mut loads, mut taken) = (Vec::new(), Symbol::from(0.0));
+        let time = Expr::time() / Expr::quantity(1.0, "s");
+        let time = w.atom(&time, &self.mechanism.origin)?;
+        let felt = flows(self, moving, &time, &mut |x| w.keep(x));
+        w.done()?;
+        for own in felt {
+            for (name, what, value) in own.seen {
+                let kind = match what {
+                    Seen::Height => LENGTH,
+                    Seen::Force => w.load()[1],
+                    Seen::Moment => w.load()[0],
+                    Seen::Power => Kind { unit: "W", nominal: w.sizes.force },
+                };
+                let name = format!("{}.{name}", own.wet.name);
+                let (_, symbol) = w.variable(&name, kind, &own.wet.origin)?;
+                w.equation(&symbol, &value, &own.wet.origin)?;
+            }
+            taken = taken + own.taken;
+            loads.extend(own.loads);
+        }
+        Ok((loads, taken))
+    }
+
     /// Adds the energy that each buoyancy stores, and returns their sum.
     #[inline(never)]
     fn floats(&self, w: &mut Writer, moving: &[Option<world::Moving<Symbol>>]) -> Built<Symbol> {
@@ -846,7 +890,26 @@ impl Assembled {
         let pose = |segment: usize| Some(moving[segment].as_ref()?.pose.clone());
         for wet in &self.mechanism.waters {
             let Water::Buoyancy(own) = &wet.water else { continue };
-            let energy = own.energy(&afloat(own, &self.layout, &pose));
+            let place = afloat(own, &self.layout, &pose);
+            for (k, (beyond, text)) in own.limits(&self.mechanism, &place).into_iter().enumerate() {
+                if matches!(beyond, Symbol::Number(_)) {
+                    continue;
+                }
+                // Waves move a body there again and again, but one warning is
+                // enough.
+                w.c.locate(&wet.origin);
+                let far = w.c.discrete(&format!("{}.#far{k}", wet.name), "1", 0.0)?;
+                let beyond = w.c.keep(&beyond.expr().combine(BinaryOp::Greater, 0.0))?;
+                let at_start = beyond.clone().select(1.0, 0.0);
+                w.c.clause_from_start(&[
+                    (Trigger::Start, &[(&far, at_start)]),
+                    (Trigger::BecomesTrue(beyond), &[(&far, Expr::from(1.0))]),
+                ])?;
+                let near = far.combine(BinaryOp::Less, 0.5).quiet();
+                let near = Expr::new(near.kind().clone(), wet.origin.clone());
+                w.c.assert(near, &text, Action::Warn)?;
+            }
+            let energy = own.energy(&place);
             let kind = Kind { unit: "J", nominal: w.load()[0].nominal };
             let (_, symbol) = w.variable(&format!("{}.energy", wet.name), kind, &wet.origin)?;
             w.equation(&symbol, &energy, &wet.origin)?;

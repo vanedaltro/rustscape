@@ -13,6 +13,7 @@ use crate::layout::Layout;
 use crate::loops::{Condition, Loop, slopes};
 use crate::math::{Frame, Spatial, Vector, is_turn, length};
 use crate::mechanism::{BodyId, Closing, JointId, Mechanism, PortKind, invalid};
+use crate::sea::{Stream, flows, streams};
 use crate::water::{floating_energy, negative, still};
 use crate::world;
 
@@ -61,6 +62,10 @@ pub struct Assembled {
     warnings: Vec<Diagnostic>,
     /// The states of all memories of water.
     pub(crate) remembered: Vec<f64>,
+    /// How the water moves where each of its items rests.
+    pub(crate) streams: Vec<Stream>,
+    /// The time in s for questions about single moments.
+    time: f64,
 }
 
 /// A typical length of a mechanism.
@@ -214,6 +219,8 @@ impl Mechanism {
                 the right direction";
             return Err(vec![invalid(&text, &own.origin).help(help)]);
         }
+        let places = poses(&layout, &frames(&layout, &positions));
+        let streams = streams(&self, &layout, &places).map_err(|error| vec![error])?;
         let mut assembled = Assembled {
             mechanism: self,
             layout,
@@ -225,6 +232,8 @@ impl Mechanism {
             size,
             warnings,
             remembered,
+            streams,
+            time: 0.0,
         };
         assembled.warnings.extend(notes);
         assembled.warnings.extend(assembled.redundancy());
@@ -485,6 +494,9 @@ impl Assembled {
                 let (own, rest) = states.split_at(memory.states());
                 loads.extend(memory.act(layout, &speeds, own, &mut |x| x).loads);
                 states = rest;
+            }
+            for felt in flows(self, &moving, &self.time, &mut |x| x) {
+                loads.extend(felt.loads);
             }
             for (segment, load) in loads {
                 outside[segment] = outside[segment].plus(&load);
@@ -830,6 +842,12 @@ impl Assembled {
         self.check_list(states, self.remembered.len(), "states of its water")?;
         self.remembered = states.to_vec();
         Ok(())
+    }
+
+    /// Sets the time in s at which waves push in everything that is computed for a
+    /// single moment. Without this, it is zero. A run has a time of its own.
+    pub fn set_time(&mut self, time: f64) {
+        self.time = time;
     }
 
     /// Whether a velocity belongs to a section of a beam.

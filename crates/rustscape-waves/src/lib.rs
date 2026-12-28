@@ -6,8 +6,8 @@
 //! Aqwa, and [`Coefficients::check`] reports values that no body can have.
 //! [`Memory`] turns the damping into equations that never give out energy. A
 //! [`Sea`] is a sum of waves, from a [`Spectrum`] or from measured heights,
-//! and [`Heave`] writes a body that moves along one line as a component in
-//! Scape.
+//! [`Heave`] writes a body that moves along one line as a component in
+//! Scape, and [`Floating`] writes bodies that move freely as a mechanism.
 //!
 //! Nothing here depends on a solver of the engine. All numbers are in SI units
 //! and angles in radians, and they have the same bits on every computer.
@@ -26,6 +26,7 @@ mod check;
 mod coefficients;
 mod dispersion;
 mod fit;
+mod floating;
 mod fourier;
 mod kernel;
 mod memory;
@@ -38,6 +39,7 @@ mod write;
 pub use check::{Band, Finding, Kind, Repair};
 pub use coefficients::{Body, Coefficients, MOTIONS, Motion};
 pub use dispersion::wave_number;
+pub use floating::{Floating, Hull};
 pub use kernel::Kernel;
 pub use memory::{Errors, FitOptions, Memory};
 pub use numbers::{Complex, Matrix};
