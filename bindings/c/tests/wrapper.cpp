@@ -418,7 +418,7 @@ void explanations() {
   CHECK(slow.reasons.at(0).name == "steps" && !slow.reasons.at(0).value);
   CHECK(slow.reasons.at(0).count > 10 && slow.name.empty());
   FAILS("unknown-name", run.explain_value("nothing", 0.0));
-  FAILS("invalid-argument", run.explain_slow(0.0, 1.0));
+  FAILS("invalid-request", run.explain_slow(0.0, 1.0));
 }
 
 void points_and_linear_models() {

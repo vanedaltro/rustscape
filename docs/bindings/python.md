@@ -508,17 +508,28 @@ blocked(from = 5 s) done 1.213
 
 ## Why a run did what it did
 
-A run can say [why it did what it did](../why.md). This asks a [boiler](../../bindings/scenario/boiler.scape) what is behind the heat that it loses after 100 s:
+A run can say [why it did what it did](../why.md):
 
 ```python
-boiler = rustscape.open("bindings/scenario/boiler.scape").model().compile().simulate(stop=200)
-boiler.run()
-for reason in boiler.explain_value("loss", 100).reasons:
-    print(reason.kind, reason.name, reason.variables, reason.line)
-print(boiler.explain_change("T", 0, 100))
+simulation = compiled.simulate(stop=600)
+simulation.set("heater", 400)
+simulation.run()
+value = simulation.explain_value("T", 600)
+for reason in value.reasons:
+    print(reason.level, reason.kind, reason.name, reason.variables, f"line {reason.line}")
+change = simulation.explain_change("T", 300, 600)
+print(change.reasons[0].kind, f"{change.reasons[0].value:.2f} K, doubtful: {change.doubtful}")
 ```
 
-`explain_change(name, start, end)` and `explain_slow(start, end)` answer the other questions. [bindings.md](../bindings.md#why-a-run-did-what-it-did) describes the answers.
+```text
+0 rate der(T) ['der(T)'] line 11
+1 equation C * der(T) = heater - G * (T - room) [] line 14
+1 term heater / C ['heater'] line 3
+1 term -(G * (T - room)) / C ['T', 'room'] line 11
+state 46.51 K, doubtful: False
+```
+
+`explain_slow(start, end)` says what made a stretch slow. `print` shows a whole answer for people, as the command line does. [bindings.md](../bindings.md#why-a-run-did-what-it-did) describes the answers.
 
 ## The best design
 

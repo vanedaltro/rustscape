@@ -3,10 +3,14 @@
 //! A run repeats to the last bit if everything that was done to it is done
 //! again: the inputs, the parameters and the functions at the same steps, and
 //! the same advances. This costs one small entry for each call, and nothing for
-//! each step.
+//! each step. Functions stay with the simulation: one that the program replaces is
+//! dropped at once, as if there were no journal, and then a run that used it cannot
+//! be made again.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
+use super::functions::{WeakHostFunction, WeakInputFunction};
 use super::live::InputChange;
 use super::{CompiledModel, Error, HostFunction, InputFunction, Options, Outcome, Simulation};
 use crate::Diagnostic;
@@ -33,11 +37,11 @@ enum Deed {
     },
     InputFunction {
         name: String,
-        function: InputFunction,
+        function: WeakInputFunction,
     },
     Function {
         name: String,
-        function: HostFunction,
+        function: WeakHostFunction,
     },
     Start(Arc<Start>),
     /// A start from rest near these values.
@@ -127,11 +131,11 @@ impl Journal {
     }
 
     pub fn input_function(&mut self, name: &str, function: &InputFunction) {
-        self.push(Deed::InputFunction { name: name.to_owned(), function: function.clone() });
+        self.push(Deed::InputFunction { name: name.to_owned(), function: function.downgrade() });
     }
 
     pub fn function(&mut self, name: &str, function: &HostFunction) {
-        self.push(Deed::Function { name: name.to_owned(), function: function.clone() });
+        self.push(Deed::Function { name: name.to_owned(), function: function.downgrade() });
     }
 
     pub fn start(&mut self, start: &Start) {
@@ -234,19 +238,46 @@ impl Simulation {
         };
         let mut own = Self::new(self.model(), &options)?;
         witness.prepare(&mut own.run).map_err(|errors| self.explain(errors))?;
+        // Functions that the program has replaced since. That does not matter if they
+        // were replaced before they were used.
+        let mut gone = BTreeSet::new();
         for deed in journal.deeds() {
             if own.is_started() && own.time() >= until {
                 break;
             }
+            if let (Some(name), Deed::Start(_) | Deed::Rest(_) | Deed::Advance { .. }) =
+                (gone.first(), &deed)
+            {
+                let text = format!(
+                    "this run cannot be made again, because the program has replaced a function \
+                     that it used for `{name}`"
+                );
+                return Err(Diagnostic::error("cannot-repeat", text)
+                    .help("ask before you replace it, or keep a snapshot from before")
+                    .into());
+            }
             match deed {
                 Deed::Input { name, value, rate } => {
                     own.set_ramp(&name, value, rate, None)?;
+                    gone.remove(&name);
                 }
                 Deed::Parameter { name, value } => own.set(&name, value, None)?,
                 Deed::InputFunction { name, function } => {
-                    own.set_input_function(&name, function)?;
+                    if let Some(function) = function.upgrade() {
+                        own.set_input_function(&name, function)?;
+                        gone.remove(&name);
+                    } else {
+                        gone.insert(name);
+                    }
                 }
-                Deed::Function { name, function } => own.set_function(&name, function)?,
+                Deed::Function { name, function } => {
+                    if let Some(function) = function.upgrade() {
+                        own.set_function(&name, function)?;
+                        gone.remove(&name);
+                    } else {
+                        gone.insert(name);
+                    }
+                }
                 Deed::Start(start) => {
                     own.start_from(&start)?;
                     witness.look(&own.run);

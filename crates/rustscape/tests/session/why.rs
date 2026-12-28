@@ -320,6 +320,36 @@ fn functions_must_repeat_their_results() {
     near(part(&change, CauseKind::Input, "a"), change.after, 1e-3);
 }
 
+#[test]
+fn a_replaced_function_is_dropped_at_once() {
+    let kept = Arc::new(());
+    let slope = |kept: &Arc<()>| {
+        let kept = Arc::clone(kept);
+        InputFunction::new(move |time: f64| {
+            let _ = &kept;
+            Ok::<_, HostError>(time)
+        })
+    };
+    let mut run = simulation(TWO_INPUTS, 3.0);
+    run.set_input_function("a", slope(&kept)).unwrap();
+    run.set_input_function("b", slope(&kept)).unwrap();
+    // One that was not used yet does not matter.
+    run.set("b", 1.0, None).unwrap();
+    assert_eq!(Arc::strong_count(&kept), 2);
+    run.advance_to(1.0).unwrap();
+    run.explain_value("x", 1.0).unwrap();
+    let mark = run.snapshot();
+    run.set("a", 0.0, None).unwrap();
+    run.advance_to(2.0).unwrap();
+    // The snapshot has it.
+    run.explain_value("x", 2.0).unwrap();
+    drop(mark);
+    assert_eq!(Arc::strong_count(&kept), 1);
+    let error = run.explain_value("x", 2.0).unwrap_err();
+    assert_eq!(error.code(), "cannot-repeat");
+    assert!(error.to_string().contains("replaced a function that it used for `a`"), "{error}");
+}
+
 /// A relief valve without hysteresis next to a slow tank.
 const VALVE: &str = "component valve
   parameters

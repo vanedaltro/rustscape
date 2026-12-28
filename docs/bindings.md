@@ -121,7 +121,7 @@ So far only Rust and the command line [install and describe packages](packages.m
 | | `explain_change(name, from, to)` | What does a change come from? |
 | | `explain_slow(from, to)` | What made a stretch slow? |
 
-Times are in seconds and at most the present time of the simulation, which stays as it is. The simulation makes its run again, so functions of the program must give the same results again. If they do not, the error is `cannot-repeat`.
+Times are in seconds and at most the present time of the simulation, which stays as it is. The simulation makes its run again, so functions of the program must give the same results again. If they do not, or if one that the run used was replaced since, the error is `cannot-repeat`.
 
 The answer is an `Explanation` with the fields that [the command line writes as JSON](command-line.md#why-a-run-did-what-it-did); in Python, the span is `start` and `end`. Its reasons have places in the text and names of variables, so that a program can show them where they belong. In Rust the three questions give `ExplainedValue`, `ExplainedChange` and `SlowStretch` with more details, and each converts into an `Explanation`.
 
