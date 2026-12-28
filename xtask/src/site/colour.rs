@@ -153,7 +153,7 @@ fn look(language: &str) -> Option<Look> {
 
 /// Whether the names of a language are known here.
 pub fn known(language: &str) -> bool {
-    matches!(language, "" | "text" | "spice" | "mermaid") || look(language).is_some()
+    matches!(language, "" | "text" | "csv" | "spice" | "mermaid") || look(language).is_some()
 }
 
 /// A text as HTML with colours.
