@@ -2,8 +2,10 @@
 
 use std::f64::consts::PI;
 
-use crate::bench::{Bench, account};
-use crate::{circuit, near};
+use rustscape::solver::Settings;
+
+use crate::bench::{Bench, account, tight};
+use crate::{PACKS, circuit, near, sections};
 
 /// A cam that turns at a speed under a mass of 0.5 kg and a spring that is pressed by 10 mm.
 fn lifting(values: &str, speed: f64) -> Bench {
@@ -116,6 +118,58 @@ fn a_ratchet_begins_behind_the_tooth_below() {
         "push.R wheel.I ratchet.R drag.R; push.C ratchet.C drag.C *",
     );
     bench.to(2.0).is("ratchet.angle", 72.0 * PI / 180.0 - 5e-4, 1e-7);
+}
+
+/// What leaves a contact quickly must not be held back by its damping.
+#[test]
+fn a_cam_never_pulls_its_follower() {
+    let mut bench = lifting("damping = {5000, 'N*s/m'}", 300.0);
+    let mut left = false;
+    for k in 1..=4000 {
+        bench.to(f64::from(k) * 2e-5);
+        let force = -bench.value("cam.f");
+        assert!(force >= 0.0, "it pulls with {force} N");
+        left |= force == 0.0;
+    }
+    assert!(left, "the follower never left the cam");
+    bench.audit(&["drive"]);
+}
+
+#[test]
+fn a_pawl_does_not_hold_a_wheel_that_leaves_it() {
+    // The wheel rests with -100 N*m against the pawl, and is then drawn away with 1000 N*m.
+    let mut bench = circuit(
+        "turn = foundation.signal.sources.step(before = {-100, 'N*m'}, after = {1000, 'N*m'}, t_step = {1, 's'}); \
+         push = torque; wheel = inertia(inertia = {0.01, 'kg*m^2'}); \
+         ratchet = M.linkages.ratchet(damping = {200, 'N*m*s/rad'});",
+        "turn.y push.S; push.R wheel.I ratchet.R; push.C ratchet.C *",
+    );
+    bench.to(0.999).is("ratchet.t", -100.0, 1e-3);
+    for k in 0..=500 {
+        bench.to(1.0 + f64::from(k) * 1e-5);
+        // Only the clicks may brake it: 0.02 J for 15 degrees.
+        let torque = bench.value("ratchet.t");
+        assert!(torque <= 0.08, "the pawl holds with {torque} N*m");
+    }
+    bench.audit(&["push"]);
+}
+
+#[test]
+fn a_wheel_that_starts_at_a_tooth_rests_behind_it() {
+    // The division of these angles by the pitch can give slightly less than a whole number.
+    for (teeth, tooth) in [(45, 15), (45, 19), (40, 23), (60, 47), (24, 5)] {
+        let angle = f64::from(360 * tooth) / f64::from(teeth);
+        let parts = format!(
+            "push = constant_torque(t0 = {{-1, 'N*m'}}); w = inertia; d = damper; \
+             r = M.linkages.ratchet(teeth = {teeth}, angle.value = {{{angle}, 'deg'}});"
+        );
+        let nets = "push.R w.I r.R d.R; push.C r.C d.C *";
+        for settings in [tight(), Settings::default()] {
+            let mut bench = Bench::with(PACKS, &sections(&parts, nets), settings, &[]);
+            bench.to(5.0).is("r.seat", f64::from(tooth), 0.0);
+            bench.is("r.angle", angle.to_radians(), 1e-3);
+        }
+    }
 }
 
 #[test]

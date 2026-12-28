@@ -18,6 +18,7 @@ Uses: driveline 0.1.0
 | --- | --- |
 | [`contact_energy`](mechanics.md#contact_energy) | Energy that an elastic contact holds |
 | [`contact_loss`](mechanics.md#contact_loss) | Power that an elastic contact loses |
+| [`contact_push`](mechanics.md#contact_push) | Force of an elastic contact that never pulls |
 
 ## [mechanics.dampers](mechanics.dampers.md)
 
@@ -71,6 +72,7 @@ Uses: driveline 0.1.0
 | [`counterweight`](mechanics.ropes.md#counterweight) | Counterweight |
 | [`pulley_block`](mechanics.ropes.md#pulley_block) | Pulley block |
 | [`rope`](mechanics.ropes.md#rope) | Rope |
+| [`tension`](mechanics.ropes.md#tension) | Force of a rope that is stretched by x |
 
 ## [mechanics.springs](mechanics.springs.md)
 

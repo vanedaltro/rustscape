@@ -4,8 +4,8 @@ component counterweight < driveline.heated
     %
     % Assumptions: the sheave has no inertia or friction, and the rope no weight. The weight moves up and down only.
     % Equations: the rope stretches by x with der(x) = -(v + u), where v is the speed of P upward and u that of the
-    % weight. Its force is stiffness/len * (x + damping_time * der(x)), or zero if this is negative, and mass * der(u)
-    % = F - mass * gravity.
+    % weight. Its force is stiffness/len * (x + damping_time * der(x)), or zero if this is negative or the rope is
+    % slack, and mass * der(u) = F - mass * gravity.
     % Energy: stores that of the stretched rope and the kinetic and potential energy of the weight, and makes heat of
     % the damping of the rope.
     % Limits: the rope becomes slack if P goes up with more than gravity, and catches the falling weight again later.
@@ -58,7 +58,7 @@ component counterweight < driveline.heated
         v == P.v;
         der(x) == -(v + u);
         der(height) == u;
-        F == max(rate * (x - damping_time * (v + u)), {0, 'N'});
+        F == mechanics.ropes.tension(x, rate, damping_time, -(v + u), 1e-5 * len);
         mass * der(u) == F - mass * gravity;
         f == -F;
         heat == warmth;

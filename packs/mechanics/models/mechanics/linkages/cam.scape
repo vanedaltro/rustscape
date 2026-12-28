@@ -66,7 +66,7 @@ component cam < driveline.heated
     end
 
     intermediates(Access = private, Energy = lost)
-        warmth = mechanics.contact_loss(depth, slope * w - v, damping, soft);
+        warmth = mechanics.contact_loss(depth, slope * w - v, stiffness, damping, soft);
     end
 
     equations
@@ -81,7 +81,7 @@ component cam < driveline.heated
         v == P.v - G.v;
         der(angle) == w;
         der(x) == v;
-        f == -foundation.mechanical.contact_force(depth, slope * w - v, stiffness, damping, soft);
+        f == -mechanics.contact_push(depth, slope * w - v, stiffness, damping, soft);
         t == -slope * f;
         heat == warmth;
     end

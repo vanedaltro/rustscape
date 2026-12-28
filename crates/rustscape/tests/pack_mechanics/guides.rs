@@ -131,3 +131,24 @@ fn a_stop_that_is_too_weak_meets_its_bottom() {
     assert!(bench.value("load.v") <= 0.0);
     bench.audit(&[]);
 }
+
+#[test]
+fn a_plunger_that_is_already_pressed_starts_there() {
+    let start = |y: f64| {
+        crate::sections(
+            &format!(
+                "load = T.mass; stop = M.guides.damped_stop(x.value = {{10, 'mm'}}, y.value = {{{y}, 'mm'}});"
+            ),
+            "load.M stop.R; stop.C *",
+        )
+    };
+    let errors = crate::bench::fails_to_start(crate::PACKS, &start(0.0));
+    assert!(errors.contains("beyond the plunger"), "{errors}");
+    // Its spring pushes the mass away.
+    let mut bench = Bench::new(crate::PACKS, &start(10.0));
+    bench.to(1e-6);
+    near(bench.value("stop.f"), 16.0, 1e-2);
+    bench.to(5.0);
+    assert!(bench.value("load.v") < 0.0 && bench.value("stop.y") < 1e-9);
+    bench.audit(&[]);
+}

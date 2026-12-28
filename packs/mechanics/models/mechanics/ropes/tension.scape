@@ -1,0 +1,9 @@
+function force = tension(x, rate, damping_time, speed, soft)
+    % Force of a rope that is stretched by x
+    % rate * (x + damping_time * speed), where speed is the rate at which x grows, or zero if this is negative. A slack
+    % rope has no damping either: it begins with the stretch and is complete at soft.
+    definitions
+        s = min(max(x / soft, 0), 1);
+        force = max(rate * (x + s^2 * (3 - 2 * s) * damping_time * speed), 0 * rate * soft);
+    end
+end

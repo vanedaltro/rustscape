@@ -1,9 +1,10 @@
-function power = contact_loss(depth, rate, damping, soft)
+function power = contact_loss(depth, rate, stiffness, damping, soft)
     % Power that an elastic contact loses
-    % That of the damper of foundation.mechanical.contact_force.
+    % What mechanics.contact_push takes up and does not store. Where something leaves so quickly that the force is
+    % zero, the contact keeps nothing of its energy, so that counts as lost too.
     definitions
         s = depth / soft;
         share = if s < 1, s^2 * (3 - 2 * s) else 1 end;
-        power = if depth > 0 * soft, share * damping * rate^2 else 0 * damping * rate^2 end;
+        power = if depth > 0 * soft, share * max(damping * rate, -stiffness * depth) * rate else 0 * damping * rate^2 end;
     end
 end

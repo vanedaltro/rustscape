@@ -42,7 +42,7 @@ component (Hidden = true) elastic < driveline.heated
     end
 
     intermediates(Access = private, Energy = lost)
-        warmth = rub * v + mechanics.contact_loss(x - room, v, block_damping, soft);
+        warmth = rub * v + mechanics.contact_loss(x - room, v, block_stiffness, block_damping, soft);
     end
 
     equations
@@ -52,7 +52,7 @@ component (Hidden = true) elastic < driveline.heated
         assert(block_damping >= {0, 'N*s/m'}, 'block_damping must be 0 N*s/m or greater');
         v == R.v - C.v;
         der(x) == v;
-        pull : f == force + rub + foundation.mechanical.contact_force(x - room, v, block_stiffness, block_damping, soft);
+        pull : f == force + rub + mechanics.contact_push(x - room, v, block_stiffness, block_damping, soft);
         heat == warmth;
     end
 

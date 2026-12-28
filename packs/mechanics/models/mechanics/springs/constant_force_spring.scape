@@ -13,7 +13,7 @@ component constant_force_spring < mechanics.springs.elastic( ...
     % Energy: stores the energy of the straight part. Friction makes heat.
     % Limits: C is the coil and R the end of the strip, which goes ahead of C when it is drawn out. After len the
     % strip is at its end, and block_stiffness acts too. The end does not push.
-    % The default values are those of a steel strip for 11 N.
+    % The default values are those of a steel strip for 10 N.
 
     parameters
         width = {15, 'mm'};       % Width of the strip

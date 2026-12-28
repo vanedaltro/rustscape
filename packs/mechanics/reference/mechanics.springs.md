@@ -102,7 +102,7 @@ intermediates(Access = private, Energy = stored)
 end
 
 intermediates(Access = private, Energy = lost)
-    warmth = rub * v + mechanics.contact_loss(x - room, v, block_damping, soft);
+    warmth = rub * v + mechanics.contact_loss(x - room, v, block_stiffness, block_damping, soft);
 end
 
 equations
@@ -112,7 +112,7 @@ equations
     assert(block_damping >= {0, 'N*s/m'}, 'block_damping must be 0 N*s/m or greater');
     v == R.v - C.v;
     der(x) == v;
-    pull : f == force + rub + foundation.mechanical.contact_force(x - room, v, block_stiffness, block_damping, soft);
+    pull : f == force + rub + mechanics.contact_push(x - room, v, block_stiffness, block_damping, soft);
     heat == warmth;
 end
 
@@ -164,7 +164,7 @@ the way run\_in.
 Energy: stores the energy of the straight part. Friction makes heat.
 Limits: C is the coil and R the end of the strip, which goes ahead of C when it is drawn out. After len the
 strip is at its end, and block\_stiffness acts too. The end does not push.
-The default values are those of a steel strip for 11 N.
+The default values are those of a steel strip for 10 N.
 
 | Node | Domain | Meaning |
 | --- | --- | --- |
@@ -246,7 +246,7 @@ intermediates(Access = private, Energy = stored)
 end
 
 intermediates(Access = private, Energy = lost)
-    warmth = rub * v + mechanics.contact_loss(x - room, v, block_damping, soft);
+    warmth = rub * v + mechanics.contact_loss(x - room, v, block_stiffness, block_damping, soft);
 end
 
 equations
@@ -256,7 +256,7 @@ equations
     assert(block_damping >= {0, 'N*s/m'}, 'block_damping must be 0 N*s/m or greater');
     v == R.v - C.v;
     der(x) == v;
-    pull : f == force + rub + foundation.mechanical.contact_force(x - room, v, block_stiffness, block_damping, soft);
+    pull : f == force + rub + mechanics.contact_push(x - room, v, block_stiffness, block_damping, soft);
     heat == warmth;
 end
 
@@ -381,7 +381,7 @@ intermediates(Access = private, Energy = stored)
 end
 
 intermediates(Access = private, Energy = lost)
-    warmth = rub * v + mechanics.contact_loss(x - room, v, block_damping, soft);
+    warmth = rub * v + mechanics.contact_loss(x - room, v, block_stiffness, block_damping, soft);
 end
 
 equations
@@ -391,7 +391,7 @@ equations
     assert(block_damping >= {0, 'N*s/m'}, 'block_damping must be 0 N*s/m or greater');
     v == R.v - C.v;
     der(x) == v;
-    pull : f == force + rub + foundation.mechanical.contact_force(x - room, v, block_stiffness, block_damping, soft);
+    pull : f == force + rub + mechanics.contact_push(x - room, v, block_stiffness, block_damping, soft);
     heat == warmth;
 end
 
@@ -526,7 +526,7 @@ intermediates(Access = private, Energy = stored)
 end
 
 intermediates(Access = private, Energy = lost)
-    warmth = rub * v + mechanics.contact_loss(x - room, v, block_damping, soft);
+    warmth = rub * v + mechanics.contact_loss(x - room, v, block_stiffness, block_damping, soft);
 end
 
 equations
@@ -536,7 +536,7 @@ equations
     assert(block_damping >= {0, 'N*s/m'}, 'block_damping must be 0 N*s/m or greater');
     v == R.v - C.v;
     der(x) == v;
-    pull : f == force + rub + foundation.mechanical.contact_force(x - room, v, block_stiffness, block_damping, soft);
+    pull : f == force + rub + mechanics.contact_push(x - room, v, block_stiffness, block_damping, soft);
     heat == warmth;
 end
 
@@ -685,14 +685,14 @@ if stops == simscape.enum.hardstop.smooth
     end
 
     intermediates(Access = private, Energy = lost)
-        warmth = rub * v + mechanics.contact_loss(x - travel, v, stop_damping, soft) + mechanics.contact_loss(-x, v, stop_damping, soft);
+        warmth = rub * v + mechanics.contact_loss(x - travel, v, stop_stiffness, stop_damping, soft) + mechanics.contact_loss(-x, -v, stop_stiffness, stop_damping, soft);
     end
 
     equations
         assert(stop_stiffness > {0, 'N/m'}, 'stop_stiffness must be greater than 0 N/m');
         assert(stop_damping >= {0, 'N*s/m'}, 'stop_damping must be 0 N*s/m or greater');
-        f == push + rub + foundation.mechanical.contact_force(x - travel, v, stop_stiffness, stop_damping, soft) ...
-            - foundation.mechanical.contact_force(-x, -v, stop_stiffness, stop_damping, soft);
+        f == push + rub + mechanics.contact_push(x - travel, v, stop_stiffness, stop_damping, soft) ...
+            - mechanics.contact_push(-x, -v, stop_stiffness, stop_damping, soft);
     end
 else
     intermediates(Access = private, Energy = stored)
@@ -881,7 +881,7 @@ intermediates(Access = private, Energy = stored)
 end
 
 intermediates(Access = private, Energy = lost)
-    warmth = rub * v + mechanics.contact_loss(x - room, v, block_damping, soft);
+    warmth = rub * v + mechanics.contact_loss(x - room, v, block_stiffness, block_damping, soft);
 end
 
 equations
@@ -891,7 +891,7 @@ equations
     assert(block_damping >= {0, 'N*s/m'}, 'block_damping must be 0 N*s/m or greater');
     v == R.v - C.v;
     der(x) == v;
-    pull : f == force + rub + foundation.mechanical.contact_force(x - room, v, block_stiffness, block_damping, soft);
+    pull : f == force + rub + mechanics.contact_push(x - room, v, block_stiffness, block_damping, soft);
     heat == warmth;
 end
 
@@ -1024,14 +1024,14 @@ if stops == simscape.enum.hardstop.smooth
     end
 
     intermediates(Access = private, Energy = lost)
-        warmth = rub * v + mechanics.contact_loss(x - travel, v, stop_damping, soft) + mechanics.contact_loss(-x, v, stop_damping, soft);
+        warmth = rub * v + mechanics.contact_loss(x - travel, v, stop_stiffness, stop_damping, soft) + mechanics.contact_loss(-x, -v, stop_stiffness, stop_damping, soft);
     end
 
     equations
         assert(stop_stiffness > {0, 'N/m'}, 'stop_stiffness must be greater than 0 N/m');
         assert(stop_damping >= {0, 'N*s/m'}, 'stop_damping must be 0 N*s/m or greater');
-        f == push + rub + foundation.mechanical.contact_force(x - travel, v, stop_stiffness, stop_damping, soft) ...
-            - foundation.mechanical.contact_force(-x, -v, stop_stiffness, stop_damping, soft);
+        f == push + rub + mechanics.contact_push(x - travel, v, stop_stiffness, stop_damping, soft) ...
+            - mechanics.contact_push(-x, -v, stop_stiffness, stop_damping, soft);
     end
 else
     intermediates(Access = private, Energy = stored)

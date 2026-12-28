@@ -256,3 +256,30 @@ fn a_gas_spring_stays_out_and_comes_out_slowly() {
     near(bench.value("spring.v"), -(gas(x, 1.1, 293.15) - 15.0 - 200.0) / 800.0, 2e-2);
     bench.to(5.0).is("spring.x", 0.0, 1e-9).is("load.v", 0.0, 0.0);
 }
+
+/// The damping of a spring that is solid must not hold back what leaves it.
+#[test]
+fn stops_do_not_hold_what_leaves_them() {
+    for spring in [
+        "coil_spring(x.value = {45, 'mm'}, strength = {2, 'GPa'}, block_damping = {2e4, 'N*s/m'})",
+        "preloaded_spring(x.value = {45, 'mm'}, travel = {50, 'mm'}, stops = simscape.enum.hardstop.smooth, \
+         stop_damping = {2e4, 'N*s/m'})",
+    ] {
+        // 1 kg arrives with 5 m/s, and the stop and the spring send it back.
+        let mut bench = circuit(
+            &format!("load = T.mass(v.value = {{5, 'm/s'}}); spring = M.springs.{spring};"),
+            "load.M spring.R; spring.C *",
+        );
+        let (mut least, mut deepest) = (f64::INFINITY, 0.0_f64);
+        for k in 1..=2000 {
+            bench.to(f64::from(k) * 2e-6);
+            deepest = deepest.max(bench.value("spring.x"));
+            if bench.value("load.v") < 0.0 {
+                least = least.min(bench.value("spring.f"));
+            }
+        }
+        assert!(deepest > 0.05, "it did not reach the stop: {deepest}");
+        assert!(least > 100.0, "the stop pulls: {least} N");
+        bench.audit(&[]);
+    }
+}

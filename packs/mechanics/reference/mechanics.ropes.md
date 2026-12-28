@@ -122,8 +122,8 @@ A weight on a rope that runs over a sheave above and pulls P up, as in lifts and
 **Assumptions:** the sheave has no inertia or friction, and the rope no weight. The weight moves up and down only.
 
 **Equations:** the rope stretches by x with der(x) = -(v + u), where v is the speed of P upward and u that of the
-weight. Its force is stiffness/len \* (x + damping\_time \* der(x)), or zero if this is negative, and mass \* der(u)
-= F - mass \* gravity.
+weight. Its force is stiffness/len \* (x + damping\_time \* der(x)), or zero if this is negative or the rope is
+slack, and mass \* der(u) = F - mass \* gravity.
 Energy: stores that of the stretched rope and the kinetic and potential energy of the weight, and makes heat of
 the damping of the rope.
 Limits: the rope becomes slack if P goes up with more than gravity, and catches the falling weight again later.
@@ -205,7 +205,7 @@ equations
     v == P.v;
     der(x) == -(v + u);
     der(height) == u;
-    F == max(rate * (x - damping_time * (v + u)), {0, 'N'});
+    F == mechanics.ropes.tension(x, rate, damping_time, -(v + u), 1e-5 * len);
     mass * der(u) == F - mass * gravity;
     f == -F;
     heat == warmth;
@@ -224,8 +224,8 @@ block is fixed. Each sheave passes on the share efficiency of the force of the r
 **Equations:** the load moves by 1/falls of the way of the rope P. Its force is that of all falls: F \* (e^leads +
 e^(leads + 1) + ... + e^(leads + falls - 1)) with F at P and e = efficiency while it is lifted, and with
 1/efficiency instead while it comes down. The rope stretches by x, and F is stiffness/len \* (x + damping\_time \*
-der(x)), or zero if this is negative. The speed of P is positive if the rope is drawn out, and that of L if the
-load goes up.
+der(x)), or zero if this is negative or the rope is slack. The speed of P is positive if the rope is drawn out,
+and that of L if the load goes up.
 Energy: stores stiffness \* x^2/(2 len) and makes heat of the losses.
 Limits: the rope never pushes: if something else lifts the load, it becomes slack. Below about slow at the rope
 the losses fade out, so a load at rest needs the same force as without them. leads counts the sheaves that the
@@ -320,7 +320,7 @@ equations
     v_P == P.v;
     v_L == L.v;
     der(x) == v_P - falls * v_L;
-    F == max(rate * (x + damping_time * (v_P - falls * v_L)), {0, 'N'});
+    F == mechanics.ropes.tension(x, rate, damping_time, v_P - falls * v_L, 1e-5 * len);
     f_P == F;
     f_L == -gain * F;
     heat == warmth;
@@ -335,7 +335,7 @@ A rope between R and C that stretches a little and hangs loose instead of pushin
 **Assumptions:** the rope has no weight, and its stretch is small. Its force is the same along it.
 
 **Equations:** the rope is stretched by x if R is ahead of C. The force is stiffness/len \* (x + damping\_time \*
-der(x)), or zero if this is negative.
+der(x)), or zero if this is negative or the rope is slack.
 Energy: stores stiffness \* x^2/(2 len) while it is stretched, and makes heat of its damping.
 Limits: x at the start says how tight it is; a negative one is slack.
 The default values are those of a steel rope of 6 mm.
@@ -414,7 +414,7 @@ equations
     assert(damping_time >= {0, 's'}, 'damping_time must be 0 s or greater');
     v == R.v - C.v;
     der(x) == v;
-    pull : f == max(rate * (x + damping_time * v), {0, 'N'});
+    pull : f == mechanics.ropes.tension(x, rate, damping_time, v, 1e-5 * len);
     heat == warmth;
 end
 
@@ -434,4 +434,14 @@ faults
         end
     end
 end
+```
+
+## `tension`
+
+Force of a rope that is stretched by x
+rate \* (x + damping\_time \* speed), where speed is the rate at which x grows, or zero if this is negative. A slack
+rope has no damping either: it begins with the stretch and is complete at soft.
+
+```scape
+force = tension(x, rate, damping_time, speed, soft)
 ```

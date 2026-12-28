@@ -16,7 +16,8 @@ y/stroke) on the way in, and return\_damping \* der(y) on the way out. The holes
 so that a mass slows down evenly if damping = mass/(2 stroke). After stroke, the plunger meets a bottom with
 bottom\_stiffness and bottom\_damping. If R goes away faster than the plunger comes out, they part.
 Energy: stores that of the spring and of the bottom, and makes heat in the oil.
-Limits: x at the start is negative if R is still away. The holes keep one twentieth of their size at the end.
+Limits: x at the start is negative if R is still away. If R already presses the plunger, y starts with the same
+value. The holes keep one twentieth of their size at the end.
 mechanics.data\_sheets.damped\_stop gives the damping for a mass that is also pushed.
 The default values are typical of a small stop for 20 kg.
 
@@ -81,7 +82,7 @@ intermediates(Access = private)
     out = {0.01, 'mm'};  % Way on which the preload of the spring begins, so that the plunger comes to rest
     spring = return_rate * y + return_preload * (if y < out, y / out else 1 end);
     oil = if nozc(u) > {0, 'm/s'}, damping * u^2 / max(1 - y / stroke, 0.05) else return_damping * u end;
-    resisting = spring + oil + foundation.mechanical.contact_force(y - stroke, u, bottom_stiffness, bottom_damping, soft);
+    resisting = spring + oil + mechanics.contact_push(y - stroke, u, bottom_stiffness, bottom_damping, soft);
 end
 
 intermediates(Access = private, Energy = stored)
@@ -89,7 +90,7 @@ intermediates(Access = private, Energy = stored)
 end
 
 intermediates(Access = private, Energy = lost)
-    warmth = oil * u + mechanics.contact_loss(y - stroke, u, bottom_damping, soft);
+    warmth = oil * u + mechanics.contact_loss(y - stroke, u, bottom_stiffness, bottom_damping, soft);
 end
 
 equations
@@ -104,6 +105,10 @@ equations
     der(x) == v;
     der(y) == u;
     heat == warmth;
+end
+
+equations(Initial = true)
+    assert(x <= y + {1, 'nm'}, 'R is beyond the plunger: y must start with the value of x');
 end
 
 modecharts(ExternalAccess = observe)

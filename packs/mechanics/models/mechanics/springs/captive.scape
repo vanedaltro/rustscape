@@ -49,14 +49,14 @@ component (Hidden = true) captive < driveline.heated
         end
 
         intermediates(Access = private, Energy = lost)
-            warmth = rub * v + mechanics.contact_loss(x - travel, v, stop_damping, soft) + mechanics.contact_loss(-x, v, stop_damping, soft);
+            warmth = rub * v + mechanics.contact_loss(x - travel, v, stop_stiffness, stop_damping, soft) + mechanics.contact_loss(-x, -v, stop_stiffness, stop_damping, soft);
         end
 
         equations
             assert(stop_stiffness > {0, 'N/m'}, 'stop_stiffness must be greater than 0 N/m');
             assert(stop_damping >= {0, 'N*s/m'}, 'stop_damping must be 0 N*s/m or greater');
-            f == push + rub + foundation.mechanical.contact_force(x - travel, v, stop_stiffness, stop_damping, soft) ...
-                - foundation.mechanical.contact_force(-x, -v, stop_stiffness, stop_damping, soft);
+            f == push + rub + mechanics.contact_push(x - travel, v, stop_stiffness, stop_damping, soft) ...
+                - mechanics.contact_push(-x, -v, stop_stiffness, stop_damping, soft);
         end
     else
         intermediates(Access = private, Energy = stored)

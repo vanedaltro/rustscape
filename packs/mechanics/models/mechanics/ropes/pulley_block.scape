@@ -8,8 +8,8 @@ component pulley_block < driveline.heated
     % Equations: the load moves by 1/falls of the way of the rope P. Its force is that of all falls: F * (e^leads +
     % e^(leads + 1) + ... + e^(leads + falls - 1)) with F at P and e = efficiency while it is lifted, and with
     % 1/efficiency instead while it comes down. The rope stretches by x, and F is stiffness/len * (x + damping_time *
-    % der(x)), or zero if this is negative. The speed of P is positive if the rope is drawn out, and that of L if the
-    % load goes up.
+    % der(x)), or zero if this is negative or the rope is slack. The speed of P is positive if the rope is drawn out,
+    % and that of L if the load goes up.
     % Energy: stores stiffness * x^2/(2 len) and makes heat of the losses.
     % Limits: the rope never pushes: if something else lifts the load, it becomes slack. Below about slow at the rope
     % the losses fade out, so a load at rest needs the same force as without them. leads counts the sheaves that the
@@ -75,7 +75,7 @@ component pulley_block < driveline.heated
         v_P == P.v;
         v_L == L.v;
         der(x) == v_P - falls * v_L;
-        F == max(rate * (x + damping_time * (v_P - falls * v_L)), {0, 'N'});
+        F == mechanics.ropes.tension(x, rate, damping_time, v_P - falls * v_L, 1e-5 * len);
         f_P == F;
         f_L == -gain * F;
         heat == warmth;

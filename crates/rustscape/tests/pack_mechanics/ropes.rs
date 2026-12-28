@@ -160,3 +160,36 @@ fn a_counterweight_falls_freely_if_its_rope_is_loose() {
     bench.to(0.5).is("weight.F", 0.0, 0.0).is("weight.u", -0.5 * GRAVITY, 0.03);
     bench.audit(&["lift"]);
 }
+
+/// The damping of a rope must not pull before the rope is tight.
+#[test]
+fn a_slack_rope_does_not_pull_while_it_becomes_tight() {
+    // 5 mm are slack, and 1 m/s with a damping time of 10 ms would already count as 10 mm of stretch.
+    for (part, nets, slack) in [
+        (
+            "ropes.rope(x.value = {-5, 'mm'}, damping_time = {10, 'ms'})",
+            "hand.R rope.R; hand.C rope.C *",
+            "f",
+        ),
+        (
+            "ropes.pulley_block(x.value = {-5, 'mm'}, damping_time = {10, 'ms'})",
+            "hand.R rope.P; hand.C rope.L *",
+            "F",
+        ),
+        (
+            "ropes.counterweight(x.value = {-5, 'mm'}, damping_time = {10, 'ms'}, gravity = {0, 'm/s^2'})",
+            "hand.C rope.P; hand.R *",
+            "F",
+        ),
+    ] {
+        let mut bench = circuit(
+            &format!("hand = constant_velocity(v0 = {{1, 'm/s'}}); rope = M.{part};"),
+            nets,
+        );
+        let force = format!("rope.{slack}");
+        bench.to(4e-3).is("rope.x", -1e-3, 1e-9).is(&force, 0.0, 0.0);
+        bench.to(5.5e-3);
+        assert!(bench.value(&force) > 0.0, "{part} does not pull at all");
+        bench.audit(&["hand"]);
+    }
+}

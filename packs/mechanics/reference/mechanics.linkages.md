@@ -101,7 +101,7 @@ intermediates(Access = private, Energy = stored)
 end
 
 intermediates(Access = private, Energy = lost)
-    warmth = mechanics.contact_loss(depth, slope * w - v, damping, soft);
+    warmth = mechanics.contact_loss(depth, slope * w - v, stiffness, damping, soft);
 end
 
 equations
@@ -116,7 +116,7 @@ equations
     v == P.v - G.v;
     der(angle) == w;
     der(x) == v;
-    f == -foundation.mechanical.contact_force(depth, slope * w - v, stiffness, damping, soft);
+    f == -mechanics.contact_push(depth, slope * w - v, stiffness, damping, soft);
     t == -slope * f;
     heat == warmth;
 end
@@ -136,11 +136,11 @@ both are counted from the line between the bearings. The coupler keeps its lengt
 rocker, turned, and by its rate the ratio moved = w\_O/w. The torques follow from t\_S = -moved \* t\_O. Both are
 positive if they act on the linkage.
 Energy: passes on all of it at each moment.
-Limits: the same lengths fit together in two ways; crossed chooses the one in which the coupler and the line of
-the bearings cross. The run stops where coupler and rocker come into line, because S cannot turn any further
-there. After F. Grashof the crank turns all around if it is the shortest link, and it and the longest one
-together are shorter than the other two. If O drives, crank and coupler in line are a dead point, which only an
-inertia on S passes.
+Limits: the same lengths fit together in two ways. Seen from the bearing of the rocker, its pin lies clockwise
+of the pin of the crank, or counter-clockwise if crossed is true. The run stops where coupler and rocker come
+into line, because S cannot turn any further there. After F. Grashof the crank turns all around if it is the
+shortest link, and it and the longest one together are shorter than the other two. If O drives, crank and
+coupler in line are a dead point, which only an inertia on S passes.
 
 | Node | Domain | Meaning |
 | --- | --- | --- |
@@ -153,7 +153,7 @@ inertia on S passes.
 | `coupler` | `120` | `mm` | Length of the coupler |
 | `rocker` | `80` | `mm` | Length of the rocker at O |
 | `frame` | `100` | `mm` | Distance between both bearings |
-| `crossed` | `false` | `true or false` | Do coupler and frame cross? |
+| `crossed` | `false` | `true or false` | Take the second way in which the links fit together? |
 
 | Variable | Start | Unit | Meaning |
 | --- | --- | --- | --- |
@@ -449,7 +449,7 @@ intermediates(Access = private, Energy = stored)
 end
 
 intermediates(Access = private, Energy = lost)
-    warmth = drag * w + mechanics.contact_loss(depth, w, damping, soft);
+    warmth = drag * w + mechanics.contact_loss(depth, -w, stiffness, damping, soft);
 end
 
 events
@@ -459,7 +459,7 @@ events
 end
 
 equations(Initial = true)
-    seat == floor(angle / pitch);
+    seat == floor(angle / pitch + 1e-9);  % Rounding must not matter for a wheel that starts at a tooth
 end
 
 equations
@@ -471,7 +471,7 @@ equations
     assert(slow > {0, 'rad/s'}, 'slow must be greater than 0 rad/s');
     w == R.w - C.w;
     der(angle) == w;
-    catch_tooth : t == drag - foundation.mechanical.contact_force(depth, -w, stiffness, damping, soft);
+    catch_tooth : t == drag - mechanics.contact_push(depth, -w, stiffness, damping, soft);
     heat == warmth;
 end
 

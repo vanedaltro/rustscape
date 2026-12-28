@@ -1,0 +1,8 @@
+function push = contact_push(depth, rate, stiffness, damping, soft)
+    % Force of an elastic contact that never pulls
+    % That of foundation.mechanical.contact_force, but zero where its damper would hold back what leaves the contact
+    % quickly.
+    definitions
+        push = max(foundation.mechanical.contact_force(depth, rate, stiffness, damping, soft), 0 * stiffness * soft);
+    end
+end

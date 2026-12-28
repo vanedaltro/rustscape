@@ -55,7 +55,7 @@ component ratchet < driveline.heated
     end
 
     intermediates(Access = private, Energy = lost)
-        warmth = drag * w + mechanics.contact_loss(depth, w, damping, soft);
+        warmth = drag * w + mechanics.contact_loss(depth, -w, stiffness, damping, soft);
     end
 
     events
@@ -65,7 +65,7 @@ component ratchet < driveline.heated
     end
 
     equations(Initial = true)
-        seat == floor(angle / pitch);
+        seat == floor(angle / pitch + 1e-9);  % Rounding must not matter for a wheel that starts at a tooth
     end
 
     equations
@@ -77,7 +77,7 @@ component ratchet < driveline.heated
         assert(slow > {0, 'rad/s'}, 'slow must be greater than 0 rad/s');
         w == R.w - C.w;
         der(angle) == w;
-        catch_tooth : t == drag - foundation.mechanical.contact_force(depth, -w, stiffness, damping, soft);
+        catch_tooth : t == drag - mechanics.contact_push(depth, -w, stiffness, damping, soft);
         heat == warmth;
     end
 
