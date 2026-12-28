@@ -229,6 +229,23 @@ Used by the package `packs/fluid_power`. All of it is general knowledge of textb
 
 The default values are round numbers of our own, typical of such parts, and belong to no product.
 
+## Piping and heating
+
+Used by the package `packs/piping`. All of it is general knowledge of textbooks and standards in our own words and code. Apart from the thesis on tees, these works describe the methods and were not read for this:
+
+- Tees: the measurements of A. Gardel, published in the Bulletin Technique de la Suisse Romande in 1957. The formulas are those that the thesis of P. Vasava, *Fluid Flow in T-Junction of Pipes*, Lappeenranta University of Technology (2007), [prints](https://pdodds.w3.uvm.edu/files/papers/others/2007/vasava2007a.pdf). One term for the branch of a dividing flow stands there as 0.4 q (1 + a)/a. We use 0.4 q (1 - q) (1 + a)/a, without which the loss at q = 1 would be 2.1 and not the 1.3 of the usual tables. Flows between the branch and both ends of the run are not in Gardel's formulas; that part is our own, with one coefficient from the handbook of Idelchik.
+- Bends, sudden changes and other fittings: I. E. Idelchik, *Handbook of Hydraulic Resistance*. A sudden widening: J.-C. Borda and L. Carnot.
+- Partly open gate, ball and butterfly valves: the measurements of J. Weisbach, which many textbooks of hydraulics print. Some of the values were confirmed on the web, and the rest was written down from memory.
+- Valves with Kv, choked flow of liquids and the inherent characteristics: IEC 60534-1 and IEC 60534-2-1. Safety valves: ISO 4126-1. Thermostatic valves: EN 215.
+- Similarity laws and net positive suction head of pumps: textbooks of turbomachines. The hyperbolic tangent with which the head falls at a low suction head is our own; it has 3 % less at the NPSH.
+- Jet pumps: J. E. Gosline and M. P. O'Brien, *The Water Jet Pump*, University of California Publications in Engineering 3 (1934).
+- Pressure waves: E. B. Wylie and V. L. Streeter, *Fluid Transients in Systems*, Prentice Hall (1993), with the laws of N. Joukowsky and D. J. Korteweg.
+- Flow over the rim of a tank: the formula of G. Poleni for weirs. Heat from a pipe in the ground: the shape factor of a cylinder below a plane, in all textbooks of heat transfer.
+- Radiators: EN 442. Heated floors: the characteristic curve of the surface in EN 1264-2. Collectors: ISO 9806. Size of expansion vessels: EN 12828.
+- Laminar flow in rectangular ducts: R. K. Shah and A. L. London, *Laminar Flow Forced Convection in Ducts*, Academic Press (1978).
+
+The published numbers in the tests were written down from memory, and agree with the parts. The default values are round numbers of our own, typical of such parts, and belong to no product.
+
 ## Energy
 
 Used by the package `packs/energy`. All of it is general knowledge of textbooks and papers in our own words and code. These works describe the methods and were not read for this:
