@@ -23,7 +23,9 @@ fn a_bipolar_transistor_meets_its_data_sheet() {
     for (kind, sign) in [("n", 1.0), ("p", -1.0)] {
         let q = part(
             "bipolar_transistor",
-            &format!("polarity = {S}.polarity.{kind}, I_s = I_s, beta_F = beta_F, R_c = R_c, R_b = {{0, 'Ohm'}}, V_A = {{80, 'V'}}"),
+            &format!(
+                "polarity = {S}.polarity.{kind}, I_s = I_s, beta_F = beta_F, R_c = R_c, R_b = {{0, 'Ohm'}}, V_A = {{80, 'V'}}"
+            ),
         );
         let volts = |v: f64| format!("V {}", sign * v);
         let amperes = |i: f64| format!("I {}", sign * i);
@@ -81,11 +83,20 @@ fn a_saturated_transistor_opens_after_its_storage_time() {
     let (beta, reverse, t_r, collector) = (100.0, 4.0, 1e-6, 1e-2);
     let mut run = bench(&circuit(
         &[
-            ("q", &part("bipolar_transistor", "beta_F = 100, beta_R = 4, V_A = {1e6, 'V'}, t_R = {1, 'us'}, t_F = {0, 's'}, C_be = {0.01, 'pF'}, C_bc = {0.01, 'pF'}, R_b = {0, 'Ohm'}")),
+            (
+                "q",
+                &part(
+                    "bipolar_transistor",
+                    "beta_F = 100, beta_R = 4, V_A = {1e6, 'V'}, t_R = {1, 'us'}, t_F = {0, 's'}, C_be = {0.01, 'pF'}, C_bc = {0.01, 'pF'}, R_b = {0, 'Ohm'}",
+                ),
+            ),
             ("s", "V 10"),
             ("r", "R 1000"),
             ("open", "I -2e-3"),
-            ("close", "foundation.electrical.sources.pulse_current(i_high = {7, 'mA'}, t_width = {50, 'us'}, t_rise = {1, 'ns'}, t_fall = {1, 'ns'}, t_period = {1, 's'}, t_delay = {1, 'us'})"),
+            (
+                "close",
+                "foundation.electrical.sources.pulse_current(i_high = {7, 'mA'}, t_width = {50, 'us'}, t_rise = {1, 'ns'}, t_fall = {1, 'ns'}, t_period = {1, 's'}, t_delay = {1, 'us'})",
+            ),
             ("d", "foundation.electrical.elements.diode(Vf = {0.5, 'V'})"),
         ],
         "s.p r.p; r.n q.c; open.n close.n q.b d.n; s.n q.e open.p close.p d.p 0",
@@ -119,7 +130,10 @@ fn the_gain_of_a_transistor_falls_with_its_transition_frequency() {
             ("q", &part("bipolar_transistor", "t_F = t_F, V_A = {1e6, 'V'}, R_c = {0, 'Ohm'}")),
             ("v", "V 5"),
             ("b", "I 5e-6"),
-            ("wave", "foundation.electrical.sources.ac_current(amp = {0.05, 'uA'}, frequency = {10, 'MHz'})"),
+            (
+                "wave",
+                "foundation.electrical.sources.ac_current(amp = {0.05, 'uA'}, frequency = {10, 'MHz'})",
+            ),
         ],
         "v.p q.c; b.n wave.n q.b; v.n b.p wave.p q.e 0",
     ));
@@ -147,7 +161,13 @@ fn a_field_effect_transistor_has_its_three_regions() {
         ] {
             let mut run = bench(&circuit(
                 &[
-                    ("t", &part("field_effect_transistor", &format!("polarity = {S}.polarity.{kind}, {FET}"))),
+                    (
+                        "t",
+                        &part(
+                            "field_effect_transistor",
+                            &format!("polarity = {S}.polarity.{kind}, {FET}"),
+                        ),
+                    ),
                     ("g", &format!("V {}", sign * gate)),
                     ("d", &format!("V {}", sign * drain)),
                 ],
@@ -176,9 +196,16 @@ fn a_field_effect_transistor_meets_its_data_sheet() {
     let mut run = bench(&circuit_with(
         sheet,
         &[
-            ("small", &t), ("i1", "I 0.25e-3"),
-            ("on", &t), ("i2", "I 0.1"), ("g2", "V 4.5"),
-            ("low", &t), ("high", &t), ("d", "V 10"), ("g3", "V 2.51"), ("g4", "V 2.53"),
+            ("small", &t),
+            ("i1", "I 0.25e-3"),
+            ("on", &t),
+            ("i2", "I 0.1"),
+            ("g2", "V 4.5"),
+            ("low", &t),
+            ("high", &t),
+            ("d", "V 10"),
+            ("g3", "V 2.51"),
+            ("g4", "V 2.53"),
         ],
         "i1.n small.d small.g; i2.n on.d; g2.p on.g; d.p low.d high.d; g3.p low.g; g4.p high.g;
          i1.p i2.p small.s on.s g2.n low.s high.s d.n g3.n g4.n 0",
@@ -219,7 +246,14 @@ fn a_zener_diode_meets_its_data_sheet() {
     let sheet = "parameters
         [V_k, R_s] = electronics.data_sheets.zener_diode({5, 'mA'}, {40, 'Ohm'}, {0.25, 'mA'}, {400, 'Ohm'});
       end";
-    let z = |warm: f64| part("zener_diode", &format!("V_z = {{5.6, 'V'}}, V_k = V_k, R_s = R_s, TC = {{4e-4, '1/K'}}, T_j = {{{warm}, 'K'}}"));
+    let z = |warm: f64| {
+        part(
+            "zener_diode",
+            &format!(
+                "V_z = {{5.6, 'V'}}, V_k = V_k, R_s = R_s, TC = {{4e-4, '1/K'}}, T_j = {{{warm}, 'K'}}"
+            ),
+        )
+    };
     let volts = |amperes: f64, warm: f64| {
         let mut run = bench(&circuit_with(
             sheet,
@@ -275,11 +309,14 @@ fn area(from: f64, to: f64, f: impl Fn(f64) -> f64) -> f64 {
     (0..steps).map(|k| f(from + (f64::from(k) + 0.5) * width) * width).sum()
 }
 
-const MAINS: &str = "foundation.electrical.sources.ac_voltage(amp = {325, 'V'}, frequency = {50, 'Hz'})";
+const MAINS: &str =
+    "foundation.electrical.sources.ac_voltage(amp = {325, 'V'}, frequency = {50, 'Hz'})";
 
 /// Pulses of 5 V for the gate, 0.2 ms long, from `delay` seconds on after each `period`.
 fn gate(delay: f64, period: f64) -> String {
-    format!("foundation.electrical.sources.pulse_voltage(v_high = {{5, 'V'}}, t_delay = {{{delay}, 's'}}, t_width = {{0.2, 'ms'}}, t_period = {{{period}, 's'}})")
+    format!(
+        "foundation.electrical.sources.pulse_voltage(v_high = {{5, 'V'}}, t_delay = {{{delay}, 's'}}, t_width = {{0.2, 'ms'}}, t_period = {{{period}, 's'}})"
+    )
 }
 
 #[test]
@@ -335,7 +372,10 @@ fn a_thyristor_needs_its_latching_current_and_holds_until_it_is_nearly_gone() {
         &[
             ("t", &part("thyristor", "")),
             ("s", "foundation.electrical.sources.controlled_voltage"),
-            ("wave", "foundation.signal.sources.time_table(t_table = {[0, 10, 30, 40], 'ms'}, y_table = {[20, 20, 0, 20], 'V'})"),
+            (
+                "wave",
+                "foundation.signal.sources.time_table(t_table = {[0, 10, 30, 40], 'ms'}, y_table = {[20, 20, 0, 20], 'V'})",
+            ),
             ("r", "R 1000"),
             ("g", "P 5 1e-4 1e-3"),
             ("rg", "R 100"),
@@ -367,9 +407,7 @@ fn a_triac_dims_a_lamp() {
     ));
     let w = 100.0 * PI;
     let stops = 0.01 - f64::asin((0.9 + 500.05 * 15e-3) / 325.0) / w;
-    let half = area(0.005, stops, |t| {
-        500.0 * ((325.0 * f64::sin(w * t) - 0.9) / 500.05).powi(2)
-    });
+    let half = area(0.005, stops, |t| 500.0 * ((325.0 * f64::sin(w * t) - 0.9) / 500.05).powi(2));
     run.to(0.04);
     near(run.value("q"), 4.0 * half, 5e-4);
     assert!(run.value("total").abs() < 1e-6, "both halves differ");
@@ -397,13 +435,7 @@ fn an_optocoupler_meets_its_data_sheet() {
     // Twice 5 mA in the diode with a ratio of 0.8, on another potential.
     let o = part("optocoupler", "CTR = 0.8, t_r = {4, 'us'}");
     let mut run = bench(&circuit(
-        &[
-            ("o", &o),
-            ("i", "P 1000 1e-6 1"),
-            ("ri", "R 2e5"),
-            ("v", "V 5"),
-            ("lift", "V 300"),
-        ],
+        &[("o", &o), ("i", "P 1000 1e-6 1"), ("ri", "R 2e5"), ("v", "V 5"), ("lift", "V 300")],
         "i.p ri.p; ri.n o.p; v.p o.c; v.n o.e lift.p; i.n o.n lift.n 0",
     ));
     let current = 0.8 * (1000.0 - 1.2) / 2e5;

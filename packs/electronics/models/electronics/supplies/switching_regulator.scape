@@ -5,7 +5,7 @@ component switching_regulator
     % Assumptions: those of electronics.converters.step_down and electronics.converters.voltage_control.
     % Equations: those of its parts. It works while the voltage of p is above V_on, and stops 5 % below.
     % Energy: that of its parts: coil and capacitor store some, resistances and diode make heat, and I_own flows from p to n.
-    % Limits: the output cannot be higher than about 0.95 of the input. It does not protect itself against heat.
+    % Limits: the output cannot be higher than about 0.95 of the input. It does not protect itself against heat. With synchronous = false the current of the coil ends in each period under a small load. The control is not made for this: the output then swings by up to 2 % around V_set, which takes many steps.
     % The default values are typical of a small converter from 12 V to 5 V for 2 A.
 
     parameters
@@ -17,7 +17,7 @@ component switching_regulator
         L = {22, 'uH'};                               % Inductance of the coil
         R_L = {50, 'mOhm'};                           % Resistance of the coil
         R_on = {80, 'mOhm'};                          % Resistance of the switch
-        synchronous = false;                          % Does a second switch take the place of the diode?
+        synchronous = true;                           % Does a second switch take the place of the diode?
         C = {100, 'uF'};                              % Capacitor at the output
         ESR = {10, 'mOhm'};                           % Its resistance
         t_soft = {2, 'ms'};                           % Time in which the output rises at the start

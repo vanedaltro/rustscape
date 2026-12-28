@@ -1,0 +1,76 @@
+component thermostat
+    % Thermostat with a Peltier element
+    % Keeps what is connected to H warm from two battery cells. A comparator compares a thermistor with a resistor and switches a Peltier element, which takes a part of the heat out of the air at C. A lamp shines while it warms.
+    %
+    % Assumptions: those of its parts. The thermistor touches what H stands for.
+    % Equations: those of its parts. Reference, thermistor and three resistors make a bridge, so the voltage of the reference does not matter for the temperature. It switches when the thermistor has the resistance
+    % R_25 exp(B (1/T_set - 1/298.15 K)); the hysteresis V_hys is about V_hys 4 T_set^2/(V_ref B) in K.
+    % Energy: that of its parts. What the cells give reaches H, C or the parts as heat, and a little leaves as light.
+    % Limits: it can only warm. What H stands for overshoots by the time that the thermistor needs to follow. A diode protects against cells that are the wrong way round and costs some of their voltage.
+    % The default values are typical of a small bottle warmer.
+
+    parameters
+        T_set = {310.15, 'K'};  % Temperature at which it switches
+        V_hys = {10, 'mV'};     % Hysteresis of the comparator
+        I_max = {3, 'A'};       % Largest useful current of the Peltier element
+        V_max = {15, 'V'};      % Its voltage at this current
+        dT_max = {67, 'K'};     % Its largest difference of temperatures
+    end
+
+    parameters(Access = private)
+        [S, R, K] = electronics.data_sheets.peltier_element(I_max, V_max, dT_max, {300, 'K'});
+        R_25 = {10, 'kOhm'};
+        B = {3950, 'K'};
+        R_set = R_25 * exp(B * (1 / T_set - 1 / {298.15, 'K'}));
+    end
+
+    nodes
+        p = foundation.electrical.electrical;  % +:left
+        n = foundation.electrical.electrical;  % -:left
+        C = foundation.thermal.thermal;        % C:right
+        H = foundation.thermal.thermal;        % H:right
+    end
+
+    outputs
+        T = {293.15, 'K'};   % Temperature of the thermistor, T:right
+        current = {0, 'A'};  % Current of the Peltier element, i:right
+    end
+
+    components
+        guard = foundation.electrical.elements.diode(Vf = {0.4, 'V'}, R_on = {20, 'mOhm'});                                 % at(1, 1)
+        regulator = electronics.supplies.switching_regulator;                                                               % at(2, 1)
+        series = foundation.electrical.elements.resistor(R = {1, 'kOhm'});                                                  % at(3, 1)
+        reference = electronics.analog.voltage_reference;                                                                   % at(3, 2)
+        bridge_1 = foundation.electrical.elements.resistor(R = R_set);                                                      % at(4, 1)
+        probe = electronics.sensors.thermistor(R_25 = R_25, B = B, T = {value = {293.15, 'K'}, priority = priority.high});  % at(4, 2)
+        bridge_2 = foundation.electrical.elements.resistor(R = R_25);                                                       % at(5, 1)
+        bridge_3 = foundation.electrical.elements.resistor(R = R_25);                                                       % at(5, 2)
+        compare = electronics.analog.comparator(V_hys = V_hys);                                                             % at(6, 2)
+        gate = electronics.semiconductors.field_effect_transistor(charges = false);                                         % at(7, 2)
+        pump = electronics.transducers.peltier_element(S = S, R = R, K = K);                                                % at(7, 1)
+        lamp = electronics.lights.led;                                                                                      % at(8, 3)
+        limit = foundation.electrical.elements.resistor(R = {470, 'Ohm'});                                                  % at(8, 2)
+    end
+
+    connections
+        connect(p, guard.p);
+        connect(guard.n, regulator.p, pump.p, limit.p);
+        connect(n, regulator.n, reference.a, probe.n, bridge_3.n, compare.n, gate.s);
+        % 5 V
+        connect(regulator.o, series.p, compare.p);
+        connect(series.n, reference.k, reference.r, bridge_1.p, bridge_2.p);
+        connect(bridge_1.n, probe.p, compare.a);
+        connect(bridge_2.n, bridge_3.p, compare.b);
+        connect(compare.y, gate.g);
+        connect(pump.n, lamp.n, gate.d);
+        connect(limit.n, lamp.p);
+        connect(pump.C, C);
+        connect(pump.H, probe.H, H);
+    end
+
+    equations
+        assert(T_set > {273.15, 'K'} && T_set < {373.15, 'K'}, 'T_set must be between 0 and 100 degC');
+        T == probe.T;
+        current == pump.i;
+    end
+end

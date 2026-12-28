@@ -8,8 +8,9 @@ component field_effect_transistor
     % the channel. This is K (u v - v^2/2) while it is below u = v_gs - V_th, and K u^2/2 beyond. R_d lies in
     % series. The body diode conducts (-v_ds - V_diode)/R_diode from source to drain. C_iss = C_gs + C_gd,
     % C_rss = C_gd and C_oss = C_ds + C_gd as in data sheets. For a p-channel transistor all voltages and currents have the other sign.
+    % With charges = false the capacitances are left out, and it follows at once.
     % Energy: stores that of the capacitances; the rest is heat.
-    % Limits: C_gd of a real part grows many times at a small voltage, so times of switching are only near to those of a data sheet if
+    % Limits: the capacitances need steps far below 1 ns, which a run cannot make after some minutes; take charges = false for such runs. C_gd of a real part grows many times at a small voltage, so times of switching are only near to those of a data sheet if
     % C_rss is chosen as the charge of the plateau divided by the voltage that is switched.
     % The default values are typical of a small transistor for 30 V and 5 A with a threshold for logic.
     % electronics.data_sheets.field_effect_transistor finds K, V_th and R_d. electrical.semiconductors.mosfet is made for power
@@ -25,6 +26,7 @@ component field_effect_transistor
         C_iss = {600, 'pF'};                               % Capacitance of the input
         C_rss = {60, 'pF'};                                % Capacitance from drain to gate
         C_oss = {120, 'pF'};                               % Capacitance of the output
+        charges = true;                                    % Do capacitances make it slow, as in reality?
         V_diode = {0.7, 'V'};                              % Voltage at which the body diode begins to conduct
         R_diode = {30, 'mOhm'};                            % Resistance of the conducting body diode
         G_off = {1e-8, '1/Ohm'};                           % Conductance from drain to source while it blocks
@@ -51,6 +53,7 @@ component field_effect_transistor
 
     parameters(Access = private)
         sign = double(polarity);
+        G_g = {1e-12, '1/Ohm'};  % Conductance of the gate
     end
 
     intermediates(Access = private)
@@ -61,12 +64,26 @@ component field_effect_transistor
         i_body = (if v_ds < -V_diode, (v_ds + V_diode) / R_diode else {0, 'A'} end) + G_off * v_ds;
     end
 
+    if charges
+        intermediates(Access = private)
+            j_g = C_iss * der(v_gs) - C_rss * der(v_ds);
+            j_d = C_oss * der(v_ds) - C_rss * der(v_gs);
+            charge = (C_iss - C_rss) * v_gs^2 / 2 + C_rss * v_gd^2 / 2 + (C_oss - C_rss) * v_ds^2 / 2;
+        end
+    else
+        intermediates(Access = private)
+            j_g = {0, 'A'};
+            j_d = {0, 'A'};
+            charge = {0, 'J'};
+        end
+    end
+
     intermediates(Access = private, Energy = stored)
-        field = (C_iss - C_rss) * v_gs^2 / 2 + C_rss * v_gd^2 / 2 + (C_oss - C_rss) * v_ds^2 / 2;
+        field = charge;
     end
 
     intermediates(Access = private, Energy = lost)
-        warmth = R_g * i_g^2 + v_ds * (i_ch + i_body);
+        warmth = R_g * i_g^2 + G_g * v_gs^2 + v_ds * (i_ch + i_body);
     end
 
     equations
@@ -79,8 +96,8 @@ component field_effect_transistor
         gate : sign * (g.v - s.v) == v_gs + R_g * sign * i_g;
         sign * (d.v - s.v) == v_ds;
         channel : i_ch == K / 2 * (from_s^2 - from_d^2) * (1 + lambda * nozc(abs(v_ch)));
-        sign * i_g == C_iss * der(v_gs) - C_rss * der(v_ds);
-        sign * i_d == i_ch + i_body + C_oss * der(v_ds) - C_rss * der(v_gs);
+        sign * i_g == G_g * v_gs + j_g;
+        sign * i_d == i_ch + i_body + j_d;
     end
 
     faults

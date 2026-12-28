@@ -5,11 +5,18 @@ use std::f64::consts::PI;
 use crate::bench;
 use crate::bench::account;
 use crate::board::{circuit, circuit_with, integrals, run_with};
-use crate::usual;
 use crate::near;
+use crate::usual;
 
 /// Size of the wave with the angular frequency `w` in a variable, from ten periods at the end.
-fn wave(parts: &[(&str, &str)], nets: &str, variable: &str, unit: &str, w: f64, settle: f64) -> f64 {
+fn wave(
+    parts: &[(&str, &str)],
+    nets: &str,
+    variable: &str,
+    unit: &str,
+    w: f64,
+    settle: f64,
+) -> f64 {
     let period = 2.0 * PI / w;
     let sections = circuit_with(
         &integrals(&[
@@ -28,7 +35,9 @@ fn wave(parts: &[(&str, &str)], nets: &str, variable: &str, unit: &str, w: f64, 
 }
 
 fn tone(amperes: f64, hertz: f64) -> String {
-    format!("foundation.electrical.sources.ac_current(amp = {{{amperes}, 'A'}}, frequency = {{{hertz}, 'Hz'}})")
+    format!(
+        "foundation.electrical.sources.ac_current(amp = {{{amperes}, 'A'}}, frequency = {{{hertz}, 'Hz'}})"
+    )
 }
 
 #[test]
@@ -65,7 +74,13 @@ fn a_ceramic_capacitor_loses_capacitance_under_voltage() {
     account(&report, "c", stored, 0.0);
     // With 1 MOhm beside the 50 MOhm of its own leakage, it loses its charge with 9.8 s.
     let mut run = bench(&circuit(
-        &[("c", "electronics.passive.real_capacitor(v_c = {value = {5, 'V'}, priority = priority.high})"), ("r", "R 1e6")],
+        &[
+            (
+                "c",
+                "electronics.passive.real_capacitor(v_c = {value = {5, 'V'}, priority = priority.high})",
+            ),
+            ("r", "R 1e6"),
+        ],
         "c.p r.p; c.n r.n 0",
     ));
     near(run.to(500.0 / 51.0).value("c.v"), 5.0 * f64::exp(-1.0), 1e-4);
@@ -84,8 +99,8 @@ fn a_coil_saturates_as_stated_and_keeps_its_energy_account() {
         near(run.value("l.L"), share * 22e-6, 1e-5);
     }
     let report = run.audit(&["v"]);
-    let stored = 22e-6 / 2.0
-        * (0.05 * 900.0 + 0.95 * reach.powi(2) * f64::ln(1.0 + (30.0 / reach).powi(2)));
+    let stored =
+        22e-6 / 2.0 * (0.05 * 900.0 + 0.95 * reach.powi(2) * f64::ln(1.0 + (30.0 / reach).powi(2)));
     account(&report, "l", stored, 10.0 * 10.0 / 1e6 * flux(30.0) / 10.0);
     // At rest the winding is left, and a wave makes heat in the core.
     let mut run = bench(&circuit(
@@ -98,7 +113,9 @@ fn a_coil_saturates_as_stated_and_keeps_its_energy_account() {
 #[test]
 fn coupled_coils_transform_voltages_and_currents() {
     let part = |more: &str| {
-        format!("electronics.passive.coupled_coils(R_1 = {{0, 'Ohm'}}, R_2 = {{0, 'Ohm'}}, I_sat = {{1000, 'A'}}, R_core = {{1000, 'MOhm'}}{more})")
+        format!(
+            "electronics.passive.coupled_coils(R_1 = {{0, 'Ohm'}}, R_2 = {{0, 'Ohm'}}, I_sat = {{1000, 'A'}}, R_core = {{1000, 'MOhm'}}{more})"
+        )
     };
     // Open: k n times the voltage. The input shows L_1.
     let mut run = bench(&circuit(
@@ -108,10 +125,7 @@ fn coupled_coils_transform_voltages_and_currents() {
     run.to(1e-5).is("r.v", 10.0 * 0.98 * 0.5, 1e-6).is("t.i_1", 1.0, 1e-5);
     run.audit(&["v"]);
     // Short: L_1 (1 - k^2) is left, and the currents have the ratio k/n.
-    let mut run = bench(&circuit(
-        &[("v", "V 10"), ("t", &part(""))],
-        "v.p t.a; v.n t.b t.c t.d 0",
-    ));
+    let mut run = bench(&circuit(&[("v", "V 10"), ("t", &part(""))], "v.p t.a; v.n t.b t.c t.d 0"));
     let current = 10.0 * 1e-6 / (100e-6 * (1.0 - 0.98 * 0.98));
     run.to(1e-6);
     near(run.value("t.i_1"), current, 1e-5);
@@ -120,7 +134,10 @@ fn coupled_coils_transform_voltages_and_currents() {
     // With its losses and its saturation it keeps its account.
     let mut run = bench(&circuit(
         &[
-            ("v", "foundation.electrical.sources.ac_voltage(amp = {40, 'V'}, frequency = {10, 'kHz'})"),
+            (
+                "v",
+                "foundation.electrical.sources.ac_voltage(amp = {40, 'V'}, frequency = {10, 'kHz'})",
+            ),
             ("t", "electronics.passive.coupled_coils"),
             ("r", "R 10"),
         ],
@@ -163,7 +180,13 @@ fn a_crystal_has_two_resonances() {
     assert!(expected(parallel) > 3.0 * expected(1e6));
     // Left alone with its ends joined, the current falls with 2 L_1/R_1 = Q/(pi f_s).
     let mut run = bench(&circuit(
-        &[("x", &part.replace(')', ", i_1.value = {1, 'A'})").replace("'Ohm'}, i_1", "'Ohm'}, i_1")), ("r", "R 1e-3")],
+        &[
+            (
+                "x",
+                &part.replace(')', ", i_1.value = {1, 'A'})").replace("'Ohm'}, i_1", "'Ohm'}, i_1"),
+            ),
+            ("r", "R 1e-3"),
+        ],
         "x.p r.p; x.n r.n 0",
     ));
     let period = 1e-6 / f64::sqrt(1.0 - 1.0 / (4.0 * 100.0 * 100.0));
@@ -174,19 +197,31 @@ fn a_crystal_has_two_resonances() {
 #[test]
 fn a_transistor_and_coupled_coils_make_a_flyback_converter() {
     // The field of the leakage has to go somewhere: into the clamp at the first winding.
-    let mut run = run_with(usual(), &circuit(
-        &[
-            ("s", "V 24"),
-            ("t", "electronics.passive.coupled_coils"),
-            ("q", "electronics.semiconductors.field_effect_transistor"),
-            ("g", "foundation.electrical.sources.pulse_voltage(v_high = {8, 'V'}, t_width = {4, 'us'}, t_rise = {20, 'ns'}, t_fall = {20, 'ns'}, t_period = {10, 'us'})"),
-            ("clamp", "electronics.protection.transient_suppressor(V_br = {60, 'V'}, V_clamp = {70, 'V'}, I_pulse = {5, 'A'})"),
-            ("d", "electronics.semiconductors.schottky_diode"),
-            ("c", "foundation.electrical.elements.capacitor(c = {10, 'uF'}, vc.value = {7.5, 'V'})"),
-            ("r", "R 10"),
-        ],
-        "s.p t.a; t.b q.d clamp.p; g.p q.g; t.d d.p; d.n c.p r.p; s.n g.n q.s clamp.n c.n r.n t.c 0",
-    ));
+    let mut run = run_with(
+        usual(),
+        &circuit(
+            &[
+                ("s", "V 24"),
+                ("t", "electronics.passive.coupled_coils"),
+                ("q", "electronics.semiconductors.field_effect_transistor"),
+                (
+                    "g",
+                    "foundation.electrical.sources.pulse_voltage(v_high = {8, 'V'}, t_width = {4, 'us'}, t_rise = {20, 'ns'}, t_fall = {20, 'ns'}, t_period = {10, 'us'})",
+                ),
+                (
+                    "clamp",
+                    "electronics.protection.transient_suppressor(V_br = {60, 'V'}, V_clamp = {70, 'V'}, I_pulse = {5, 'A'})",
+                ),
+                ("d", "electronics.semiconductors.schottky_diode"),
+                (
+                    "c",
+                    "foundation.electrical.elements.capacitor(c = {10, 'uF'}, vc.value = {7.5, 'V'})",
+                ),
+                ("r", "R 10"),
+            ],
+            "s.p t.a; t.b q.d clamp.p; g.p q.g; t.d d.p; d.n c.p r.p; s.n g.n q.s clamp.n c.n r.n t.c 0",
+        ),
+    );
     // Without losses 0.5*24 V*0.4/0.6 = 8 V. The capacitor starts near what is left of it.
     run.to(200e-6);
     let volts = run.value("r.v");

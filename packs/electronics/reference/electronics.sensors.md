@@ -335,6 +335,84 @@ equations
 end
 ```
 
+## `load_cell`
+
+Load cell
+A stiff piece of metal with four strain gauges. The force that stretches it from C to R gives a voltage of a above b in proportion to the supply between p and n.
+
+**Assumptions:** linear, without mass, creep and influence of the temperature.
+
+**Equations:** f = k x + damping dx/dt with k = F\_rated/x\_rated. Two of the four resistors are R (1 + y) and two R (1 - y) with y = sensitivity k x/F\_rated + zero, so without a load at a and b
+the voltage is y times that of the supply.
+Energy: stores k x^2/2; the resistors and the damping make heat.
+Limits: beyond 1.5 F\_rated a real cell is damaged; here there is a warning.
+The default values are typical of a small cell for 5 kg.
+
+| Node | Domain | Meaning |
+| --- | --- | --- |
+| `p` | `foundation.electrical.electrical` | + |
+| `n` | `foundation.electrical.electrical` | - |
+| `a` | `foundation.electrical.electrical` | a |
+| `b` | `foundation.electrical.electrical` | b |
+| `R` | `foundation.mechanical.translational.translational` | R |
+| `C` | `foundation.mechanical.translational.translational` | C |
+
+| Parameter | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `F_rated` | `50` | `N` | Rated load |
+| `sensitivity` | `0.002` |  | Voltage of the output at F\_rated relative to the supply, 0.002 for 2 mV/V |
+| `x_rated` | `0.2` | `mm` | Way at F\_rated |
+| `R_0` | `1` | `kOhm` | Resistance of the bridge |
+| `zero` | `0` |  | Output without a load, relative to the supply |
+| `damping` | `5` | `N*s/m` | Damping of the metal |
+
+| Variable | Start | Unit | Meaning |
+| --- | --- | --- | --- |
+| `f` | `0` | `N` | Force, positive if it stretches the cell |
+| `x` | `0` | `m` | Way |
+| `i_1` | `0` | `A` | Current from p to a |
+| `i_2` | `0` | `A` | Current from a to n |
+| `i_3` | `0` | `A` | Current from p to b |
+| `i_4` | `0` | `A` | Current from b to n |
+
+Equations:
+
+```scape
+branches
+    f : R.f -> C.f;
+    i_1 : p.i -> a.i;
+    i_2 : a.i -> n.i;
+    i_3 : p.i -> b.i;
+    i_4 : b.i -> n.i;
+end
+
+intermediates(Access = private)
+    y = sensitivity * x / x_rated + zero;
+end
+
+intermediates(Access = private, Energy = stored)
+    held = F_rated / x_rated * x^2 / 2;
+end
+
+intermediates(Access = private, Energy = lost)
+    warmth = damping * der(x)^2 + R_0 * ((1 - y) * (i_1^2 + i_4^2) + (1 + y) * (i_2^2 + i_3^2));
+end
+
+equations
+    assert(F_rated > {0, 'N'} && x_rated > {0, 'm'}, 'F_rated and x_rated must be greater than 0');
+    assert(sensitivity > 0 && sensitivity <= 0.1, 'sensitivity must be greater than 0 and at most 0.1');
+    assert(R_0 > {0, 'Ohm'} && damping >= {0, 'N*s/m'}, 'R_0 must be greater than 0 Ohm and damping 0 N*s/m or more');
+    assert(abs(zero) <= 0.1, 'zero must be between -0.1 and 0.1');
+    assert(abs(x) <= 1.5 * x_rated, 'the load is more than 1.5 F_rated', Action = simscape.enum.assert.action.warn);
+    der(x) == R.v - C.v;
+    f == F_rated / x_rated * x + damping * der(x);
+    p.v - a.v == R_0 * (1 - y) * i_1;
+    a.v - n.v == R_0 * (1 + y) * i_2;
+    p.v - b.v == R_0 * (1 + y) * i_3;
+    b.v - n.v == R_0 * (1 - y) * i_4;
+end
+```
+
 ## `photodiode`
 
 Photodiode
@@ -934,6 +1012,101 @@ faults
         end
         equations
             assert(factor > 0, 'factor must be greater than 0');
+        end
+    end
+end
+```
+
+## `thermocouple`
+
+Thermocouple
+Two wires of different metals that give a small voltage of p above n if the junction H is warmer than the ends C.
+
+**Assumptions:** the wires are uniform. The junction follows H with one time constant.
+
+**Equations:** v = E(T\_J) - E(T\_C) + R i for a current i from p to n, where E comes from the table and T\_J is the temperature of the junction. C\_th dT\_J/dt = G\_th (T\_H - T\_J) - w, where w = -(E(T\_J) - E(T\_C)) i is the
+electrical power that it gives.
+Energy: v i leaves the circuit as heat. The effects of Peltier and Thomson, which move heat between both ends, are taken together at the junction.
+Limits: the table is that of type K from -200 to 1300 degC, rounded to 1 uV, and between its points a smooth curve deviates by less than 2 uV, which are 0.1 K or less. Outside of it the table goes on as a straight line. For another type give
+another table; the temperatures must rise.
+The default values are typical of a thin sensor with a sheath.
+
+| Node | Domain | Meaning |
+| --- | --- | --- |
+| `p` | `foundation.electrical.electrical` | + |
+| `n` | `foundation.electrical.electrical` | - |
+| `H` | `foundation.thermal.thermal` | H |
+| `C` | `foundation.thermal.thermal` | C |
+
+| Parameter | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `T_data` | `[73.15, 98.15, 123.15, 148.15, 173.15, 198.15, 223.15, 248.15, 273.15, 298.15, 323.15, 348.15, 373.15, 398.15, 423.15, 448.15, 473.15, 498.15, 523.15, 548.15, 573.15, 623.15, 673.15, 723.15, 773.15, 873.15, 973.15, 1073.15, 1173.15, 1273.15, 1373.15, 1473.15, 1573.15]` | `1 by 33 array K` | Temperatures of the table |
+| `E_data` | `[-5.891, -5.454, -4.913, -4.276, -3.554, -2.755, -1.889, -0.968, 0, 1, 2.023, 3.059, 4.096, 5.124, 6.138, 7.14, 8.138, 9.141, 10.153, 11.176, 12.209, 14.293, 16.397, 18.516, 20.644, 24.905, 29.129, 33.275, 37.326, 41.276, 45.119, 48.838, 52.41]` | `1 by 33 array mV` | Voltages with the ends at 0 degC |
+| `R` | `10` | `Ohm` | Resistance of the wires |
+| `G_th` | `5` | `mW/K` | Heat that flows from H to the junction for each kelvin |
+| `C_th` | `10` | `mJ/K` | Heat capacity of the junction; C\_th/G\_th is the time constant |
+
+| Variable | Start | Unit | Meaning |
+| --- | --- | --- | --- |
+| `v` | `0` | `V` | Voltage of p above n |
+| `i` | `0` | `A` | Current from p to n |
+| `T` | `298.15` | `K` | Temperature of the junction |
+| `e` | `0` | `V` | Voltage without current |
+| `Q` | `0` | `W` | Heat flow into H |
+| `Q_C` | `0` | `W` | Heat flow into C, that of the wires |
+
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `open` |  |  | A wire is broken |
+| `open.resistance` | `1e9` | `Ohm` | What is left of the way through it |
+
+Equations from `foundation.electrical.branch`:
+
+```scape
+branches
+  i : p.i -> n.i;
+end
+
+equations
+  v == p.v - n.v;
+end
+```
+
+Equations:
+
+```scape
+branches
+    Q : H.Q -> *;
+    Q_C : C.Q -> *;
+end
+
+intermediates(Access = private, Energy = stored)
+    nothing = {0, 'J'};
+end
+
+intermediates(Access = private, Energy = lost)
+    warmth = v * i;
+end
+
+equations
+    assert(R >= {0, 'Ohm'}, 'R must be 0 Ohm or more');
+    assert(G_th > {0, 'W/K'} && C_th > {0, 'J/K'}, 'G_th and C_th must be greater than 0');
+    e == tablelookup(T_data, E_data, T, interpolation = smooth) - tablelookup(T_data, E_data, C.T, interpolation = smooth);
+    law : v == e + R * i;
+    Q == G_th * (H.T - T);
+    C_th * der(T) == Q + e * i;
+    Q_C == -R * i^2;
+end
+
+faults
+    fault open
+        % A wire is broken
+        parameters
+            resistance = {1e9, 'Ohm'};  % What is left of the way through it
+        end
+        equations
+            assert(resistance >= {0, 'Ohm'}, 'resistance must be 0 Ohm or more');
+            law : v == resistance * i;
         end
     end
 end

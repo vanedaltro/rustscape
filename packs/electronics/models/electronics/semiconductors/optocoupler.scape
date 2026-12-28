@@ -39,6 +39,7 @@ component optocoupler
     end
 
     parameters(Access = private)
+        left = 1;  % Light that age has left, as a share
         v_t = n_e * electronics.semiconductors.thermal_voltage({298.15, 'K'});
         T = t_r / log(9);
         V_k = -V_sat / log(1 - I_sat / (CTR * I_f));
@@ -62,7 +63,7 @@ component optocoupler
         assert(V_sat > {0, 'V'} && I_sat > {0, 'A'} && I_sat < CTR * I_f, 'V_sat must be greater than 0 V and I_sat between 0 A and CTR*I_f');
         assert(t_r > {0, 's'} && G_off > {0, '1/Ohm'}, 't_r and G_off must be greater than 0');
         i_in == I_f * (electronics.semiconductors.growth(v_in / v_t) - 1) / (exp(V_f / v_t) - 1);
-        light : T * der(i_o) == CTR * nozc(max(i_in, {0, 'A'})) - i_o;
+        light : T * der(i_o) == CTR * left * nozc(max(i_in, {0, 'A'})) - i_o;
         i_c == i_o * nozc(if v_ce > {0, 'V'}, 1 - exp(-v_ce / V_k) else 0 end) + G_off * v_ce;
     end
 
@@ -73,7 +74,7 @@ component optocoupler
                 share = 0.5;  % Light that is left, as a share
             end
             changes
-                CTR = CTR * (1 - (1 - share) * severity);
+                left = 1 - (1 - share) * severity;
             end
             equations
                 assert(share > 0 && share <= 1, 'share must be greater than 0 and at most 1');

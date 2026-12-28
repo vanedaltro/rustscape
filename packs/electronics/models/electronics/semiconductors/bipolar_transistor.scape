@@ -11,7 +11,7 @@ component bipolar_transistor
     % and what charges C_be v_be + t_F i_F and C_bc v_bc + t_R i_R. v_be and v_bc are inside of
     % R_b and R_c. For a PNP transistor all voltages and currents have the other sign.
     % Energy: stores that of the charges; the rest is heat.
-    % Limits: real gains fall at very small and at large currents, so take h_FE near the current that matters.
+    % Limits: the charges need steps far below 1 ns, which a run cannot make after some minutes; a switch in such a run is better a field_effect_transistor with charges = false. Real gains fall at very small and at large currents, so take h_FE near the current that matters.
     % The default values are typical of a small transistor for 40 V and 0.2 A. electronics.data_sheets.bipolar_transistor
     % and electronics.data_sheets.transit_time find them from a data sheet.
 

@@ -10,9 +10,12 @@ mod faults;
 mod faulty;
 
 mod board;
+mod board_limits;
 mod brushless;
 mod circuits;
+mod converters;
 mod data_sheets;
+mod devices;
 mod drivers;
 mod gears;
 mod limits;

@@ -33,6 +33,10 @@ component voltage_reference
         i_r = {0, 'A'};  % Current into r
     end
 
+    variables(Access = private)
+        asked = {value = {0, 'A'}, nominal = {1, 'mA'}};  % Current that r asks for; a negative one tells how far r is below V
+    end
+
     branches
         i : k.i -> a.i;
         i_r : r.i -> a.i;
@@ -42,7 +46,7 @@ component voltage_reference
         V = V_ref * (1 + error + TC * (T_a - {298.15, 'K'}));
         v_k = k.v - a.v;
         v_r = r.v - a.v;
-        regulating = nozc(min(max((v_r - V) / Z, {0, 'A'}), max((v_k - V_on) / R_on, {0, 'A'})));
+        regulating = nozc(min(max(asked, {0, 'A'}), max((v_k - V_on) / R_on, {0, 'A'})));
         reversed = nozc(min(v_k + {0.7, 'V'}, {0, 'V'})) / R_on;
     end
 
@@ -62,6 +66,7 @@ component voltage_reference
         assert(i <= I_most, 'more current than I_most flows through the reference', Action = simscape.enum.assert.action.warn);
         law : i == I_own * nozc(min(max(v_k / V_ref, 0), 1)) + regulating + reversed;
         v_r == V_ref / I_r * i_r;
+        v_r - V == nozc(if asked > {0, 'A'}, Z * asked else {1, 'kOhm'} * asked end);
     end
 
     faults

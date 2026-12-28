@@ -29,7 +29,9 @@ pub fn circuit_with(before: &str, parts: &[(&str, &str)], nets: &str) -> String 
             "R" => format!("{library}.elements.resistor(R = {{{value}, 'Ohm'}})"),
             "C" => format!("{library}.elements.capacitor(c = {{{value}, 'F'}})"),
             "L" => format!("{library}.elements.inductor(l = {{{value}, 'H'}})"),
-            "T" => format!("foundation.thermal.sources.constant_temperature(T0 = {{{value}, 'K'}})"),
+            "T" => {
+                format!("foundation.thermal.sources.constant_temperature(T0 = {{{value}, 'K'}})")
+            }
             // Volts from t_delay on for t_width, with steep edges.
             "P" => {
                 let [volts, delay, width] = value.split(' ').collect::<Vec<_>>()[..] else {
@@ -67,7 +69,10 @@ pub fn run_with(settings: Settings, sections: &str) -> Bench {
 pub fn integrals(items: &[(&str, &str, &str)]) -> String {
     let mut text = "\nvariables\n".to_owned();
     for (name, unit, _) in items {
-        let _ = writeln!(text, "{name} = {{value = {{0, '{unit}'}}, priority = priority.high, nominal = {{1, '{unit}'}}}};");
+        let _ = writeln!(
+            text,
+            "{name} = {{value = {{0, '{unit}'}}, priority = priority.high, nominal = {{1, '{unit}'}}}};"
+        );
     }
     text += "end\nequations\n";
     for (name, _, expression) in items {

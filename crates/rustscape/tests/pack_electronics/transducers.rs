@@ -40,7 +40,12 @@ fn a_peltier_element_meets_its_data_sheet() {
     near(run.value("x.v"), s * 10.0 + r * 3.0, 1e-9);
     // As a generator it gives (S dT)^2/(4 R) to a load of the same resistance.
     let mut run = bench(&circuit(
-        &[("x", "electronics.transducers.peltier_element"), ("r", "R 2"), ("a", "T 300"), ("b", "T 400")],
+        &[
+            ("x", "electronics.transducers.peltier_element"),
+            ("r", "R 2"),
+            ("a", "T 300"),
+            ("b", "T 400"),
+        ],
         "x.p r.p; x.n r.n 0; x.C a.B; x.H b.B; a.A b.A 0",
     ));
     run.to(1.0);
@@ -57,7 +62,16 @@ fn a_piezo_element_moves_pushes_and_senses() {
     let free = "foundation.mechanical.translational.free_end";
     let spring = "foundation.mechanical.translational.spring(spr_rate = {90e6, 'N/m'})";
     let mut run = bench(&circuit(
-        &[("x", piezo.1), ("y", piezo.1), ("z", piezo.1), ("v", "V 150"), ("w", wall), ("f", free), ("s", spring), ("r", "R 1000")],
+        &[
+            ("x", piezo.1),
+            ("y", piezo.1),
+            ("z", piezo.1),
+            ("v", "V 150"),
+            ("w", wall),
+            ("f", free),
+            ("s", spring),
+            ("r", "R 1000"),
+        ],
         "v.p r.p; r.n x.p y.p z.p; v.n x.n y.n z.n 0; x.R f.V; y.R w.V; z.R s.R; s.C w.V; x.C y.C z.C w.V",
     ));
     // 1.5 uF + twice the rest behind 1 kOhm need 5 ms; the leakage takes 150 V/33 MOhm.
@@ -76,8 +90,14 @@ fn a_piezo_element_moves_pushes_and_senses() {
     near(run.value("q"), 1.5e-6 * 150.0, 1e-3);
     // As a sensor without a load, a force F gives F x_free/(V_most C_free) = 0.0444 V/N.
     let mut run = bench(&circuit(
-        &[("x", piezo.1), ("f", "foundation.mechanical.sources.constant_force(f0 = {10, 'N'})"), ("w", wall), ("r", "R 1e12"),
-          ("m", "foundation.mechanical.translational.mass(mass = {1, 'g'})"), ("d", "foundation.mechanical.translational.damper(D = {600, 'N*s/m'})")],
+        &[
+            ("x", piezo.1),
+            ("f", "foundation.mechanical.sources.constant_force(f0 = {10, 'N'})"),
+            ("w", wall),
+            ("r", "R 1e12"),
+            ("m", "foundation.mechanical.translational.mass(mass = {1, 'g'})"),
+            ("d", "foundation.mechanical.translational.damper(D = {600, 'N*s/m'})"),
+        ],
         "x.p r.p; x.n r.n 0; f.R x.R m.M d.R; f.C x.C d.C w.V",
     ));
     run.to(0.01);
@@ -97,7 +117,12 @@ fn a_loudspeaker_has_the_impedance_of_its_data_sheet() {
             ]),
             &[
                 ("x", "electronics.transducers.loudspeaker(L_e = {0.5, 'mH'})"),
-                ("i", &format!("foundation.electrical.sources.ac_current(amp = {{0.01, 'A'}}, frequency = {{{hertz}, 'Hz'}})")),
+                (
+                    "i",
+                    &format!(
+                        "foundation.electrical.sources.ac_current(amp = {{0.01, 'A'}}, frequency = {{{hertz}, 'Hz'}})"
+                    ),
+                ),
             ],
             "i.n x.p; i.p x.n 0",
         ));
@@ -124,7 +149,10 @@ fn a_loudspeaker_makes_the_pressure_of_its_acceleration() {
         &integrals(&[("e", "Pa^2*us", "x.p_s^2")]),
         &[
             ("x", "electronics.transducers.loudspeaker"),
-            ("i", "foundation.electrical.sources.ac_current(amp = {1, 'A'}, frequency = {1000, 'Hz'})"),
+            (
+                "i",
+                "foundation.electrical.sources.ac_current(amp = {1, 'A'}, frequency = {1000, 'Hz'})",
+            ),
         ],
         "i.n x.p; i.p x.n 0",
     ));
@@ -141,7 +169,14 @@ fn a_loudspeaker_makes_the_pressure_of_its_acceleration() {
 #[test]
 fn a_thermocouple_shows_the_voltages_of_its_standard() {
     // Type K of ITS-90 between the points of the table, in mV (NIST Monograph 175).
-    for (celsius, millivolts) in [(-135.0, -4.5416), (25.0, 1.0), (250.0, 10.153), (450.0, 18.516), (650.0, 27.025), (1250.0, 50.644)] {
+    for (celsius, millivolts) in [
+        (-135.0, -4.5416),
+        (25.0, 1.0),
+        (250.0, 10.153),
+        (450.0, 18.516),
+        (650.0, 27.025),
+        (1250.0, 50.644),
+    ] {
         let mut run = bench(&circuit(
             &[
                 ("x", "electronics.sensors.thermocouple"),
@@ -181,7 +216,12 @@ fn a_load_cell_gives_its_sensitivity() {
             &[
                 ("x", "electronics.sensors.load_cell(zero = 1e-4)"),
                 ("s", "V 5"),
-                ("f", &format!("foundation.mechanical.sources.constant_force(f0 = {{{newtons}, 'N'}})")),
+                (
+                    "f",
+                    &format!(
+                        "foundation.mechanical.sources.constant_force(f0 = {{{newtons}, 'N'}})"
+                    ),
+                ),
                 ("w", "foundation.mechanical.translational.reference"),
                 ("m", "foundation.mechanical.translational.mass(mass = {0.1, 'kg'})"),
                 ("d", "foundation.mechanical.translational.damper(D = {300, 'N*s/m'})"),

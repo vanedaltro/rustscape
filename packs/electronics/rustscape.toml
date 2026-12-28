@@ -1,7 +1,7 @@
 [package]
 name = "electronics"
 version = "0.1.0"
-description = "Small motors with their drivers, protection, supplies and sensors, for robots and devices"
+description = "Transistors, analog and digital circuits, converters, small motors, protection and sensors, for circuit boards, robots and devices"
 license = "MIT"
 
 [dependencies]

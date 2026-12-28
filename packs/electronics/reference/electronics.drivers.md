@@ -11,6 +11,69 @@ How closely a driver is modelled
 | `averages` | `1` | Averages over the pulses, without their events |
 | `pulses` | `2` | Every pulse |
 
+## `gate_driver`
+
+Gate driver
+Switches the gate of a transistor quickly with a large current, as a logic level asks for it. The input has its own ground g, so with an isolated or lifted supply it also drives an upper transistor.
+
+**Assumptions:** those of electronics.digital.input\_pin and electronics.digital.output\_pin.
+
+**Equations:** y is connected to p through V\_test/I\_source for high and to n through V\_test/I\_sink for low, at t\_rise or t\_fall after a - g crosses V\_high or V\_low. Below V\_off of the supply y is open towards p and rests at n through R\_down.
+It starts at V\_on.
+Energy: that of its parts, which make heat.
+Limits: the current is that of a resistance, and largest at the first moment.
+The default values are typical of a part for 1 A. A longer t\_rise than t\_fall gives a dead time between two drivers.
+
+![Parts and connections of `gate_driver`](diagrams/electronics.drivers.gate_driver.svg)
+
+| Node | Domain | Meaning |
+| --- | --- | --- |
+| `a` | `foundation.electrical.electrical` | a |
+| `g` | `foundation.electrical.electrical` | gnd |
+| `y` | `foundation.electrical.electrical` | y |
+| `p` | `foundation.electrical.electrical` | + |
+| `n` | `foundation.electrical.electrical` | - |
+
+| Parameter | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `V_test` | `12` | `V` | Supply for which I\_source and I\_sink hold |
+| `I_source` | `1` | `A` | Largest current out of y |
+| `I_sink` | `1.5` | `A` | Largest current into y |
+| `t_rise` | `60` | `ns` | Time until y goes high |
+| `t_fall` | `50` | `ns` | Time until y goes low |
+| `V_high` | `2` | `V` | Threshold of the input for high |
+| `V_low` | `0.8` | `V` | Threshold of the input for low |
+| `V_on` | `8.5` | `V` | Supply from which on it works |
+| `V_off` | `8` | `V` | Supply below which it stops |
+| `I_own` | `0.3` | `mA` | Current that it needs itself |
+| `R_in` | `200` | `kOhm` | Resistance from a to g |
+| `R_down` | `100` | `kOhm` | Resistance from y to n |
+
+| Part | Component | Meaning |
+| --- | --- | --- |
+| `entry` | [`electronics.digital.input_pin`](electronics.digital.md#input_pin) | at(1, 1) |
+| `own` | `foundation.electrical.sources.dc_voltage` | at(1, 0) |
+| `stage` | [`electronics.digital.output_pin`](electronics.digital.md#output_pin) | at(2, 1) |
+| `down` | `foundation.electrical.elements.resistor` | at(3, 1) |
+
+Equations:
+
+```scape
+connections
+    connect(a, entry.a);
+    connect(own.p, entry.p);
+    connect(g, entry.n, own.n);
+    connect(entry.level, stage.level);
+    connect(p, stage.p);
+    connect(stage.y, down.p, y);
+    connect(n, stage.n, down.n);
+end
+
+equations
+    assert(V_test > {0, 'V'} && I_source > {0, 'A'} && I_sink > {0, 'A'}, 'V_test, I_source and I_sink must be greater than 0');
+end
+```
+
 ## `motor_bridge`
 
 Bridge for a brushed motor

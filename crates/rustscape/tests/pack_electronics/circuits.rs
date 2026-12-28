@@ -29,9 +29,19 @@ fn a_comparator_changes_at_its_thresholds_after_its_delay() {
     for (drain, load, high) in [("false", "R 1e5", 5.0 * 1e5 / 100_060.0), ("true", "R 1e4", 3.0)] {
         // An open drain is pulled up to another supply.
         let up = if drain == "true" { "V 3" } else { "V 0" };
-        let part = format!("{A}.comparator(V_hys = {{20, 'mV'}}, V_os = {{1, 'mV'}}, open_drain = {drain})");
+        let part = format!(
+            "{A}.comparator(V_hys = {{20, 'mV'}}, V_os = {{1, 'mV'}}, open_drain = {drain})"
+        );
         let mut run = bench(&circuit(
-            &[("x", &part), ("s", "V 5"), ("a", &source), ("w", &wave), ("b", "V 1"), ("r", load), ("u", up)],
+            &[
+                ("x", &part),
+                ("s", "V 5"),
+                ("a", &source),
+                ("w", &wave),
+                ("b", "V 1"),
+                ("r", load),
+                ("u", up),
+            ],
             "w.y a.vT; a.p x.a; b.p x.b; s.p x.p; x.y r.p; r.n u.p; s.n x.n a.n b.n u.n 0",
         ));
         run.to(0.1e-3);
@@ -53,7 +63,12 @@ fn a_comparator_oscillates_with_its_feedback() {
     // the period is 2 R C log 3, and twice the delay is lost at each turn.
     let mut run = bench(&circuit(
         &[
-            ("x", &format!("{A}.comparator(R_high = {{1, 'mOhm'}}, R_low = {{1, 'mOhm'}}, t_delay = {{10, 'ns'}}, V_hys = {{0.1, 'mV'}})")),
+            (
+                "x",
+                &format!(
+                    "{A}.comparator(R_high = {{1, 'mOhm'}}, R_low = {{1, 'mOhm'}}, t_delay = {{10, 'ns'}}, V_hys = {{0.1, 'mV'}})"
+                ),
+            ),
             ("s", "V 4"),
             ("r1", "R 1e6"),
             ("r2", "R 1e6"),
@@ -76,7 +91,14 @@ fn an_instrumentation_amplifier_amplifies_the_difference() {
     let run = |more: &str, a: f64, b: f64, supply: f64, load: &str| {
         let part = format!("{A}.instrumentation_amplifier(V_os = {{0, 'V'}}{more})");
         let mut run = bench(&circuit(
-            &[("x", &part), ("s", &format!("V {supply}")), ("a", &format!("V {a}")), ("b", &format!("V {b}")), ("r", "V 1"), ("l", load)],
+            &[
+                ("x", &part),
+                ("s", &format!("V {supply}")),
+                ("a", &format!("V {a}")),
+                ("b", &format!("V {b}")),
+                ("r", "V 1"),
+                ("l", load),
+            ],
             "s.p x.p; a.p x.a; b.p x.b; r.p x.r; x.o l.p; s.n x.n a.n b.n r.n l.n 0",
         ));
         run.to(1e-2).audit(&["s", "a", "b", "r"]);
@@ -164,12 +186,15 @@ fn timer(reset: &str) -> (Vec<(&'static str, String)>, String) {
             ("c", "C 1e-8".to_owned()),
             ("l", "R 1e5".to_owned()),
         ],
-        format!("s.p x.p r1.p; r1.n x.discharge r2.p; r2.n x.trigger x.threshold c.p; x.y l.p; s.n x.n c.n l.n 0{reset}"),
+        format!(
+            "s.p x.p r1.p; r1.n x.discharge r2.p; r2.n x.trigger x.threshold c.p; x.y l.p; s.n x.n c.n l.n 0{reset}"
+        ),
     )
 }
 
 fn built(parts: &[(&'static str, String)], nets: &str) -> String {
-    let parts: Vec<(&str, &str)> = parts.iter().map(|(name, part)| (*name, part.as_str())).collect();
+    let parts: Vec<(&str, &str)> =
+        parts.iter().map(|(name, part)| (*name, part.as_str())).collect();
     circuit(&parts, nets)
 }
 
@@ -178,7 +203,11 @@ fn a_timer_oscillates_with_the_period_of_its_resistors() {
     let (parts, nets) = timer("");
     let mut run = bench(&built(&parts, &nets));
     let rises = passes(&mut run, "x.y.v", 2.5, 2e-3, 1e-6);
-    let start = if run.value("x.y.v") > 2.5 { rises } else { passes(&mut run, "x.y.v", 2.5, rises + 1e-6, 1e-6) };
+    let start = if run.value("x.y.v") > 2.5 {
+        rises
+    } else {
+        passes(&mut run, "x.y.v", 2.5, rises + 1e-6, 1e-6)
+    };
     let falls = passes(&mut run, "x.y.v", 2.5, start + 1e-6, 1e-6);
     let again = passes(&mut run, "x.y.v", 2.5, falls + 1e-6, 1e-6);
     near(falls - start, f64::ln(2.0) * 57e3 * 1e-8, 5e-3);
@@ -211,7 +240,9 @@ fn a_timer_makes_one_pulse_and_obeys_its_reset() {
             parts.push(("n", reset.to_owned()));
         }
         let control = if reset == "low" { "w.y n.vT;" } else { "" };
-        let nets = format!("s.p x.p r.p; r.n x.discharge x.threshold c.p; t.p x.trigger; t.n lift.p; n.p x.reset; x.y l.p; {control} s.n x.n c.n l.n lift.n n.n 0");
+        let nets = format!(
+            "s.p x.p r.p; r.n x.discharge x.threshold c.p; t.p x.trigger; t.n lift.p; n.p x.reset; x.y l.p; {control} s.n x.n c.n l.n lift.n n.n 0"
+        );
         let mut run = bench(&built(&parts, &nets));
         run.to(0.9e-4).is("x.y.v", 0.0, 1e-3);
         let start = passes(&mut run, "x.y.v", 2.5, 0.99e-4, 1e-7);
@@ -225,7 +256,13 @@ fn a_timer_makes_one_pulse_and_obeys_its_reset() {
 fn a_long_trigger_keeps_a_timer_high() {
     // As the common part does, the trigger wins as long as it is low.
     let mut run = bench(&circuit(
-        &[("x", &format!("{A}.timer")), ("s", "V 5"), ("t", "P 5 1e-3 1"), ("l", "R 1e5"), ("h", "V 4")],
+        &[
+            ("x", &format!("{A}.timer")),
+            ("s", "V 5"),
+            ("t", "P 5 1e-3 1"),
+            ("l", "R 1e5"),
+            ("h", "V 4"),
+        ],
         "s.p x.p; t.p x.trigger; h.p x.threshold; x.y l.p; s.n t.n h.n x.n l.n 0",
     ));
     run.to(0.9e-3).is("x.y.v", 5.0, 0.01);
@@ -250,7 +287,10 @@ fn gates_compute_what_their_kind_says() {
             &[
                 ("x", &format!("{D}.logic_gate(kind = {D}.gate_kind.{kind})")),
                 ("s", "V 5"),
-                ("a", "foundation.electrical.sources.pulse_voltage(v_high = {5, 'V'}, t_delay = {1, 'us'}, t_width = {1, 'us'}, t_period = {2, 'us'}, t_rise = {1, 'ns'}, t_fall = {1, 'ns'})"),
+                (
+                    "a",
+                    "foundation.electrical.sources.pulse_voltage(v_high = {5, 'V'}, t_delay = {1, 'us'}, t_width = {1, 'us'}, t_period = {2, 'us'}, t_rise = {1, 'ns'}, t_fall = {1, 'ns'})",
+                ),
                 ("b", "P 5 2e-6 10e-6"),
                 ("l", "R 1000"),
             ],
@@ -313,7 +353,10 @@ fn flip_flops_count() {
             ("f", &part),
             ("g", &part),
             ("s", "V 5"),
-            ("c", "foundation.electrical.sources.pulse_voltage(v_high = {5, 'V'}, t_delay = {0.5, 'us'}, t_width = {0.5, 'us'}, t_period = {1, 'us'}, t_rise = {1, 'ns'}, t_fall = {1, 'ns'})"),
+            (
+                "c",
+                "foundation.electrical.sources.pulse_voltage(v_high = {5, 'V'}, t_delay = {0.5, 'us'}, t_width = {0.5, 'us'}, t_period = {1, 'us'}, t_rise = {1, 'ns'}, t_fall = {1, 'ns'})",
+            ),
             ("e", "P -5 10.2e-6 1"),
             ("up", "V 5"),
         ],
@@ -376,7 +419,10 @@ fn a_converter_settles_as_stated() {
             ("y", &format!("{D}.digital_to_analog")),
             ("s", "V 5"),
             ("r", "V 4"),
-            ("code", "foundation.signal.sources.step(before = 100, after = 900, t_step = {1, 'ms'})"),
+            (
+                "code",
+                "foundation.signal.sources.step(before = 100, after = 900, t_step = {1, 'ms'})",
+            ),
             ("l", "R 1e7"),
         ],
         "code.y y.code; r.p y.r; s.p y.p; y.o l.p; s.n r.n y.n l.n 0",

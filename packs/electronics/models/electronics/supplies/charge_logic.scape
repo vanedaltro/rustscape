@@ -30,11 +30,19 @@ component charge_logic
     end
 
     variables(Event = true, Access = private)
-        t_small = {0, 's'};  % Time since which the current is small
+        t_end = {1e30, 's'};  % Time at which it ends, if the current stays small
     end
 
     intermediates(Access = private)
         small = i < I_end && v > 0.98 * V_full;
+    end
+
+    events
+        when edge(small)
+            t_end = time + t_check;
+        elsewhen edge(~small)
+            t_end = {1e30, 's'};
+        end
     end
 
     modecharts(ExternalAccess = observe)
@@ -47,9 +55,6 @@ component charge_logic
                     end
                 end
                 mode CHARGES
-                    entry
-                        t_small = time;
-                    end
                     equations
                         limit == I_charge;
                         enable == 1;
@@ -64,7 +69,7 @@ component charge_logic
             end
             transitions
                 CAREFUL -> CHARGES : v > V_pre;
-                CHARGES -> DONE : small && time > t_small + t_check;
+                CHARGES -> DONE : time >= t_end;
                 DONE -> CHARGES : v < V_again;
             end
         end

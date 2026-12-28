@@ -68,6 +68,40 @@ end
 
 After 10 us, `varistor.v` is 32.00 V and `suppressor.v` is 16.00 V.
 
+## Converter from two cells to 5 V, as pulses and as averages
+
+![Parts and connections](diagrams/examples.converter_from_cells.svg)
+
+```scape
+component converter_from_cells
+    % Converter from two cells to 5 V, as pulses and as averages
+    % Both converters get the same share of the time. The averages show the mean voltage in few steps, and the pulses also the ripple of the coil current.
+    %
+
+    components
+        supply = foundation.electrical.sources.dc_voltage(v0 = {7.4, 'V'});
+        share = foundation.signal.sources.constant(c = 0.6932);
+        mean = electronics.converters.step_down(synchronous = true);
+        real = electronics.converters.step_down(model = electronics.drivers.detail.pulses, synchronous = true);
+        store_1 = foundation.electrical.elements.capacitor(c = {100, 'uF'}, vc.value = {5, 'V'});
+        store_2 = foundation.electrical.elements.capacitor(c = {100, 'uF'}, vc.value = {5, 'V'});
+        load_1 = foundation.electrical.elements.resistor(R = {5, 'Ohm'});
+        load_2 = foundation.electrical.elements.resistor(R = {5, 'Ohm'});
+        ground = foundation.electrical.elements.reference;
+    end
+
+    connections
+        connect(share.y, mean.duty, real.duty);
+        connect(supply.p, mean.p, real.p);
+        connect(mean.o, store_1.p, load_1.p);
+        connect(real.o, store_2.p, load_2.p);
+        connect(supply.n, mean.n, real.n, store_1.n, store_2.n, load_1.n, load_2.n, ground.V);
+    end
+end
+```
+
+After 5 ms, `mean.i_L` is 1.00 A.
+
 ## Motor of a fan that loses one of its three phases
 
 ![Parts and connections](diagrams/examples.drive_loses_a_phase.svg)
@@ -506,3 +540,78 @@ end
 ```
 
 After 0.5 s, `motor.angle` is 0.6283 rad.
+
+## Timer that sounds a loudspeaker
+
+![Parts and connections](diagrams/examples.tone_from_a_timer.svg)
+
+```scape
+component tone_from_a_timer
+    % Timer that sounds a loudspeaker
+    % A timer oscillates with 480 Hz and switches a transistor, which draws current through a loudspeaker. A diode takes the current of the coil when the transistor turns off.
+    %
+    % The period is log(2) (R_1 + 2 R_2) C = 2.08 ms.
+    %
+
+    components
+        supply = foundation.electrical.sources.dc_voltage(v0 = {5, 'V'});
+        clock = electronics.analog.timer;
+        r_1 = foundation.electrical.elements.resistor(R = {10, 'kOhm'});
+        r_2 = foundation.electrical.elements.resistor(R = {10, 'kOhm'});
+        store = foundation.electrical.elements.capacitor(c = {100, 'nF'});
+        base = foundation.electrical.elements.resistor(R = {470, 'Ohm'});
+        transistor = electronics.semiconductors.bipolar_transistor;
+        limit = foundation.electrical.elements.resistor(R = {47, 'Ohm'});
+        speaker = electronics.transducers.loudspeaker;
+        freewheel = electronics.semiconductors.schottky_diode;
+        ground = foundation.electrical.elements.reference;
+    end
+
+    connections
+        connect(supply.p, clock.p, r_1.p, limit.p, freewheel.n);
+        connect(r_1.n, clock.discharge, r_2.p);
+        connect(r_2.n, clock.trigger, clock.threshold, store.p);
+        connect(clock.y, base.p);
+        connect(base.n, transistor.b);
+        connect(limit.n, speaker.p);
+        connect(speaker.n, transistor.c, freewheel.p);
+        connect(supply.n, clock.n, store.n, transistor.e, ground.V);
+    end
+end
+```
+
+After 20 ms, `speaker.i` is 0.0921 A.
+
+## Thermostat for a bottle, from battery cells
+
+![Parts and connections](diagrams/examples.warm_bottle.svg)
+
+```scape
+component warm_bottle
+    % Thermostat for a bottle, from battery cells
+    % Two cells warm 60 g of water to 37 degC and keep it there, in a room with 20 degC.
+    %
+
+    components
+        cells = electronics.supplies.battery_holder;
+        holder = electronics.devices.thermostat;
+        water = foundation.thermal.elements.mass(mass = {60, 'g'}, sp_heat = {4180, 'J/(kg*K)'}, T = {293.15, 'K'});
+        walls = foundation.thermal.elements.resistance(resistance = {4, 'K/W'});
+        fins = foundation.thermal.elements.resistance(resistance = {1, 'K/W'});
+        room = foundation.thermal.sources.constant_temperature(T0 = {293.15, 'K'});
+        zero = foundation.thermal.elements.reference;
+        ground = foundation.electrical.elements.reference;
+    end
+
+    connections
+        connect(cells.p, holder.p);
+        connect(cells.n, holder.n, ground.V);
+        connect(holder.H, water.M, walls.A);
+        connect(holder.C, fins.A);
+        connect(walls.B, fins.B, room.B);
+        connect(room.A, zero.H);
+    end
+end
+```
+
+After 900 s, `holder.T` is 310 K.

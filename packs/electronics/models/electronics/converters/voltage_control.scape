@@ -8,6 +8,7 @@ component voltage_control
     % I is the smaller one of I_most and the input limit. While enable is 0.5 or less, duty is 0 and both integrals go back to 0.
     % Energy: exchanges none.
     % Limits: with pulses, the ripple of the current also reaches duty, which costs a little accuracy of the current and not of the voltage.
+    % If the current of the coil ends in each period, the inner control becomes slow and the output swings; a converter with synchronous = true avoids this.
     % electronics.data_sheets.converter_control finds K_v, T_v, K_i and T_i for a coil and a capacitor.
     % The default values suit a converter from 12 V with 22 uH, 100 uF and 200 kHz.
 
