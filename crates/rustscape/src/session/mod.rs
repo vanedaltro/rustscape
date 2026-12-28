@@ -193,6 +193,7 @@ mod results;
 mod signals;
 mod simulation;
 mod split;
+mod table;
 mod view;
 
 pub use analysis::{
@@ -230,6 +231,9 @@ pub use question::{AnswerFormat, DesignQuestion, DesignTexts};
 pub use results::{Format, Results};
 pub use simulation::{Simulation, Snapshot};
 pub use split::{CouplerError, SplitModel, SplitReport, SplitSimulation};
+pub use table::{
+    ClockForm, ColumnKind, DateOrder, MeasuredTable, TableColumn, TableQuestion, TableReading,
+};
 pub use view::{BoundedView, ViewOptions};
 
 pub use crate::analysis::{
