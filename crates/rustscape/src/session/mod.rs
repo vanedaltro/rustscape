@@ -113,6 +113,12 @@
 //! built with. [`Project::search`] does this in steps, and [`DesignTexts`] reads
 //! questions that people write.
 //!
+//! # Fits to measurements
+//!
+//! [`fit`] finds parameters with which runs agree best with measured values.
+//! [`MeasuredTable`] reads such values from the text of a file and asks where it has two
+//! meanings, and [`FitTexts`] reads questions that people write, like `rustscape fit`.
+//!
 //! # Functions of the program
 //!
 //! An input can follow a function. If it fails, the run stops and the error
