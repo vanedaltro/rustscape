@@ -34,7 +34,7 @@ The motion of mechanisms while a model runs, `add-live-view`, and large networks
 
 **Then come wave energy converters,** `add-wave-energy` (XL): waves, floating bodies, moorings, and converters with their power take-off, as in WEC-Sim but without MATLAB. A [trial with a sphere](openspec/changes/add-wave-energy/design.md#result-of-the-trial) agrees with the exact linear answer within 1 percent. Its waves, bodies and first converters come before the larger part of the radio circuits; moorings, studies and the tutorial come after them.
 
-**Radio circuits,** `add-rf-analysis` (XL), bring S-parameters, Touchstone files, transmission lines and harmonic balance. They begin with a trial of the methods in [Ohmic](https://github.com/CyberdyneCorp/ohmic), a circuit simulator in Rust, which can run beside the wave energy and decides how the rest is built. They are not a part of 0.1.
+**Radio circuits,** `add-rf-analysis` (XL), bring S-parameters, Touchstone files, transmission lines and harmonic balance. A [trial](openspec/changes/add-rf-analysis/design.md#result-of-the-trial) with the methods in [Ohmic](https://github.com/CyberdyneCorp/ohmic), a circuit simulator in Rust, gave a filter and a mixer the same answers as this engine and as published ones, so the rest builds on it. They are not a part of 0.1.
 
 ## Dependencies
 

@@ -2,9 +2,9 @@
 
 ## 1. Trial
 
-- [ ] 1.1 Give the equations of an electrical model to Ohmic as currents and charges, and verify operating point and frequency response of a filter in both engines
-- [ ] 1.2 Solve a diode mixer with harmonic balance, and verify it against a long run over time and a published answer
-- [ ] 1.3 Write down which equations fit, the time and the size, and decide in the design how to go on
+- [x] 1.1 Give the equations of an electrical model to Ohmic as currents and charges, and verify operating point and frequency response of a filter in both engines
+- [x] 1.2 Solve a diode mixer with harmonic balance, and verify it against a long run over time and a published answer
+- [x] 1.3 Write down which equations fit, the time and the size, and decide in the design how to go on
 
 ## 2. Small signals
 
