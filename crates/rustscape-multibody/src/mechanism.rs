@@ -13,6 +13,7 @@ use crate::joint::{Joint, JointKind, Motion};
 use crate::layout::{Layout, Segment};
 use crate::mass::MassProperties;
 use crate::math::{Frame, Vector, is_turn, length, unit};
+use crate::water::Wet;
 
 /// A body of a mechanism.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -215,6 +216,7 @@ pub struct Mechanism {
     pub(crate) joints: Vec<Connection>,
     pub(crate) closings: Vec<Closing>,
     pub(crate) touches: Vec<Touch>,
+    pub(crate) waters: Vec<Wet>,
     pub(crate) ports: Vec<Port>,
     pub(crate) probes: Vec<Probe>,
     pub(crate) gauges: Vec<Gauge>,
@@ -245,6 +247,7 @@ impl Mechanism {
             joints: Vec::new(),
             closings: Vec::new(),
             touches: Vec::new(),
+            waters: Vec::new(),
             ports: Vec::new(),
             probes: Vec::new(),
             gauges: Vec::new(),
@@ -256,7 +259,7 @@ impl Mechanism {
     }
 
     #[track_caller]
-    fn here(&self) -> Origin {
+    pub(crate) fn here(&self) -> Origin {
         // A closure would hide the caller.
         match &self.place {
             Some(place) => place.clone(),
@@ -343,7 +346,7 @@ impl Mechanism {
     }
 
     /// The beam that a body is a plate of, with the number of the plate.
-    fn plate(&self, body: usize) -> Option<(&Chain, usize)> {
+    pub(crate) fn plate(&self, body: usize) -> Option<(&Chain, usize)> {
         let own = |own: &&Chain| part(own.body, own.beam.count() + 1).contains(&body);
         self.beams.iter().find(own).map(|own| (own, body - own.body))
     }
@@ -763,9 +766,11 @@ impl Mechanism {
         let joints = self.joints.iter().map(|joint| (joint.name.as_str(), &joint.origin));
         let closings = self.closings.iter().map(|own| (own.name(), own.origin()));
         let touches = self.touches.iter().map(|touch| (touch.name.as_str(), &touch.origin));
+        let waters = self.waters.iter().map(|own| (own.name.as_str(), &own.origin));
         let probes = self.probes.iter().map(|probe| (probe.name.as_str(), &probe.origin));
         let gauges = self.gauges.iter().map(|own| (own.name.as_str(), &own.origin));
-        bodies.chain(joints).chain(closings).chain(touches).chain(probes).chain(gauges).collect()
+        let acting = closings.chain(touches).chain(waters);
+        bodies.chain(joints).chain(acting).chain(probes).chain(gauges).collect()
     }
 
     /// Everything that is wrong with the description itself.
@@ -812,6 +817,7 @@ impl Mechanism {
                 invalid(&format!("the contact `{}`: {text}", touch.name), &touch.origin)
             }));
         }
+        self.check_waters(&mut found);
         self.check_ports(&mut found);
         self.check_drives(&mut found);
         for probe in &self.probes {

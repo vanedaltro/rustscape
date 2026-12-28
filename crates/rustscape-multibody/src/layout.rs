@@ -10,6 +10,7 @@ use crate::joint::{Law, Motion};
 use crate::mass::{Inertia, MassProperties};
 use crate::math::{Frame, Scalar, Spatial, Vector, constant, dot, from_quaternion, turn, unit};
 use crate::mechanism::{Mechanism, invalid, part};
+use crate::water::{Carried, carried};
 
 /// One simple motion and everything that moves with it up to the next ones.
 #[derive(Debug, Clone)]
@@ -51,6 +52,8 @@ pub(crate) struct Layout {
     pub joints: Vec<std::ops::Range<usize>>,
     pub positions: usize,
     pub velocities: usize,
+    /// The added masses of bodies in water.
+    pub carried: Vec<Carried>,
 }
 
 /// The order in which the joints lead away from the ground.
@@ -125,6 +128,7 @@ impl Layout {
             joints: vec![0..0; mechanism.joints.len()],
             positions,
             velocities,
+            carried: Vec::new(),
         };
         for joint in order {
             let connection = &mechanism.joints[joint];
@@ -169,6 +173,7 @@ impl Layout {
         for segment in &mut layout.segments {
             segment.inertia = segment.mass.about_origin();
         }
+        layout.carried = carried(mechanism, &layout);
         Ok(layout)
     }
 
@@ -176,7 +181,14 @@ impl Layout {
     pub fn light(&self) -> Vec<bool> {
         let mut children = vec![0; self.segments.len()];
         self.segments.iter().filter_map(|own| own.parent).for_each(|own| children[own] += 1);
-        self.segments.iter().zip(children).map(|(own, k)| own.mass.is_none() && k < 2).collect()
+        let mut light: Vec<bool> = self
+            .segments
+            .iter()
+            .zip(children)
+            .map(|(own, k)| own.mass.is_none() && k < 2)
+            .collect();
+        self.carried.iter().for_each(|own| light[own.row] = false);
+        light
     }
 
     /// The segments from the ground to one of them.

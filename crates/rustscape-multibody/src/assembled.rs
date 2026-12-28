@@ -13,6 +13,7 @@ use crate::layout::Layout;
 use crate::loops::{Condition, Loop, slopes};
 use crate::math::{Frame, Spatial, Vector, is_turn, length};
 use crate::mechanism::{BodyId, Closing, JointId, Mechanism, PortKind, invalid};
+use crate::water::{floating_energy, negative, still};
 use crate::world;
 
 /// The positions and velocities of all motions of a mechanism, in the order in
@@ -58,6 +59,8 @@ pub struct Assembled {
     /// A typical length in m.
     pub(crate) size: f64,
     warnings: Vec<Diagnostic>,
+    /// The states of all memories of water.
+    pub(crate) remembered: Vec<f64>,
 }
 
 /// A typical length of a mechanism.
@@ -188,6 +191,10 @@ impl Mechanism {
     fn put_together(self, mut warnings: Vec<Diagnostic>) -> Result<Assembled, Vec<Diagnostic>> {
         warnings.splice(0..0, self.warnings.iter().cloned());
         let layout = Layout::new(&self)?;
+        if let Some(error) = negative(&self, &layout) {
+            return Err(vec![error]);
+        }
+        let remembered = self.memories().flat_map(|(_, own)| vec![0.0; own.states()]).collect();
         let loops = Loop::all(&self, &layout);
         if let Some(own) = loops.iter().find(|own| own.is_crowded()) {
             let text = format!("the cable `{}` finds no way past its pulleys", own.name);
@@ -217,6 +224,7 @@ impl Mechanism {
             start: State { positions, velocities },
             size,
             warnings,
+            remembered,
         };
         assembled.warnings.extend(notes);
         assembled.warnings.extend(assembled.redundancy());
@@ -454,14 +462,14 @@ impl Assembled {
         dynamics::forward(&self.layout, gravity, positions, velocities, &sums, &outside)
     }
 
-    /// What springs, damping, friction, limits and contacts exert: along the
-    /// motions, and on the segments.
+    /// What springs, damping, friction, limits, contacts and water exert: along
+    /// the motions, and on the segments.
     fn present(&self, state: &State) -> (Vec<f64>, Vec<Spatial>) {
         let State { positions, velocities: rates } = state;
         let layout = &self.layout;
         let efforts = world::efforts(&self.mechanism, layout, (positions, rates), &mut Unnamed);
         let mut outside = vec![Spatial::zero(); layout.segments.len()];
-        if !self.mechanism.touches.is_empty() {
+        if !(self.mechanism.touches.is_empty() && self.mechanism.waters.is_empty()) {
             let frames = frames(layout, positions);
             let speeds = velocities(layout, &frames, (positions, rates), &mut Unnamed);
             let needed = world::needed(&self.mechanism, layout);
@@ -470,6 +478,16 @@ impl Assembled {
                 for (segment, load) in world::touch(index, touch, layout, &moving, &mut Unnamed) {
                     outside[segment] = outside[segment].plus(&load);
                 }
+            }
+            let mut loads = still(&self.mechanism, layout, &moving, &mut |x| x);
+            let mut states = &self.remembered[..];
+            for (_, memory) in self.mechanism.memories() {
+                let (own, rest) = states.split_at(memory.states());
+                loads.extend(memory.act(layout, &speeds, own, &mut |x| x).loads);
+                states = rest;
+            }
+            for (segment, load) in loads {
+                outside[segment] = outside[segment].plus(&load);
             }
         }
         (efforts, outside)
@@ -756,8 +774,9 @@ impl Assembled {
         Ok(seat.map_or([0.0; 3], |seat| world::observed(&moving, seat, &point).1))
     }
 
-    /// Kinetic energy in J, and potential energy in the field of gravity, which
-    /// is zero for a mass at the origin of the ground.
+    /// Kinetic energy in J, also of the water that bodies carry, and potential
+    /// energy in the field of gravity, which is zero for a mass at the origin of
+    /// the ground.
     ///
     /// # Errors
     ///
@@ -778,6 +797,41 @@ impl Assembled {
         Ok(world::strain_energy(&self.mechanism, &self.layout, &state.positions))
     }
 
+    /// The energy in J that the buoyancy of all bodies holds, which is zero where
+    /// they are at rest.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the state has the wrong length.
+    pub fn floating_energy(&self, state: &State) -> Result<f64, Diagnostic> {
+        self.check(state)?;
+        let poses = poses(&self.layout, &frames(&self.layout, &state.positions));
+        Ok(floating_energy(&self.mechanism, &self.layout, &poses))
+    }
+
+    /// The names of the states that all memories of water have, such as
+    /// `wake.x1`. Those of [`component`](Self::component) are the same.
+    #[must_use]
+    pub fn memory_names(&self) -> Vec<String> {
+        let own = self.mechanism.memories();
+        own.flat_map(|(own, memory)| (1..=memory.states()).map(|k| format!("{}.x{k}", own.name)))
+            .collect()
+    }
+
+    /// Sets what the water remembers, in the order of
+    /// [`memory_names`](Self::memory_names). Everything that is computed for a
+    /// single moment uses it, and a run starts with it. Without this, the water
+    /// was at rest before.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the list has the wrong length.
+    pub fn remember(&mut self, states: &[f64]) -> Result<(), Diagnostic> {
+        self.check_list(states, self.remembered.len(), "states of its water")?;
+        self.remembered = states.to_vec();
+        Ok(())
+    }
+
     /// Whether a velocity belongs to a section of a beam.
     pub(crate) fn is_elastic(&self, velocity: usize) -> bool {
         let own = self.layout.segments.iter().find(|own| own.velocities().contains(&velocity));
@@ -785,7 +839,8 @@ impl Assembled {
     }
 
     /// Angular momentum about the origin of the ground in kg*m^2/s, and
-    /// momentum in kg*m/s, along the axes of the ground.
+    /// momentum in kg*m/s, along the axes of the ground. That of the water which
+    /// bodies carry is a part of it.
     ///
     /// # Errors
     ///

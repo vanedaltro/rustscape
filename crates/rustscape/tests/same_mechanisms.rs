@@ -5,7 +5,8 @@ use std::collections::BTreeSet;
 
 use rustscape::Expr;
 use rustscape::multibody::{
-    BodyId, Cable, Contact, Curve, Frame, Joint, Limits, MassProperties, Mechanism, Shape,
+    AddedMass, BodyId, Buoyancy, Cable, Contact, Curve, Frame, Joint, Limits, MassProperties,
+    Mechanism, Memory, Shape,
 };
 use rustscape::session::{CompileOptions, Options, Project, Simulation};
 
@@ -309,4 +310,248 @@ fn a_given_turn_of_a_screw_stays_adjustable() {
     assert!((value("s.q1") - 8.0 * lead).abs() < 1e-9);
     // At a constant speed the drive holds the weight, over the thread.
     assert!((value("s.effort2") - 3.0 * 9.80665 * lead).abs() < 1e-7);
+}
+
+/// A device of two bodies in water: all parts of all matrices, with units that
+/// are not those of the SI.
+const WAVES: &str = "mechanism device
+    nodes
+        pto = foundation.mechanical.translational.translational;
+    end
+    bodies
+        float = cylinder({700, 't'}, {10, 'm'}, {5, 'm'});
+        spar = cylinder({800, 't'}, {3, 'm'}, {30, 'm'});
+    end
+    joints
+        base = free(ground, spar, start = {[0.4 0 0.1], 'm'}, start_turn = {[2 3 40], 'deg'});
+        slide = prismatic(spar, float, [0 0 1], start = {0.5, 'm'}, stiffness = {10, 'kN/m'},
+            damping = {10, 'kN*s/m'}, lower = {-0.2, 'm'});
+    end
+    contacts
+        water = added_mass([float spar],
+            mass = {[1000 10 0; 10 1000 0; 0 0 1300; 100 20 0; 30 100 0; 0 0 -50;
+                100 30 0; 20 100 0; 0 0 -50; 800 0 0; 0 800 0; 0 0 7000], 't'},
+            coupling = {[0 1e5 0; 2e5 0 0; 0 0 0; 0 3e5 0; 0 0 0; 0 0 1e4;
+                0 0 0; 4e5 0 0; 0 0 0; 0 5e5 0; -5e5 0 0; 0 0 0], 'kg*m'},
+            inertia = {[1e8 0 0; 0 1e8 0; 0 0 1e6; 1e6 2e6 0; 0 0 0; 0 0 0;
+                1e6 0 0; 2e6 0 0; 0 0 0; 5e8 0 0; 0 5e8 0; 0 0 1e6], 'kg*m^2'},
+            at = {[0 0 -1; 0 0 -10], 'm'}, turn = {[0 0 0; 0 0 10], 'deg'});
+        lift = buoyancy(float, stiffness = {[0 0 0; 0 0 0; 0 0 3000], 'kN/m'},
+            coupling = {[0 0 0; 0 0 0; 1e4 2e4 0], 'N/rad'},
+            turning = {[5e7 0 0; 0 5e7 0; 0 0 0], 'N*m/rad'}, lift = {6865, 'kN'}, at = {[0 0 -1], 'm'},
+            rest = {[0 0 -1.2], 'm'}, rest_turn = {[0 0 5], 'deg'});
+        hold = buoyancy(spar, stiffness = {[1e4 0 0; 0 1e4 0; 0 0 1e5], 'N/m'},
+            turning = {[9e7 0 0; 0 9e7 0; 0 0 1e6], 'N*m/rad'}, lift = {7845, 'kN'});
+        wake = memory([float spar], rates = {[-1 1 -1 -0.4], '1/s'},
+            from_v = {[0 0 5e5; 0 0 1e5; 1e5 0 0; 0 0 0], 'N/m'},
+            from_w = {[0 1e5 0; 0 0 0; 0 0 0; 0 2e5 0], 'N/rad'},
+            force = [0 0 1; 0 0 0.2; 0.2 0 0; 0 0 0], moment = {[0 0.2 0; 0 0 0; 0 0 0; 0 0.4 0], 'm'},
+            force_v = {[1e4 0 0; 0 0 0; 0 0 0; 0 0 0; 0 0 0; 0 0 100; 0 0 0; 0 0 0; 0 0 200; 0 0 0; 0 0 0;
+                0 0 3e4], 'N*s/m'},
+            force_w = {[0 1 0; 0 0 0; 0 0 0; 0 0 0; 0 0 0; 0 0 0; 0 2 0; 0 0 0; 0 0 0; 0 0 0; 0 0 0; 3 0 0],
+                'N*s/rad'},
+            moment_v = {[0 0 0; 4 0 0; 0 0 0; 0 0 0; 0 5 0; 0 0 0; 0 0 0; 0 0 0; 6 0 0; 0 0 0; 0 0 0; 0 0 7],
+                'N*s'},
+            moment_w = {[1e6 0 0; 0 1e6 0; 0 0 1e6; 0 0 0; 0 0 0; 0 0 0; 0 0 0; 0 0 0; 0 0 0; 2e6 0 0;
+                0 2e6 0; 0 0 2e6], 'N*m*s/rad'},
+            turn = {[0 0 0; 0 0 10], 'deg'});
+    end
+    ports
+        pto = joint(slide);
+    end
+    end";
+
+/// A square matrix from places counted from one.
+fn table(rows: usize, columns: usize, list: &[(usize, usize, f64)]) -> Vec<Vec<f64>> {
+    let mut m = vec![vec![0.0; columns]; rows];
+    for (i, k, x) in list {
+        m[i - 1][k - 1] = *x;
+    }
+    m
+}
+
+#[test]
+fn water_is_the_same_in_text_and_in_rust() {
+    let deg = |x: f64| x.to_radians();
+    let mut m = Mechanism::new("device");
+    let float = m.body("float", MassProperties::cylinder(7e5, 10.0, 5.0));
+    let spar = m.body("spar", MassProperties::cylinder(8e5, 3.0, 30.0));
+    let start = Frame::from_angles([0.4, 0.0, 0.1], [deg(2.0), deg(3.0), deg(40.0)]);
+    let mut place = start.position.to_vec();
+    place.extend(start.quaternion());
+    m.joint("base", GROUND, spar, Joint::free().starting_at(&place));
+    let slide = Joint::prismatic(Z).starting_at(&[0.5]).sprung(1e4, 0.0).damped(1e4);
+    let slide = slide.limited(Limits::new(-0.2, f64::INFINITY));
+    m.joint("slide", spar, float, slide);
+    let turned = Frame::from_angles(O, [0.0, 0.0, deg(10.0)]);
+    let list = [
+        (1, 1, 1e6),
+        (1, 2, 1e4),
+        (2, 1, 1e4),
+        (2, 2, 1e6),
+        (3, 3, 1.3e6),
+        (1, 7, 1e5),
+        (1, 8, 2e4),
+        (2, 7, 3e4),
+        (2, 8, 1e5),
+        (3, 9, -5e4),
+        (7, 7, 8e5),
+        (8, 8, 8e5),
+        (9, 9, 7e6),
+        (1, 5, 1e5),
+        (2, 4, 2e5),
+        (1, 11, 3e5),
+        (3, 12, 1e4),
+        (8, 4, 4e5),
+        (7, 11, 5e5),
+        (8, 10, -5e5),
+        (4, 4, 1e8),
+        (5, 5, 1e8),
+        (6, 6, 1e6),
+        (4, 10, 1e6),
+        (4, 11, 2e6),
+        (10, 10, 5e8),
+        (11, 11, 5e8),
+        (12, 12, 1e6),
+    ];
+    let mut water = table(12, 12, &list);
+    for (i, k, x) in list {
+        water[k - 1][i - 1] = x;
+    }
+    let seats = [(float, at(0.0, 0.0, -1.0)), (spar, at(0.0, 0.0, -10.0).then(&turned))];
+    m.added_mass("water", AddedMass::new(&seats, water));
+    let stiff =
+        [(3, 3, 3e6), (3, 4, 1e4), (4, 3, 1e4), (3, 5, 2e4), (5, 3, 2e4), (4, 4, 5e7), (5, 5, 5e7)];
+    let floating = Buoyancy::new(float, at(0.0, 0.0, -1.0), table(6, 6, &stiff));
+    let rest = Frame::from_angles([0.0, 0.0, -1.2], [0.0, 0.0, deg(5.0)]);
+    m.buoyancy("lift", floating.resting_at(rest).lifting(6865e3));
+    let stiff = [(1, 1, 1e4), (2, 2, 1e4), (3, 3, 1e5), (4, 4, 9e7), (5, 5, 9e7), (6, 6, 1e6)];
+    m.buoyancy("hold", Buoyancy::new(spar, at(0.0, 0.0, 0.0), table(6, 6, &stiff)).lifting(7845e3));
+    let d = [
+        (1, 1, 1e4),
+        (3, 9, 100.0),
+        (9, 3, 200.0),
+        (9, 9, 3e4),
+        (1, 5, 1.0),
+        (7, 5, 2.0),
+        (9, 10, 3.0),
+        (5, 1, 4.0),
+        (5, 8, 5.0),
+        (12, 1, 6.0),
+        (12, 9, 7.0),
+        (4, 4, 1e6),
+        (5, 5, 1e6),
+        (6, 6, 1e6),
+        (10, 10, 2e6),
+        (11, 11, 2e6),
+        (12, 12, 2e6),
+    ];
+    let memory = Memory::new(
+        &[(float, at(0.0, 0.0, 0.0)), (spar, turned)],
+        vec![vec![-1.0, 1.0], vec![-1.0, -0.4]],
+        table(2, 12, &[(1, 3, 5e5), (2, 3, 1e5), (1, 7, 1e5), (1, 5, 1e5), (2, 11, 2e5)]),
+        table(12, 2, &[(3, 1, 1.0), (3, 2, 0.2), (7, 1, 0.2), (5, 1, 0.2), (11, 2, 0.4)]),
+        table(12, 12, &d),
+    );
+    m.memory("wake", memory);
+    // Ports have names of their own in text only.
+    let (text, _) = WAVES.split_once("ports\n").unwrap();
+    let (name, rest) = text.split_once("nodes\n").unwrap();
+    let (_, rest) = rest.split_once("end\n").unwrap();
+    same(&format!("{name}\n{rest}\nend"), m, 2.0);
+}
+
+/// The account of a component with water compares what the mechanism says with
+/// what enters at its port, so it closes only if both are right.
+#[test]
+fn the_energy_of_a_device_in_water_is_all_there() {
+    let plant = "component plant
+        components
+            dev = device;
+            damper = foundation.mechanical.translational.damper(D = {1.2e6, 'N*s/m'});
+            ref = foundation.mechanical.translational.reference;
+        end
+        connections
+            connect(dev.pto, damper.R);
+            connect(damper.C, ref.V);
+        end
+    end";
+    let mut project = Project::from_text("plant.scape", plant);
+    project.add_text("device.scape", WAVES);
+    let model = project.model(Some("plant"), &[]).unwrap_or_else(|error| panic!("{error}"));
+    let model = model.compile(&CompileOptions::default()).unwrap();
+    let options = Options { rtol: 1e-8, atol: 1e-9, energy: true, ..Options::until(12.0) };
+    let mut run = model.simulate(&options).unwrap();
+    run.run().unwrap_or_else(|error| panic!("{error}"));
+    let report = run.energy().unwrap();
+    let [device, damper] = ["dev", "damper"].map(|name| report.account(name).unwrap());
+    assert!(damper.dissipated > 1e5, "{report}");
+    assert!(device.resolved && device.supplied == 0.0, "{report}");
+    let close = |a: f64, b: f64| (a - b).abs() < 1e-5 * damper.dissipated;
+    assert!(close(device.absorbed, -damper.dissipated), "{report}");
+    assert!(device.dissipated > 1e4 && close(device.mismatch.unwrap(), 0.0), "{device:?}");
+}
+
+/// Two bodies become one. A force on the acceleration could not carry the
+/// momentum of the water through this moment.
+#[test]
+fn water_takes_part_in_an_impact() {
+    let text = "mechanism slider
+        nodes
+            p = foundation.mechanical.translational.translational;
+        end
+        bodies
+            a = sphere({2, 'kg'}, {0.1, 'm'});
+        end
+        joints
+            s = prismatic(ground, a, [1 0 0], speed = {1, 'm/s'});
+        end
+        contacts
+            water = added_mass(a, mass = {[1 0 0; 0 0 0; 0 0 0], 'kg'});
+        end
+        ports
+            p = joint(s);
+        end
+    end";
+    let lock = "component lock < foundation.mechanical.translational.branch
+        variables (Event = true)
+            on = 0;
+        end
+        events
+            when edge(time > {0.1, 's'})
+                on = 1;
+            end
+        end
+        equations
+            if on > 0.5
+                v == {0, 'm/s'};
+            else
+                f == {0, 'N'};
+            end
+        end
+    end";
+    let hit = "component hit
+        components
+            dev = slider;
+            l = lock;
+            other = foundation.mechanical.translational.mass(mass = {3, 'kg'});
+        end
+        connections
+            connect(dev.p, l.R);
+            connect(l.C, other.M);
+        end
+    end";
+    let mut project = Project::from_text("hit.scape", hit);
+    project.add_text("slider.scape", text);
+    project.add_text("lock.scape", lock);
+    let model = project.model(Some("hit"), &[]).unwrap_or_else(|error| panic!("{error}"));
+    let model = model.compile(&CompileOptions::default()).unwrap();
+    let options = Options { conserve_impulses: true, energy: true, ..Options::until(0.2) };
+    let mut run = model.simulate(&options).unwrap();
+    run.run().unwrap_or_else(|error| panic!("{error}"));
+    let speed = run.value("other.v", None).unwrap();
+    assert!((speed - 3.0 / 6.0).abs() < 1e-9, "{speed}");
+    let report = run.energy().unwrap();
+    let stored = report.account("dev").unwrap().stored;
+    assert!((stored + 1.5 * (1.0 - 0.25)).abs() < 1e-9, "{report}");
 }

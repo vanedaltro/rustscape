@@ -10,6 +10,7 @@
 
 mod assemble;
 mod assembled;
+mod balance;
 mod beam;
 mod cable;
 mod contact;
@@ -35,6 +36,7 @@ mod recording;
 mod surface;
 mod symbol;
 mod urdf;
+mod water;
 mod words;
 mod world;
 
@@ -54,6 +56,7 @@ pub use mesh::{Files, Mesh};
 pub use part::Mechanisms;
 pub use recording::Recording;
 pub use urdf::{Drive, Import, Robot};
+pub use water::{AddedMass, Buoyancy, Memory};
 
 /// A length as text, without the digits that rounding leaves.
 pub(crate) fn short(x: f64) -> String {

@@ -21,6 +21,7 @@ use crate::mass::MassProperties;
 use crate::math::{Frame, Vector};
 use crate::mechanism::{BodyId, JointId, Mechanism, Solid, invalid};
 use crate::mesh::{Files, Mesh, within};
+use crate::water::{AddedMass, Buoyancy, Memory};
 use crate::words::WORDS;
 
 /// The words for mechanisms, which languages use to describe them.
@@ -888,7 +889,114 @@ impl Reader<'_> {
         self.own.cable(&item.name, cable);
     }
 
+    /// The bodies of an item for water, with the axes of the matrices on them.
+    fn afloat(&mut self, item: &Item) -> Vec<(BodyId, Frame)> {
+        let own = Settings(item);
+        let names = own.names("bodies");
+        let mut places = ["at", "turn"].map(|setting| own.points(setting));
+        for (list, setting) in places.iter_mut().zip(["at", "turn"]) {
+            if !list.is_empty() && list.len() != names.len() {
+                let text = format!("`{setting}` needs one row for each of {} bodies", names.len());
+                self.wrong(item, setting, &text);
+            }
+            list.resize(names.len(), [0.0; 3]);
+        }
+        let [at, turn] = places;
+        let frames = at.into_iter().zip(turn).map(|(at, turn)| Frame::from_angles(at, turn));
+        names.iter().map(|name| self.body_named(name)).zip(frames).collect()
+    }
+
+    /// Reads a matrix whose parts have units of their own: rows of three numbers,
+    /// for each of `count` forces and motions. A part that is left out is zero.
+    fn part(&mut self, item: &Item, setting: &str, count: usize) -> Vec<Vector> {
+        let mut own = Settings(item).points(setting);
+        if !own.is_empty() && own.len() != count {
+            let text = format!("`{setting}` needs {count} rows here and has {}", own.len());
+            self.wrong(item, setting, &text);
+        }
+        own.resize(count, [0.0; 3]);
+        own
+    }
+
+    /// A matrix of six rows and columns for each body from its four parts: the
+    /// force and then the moment for a shift and for a turn. The part for the
+    /// moment by a shift can follow from the one beside it.
+    fn joined(&mut self, item: &Item, bodies: usize, parts: [Option<&str>; 4]) -> Vec<Vec<f64>> {
+        let mut matrix = vec![vec![0.0; 6 * bodies]; 6 * bodies];
+        for (place, setting) in parts.into_iter().enumerate() {
+            let Some(setting) = setting else { continue };
+            let rows = self.part(item, setting, 3 * bodies * bodies);
+            let (down, right) = (3 * (place / 2), 3 * (place % 2));
+            for (number, row) in rows.into_iter().enumerate() {
+                let (body, other) = (number / 3 / bodies, number / 3 % bodies);
+                for (k, x) in row.into_iter().enumerate() {
+                    let (i, k) = (6 * body + down + number % 3, 6 * other + right + k);
+                    matrix[i][k] = x;
+                    if parts[2].is_none() && place == 1 {
+                        matrix[k][i] = x;
+                    }
+                }
+            }
+        }
+        matrix
+    }
+
+    fn added_mass(&mut self, item: &Item) {
+        let seats = self.afloat(item);
+        let parts = [Some("mass"), Some("coupling"), None, Some("inertia")];
+        let own = AddedMass::new(&seats, self.joined(item, seats.len(), parts));
+        let is_even = !Settings(item).truth("symmetric");
+        self.own.added_mass(&item.name, if is_even { own } else { own.made_symmetric() });
+    }
+
+    fn buoyancy(&mut self, item: &Item) {
+        let own = Settings(item);
+        let parts = [Some("stiffness"), Some("coupling"), None, Some("turning")];
+        let matrix = self.joined(item, 1, parts);
+        let body = own.names("body").first().map_or("", String::as_str);
+        let made = Buoyancy::new(self.body_named(body), own.frame("at", "turn"), matrix)
+            .resting_at(own.frame("rest", "rest_turn"))
+            .lifting(own.number("lift").unwrap_or(0.0));
+        let is_even = !own.truth("symmetric");
+        self.own.buoyancy(&item.name, if is_even { made } else { made.made_symmetric() });
+    }
+
+    fn memory(&mut self, item: &Item) {
+        let seats = self.afloat(item);
+        let rates = Settings(item).list("rates").unwrap_or_default();
+        let count = rates.len().isqrt();
+        if count * count != rates.len() {
+            let text = format!("`rates` has {} numbers, which fill no square", rates.len());
+            self.wrong(item, "rates", &text);
+            return;
+        }
+        let a = rates.chunks(count.max(1)).map(<[f64]>::to_vec).collect();
+        let mut b = vec![vec![0.0; 6 * seats.len()]; count];
+        let mut c = vec![vec![0.0; count]; 6 * seats.len()];
+        let parts =
+            [("from_v", true, 0), ("from_w", true, 3), ("force", false, 0), ("moment", false, 3)];
+        for (setting, enters, first) in parts {
+            let rows = self.part(item, setting, count * seats.len());
+            for (number, row) in rows.into_iter().enumerate() {
+                let (body, state) = (number / count, number % count);
+                for (k, x) in row.into_iter().enumerate() {
+                    let place = 6 * body + first + k;
+                    *(if enters { &mut b[state][place] } else { &mut c[place][state] }) = x;
+                }
+            }
+        }
+        let parts = ["force_v", "force_w", "moment_v", "moment_w"].map(Some);
+        let d = self.joined(item, seats.len(), parts);
+        self.own.memory(&item.name, Memory::new(&seats, a, b, c, d));
+    }
+
     fn contact(&mut self, item: &Item) {
+        match item.kind.as_str() {
+            "added_mass" => return self.added_mass(item),
+            "buoyancy" => return self.buoyancy(item),
+            "memory" => return self.memory(item),
+            _ => {}
+        }
         let own = Settings(item);
         let mut sides = Vec::new();
         for which in ["first", "second"] {
