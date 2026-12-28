@@ -9,6 +9,9 @@ component sphere
     % of the memory + force at the port. The memory gives out no more energy than
     % it got. Its damping differs from that of the table by at most 2.72 % of
     % the largest one.
+    % The size is an estimate: the height of a body with the same volume and the
+    % same buoyancy whose sides are straight, half of it under water. A run warns
+    % when the body moves by more than a fifth of it.
 
     nodes
         R = foundation.mechanical.translational.translational;  % R:top
@@ -19,6 +22,7 @@ component sphere
         z0 = {0, 'm'};                       % Height above the position at rest at the start
         added = {131520.22307094673, 'kg'};  % Added mass at infinite frequency
         stiffness = {769964.6, 'N/m'};       % Buoyancy by depth
+        size = {6.66, 'm'};                  % Size for the warning about large motions, an estimate
     end
 
     parameters(Access = private)
@@ -40,6 +44,16 @@ component sphere
         f = {0, 'N'};                                                  % Force at the port
     end
 
+    variables(Event = true, Access = private)
+        far = 0;  % Whether the body was too far from its rest
+    end
+
+    events
+        when edge(abs(z) > size / 5)
+            far = 1;
+        end
+    end
+
     branches
         f : R.f -> *;
     end
@@ -48,6 +62,9 @@ component sphere
         v == R.v;
         v == der(z);
         der(x) == change * x + feel * v;
+        assert(abs(z0) <= size / 5 && far < 1, ['The body moves by more than a fifth of ', ...
+            'its size; the linear theory is for small motions'], ...
+            Action = simscape.enum.assert.action.warn);
         f == (mass + added) * der(v) + stiffness * z + give * x;
     end
 end

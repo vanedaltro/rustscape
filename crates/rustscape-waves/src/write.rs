@@ -43,10 +43,7 @@ impl Heave<'_> {
     /// wave of the sea.
     pub fn text(&self) -> Result<String, Diagnostic> {
         let own = self.coefficients;
-        let mut letters = self.name.chars();
-        let good = letters.next().is_some_and(|own| own.is_ascii_alphabetic())
-            && letters.all(|own| own.is_ascii_alphanumeric() || own == '_');
-        if !good {
+        if !is_name(self.name) {
             return Err(unusable(format!("`{}` cannot be the name of a component", self.name)));
         }
         let Some(body) = own.bodies.get(self.body) else {
@@ -63,6 +60,9 @@ impl Heave<'_> {
         if !stiffness.is_finite() {
             return Err(unusable(format!("the stiffness of `{}` is not a number", body.name)));
         }
+        let area = stiffness / (own.density * own.gravity);
+        // Straight sides over the whole height, half of it under water.
+        let size = body.volume.filter(|_| area > 0.0).map(|volume| three(2.0 * volume / area));
         let mass =
             self.mass.or(body.volume.map(|volume| volume * own.density)).ok_or_else(|| {
                 unusable(format!("the file does not have the volume of `{}`", body.name))
@@ -74,7 +74,7 @@ impl Heave<'_> {
         let waves = self.sea.map(|sea| Ok::<_, Diagnostic>((sea, sea.force(own, place)?)));
         let waves = waves.transpose()?;
         let mut text = String::new();
-        self.write(&mut text, mass, stiffness, waves.as_ref())
+        self.write(&mut text, (mass, stiffness, size), waves.as_ref())
             .map_err(|_| unusable("the text cannot be written"))?;
         Ok(text)
     }
@@ -83,8 +83,7 @@ impl Heave<'_> {
     fn write(
         &self,
         text: &mut String,
-        mass: f64,
-        stiffness: f64,
+        (mass, stiffness, size): (f64, f64, Option<f64>),
         waves: Option<&(&Sea, Vec<Harmonic>)>,
     ) -> std::fmt::Result {
         let (memory, own) = (self.memory, self.coefficients);
@@ -96,6 +95,14 @@ impl Heave<'_> {
             if added > 0.0 { libm::exp2(libm::round(0.5 * libm::log2(added))) } else { 1.0 };
         let feel: Vec<f64> = memory.input.values().iter().map(|own| own / scale).collect();
         let give: Vec<f64> = memory.input.values().iter().map(|own| own * scale).collect();
+        let estimate = if size.is_some() {
+            "
+    % The size is an estimate: the height of a body with the same volume and the
+    % same buoyancy whose sides are straight, half of it under water. A run warns
+    % when the body moves by more than a fifth of it."
+        } else {
+            ""
+        };
         writeln!(
             text,
             "component {}
@@ -108,7 +115,7 @@ impl Heave<'_> {
     % Equations: (mass + added)*der(v) = force of the waves - stiffness*z - force
     % of the memory + force at the port. The memory gives out no more energy than
     % it got. Its damping differs from that of the table by at most {:.2} % of
-    % the largest one.
+    % the largest one.{estimate}
 
     nodes
         R = foundation.mechanical.translational.translational;   % R:top
@@ -118,14 +125,19 @@ impl Heave<'_> {
         mass = {{{mass:?}, 'kg'}};   % Mass of the body
         z0 = {{0, 'm'}};   % Height above the position at rest at the start
         added = {{{added:?}, 'kg'}};   % Added mass at infinite frequency
-        stiffness = {{{stiffness:?}, 'N/m'}};   % Buoyancy by depth
-    end
-
-    parameters(Access = private)",
+        stiffness = {{{stiffness:?}, 'N/m'}};   % Buoyancy by depth",
             self.name,
             printable(&own.source),
             100.0 * memory.errors.damping,
         )?;
+        if let Some(size) = size {
+            writeln!(
+                text,
+                "        size = {{{size:?}, 'm'}};   % Size for the warning about large motions, an \
+                 estimate"
+            )?;
+        }
+        writeln!(text, "    end\n\n    parameters(Access = private)")?;
         if states > 0 {
             list(text, "change", memory.state.values(), states, "1/s")?;
             list(text, "feel", &feel, 1, "1/s")?;
@@ -164,7 +176,26 @@ impl Heave<'_> {
         writeln!(
             text,
             "        f = {{0, 'N'}};   % Force at the port
+    end"
+        )?;
+        if size.is_some() {
+            writeln!(
+                text,
+                "
+    variables(Event = true, Access = private)
+        far = 0;   % Whether the body was too far from its rest
     end
+
+    events
+        when edge(abs(z) > size/5)
+            far = 1;
+        end
+    end"
+            )?;
+        }
+        writeln!(
+            text,
+            "
 
     branches
         f : R.f -> *;
@@ -205,12 +236,33 @@ impl Heave<'_> {
         } else {
             force += ";";
         }
+        if size.is_some() {
+            writeln!(
+                text,
+                "        assert(abs(z0) <= size/5 && far < 1, ['The body moves by more than a fifth \
+                 of ', ...
+            'its size; the linear theory is for small motions'], ...
+            Action = simscape.enum.assert.action.warn);"
+            )?;
+        }
         writeln!(text, "        {force}\n    end\nend")
     }
 }
 
+/// Three digits, which say enough about an estimate.
+pub(crate) fn three(own: f64) -> f64 {
+    format!("{own:.2e}").parse().unwrap_or(own)
+}
+
+/// Whether a component or a body can have this name.
+pub(crate) fn is_name(own: &str) -> bool {
+    let mut letters = own.chars();
+    letters.next().is_some_and(|own| own.is_ascii_alphabetic())
+        && letters.all(|own| own.is_ascii_alphanumeric() || own == '_')
+}
+
 /// Text from a file without letters that would end a comment.
-fn printable(own: &str) -> String {
+pub(crate) fn printable(own: &str) -> String {
     own.chars().filter(|own| !own.is_control()).take(80).collect()
 }
 

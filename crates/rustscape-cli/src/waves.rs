@@ -6,8 +6,8 @@ use std::path::Path;
 use rustscape::Diagnostic;
 use rustscape::session::{density, seconds};
 use rustscape::waves::{
-    Coefficients, Errors, Finding, FitOptions, Heave, Kind, MOTIONS, Matrix, Memory, Motion,
-    ReadOptions, Sea, SeaOptions, Spectrum, open,
+    Coefficients, Errors, Finding, FitOptions, Floating, Heave, Hull, Kind, MOTIONS, Matrix,
+    Memory, Motion, ReadOptions, Sea, SeaOptions, Spectrum, open,
 };
 use serde_json::{Value, json};
 
@@ -32,14 +32,14 @@ const FLAGS: &[Flag] = &[
     Flag::with(
         "--body",
         "NAME|NUMBER",
-        "with `memory` and `write`: one body of the file (default: the first with `write`,\n\
-         all with `memory`)",
+        "with `memory` and `write`: one body of the file (default: all, but the first with\n\
+         `write` without `--mechanism`)",
     ),
     Flag::with(
         "--motions",
         "LIST",
-        "with `memory`: the motions of each body, such as `surge,heave,pitch` (default:\n\
-         all that the file has)",
+        "with `memory` and `--mechanism`: the motions of each body, such as\n\
+         `surge,heave,pitch` (default: all that the file has)",
     ),
     Flag::switch(
         "--repair",
@@ -90,10 +90,29 @@ const FLAGS: &[Flag] = &[
         "TIME",
         "with `--sea`: how long the waves take to grow (default: none)",
     ),
-    Flag::with(
+    Flag::switch("--mechanism", "with `write`: make a mechanism of all bodies, in all motions"),
+    Flag::list(
         "--mass",
-        "KILOGRAMS",
-        "with `write`: of the body (default: that of the water it displaces)",
+        "[NAME=]KILOGRAMS",
+        "with `write`: of a body (default: that of the water it displaces)",
+    ),
+    Flag::list(
+        "--inertia",
+        "[NAME=]\"X Y Z\"",
+        "with `--mechanism`: moments of inertia in kg*m^2 about the axes through the\n\
+         centre of mass; bodies that turn need them",
+    ),
+    Flag::list(
+        "--centre",
+        "[NAME=]\"X Y Z\"",
+        "with `--mechanism`: where the centre of mass rests, in metres (default: as in\n\
+         the file)",
+    ),
+    Flag::list(
+        "--reference",
+        "[NAME=]\"X Y Z\"",
+        "with `--mechanism`: the point for the moments, in metres, if the file does not\n\
+         say it",
     ),
     Flag::with("--name", "NAME", "with `write`: the name of the component"),
     Flag {
@@ -118,7 +137,8 @@ pub const COMMAND: Command = Command {
 and other mistakes in its tables. It repairs nothing.
 `memory` finds the linear system that stands for the waves that the bodies make.
 With `--format json` it gives the matrices.
-`write` makes a component in Scape of a body in heave, perhaps in a sea.
+`write` makes a component in Scape of a body in heave, perhaps in a sea, or with
+`--mechanism` a mechanism of all bodies that push each other through the water.
 
 FILE ends in `.h5` (WEC-Sim), `.nc` (Capytaine), `.out` (WAMIT) or `.AH1`
 (Aqwa), or is the folder of NEMOH.
@@ -130,13 +150,15 @@ examples:
   rustscape waves memory rm3.out --density '1000 kg/m^3' --motions heave --format json
   rustscape waves write Sphere --repair -o sphere.scape
   rustscape waves write Sphere --repair --sea jonswap --height 2.5 --period '8 s'
+  rustscape waves write rm3.h5 --mechanism --motions heave -o rm3.scape
 ",
     work,
 };
 
 /// The options that only some actions have.
 const FIT: [&str; 6] = ["--body", "--repair", "--accept", "--until", "--error", "--states"];
-const WRITE: [&str; 5] = ["--sea", "--mass", "--name", "--output", "--overwrite"];
+const WRITE: [&str; 6] = ["--sea", "--mechanism", "--mass", "--name", "--output", "--overwrite"];
+const MECHANISM: [&str; 4] = ["--motions", "--inertia", "--centre", "--reference"];
 const SEA: [&str; 7] =
     ["--height", "--period", "--sharpness", "--direction", "--count", "--seed", "--soft-start"];
 
@@ -154,15 +176,21 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
     };
     let wrong = |list: &[&'static str]| list.iter().find(|own| arguments.has(own)).copied();
     let foreign = match action {
-        "check" => wrong(&FIT).or_else(|| wrong(&["--motions"])).or_else(|| wrong(&WRITE)),
-        "memory" => wrong(&WRITE),
-        _ => wrong(&["--motions", "--format"]),
+        "check" => wrong(&FIT).or_else(|| wrong(&MECHANISM)).or_else(|| wrong(&WRITE)),
+        "memory" => wrong(&WRITE).or_else(|| wrong(&MECHANISM[1..])),
+        _ => wrong(&["--format"]),
     };
     if let Some(flag) = foreign {
         return refuse(format!("`{flag}` has no meaning with `{action}`"));
     }
     if let (false, Some(flag)) = (arguments.has("--sea"), wrong(&SEA)) {
         return refuse(format!("`{flag}` needs `--sea`"));
+    }
+    if action == "write"
+        && !arguments.has("--mechanism")
+        && let Some(flag) = wrong(&MECHANISM)
+    {
+        return refuse(format!("`{flag}` needs `--mechanism`"));
     }
     let json = match arguments.text("--format")? {
         None | Some("text") => false,
@@ -409,7 +437,8 @@ fn fitted(
     Ok(Ok((own, memory)))
 }
 
-fn memory(arguments: &Arguments, own: Coefficients, json: bool) -> Done<Verdict> {
+/// The rows that `--body` and `--motions` choose.
+fn chosen(arguments: &Arguments, own: &Coefficients) -> Done<(Vec<usize>, Vec<usize>)> {
     let mut motions = MOTIONS.to_vec();
     if let Some(text) = arguments.text("--motions")? {
         motions.clear();
@@ -436,6 +465,11 @@ fn memory(arguments: &Arguments, own: Coefficients, json: bool) -> Done<Verdict>
     if !arguments.has("--motions") {
         places.retain(|place| own.has(*place));
     }
+    Ok(Ok((bodies, places)))
+}
+
+fn memory(arguments: &Arguments, own: Coefficients, json: bool) -> Done<Verdict> {
+    let (_, places) = known!(chosen(arguments, &own)?);
     let (own, memory) = known!(fitted(arguments, own, &places)?);
     let names: Vec<String> = memory.places.iter().map(|place| own.name(*place)).collect();
     if json {
@@ -490,10 +524,6 @@ fn write(arguments: &Arguments, own: Coefficients) -> Done<Verdict> {
     if arguments.has("--overwrite") && output.is_none() {
         return refuse("`--overwrite` needs `--output`, the file to write");
     }
-    let body = match arguments.text("--body")? {
-        Some(name) => known!(own.body(name)),
-        None => 0,
-    };
     // Refuses wrong arguments before the work begins.
     sea(arguments, &own)?;
     let given = arguments.text("--name")?;
@@ -501,9 +531,23 @@ fn write(arguments: &Arguments, own: Coefficients) -> Done<Verdict> {
     if output.is_some_and(|own| own.file_stem().is_none_or(|own| own != name)) {
         return refuse("a component must have the name of its file");
     }
-    let mass = positive(arguments, "--mass", "kg")?;
-    let place = Coefficients::place(body, Motion::Heave);
-    let (own, memory) = known!(fitted(arguments, own, &[place])?);
+    let whole = arguments.has("--mechanism");
+    let (hulls, places) = if whole {
+        let (bodies, places) = known!(chosen(arguments, &own)?);
+        (known!(hulls(arguments, &own, &bodies)?), places)
+    } else {
+        let body = match arguments.text("--body")? {
+            Some(name) => known!(own.body(name)),
+            None => 0,
+        };
+        let hulls = known!(hulls(arguments, &own, &[body])?);
+        (hulls, vec![Coefficients::place(body, Motion::Heave)])
+    };
+    if whole {
+        // Asks for what is missing before the long work.
+        known!(Floating::check(&own, &hulls, &places));
+    }
+    let (own, memory) = known!(fitted(arguments, own, &places)?);
     // The sea has the frequencies that are left of the table.
     let sea = match sea(arguments, &own)? {
         Some(sea) => Some(known!(sea)),
@@ -512,8 +556,14 @@ fn write(arguments: &Arguments, own: Coefficients) -> Done<Verdict> {
     if let Some(sea) = &sea {
         tell_sea(sea);
     }
-    let heave = Heave { name, coefficients: &own, body, memory: &memory, mass, sea: sea.as_ref() };
-    let text = known!(heave.text());
+    let (coefficients, memory, sea) = (&own, &memory, sea.as_ref());
+    let text = if whole {
+        Floating { name, coefficients, hulls: &hulls, memory, sea }.text()
+    } else {
+        let Hull { body, mass, .. } = hulls[0];
+        Heave { name, coefficients, body, memory, mass, sea }.text()
+    };
+    let text = known!(text);
     let path = format!("{name}.scape");
     let text = match formatted(&path, text.as_bytes(), Path::new(&path)) {
         Ok(text) => text,
@@ -522,7 +572,7 @@ fn write(arguments: &Arguments, own: Coefficients) -> Done<Verdict> {
             return Ok(Ok(Verdict::Bad));
         }
     };
-    for line in quality(&memory).lines() {
+    for line in quality(memory).lines() {
         complain(line);
     }
     match output {
@@ -533,6 +583,64 @@ fn write(arguments: &Arguments, own: Coefficients) -> Done<Verdict> {
         None => print(&text)?,
     }
     Ok(Ok(Verdict::Good))
+}
+
+/// What the arguments say about each body.
+fn hulls(arguments: &Arguments, own: &Coefficients, bodies: &[usize]) -> Done<Vec<Hull>> {
+    let mut hulls: Vec<Hull> =
+        bodies.iter().map(|body| Hull { body: *body, ..Hull::default() }).collect();
+    for flag in ["--mass", "--inertia", "--centre", "--reference"] {
+        let mut done = Vec::new();
+        for text in arguments.texts(flag)? {
+            let (name, value) = match text.rsplit_once('=') {
+                Some((name, value)) => (Some(name.trim()), value),
+                None => (None, text),
+            };
+            let place = match name {
+                Some(name) => {
+                    let body = known!(own.body(name));
+                    let place = bodies.iter().position(|own| *own == body);
+                    let Some(place) = place else {
+                        return refuse(format!("`{flag}`: `{name}` is not one of the bodies"));
+                    };
+                    place
+                }
+                None if bodies.len() == 1 => 0,
+                None => {
+                    let first = &own.bodies[bodies[0]].name;
+                    return refuse(format!(
+                        "`{flag}` needs the name of a body, as in `{flag} '{first}={value}'`"
+                    ));
+                }
+            };
+            if done.contains(&place) {
+                return refuse(format!("`{flag}` was given twice for the same body"));
+            }
+            done.push(place);
+            let hull = &mut hulls[place];
+            if flag == "--mass" {
+                let mass = value.trim();
+                let mass = mass.strip_suffix("kg").unwrap_or(mass).trim_end().parse::<f64>();
+                match mass {
+                    Ok(mass) if mass > 0.0 && mass.is_finite() => hull.mass = Some(mass),
+                    _ => return refuse(format!("`--mass` needs a number of kg, not `{value}`")),
+                }
+                continue;
+            }
+            let parts = value.split([' ', ',']).filter(|own| !own.is_empty());
+            let list: Result<Vec<f64>, _> = parts.map(str::parse).collect();
+            let list = list.ok().filter(|own| own.iter().all(|own| own.is_finite()));
+            let Some(list) = list.and_then(|own| <[f64; 3]>::try_from(own).ok()) else {
+                return refuse(format!("`{flag}` needs three numbers, not `{value}`"));
+            };
+            match flag {
+                "--inertia" => hull.inertia = Some(list),
+                "--centre" => hull.centre = Some(list),
+                _ => hull.reference = Some(list),
+            }
+        }
+    }
+    Ok(Ok(hulls))
 }
 
 /// The sea that the arguments describe.

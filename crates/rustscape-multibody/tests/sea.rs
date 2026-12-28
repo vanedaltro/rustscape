@@ -1,6 +1,6 @@
 //! Waves, currents and drag on bodies, against closed forms and against the
 //! answer of linear equations for one frequency.
-#![allow(clippy::many_single_char_names)]
+#![allow(clippy::many_single_char_names, clippy::needless_range_loop)]
 
 mod common;
 

@@ -112,6 +112,81 @@ fn a_regular_wave_moves_the_sphere_as_the_table_says() {
     assert!((most / known - 1.0).abs() < 0.01, "{most} {known}");
 }
 
+fn table(name: &str) -> String {
+    repository().join("crates/rustscape-waves/tests/data").join(name).display().to_string()
+}
+
+/// A mechanism in heave has the motion of the component with the same numbers.
+#[test]
+fn a_mechanism_moves_as_the_component_does() {
+    let here = Directory::new();
+    let file = table("one_body.nc");
+    let sea = ["--sea", "jonswap", "--height", "0.5", "--period", "5 s", "--count", "40"];
+    let base = ["waves", "write", &file, "--error", "0.05", "--soft-start", "5 s"];
+    let base = [&base[..], &sea].concat();
+    here.run(&[&base[..], &["-o", "buoy.scape"]].concat()).with(0);
+    let whole = ["--mechanism", "--motions", "heave", "-o", "hull.scape"];
+    here.run(&[&base[..], &whole].concat()).with(0);
+    here.run(&["fmt", "--check", "hull.scape"]).with(0);
+    let heights = |file: &str, name: &str| {
+        let run = ["run", file, "--stop", "30 s", "--interval", "1 s", "--record", name];
+        let done = here.run(&[&run[..], &["--rtol", "1e-7"]].concat()).with(0);
+        column(&done.output, &format!("{name} [m]"))
+    };
+    let [one, other] = [heights("buoy.scape", "z"), heights("hull.scape", "buoy_joint.q")];
+    assert!(one.iter().any(|own| own.abs() > 0.1), "{one:?}");
+    for (one, other) in one.iter().zip(&other) {
+        assert!((one - other).abs() < 1e-5, "{one} {other}");
+    }
+}
+
+/// What the file does not say has to be given, for the body with a name.
+#[test]
+fn a_mechanism_asks_for_what_the_file_lacks() {
+    let here = Directory::new();
+    let (one, two) = (table("one_body.nc"), table("two_bodies.nc"));
+    let base = ["waves", "write", &one, "--mechanism", "--error", "0.1"];
+    let done = here.run(&base).with(1);
+    assert!(done.errors.contains("the moments of inertia of `buoy`"), "{done:?}");
+    let given = ["--inertia", "2e5 2e5 2e5", "-o", "free.scape"];
+    here.run(&[&base[..], &given].concat()).with(0);
+    let text = here.read("free.scape");
+    assert!(text.contains("buoy_joint = free(ground, buoy"), "{text}");
+    assert!(text.contains("general(buoy_mass, {[200000.0 200000.0 200000.0]"), "{text}");
+    assert!(text.contains("an estimate"), "{text}");
+    here.run(&["run", "free.scape", "--stop", "1 s"]).with(0);
+
+    let base = ["waves", "write", &two, "--mechanism"];
+    let done = here.run(&base).with(1);
+    assert!(done.errors.contains("the volume of `large`"), "{done:?}");
+    for (arguments, word) in [
+        (&["--inertia", "1 1 1"][..], "as in `--inertia 'large=1 1 1'`"),
+        (&["--inertia", "large=1 1"], "needs three numbers"),
+        (&["--centre", "small=0 0 0", "--centre", "2=0 0 0"], "twice for the same body"),
+        (&["--body", "small", "--mass", "large=3"], "`large` is not one of the bodies"),
+        (&["--mass", "large=-3"], "needs a number of kg"),
+    ] {
+        let done = here.run(&[&base[..], arguments].concat()).with(2);
+        assert!(done.errors.contains(word), "{arguments:?} {done:?}");
+    }
+    let done = here.run(&["waves", "write", &one, "--inertia", "1 1 1"]).with(2);
+    assert!(done.errors.contains("`--inertia` needs `--mechanism`"), "{done:?}");
+}
+
+/// The size in the text is an estimate that the user can replace.
+#[test]
+fn a_large_drop_gives_one_warning() {
+    let here = Directory::with(&[("sphere.scape", &example())]);
+    let base = ["run", "sphere.scape", "--stop", "20 s", "--set"];
+    for (start, count) in [("z0=1 m", 0), ("z0=-2.5 m", 1), ("z0=5 m", 1)] {
+        let done = here.run(&[&base[..], &[start]].concat()).with(0);
+        let found = done.errors.matches("more than a fifth of its size").count();
+        assert_eq!(found, count, "{start}: {}", done.errors);
+    }
+    let done = here.run(&[&base[..], &["z0=1.5 m", "--set", "size=10 m"]].concat()).with(0);
+    assert!(done.errors.is_empty(), "{}", done.errors);
+}
+
 #[test]
 fn a_sea_ends_where_the_table_is_cut() {
     let here = Directory::new();

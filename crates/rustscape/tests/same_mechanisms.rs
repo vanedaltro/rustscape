@@ -5,10 +5,11 @@ use std::collections::BTreeSet;
 
 use rustscape::Expr;
 use rustscape::multibody::{
-    AddedMass, BodyId, Buoyancy, Cable, Contact, Curve, Frame, Joint, Limits, MassProperties,
-    Mechanism, Memory, Shape,
+    AddedMass, BodyId, Buoyancy, Cable, Contact, Curve, Drag, Frame, Joint, Limits, MassProperties,
+    Mechanism, Memory, Morison, Shape, Waves,
 };
 use rustscape::session::{CompileOptions, Options, Project, Simulation};
+use rustscape::waves::{Harmonic, Sea, Wave};
 
 const GROUND: BodyId = BodyId::GROUND;
 const O: [f64; 3] = [0.0; 3];
@@ -465,6 +466,20 @@ fn water_is_the_same_in_text_and_in_rust() {
 /// what enters at its port, so it closes only if both are right.
 #[test]
 fn the_energy_of_a_device_in_water_is_all_there() {
+    let [supplied, lost] = account(WAVES);
+    assert!(supplied == 0.0 && lost > 1e4, "{supplied} {lost}");
+}
+
+/// What the waves and the current give is a gain of the device.
+#[test]
+fn the_energy_of_a_device_at_sea_is_all_there() {
+    let [supplied, lost] = account(&at_sea());
+    assert!(supplied > 1e6 && lost == 0.0, "{supplied} {lost}");
+}
+
+/// What a device that is connected to a damper gets from elsewhere and what it
+/// loses, after checks of its account.
+fn account(text: &str) -> [f64; 2] {
     let plant = "component plant
         components
             dev = device;
@@ -477,7 +492,7 @@ fn the_energy_of_a_device_in_water_is_all_there() {
         end
     end";
     let mut project = Project::from_text("plant.scape", plant);
-    project.add_text("device.scape", WAVES);
+    project.add_text("device.scape", text);
     let model = project.model(Some("plant"), &[]).unwrap_or_else(|error| panic!("{error}"));
     let model = model.compile(&CompileOptions::default()).unwrap();
     let options = Options { rtol: 1e-8, atol: 1e-9, energy: true, ..Options::until(12.0) };
@@ -486,10 +501,123 @@ fn the_energy_of_a_device_in_water_is_all_there() {
     let report = run.energy().unwrap();
     let [device, damper] = ["dev", "damper"].map(|name| report.account(name).unwrap());
     assert!(damper.dissipated > 1e5, "{report}");
-    assert!(device.resolved && device.supplied == 0.0, "{report}");
+    assert!(device.resolved, "{report}");
     let close = |a: f64, b: f64| (a - b).abs() < 1e-5 * damper.dissipated;
     assert!(close(device.absorbed, -damper.dissipated), "{report}");
-    assert!(device.dissipated > 1e4 && close(device.mismatch.unwrap(), 0.0), "{device:?}");
+    assert!(close(device.mismatch.unwrap(), 0.0), "{device:?}");
+    [device.supplied, device.dissipated]
+}
+
+/// The same device in a sea with a current, and with drag.
+const SEA: &str = "
+        sea = waves([float spar], frequencies = {[0.8 1.3], 'rad/s'}, amplitudes = {[100 40], 'cm'},
+            phases = {[10 200], 'deg'}, directions = {[0 30], 'deg'}, depth = {60, 'm'},
+            soft_start = {3, 's'}, force = {[10 0 900; 20 3 400; 50 0 30; 40 5 20], 'kN'},
+            force_phase = {[90 0 10; 80 70 20; 60 0 5; 50 40 30], 'deg'},
+            moment = {[0 2 0; 1 3 0; 0 90 0; 4 60 0] * 1e6, 'N*m'},
+            moment_phase = {[0 45 0; 30 50 0; 0 90 0; 80 60 0], 'deg'},
+            at = {[0 0 -1; 0 0 -10], 'm'}, current = {[0.5 0.2 0], 'm/s'},
+            current_depth = {40, 'm'}, current_power = 0.5);
+        rub = drag(spar, force_v = {[1 0 0; 0 1 0; 0 0 2], 'kN*s/m'},
+            force_w = {[0 30 0; -30 0 0; 0 0 0], 'N*s/rad'}, moment_v = {[0 -30 0; 30 0 0; 0 0 0], 'N*s'},
+            moment_w = {[2e5 0 0; 0 2e5 0; 0 0 1e5], 'N*m*s/rad'},
+            force_vv = {[3 0 0; 0 3 0; 0 0 50], 'kN*s^2/m^2'},
+            force_ww = {[0 5 0; 0 0 0; 0 0 0], 'N*s^2/rad^2'},
+            moment_vv = {[0 0 0; 7 0 0; 0 0 0], 'N*s^2/m'},
+            moment_ww = {[1e6 0 0; 0 1e6 0; 0 0 1e5], 'N*m*s^2/rad^2'},
+            at = {[0 0 -12], 'm'}, turn = {[0 0 10], 'deg'});
+        plate = morison(spar, [0 0 1], drag = {[1e5 2e4], 'kg/m'}, displaced = {30, 't'},
+            added = {[200 10], 't'}, at = {[0 0 -14], 'm'});
+    end
+    ports";
+
+fn at_sea() -> String {
+    let (before, after) = WAVES.split_once("    end\n    ports").unwrap();
+    format!("{before}{SEA}{after}")
+}
+
+#[test]
+fn a_sea_is_the_same_in_text_and_in_rust() {
+    let text = "mechanism raft
+        bodies
+            float = cylinder({700, 't'}, {10, 'm'}, {5, 'm'});
+            spar = cylinder({800, 't'}, {3, 'm'}, {30, 'm'});
+        end
+        joints
+            one = free(ground, float, start = {[0 0 -1], 'm'});
+            two = free(ground, spar, start = {[0 0 -20], 'm'}, start_turn = {[2 3 40], 'deg'});
+        end
+        contacts";
+    let end = SEA.strip_suffix("    end\n    ports").unwrap();
+    let mut m = Mechanism::new("raft");
+    let float = m.body("float", MassProperties::cylinder(7e5, 10.0, 5.0));
+    let spar = m.body("spar", MassProperties::cylinder(8e5, 3.0, 30.0));
+    let place = |z: f64, turn: [f64; 3]| {
+        let frame = Frame::from_angles([0.0, 0.0, z], turn.map(f64::to_radians));
+        [&frame.position[..], &frame.quaternion()[..]].concat()
+    };
+    m.joint("one", GROUND, float, Joint::free().starting_at(&place(-1.0, O)));
+    let turned = place(-20.0, [2.0, 3.0, 40.0]);
+    m.joint("two", GROUND, spar, Joint::free().starting_at(&turned));
+    let waves = [(0.8, 1.0, 10.0, 0.0), (1.3, 0.4, 200.0, 30.0)];
+    let waves = waves.map(|(frequency, amplitude, phase, direction): (f64, f64, f64, f64)| {
+        let (phase, direction) = (phase.to_radians(), direction.to_radians());
+        Wave { frequency, amplitude, phase, direction }
+    });
+    let mut sea = Sea::of(waves.to_vec(), 60.0, 9.80665);
+    sea.soft_start = 3.0;
+    // For each body and each motion, sizes and angles for both waves.
+    let forces = [
+        [(1e4, 90.0), (2e4, 80.0)],
+        [(0.0, 0.0), (3e3, 70.0)],
+        [(9e5, 10.0), (4e5, 20.0)],
+        [(0.0, 0.0), (1e6, 30.0)],
+        [(2e6, 45.0), (3e6, 50.0)],
+        [(0.0, 0.0), (0.0, 0.0)],
+        [(5e4, 60.0), (4e4, 50.0)],
+        [(0.0, 0.0), (5e3, 40.0)],
+        [(3e4, 5.0), (2e4, 30.0)],
+        [(0.0, 0.0), (4e6, 80.0)],
+        [(9e7, 90.0), (6e7, 60.0)],
+        [(0.0, 0.0), (0.0, 0.0)],
+    ];
+    let forces = forces.map(|own| {
+        let one = |k: usize| {
+            let (amplitude, phase): (f64, f64) = own[k];
+            Harmonic { frequency: waves[k].frequency, amplitude, phase: phase.to_radians() }
+        };
+        vec![one(0), one(1)]
+    });
+    let seats = [(float, [0.0, 0.0, -1.0]), (spar, [0.0, 0.0, -10.0])];
+    let waves = Waves::new(&sea).pushing(&seats, &forces);
+    m.waves("sea", waves.with_current([0.5, 0.2, 0.0]).fading(40.0, 0.5));
+    let linear = [
+        (1, 1, 1e3),
+        (2, 2, 1e3),
+        (3, 3, 2e3),
+        (1, 5, 30.0),
+        (2, 4, -30.0),
+        (4, 2, -30.0),
+        (5, 1, 30.0),
+        (4, 4, 2e5),
+        (5, 5, 2e5),
+        (6, 6, 1e5),
+    ];
+    let quadratic = [
+        (1, 1, 3e3),
+        (2, 2, 3e3),
+        (3, 3, 5e4),
+        (1, 5, 5.0),
+        (5, 1, 7.0),
+        (4, 4, 1e6),
+        (5, 5, 1e6),
+        (6, 6, 1e5),
+    ];
+    let seat = Frame::from_angles([0.0, 0.0, -12.0], [0.0, 0.0, 10.0_f64.to_radians()]);
+    m.drag("rub", Drag::new(spar, seat, table(6, 6, &linear), table(6, 6, &quadratic)));
+    let plate = Morison::new(spar, [0.0, 0.0, -14.0], Z).with_drag(1e5, 2e4);
+    m.morison("plate", plate.with_inertia(3e4, 2e5, 1e4));
+    same(&format!("{text}{end}    end\nend"), m, 2.0);
 }
 
 /// Two bodies become one. A force on the acceleration could not carry the

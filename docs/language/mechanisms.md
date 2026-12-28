@@ -893,6 +893,7 @@ The forces on a floating body near its position of rest, against its motion from
 | `turn` | 3 numbers in `rad` | Turns of the axes of the matrices on the body about the fixed axes x, y and z, one after the other: roll, pitch, yaw. |
 | `rest` | 3 numbers in `m` | Where that point is at rest, seen from the ground. |
 | `rest_turn` | 3 numbers in `rad` | Turns of these axes at rest about the fixed axes x, y and z, one after the other: roll, pitch, yaw. Axis z points upwards. |
+| `size` | A number in `m` | How large the body is. A run warns when it moves by more than a fifth of this. The smallest extent of its shape if left out. |
 | `symmetric` | `true` or `false` | Whether to take the mean of both sides of the diagonal; if not, a matrix that is not symmetric is a mistake. |
 
 | Result | Meaning |
@@ -922,6 +923,75 @@ The forces of water that earlier motions still move, against the motion. With st
 |---|---|
 | `x1` | Its first state; the others follow as `x2` and so on |
 | `power` | What it takes from the bodies |
+
+### `waves`
+
+The sea of a mechanism, a sum of waves, with the forces that it has on floating bodies and with a current. The surface at rest is at z = 0. Forces and moments are along x, y and z of the ground and are recorded as `fx` to `tz` behind the name of each body.
+
+| Setting | Takes | Meaning |
+|---|---|---|
+| `bodies` | Bodies, `[a b]` | The bodies that the waves push, as in `[float spar]`. |
+| `frequencies` | Numbers in `rad/s` | The angular frequency of each wave. |
+| `amplitudes` | Numbers in `m` | Half the height of each wave from trough to crest. |
+| `phases` | Numbers in `rad` | The angle of each wave at the origin at the time zero. |
+| `directions` | Numbers in `rad` | Where each wave goes, from x towards y, or one number for all; along x if left out. |
+| `depth` | A number in `m` | How deep the water is; very deep if left out. |
+| `soft_start` | A number in `s` | The time in which the waves grow from nothing. |
+| `force` | Rows of 3 numbers in `N` | The largest force: for each body one row for each wave. |
+| `force_phase` | Rows of 3 numbers in `rad` | Its angles at the time zero, in the same order. |
+| `moment` | Rows of 3 numbers in `N*m` | The largest moment, in the same order. |
+| `moment_phase` | Rows of 3 numbers in `rad` | Its angles, in the same order. |
+| `at` | Rows of 3 numbers in `m` | For each body a row: the point at which the forces act; its origin if left out. |
+| `current` | 3 numbers in `m/s` | The velocity of a steady current at the surface. |
+| `current_depth` | A number in `m` | Below this depth there is no current. |
+| `current_power` | A number | At the height z, the current has the part `(1 + z/current_depth)^current_power`; 1 if left out. |
+
+| Result | Meaning |
+|---|---|
+| `surface` | Height of the waves at the origin |
+| `power` | What the waves give to the bodies |
+
+### `drag`
+
+The force against the speed of a body in the water, less that of the current: `force_v*v + force_w*w + force_vv*(v.*abs(v)) + force_ww*(w.*abs(w))`, and the moment in the same way. Each matrix has three rows, along axes on the body, and is zero if left out.
+
+| Setting | Takes | Meaning |
+|---|---|---|
+| `body`, needed | A body | The body. |
+| `force_v` | Rows of 3 numbers in `N*s/m` | The force for a velocity. |
+| `force_w` | Rows of 3 numbers in `N*s/rad` | The force for an angular velocity. |
+| `moment_v` | Rows of 3 numbers in `N*s` | The moment for a velocity. |
+| `moment_w` | Rows of 3 numbers in `N*m*s/rad` | The moment for an angular velocity. |
+| `force_vv` | Rows of 3 numbers in `N*s^2/m^2` | The force for the square of a velocity. |
+| `force_ww` | Rows of 3 numbers in `N*s^2/rad^2` | The force for the square of an angular velocity. |
+| `moment_vv` | Rows of 3 numbers in `N*s^2/m` | The moment for the square of a velocity. |
+| `moment_ww` | Rows of 3 numbers in `N*m*s^2/rad^2` | The moment for that of an angular velocity. |
+| `at` | 3 numbers in `m` | The point on the body about which this holds; its origin if left out. |
+| `turn` | 3 numbers in `rad` | Turns of the axes of the matrices on the body about the fixed axes x, y and z, one after the other: roll, pitch, yaw. |
+
+| Result | Meaning |
+|---|---|
+| `power` | What it takes from the body |
+
+### `morison`
+
+The force on a short piece of a slender body, from the speed and the acceleration that the waves and the current have where it rests.
+
+| Setting | Takes | Meaning |
+|---|---|---|
+| `body`, needed | A body | The body. |
+| `axis`, needed | 3 numbers | The direction of the piece on the body. |
+| `drag` | 2 numbers in `kg/m` | Along the axis and across it: half the density times the coefficient of drag times the area. |
+| `displaced` | A number in `kg` | The mass of the water that the piece displaces. |
+| `added` | 2 numbers in `kg` | Along the axis and across it: the mass of water that the piece takes along, which is the coefficient of added mass times `displaced`. |
+| `at` | 3 numbers in `m` | The point on the body about which this holds; its origin if left out. |
+
+| Result | Meaning |
+|---|---|
+| `fx` | Force along x |
+| `fy` | Force along y |
+| `fz` | Force along z |
+| `power` | What it takes from the body |
 
 ## Shapes of contacts
 
