@@ -54,6 +54,9 @@ pub(crate) enum Counted {
     Signal(usize),
     /// A condition of the equations of one plan.
     Held(usize, usize),
+    /// One of a plan that the solver passed without an event, by its place in
+    /// [`Plan::passed_conditions`](crate::plan::Plan::passed_conditions).
+    Passed(usize, usize),
 }
 
 /// Counts since the start.
@@ -279,6 +282,20 @@ impl Simulator {
                 // The equation with the condition was put into another one.
                 let behind = self.behind_condition(system, plan.graph(), condition);
                 behind.map_or(direct, equation)
+            }
+            Counted::Passed(plan, k) => {
+                let plan = self.plan(plan);
+                let condition = plan.passed_conditions()[k];
+                let behind = self.behind_condition(&plan.system, plan.graph(), condition);
+                let Some(behind) = behind else { return unknown() };
+                let (text, owner, origin) = equation(behind);
+                let own = model.equation_text(behind).filter(|own| !own.contains('#'));
+                match own {
+                    Some(own) if text == NAMELESS => {
+                        (format!("a condition in `{own}`"), owner, origin)
+                    }
+                    _ => (text, owner, origin),
+                }
             }
             Counted::Signal(k) => {
                 let graph = self.model.graph();

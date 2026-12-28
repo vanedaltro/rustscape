@@ -282,6 +282,30 @@ fn mistakes_say_what_to_do() {
     assert!(run.explain_slow(1.0, 1.0).is_err());
 }
 
+/// The solver does not look for the jump of `y`, since nothing depends on it.
+const SHOWN: &str = "component shown
+  variables
+    x = {value = 0, priority = priority.high};
+    y = 0;
+  end
+  equations
+    {1, 's'}*der(x) == 1;
+    y == (if x < 0.7, x else x - 5 end);
+  end
+end";
+
+#[test]
+fn a_jump_that_the_solver_passes_has_its_condition() {
+    let mut run = simulation(SHOWN, 2.0);
+    run.run().unwrap();
+    let change = run.explain_change("y", 0.0, 2.0).unwrap();
+    near(part(&change, CauseKind::Event, "x < 0.7"), -5.0, 1e-9);
+    near(part(&change, CauseKind::State, "x"), 2.0, 1e-9);
+    let cause = &change.causes[0];
+    assert!((cause.time.unwrap() - 0.7).abs() < 1e-9 && cause.count == 1, "{change}");
+    assert_eq!(cause.origin.to_string(), "shown.scape:8:5");
+}
+
 #[test]
 fn functions_are_called_no_more_often_than_before() {
     let calls = Arc::new(AtomicU32::new(0));

@@ -680,6 +680,28 @@ impl Plan {
         None
     }
 
+    /// Whatever can jump within a step, since the solver neither holds it nor looks for
+    /// the moment: what is marked quiet, and what only decides about variables that
+    /// nothing else needs. In the graph of [`Plan::graph`].
+    pub fn passed_conditions(&self) -> Vec<ExprId> {
+        let graph = self.graph();
+        let definitions = self.system.eliminated().iter().map(|(_, definition)| *definition);
+        let roots: Vec<ExprId> =
+            self.system.equations().iter().copied().chain(definitions).collect();
+        let mut found = BTreeSet::new();
+        for id in graph.reachable(&roots) {
+            match graph.op(id) {
+                Op::Select(condition, ..) => found.insert(*condition),
+                Op::Unary(UnaryOp::Sign | UnaryOp::Floor | UnaryOp::Ceil, _) => found.insert(id),
+                _ => false,
+            };
+        }
+        self.conditions.iter().for_each(|held| {
+            found.remove(held);
+        });
+        found.into_iter().collect()
+    }
+
     /// The graph in which the conditions are expressed. Another copy of the
     /// graph of the system can use the same numbers for other expressions.
     pub fn graph(&self) -> &Graph {

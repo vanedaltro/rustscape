@@ -9,10 +9,15 @@ use rustscape_ir::Diagnostic;
 use super::lines::{Key, Lines, key};
 use crate::count::Counted;
 use crate::integrate::as_float;
+use crate::plan::Context;
 use crate::simulator::{Glance, Outcome, Simulator, Watcher};
+use crate::tape::Tape;
 
 /// How much memory the values of a span may use, in bytes.
 const MOST: usize = 1 << 30;
+
+/// How many jumps are looked for in one step.
+const JUMPS: usize = 32;
 
 /// The symbol of everything that a system has.
 type Places = HashMap<Key, usize>;
@@ -100,6 +105,8 @@ pub(super) struct Recording {
     end: Option<Instant>,
     /// The last moment that was seen, with its time.
     pub last: Option<(f64, Instant)>,
+    /// What can jump within the steps of a plan.
+    passed: HashMap<usize, Option<Arc<Tape>>>,
     memory: usize,
     failed: Option<Vec<Diagnostic>>,
 }
@@ -120,6 +127,7 @@ impl Recording {
             first: None,
             end: None,
             last: None,
+            passed: HashMap::new(),
             memory: 0,
             failed: None,
         }
@@ -221,6 +229,80 @@ impl Recording {
         if stop <= start {
             return Ok(());
         }
+        let mut from = start;
+        for jump in self.jumps_within(run, &present, start, stop) {
+            self.part_of_step(run, &present, (from, jump.0))?;
+            from = jump.1.time;
+            self.pieces.push(Piece::Jump(jump.1));
+        }
+        self.part_of_step(run, &present, (from, stop))
+    }
+
+    /// Finds what jumps within a step without an event, because the solver need not
+    /// know the moment: each with the last time before it.
+    fn jumps_within(
+        &mut self,
+        run: &Simulator,
+        present: &Instant,
+        start: f64,
+        stop: f64,
+    ) -> Vec<(f64, Jump)> {
+        let index = run.current();
+        let tape = self.passed.entry(index).or_insert_with(|| {
+            let plan = run.plan(index);
+            let conditions = plan.passed_conditions();
+            let (symbols, parameters) = (plan.system.symbol_count(), run.state.parameters.len());
+            let tape = || Tape::new(plan.graph(), &conditions, symbols, parameters, &[]);
+            (!conditions.is_empty()).then(|| Arc::new(tape()))
+        });
+        let Some(tape) = tape.clone() else { return Vec::new() };
+        let look = |time: f64| {
+            let values = run.values_during(time);
+            let context = Context { fixed: &[], ..run.context_at(time) };
+            (context.run(&tape, &values), values)
+        };
+        let mut found = Vec::new();
+        let (mut left, mut before) = (start, look(start));
+        let last = look(stop);
+        while found.len() < JUMPS && !same(&before.0, &last.0) {
+            let (mut right, mut after) = (stop, last.clone());
+            loop {
+                let middle = f64::midpoint(left, right);
+                if middle <= left || middle >= right {
+                    break;
+                }
+                let there = look(middle);
+                if same(&before.0, &there.0) {
+                    (left, before) = (middle, there);
+                } else {
+                    (right, after) = (middle, there);
+                }
+            }
+            let own = before.0.iter().zip(&after.0).position(|(a, b)| a.to_bits() != b.to_bits());
+            let instant =
+                |values: &Vec<f64>| Instant { values: Arc::new(values.clone()), ..present.clone() };
+            let jump = Jump {
+                time: right,
+                before: instant(&before.1),
+                after: instant(&after.1),
+                source: own.map(|k| Counted::Passed(index, k)),
+            };
+            found.push((left, jump));
+            (left, before) = (right, after);
+        }
+        found
+    }
+
+    /// Notes a part of a step in which nothing jumps.
+    fn part_of_step(
+        &mut self,
+        run: &Simulator,
+        present: &Instant,
+        (start, stop): (f64, f64),
+    ) -> Outcome<()> {
+        if stop <= start {
+            return Ok(());
+        }
         let middle = f64::midpoint(start, stop);
         let (lines, places) = self.lines_for(run, middle)?;
         // A polynomial of the order of the method is exact with as many places.
@@ -239,7 +321,7 @@ impl Recording {
                 Diagnostic::error("too-large", text).help("ask about a shorter span"),
             ]);
         }
-        let parameters = present.parameters;
+        let parameters = Arc::clone(&present.parameters);
         self.pieces.push(Piece::Stretch(Stretch { lines, start, end: stop, nodes, parameters }));
         Ok(())
     }
