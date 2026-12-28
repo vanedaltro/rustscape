@@ -625,14 +625,14 @@ impl Mechanism {
                         && m.iter().all(|row| row.len() == 6 && row.iter().all(|x| x.is_finite()))
                 };
                 let pushes = |m: &[Vec<f64>]| m.iter().enumerate().any(|(k, row)| row[k] < 0.0);
-                if !(good(&own.linear) && good(&own.quadratic)) {
-                    Some("needs two matrices with six rows of six finite numbers")
-                } else {
+                if good(&own.linear) && good(&own.quadratic) {
                     let wrong = pushes(&own.linear) || pushes(&own.quadratic);
                     wrong.then_some(
                         "has a number below zero on the diagonal of a matrix, so it would push the \
                          body on; the minus in front of the matrices is there already",
                     )
+                } else {
+                    Some("needs two matrices with six rows of six finite numbers")
                 }
             }
             Water::Morison(own) => {

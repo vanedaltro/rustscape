@@ -706,6 +706,7 @@ fn waters() -> Vec<Word> {
 }
 
 /// What waves, currents and drag do to bodies.
+#[expect(clippy::too_many_lines, reason = "it is a list")]
 fn seas() -> Vec<Word> {
     let each = |unit| Wants::Numbers(unit, Count::Any);
     let table =

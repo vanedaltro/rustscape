@@ -106,7 +106,9 @@ fn about_other_points(own: &Coefficients, away: [[f64; 3]; 2]) -> Coefficients {
         found
     };
     for list in [&mut own.added_mass, &mut own.damping] {
-        list.iter_mut().for_each(|m| *m = moved(m));
+        for m in list {
+            *m = moved(m);
+        }
     }
     own.added_mass_infinite = own.added_mass_infinite.as_ref().map(moved);
     own.added_mass_zero = own.added_mass_zero.as_ref().map(moved);
