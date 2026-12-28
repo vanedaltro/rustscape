@@ -2,7 +2,7 @@
 
 A robot arm lags behind the angle that it should have. This page finds gears and a controller for its shoulder that keep the error small and the motor cool. It takes about 20 minutes, and you should know the first part of the [tutorial](README.md).
 
-Work in a copy of this directory. The arm itself is an [example](../examples/robot), whose masses and joints come from a CAD file, so copy three of its files too:
+Work in a copy of this directory. The arm itself is an [example](../examples/robot), whose masses and joints come from a CAD file, so copy three of its files too. If your copy is not beside `docs/examples`, change the paths:
 
 ```sh
 cp ../examples/robot/robot_arm.scape ../examples/robot/robot_arm.step ../examples/robot/joint_drive.scape arm
@@ -187,7 +187,7 @@ The arm is 2 degrees behind on the way and almost 2 degrees too far when it shou
 
 ## 3. The search
 
-The limits are in `arm/search.json`. A positive deviation means that the arm is behind, a negative one that it is ahead:
+The limits are in `arm/search.json`. A positive deviation means that the arm is behind, a negative one that it is ahead. The motor works hardest while it lifts the load, so only the arm with the load has limits for its motor, and none for braking:
 
 ```json
 {
@@ -238,11 +238,28 @@ How it was found:
 
 ## 4. What the answer says
 
-- **What decides:** the error on the way with the load. The arm swings past its end by less, the arm without the load is a little better, and the motor could do more: it needs 2.6 of 4 A, 4235 of 6000 rpm and 14 of 24 V. A stronger motor would not help.
+- **What decides:** the error on the way with the load. The arm swings past its end by less, the arm without the load is a little better, and the motor could do more: it needs 2.6 of 4 A, 4235 of 6000 rpm and 14 of 24 V. A motor that only bears more of them would not help.
 - **The gain** is at the end of its range. More of it would hardly save heat by itself, but it would make the error smaller, and so leave room for a higher ratio.
 - **The ratio** matters: one more saves 0.013 J, or 0.7 % of the heat. (1 W*s is 1 J.) But it would break the limit.
-- **The price of the error:** each degree that is allowed in addition saves 5 J. For a small change, such as 0.1 degrees less, expect about 0.5 J more, a quarter of all heat.
+- **The price of the error:** 5 J for a degree. This holds only for small changes: 0.01 degrees less cost 0.05 J more. The price rises on the way, as a stricter limit shows below.
 - **How sure it is:** all eight searches began elsewhere and ended here.
+
+With 0.1 degrees less, the price alone would promise 0.5 J more. A search says what it really costs:
+
+```console
+$ rustscape optimise arm shoulder_test --stop "1.2 s" --problem arm/search.json --vary "ratio = 50 .. 300" --limit "max(loaded.shoulder.deviation) <= 0.4 deg" --starts 2
+The best design that keeps all limits:
+  Kp = 1000 V/rad, the highest value allowed
+  ratio = 128.47
+
+Goal:
+  smallest integral(loaded.shoulder.heat): 2.8288 W*s
+...
+  max(loaded.shoulder.deviation) <= 0.4 deg, with 1 deg more: goal -13.56 W*s
+...
+```
+
+It is 0.8 J, and the next small step would cost almost three times as much as the first.
 
 Is a higher ratio always cooler? Without any limits, with the same gain and a wider range:
 
@@ -284,7 +301,7 @@ If something changes:
 
 ## 6. A check
 
-The numbers of an answer come from ordinary runs, so a run with this design must show them. `--view arm.html` in addition writes a page on which you can watch both arms.
+The numbers of an answer come from ordinary runs, so a run with this design must show them:
 
 ```console
 $ rustscape run arm shoulder_test --stop "1.2 s" --interval "0.2 s" --set "ratio=160" --set "Kp=1000 V/rad" --record "loaded.shoulder.deviation" --record "loaded.shoulder.current" --record "loaded.shoulder.speed"
@@ -299,6 +316,8 @@ time [s],loaded.shoulder.deviation [deg],loaded.shoulder.current [A],loaded.shou
 ```
 
 The largest error is between 0.2 and 0.4 s, so the table does not have it. The search looks between the rows and the steps too.
+
+With `--view arm.html`, the command writes a page with the motion instead of the table. Both arms stand in the same place there, so they look like one.
 
 ## 7. What a smaller error costs
 

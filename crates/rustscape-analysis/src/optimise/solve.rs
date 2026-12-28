@@ -722,9 +722,10 @@ impl Asked<'_> {
             });
             let sign = if models.problem.goals[0].large { -1.0 } else { 1.0 };
             let price: f64 = price.sum::<f64>() * sign;
-            // Only another choice from a list shows that it decides, so a little
+            // If only another choice from a list shows that it decides, a little
             // more room brings nothing, and nobody knows how much would.
-            let is_known = known && mine.iter().all(|(k, _)| forces[*k] != SHOWN);
+            let strongest = mine.iter().map(|(k, _)| forces[*k]).fold(0.0, f64::max);
+            let is_known = known && strongest != SHOWN;
             found.push(FoundLimit {
                 text: own.to_string(),
                 readings: (0..models.cases.len()).map(reading).collect(),
