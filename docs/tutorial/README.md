@@ -380,6 +380,7 @@ $ rustscape fmt circuit charger cooling --check
 ## What next
 
 - [The tutorial for users of Verilog-A](verilog-a.md) uses modules in Verilog-A, alone and as parts of a circuit.
+- [Gears and a controller for a robot arm](robot-arm.md) lets the command find the best design, and explains the answer.
 - [How models are written](../language/reference.md) explains the whole language.
 - [The command line](../command-line.md) describes exit codes and output for scripts.
 - `rustscape run --help` lists all options.

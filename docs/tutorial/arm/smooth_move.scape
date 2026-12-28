@@ -1,0 +1,16 @@
+component smooth_move
+    % An angle that begins and ends its way without a jerk
+    parameters
+        travel = {60, 'deg'};
+        duration = {0.8, 's'};
+    end
+    outputs
+        y = {0, 'rad'};  % y:right
+    end
+    intermediates
+        part = min(time / duration, 1);  % Of the time
+    end
+    equations
+        y == travel * (part - sin(2 * pi * part) / (2 * pi));
+    end
+end

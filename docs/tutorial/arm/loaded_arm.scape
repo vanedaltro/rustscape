@@ -1,0 +1,12 @@
+mechanism loaded_arm < robot_arm
+    % The robot arm with something in its gripper
+    parameters
+        load = {1, 'kg'};
+    end
+    bodies
+        held = sphere(load, {20, 'mm'});
+    end
+    joints
+        grip = fixed(gripper, held, on_parent = {[60 0 12.5], 'mm'});
+    end
+end

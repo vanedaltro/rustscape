@@ -113,7 +113,7 @@ How it was found:
   54 runs, of which 0 failed
 ```
 
-A limit that decides is one without which the goal would be better. The answer is the same for any number of cores.
+A limit that decides is one without which the goal would be better. The [tutorial with a robot arm](tutorial/robot-arm.md) explains such an answer line by line. The answer is the same for any number of cores.
 
 | Option | Says |
 |---|---|

@@ -1,0 +1,47 @@
+component shoulder_drive
+    % Motor, gears and controller of the shoulder
+    parameters
+        ratio = 100;               % Turns of the motor for one of the joint
+        Kp = {150, 'V/rad'};       % Gain of the controller
+        Td = {50, 'ms'};           % Time by which it looks ahead
+        Ti = {0.3, 's'};           % Time in which it corrects what stays
+        Tf = {5, 'ms'};            % Time over which it smooths the rate of change
+        K = {0.03, 'V*s/rad'};     % Constant of the motor
+        R = {1, 'Ohm'};            % Resistance of its winding
+        rotor = {1e-5, 'kg*m^2'};  % Inertia of its rotor
+    end
+    inputs
+        wanted = {0, 'rad'};  % wanted:left
+    end
+    nodes
+        J = foundation.mechanical.rotational.rotational;  % J:right
+    end
+    variables
+        angle = {value = {0, 'deg'}, priority = priority.high};
+        past = {value = {0, 'rad'}, priority = priority.high};   % Smoothed deviation
+        sum = {value = {0, 'rad*s'}, priority = priority.high};  % Integral of the deviation
+        deviation = {0, 'deg'};                                  % Above zero while the joint is behind
+        voltage = {0, 'V'};
+        current = {0, 'A'};
+        speed = {0, 'rpm'};   % Of the motor
+        torque = {0, 'N*m'};  % On the joint
+        heat = {0, 'W'};      % In the winding
+    end
+    branches
+        torque : * -> J.t;
+    end
+    equations
+        % The controller
+        deviation == wanted - angle;
+        Tf * der(past) == deviation - past;
+        der(sum) == deviation;
+        voltage == Kp * (deviation + Td * (deviation - past) / Tf + sum / Ti);
+        % The motor, whose speed gives a voltage against the current
+        voltage == R * current + K * speed;
+        heat == R * current^2;
+        % The gears, which divide the speed and multiply the torque
+        der(angle) == J.w;
+        speed == ratio * J.w;
+        torque == ratio * (K * current - rotor * der(speed));
+    end
+end

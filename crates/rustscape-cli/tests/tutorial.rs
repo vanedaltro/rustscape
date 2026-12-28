@@ -90,8 +90,14 @@ fn copy(from: &Path, to: &Path) {
 }
 
 /// Each page with the directories of its files.
-const PAGES: [(&str, &[&str]); 2] =
-    [("README.md", &["circuit", "charger", "cooling"]), ("verilog-a.md", &["verilog"])];
+const PAGES: [(&str, &[&str]); 3] = [
+    ("README.md", &["circuit", "charger", "cooling"]),
+    ("verilog-a.md", &["verilog"]),
+    ("robot-arm.md", &["arm"]),
+];
+
+/// The files of the example that the page about the robot arm uses.
+const ARM: [&str; 3] = ["robot_arm.scape", "robot_arm.step", "joint_drive.scape"];
 
 fn page(name: &str) -> String {
     let path = repository().join("docs/tutorial").join(name);
@@ -110,7 +116,8 @@ fn follow(page: &str, here: &Directory) -> usize {
             let words = words(command);
             assert_eq!(words[0], "rustscape", "line {line}");
             let done = here.run(&words[1..]);
-            let failed = shown.iter().any(|line| line.starts_with("error"));
+            let fails = |line: &&str| line.starts_with("error") || line.starts_with("No design");
+            let failed = shown.iter().any(fails);
             assert_eq!(done.code, Some(i32::from(failed)), "line {line}: {done:?}");
             // Windows writes the paths of files in its own way.
             let text = (done.output + &done.errors).replace('\\', "/");
@@ -126,6 +133,15 @@ fn follow(page: &str, here: &Directory) -> usize {
 fn every_command_does_what_is_shown() {
     let here = Directory::new();
     copy(&repository().join("docs/tutorial"), &here.0);
+    let command = blocks(&page("robot-arm.md"), "sh").remove(0).1;
+    for file in ARM {
+        assert!(command.contains(&format!(" ../examples/robot/{file} ")), "{file} is not copied");
+        std::fs::copy(
+            repository().join("docs/examples/robot").join(file),
+            here.0.join("arm").join(file),
+        )
+        .unwrap();
+    }
     let count: usize = PAGES.iter().map(|(name, _)| follow(&page(name), &here)).sum();
     assert!(count >= 20, "only {count} commands were found");
 }
@@ -155,7 +171,7 @@ fn the_front_page_shows_what_happens() {
 fn the_files_are_those_of_the_text() {
     for (name, directories) in PAGES {
         let page = page(name);
-        let shown = [blocks(&page, "scape"), blocks(&page, "verilog")].concat();
+        let shown = ["scape", "verilog", "json"].map(|tag| blocks(&page, tag)).concat();
         let mut count = 0;
         for directory in directories {
             let files = repository().join("docs/tutorial").join(directory);
