@@ -1,0 +1,28 @@
+component preloaded_spring < mechanics.springs.captive( ...
+    push = preload + rate * x, held = (preload + rate * x / 2) * x, rub = damping * v)
+    % Preloaded spring
+    % A spring that is shut in between two stops under tension. It does not move until the load is larger than its
+    % preload.
+    %
+    % Assumptions: the spring has no mass. What hits a rigid stop stays there and does not bounce.
+    % Equations: force = preload + rate * x + damping * v between the stops. At x = 0 the outer stop takes the
+    % preload, so the part is rigid for every force below it, also for one that pulls. At x = travel the inner stop
+    % takes what is above preload + rate * travel.
+    % Energy: stores preload * x + rate * x^2/2 beyond that of the preload. The damping and the impacts at the stops
+    % make heat.
+    % Limits: with rigid stops, one side needs a mass. If both sides can move, the solver needs its setting
+    % conserve_impulses to keep their common momentum, as with foundation.mechanical.translational.hard_stop; with
+    % stops = simscape.enum.hardstop.smooth it does not.
+
+    parameters
+        rate = {10, 'N/mm'};      % Rate
+        preload = {200, 'N'};     % Force at which it begins to move
+        damping = {20, 'N*s/m'};  % Damping between the stops
+    end
+
+    equations
+        assert(rate >= {0, 'N/m'}, 'rate must be 0 N/m or greater');
+        assert(preload >= {0, 'N'}, 'preload must be 0 N or greater');
+        assert(damping >= {0, 'N*s/m'}, 'damping must be 0 N*s/m or greater');
+    end
+end

@@ -1,0 +1,25 @@
+import foundation.mechanical.rotational.*;
+import foundation.mechanical.sources.*;
+
+component slide_meets_its_stop
+    % Slide that is stopped softly
+    % A slide of 20 kg arrives with 1 m/s. The damped stop needs about 400 N over its way,
+    % and its spring comes out again.
+    %
+    % Run: 0.12 s
+    % Expect: stop.f = 359.7 N
+    % Expect: slide.v = 0.6244 m/s
+
+    components
+        slide = foundation.mechanical.translational.mass(mass = {20, 'kg'}, v.value = {1, 'm/s'});
+        guide = mechanics.guides.linear_guide(preload = {100, 'N'}, seal = {0, 'N'});
+        stop = mechanics.guides.damped_stop(x.value = {-100, 'mm'});
+        frame = foundation.mechanical.translational.reference;
+    end
+
+    connections
+        connect(slide.M, guide.R);
+        connect(slide.N, stop.R);
+        connect(guide.C, stop.C, frame.V);
+    end
+end

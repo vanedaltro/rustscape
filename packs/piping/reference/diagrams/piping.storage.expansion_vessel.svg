@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 644 274" width="644" height="274" role="img">
+<title>piping.storage.expansion_vessel</title>
+<style>text{font:12px sans-serif;fill:#1a1a1a}.name{font-weight:bold;text-anchor:middle}.kind{fill:#555;text-anchor:middle;font-size:11px}.label{font-size:10px;fill:#333}.end{text-anchor:end}.block{fill:#fff;stroke:#333;stroke-width:1.2}.wire{fill:none;stroke-width:1.6;stroke-linecap:round}</style>
+<rect width="644" height="274" fill="#fff"/>
+<g class="net" data-carrier="foundation.thermal_liquid.thermal_liquid"><title>neck.A - A</title><path class="wire" stroke="#a3306b" d="M69 146H95M55 40H69M69 40V146"/></g>
+<g class="net" data-carrier="foundation.thermal_liquid.thermal_liquid"><title>neck.B - bag.A</title><path class="wire" stroke="#a3306b" d="M175 146H189M189 146H223"/></g>
+<g class="net" data-carrier="foundation.thermal.thermal"><title>bag.H - H</title><path class="wire" stroke="#a8430a" d="M199 166H223M595 40H620M199 74H620M199 74V166M620 40V74"/></g>
+<g class="net" data-carrier="signal"><title>bag.fill - fill</title><path class="wire" stroke="#444444" d="M518 146H532M532 110H558M532 110V146"/></g>
+<g class="part" data-name="neck"><title>piping.fittings.fitting</title><rect class="block" x="95" y="98" width="80" height="60" rx="4"/><text class="name" x="135" y="116">neck</text><text class="kind" x="135" y="130">fitting</text><circle cx="95" cy="146" r="3" fill="#a3306b"/><text class="label" x="101" y="149">A</text><circle cx="175" cy="146" r="3" fill="#a3306b"/><text class="label end" x="169" y="149">B</text></g>
+<g class="part" data-name="bag"><title>piping.storage.bag</title><rect class="block" x="223" y="98" width="295" height="80" rx="4"/><text class="name" x="370" y="116">bag</text><text class="kind" x="370" y="130">bag</text><circle cx="223" cy="146" r="3" fill="#a3306b"/><text class="label" x="229" y="149">A</text><circle cx="223" cy="166" r="3" fill="#a8430a"/><text class="label" x="229" y="169">H</text><circle cx="518" cy="146" r="3" fill="#444444"/><text class="label end" x="512" y="149">Share of the volume with water, fill</text></g>
+<g class="port" data-name="A"><rect class="block" x="28" y="28" width="27" height="24" rx="12"/><text class="name" x="41" y="44">A</text><circle cx="55" cy="40" r="3" fill="#a3306b"/></g>
+<g class="port" data-name="H"><rect class="block" x="568" y="28" width="27" height="24" rx="12"/><text class="name" x="581" y="44">H</text><circle cx="595" cy="40" r="3" fill="#a8430a"/></g>
+<g class="port" data-name="fill"><rect class="block" x="558" y="98" width="48" height="24" rx="12"/><text class="name" x="582" y="114">fill</text><circle cx="558" cy="110" r="3" fill="#444444"/></g>
+<path class="wire" stroke="#a8430a" d="M14 224H34"/><text class="label" x="40" y="228">foundation.thermal.thermal</text>
+<path class="wire" stroke="#a3306b" d="M14 240H34"/><text class="label" x="40" y="244">foundation.thermal_liquid.thermal_liquid</text>
+<path class="wire" stroke="#444444" d="M14 256H34"/><text class="label" x="40" y="260">signal</text>
+</svg>

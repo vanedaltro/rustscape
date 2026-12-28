@@ -1,0 +1,88 @@
+component bipolar_transistor
+    % Bipolar transistor
+    % An NPN or PNP transistor for small signals and for switching, with its saturation and the time that its
+    % charge takes to leave.
+    %
+    % Assumptions: the junctions have the temperature T_j. The gain does not depend on the current, and the
+    % capacitances do not depend on the voltage. There is no breakdown.
+    % Equations: those of Ebers and Moll in the transport form with the effect of Early. With v_t = k T_j/q,
+    % i_F = I_s (exp(v_be/v_t) - 1) and i_R = I_s (exp(v_bc/v_t) - 1), the current of the collector is
+    % (i_F - i_R)(1 + |v_be - v_bc|/V_A) - i_R/beta_R less the current that charges C_bc, and that of the base i_F/beta_F + i_R/beta_R
+    % and what charges C_be v_be + t_F i_F and C_bc v_bc + t_R i_R. v_be and v_bc are inside of
+    % R_b and R_c. For a PNP transistor all voltages and currents have the other sign.
+    % Energy: stores that of the charges; the rest is heat.
+    % Limits: the charges need steps far below 1 ns, which a run cannot make after some minutes; a switch in such a run is better a field_effect_transistor with charges = false. Real gains fall at very small and at large currents, so take h_FE near the current that matters.
+    % The default values are typical of a small transistor for 40 V and 0.2 A. electronics.data_sheets.bipolar_transistor
+    % and electronics.data_sheets.transit_time find them from a data sheet.
+
+    parameters
+        polarity = electronics.semiconductors.polarity.n;  % NPN or PNP
+        I_s = {1e-14, 'A'};                                % Saturation current
+        beta_F = 200;                                      % Gain of the current from the base to the collector
+        beta_R = 4;                                        % The same with collector and emitter exchanged
+        V_A = {100, 'V'};                                  % Early voltage
+        R_b = {10, 'Ohm'};                                 % Resistance of the base
+        R_c = {1, 'Ohm'};                                  % Resistance of the collector
+        t_F = {0.4, 'ns'};                                 % Transit time, for the charge while it conducts
+        t_R = {200, 'ns'};                                 % Transit time of the collector junction, for the charge in saturation
+        C_be = {8, 'pF'};                                  % Capacitance between base and emitter
+        C_bc = {4, 'pF'};                                  % Capacitance between base and collector
+        T_j = {300.15, 'K'};                               % Temperature of the junctions
+    end
+
+    nodes
+        b = foundation.electrical.electrical;  % b:left
+        c = foundation.electrical.electrical;  % c:right
+        e = foundation.electrical.electrical;  % e:right
+    end
+
+    variables
+        i_b = {0, 'A'};                                       % Current into the base
+        i_c = {0, 'A'};                                       % Current into the collector
+        v_be = {value = {0, 'V'}, priority = priority.high};  % Voltage of the emitter junction, positive if it conducts
+        v_bc = {value = {0, 'V'}, priority = priority.low};   % Voltage of the collector junction, positive if it conducts
+    end
+
+    branches
+        i_b : b.i -> e.i;
+        i_c : c.i -> e.i;
+    end
+
+    parameters(Access = private)
+        sign = double(polarity);
+        v_t = electronics.semiconductors.thermal_voltage(T_j);
+    end
+
+    intermediates(Access = private)
+        u_F = v_be / v_t;
+        u_R = v_bc / v_t;
+        i_F = I_s * (electronics.semiconductors.growth(u_F) - 1);
+        i_R = I_s * (electronics.semiconductors.growth(u_R) - 1);
+        i_t = (i_F - i_R) * (1 + nozc(abs(v_be - v_bc)) / V_A);  % From collector to emitter
+        i_be = i_F / beta_F;
+        i_bc = i_R / beta_R;
+        q_bc = (C_bc + t_R * I_s / v_t * electronics.semiconductors.growth(u_R)) * der(v_bc);
+        q_be = (C_be + t_F * I_s / v_t * electronics.semiconductors.growth(u_F)) * der(v_be);
+    end
+
+    intermediates(Access = private, Energy = stored)
+        charge = C_be * v_be^2 / 2 + C_bc * v_bc^2 / 2 ...
+            + t_F * I_s * v_t * ((u_F - 1) * electronics.semiconductors.growth(u_F) + 1) + t_R * I_s * v_t * ((u_R - 1) * electronics.semiconductors.growth(u_R) + 1);
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = R_b * i_b^2 + R_c * i_c^2 + (v_be - v_bc) * i_t + v_be * i_be + v_bc * i_bc;
+    end
+
+    equations
+        assert(I_s > {0, 'A'} && beta_F > 0 && beta_R > 0, 'I_s, beta_F and beta_R must be greater than 0');
+        assert(V_A > {0, 'V'} && T_j > {0, 'K'}, 'V_A and T_j must be greater than 0');
+        assert(R_b >= {0, 'Ohm'} && R_c >= {0, 'Ohm'}, 'R_b and R_c must be 0 Ohm or more');
+        assert(t_F >= {0, 's'} && t_R >= {0, 's'}, 't_F and t_R must be 0 s or more');
+        assert(C_be > {0, 'F'} && C_bc > {0, 'F'}, 'C_be and C_bc must be greater than 0 F');
+        sign * (b.v - e.v) == v_be + R_b * sign * i_b;
+        sign * (b.v - c.v) == v_bc + R_b * sign * i_b - R_c * sign * i_c;
+        base : sign * i_b == i_be + i_bc + q_be + q_bc;
+        collector : sign * i_c == i_t - i_bc - q_bc;
+    end
+end

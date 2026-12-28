@@ -1,0 +1,106 @@
+component triac
+    % Triac
+    % A switch for alternating current. A current through its gate in any direction fires it, and it conducts in both directions between a and k until its own
+    % current is nearly gone.
+    %
+    % Assumptions: it fires at once and is alike in both directions and for both signs of the gate. The temperature does not matter. It does not
+    % fire by itself, neither by a high nor by a steep voltage.
+    % Equations: while it conducts, v = V_T0 + r_T i for a current from a to k and v = -V_T0 + r_T i for one from k to a, otherwise i = G_off v. It fires if
+    % |i_g| >= I_gt and |v| > V_T0. It blocks once the current has been below I_h without that of the gate for the time t_stay, and at once if it changes its direction.
+    % The gate takes i_g = I_gt v_g/V_gt, and (|v_g| - V_gt)/R_g more above V_gt, where v_g is measured from g to k.
+    % Energy: stores none; all that enters is heat.
+    % Limits: with an inductive load, the voltage returns steeply after the current has ended, which can fire a real triac again; use an RC circuit there. If the gate gets its current from a, it loses it by firing, and below I_h
+    % the triac fires again after each t_stay. This ends when the load takes more.
+    % The default values are typical of a part for 8 A.
+
+    parameters
+        V_T0 = {0.9, 'V'};        % Voltage at which it begins to conduct
+        r_T = {50, 'mOhm'};       % Resistance while it conducts
+        I_gt = {10, 'mA'};        % Current of the gate that fires it
+        V_gt = {0.9, 'V'};        % Voltage of the gate at I_gt
+        R_g = {20, 'Ohm'};        % Resistance of the gate above V_gt
+        I_h = {15, 'mA'};         % Holding current
+        t_stay = {20, 'us'};      % Time for which its charge keeps it conducting without enough current
+        G_off = {1e-7, '1/Ohm'};  % Conductance while it blocks
+    end
+
+    nodes
+        g = foundation.electrical.electrical;  % g:left
+        a = foundation.electrical.electrical;  % a:right
+        k = foundation.electrical.electrical;  % k:right
+    end
+
+    variables
+        i = {0, 'A'};    % Current from a to k
+        i_g = {0, 'A'};  % Current into the gate
+    end
+
+    variables(Event = true, Access = private)
+        t_end = {1e30, 's'};  % Time at which it blocks if nothing changes
+    end
+
+    branches
+        i : a.i -> k.i;
+        i_g : g.i -> k.i;
+    end
+
+    intermediates(Access = private)
+        v = a.v - k.v;
+        v_g = g.v - k.v;
+        fires = i_g >= I_gt || i_g <= -I_gt;
+        fades = state > 0.5 && ~fires && i < I_h && i > -I_h;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        nothing = {0, 'J'};
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = v * i + v_g * i_g;
+    end
+
+    modecharts(ExternalAccess = observe)
+        state = modechart
+            modes
+                mode BLOCKS
+                    equations
+                        i == G_off * v;
+                    end
+                end
+                mode FORWARD
+                    equations
+                        v == V_T0 + r_T * i;
+                    end
+                end
+                mode BACKWARD
+                    equations
+                        v == -V_T0 + r_T * i;
+                    end
+                end
+            end
+            transitions
+                BLOCKS -> FORWARD : fires && v > V_T0;
+                BLOCKS -> BACKWARD : fires && v < -V_T0;
+                FORWARD -> BLOCKS : i < {0, 'A'} || (fades && time >= t_end);
+                BACKWARD -> BLOCKS : i > {0, 'A'} || (fades && time >= t_end);
+            end
+        end
+    end
+
+    events
+        when edge(fades)
+            t_end = time + t_stay;
+        elsewhen edge(~fades)
+            t_end = {1e30, 's'};
+        end
+    end
+
+    equations
+        assert(V_T0 > {0, 'V'} && r_T > {0, 'Ohm'}, 'V_T0 and r_T must be greater than 0');
+        assert(I_gt > {0, 'A'} && V_gt > {0, 'V'} && R_g > {0, 'Ohm'}, 'I_gt, V_gt and R_g must be greater than 0');
+        assert(I_h > {0, 'A'}, 'I_h must be greater than 0 A');
+        assert(t_stay > {0, 's'}, 't_stay must be greater than 0 s');
+        assert(G_off > {0, '1/Ohm'} && G_off * V_T0 < I_h, 'G_off must be greater than 0 1/Ohm and less than I_h/V_T0');
+        i_g == electronics.semiconductors.gate_current(v_g, V_gt, I_gt, R_g) - nozc(max(-v_g - V_gt, {0, 'V'})) / R_g;
+    end
+end

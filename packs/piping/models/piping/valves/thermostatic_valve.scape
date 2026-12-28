@@ -1,0 +1,51 @@
+component thermostatic_valve < piping.valves.valve_body(Kv_now = bar_flow * (Kvs * leak + (1 - leak) * Kv_felt), open_share = Kv_felt / Kvs)
+    % Thermostatic valve
+    % A valve for a radiator that closes as the room at S becomes warm.
+    %
+    % Assumptions: the sensor takes no heat from the room, and follows its temperature with one time constant. The valve holds no liquid.
+    % Equations: Kv = Kv_band (T_closed - T_felt)/band, between 0 and Kvs, and t_sensor dT_felt/dt = T_S - T_felt. The flow is that of
+    % piping.valves.control_valve.
+    % Mass: passes on all of it.
+    % Energy: passes on all of it, so the liquid becomes warmer as its pressure falls.
+    % Limits: friction in the stem, which keeps a real valve from small movements, and the warmth of the water at the sensor are left out.
+    % The default values are typical; data sheets give the flow at 2 K below the closed valve (EN 215).
+
+    nodes
+        S = foundation.thermal.thermal;  % S:top
+    end
+
+    parameters
+        T_closed = {22, 'degC'};  % Temperature at which the valve is closed
+        Kv_band = 0.5;            % Flow in m^3/h of water at 1 bar at a temperature lower by band
+        Kvs = 0.9;                % The same when fully open
+        t_sensor = {20, 'min'};   % Time constant of the sensor
+        T_start = {293.15, 'K'};  % Temperature of the sensor at the start
+    end
+    parameters(Conversion = relative)
+        band = {2, 'K'};  % How far the room is below T_closed for Kv_band
+    end
+
+    variables
+        T_felt = {value = T_start, priority = priority.high, nominal = {300, 'K'}};  % Temperature of the sensor
+    end
+
+    intermediates
+        Kv_felt = nozc(min(max(Kv_band * (T_closed - T_felt) / band, 0), Kvs));
+    end
+
+    equations
+        assert(Kv_band > 0 && Kv_band <= Kvs, 'Kv_band must be above 0 and at most Kvs');
+        assert(band > {0, 'K'}, 'band must be greater than 0 K');
+        assert(t_sensor > {0, 's'}, 't_sensor must be greater than 0 s');
+        t_sensor * der(T_felt) == S.T - T_felt;
+    end
+
+    faults
+        fault stuck
+            % The stem does not move any more
+            changes
+                Kv_felt = frozen(Kv_felt);
+            end
+        end
+    end
+end

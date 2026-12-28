@@ -1,0 +1,14 @@
+function [rise, load] = impeller(turn, flow, zero, slope, bend, load_0, load_slope, small)
+    % Rise and torque of an impeller at any speed and flow
+    % turn is the speed as a share of the nominal one. The rise follows the parabola of the curve and the similarity laws; load
+    % is the power at the shaft divided by turn, so that it is in proportion to the torque.
+    % Equations: with the similarity laws, flow grows with turn, rise with turn^2 and power with turn^3:
+    % rise = zero turn^2 + slope turn flow - bend flow |flow| and load = load_0 turn |turn| + load_slope |turn| flow.
+    % At rest only the loss bend flow |flow| is left. Backwards flow counts for the load like forward flow, because it brakes the impeller too.
+    definitions
+        size = sqrt(flow^2 + small^2);
+        rise = zero * turn^2 + slope * turn * flow - bend * flow * size;
+        through = flow^2 / size;
+        load = load_0 * turn * sqrt(turn^2 + 1e-6) + load_slope * turn * through;
+    end
+end

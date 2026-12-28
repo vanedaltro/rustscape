@@ -1,0 +1,27 @@
+import foundation.mechanical.rotational.*;
+import foundation.mechanical.sources.*;
+
+component lift_with_counterweight
+    % Lift with a counterweight
+    % A cabin of 400 kg with 200 kg inside goes up with 1 m/s. The counterweight of 500 kg
+    % leaves only 100 kg for the motor.
+    %
+    % Run: 3 s
+    % Expect: weight.F = 4905 N
+    % Expect: motor.f = -981.0 N
+
+    components
+        plan = foundation.signal.sources.ramp(slope = {1, 'm/s^2'}, start = {0, 'm/s'}, t_stop = {1, 's'});
+        motor = velocity;
+        cabin = foundation.mechanical.translational.weighted_mass(mass = {600, 'kg'});
+        weight = mechanics.ropes.counterweight(mass = {500, 'kg'}, stiffness = {2e7, 'N'}, len = {20, 'm'}, damping_time = {20, 'ms'});
+        frame = foundation.mechanical.translational.reference;
+    end
+
+    connections
+        connect(plan.y, motor.S);
+        connect(motor.R, cabin.M);
+        connect(motor.C, frame.V);
+        connect(cabin.M, weight.P);
+    end
+end

@@ -1,0 +1,9 @@
+# The packages that this project uses. `rustscape package` writes this file.
+# Keep it with the project, so that everybody gets the same packages.
+format = 1
+
+[[package]]
+name = "driveline"
+version = "0.1.0"
+path = "../driveline"
+checksum = "sha256:b9354b54e8719eaae6cd3068a06ae14ef5143b86077e3ea38c1450102e655453"

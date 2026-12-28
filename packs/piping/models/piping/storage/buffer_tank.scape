@@ -1,0 +1,83 @@
+component buffer_tank
+    % Buffer tank with layers
+    % A tank full of water that is warm at the top and cold at the bottom. The pipes with warm water join it at A, and those with cold water at B.
+    %
+    % Assumptions: the tank consists of layers of equal size, each well mixed. The water moves from layer to layer nearly without loss of pressure,
+    % and loses rho v^2/2 at each port.
+    % Equations: each layer is a foundation.thermal_liquid.elements.constant_volume_chamber. Resting layers exchange heat by k area/distance, and if a lower one is warmer, 10 kW/K
+    % mix them. Each gives off its share of K_wall to H.
+    % Mass: stores that of the water.
+    % Energy: stores that of the water.
+    % Limits: a border between warm and cold water that moves through the tank becomes about sqrt(layers) layers wide, wider than in a good tank. More layers make it sharper. The
+    % jet of the water that enters does not mix the layers.
+    % The default values are typical of a house with a heat pump or a wood boiler.
+
+    nodes
+        A = foundation.thermal_liquid.thermal_liquid;  % A:top
+        B = foundation.thermal_liquid.thermal_liquid;  % B:bottom
+        H = foundation.thermal.thermal;                % H:right
+    end
+
+    parameters
+        volume = {500, 'l'};         % Volume
+        height = {1.6, 'm'};         % Height
+        layers = 10;                 % Number of layers
+        diameter = {25, 'mm'};       % Inner diameter of both ports
+        K_wall = {2, 'W/K'};         % Conductance of all walls to H
+        k_water = {0.6, 'W/(m*K)'};  % Conductivity of water, or more to count the walls inside
+        p_start = {101325, 'Pa'};    % Pressure at the start
+        T_top = {293.15, 'K'};       % Temperature at the top at the start
+        T_bottom = T_top;            % Temperature at the bottom at the start
+    end
+
+    outputs
+        S_top = {293.15, 'K'};     % Temperature of the uppermost layer, top:right
+        S_bottom = {293.15, 'K'};  % Temperature of the lowest layer, bottom:right
+    end
+
+    for k = 1:layers
+        components(ExternalAccess = observe)
+            layer(k) = foundation.thermal_liquid.elements.constant_volume_chamber(volume = volume / layers, p.value = p_start, ...
+                T.value = T_top + (T_bottom - T_top) * (k - 1) / (layers - 1));
+            skin(k) = foundation.thermal.elements.resistance(resistance = layers / (K_wall + {1e-9, 'W/K'}));
+        end
+        connections
+            connect(layer(k).H, skin(k).A);
+            connect(skin(k).B, H);
+        end
+    end
+    for k = 1:layers - 1
+        components(ExternalAccess = observe)
+            down(k) = foundation.thermal_liquid.elements.flow_resistance(mdot_nominal = {1, 'kg/s'}, delta_p_nominal = {10, 'Pa'}, laminar_fraction = 0.1, ...
+                port_area = volume / height, port_distance = {1000, 'm'});
+            mix(k) = piping.storage.overturn(G_still = k_water * volume / height / (height / layers));
+        end
+        connections
+            connect(layer(k).A, down(k).A);
+            connect(down(k).B, layer(k + 1).A);
+            connect(layer(k + 1).H, mix(k).A);
+            connect(mix(k).B, layer(k).H);
+        end
+    end
+
+    components(ExternalAccess = observe)
+        neck_A = piping.fittings.fitting(K = 1, diameter = diameter);
+        neck_B = piping.fittings.fitting(K = 1, diameter = diameter);
+    end
+
+    connections
+        connect(A, neck_A.A);
+        connect(neck_A.B, layer(1).A);
+        connect(B, neck_B.A);
+        connect(neck_B.B, layer(layers).A);
+    end
+
+    equations
+        assert(volume > {0, 'm^3'} && height > {0, 'm'}, 'volume and height must be greater than 0');
+        assert(layers >= 2 && layers == round(layers), 'layers must be a whole number from 2 on');
+        assert(K_wall >= {0, 'W/K'}, 'K_wall must be 0 W/K or more');
+        assert(k_water >= {0, 'W/(m*K)'}, 'k_water must be 0 W/(m*K) or more');
+        S_top == layer(1).T;
+        S_bottom == layer(layers).T;
+    end
+end

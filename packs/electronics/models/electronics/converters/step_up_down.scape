@@ -1,0 +1,26 @@
+component step_up_down < electronics.converters.coil_ports
+    % Converter that steps a voltage up or down
+    % Stores energy from p in a coil and gives it to o. The voltage of o above n is positive with four switches, or negative with inverted = true and one switch and a diode. Put a capacitor at o.
+    %
+    % Assumptions: switches and diode change at once and without loss, and the coil does not saturate.
+    % Equations: without losses the size of the output is v_in duty/(1 - duty) while the current of the coil does not end, and v_in duty sqrt(R/(2 L f)) with a load R if it does (R. W. Erickson and D. Maksimovic, Fundamentals of
+    % Power Electronics). The input duty is the share of the time in which the coil is connected to p.
+    % Energy: stores L i_L^2/2. The rest is the heat of the coil, the switches and the diode.
+    % Limits: losses of switching and those that the ripple adds to averages are left out. With four switches, R_on and R_diode stand for two parts in series. Keep duty below 0.9.
+    % The default values are typical of a converter for 2 A.
+
+    parameters
+        inverted = false;  % Is the output negative?
+    end
+
+    parameters(Access = private)
+        sign = if inverted, -1 else 1 end;
+    end
+
+    equations
+        u_on == v_in;
+        u_off == sign * v_o;
+        i_p == s_on * i_c;
+        i_o == sign * s_off * i_c;
+    end
+end

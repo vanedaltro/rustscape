@@ -1,0 +1,25 @@
+import foundation.mechanical.rotational.*;
+import foundation.mechanical.sources.*;
+
+component lid_on_a_gas_spring
+    % Load on a gas spring
+    % A gas spring of 400 N lifts a load of 300 N from its inner stop, slowly because of the
+    % oil at the end of its rod.
+    %
+    % Run: 0.5 s
+    % Expect: spring.x = 82.14 mm
+    % Expect: spring.f = 293.7 N
+
+    components
+        load = constant_force(f0 = {300, 'N'});
+        lid = foundation.mechanical.translational.mass(mass = {30, 'kg'});
+        spring = mechanics.springs.gas_spring(x.value = {200, 'mm'});
+        frame = foundation.mechanical.translational.reference;
+    end
+
+    connections
+        connect(load.R, lid.M);
+        connect(lid.N, spring.R);
+        connect(load.C, spring.C, frame.V);
+    end
+end

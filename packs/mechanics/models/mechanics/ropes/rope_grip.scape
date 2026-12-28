@@ -1,0 +1,21 @@
+component (Hidden = true) rope_grip < driveline.friction_pair( ...
+    hold_ahead = leaving * radius * (exp(static_friction * wrap) - 1), ...
+    hold_behind = arriving * radius * (exp(static_friction * wrap) - 1), ...
+    slide_ahead = leaving * radius * (exp(friction * wrap) - 1), ...
+    slide_behind = arriving * radius * (exp(friction * wrap) - 1))
+    % Grip of a rope on a drum
+    % The drum R draws the rope C. Its friction depends on the smaller one of the forces at both ends of the rope,
+    % which the part around it sets.
+
+    parameters
+        radius = {0.1, 'm'};     % Radius of the drum
+        wrap = {540, 'deg'};     % Angle that the rope touches
+        friction = 0.12;         % Friction coefficient while slipping
+        static_friction = 0.15;  % Friction coefficient at rest
+    end
+
+    variables
+        leaving = {0, 'N'};   % Force of the rope where it leaves
+        arriving = {0, 'N'};  % Force of the rope where it arrives
+    end
+end

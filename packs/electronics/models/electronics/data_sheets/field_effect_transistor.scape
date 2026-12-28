@@ -1,0 +1,14 @@
+function [K, V_th, R_d] = field_effect_transistor(V_gsth, I_th, g_fs, I_d, R_on, V_gs)
+    % Field-effect transistor from the numbers of its data sheet
+    % Finds K, V_th and R_d of electronics.semiconductors.field_effect_transistor. V_gsth is the voltage of the gate at the small current I_th, with gate
+    % and drain connected. g_fs is the transconductance at the current I_d, and R_on the resistance at the voltage V_gs of the gate and a small current.
+    % Equations: K = g_fs^2/(2 I_d), V_th = V_gsth - sqrt(2 I_th/K) and R_d = R_on - 1/(K (V_gs - V_th)).
+    definitions
+        positive = I_th > 0 * I_th && g_fs > 0 * g_fs && I_d > 0 * I_d;
+        K = checked(g_fs, positive, 'I_th, g_fs and I_d must be greater than 0')^2 / (2 * I_d);
+        threshold = V_gsth - sqrt(2 * I_th / K);
+        V_th = checked(threshold, threshold > 0 * V_gsth && threshold < V_gs, 'V_gsth must be less than V_gs and more than sqrt(2 I_th/K)');
+        rest = R_on - 1 / (K * (V_gs - V_th));
+        R_d = checked(rest, rest >= 0 * R_on, 'R_on and g_fs contradict each other: the channel alone has more than R_on');
+    end
+end

@@ -1,0 +1,13 @@
+component bench_press
+    % Press with a feeding table
+    % The motor of this press gives less than 50 W on average. Its flywheel gives the 9.5 kN
+    % at the lowest point of each stroke. After 2.2 seconds, the table has made three steps.
+    %
+    % Run: 2.2 s
+    % Expect: press.table_angle = 180.0 deg
+    % Expect: press.wheel.w = 8.951 rad/s
+
+    components
+        press = mechanics.systems.press;
+    end
+end

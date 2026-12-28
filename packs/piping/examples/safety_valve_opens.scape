@@ -1,0 +1,28 @@
+component safety_valve_opens
+    % Safety valve of a heated vessel
+    % A boiler heats a closed circuit whose expansion vessel is much too small. The pressure rises to the 3 bar of the safety valve, which opens and lets some water out until it has fallen by a fifth, and so on.
+    %
+    % Run: 8 min
+    % Expect: safety.count = 2
+
+    components
+        boiler = piping.heating.boiler(Q_max = {20, 'kW'}, p_start = {2.5, 'bar'});                                      % at(1, 1)
+        fire = foundation.signal.sources.constant(c = 1);                                                                % at(1, 0)
+        water = foundation.thermal_liquid.elements.constant_volume_chamber(volume = {30, 'l'}, p.value = {2.5, 'bar'});  % at(2, 2)
+        warm = foundation.thermal.elements.perfect_insulator;                                                            % at(3, 2)
+        pump = piping.pumps.circulator;                                                                                  % at(1, 2)
+        half = foundation.signal.sources.constant(c = 0.5);                                                              % at(0, 2)
+        vessel = piping.storage.expansion_vessel(V_nominal = {2, 'l'}, p_start = {2.5, 'bar'}, p_max = {4, 'bar'});      % at(3, 1)
+        safety = piping.valves.safety_valve;                                                                             % at(2, 1)
+        drain = foundation.thermal_liquid.elements.reservoir;                                                            % at(2, 0)
+    end
+
+    connections
+        connect(fire.y, boiler.u);
+        connect(boiler.B, water.A, safety.A, vessel.A, pump.A);
+        connect(pump.B, boiler.A);
+        connect(half.y, pump.u);
+        connect(water.H, warm.H);
+        connect(safety.B, drain.A);
+    end
+end

@@ -1,0 +1,50 @@
+component peltier_element < foundation.electrical.branch
+    % Peltier element
+    % Pumps heat from the cold side C to the hot side H while a current flows from p to n, or gives electrical power if the sides have different temperatures.
+    %
+    % Assumptions: S, R and K do not depend on the temperature, so there is no effect of Thomson. The element stores no heat; put a thermal mass on each side.
+    % Equations: v = S (T_H - T_C) + R i. The heat from the cold side is Q_c = S i T_C - R i^2/2 - K (T_H - T_C), and the hot side gives Q_h = S i T_H + R i^2/2 - K (T_H - T_C). So Q_h - Q_c = v i.
+    % Energy: stores none. The electrical power leaves as heat, Q_h - Q_c.
+    % Limits: the current of the largest difference is near S T_C/R; more of it warms both sides.
+    % The default values are typical of a module of 40 mm by 40 mm for 12 V. electronics.data_sheets.peltier_element finds S, R and K from a data sheet.
+
+    parameters
+        S = {0.05, 'V/K'};  % Voltage for each kelvin, of the whole module
+        R = {2, 'Ohm'};     % Electrical resistance
+        K = {0.5, 'W/K'};   % Thermal conductance from side to side
+    end
+
+    nodes
+        C = foundation.thermal.thermal;  % C:left
+        H = foundation.thermal.thermal;  % H:right
+    end
+
+    variables
+        Q_c = {0, 'W'};  % Heat taken from the cold side
+        Q_h = {0, 'W'};  % Heat given to the hot side
+    end
+
+    branches
+        Q_c : C.Q -> *;
+        Q_h : * -> H.Q;
+    end
+
+    intermediates(Access = private)
+        dT = H.T - C.T;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        nothing = {0, 'J'};
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = v * i;
+    end
+
+    equations
+        assert(S > {0, 'V/K'} && R > {0, 'Ohm'} && K > {0, 'W/K'}, 'S, R and K must be greater than 0');
+        v == S * dT + R * i;
+        Q_c == S * i * C.T - R * i^2 / 2 - K * dT;
+        Q_h == S * i * H.T + R * i^2 / 2 - K * dT;
+    end
+end

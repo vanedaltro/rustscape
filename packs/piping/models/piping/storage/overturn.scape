@@ -1,0 +1,14 @@
+component (Hidden = true) overturn < foundation.thermal.branch
+    % Mixing of two layers of water
+    % A lies below B. Heat is conducted between them, and warm water below cold water rises, which mixes both quickly.
+
+    parameters
+        G_still = {0.5, 'W/K'};  % Conductance of resting layers
+        G_mixed = {1e4, 'W/K'};  % Conductance while the lower layer is warmer
+    end
+
+    equations
+        % Rises over 0.1 K
+        Q == G_still * T + G_mixed * {0.1, 'K'} * foundation.fluid.ease(T / {0.1, 'K'}, 1);
+    end
+end

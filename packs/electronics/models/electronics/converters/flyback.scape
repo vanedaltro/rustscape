@@ -1,0 +1,44 @@
+component flyback < electronics.converters.switched_coil(side = ratio, L = {100, 'uH'}, R_L = {0, 'Ohm'}, ...
+    R_up = R_on + R_1, R_down = (R_2 + (if synchronous, R_on else R_diode end)) / ratio^2)
+    % Flyback converter
+    % Stores energy from p and n in a coil with two windings, and gives it to o and m, which are isolated from the input. Put a capacitor between o and m.
+    %
+    % Assumptions: switch and diode change at once and without loss. Both windings share the whole field, so there is no energy that has to be clamped, and it does not saturate.
+    % Equations: L and i_L belong to the winding at p. With the ratio N of the turns, the output without losses is N v_in duty/(1 - duty) while the field does not end, and v_in duty sqrt(R/(2 L f)) with a load R if it does (R. W. Erickson and D. Maksimovic,
+    % Fundamentals of Power Electronics). The input duty is the share of the time in which the switch conducts.
+    % Energy: stores L i_L^2/2. The rest is the heat of the windings, the switch and the diode.
+    % Limits: losses of switching, of the leakage and those that the ripple adds to averages are left out. R_L of the base has no effect here. electronics.passive.coupled_coils with a transistor and a diode shows what the leakage does.
+    % The default values are typical of a supply of 10 W from 24 V.
+
+    parameters
+        ratio = 0.5;          % Turns of the winding at o relative to that at p
+        R_1 = {0.1, 'Ohm'};   % Resistance of the winding at p
+        R_2 = {0.05, 'Ohm'};  % Resistance of the winding at o
+    end
+
+    nodes
+        p = foundation.electrical.electrical;  % +:left
+        n = foundation.electrical.electrical;  % -:left
+        o = foundation.electrical.electrical;  % out:right
+        m = foundation.electrical.electrical;  % gnd:right
+    end
+
+    variables
+        i_p = {0, 'A'};  % Current from p to n
+        i_o = {0, 'A'};  % Current out of o
+    end
+
+    branches
+        i_p : p.i -> n.i;
+        i_o : m.i -> o.i;
+    end
+
+    equations
+        assert(ratio > 0, 'ratio must be greater than 0');
+        assert(R_1 >= {0, 'Ohm'} && R_2 >= {0, 'Ohm'}, 'R_1 and R_2 must be 0 Ohm or more');
+        u_on == p.v - n.v;
+        u_off == (o.v - m.v) / ratio;
+        i_p == s_on * i_c;
+        i_o == s_off * i_c / ratio;
+    end
+end

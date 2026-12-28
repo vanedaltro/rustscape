@@ -1,0 +1,30 @@
+component solar_store
+    % Solar heat for a store
+    % A collector warms a store of 300 l over a sunny day. The pump runs with the light, and the layers in the store stay apart, so the top is hot long before all of it is.
+    %
+    % Run: 12 hr
+    % Expect: store.S_top = 342.8 K
+
+    components
+        light = foundation.signal.sources.sine(amp = {900, 'W/m^2'}, frequency = {1 / 86400, 'Hz'});  % at(1, 0)
+        air = foundation.signal.sources.constant(c = {15, 'degC'});                                   % at(2, 0)
+        collector = piping.heating.solar_collector(p_start = {2.5, 'bar'});                           % at(1, 1)
+        speed = foundation.signal.arithmetic.gain(K = {0.4 / 900, 'm^2/W'});                          % at(2, 1)
+        pump = piping.pumps.circulator;                                                               % at(2, 2)
+        store = piping.storage.buffer_tank(volume = {300, 'l'}, p_start = {2.5, 'bar'});              % at(3, 1)
+        vessel = piping.storage.expansion_vessel(p_start = {2.5, 'bar'});                             % at(3, 2)
+        cellar = foundation.thermal.sources.constant_temperature(T0 = {15, 'degC'});                  % at(4, 1)
+        zero = foundation.thermal.elements.reference;                                                 % at(5, 1)
+    end
+
+    connections
+        connect(light.y, collector.G, speed.u);
+        connect(air.y, collector.T_air);
+        connect(speed.y, pump.u);
+        connect(collector.B, store.A);
+        connect(store.B, pump.A, vessel.A);
+        connect(pump.B, collector.A);
+        connect(cellar.B, store.H, vessel.H);
+        connect(cellar.A, zero.H);
+    end
+end

@@ -1,0 +1,27 @@
+import foundation.mechanical.rotational.*;
+import foundation.mechanical.sources.*;
+
+component toggle_clamp
+    % Clamp with a toggle
+    % A hand pushes the knee of a clamp with 100 N. Near its line, the clamp presses the
+    % stiff workpiece with 7.5 times this force.
+    %
+    % Run: 1 s
+    % Expect: piece.f = 746.8 N
+    % Expect: link.height = 4.008 mm
+
+    components
+        hand = constant_force(f0 = {100, 'N'});
+        knee = foundation.mechanical.translational.mass(mass = {0.2, 'kg'});
+        grease = foundation.mechanical.translational.damper(D = {200, 'N*s/m'});
+        link = mechanics.linkages.toggle(first = {60, 'mm'}, second = {60, 'mm'}, height.value = {5, 'mm'});
+        piece = foundation.mechanical.translational.spring(spr_rate = {5000, 'N/mm'});
+        frame = foundation.mechanical.translational.reference;
+    end
+
+    connections
+        connect(hand.R, knee.M, grease.R, link.K);
+        connect(link.P, piece.R);
+        connect(hand.C, grease.C, link.G, piece.C, frame.V);
+    end
+end

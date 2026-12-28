@@ -1,0 +1,19 @@
+component step_up < electronics.converters.coil_ports
+    % Converter that steps a voltage up
+    % Makes a larger voltage of o above n from that of p, with a coil, a switch and a diode. Put a capacitor at o.
+    %
+    % Assumptions: switch and diode change at once and without loss, and the coil does not saturate.
+    % Equations: without losses the output is v_in/(1 - duty) while the current of the coil does not end, and v_in (1 + sqrt(1 + 2 duty^2 R/(L f)))/2 with a load R if it does (R. W. Erickson and D. Maksimovic, Fundamentals of
+    % Power Electronics). The input duty is the share of the time in which the switch conducts.
+    % Energy: stores L i_L^2/2. The rest is the heat of the coil, the switch and the diode.
+    % Limits: losses of switching and those that the ripple adds to averages are left out. Without pulses, the output still gets the voltage of p through coil and diode, and a short circuit there is not limited. With duty near 1 the current
+    % grows without giving anything; keep it below 0.9.
+    % The default values are typical of a converter for 2 A.
+
+    equations
+        u_on == v_in;
+        u_off == v_o - v_in;
+        i_p == (s_on + s_off) * i_c;
+        i_o == s_off * i_c;
+    end
+end

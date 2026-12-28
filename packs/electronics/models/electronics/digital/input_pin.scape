@@ -1,0 +1,79 @@
+component input_pin
+    % Input for a logic level
+    % Tells whether the voltage of a above n counts as high. Between both thresholds it keeps what it said before, so slow or noisy signals do not make it flicker.
+    %
+    % Assumptions: the current of the input follows from one resistance, and there is no capacitance and no protection against voltages beyond the supply.
+    % Equations: level becomes 1 when v_a >= high u and 0 when v_a <= low u, where u is the voltage of p above n, or 1 V with fixed = true. At the start, a voltage in between counts as low. Without a supply above V_min, level is 0.
+    % Energy: stores none; R_in makes heat.
+    % The default values are typical of CMOS logic.
+
+    parameters
+        fixed = false;        % Are the thresholds fixed voltages, and not shares of the supply?
+        high = 0.7;           % Threshold for high, as a share of the supply, or in V with fixed = true
+        low = 0.3;            % Threshold for low, in the same way
+        R_in = {10, 'MOhm'};  % Resistance from a to n
+        V_min = {1, 'V'};     % Smallest supply
+    end
+
+    nodes
+        a = foundation.electrical.electrical;  % a:left
+        p = foundation.electrical.electrical;  % +:top
+        n = foundation.electrical.electrical;  % -:bottom
+    end
+
+    outputs
+        level = 0;  % 1 for high, y:right
+    end
+
+    variables
+        i = {0, 'A'};  % Current into a
+    end
+
+    variables(Event = true, Access = private)
+        seen = 0;
+    end
+
+    branches
+        i : a.i -> n.i;
+    end
+
+    intermediates(Access = private)
+        v_s = p.v - n.v;
+        u = if fixed, {1, 'V'} else v_s end;
+        v_a = a.v - n.v;
+        rises = v_s > V_min && v_a >= high * u;
+        falls = v_s < 0.9 * V_min || v_a <= low * u;
+    end
+
+    equations(Initial = true)
+        seen == (if rises, 1 else 0 end);
+    end
+
+    events
+        when edge(rises)
+            seen = 1;
+        elsewhen edge(falls)
+            seen = 0;
+        end
+    end
+
+    equations
+        assert(low < high && low > 0, 'low must be greater than 0 and less than high');
+        assert(R_in > {0, 'Ohm'} && V_min > {0, 'V'}, 'R_in and V_min must be greater than 0');
+        v_a == R_in * i;
+        reading : level == seen;
+    end
+
+    faults
+        fault stuck
+            % It says the same all the time
+            parameters
+                shown = 1;  % What it says
+            end
+            equations
+                assert(shown == 0 || shown == 1, 'shown must be 0 or 1');
+                reading : level == shown;
+            end
+        end
+    end
+end

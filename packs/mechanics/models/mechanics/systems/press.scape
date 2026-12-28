@@ -1,0 +1,96 @@
+component press
+    % Press with a feeding table
+    % A flywheel on a crankshaft drives a ram against an elastic tool. A Geneva drive on the same shaft turns a table
+    % to the next workpiece while the ram is up, and a cam pushes the finished one out. Everything stands on rubber
+    % mounts.
+    %
+    % Assumptions: the motor pulls in proportion to its slip. Everything that belongs to the ram moves up and down
+    % only, and so does the frame on its mounts; the crankshaft turns in it without friction of its own. Table and
+    % ejector move across and do not shake the frame.
+    % Equations: those of its parts, and the torque slip_torque * (speed - w) of the motor.
+    % Energy: the motor gives work_in. It leaves as heat of the slip, the tool, the guide, the gas spring, the cam,
+    % the mounts and the tuned damper.
+    % Limits: there is no clutch, so it presses in each turn. crank_angle is 0 where the ram is lowest. The motor is
+    % described by one straight line, and its slip heat is that of an induction motor.
+    % The default values are typical of a bench press for 10 kN.
+
+    parameters
+        speed = {90, 'rpm'};               % Speed of the motor without load, at the crankshaft
+        slip_torque = {40, 'N*m*s/rad'};   % Torque of the motor for each radian per second of slip
+        crank = {30, 'mm'};                % Length of the crank, half of the stroke
+        rod = {250, 'mm'};                 % Length of the rod
+        ram_mass = {80, 'kg'};             % Mass of the ram
+        table = {1.5, 'kg*m^2'};           % Moment of inertia of the table
+        slots = 6;                         % Steps of the table for one turn
+        pressing = {12, 'mm'};             % Way on which the tool is pressed
+        frame_mass = {400, 'kg'};          % Mass of the frame
+        damper_mass = {20, 'kg'};          % Mass of the tuned damper
+        mount_stiffness = {2000, 'N/mm'};  % Stiffness of all mounts for slow motion; extra is 40 % of it
+        gravity = {9.81, 'm/s^2'};         % Acceleration of gravity
+    end
+
+    outputs
+        crank_angle = {0, 'deg'};  % Angle of the crank, angle:right
+        press_force = {0, 'kN'};   % Force on the tool, F:right
+        table_angle = {0, 'deg'};  % Angle of the table since the start, table:right
+        shaking = {0, 'mm'};       % Way of the frame from where it rests, down, x:right
+        work_in = {0, 'W'};        % Power of the motor, in:right
+        heat = {0, 'W'};           % Losses of all parts, heat:right
+    end
+
+    parameters(Access = private)
+        % The run begins while the ram is halfway down and the table rests.
+        halfway = sqrt(rod^2 - crank^2);
+        carried = (frame_mass + ram_mass) * gravity;
+        [frequency, damping] = mechanics.data_sheets.tuned_damper(frame_mass, sqrt(1.2 * mount_stiffness / frame_mass) / (2 * pi), damper_mass);
+    end
+
+    components(ExternalAccess = observe)
+        motor = foundation.mechanical.sources.constant_angular_velocity(w0 = speed);                    % at(0, 1)
+        slip = foundation.mechanical.rotational.damper(D = slip_torque);                                % at(1, 1)
+        wheel = driveline.shafts.flywheel(outer = {0.35, 'm'}, inner = {0.04, 'm'}, w.value = speed);   % at(2, 1)
+        shaft = mechanics.linkages.slider_crank(crank = crank, rod = rod, angle.value = {-90, 'deg'});  % at(3, 1)
+        ram = foundation.mechanical.translational.weighted_mass(mass = ram_mass, gravity = gravity, incline = {-90, 'deg'}, ...
+            v.priority = priority.low);                                                % at(5, 1)
+        guide = mechanics.guides.linear_guide(preload = {2, 'kN'}, seal = {20, 'N'});  % at(4, 2)
+        lift = mechanics.springs.gas_spring(force = {900, 'N'}, travel = 2 * crank + {40, 'mm'}, ...
+            x.value = halfway - (rod - crank) + {20, 'mm'});  % at(5, 2)
+        tool = mechanics.springs.disc_spring(parallel = 2, series = 12, friction = 0.03, ...
+            x.value = halfway - (rod + crank) + pressing);                                                                        % at(6, 2)
+        frame = foundation.mechanical.translational.weighted_mass(mass = frame_mass, gravity = gravity, incline = {-90, 'deg'});  % at(5, 3)
+        mounts = mechanics.mounts.rubber_mount(stiffness = mount_stiffness, extra = 0.4 * mount_stiffness, ...
+            x.value = carried / mount_stiffness, y.value = carried / mount_stiffness);                           % at(6, 3)
+        absorber = mechanics.mounts.tuned_damper(mass = damper_mass, frequency = frequency, damping = damping);  % at(4, 3)
+        feed = mechanics.linkages.geneva(slots = slots, angle.value = {90, 'deg'});                              % at(3, 0)
+        turntable = foundation.mechanical.rotational.inertia(inertia = table);                                   % at(4, 0)
+        cam = mechanics.linkages.cam(lift = {15, 'mm'}, rise = {60, 'deg'}, dwell = {0, 'deg'}, fall = {60, 'deg'}, ...
+            angle.value = {-120, 'deg'});                                      % at(5, 0)
+        ejector = foundation.mechanical.translational.mass(mass = {1, 'kg'});  % at(6, 0)
+        back = mechanics.springs.coil_spring(x.value = {5, 'mm'});             % at(7, 0)
+    end
+
+    connections
+        connect(motor.R, slip.R);
+        connect(slip.C, wheel.I);
+        connect(wheel.J, shaft.S, feed.S, cam.S);
+        connect(motor.C, *);
+        connect(shaft.P, ram.M, guide.R, lift.R, tool.R);
+        connect(shaft.G, guide.C, lift.C, tool.C, frame.M, mounts.R, absorber.M);
+        connect(mounts.C, *);
+        connect(feed.O, turntable.I);
+        connect(cam.P, ejector.M);
+        connect(ejector.N, back.R);
+        connect(cam.G, back.C, *);
+    end
+
+    equations
+        assert(speed > {0, 'rpm'}, 'speed must be greater than 0 rpm');
+        assert(pressing > {0, 'm'} && pressing < crank, 'pressing must be greater than 0 mm and less than crank');
+        crank_angle == shaft.angle;
+        press_force == tool.f;
+        table_angle == -feed.turned - pi / slots;
+        shaking == mounts.x - carried / mount_stiffness;
+        work_in == slip.t * motor.w;
+        heat == slip.t * slip.w + tool.heat + guide.heat + lift.heat + mounts.heat + absorber.heat + cam.heat + back.heat;
+    end
+end

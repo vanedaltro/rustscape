@@ -1,0 +1,105 @@
+component cam < driveline.heated
+    % Cam with follower
+    % A disk that lifts a follower while it turns. The follower only lies on it, so it lifts off if the cam falls away
+    % too quickly.
+    %
+    % Assumptions: cam and follower touch in an elastic contact without friction or mass. profile is the way of a
+    % follower that never lifts off, so the shape of the roller is already in it.
+    % Equations: from angle = 0 the cam lifts by lift during the angle rise, stays there during dwell, comes down
+    % during fall, and rests for the remainder of the turn. With s from 0 to 1, cycloidal motion is s - sin(2 pi s)/(2
+    % pi), harmonic motion (1 - cos(pi s))/2 and the polynomial 10 s^3 - 15 s^4 + 6 s^5. The contact presses with
+    % stiffness * depth + damping * der(depth), blended in over the depth soft, where depth = profile - x; it never
+    % pulls. The torque on the shaft that balances it is this force times the slope of the profile.
+    % Energy: stores that of the contact, and makes heat of its damping.
+    % Limits: the follower needs a mass and something that presses it on, such as a mechanics.springs.coil_spring or
+    % its weight. x at the start must not be far inside the cam. If the follower bounces, the run becomes slow. The
+    % side force on the guide is not computed.
+
+    nodes
+        S = foundation.mechanical.rotational.rotational;        % S:left
+        P = foundation.mechanical.translational.translational;  % P:right
+        G = foundation.mechanical.translational.translational;  % G:bottom
+    end
+
+    parameters
+        lift = {10, 'mm'};                          % Way of the follower
+        rise = {90, 'deg'};                         % Angle on which it is lifted
+        dwell = {30, 'deg'};                        % Angle on which it stays lifted
+        fall = {90, 'deg'};                         % Angle on which it comes down
+        law = mechanics.linkages.motion.cycloidal;  % Kind of the motion
+        stiffness = {5e6, 'N/m'};                   % Stiffness of the contact
+        damping = {2000, 'N*s/m'};                  % Damping of the contact
+        soft = {5, 'um'};                           % Depth over which the force is blended in
+    end
+
+    variables
+        angle = {value = {0, 'rad'}, priority = priority.high};  % Angle of the shaft
+        x = {value = {0, 'm'}, priority = priority.high};        % Position of the follower, zero on the base circle
+        w = {0, 'rad/s'};                                        % Speed of the shaft
+        v = {0, 'm/s'};                                          % Speed of the follower relative to the frame
+        t = {0, 'N*m'};                                          % Torque on the shaft
+        f = {0, 'N'};                                            % Force on the follower from outside
+    end
+
+    branches
+        t : S.t -> *;
+        f : P.f -> G.f;
+    end
+
+    intermediates(Access = private)
+        place = mod(angle, 2 * pi);
+        up = place / rise;
+        down = (place - rise - dwell) / fall;
+    end
+
+    intermediates(ExternalAccess = observe)
+        % Position of a follower that lies on the cam, and its way for a small turn
+        profile = lift * (if place < rise, raised(up, law) elseif place < rise + dwell, 1 ...
+            elseif place < rise + dwell + fall, 1 - raised(down, law) else 0 end);
+        slope = lift * (if place < rise, raised_slope(up, law) / rise elseif place < rise + dwell, 0 ...
+            elseif place < rise + dwell + fall, -raised_slope(down, law) / fall else 0 end);
+        depth = profile - x;  % How far the contact is pressed; negative if the follower has lifted off
+    end
+
+    intermediates(Access = private, Energy = stored)
+        kept = mechanics.contact_energy(depth, stiffness, soft);
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = mechanics.contact_loss(depth, slope * w - v, stiffness, damping, soft);
+    end
+
+    equations
+        assert(lift > {0, 'm'}, 'lift must be greater than 0 mm');
+        assert(rise > {0, 'deg'} && fall > {0, 'deg'}, 'rise and fall must be greater than 0 deg');
+        assert(dwell >= {0, 'deg'}, 'dwell must be 0 deg or greater');
+        assert(rise + dwell + fall <= {360, 'deg'}, 'rise, dwell and fall must not be more than 360 deg together');
+        assert(stiffness > {0, 'N/m'}, 'stiffness must be greater than 0 N/m');
+        assert(damping >= {0, 'N*s/m'}, 'damping must be 0 N*s/m or greater');
+        assert(soft > {0, 'm'}, 'soft must be greater than 0 mm');
+        w == S.w;
+        v == P.v - G.v;
+        der(angle) == w;
+        der(x) == v;
+        f == -mechanics.contact_push(depth, slope * w - v, stiffness, damping, soft);
+        t == -slope * f;
+        heat == warmth;
+    end
+end
+
+function y = raised(s, law)
+    % Share of the lift after the share s of the angle
+    definitions
+        y = if law == mechanics.linkages.motion.cycloidal, s - sin(2 * pi * s) / (2 * pi) ...
+            elseif law == mechanics.linkages.motion.harmonic, (1 - cos(pi * s)) / 2 ...
+            else s^3 * (10 - 15 * s + 6 * s^2) end;
+    end
+end
+
+function y = raised_slope(s, law)
+    definitions
+        y = if law == mechanics.linkages.motion.cycloidal, 1 - cos(2 * pi * s) ...
+            elseif law == mechanics.linkages.motion.harmonic, pi / 2 * sin(pi * s) ...
+            else 30 * s^2 * (1 - s)^2 end;
+    end
+end

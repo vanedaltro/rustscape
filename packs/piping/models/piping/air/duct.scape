@@ -1,0 +1,64 @@
+component duct
+    % Rectangular duct
+    % A duct of sheet metal for air, which exchanges heat with its surroundings at H through its walls.
+    %
+    % Assumptions: those of foundation.gas.elements.pipe, with the hydraulic diameter 2 width height/(width + height). The walls take up no heat.
+    % Equations: those of foundation.gas.elements.pipe. In laminar flow the friction factor times the Reynolds number is that of R. K. Shah and A. L. London for a rectangle.
+    % Each segment exchanges heat with H through U times its share of the walls, besides the heat transfer in the air of the duct.
+    % Mass: stores the gas in it.
+    % Energy: stores that of the gas.
+    % Limits: the leaks of real ducts are left out. For a round duct take foundation.gas.elements.pipe.
+    % The default values are typical of a duct in a house, with thin insulation.
+
+    nodes
+        A = foundation.gas.gas;          % A:left
+        B = foundation.gas.gas;          % B:right
+        H = foundation.thermal.thermal;  % H:top
+    end
+
+    parameters
+        length = {10, 'm'};         % Length
+        width = {0.3, 'm'};         % Width inside
+        height = {0.15, 'm'};       % Height inside
+        roughness = {1.5e-4, 'm'};  % Height of the roughness of the wall
+        U = {1.5, 'W/(m^2*K)'};     % Heat transfer from the inner side of the wall to H, with the air outside
+        segments = 3;               % Number of segments
+        p_start = {101325, 'Pa'};   % Pressure at the start
+        T_start = {293.15, 'K'};    % Temperature at the start
+    end
+
+    parameters(Access = private)
+        slender = min(width, height) / max(width, height);
+        wall_area = 2 * (width + height) * length;
+    end
+
+    for k = 1:segments
+        components(ExternalAccess = observe)
+            piece(k) = foundation.gas.elements.pipe(length = length / segments, diameter = 2 * width * height / (width + height), area = width * height, ...
+                roughness = roughness, p_start = p_start, T_start = T_start, ...
+                shape_factor = 96 * (1 - 1.3553 * slender + 1.9467 * slender^2 - 1.7012 * slender^3 + 0.9564 * slender^4 - 0.2537 * slender^5));
+            wall(k) = foundation.thermal.elements.resistance(resistance = segments / (U * wall_area));
+        end
+        connections
+            connect(piece(k).H, wall(k).A);
+            connect(wall(k).B, H);
+        end
+    end
+    for k = 1:segments - 1
+        connections
+            connect(piece(k).B, piece(k + 1).A);
+        end
+    end
+
+    connections
+        connect(A, piece(1).A);
+        connect(piece(segments).B, B);
+    end
+
+    equations
+        assert(length > {0, 'm'}, 'length must be greater than 0 m');
+        assert(width > {0, 'm'} && height > {0, 'm'}, 'width and height must be greater than 0 m');
+        assert(U > {0, 'W/(m^2*K)'}, 'U must be greater than 0 W/(m^2*K)');
+        assert(segments >= 1 && segments == round(segments), 'segments must be a whole number from 1 on');
+    end
+end

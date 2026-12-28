@@ -1,0 +1,50 @@
+component coil_spring < mechanics.springs.elastic( ...
+    force = if loose && x < {0, 'm'}, {0, 'N'} else rate * x end, ...
+    held = if loose && x < {0, 'm'}, {0, 'J'} else rate * x^2 / 2 end, ...
+    room = len - (turns + end_turns) * wire)
+    % Coil spring
+    % A round wire that is wound into a spring, with its rate and stress from its size. It becomes solid when the
+    % turns touch.
+    %
+    % Assumptions: the wire is round and elastic, the turns are alike, and the spring has no mass and does not buckle.
+    % Equations: rate = shear_modulus * wire^4/(8 * diameter^3 * turns), and force = rate * x. With c = diameter/wire,
+    % the largest shear stress is (c + 0.5)/(c - 0.75) * 8 * diameter * force/(pi * wire^3), where the first factor is
+    % that of Bergstraesser for the curved wire. The way until the turns touch is len - (turns + end_turns) * wire.
+    % Then block_stiffness and block_damping act too.
+    % Energy: stores rate * x^2/2. Friction and the damping of the block make heat.
+    % Limits: with loose = true the spring only pushes, and its end stays behind if the seat moves away. x at the
+    % start is the way by which it is pressed when it is put in; a negative one is a gap. There is a warning if the
+    % stress is above strength. Long springs buckle: guide them if len is more than about 2.6 times the diameter.
+    % The default values are those of a steel spring with a rate of 6.5 N/mm.
+
+    parameters
+        wire = {3, 'mm'};             % Diameter of the wire
+        diameter = {25, 'mm'};        % Mean diameter of the turns, from wire centre to wire centre
+        turns = 8;                    % Turns that bend
+        end_turns = 2;                % Turns at the ends that lie flat
+        len = {80, 'mm'};             % Length without load
+        shear_modulus = {80, 'GPa'};  % Shear modulus of the wire
+        strength = {900, 'MPa'};      % Shear stress that the wire bears
+        loose = true;                 % Do its ends only lie against their seats?
+    end
+
+    outputs
+        stress = {0, 'MPa'};  % Largest shear stress in the wire, stress:top
+    end
+
+    parameters(Access = protected)
+        [rate, stress_rate] = mechanics.springs.wound_wire(wire, diameter, turns, shear_modulus);
+    end
+
+    equations
+        assert(wire > {0, 'm'}, 'wire must be greater than 0 mm');
+        assert(diameter > 2 * wire, 'diameter must be more than twice wire');
+        assert(turns > 0, 'turns must be greater than 0');
+        assert(end_turns >= 0, 'end_turns must be 0 or greater');
+        assert(len > (turns + end_turns) * wire, 'len must be longer than that of all turns side by side');
+        assert(shear_modulus > {0, 'Pa'}, 'shear_modulus must be greater than 0 GPa');
+        assert(strength > {0, 'Pa'}, 'strength must be greater than 0 MPa');
+        stress == stress_rate * abs(force);
+        assert(stress <= strength, 'the stress in the wire is above strength', Action = simscape.enum.assert.action.warn);
+    end
+end

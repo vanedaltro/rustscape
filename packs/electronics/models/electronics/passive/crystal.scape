@@ -1,0 +1,46 @@
+component crystal < foundation.electrical.branch
+    % Quartz crystal
+    % A body of quartz that vibrates at a very exact frequency.
+    %
+    % Assumptions: one mode of vibration, without influence of the temperature or of the strength of the vibration.
+    % Equations: the circuit of Butterworth and Van Dyke: L_1, C_1 and R_1 in series, and C_p in parallel to them. L_1 = 1/((2 pi f_s)^2 C_1). The quality is
+    % 1/(2 pi f_s R_1 C_1), and the parallel resonance lies at f_s sqrt(1 + C_1/C_p).
+    % Energy: stores that of L_1, C_1 and C_p; R_1 makes heat.
+    % Limits: an oscillator needs many thousand periods to start and a run some 50 steps for each, so begin with a current i_1.
+    % The default values are typical of a small crystal for a clock with 32768 Hz.
+
+    parameters
+        f_s = {32768, 'Hz'};  % Frequency of the resonance in series
+        C_1 = {3e-3, 'pF'};   % Capacitance of the vibration
+        R_1 = {40, 'kOhm'};   % Resistance of the vibration
+        C_p = {1.2, 'pF'};    % Capacitance of the case and the electrodes
+    end
+
+    parameters(Access = private)
+        w = 2 * pi * value(f_s, 'Hz') * {1, '1/s'};
+        L_1 = 1 / (w^2 * C_1);
+    end
+
+    variables
+        i_1 = {value = {0, 'A'}, priority = priority.high, nominal = {1, 'uA'}};  % Current of the vibration
+        v_1 = {value = {0, 'V'}, priority = priority.high, nominal = {1, 'V'}};   % Voltage of C_1
+        v_p = {value = {0, 'V'}, priority = priority.high};                       % Voltage of C_p
+    end
+
+    intermediates(Access = private, Energy = stored)
+        field = L_1 * i_1^2 / 2 + C_1 * v_1^2 / 2 + C_p * v_p^2 / 2;
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = R_1 * i_1^2;
+    end
+
+    equations
+        assert(f_s > {0, 'Hz'} && C_1 > {0, 'F'} && C_p > {0, 'F'}, 'f_s, C_1 and C_p must be greater than 0');
+        assert(R_1 >= {0, 'Ohm'}, 'R_1 must be 0 Ohm or more');
+        v == v_p;
+        v == v_1 + R_1 * i_1 + L_1 * der(i_1);
+        i_1 == C_1 * der(v_1);
+        i == i_1 + C_p * der(v_p);
+    end
+end

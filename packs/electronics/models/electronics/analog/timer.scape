@@ -1,0 +1,61 @@
+component timer
+    % Timer with two thresholds
+    % The common timer with eight pins: y goes high when trigger falls below a third of the supply and low when threshold rises above two thirds. While y is low, discharge is
+    % connected to n. With two resistors and a capacitor it oscillates, and with one resistor it makes a single pulse.
+    %
+    % Assumptions: those of electronics.digital.output_pin. The inputs of the comparators take the current of a resistance.
+    % Equations: three resistances R_div divide the supply, and the upper tap is control. If the voltage of trigger is below half that of control, y becomes high, even if threshold is high as well. If threshold is above control, y becomes low.
+    % reset below V_reset holds y low; if it is open it is high. Everything shows after t_delay.
+    % With R_1 from p to discharge, R_2 from there to a capacitor C, and trigger and threshold at C, the period is log(2) (R_1 + 2 R_2) C and y is high for log(2) (R_1 + R_2) C of it.
+    % A single pulse with R and C lasts log(3) R C.
+    % Energy: that of its parts, which make heat.
+    % Limits: the outputs reach the supply with a resistance and not with the voltage drop of a bipolar type.
+    % The default values are typical of a CMOS type.
+
+    parameters
+        R_div = {100, 'kOhm'};  % Each of the three resistances of the divider
+        R_in = {1000, 'MOhm'};  % Resistance of trigger and threshold to n
+        t_delay = {200, 'ns'};  % Delay
+        R_high = {50, 'Ohm'};   % Resistance of the output while high
+        R_low = {15, 'Ohm'};    % Resistance of the output while low
+        R_dis = {15, 'Ohm'};    % Resistance of discharge to n while it conducts
+        V_reset = {0.7, 'V'};   % Voltage of reset below which y stays low
+        V_min = {2, 'V'};       % Supply from which on it works
+        I_own = {60, 'uA'};     % Current that it needs besides that of the divider
+    end
+
+    nodes
+        trigger = foundation.electrical.electrical;    % trig:left
+        threshold = foundation.electrical.electrical;  % thr:left
+        control = foundation.electrical.electrical;    % ctrl:left
+        reset = foundation.electrical.electrical;      % rst:left
+        y = foundation.electrical.electrical;          % y:right
+        discharge = foundation.electrical.electrical;  % dis:right
+        p = foundation.electrical.electrical;          % +:top
+        n = foundation.electrical.electrical;          % -:bottom
+    end
+
+    components
+        upper = foundation.electrical.elements.resistor(R = R_div);                                                                                                          % at(1, 0)
+        lower = foundation.electrical.elements.resistor(R = 2 * R_div);                                                                                                      % at(1, 1)
+        up = foundation.electrical.elements.resistor(R = R_div);                                                                                                             % at(1, 4)
+        load_1 = foundation.electrical.elements.resistor(R = R_in);                                                                                                          % at(1, 2)
+        load_2 = foundation.electrical.elements.resistor(R = R_in);                                                                                                          % at(1, 3)
+        logic = electronics.analog.timer_logic(V_reset = V_reset);                                                                                                           % at(2, 2)
+        stage = electronics.digital.output_pin(R_high = R_high, R_low = R_low, t_rise = t_delay, t_fall = t_delay, V_on = V_min, V_min = 0.95 * V_min, I_own = I_own);       % at(3, 1)
+        drain = electronics.digital.output_pin(open_drain = true, R_low = R_dis, t_rise = t_delay, t_fall = t_delay, V_on = V_min, V_min = 0.95 * V_min, I_own = {0, 'A'});  % at(3, 3)
+    end
+
+    connections
+        connect(p, upper.p, up.p, stage.p, drain.p);
+        connect(n, lower.n, load_1.n, load_2.n, stage.n, drain.n, logic.n);
+        connect(control, upper.n, lower.p, logic.control);
+        connect(trigger, load_1.p, logic.trigger);
+        connect(threshold, load_2.p, logic.threshold);
+        connect(reset, up.n, logic.reset);
+        connect(stage.on, logic.on);
+        connect(logic.high, stage.level, drain.level);
+        connect(stage.y, y);
+        connect(drain.y, discharge);
+    end
+end

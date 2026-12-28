@@ -1,0 +1,25 @@
+component (Hidden = true) coil_ports < electronics.converters.switched_coil
+    % Ports of a converter with one ground
+    % Equations: v_in and v_o are measured above n, i_p flows into p and i_o out of o; the rest flows out of n.
+
+    nodes
+        p = foundation.electrical.electrical;  % in:left
+        n = foundation.electrical.electrical;  % gnd:bottom
+        o = foundation.electrical.electrical;  % out:right
+    end
+
+    variables
+        i_p = {0, 'A'};  % Current into p
+        i_o = {0, 'A'};  % Current out of o
+    end
+
+    branches
+        i_p : p.i -> n.i;
+        i_o : n.i -> o.i;
+    end
+
+    intermediates(Access = protected)
+        v_in = p.v - n.v;
+        v_o = o.v - n.v;
+    end
+end

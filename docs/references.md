@@ -66,6 +66,17 @@ Used by the package `packs/driveline`:
 
 The works from worm gears on describe the methods and were not read for this. The default values of these parts are round numbers of our own, typical of such parts, and belong to no product.
 
+Used by the package `packs/mechanics`:
+
+- Coil springs with the factor of M. Bergsträsser, torsion springs with that of A. M. Wahl, and leaf springs as beams: textbooks of machine elements, such as the one by Budynas and Nisbett above. The rate of one spring is compared with its example 10-1.
+- Disc springs: J. O. Almen and A. Laszlo, *The Uniform-Section Disk Spring*, Transactions of the ASME 58, 305 (1936). Two forces are compared with the tables of DIN 2093.
+- Tuned dampers: J. P. Den Hartog, *Mechanical Vibrations*, McGraw-Hill (1956).
+- Four-bar and slider-crank linkages, cam motions and Geneva drives: geometry, as in R. L. Norton, *Design of Machinery*, McGraw-Hill (2012). The angles and the speed of one four-bar linkage are compared with its examples 4-1 and 6-7. The condition for a crank that turns all around is that of F. Grashof.
+- Ropes on drums: the formula of L. Euler and J. A. Eytelwein. Pulley blocks with one efficiency for each sheave are in all textbooks of hoists.
+- Rubber mounts as a spring beside a spring and a damper in series, gas springs with a polytropic curve, and stops with holes that close along the way: general knowledge in our own words.
+
+These works describe the methods and were not read for this. The published numbers in the tests were written down from memory, and agree with the parts. The default values are round numbers of our own, typical of such parts, and belong to no product.
+
 Used by the package `packs/vehicle`:
 
 - Urban Dynamometer Driving Schedule (UDDS): [uddscol.txt](https://www.epa.gov/sites/default/files/2015-10/uddscol.txt) from the [US Environmental Protection Agency](https://www.epa.gov/vehicle-and-fuel-emissions-testing/dynamometer-drive-schedules). It is a work of the government of the United States, which has no copyright there ([17 U.S.C. 105](https://www.law.cornell.edu/uscode/text/17/105)). All 1370 speeds agree with the regulation, [40 CFR part 86, appendix I (a)](https://www.law.cornell.edu/cfr/text/40/appendix-I_to_part_86), whose copy at this address prints second 1218 as 1318. `cargo xtask drive-cycle DIRECTORY` fetches the file and writes the component `vehicle.cycles.urban`.
@@ -185,6 +196,11 @@ Used by the package `packs/electronics`. All of it is general knowledge of textb
 - Diodes that emit or take up light: the equation of W. Shockley, *The theory of p-n junctions in semiconductors and p-n junction transistors*, Bell System Technical Journal 28, 435 (1949).
 - Normally distributed noise: G. E. P. Box and M. E. Muller, *A note on the generation of random normal deviates*, Annals of Mathematical Statistics 29, 610 (1958). The uniform numbers come from the generator of S. K. Park and K. W. Miller, *Random number generators: good ones are hard to find*, Communications of the ACM 31, 1192 (1988).
 - Thermistors with one constant, varistors with a power law, bridges of strain gauges, accelerometers as a mass on a spring, and the speed of sound in proportion to the root of the temperature: textbooks of sensors and measurement, such as J. Fraden, *Handbook of Modern Sensors*, Springer (2016).
+- Bipolar transistors: J. J. Ebers and J. L. Moll, *Large-signal behavior of junction transistors*, Proceedings of the IRE 42, 1761 (1954), and J. M. Early, *Effects of space-charge layer widening in junction transistors*, Proceedings of the IRE 40, 1401 (1952). Field-effect transistors: C.-T. Sah, *Characteristics of the metal-oxide-semiconductor transistors*, IEEE Transactions on Electron Devices 11, 324 (1964).
+- Zener and Schottky diodes with their dependence on temperature: S. M. Sze and K. K. Ng, *Physics of Semiconductor Devices*, Wiley (2007). Thyristors and triacs with their latching and holding current: N. Mohan, T. M. Undeland and W. P. Robbins, *Power Electronics*, Wiley (2003). That the charge keeps a thyristor conducting for a fixed time is a simplification of our own. Piezo elements with linear equations: IEEE Standard on Piezoelectricity, ANSI/IEEE Std 176 (1987).
+- Converters with coils, their averages and both ways of conduction: R. W. Erickson and D. Maksimovic, *Fundamentals of Power Electronics*, Springer (2001). Averages of a current that ends in each period: J. Sun, D. M. Mitchell, M. F. Greuel, P. T. Krein and R. M. Bass, *Averaged modeling of PWM converters operating in discontinuous conduction mode*, IEEE Transactions on Power Electronics 16, 482 (2001).
+- Peltier elements with constant values for S, R and K: H. J. Goldsmid, *Introduction to Thermoelectricity*, Springer (2010). Loudspeakers from their small-signal parameters: R. H. Small, *Direct-radiator loudspeaker system analysis*, Journal of the Audio Engineering Society 20, 383 (1972). Crystals: the circuit of Butterworth and Van Dyke, in textbooks of oscillators. Logic, comparators, timers and converters between analog and digital: P. Horowitz and W. Hill, *The Art of Electronics*, Cambridge University Press (2015).
+- Thermocouple of type K: the polynomials of ITS-90 in G. W. Burns et al., *Temperature-Electromotive Force Reference Functions and Tables for the Letter-Designated Thermocouple Types Based on the ITS-90*, NIST Monograph 175 (1993). The table of the part was computed from them and rounded to 1 uV; the coefficients were compared with the page of NIST.
 - Fuses: a wire that warms up with one time constant, so that the melting integral and the smallest melting current fix the whole curve. This is a simplification of our own, and real fuses deviate from it.
 
 The default values are round numbers of our own, typical of such parts, and belong to no product.
@@ -217,6 +233,23 @@ Used by the package `packs/fluid_power`. All of it is general knowledge of textb
 - Vacuum ejectors as a straight line between the largest flow and the deepest vacuum, and cushions as an opening that a polynomial closes, are simplifications of our own.
 
 The default values are round numbers of our own, typical of such parts, and belong to no product.
+
+## Piping and heating
+
+Used by the package `packs/piping`. All of it is general knowledge of textbooks and standards in our own words and code. Apart from the thesis on tees, these works describe the methods and were not read for this:
+
+- Tees: the measurements of A. Gardel, published in the Bulletin Technique de la Suisse Romande in 1957. The formulas are those that the thesis of P. Vasava, *Fluid Flow in T-Junction of Pipes*, Lappeenranta University of Technology (2007), [prints](https://pdodds.w3.uvm.edu/files/papers/others/2007/vasava2007a.pdf). One term for the branch of a dividing flow stands there as 0.4 q (1 + a)/a. We use 0.4 q (1 - q) (1 + a)/a, without which the loss at q = 1 would be 2.1 and not the 1.3 of the usual tables. Flows between the branch and both ends of the run are not in Gardel's formulas; that part is our own, with one coefficient from the handbook of Idelchik.
+- Bends, sudden changes and other fittings: I. E. Idelchik, *Handbook of Hydraulic Resistance*. A sudden widening: J.-C. Borda and L. Carnot.
+- Partly open gate, ball and butterfly valves: the measurements of J. Weisbach, which many textbooks of hydraulics print. Some of the values were confirmed on the web, and the rest was written down from memory.
+- Valves with Kv, choked flow of liquids and the inherent characteristics: IEC 60534-1 and IEC 60534-2-1. Safety valves: ISO 4126-1. Thermostatic valves: EN 215.
+- Similarity laws and net positive suction head of pumps: textbooks of turbomachines. The hyperbolic tangent with which the head falls at a low suction head is our own; it has 3 % less at the NPSH.
+- Jet pumps: J. E. Gosline and M. P. O'Brien, *The Water Jet Pump*, University of California Publications in Engineering 3 (1934).
+- Pressure waves: E. B. Wylie and V. L. Streeter, *Fluid Transients in Systems*, Prentice Hall (1993), with the laws of N. Joukowsky and D. J. Korteweg.
+- Flow over the rim of a tank: the formula of G. Poleni for weirs. Heat from a pipe in the ground: the shape factor of a cylinder below a plane, in all textbooks of heat transfer.
+- Radiators: EN 442. Heated floors: the characteristic curve of the surface in EN 1264-2. Collectors: ISO 9806. Size of expansion vessels: EN 12828.
+- Laminar flow in rectangular ducts: R. K. Shah and A. L. London, *Laminar Flow Forced Convection in Ducts*, Academic Press (1978).
+
+The published numbers in the tests were written down from memory, and agree with the parts. The default values are round numbers of our own, typical of such parts, and belong to no product.
 
 ## Energy
 

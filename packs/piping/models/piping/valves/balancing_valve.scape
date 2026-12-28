@@ -1,0 +1,34 @@
+component balancing_valve < piping.valves.valve_body(Kv_now = bar_flow * (Kvs * leak + (1 - leak) * Kv_set))
+    % Balancing valve
+    % A valve that is set by hand once, so that each branch of a circuit gets its flow. It shows its flow, as a gauge at its nipples does.
+    %
+    % Assumptions: the valve holds no liquid.
+    % Equations: those of piping.valves.control_valve, with the flow coefficient that a table gives for the turns of the wheel. V is what a gauge
+    % finds from the pressure difference and this flow coefficient.
+    % Mass: passes on all of it.
+    % Energy: passes on all of it, so the liquid becomes warmer as its pressure falls.
+    % Limits: the flow that it gives changes with the pressure difference; flow_limiter keeps it.
+    % The default values are typical of a valve in a pipe of three quarters of an inch.
+
+    parameters
+        turns = 2;                            % Turns of the wheel from closed
+        turns_points = [0, 1, 2, 3, 4];       % Turns in the table of the data sheet
+        Kv_points = [0, 0.7, 1.9, 3.7, 5.2];  % Flow in m^3/h of water at 1 bar at these turns
+    end
+
+    parameters(Access = private)
+        Kvs = max(Kv_points);
+        Kv_set = tablelookup(turns_points, Kv_points, turns, interpolation = linear, extrapolation = nearest);
+    end
+
+    outputs
+        V = {0, 'm^3/s'};  % Volume flow from A to B, V:right
+    end
+
+    equations
+        assert(turns >= turns_points(1) && turns <= turns_points(end), 'turns must lie within turns_points');
+        assert(all(diff(turns_points) > 0) && numel(turns_points) == numel(Kv_points), 'turns_points must rise and have as many values as Kv_points');
+        assert(all(diff(Kv_points) > 0) && Kv_points(1) >= 0, 'Kv_points must rise from 0 or more');
+        V == mdot / rho;
+    end
+end

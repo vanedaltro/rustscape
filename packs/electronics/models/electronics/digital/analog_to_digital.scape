@@ -1,0 +1,90 @@
+component analog_to_digital < foundation.signal.discrete.sampled
+    % Converter from analog to digital
+    % Reads the voltage of a above g at regular moments and gives it as a whole number, as the converter of a microcontroller does.
+    %
+    % Assumptions: a reading takes the voltage of one moment. The input is a resistance; the charge that a real one takes for each reading is left out, so put a capacitor at
+    % a source with a large resistance.
+    % Equations: with N = 2^bits steps and the reference v_r of r above g, code = floor(N v_a/v_r (1 + gain_error) + offset), limited to 0 and N - 1. It shows t_convert after the reading. voltage = code v_r/N, with the reference
+    % of that moment.
+    % Energy: stores none; both resistances make heat.
+    % The default values are typical of a small microcontroller.
+
+    parameters
+        bits = 10;               % Number of bits
+        t_convert = {13, 'us'};  % Time that a conversion takes, less than T
+        gain_error = 0;          % Relative error of the slope
+        offset = 0;              % Error of the zero, in steps
+        R_in = {100, 'MOhm'};    % Resistance from a to g
+        R_ref = {32, 'kOhm'};    % Resistance from r to g
+    end
+
+    nodes
+        a = foundation.electrical.electrical;  % a:left
+        r = foundation.electrical.electrical;  % ref:left
+        g = foundation.electrical.electrical;  % gnd:bottom
+    end
+
+    outputs
+        code = 0;            % Latest number, code:right
+        voltage = {0, 'V'};  % Voltage that belongs to it, v:right
+    end
+
+    variables
+        i = {0, 'A'};    % Current into a
+        i_r = {0, 'A'};  % Current into r
+    end
+
+    variables(Event = true, Access = private)
+        taken = 0;           % Number of the latest reading
+        v_taken = {0, 'V'};  % Its reference
+        t_done = {0, 's'};   % Time at which it is ready
+        ready = 1;
+        shown = 0;
+        v_shown = {0, 'V'};
+    end
+
+    branches
+        i : a.i -> g.i;
+        i_r : r.i -> g.i;
+    end
+
+    intermediates(Access = private)
+        steps = 2^bits;
+        v_a = a.v - g.v;
+        v_r = r.v - g.v;
+        found = if v_r > {1, 'mV'}, min(max(floor(steps * v_a / max(v_r, {1, 'mV'}) * (1 + gain_error) + offset), 0), steps - 1) else 0 end;
+    end
+
+    events
+        when (initialevent && at_start) || edge(due)
+            taken = nozc(found);
+            v_taken = v_r;
+            t_done = time + t_convert;
+            ready = 0;
+        elsewhen edge(ready < 0.5 && time >= t_done)
+            ready = 1;
+            shown = taken;
+            v_shown = v_taken;
+        end
+    end
+
+    equations
+        assert(bits >= 1 && bits <= 24 && bits == round(bits), 'bits must be a whole number from 1 to 24');
+        assert(t_convert > {0, 's'} && t_convert < T, 't_convert must be greater than 0 s and less than T');
+        assert(gain_error > -1, 'gain_error must be greater than -1');
+        assert(R_in > {0, 'Ohm'} && R_ref > {0, 'Ohm'}, 'R_in and R_ref must be greater than 0 Ohm');
+        v_a == R_in * i;
+        v_r == R_ref * i_r;
+        reading : code == shown;
+        voltage == code * v_shown / steps;
+    end
+
+    faults
+        fault stuck
+            % The number does not change any more
+            equations
+                reading : code == frozen(shown);
+            end
+        end
+    end
+end

@@ -1,0 +1,77 @@
+component loudspeaker < foundation.electrical.branch
+    % Loudspeaker
+    % A coil in a magnet that moves a cone, from the numbers that data sheets give for small signals.
+    %
+    % Assumptions: the cone moves as a whole, and the driver sits in a large wall. Suspension, magnet and coil are linear. The air loads the cone only as far as M_ms and Q_ms contain it.
+    % Equations: v = R_e i + L_e di/dt + Bl u and M_ms du/dt = Bl i - R_ms u - x/C_ms, with w = 2 pi f_s, C_ms = 1/(w^2 M_ms), R_ms = w M_ms/Q_ms and Bl = sqrt(w M_ms R_e/Q_es), after A. N. Thiele and
+    % R. H. Small. The pressure of the sound at the distance r before the wall is p_s = rho S_d du/dt/(2 pi r), without its delay.
+    % Energy: stores L_e i^2/2, M_ms u^2/2 and x^2/(2 C_ms); R_e and R_ms make heat.
+    % Limits: the pressure holds while the wavelength is longer than the circumference of the cone. The sound takes no power of its own, which is below 1 % to 2 % of the electrical power.
+    % The default values are typical of a driver of 16 cm.
+
+    parameters
+        R_e = {6, 'Ohm'};       % Resistance of the coil
+        L_e = {0.5, 'mH'};      % Inductance of the coil
+        f_s = {50, 'Hz'};       % Resonance of the cone
+        Q_ms = 4;               % Quality of the resonance by mechanical losses
+        Q_es = 0.5;             % Quality of the resonance by the coil with R_e
+        M_ms = {12, 'g'};       % Mass that moves, with the air
+        S_d = {130, 'cm^2'};    % Area of the cone
+        r = {1, 'm'};           % Distance at which p_s is measured
+        rho = {1.2, 'kg/m^3'};  % Density of the air
+        x_most = {4, 'mm'};     % Way of the cone in each direction beyond which there is a warning
+    end
+
+    outputs
+        p_s = {0, 'Pa'};  % Pressure of the sound, ps:right
+    end
+
+    variables
+        i_L = {value = {0, 'A'}, priority = priority.high};                     % Current of the coil
+        x = {value = {0, 'm'}, priority = priority.high, nominal = {1, 'mm'}};  % Way of the cone
+        u = {value = {0, 'm/s'}, priority = priority.high};                     % Speed of the cone
+    end
+
+    parameters(Access = private)
+        w = 2 * pi * value(f_s, 'Hz') * {1, '1/s'};
+        C_ms = 1 / (w^2 * M_ms);
+        R_ms = w * M_ms / Q_ms;
+        Bl = sqrt(w * M_ms * R_e / Q_es);
+    end
+
+    intermediates(Access = private, Energy = stored)
+        held = L_e * i_L^2 / 2 + M_ms * u^2 / 2 + x^2 / (2 * C_ms);
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = R_e * i_L^2 + R_ms * u^2;
+    end
+
+    equations
+        assert(R_e > {0, 'Ohm'} && L_e > {0, 'H'} && f_s > {0, 'Hz'}, 'R_e, L_e and f_s must be greater than 0');
+        assert(Q_ms > 0 && Q_es > 0 && M_ms > {0, 'kg'}, 'Q_ms, Q_es and M_ms must be greater than 0');
+        assert(S_d > {0, 'm^2'} && r > {0, 'm'} && rho > {0, 'kg/m^3'}, 'S_d, r and rho must be greater than 0');
+        assert(abs(x) <= x_most, 'the cone moves farther than x_most', Action = simscape.enum.assert.action.warn);
+        i == i_L;
+        v == R_e * i_L + L_e * der(i_L) + value(Bl, 'V*s/m') * {1, 'V*s/m'} * u;
+        der(x) == u;
+        M_ms * der(u) == Bl * i_L - R_ms * u - x / C_ms;
+        p_s == rho * S_d * der(u) / (2 * pi * r);
+    end
+
+    faults
+        fault burnt
+            % The wire of the coil is interrupted
+            parameters
+                resistance = {1e6, 'Ohm'};  % What is left of the way through it
+            end
+            changes
+                R_e = resistance;
+                Bl = {0, 'N/A'};
+            end
+            equations
+                assert(resistance > {0, 'Ohm'}, 'resistance must be greater than 0 Ohm');
+            end
+        end
+    end
+end

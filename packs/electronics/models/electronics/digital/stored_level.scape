@@ -1,0 +1,32 @@
+component (Hidden = true) stored_level
+    % Memory for one level, for signals
+    % Equations: when c rises above 0.5, q becomes 1 if d was above 0.5 just before, and 0 otherwise. While keep is 0.5 or less, q is 0.
+
+    inputs
+        d = 0;     % d:left
+        c = 0;     % c:left
+        keep = 1;  % clr:left
+    end
+
+    outputs
+        q = 0;      % q:right
+        q_not = 1;  % qn:right
+    end
+
+    variables(Event = true, Access = private)
+        held = 0;
+    end
+
+    events
+        when edge(keep <= 0.5)
+            held = 0;
+        elsewhen edge(c > 0.5) && keep > 0.5
+            held = (if d > 0.5, 1 else 0 end);
+        end
+    end
+
+    equations
+        q == held;
+        q_not == 1 - held;
+    end
+end

@@ -1,0 +1,114 @@
+component thyristor
+    % Thyristor
+    % Begins to conduct from a to k when a current flows into its gate, and goes on without it until its own current is nearly gone.
+    %
+    % Assumptions: it fires at once, and the temperature does not matter. It does not fire by itself, neither by a high nor by a steep
+    % voltage, and may be loaded with a voltage again right after it has blocked.
+    % Equations: while it conducts, v = V_T0 + r_T i, otherwise i = G_off v. It fires if i_g >= I_gt and v > V_T0. It
+    % blocks once i has been below I_h without the current of the gate for the time t_stay, or below I_L if i has not yet reached I_L since it fired. It blocks at once if i falls below 0 A. The gate takes i_g = I_gt v_gk/V_gt, and
+    % (v_gk - V_gt)/R_g more above V_gt.
+    % Energy: stores none; all that enters is heat.
+    % Limits: take a real time t_q for recovering into account yourself. If the gate gets its current from a, it loses it by firing. Below I_L or I_h the thyristor then fires again after each t_stay, which is a few events for the
+    % rise of a current in a coil, and never ends with a load that always takes less.
+    % The default values are typical of a sensitive part for 8 A.
+
+    parameters
+        V_T0 = {0.85, 'V'};       % Voltage at which it begins to conduct
+        r_T = {40, 'mOhm'};       % Resistance while it conducts
+        I_gt = {5, 'mA'};         % Current of the gate that fires it
+        V_gt = {0.8, 'V'};        % Voltage of the gate at I_gt
+        R_g = {20, 'Ohm'};        % Resistance of the gate above V_gt
+        I_h = {6, 'mA'};          % Holding current
+        I_L = {10, 'mA'};         % Latching current
+        t_stay = {20, 'us'};      % Time for which its charge keeps it conducting without enough current
+        G_off = {1e-7, '1/Ohm'};  % Conductance while it blocks
+    end
+
+    nodes
+        g = foundation.electrical.electrical;  % g:left
+        a = foundation.electrical.electrical;  % a:right
+        k = foundation.electrical.electrical;  % k:right
+    end
+
+    variables
+        i = {0, 'A'};    % Current from a to k
+        i_g = {0, 'A'};  % Current into the gate
+    end
+
+    variables(Event = true, Access = private)
+        latched = 0;          % 1 since i has reached I_L
+        t_end = {1e30, 's'};  % Time at which it blocks if nothing changes
+    end
+
+    branches
+        i : a.i -> k.i;
+        i_g : g.i -> k.i;
+    end
+
+    intermediates(Access = private)
+        v = a.v - k.v;
+        v_g = g.v - k.v;
+        fires = i_g >= I_gt;
+        fades = state > 0.5 && ~fires && i < (if latched > 0.5, I_h else I_L end);
+    end
+
+    intermediates(Access = private, Energy = stored)
+        nothing = {0, 'J'};
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = v * i + v_g * i_g;
+    end
+
+    modecharts(ExternalAccess = observe)
+        state = modechart
+            modes
+                mode BLOCKS
+                    equations
+                        i == G_off * v;
+                    end
+                end
+                mode CONDUCTS
+                    equations
+                        v == V_T0 + r_T * i;
+                    end
+                end
+            end
+            transitions
+                BLOCKS -> CONDUCTS : fires && v > V_T0;
+                CONDUCTS -> BLOCKS : i < {0, 'A'} || (fades && time >= t_end);
+            end
+        end
+    end
+
+    events
+        when edge(state > 0.5 && i >= I_L)
+            latched = 1;
+        elsewhen edge(state < 0.5)
+            latched = 0;
+        end
+        when edge(fades)
+            t_end = time + t_stay;
+        elsewhen edge(~fades)
+            t_end = {1e30, 's'};
+        end
+    end
+
+    equations
+        assert(V_T0 > {0, 'V'} && r_T > {0, 'Ohm'}, 'V_T0 and r_T must be greater than 0');
+        assert(I_gt > {0, 'A'} && V_gt > {0, 'V'} && R_g > {0, 'Ohm'}, 'I_gt, V_gt and R_g must be greater than 0');
+        assert(I_h > {0, 'A'} && I_L >= I_h, 'I_h must be greater than 0 A and I_L I_h or more');
+        assert(t_stay > {0, 's'}, 't_stay must be greater than 0 s');
+        assert(G_off > {0, '1/Ohm'} && G_off * V_T0 < I_h, 'G_off must be greater than 0 1/Ohm and less than I_h/V_T0');
+        gate : i_g == electronics.semiconductors.gate_current(v_g, V_gt, I_gt, R_g);
+    end
+
+    faults
+        fault not_fired
+            % The wire of the gate is broken inside
+            equations
+                gate : i_g == {1e-9, '1/Ohm'} * v_g;
+            end
+        end
+    end
+end

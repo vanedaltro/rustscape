@@ -1,0 +1,105 @@
+component fan < foundation.gas.branch(power = -dp * mdot / rho, port_area = {0.03, 'm^2'}, mdot.nominal = {0.1, 'kg/s'}, dp.nominal = {100, 'Pa'}, ...
+    Phi.nominal = {3e4, 'W'}, work.nominal = {100, 'W'})
+    % Fan
+    % Moves air from A to B with its motor in the stream. The signal u is the speed as a share of the nominal one. The numbers are points of the curve of a data sheet.
+    %
+    % Assumptions: the curve is a parabola and the power at the shaft a straight line. The fan holds no gas, and its speed n follows the signal with the time constant t_run_up. The pressures at the
+    % ports are total ones.
+    % Equations: with the volume flow V, p_B - p_A = (p_0 n^2 + a n V - b V |V|) rho/rho_nominal and shaft power = (P_0 n^3 + c n^2 |V|) rho/rho_nominal, from
+    % the similarity laws and the points at n = 1. t_run_up dn/dt = u - n. The electric power is P = shaft power/efficiency. The losses warm the fan:
+    % C_fan dT/dt = P - (p_B - p_A) V - Q, and Q = K_fan (T - T_gas) goes to the gas that leaves.
+    % Mass: passes on all of it.
+    % Energy: gives the gas the electric power P, which it brings into the model, part of it through the metal, which stores C_fan T.
+    % Limits: a curve with a valley, where the fan stalls, is refused. At rest the fan is a resistance b V |V|. The density is the mean of both ports, which holds for
+    % rises up to some thousand pascals.
+    % The default values are typical of the ventilation of a house.
+
+    inputs
+        u = 1;  % u:top
+    end
+
+    parameters
+        flows = {[0, 200, 400], 'm^3/hr'};  % Flows of the points of the curve
+        rises = {[250, 200, 60], 'Pa'};     % Rises of the total pressure at these flows
+        powers = {[12, 20, 28], 'W'};       % Powers at the shaft at these flows
+        rho_nominal = {1.2, 'kg/m^3'};      % Density at which the points hold
+        efficiency = 0.7;                   % Efficiency of the motor
+        C_fan = {1, 'kJ/K'};                % Heat capacity of the metal
+        K_fan = {5, 'W/K'};                 % Conductance from the metal to the gas
+        T_start = {293.15, 'K'};            % Temperature of the metal at the start
+        t_run_up = {2, 's'};                % Time constant of the speed
+        speed_start = 0;                    % Speed at the start, as a share of the nominal one
+    end
+
+    parameters(Access = private)
+        [p_0, p_slope, p_bend] = piping.data_sheets.pump_curve(flows, rises);
+        [P_0, P_slope] = piping.data_sheets.power_curve(flows, powers);
+        small = 1e-3 * max(flows);
+    end
+
+    variables
+        speed = {value = speed_start, priority = priority.high};                % Speed as a share of the nominal one
+        T = {value = T_start, priority = priority.high, nominal = {300, 'K'}};  % Temperature of the metal
+        Q_A = {value = {0, 'W'}, nominal = {10, 'W'}};                          % Heat from the metal to the gas at A
+        Q_B = {value = {0, 'W'}, nominal = {10, 'W'}};                          % Heat from the metal to the gas at B
+    end
+
+    branches
+        Q_A : * -> A.Phi;
+        Q_B : * -> B.Phi;
+    end
+
+    outputs
+        V = {0, 'm^3/s'};  % Volume flow, V:right
+        P = {0, 'W'};      % Electric power, P:right
+    end
+
+    intermediates
+        [rise, load] = piping.pumps.impeller(speed, mdot / rho, p_0, p_slope, p_bend, P_0, P_slope, small);
+        shaft_power = load * speed * rho / rho_nominal;
+    end
+
+    intermediates(Access = private)
+        taken = shaft_power / efficiency;
+        backwards = (1 - mdot / sqrt(mdot^2 + (rho_nominal * small)^2)) / 2;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        kept = C_fan * T;
+    end
+
+    intermediates(Access = private, Energy = lost)
+        brought = -taken;
+    end
+
+    equations
+        assert(rho_nominal > {0, 'kg/m^3'}, 'rho_nominal must be greater than 0 kg/m^3');
+        assert(efficiency > 0 && efficiency <= 1, 'efficiency must be above 0 and at most 1');
+        assert(all(flows .* rises < powers), 'a point of the curve gives the gas more power than the shaft has there');
+        assert(t_run_up > {0, 's'}, 't_run_up must be greater than 0 s');
+        assert(speed_start >= 0, 'speed_start must be 0 or more');
+        t_run_up * der(speed) == nozc(max(u, 0)) - speed;
+        dp == -rise * rho / rho_nominal;
+        V == mdot / rho;
+        assert(C_fan > {0, 'J/K'} && K_fan > {0, 'W/K'}, 'C_fan and K_fan must be greater than 0');
+        C_fan * der(T) == taken + dp * mdot / rho - Q_A - Q_B;
+        Q_A == K_fan * backwards * (T - A.T);
+        Q_B == K_fan * (1 - backwards) * (T - B.T);
+        P == taken;
+    end
+
+    faults
+        fault dusty
+            % Dust on the blades takes a part of the pressure that the fan gives
+            parameters
+                left = 0.7;  % Rise that is left, as a share
+            end
+            changes
+                rise = rise - nozc(max(rise, {0, 'Pa'})) * (1 - left) * severity;
+            end
+            equations
+                assert(left > 0 && left <= 1, 'left must be above 0 and at most 1');
+            end
+        end
+    end
+end

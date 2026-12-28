@@ -1,0 +1,84 @@
+component voltage_reference
+    % Adjustable voltage reference
+    % Lets as much current flow from k to a as is needed to keep r at V_ref above a. With r at k it is a very exact Zener diode; with a divider it holds V_ref (1 + R_1/R_2).
+    %
+    % Assumptions: it follows at once, so its stability with a capacitor at k is not shown.
+    % Equations: i = I_own + (v_r - V)/Z for v_r above V, where v_r is the voltage of r above a and V = V_ref (1 + error + TC (T_a - 298.15 K)). i cannot be larger than (v_k - V_on)/R_on. Without the voltage for it, only I_own flows, in proportion to v_k below V_ref. r takes v_r I_r/V_ref.
+    % In the other direction it is a diode with 0.7 V and R_on.
+    % Energy: stores none; all that enters is heat.
+    % Limits: give it at least I_least, or the voltage falls; it warns above I_most.
+    % The default values are typical of a common part with 2.495 V.
+
+    parameters
+        V_ref = {2.495, 'V'};  % Voltage of r above a
+        error = 0;             % Relative error of this part
+        TC = {3e-5, '1/K'};    % Relative change with the temperature
+        T_a = {298.15, 'K'};   % Temperature
+        Z = {0.2, 'Ohm'};      % Dynamic resistance with r at k
+        I_own = {0.3, 'mA'};   % Current that it needs to work
+        I_r = {2, 'uA'};       % Current into r
+        V_on = {1.8, 'V'};     % Smallest voltage of k above a while it conducts
+        R_on = {2, 'Ohm'};     % Resistance at this limit
+        I_most = {100, 'mA'};  % Largest current
+    end
+
+    nodes
+        r = foundation.electrical.electrical;  % r:left
+        k = foundation.electrical.electrical;  % k:right
+        a = foundation.electrical.electrical;  % a:right
+    end
+
+    variables
+        i = {0, 'A'};    % Current from k to a
+        i_r = {0, 'A'};  % Current into r
+    end
+
+    variables(Access = private)
+        asked = {value = {0, 'A'}, nominal = {1, 'mA'}};  % Current that r asks for; a negative one tells how far r is below V
+    end
+
+    branches
+        i : k.i -> a.i;
+        i_r : r.i -> a.i;
+    end
+
+    intermediates(Access = private)
+        V = V_ref * (1 + error + TC * (T_a - {298.15, 'K'}));
+        v_k = k.v - a.v;
+        v_r = r.v - a.v;
+        regulating = nozc(min(max(asked, {0, 'A'}), max((v_k - V_on) / R_on, {0, 'A'})));
+        reversed = nozc(min(v_k + {0.7, 'V'}, {0, 'V'})) / R_on;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        nothing = {0, 'J'};
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = v_k * i + v_r * i_r;
+    end
+
+    equations
+        assert(V_ref > V_on && V_on > {0, 'V'}, 'V_on must be greater than 0 V and less than V_ref');
+        assert(abs(error) < 0.5, 'error must be between -0.5 and 0.5');
+        assert(Z > {0, 'Ohm'} && R_on > {0, 'Ohm'}, 'Z and R_on must be greater than 0 Ohm');
+        assert(I_own > {0, 'A'} && I_r > {0, 'A'} && I_most > I_own, 'I_own and I_r must be greater than 0 A and I_most greater than I_own');
+        assert(i <= I_most, 'more current than I_most flows through the reference', Action = simscape.enum.assert.action.warn);
+        law : i == I_own * nozc(min(max(v_k / V_ref, 0), 1)) + regulating + reversed;
+        v_r == V_ref / I_r * i_r;
+        v_r - V == nozc(if asked > {0, 'A'}, Z * asked else {1, 'kOhm'} * asked end);
+    end
+
+    faults
+        fault open
+            % It does not conduct any more
+            parameters
+                leakage = {1e-9, '1/Ohm'};  % What still conducts
+            end
+            equations
+                assert(leakage >= {0, '1/Ohm'}, 'leakage must be 0 1/Ohm or more');
+                law : i == leakage * v_k;
+            end
+        end
+    end
+end

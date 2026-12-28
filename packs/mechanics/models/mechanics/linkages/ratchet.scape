@@ -1,0 +1,100 @@
+component ratchet < driveline.heated
+    % Ratchet
+    % A toothed wheel and a pawl that lets it turn forward only. Backward, the wheel turns until the last tooth meets
+    % the pawl.
+    %
+    % Assumptions: the pawl falls behind each tooth at once and has no mass. Tooth and pawl touch in an elastic
+    % contact.
+    % Equations: the pawl rests behind the last tooth that has passed, at the angle seat * 360 deg/teeth. If the wheel
+    % R is behind this angle, relative to the frame C, it is held with stiffness * depth + damping * der(depth),
+    % blended in over the angle soft. Forward, lifting the pawl over a tooth takes the energy click, which acts as an
+    % even torque.
+    % Energy: stores that of the contact. The clicks and the damping make heat.
+    % Limits: the play is up to one tooth; a driveline.clutches.freewheel has none. A wheel with much speed that falls
+    % into the pawl gives a hard shock, because nothing else is elastic here: add a driveline.couplings.flexible_coupling.
+
+    nodes
+        R = foundation.mechanical.rotational.rotational;  % R:left
+        C = foundation.mechanical.rotational.rotational;  % C:right
+    end
+
+    parameters
+        teeth = 24;                    % Teeth of the wheel
+        click = {0.02, 'J'};           % Energy that one tooth takes to lift the pawl
+        stiffness = {2e4, 'N*m/rad'};  % Stiffness of tooth and pawl
+        damping = {20, 'N*m*s/rad'};   % Damping of tooth and pawl
+        soft = {1e-5, 'rad'};          % Angle over which the contact is blended in
+        slow = {0.01, 'rad/s'};        % Speed below which the clicks fade out
+    end
+
+    variables
+        angle = {value = {0, 'rad'}, priority = priority.high};  % Angle of the wheel R relative to C
+        w = {0, 'rad/s'};                                        % Speed of R relative to C
+        t = {0, 'N*m'};                                          % Torque from R to C
+    end
+
+    variables(Event = true)
+        seat = 0;  % Number of the tooth behind which the pawl rests
+    end
+
+    branches
+        t : R.t -> C.t;
+    end
+
+    parameters(Access = private)
+        pitch = 2 * pi / teeth;
+    end
+
+    intermediates(Access = private)
+        depth = seat * pitch - angle;
+        drag = click / pitch * max(tanh(w / slow), 0);
+    end
+
+    intermediates(Access = private, Energy = stored)
+        kept = mechanics.contact_energy(depth, stiffness, soft);
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = drag * w + mechanics.contact_loss(depth, -w, stiffness, damping, soft);
+    end
+
+    events
+        when edge(angle > (seat + 1) * pitch)
+            seat = seat + 1;
+        end
+    end
+
+    equations(Initial = true)
+        seat == floor(angle / pitch + 1e-9);  % Rounding must not matter for a wheel that starts at a tooth
+    end
+
+    equations
+        assert(teeth >= 2 && mod(teeth, 1) == 0, 'teeth must be a whole number from 2');
+        assert(click >= {0, 'J'}, 'click must be 0 J or greater');
+        assert(stiffness > {0, 'N*m/rad'}, 'stiffness must be greater than 0 N*m/rad');
+        assert(damping >= {0, 'N*m*s/rad'}, 'damping must be 0 N*m*s/rad or greater');
+        assert(soft > {0, 'rad'}, 'soft must be greater than 0 rad');
+        assert(slow > {0, 'rad/s'}, 'slow must be greater than 0 rad/s');
+        w == R.w - C.w;
+        der(angle) == w;
+        catch_tooth : t == drag - mechanics.contact_push(depth, -w, stiffness, damping, soft);
+        heat == warmth;
+    end
+
+    faults
+        fault lifted
+            % The pawl does not fall in any more, so the wheel turns both ways. What the contact held counts as lost.
+            parameters
+                loose = {1e-6, 'N*m*s/rad'};  % What still holds loose ends
+            end
+            changes
+                kept = {0, 'J'};
+                warmth = loose * w^2;
+            end
+            equations
+                assert(loose >= {0, 'N*m*s/rad'}, 'loose must be 0 N*m*s/rad or more');
+                catch_tooth : t == loose * w;
+            end
+        end
+    end
+end

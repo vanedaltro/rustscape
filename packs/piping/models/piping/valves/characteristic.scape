@@ -1,0 +1,7 @@
+enumeration characteristic
+    % How the flow coefficient of a valve follows its opening
+    linear = 0            % In proportion
+    equal_percentage = 1  % Each further step of the opening raises it by the same percentage
+    quick_opening = 2     % With the square root of the opening, so most of it comes at once
+    points = 3            % Through the points of the data sheet
+end

@@ -1,0 +1,7 @@
+function y = growth(u)
+    % Exponential function that goes on as a straight line above 80
+    % Keeps the numbers of a junction finite while a solver searches.
+    definitions
+        y = nozc(if u > 80, exp(80) * (u - 79) else exp(u) end);
+    end
+end

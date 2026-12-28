@@ -1,0 +1,30 @@
+component machine_with_tuned_damper
+    % Machine that a tuned damper calms
+    % A force of 100 N shakes a machine of 100 kg at its natural frequency of 10 Hz. Without
+    % the damper of 5 kg it would swing more and more; with it, the machine moves by
+    % less than 1.7 mm in both directions.
+    %
+    % Run: 3 s
+    % Expect: feet.x = -1.453 mm
+    % Expect: small.x = -1.452 mm
+
+    parameters(Access = private)
+        [frequency, damping] = mechanics.data_sheets.tuned_damper({100, 'kg'}, {10, 'Hz'}, {5, 'kg'});
+    end
+
+    components
+        wave = foundation.signal.sources.sine(amp = {100, 'N'}, frequency = {10, 'Hz'});
+        shaker = foundation.mechanical.sources.force;
+        machine = foundation.mechanical.translational.mass(mass = {100, 'kg'});
+        feet = foundation.mechanical.translational.spring(spr_rate = {394.8, 'N/mm'});
+        small = mechanics.mounts.tuned_damper(mass = {5, 'kg'}, frequency = frequency, damping = damping);
+        floor = foundation.mechanical.translational.reference;
+    end
+
+    connections
+        connect(wave.y, shaker.S);
+        connect(shaker.R, machine.M, feet.R);
+        connect(machine.N, small.M);
+        connect(shaker.C, feet.C, floor.V);
+    end
+end

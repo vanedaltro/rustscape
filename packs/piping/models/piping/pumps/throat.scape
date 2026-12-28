@@ -1,0 +1,62 @@
+component (Hidden = true) throat
+    % Pressures in a jet pump
+
+    inputs
+        m_P = {0, 'kg/s'};
+        m_S = {0, 'kg/s'};
+        rho_P = {1000, 'kg/m^3'};
+        rho_S = {1000, 'kg/m^3'};
+        most = {1e5, 'Pa'};  % Pressure of vapour below that at D, which the gain cannot exceed
+    end
+
+    outputs
+        fall_P = {0, 'Pa'};  % Pressure at P above D
+        fall_S = {0, 'Pa'};  % Pressure at S above D
+        gain = {0, 'Pa'};    % Pressure at D above the entry of the throat
+        ratio = 0;           % Flow at S over that at P
+    end
+
+    parameters
+        a = {2e-5, 'm^2'};
+        whole = {8e-5, 'm^2'};
+        K_nozzle = 0.05;
+        K_suction = 0.1;
+        K_behind = 0.25;
+        t_settle = {0.02, 's'};
+    end
+
+    parameters(Access = private)
+        ring = whole - a;
+        small = {1e-3, 'kg/s'} * whole / {1e-4, 'm^2'};  % Flow below which the losses become proportional
+    end
+
+    variables
+        x = {value = {0, 'Pa'}, priority = priority.high, nominal = {1e4, 'Pa'}};                % The gain as a state
+        rho = {value = {1000, 'kg/m^3'}, priority = priority.high, nominal = {1000, 'kg/m^3'}};  % Density of the mixture
+    end
+
+    intermediates
+        % Each flow counts for the density as much as it moves.
+        rho_mean = (rho_P * (m_P^2 + small^2) + rho_S * (m_S^2 + small^2)) / (m_P^2 + m_S^2 + 2 * small^2);
+        c = 1 / (2 * rho);
+        wanted = c * (2 * thrust_P / (a * whole) + 2 * thrust_S / (ring * whole) - (1 + K_behind) * square / whole^2);
+        both = m_P + m_S;
+        % Squares with the sign of the flow, so that a flow loses pressure in both directions
+        square_P = m_P * sqrt(m_P^2 + small^2);
+        square_S = m_S * sqrt(m_S^2 + small^2);
+        square = both * sqrt(both^2 + small^2);
+        % Only what enters the throat here pushes the liquid in it: the square of a flow forwards, and nothing of one backwards
+        thrust_P = (m_P^2 + square_P) / 2;
+        thrust_S = (m_S^2 + square_S) / 2;
+    end
+
+    equations
+        t_settle * der(rho) == rho_mean - rho;
+        gain == x;
+        assert(wanted <= most, 'the liquid boils at the entry of the throat, so the jet pump draws less in', Action = simscape.enum.assert.action.warn);
+        t_settle * der(x) == nozc(min(wanted, most)) - x;
+        fall_P == c * (1 + K_nozzle) * square_P / a^2 - gain;
+        fall_S == c * (1 + K_suction) * square_S / ring^2 - gain;
+        ratio == m_S * m_P / (m_P^2 + small^2);
+    end
+end

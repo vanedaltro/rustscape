@@ -1,0 +1,5 @@
+enumeration polarity
+    % Kind of a transistor
+    n = 1   % NPN, or n-channel: conducts with a positive voltage at base or gate
+    p = -1  % PNP, or p-channel: all voltages and currents are the other way round
+end

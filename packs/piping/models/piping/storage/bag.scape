@@ -1,0 +1,50 @@
+component (Hidden = true) bag < foundation.thermal_liquid.volume(space = V_nominal * (dead + filled), growth = V_nominal * rate, p.priority = priority.none)
+    % Water in an expansion vessel
+
+    parameters
+        V_nominal = {25, 'l'};           % Volume of the vessel
+        p_gas = {1, 'bar'};              % Pressure of the gas without water, above that of the air
+        p_environment = {101325, 'Pa'};  % Pressure of the air
+        dead = 0.01;                     % Share of the volume that always has water
+        K_wall = {0.5, 'W/K'};           % Conductance from the water to H
+        p_start = {2.5e5, 'Pa'};         % Absolute pressure at the start
+    end
+
+    parameters(Access = private)
+        rest_start = (p_gas + p_environment) / p_start;
+        filled_start = if rest_start < 1, 1 - rest_start else -dead / 10 * sqrt(max(log(rest_start), 0)) end;
+    end
+
+    variables
+        filled = {value = filled_start, priority = priority.high, nominal = 0.1};  % Water that has entered, as a share of the volume
+        rate = {value = {0, '1/s'}, nominal = {1e-3, '1/s'}};                      % Its rate
+    end
+
+    outputs
+        fill = 0;  % Share of the volume with water, fill:right
+    end
+
+    intermediates(Access = private)
+        p_rest = p_gas + p_environment;
+        missing = nozc(min(filled, 0)) / (dead / 10);
+    end
+
+    intermediates(Access = private, Energy = lost)
+        squeezed = p * growth;  % Work on the gas, which gives it off as heat
+    end
+
+    equations
+        assert(V_nominal > {0, 'm^3'}, 'V_nominal must be greater than 0 m^3');
+        assert(p_gas > {0, 'Pa'}, 'p_gas must be greater than 0 Pa');
+        assert(p_start > {0, 'Pa'}, 'p_start must be greater than 0 Pa');
+        assert(dead > 0 && dead < 0.1, 'dead must be above 0 and below 0.1');
+        assert(K_wall >= {0, 'W/K'}, 'K_wall must be 0 W/K or more');
+        assert(filled < 0.98, 'the expansion vessel is full of water');
+        der(filled) == rate;
+        % The membrane rests on the port once the water is out, and the pressure falls steeply.
+        p == p_rest / (1 - filled) * exp(-missing^2);
+        % The small number lets H take the temperature of the water if nothing is connected.
+        Q == (K_wall + {1e-9, 'W/K'}) * (H.T - T);
+        fill == dead + filled;
+    end
+end

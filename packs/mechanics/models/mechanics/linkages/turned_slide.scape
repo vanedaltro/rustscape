@@ -1,0 +1,61 @@
+component (Hidden = true) turned_slide
+    % Shaft that moves a slide
+    % Base for linkages between a shaft S and a slide P. A part built on it sets the position x of the slide and its
+    % slope, the way of the slide for a small turn of the shaft.
+
+    nodes
+        S = foundation.mechanical.rotational.rotational;        % S:left
+        P = foundation.mechanical.translational.translational;  % P:right
+        G = foundation.mechanical.translational.translational;  % G:bottom
+    end
+
+    variables
+        angle = {value = {0, 'rad'}, priority = priority.high};  % Angle of the shaft
+        w = {0, 'rad/s'};                                        % Speed of the shaft
+        v = {0, 'm/s'};                                          % Speed of the slide P relative to the frame G
+        t = {0, 'N*m'};                                          % Torque on the shaft
+        f = {0, 'N'};                                            % Force on the slide
+    end
+
+    branches
+        t : S.t -> *;
+        f : P.f -> G.f;
+    end
+
+    intermediates(ExternalAccess = observe)
+        x = {0, 'm'};          % Position of the slide
+        slope = {0, 'm/rad'};  % Way of the slide for a small turn of the shaft
+    end
+
+    intermediates(Access = private, Energy = stored)
+        nothing = {0, 'J'};
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = {0, 'W'};
+    end
+
+    equations
+        w == S.w;
+        v == P.v - G.v;
+        der(angle) == w;
+        joint : v == slope * w;
+        t == -slope * f;
+    end
+
+    faults
+        fault broken
+            % A pin is broken, so shaft and slide move by themselves
+            parameters
+                drag = {1e-6, 'N*s/m'};  % What still holds loose ends, for the slip between both
+            end
+            changes
+                warmth = drag * (v - slope * w)^2;
+            end
+            equations
+                assert(drag >= {0, 'N*s/m'}, 'drag must be 0 N*s/m or more');
+                joint : f == drag * (v - slope * w);
+            end
+        end
+    end
+end

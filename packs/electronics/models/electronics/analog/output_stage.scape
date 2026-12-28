@@ -1,0 +1,97 @@
+component (Hidden = true) output_stage
+    % Output of an amplifier with a supply
+    % Base of the parts whose output o can have any voltage between those of the supply p and n.
+    %
+    % Equations: x follows the wanted voltage, limited to V_low above n and V_high below p, with the time constant T. v_o = x - R_out i with the current i out of o. The current of
+    % the output comes from p if it is positive and goes to n if it is negative, and I_own flows besides, in proportion to the supply below V_min. Below V_min the output is open.
+
+    parameters
+        V_low = {20, 'mV'};       % Smallest distance of the output from n
+        V_high = {20, 'mV'};      % Smallest distance of the output from p
+        R_out = {10, 'Ohm'};      % Resistance of the output
+        I_own = {0.5, 'mA'};      % Current that it needs itself
+        V_min = {2, 'V'};         % Smallest supply with which it works
+        G_off = {1e-9, '1/Ohm'};  % Conductance of the open output to n
+    end
+
+    nodes
+        o = foundation.electrical.electrical;  % o:right
+        p = foundation.electrical.electrical;  % +:top
+        n = foundation.electrical.electrical;  % -:bottom
+    end
+
+    variables
+        i = {0, 'A'};                                      % Current out of o
+        i_p = {0, 'A'};                                    % Current into p
+        i_n = {0, 'A'};                                    % Current out of n
+        x = {value = {0, 'V'}, priority = priority.high};  % Voltage of o above n without load
+    end
+
+    variables(Event = true, Access = private)
+        works = 0;
+    end
+
+    variables(Access = protected)
+        wanted = {0, 'V'};  % Voltage of o above n that the part asks for
+        T = {1, 'us'};      % Time constant
+    end
+
+    branches
+        i : * -> o.i;
+        i_p : p.i -> *;
+        i_n : * -> n.i;
+    end
+
+    intermediates(Access = protected)
+        v_s = p.v - n.v;
+        v_o = o.v - n.v;
+    end
+
+    intermediates(Access = private)
+        most = nozc(max(v_s - V_high, V_low));
+        given = nozc(min(x, most));
+        side_p = if works > 0.5, nozc(max(i, {0, 'A'})) else {0, 'A'} end;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        nothing = {0, 'J'};
+    end
+
+    intermediates(Access = protected, Energy = lost)
+        warmth = v_s * i_p - v_o * i;
+    end
+
+    equations(Initial = true)
+        works == (if v_s >= V_min, 1 else 0 end);
+    end
+
+    events
+        when edge(v_s >= V_min)
+            works = 1;
+        elsewhen edge(v_s < 0.95 * V_min)
+            works = 0;
+        end
+    end
+
+    equations
+        assert(V_low >= {0, 'V'} && V_high >= {0, 'V'} && V_min > V_low + V_high, 'V_low and V_high must be 0 V or more and together less than V_min');
+        assert(R_out > {0, 'Ohm'} && I_own >= {0, 'A'} && G_off > {0, '1/Ohm'}, 'R_out and G_off must be greater than 0 and I_own 0 A or more');
+        T * der(x) == (if works > 0.5, nozc(min(max(wanted, V_low), most)) else {0, 'V'} end) - x;
+        stage : if works > 0.5
+            v_o == given - R_out * i;
+        else
+            i == -G_off * v_o;
+        end
+        i_p == side_p + I_own * nozc(min(max(v_s / V_min, 0), 1));
+        i_p == i + i_n;
+    end
+
+    faults
+        fault broken
+            % Nothing drives the output any more
+            equations
+                stage : i == -G_off * v_o;
+            end
+        end
+    end
+end

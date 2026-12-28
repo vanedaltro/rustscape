@@ -1,0 +1,58 @@
+component instrumentation_amplifier < electronics.analog.output_stage
+    % Instrumentation amplifier
+    % Amplifies the small difference between two voltages, such as that of a bridge, and suppresses what both have in common.
+    %
+    % Assumptions: one time constant, and an error that does not depend on temperature or time.
+    % Equations: the output goes to v_r + G (v_a - v_b + V_os + v_common/cmrr), where v_r is the voltage of r above n, and v_common the mean of a and b above r. With a resistance R_g, G = 1 + R_0/R_g. The
+    % time constant is G/(2 pi gbw), and at least 1/(2 pi f_most). Each input has R_in to n.
+    % The output comes within V_low of n and V_high of p, behind R_out.
+    % Energy: stores none; what the supply gives and o does not pass on is heat.
+    % Limits: the range of the inputs is not checked: real parts need a and b some 0.1 V to 2 V away from their supply.
+    % The default values are typical of a part whose gain is set by one resistor. cmrr = 1e5 stands for 100 dB.
+
+    parameters
+        R_0 = {50, 'kOhm'};     % Constant of the gain
+        R_g = {500, 'Ohm'};     % Resistor that sets the gain
+        V_os = {50, 'uV'};      % Error of the input
+        cmrr = 1e5;             % Suppression of what both inputs have in common
+        gbw = {12, 'MHz'};      % Gain times bandwidth
+        f_most = {1, 'MHz'};    % Largest bandwidth
+        R_in = {1000, 'MOhm'};  % Resistance of each input
+    end
+
+    nodes
+        a = foundation.electrical.electrical;  % +:left
+        b = foundation.electrical.electrical;  % -:left
+        r = foundation.electrical.electrical;  % ref:left
+    end
+
+    variables
+        i_a = {0, 'A'};  % Current into a
+        i_b = {0, 'A'};  % Current into b
+        i_r = {0, 'A'};  % Current into r
+    end
+
+    branches
+        i_a : a.i -> n.i;
+        i_b : b.i -> n.i;
+        i_r : r.i -> n.i;
+    end
+
+    parameters(Access = private)
+        G = 1 + R_0 / R_g;
+    end
+
+    intermediates(Access = private, Energy = lost)
+        inputs_warm = R_in * (i_a^2 + i_b^2 + i_r^2);
+    end
+
+    equations
+        assert(R_0 > {0, 'Ohm'} && R_g > {0, 'Ohm'} && R_in > {0, 'Ohm'}, 'R_0, R_g and R_in must be greater than 0 Ohm');
+        assert(cmrr > 0 && gbw > {0, 'Hz'} && f_most > {0, 'Hz'}, 'cmrr, gbw and f_most must be greater than 0');
+        a.v - n.v == R_in * i_a;
+        b.v - n.v == R_in * i_b;
+        r.v - n.v == R_in * i_r;
+        T == max(G / gbw, 1 / f_most) / (2 * pi);
+        wanted == r.v - n.v + G * (a.v - b.v + V_os + ((a.v + b.v) / 2 - r.v) / cmrr);
+    end
+end

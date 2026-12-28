@@ -1,0 +1,23 @@
+component water_hammer
+    % Water hammer
+    % A valve at the end of a main of 1 km closes within a tenth of a second. The pressure in front of it rises by rho c v, here 1000 kg/m^3 * 1200 m/s * 0.6 m/s = 7.2 bar,
+    % and falls by as much below that of the reservoir when the wave comes back from there after 2 L/c = 1.7 s.
+    %
+    % Run: 8 s
+    % Expect: main.B.p = 26.4 bar
+
+    components
+        reservoir = foundation.thermal_liquid.elements.reservoir(p0 = {20, 'bar'});                                                                        % at(1, 1)
+        main = piping.pipes.wave_pipe(length = {1, 'km'}, diameter = {0.2, 'm'}, c = {1200, 'm/s'}, p_start = {20, 'bar'}, mdot_start = {18.85, 'kg/s'});  % at(2, 1)
+        valve = foundation.thermal_liquid.sources.mass_flow;                                                                                               % at(3, 1)
+        flow = foundation.signal.sources.ramp(slope = {-188.5, 'kg/s^2'}, start = {18.85, 'kg/s'}, t_start = {1, 's'}, t_stop = {1.1, 's'});               % at(3, 0)
+        drain = foundation.thermal_liquid.elements.reservoir;                                                                                              % at(4, 1)
+    end
+
+    connections
+        connect(reservoir.A, main.A);
+        connect(main.B, valve.A);
+        connect(flow.y, valve.S);
+        connect(valve.B, drain.A);
+    end
+end

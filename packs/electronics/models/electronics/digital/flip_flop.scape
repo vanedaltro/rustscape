@@ -1,0 +1,53 @@
+component flip_flop
+    % Flip-flop that stores a level at a rising clock
+    % When the clock c rises, q takes the level that d had just before. A low level at clear sets q to low at any time. With q_not connected to d, it halves a frequency.
+    %
+    % Assumptions: those of electronics.digital.input_pin and electronics.digital.output_pin. The times for which d has to be steady before and after the clock are zero.
+    % Equations: q shows the stored level after t_delay, and q_not its opposite. An open clear is high, because R_up connects it to p.
+    % Energy: that of its parts, which make heat.
+    % The default values are typical of CMOS logic at 5 V. It starts with a low q and a high q_not.
+
+    parameters
+        high = 0.7;            % Threshold for high, as a share of the supply
+        low = 0.3;             % Threshold for low, as a share of the supply
+        t_delay = {15, 'ns'};  % Delay
+        R_high = {40, 'Ohm'};  % Resistance of the outputs while high
+        R_low = {30, 'Ohm'};   % Resistance of the outputs while low
+        R_up = {100, 'kOhm'};  % Resistance from clear to p
+    end
+
+    nodes
+        d = foundation.electrical.electrical;      % d:left
+        c = foundation.electrical.electrical;      % c:left
+        clear = foundation.electrical.electrical;  % clr:left
+        q = foundation.electrical.electrical;      % q:right
+        q_not = foundation.electrical.electrical;  % qn:right
+        p = foundation.electrical.electrical;      % +:top
+        n = foundation.electrical.electrical;      % -:bottom
+    end
+
+    components
+        data = electronics.digital.input_pin(high = high, low = low);                                                               % at(1, 1)
+        clock = electronics.digital.input_pin(high = high, low = low);                                                              % at(1, 2)
+        reset = electronics.digital.input_pin(high = high, low = low);                                                              % at(1, 3)
+        up = foundation.electrical.elements.resistor(R = R_up);                                                                     % at(0, 3)
+        memory = electronics.digital.stored_level;                                                                                  % at(2, 2)
+        stage = electronics.digital.output_pin(R_high = R_high, R_low = R_low, t_rise = t_delay, t_fall = t_delay);                 % at(3, 1)
+        stage_not = electronics.digital.output_pin(start = 1, R_high = R_high, R_low = R_low, t_rise = t_delay, t_fall = t_delay);  % at(3, 3)
+    end
+
+    connections
+        connect(p, data.p, clock.p, reset.p, up.p, stage.p, stage_not.p);
+        connect(n, data.n, clock.n, reset.n, stage.n, stage_not.n);
+        connect(d, data.a);
+        connect(c, clock.a);
+        connect(clear, reset.a, up.n);
+        connect(data.level, memory.d);
+        connect(clock.level, memory.c);
+        connect(reset.level, memory.keep);
+        connect(memory.q, stage.level);
+        connect(memory.q_not, stage_not.level);
+        connect(stage.y, q);
+        connect(stage_not.y, q_not);
+    end
+end

@@ -1,0 +1,69 @@
+component floor_heating
+    % Floor heating
+    % A loop of pipe in the screed of a floor. It warms the room at H and loses a little to what lies below at L.
+    %
+    % Assumptions: the screed has one temperature at each part of the loop. The layers take up no heat besides the screed.
+    % Equations: from the water the heat passes the resistance R_pipe into the screed and R_cover through the covering to the surface. From there
+    % q = 8.92 W/m^2 (dT/K)^1.1 goes to the room, the characteristic curve of heated floors in EN 1264-2, where dT is how much warmer the surface is. R_below leads down.
+    % Friction in the loop is that of foundation.fluid.wall_friction.
+    % Mass: stores the water in the loop.
+    % Energy: stores that of the water and of the screed.
+    % Limits: the surface may be at most 29 degC warm in rooms where people stay, and a warning says when it is warmer. The heat transfer from the water to the wall of
+    % the pipe comes on top of R_pipe. piping.data_sheets.floor_resistance finds R_pipe from the heat flow of a data sheet.
+    % The default values are typical of a room of 20 m^2 with pipes 15 cm apart, under tiles.
+
+    nodes
+        A = foundation.thermal_liquid.thermal_liquid;  % A:left
+        B = foundation.thermal_liquid.thermal_liquid;  % B:right
+        H = foundation.thermal.thermal;                % H:top
+        L = foundation.thermal.thermal;                % L:bottom
+    end
+
+    parameters
+        area = {20, 'm^2'};              % Area of the floor
+        spacing = {0.15, 'm'};           % Distance from pipe to pipe
+        diameter = {12, 'mm'};           % Inner diameter of the pipe
+        roughness = {7e-6, 'm'};         % Height of the roughness of the pipe
+        R_pipe = {0.07, 'm^2*K/W'};      % Resistance from the pipe into the screed
+        R_cover = {0.02, 'm^2*K/W'};     % Resistance from the screed to the surface
+        R_below = {1.25, 'm^2*K/W'};     % Resistance from the screed to L
+        capacity = {120, 'kJ/(m^2*K)'};  % Heat capacity of the screed for each area
+        T_max = {29, 'degC'};            % Highest temperature of the surface that is permitted
+        segments = 5;                    % Number of parts of the loop
+        p_start = {101325, 'Pa'};        % Pressure at the start
+        T_start = {293.15, 'K'};         % Temperature of water and screed at the start
+    end
+
+    outputs
+        P = {0, 'W'};  % Heat flow to the room, P:right
+    end
+
+    components(ExternalAccess = observe)
+        loop = foundation.thermal_liquid.pipe_core(length = area / spacing, diameter = diameter, roughness = roughness, segments = segments, ...
+            p_start = p_start, T_start = T_start);
+    end
+
+    for k = 1:segments
+        components(ExternalAccess = observe)
+            floor(k) = piping.heating.floor_cell(area = area / segments, R_pipe = R_pipe, R_cover = R_cover, R_below = R_below, capacity = capacity, ...
+                T_max = T_max, T_start = T_start);
+        end
+        connections
+            connect(loop.W(k), floor(k).W);
+            connect(floor(k).H, H);
+            connect(floor(k).L, L);
+        end
+    end
+
+    connections
+        connect(A, loop.A);
+        connect(loop.B, B);
+    end
+
+    equations
+        assert(area > {0, 'm^2'} && spacing > {0, 'm'}, 'area and spacing must be greater than 0');
+        assert(R_pipe > {0, 'm^2*K/W'} && R_cover > {0, 'm^2*K/W'} && R_below > {0, 'm^2*K/W'}, 'R_pipe, R_cover and R_below must be greater than 0 m^2*K/W');
+        assert(capacity > {0, 'J/(m^2*K)'}, 'capacity must be greater than 0 J/(m^2*K)');
+        P == sum([floor.Q_room]);
+    end
+end

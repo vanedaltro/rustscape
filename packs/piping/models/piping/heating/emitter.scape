@@ -1,0 +1,16 @@
+component (Hidden = true) emitter < foundation.thermal.branch
+    % Heat that a surface gives off, in proportion to a power of the temperature difference
+
+    parameters
+        Q_n = {100, 'W'};  % Heat flow at dT_n
+        exponent = 1.3;    % Exponent
+    end
+    parameters(Conversion = relative)
+        dT_n = {50, 'K'};  % Nominal temperature difference
+    end
+
+    equations
+        % The small number keeps the slope finite at equal temperatures.
+        Q == Q_n * T / dT_n * ((T^2 + {0.01, 'K'}^2) / dT_n^2)^((exponent - 1) / 2);
+    end
+end

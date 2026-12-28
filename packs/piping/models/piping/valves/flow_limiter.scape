@@ -1,0 +1,30 @@
+component flow_limiter < foundation.thermal_liquid.branch(port_distance = {10, 'mm'})
+    % Automatic flow limiter
+    % Keeps a flow from A to B at V_set, whatever the pressure difference is, once this is large enough. It balances branches of a circuit by itself.
+    %
+    % Assumptions: a spring holds a plug open, which closes as the pressure difference at a fixed opening in front of it grows. The plug has no mass.
+    % The valve holds no liquid.
+    % Equations: the pressure difference is that of a valve with Kvs, or that at which the flow V = V_set (1 + droop dp/bar) passes, whichever is larger. So the flow
+    % grows with the pressure difference only by the share droop for each bar.
+    % Mass: passes on all of it.
+    % Energy: passes on all of it, so the liquid becomes warmer as its pressure falls.
+    % Limits: backwards it is open, with Kvs. Boiling in the valve is left out.
+    % The default values are typical of a branch with a few radiators.
+
+    parameters
+        V_set = {0.3, 'm^3/hr'};  % Flow that it keeps
+        Kvs = 1.5;                % Flow in m^3/h of water at 1 bar when fully open
+        droop = 0.03;             % How much more flows for each bar, as a share
+    end
+
+    intermediates(Access = private)
+        limited = {1, 'bar'} * (mdot / (rho * V_set) - 1) / droop;  % Pressure difference at which the plug lets this flow pass
+    end
+
+    equations
+        assert(V_set > {0, 'm^3/s'}, 'V_set must be greater than 0 m^3/s');
+        assert(Kvs > 0, 'Kvs must be greater than 0');
+        assert(droop > 0, 'droop must be greater than 0');
+        dp == nozc(max(piping.valves.kv_loss(Kvs * {1, 'm^3/hr'}, mdot, rho, {10, 'Pa'}), limited));
+    end
+end

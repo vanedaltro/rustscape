@@ -1,0 +1,21 @@
+component fitting < foundation.gas.branch(port_area = pi * diameter^2 / 4, dp.nominal = {10, 'Pa'}, mdot.nominal = {0.1, 'kg/s'}, Phi.nominal = {3e4, 'W'})
+    % Fitting of a duct with a loss coefficient
+    % Any part of a duct that costs pressure, such as a bend, a grille or a filter.
+    %
+    % Assumptions: turbulent flow much slower than sound, and no gas in the fitting. The pressures at the ports are total ones.
+    % Equations: dp = K rho/2 v |v|, where v is the mean speed in the duct.
+    % Mass: passes on all of it.
+    % Energy: passes on all of it.
+    % Limits: piping.data_sheets.bend_loss gives K for bends. Those of fittings close to each other do not simply add up.
+
+    parameters
+        K = 0.5;                 % Loss coefficient
+        diameter = {160, 'mm'};  % Inner diameter of the duct
+    end
+
+    equations
+        assert(K > 0, 'K must be greater than 0');
+        assert(diameter > {0, 'm'}, 'diameter must be greater than 0 m');
+        dp == piping.fittings.loss(K, mdot, rho, mu / rho, port_area, diameter);
+    end
+end

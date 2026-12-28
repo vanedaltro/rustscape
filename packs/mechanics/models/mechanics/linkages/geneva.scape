@@ -1,0 +1,41 @@
+component geneva < mechanics.linkages.turned_shaft(angle.value = {180, 'deg'}, ...
+    moved = if inside, -(ratio * (cos(near) - ratio)) / (1 - 2 * ratio * cos(near) + ratio^2) else 0 end)
+    % Geneva drive
+    % A pin on a driver that enters the slots of a wheel one after the other. The wheel makes one step for each turn
+    % of the driver and stands still between them.
+    %
+    % Assumptions: pin and slots are stiff and have no mass, play or friction. The pin enters and leaves along the
+    % slot, so the wheel starts and stops without a shock. Between the steps the driver holds the wheel with its rim.
+    % Equations: with ratio = sin(180 deg/slots) as the length of the driver relative to the distance of the axes, and
+    % near as the angle of the driver from the middle of a step, the wheel has turned by atan(ratio * sin(near)/(1 -
+    % ratio * cos(near))) from the middle of this step. It moves while abs(near) is less than 90 deg - 180 deg/slots.
+    % moved is its rate for each turn of the driver, and t_S = -moved * t_O. The wheel turns against the driver.
+    % Energy: passes on all of it at each moment.
+    % Limits: the acceleration of the wheel jumps when the pin enters and leaves. angle is 0 in the middle of a step,
+    % and 180 deg, as at the start, in the middle of a rest.
+
+    parameters
+        slots = 6;  % Slots of the wheel
+    end
+
+    parameters(Access = private)
+        ratio = sin(pi / slots);
+        half = pi / 2 - pi / slots;
+    end
+
+    intermediates(Access = private)
+        steps = floor((angle + pi) / (2 * pi));
+        near = angle - 2 * pi * steps;
+        inside = abs(near) < half;
+    end
+
+    intermediates(ExternalAccess = observe)
+        % Angle of the wheel
+        turned = -2 * pi / slots * steps - (if inside, atan(ratio * sin(near) / (1 - ratio * cos(near))) ...
+            elseif near > 0, pi / slots else -pi / slots end);
+    end
+
+    equations
+        assert(slots >= 3 && mod(slots, 1) == 0, 'slots must be a whole number from 3');
+    end
+end

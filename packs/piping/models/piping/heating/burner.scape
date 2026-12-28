@@ -1,0 +1,85 @@
+component (Hidden = true) burner
+    % Burner with its control
+    % Gives a heat flow to H.
+
+    nodes
+        H = foundation.thermal.thermal;  % H:right
+    end
+
+    inputs
+        u = 1;                  % u:left
+        T_return = {300, 'K'};  % Tr:left
+    end
+
+    outputs
+        P_fuel = {0, 'W'};  % P:right
+        on = 0;             % on:right
+    end
+
+    parameters
+        Q_max = {20, 'kW'};
+        share_min = 0.2;
+        T_limit = {95, 'degC'};
+        T_points = {[30, 80], 'degC'};
+        efficiencies = [0.95, 0.95];
+        T_start = {293.15, 'K'};
+        t_exchanger = {10, 's'};
+    end
+    parameters(Conversion = relative)
+        T_gap = {10, 'K'};
+    end
+
+    variables
+        Q = {value = {0, 'W'}, nominal = {1e4, 'W'}};
+        T_cold = {value = T_start, priority = priority.high, nominal = {300, 'K'}};  % Temperature at the cold end of the heat exchanger
+    end
+
+    branches
+        Q : * -> H.Q;
+    end
+
+    variables(Event = true, Access = private)
+        asked = 0;
+        cool = 1;
+    end
+
+    intermediates
+        efficiency = tablelookup(T_points, efficiencies, T_cold, interpolation = linear, extrapolation = nearest);
+        fire = asked * cool * nozc(min(max(u, share_min), 1));
+    end
+
+    intermediates(Access = private, Energy = stored)
+        kept = {0, 'J'};
+    end
+
+    intermediates(Access = private, Energy = lost)
+        % The heat goes on through H, and none is lost here.
+        rest = {0, 'W'};
+    end
+
+    equations(Initial = true)
+        asked == (if u >= share_min, 1 else 0 end);
+        cool == (if H.T < T_limit, 1 else 0 end);
+    end
+
+    events
+        when edge(u >= share_min)
+            asked = 1;
+        elsewhen edge(u <= share_min / 2)
+            asked = 0;
+        end
+        when edge(H.T >= T_limit)
+            cool = 0;
+        elsewhen edge(H.T <= T_limit - T_gap)
+            cool = 1;
+        end
+    end
+
+    equations
+        assert(cool > 0.5, 'the boiler has reached T_limit, and its burner is off until it has cooled down', Action = simscape.enum.assert.action.warn);
+        t_exchanger * der(T_cold) == T_return - T_cold;
+        Q == Q_max * fire;
+        P_fuel == Q / efficiency;
+        on == asked * cool;
+    end
+end

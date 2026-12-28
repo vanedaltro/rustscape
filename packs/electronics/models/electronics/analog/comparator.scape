@@ -1,0 +1,48 @@
+component comparator
+    % Comparator
+    % Tells which of two voltages is higher, as a logic level at y.
+    %
+    % Assumptions: those of electronics.digital.output_pin. The delay does not depend on how far the voltages are apart.
+    % Equations: y becomes high at t_delay after v_a - v_b + V_os rises above V_hys/2, and low at t_delay after it falls below -V_hys/2. With open_drain = true, y is open instead of high. Each input has R_in to n.
+    % Energy: that of its parts, which make heat.
+    % Limits: V_hys must be above 0 V, because a comparator without it flickers in a circuit just as in a run. The range of the inputs is not checked.
+    % The default values are typical of a part with a small own current for batteries.
+
+    parameters
+        V_hys = {5, 'mV'};      % Distance of the two thresholds
+        V_os = {0, 'V'};        % Error of the input
+        t_delay = {1, 'us'};    % Delay
+        open_drain = false;     % Is the output open instead of high?
+        R_high = {60, 'Ohm'};   % Resistance of the output while high
+        R_low = {50, 'Ohm'};    % Resistance of the output while low
+        R_in = {1000, 'MOhm'};  % Resistance of each input
+        I_own = {5, 'uA'};      % Current that it needs itself
+        V_min = {1.6, 'V'};     % Supply from which on it works
+    end
+
+    nodes
+        a = foundation.electrical.electrical;  % +:left
+        b = foundation.electrical.electrical;  % -:left
+        y = foundation.electrical.electrical;  % y:right
+        p = foundation.electrical.electrical;  % +:top
+        n = foundation.electrical.electrical;  % -:bottom
+    end
+
+    components
+        first = foundation.electrical.elements.resistor(R = R_in);                                                                                                                               % at(1, 1)
+        second = foundation.electrical.elements.resistor(R = R_in);                                                                                                                              % at(1, 3)
+        difference = foundation.electrical.sensors.voltage;                                                                                                                                      % at(1, 2)
+        decision = electronics.analog.decision(V_hys = V_hys, V_os = V_os);                                                                                                                      % at(2, 2)
+        stage = electronics.digital.output_pin(open_drain = open_drain, R_high = R_high, R_low = R_low, t_rise = t_delay, t_fall = t_delay, I_own = I_own, V_on = V_min, V_min = 0.95 * V_min);  % at(3, 2)
+    end
+
+    connections
+        connect(a, first.p, difference.p);
+        connect(b, second.p, difference.n);
+        connect(n, first.n, second.n, stage.n);
+        connect(p, stage.p);
+        connect(difference.V, decision.v);
+        connect(decision.above, stage.level);
+        connect(stage.y, y);
+    end
+end

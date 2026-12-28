@@ -1,0 +1,125 @@
+component output_pin
+    % Output for a logic level
+    % Connects y to p for a level of 1 and to n for 0, some time after the level has changed. Without a supply it is open.
+    %
+    % Assumptions: the transistors of the output are resistances. A level that lasts for less than the delay is lost.
+    % Equations: v_y = v_p - R_high i for high and v_y = v_n - R_low i for low, with the current i out of y. A level counts as 1 above 0.5. A rise shows after t_rise and a fall after t_fall. With open_drain = true, high means open.
+    % The output is on once the supply reaches V_on, and open from below V_min; an open output has G_off to n. The part itself takes I_own, in proportion to the supply below V_on.
+    % It starts with the level `start`, and changes after its delay if the level asks for another.
+    % Energy: stores none; what the supply gives and y does not pass on is heat.
+    % Limits: the current is not limited. Diodes against voltages beyond the supply are left out.
+    % The default values are typical of CMOS logic at 5 V. The resistances are those of a data sheet: (v_p - V_OH)/I_OH and V_OL/I_OL.
+
+    parameters
+        R_high = {40, 'Ohm'};     % Resistance to p while high
+        R_low = {30, 'Ohm'};      % Resistance to n while low
+        t_rise = {10, 'ns'};      % Time until a rise shows
+        t_fall = {10, 'ns'};      % Time until a fall shows
+        open_drain = false;       % Is it open instead of high?
+        start = 0;                % Level that it shows at the start, 0 or 1
+        V_on = {1.6, 'V'};        % Supply from which on it works
+        V_min = {1.4, 'V'};       % Supply below which it stops
+        I_own = {1, 'uA'};        % Current that it needs itself
+        G_off = {1e-9, '1/Ohm'};  % Conductance to n while it is open
+    end
+
+    nodes
+        y = foundation.electrical.electrical;  % y:right
+        p = foundation.electrical.electrical;  % +:top
+        n = foundation.electrical.electrical;  % -:bottom
+    end
+
+    inputs
+        level = 0;  % u:left
+    end
+
+    outputs
+        on = 0;  % 1 while the supply is sufficient, on:right
+    end
+
+    variables
+        i = {0, 'A'};    % Current out of y
+        i_p = {0, 'A'};  % Current into p
+        i_n = {0, 'A'};  % Current out of n
+    end
+
+    variables(Event = true)
+        shown = start;  % The level that the output shows
+    end
+
+    variables(Event = true, Access = private)
+        works = 1;
+        next = start;       % Level that the output shows soon
+        t_next = {0, 's'};  % Time from which on it does
+    end
+
+    branches
+        i : * -> y.i;
+        i_p : p.i -> *;
+        i_n : * -> n.i;
+    end
+
+    intermediates(Access = private)
+        v_s = p.v - n.v;
+        v_y = y.v - n.v;
+        own = I_own * nozc(min(max(v_s / V_on, 0), 1));
+        i_up = if works > 0.5 && shown > 0.5 && ~open_drain, i else {0, 'A'} end;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        nothing = {0, 'J'};
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = v_s * i_p - v_y * i;
+    end
+
+    equations(Initial = true)
+        works == (if v_s >= V_on, 1 else 0 end);
+    end
+
+    events
+        when edge(v_s >= V_on)
+            works = 1;
+        elsewhen edge(v_s < V_min)
+            works = 0;
+        end
+        when (edge(level > 0.5) || (initialevent && level > 0.5)) && next < 0.5
+            next = 1;
+            t_next = time + t_rise;
+        elsewhen (edge(level <= 0.5) || (initialevent && level <= 0.5)) && next > 0.5
+            next = 0;
+            t_next = time + t_fall;
+        end
+        when edge(time >= t_next && shown ~= next)
+            shown = next;
+        end
+    end
+
+    equations
+        assert(R_high > {0, 'Ohm'} && R_low > {0, 'Ohm'}, 'R_high and R_low must be greater than 0 Ohm');
+        assert(t_rise > {0, 's'} && t_fall > {0, 's'}, 't_rise and t_fall must be greater than 0 s');
+        assert(V_min > {0, 'V'} && V_on > V_min, 'V_min must be greater than 0 V and V_on greater than V_min');
+        assert(I_own >= {0, 'A'} && G_off > {0, '1/Ohm'}, 'I_own must be 0 A or more and G_off greater than 0 1/Ohm');
+        assert(start == 0 || start == 1, 'start must be 0 or 1');
+        on == works;
+        stage : if works > 0.5 && shown < 0.5
+            v_y == -R_low * i;
+        elseif works > 0.5 && ~open_drain
+            v_y == v_s - R_high * i;
+        else
+            i == -G_off * v_y;
+        end
+        i_p == i_up + own;
+        i_p == i + i_n;
+    end
+
+    faults
+        fault broken
+            % Nothing drives the output any more
+            equations
+                stage : i == -G_off * v_y;
+            end
+        end
+    end
+end

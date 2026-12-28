@@ -1,0 +1,8 @@
+function dp = loss(K, mdot, rho, nu, area, diameter)
+    % Pressure loss of a fitting from its loss coefficient
+    % Equations: dp = K rho/2 v |v| with v = mdot/(rho area). Below a Reynolds number of about 50 the loss goes over to a proportional law.
+    definitions
+        small = 50 * rho * nu * area / diameter;
+        dp = K * mdot * sqrt(mdot^2 + small^2) / (2 * rho * area^2);
+    end
+end

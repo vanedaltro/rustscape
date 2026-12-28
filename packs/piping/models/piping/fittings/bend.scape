@@ -1,0 +1,30 @@
+component bend < foundation.thermal_liquid.branch(port_distance = {1, 'mm'})
+    % Bend
+    % A smooth round bend in a pipe.
+    %
+    % Assumptions: turbulent flow, a straight pipe behind the bend, and no liquid in it. The pressures at the ports are total ones.
+    % Equations: dp = K rho/2 v |v| plus the friction along the middle line, foundation.fluid.wall_friction. K comes from the angle and the radius, see
+    % piping.data_sheets.bend_loss.
+    % Mass: passes on all of it.
+    % Energy: passes on all of it, so the liquid becomes warmer as its pressure falls.
+    % Limits: it holds for Reynolds numbers above about 100 000 and smooth walls; in small pipes the loss can be twice as large.
+
+    parameters
+        diameter = {25, 'mm'};     % Inner diameter of the pipe
+        angle = {90, 'deg'};       % Angle by which the flow turns
+        radius = {37.5, 'mm'};     % Radius of the middle line
+        roughness = {15e-6, 'm'};  % Height of the roughness
+    end
+
+    parameters(Access = private)
+        area = pi * diameter^2 / 4;
+        K = piping.data_sheets.bend_loss(angle, radius / diameter);
+    end
+
+    equations
+        assert(diameter > {0, 'm'}, 'diameter must be greater than 0 m');
+        assert(roughness >= {0, 'm'} && roughness < diameter / 2, 'roughness must be at least 0 m and below half the diameter');
+        dp == piping.fittings.loss(K, mdot, rho, nu, area, diameter) ...
+            + foundation.fluid.wall_friction(mdot, rho, rho * nu, angle * radius, area, diameter, roughness, 64, 2000, 4000);
+    end
+end

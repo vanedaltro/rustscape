@@ -1,0 +1,59 @@
+component room
+    % Heated room
+    % The air and the walls of a room, which lose heat to the outside at O. Heaters join it at H.
+    %
+    % Assumptions: the air has one temperature and so have the walls. Furniture counts to the air.
+    % Equations: C_air dT/dt = Q_H + gain - G_direct (T - T_O) - G_inside (T - T_wall) and
+    % C_wall dT_wall/dt = G_inside (T - T_wall) - G_outside (T_wall - T_O).
+    % Energy: stores C_air T + C_wall T_wall. gain, such as that of people and lamps, is brought in.
+    % Limits: it has neither sun nor moisture.
+    % The default values are typical of a room of 20 m^2 with one or two walls to the outside.
+
+    nodes
+        H = foundation.thermal.thermal;  % H:left
+        O = foundation.thermal.thermal;  % O:right
+    end
+
+    inputs
+        gain = {0, 'W'};  % gain:left
+    end
+
+    parameters
+        C_air = {300, 'kJ/K'};    % Heat capacity of air and furniture
+        C_wall = {5, 'MJ/K'};     % Heat capacity of the walls
+        G_direct = {20, 'W/K'};   % Conductance through windows and by exchange of air
+        G_inside = {250, 'W/K'};  % Conductance from the air to the walls
+        G_outside = {25, 'W/K'};  % Conductance from the walls to the outside
+        T_start = {293.15, 'K'};  % Temperature of the air at the start
+        T_wall_start = T_start;   % Temperature of the walls at the start
+    end
+
+    variables
+        T = {value = T_start, priority = priority.high, nominal = {300, 'K'}};            % Temperature of the air
+        T_wall = {value = T_wall_start, priority = priority.high, nominal = {300, 'K'}};  % Temperature of the walls
+        Q_H = {value = {0, 'W'}, nominal = {1e3, 'W'}};                                   % Heat flow in at H
+        Q_O = {value = {0, 'W'}, nominal = {1e3, 'W'}};                                   % Heat flow out at O
+    end
+
+    branches
+        Q_H : H.Q -> *;
+        Q_O : * -> O.Q;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        kept = C_air * T + C_wall * T_wall;
+    end
+
+    intermediates(Access = private, Energy = lost)
+        given = Q_O - Q_H - gain;
+    end
+
+    equations
+        assert(C_air > {0, 'J/K'} && C_wall > {0, 'J/K'}, 'C_air and C_wall must be greater than 0 J/K');
+        assert(G_direct >= {0, 'W/K'} && G_outside >= {0, 'W/K'} && G_inside > {0, 'W/K'}, 'the conductances must be 0 W/K or more, and G_inside greater');
+        T == H.T;
+        C_air * der(T) == Q_H + gain - G_direct * (T - O.T) - G_inside * (T - T_wall);
+        C_wall * der(T_wall) == G_inside * (T - T_wall) - G_outside * (T_wall - O.T);
+        Q_O == G_direct * (T - O.T) + G_outside * (T_wall - O.T);
+    end
+end

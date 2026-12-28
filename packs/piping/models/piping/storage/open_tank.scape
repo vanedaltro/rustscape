@@ -1,0 +1,76 @@
+component open_tank
+    % Open tank
+    % A tank under air. Pipes at A end at its bottom, and those at T above its liquid, which falls in from there.
+    %
+    % Assumptions: the walls are upright, the liquid rests and is well mixed, and it does not evaporate.
+    % Equations: the pressure at the bottom is p_environment + rho gravity level. The port A loses K rho v^2/2. What flows out at A is multiplied by a share that goes
+    % from 1 at level_min to 0 at an empty tank, as when air enters the pipe. What enters at T does so at the pressure of the air and brings its warmth.
+    % Above height, liquid runs over the rim, whose length is that of a round tank, as over a sharp weir (G. Poleni). The walls give off heat to H.
+    % Mass: stores rho area level. What runs over leaves the model.
+    % Energy: stores that of the liquid and of its weight, and gives p_environment times the change of its volume to the air.
+    % Limits: an empty tank gives nothing, and the level does not become negative, so a pump behind it draws a vacuum until it stops or the run ends with a
+    % message. Stop it with the output level. Warnings tell when the tank runs empty or over.
+    % The default values are typical of a tank for rain water of 200 l.
+
+    nodes
+        A = foundation.thermal_liquid.thermal_liquid;  % A:bottom
+        T = foundation.thermal_liquid.thermal_liquid;  % T:left
+        H = foundation.thermal.thermal;                % H:right
+    end
+
+    parameters
+        area = {0.2, 'm^2'};             % Area of the bottom
+        height = {1, 'm'};               % Height of the walls
+        level_start = {0.5, 'm'};        % Level at the start
+        level_min = {0.02, 'm'};         % Level below which the outflow ends
+        diameter = {25, 'mm'};           % Inner diameter of both ports
+        K_port = 1;                      % Loss coefficient of the port A
+        K_wall = {0, 'W/K'};             % Conductance of the walls to H
+        p_environment = {101325, 'Pa'};  % Pressure of the air
+        T_start = {293.15, 'K'};         % Temperature at the start
+        gravity = {9.80665, 'm/s^2'};    % Acceleration of gravity
+    end
+
+    outputs
+        level = {0, 'm'};     % Level, level:right
+        spill = {0, 'kg/s'};  % What runs over the rim, spill:right
+    end
+
+    components(ExternalAccess = observe)
+        pool = piping.storage.open_pool(area = area, height = height, level_start = level_start, gravity = gravity, p_environment = p_environment, ...
+            K_wall = K_wall, T.value = T_start);                                                       % at(2, 1)
+        bottom = piping.storage.bottom_port(diameter = diameter, K = K_port, level_min = level_min);   % at(1, 2)
+        inlet = piping.storage.top_port(diameter = diameter, p_environment = p_environment);           % at(1, 0)
+        rim = piping.storage.overflow(height = height, rim = sqrt(4 * pi * area), gravity = gravity);  % at(3, 0)
+    end
+
+    connections
+        connect(A, bottom.A);
+        connect(T, inlet.A);
+        connect(bottom.B, inlet.B, pool.A, rim.A);
+        connect(pool.H, H);
+        connect(pool.level, bottom.level, rim.level, level);
+        connect(rim.M, spill);
+    end
+
+    equations
+        assert(K_wall >= {0, 'W/K'}, 'K_wall must be 0 W/K or more');
+        assert(p_environment > {0, 'Pa'}, 'p_environment must be greater than 0 Pa');
+        assert(level_min < height, 'level_min must be below height');
+    end
+
+    faults
+        fault clogged
+            % Dirt narrows the port at the bottom
+            parameters
+                left = 0.2;  % Area that is left, as a share
+            end
+            changes
+                K_port = K_port / (1 - (1 - left) * severity)^2;
+            end
+            equations
+                assert(left > 0 && left <= 1, 'left must be above 0 and at most 1');
+            end
+        end
+    end
+end

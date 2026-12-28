@@ -1,0 +1,47 @@
+component leaf_spring < mechanics.springs.elastic(force = rate * x, held = rate * x^2 / 2, room = travel, friction = 0.05)
+    % Leaf spring
+    % A pack of flat leaves that rests at both ends and carries the load in its middle.
+    %
+    % Assumptions: the leaves have one thickness, lie on each other everywhere and bend only a little. The shorter
+    % ones end so that their stress is the same along them.
+    % Equations: with l = len/2, rate = modulus * width * thickness^3 * (2 * short + 3 * full)/(6 * l^3), which adds
+    % the rates of the leaves with full length and of the shorter ones. The stress in a leaf with full length is 9 *
+    % force * l/(width * thickness^2 * (2 * short + 3 * full)), and that in the shorter ones two thirds of it.
+    % Energy: stores rate * x^2/2. The friction between the leaves makes heat.
+    % Limits: friction is a share of the force, so the pack bears more while it is loaded than while it is relieved.
+    % Way and force can have both signs. After travel there is a stop. There is a warning if the stress is above
+    % strength.
+    % The default values are typical of a small trailer.
+
+    parameters
+        len = {1, 'm'};           % Distance between both ends
+        width = {50, 'mm'};       % Width of the leaves
+        thickness = {6, 'mm'};    % Thickness of one leaf
+        full = 2;                 % Leaves with full length
+        short = 4;                % Shorter leaves
+        modulus = {206, 'GPa'};   % Young's modulus
+        strength = {900, 'MPa'};  % Bending stress that the leaves bear
+        travel = {120, 'mm'};     % Way until a stop
+    end
+
+    outputs
+        stress = {0, 'MPa'};  % Largest bending stress, stress:top
+    end
+
+    parameters(Access = protected)
+        rate = modulus * width * thickness^3 * (2 * short + 3 * full) / (6 * (len / 2)^3);
+        stress_rate = (if full > 0, 9 else 6 end) * (len / 2) / (width * thickness^2 * (2 * short + 3 * full));
+    end
+
+    equations
+        assert(len > {0, 'm'}, 'len must be greater than 0 m');
+        assert(width > {0, 'm'}, 'width must be greater than 0 mm');
+        assert(thickness > {0, 'm'}, 'thickness must be greater than 0 mm');
+        assert(full >= 0 && short >= 0 && full + short >= 1, 'full and short must be 0 or greater, and there must be a leaf');
+        assert(modulus > {0, 'Pa'}, 'modulus must be greater than 0 GPa');
+        assert(strength > {0, 'Pa'}, 'strength must be greater than 0 MPa');
+        assert(travel > {0, 'm'}, 'travel must be greater than 0 mm');
+        stress == stress_rate * abs(force);
+        assert(stress <= strength, 'the stress in the leaves is above strength', Action = simscape.enum.assert.action.warn);
+    end
+end

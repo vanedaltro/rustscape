@@ -1,0 +1,67 @@
+component zener_diode < foundation.electrical.branch
+    % Zener diode
+    % Holds a voltage of n above p, and conducts like a diode from p to n. p is the anode.
+    %
+    % Assumptions: the junction has the temperature T_j. Its capacitance does not depend on the voltage.
+    % Equations: with the voltage u = v - R_s i of the junction, i = I_f (exp(u/v_f) - 1) - I_z (exp(-(u + V_b)/V_k) - exp(-V_b/V_k)) + C du/dt, where
+    % V_b = V_z (1 + TC (T_j - 298.15 K)) - R_s I_z. So n is V_z above p at the current I_z, and the dynamic resistance there is
+    % V_k/I_z + R_s. I_f follows from the forward voltage V_f at I_z, and v_f is k T_j/q.
+    % Energy: stores C u^2/2; the rest is heat.
+    % Limits: the voltage at the current I_z does not depend on the time for which it flows, so the warming by the own power is left out.
+    % The default values are typical of a part of 0.5 W for 5.1 V. electronics.data_sheets.zener_diode finds V_k and R_s from
+    % the dynamic resistance at two currents.
+
+    parameters
+        V_z = {5.1, 'V'};     % Voltage of n above p at I_z, at 25 degC
+        I_z = {5, 'mA'};      % Current for which V_z holds
+        V_k = {90, 'mV'};     % Sharpness of the knee: rise of the voltage while the current grows by a factor of e
+        R_s = {10, 'Ohm'};    % Resistance in series
+        V_f = {0.7, 'V'};     % Forward voltage at I_z
+        TC = {2e-4, '1/K'};   % Relative change of V_z with the temperature
+        C = {100, 'pF'};      % Capacitance of the junction
+        T_j = {298.15, 'K'};  % Temperature of the junction
+    end
+
+    variables
+        u = {value = {0, 'V'}, priority = priority.low};  % Voltage of the junction
+        i_j = {0, 'A'};                                   % Current besides that of the capacitance
+    end
+
+    parameters(Access = private)
+        v_t = electronics.semiconductors.thermal_voltage(T_j);
+        I_f = I_z / (exp((V_f - R_s * I_z) / v_t) - 1);
+        V_b = V_z * (1 + TC * (T_j - {298.15, 'K'})) - R_s * I_z;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        field = C * u^2 / 2;
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = R_s * i^2 + u * i_j;
+    end
+
+    equations
+        assert(V_z > {0, 'V'} && I_z > {0, 'A'} && V_k > {0, 'V'}, 'V_z, I_z and V_k must be greater than 0');
+        assert(T_j > {0, 'K'} && C > {0, 'F'}, 'T_j and C must be greater than 0');
+        assert(R_s >= {0, 'Ohm'} && V_f > R_s * I_z, 'R_s must be 0 Ohm or more and V_f greater than R_s*I_z');
+        assert(V_b > 3 * V_k, 'V_z must be greater than 3 V_k + R_s*I_z');
+        v == u + R_s * i;
+        i == i_j + C * der(u);
+        law : i_j == I_f * (electronics.semiconductors.growth(u / v_t) - 1) ...
+            - I_z * (electronics.semiconductors.growth(-(u + V_b) / V_k) - exp(-V_b / V_k));
+    end
+
+    faults
+        fault shorted
+            % It conducts in both directions, with R_s in series
+            parameters
+                resistance = {1, 'Ohm'};  % Resistance of the short circuit
+            end
+            equations
+                assert(resistance > {0, 'Ohm'}, 'resistance must be greater than 0 Ohm');
+                law : u == resistance * i_j;
+            end
+        end
+    end
+end

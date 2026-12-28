@@ -1,0 +1,88 @@
+component optocoupler
+    % Optocoupler
+    % A light-emitting diode between p and n that opens a transistor between c and e. Nothing connects both sides.
+    %
+    % Assumptions: the current of the transistor is proportional to that of the diode, and follows it with one time constant. The junction of the diode has 25 degC and a capacitance that does not depend on the voltage.
+    % Equations: the diode takes i_f = I (exp(v_f/(n_e v_t)) - 1) with V_f at I_f, and C_in dv_f/dt besides. T di_o/dt = CTR i_f - i_o with T = t_r/log(9), where t_r is the time from 10 % to 90 %.
+    % The transistor lets i_o (1 - exp(-v_ce/V_k)) + G_off v_ce pass, where V_k gives V_sat at the current I_sat with I_f in the diode. Against its direction it blocks.
+    % Energy: stores C_in v_f^2/2; both sides make heat.
+    % Limits: the ratio CTR of a real part depends on the current and falls with age; take it for the current that matters.
+    % The default values are typical of a part with a single transistor.
+
+    parameters
+        CTR = 1;                  % Current of the transistor relative to that of the diode, far from saturation
+        I_f = {5, 'mA'};          % Current of the diode for which V_f and V_sat hold
+        V_f = {1.2, 'V'};         % Voltage of the diode at I_f
+        n_e = 1.8;                % Emission coefficient of the diode
+        C_in = {30, 'pF'};        % Capacitance of the diode
+        V_sat = {0.15, 'V'};      % Voltage of the transistor at I_sat
+        I_sat = {1, 'mA'};        % Current of the transistor for which V_sat holds, less than CTR*I_f
+        t_r = {4, 'us'};          % Time in which the current rises from 10 % to 90 %
+        G_off = {1e-9, '1/Ohm'};  % Conductance of the transistor in the dark
+    end
+
+    nodes
+        p = foundation.electrical.electrical;  % +:left
+        n = foundation.electrical.electrical;  % -:left
+        c = foundation.electrical.electrical;  % c:right
+        e = foundation.electrical.electrical;  % e:right
+    end
+
+    variables
+        i_in = {0, 'A'};                                                          % Current from p to n
+        i_c = {0, 'A'};                                                           % Current from c to e
+        i_f = {0, 'A'};                                                           % Current that makes light
+        v_in = {value = {0, 'V'}, priority = priority.low};                       % Voltage of the diode
+        i_o = {value = {0, 'A'}, priority = priority.high, nominal = {1, 'mA'}};  % Current that the light allows
+    end
+
+    branches
+        i_in : p.i -> n.i;
+        i_c : c.i -> e.i;
+    end
+
+    parameters(Access = private)
+        left = 1;  % Light that age has left, as a share
+        v_t = n_e * electronics.semiconductors.thermal_voltage({298.15, 'K'});
+        T = t_r / log(9);
+        V_k = -V_sat / log(1 - I_sat / (CTR * I_f));
+    end
+
+    intermediates(Access = private)
+        v_ce = c.v - e.v;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        field = C_in * v_in^2 / 2;
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = v_in * i_f + v_ce * i_c;
+    end
+
+    equations
+        assert(CTR > 0 && I_f > {0, 'A'} && V_f > {0, 'V'} && n_e > 0, 'CTR, I_f, V_f and n_e must be greater than 0');
+        assert(V_sat > {0, 'V'} && I_sat > {0, 'A'} && I_sat < CTR * I_f, 'V_sat must be greater than 0 V and I_sat between 0 A and CTR*I_f');
+        assert(t_r > {0, 's'} && G_off > {0, '1/Ohm'} && C_in > {0, 'F'}, 't_r, G_off and C_in must be greater than 0');
+        v_in == p.v - n.v;
+        i_in == i_f + C_in * der(v_in);
+        i_f == I_f * (electronics.semiconductors.growth(v_in / v_t) - 1) / (exp(V_f / v_t) - 1);
+        light : T * der(i_o) == CTR * left * nozc(max(i_f, {0, 'A'})) - i_o;
+        i_c == i_o * nozc(if v_ce > {0, 'V'}, 1 - exp(-v_ce / V_k) else 0 end) + G_off * v_ce;
+    end
+
+    faults
+        fault aged
+            % The diode gives less light
+            parameters
+                share = 0.5;  % Light that is left, as a share
+            end
+            changes
+                left = 1 - (1 - share) * severity;
+            end
+            equations
+                assert(share > 0 && share <= 1, 'share must be greater than 0 and at most 1');
+            end
+        end
+    end
+end

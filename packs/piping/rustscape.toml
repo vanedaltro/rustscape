@@ -1,0 +1,5 @@
+[package]
+name = "piping"
+version = "0.1.0"
+description = "Pumps, fans, valves, pipes, tanks and heating circuits for water and air"
+license = "MIT"

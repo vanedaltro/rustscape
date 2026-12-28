@@ -1,0 +1,6 @@
+enumeration motion
+    % How a cam lifts its follower
+    cycloidal = 0   % Without a jump of the acceleration
+    harmonic = 1    % With the smallest largest speed, and a jump of the acceleration at both ends
+    polynomial = 2  % Polynomial of the fifth degree, without a jump of the acceleration
+end

@@ -1,0 +1,31 @@
+component (Hidden = true) gate_table
+    % What a gate computes, for signals
+    % Equations: those of electronics.digital.gate_kind. A signal counts as 1 above 0.5.
+
+    parameters
+        kind = electronics.digital.gate_kind.and_gate;
+    end
+
+    inputs
+        a = 0;  % a:left
+        b = 0;  % b:left
+    end
+
+    outputs
+        y = 0;  % y:right
+    end
+
+    parameters(Access = private)
+        k = double(kind);
+        inverts = k == 3 || k == 4 || k == 6 || k == 8;
+    end
+
+    intermediates(Access = private)
+        sum = (if a > 0.5, 1 else 0 end) + (if k < 7 && b > 0.5, 1 else 0 end);
+        plain = if k == 1 || k == 3, sum > 1.5 elseif k == 5 || k == 6, sum > 0.5 && sum < 1.5 else sum > 0.5 end;
+    end
+
+    equations
+        y == (if (plain && ~inverts) || (~plain && inverts), 1 else 0 end);
+    end
+end

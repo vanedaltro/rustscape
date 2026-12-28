@@ -1,0 +1,78 @@
+component voltage_control
+    % Control of a converter
+    % Finds the share duty of the pulses with which the output v of a converter stays at V_set, and never asks the coil for more than I_most.
+    %
+    % Assumptions: it acts continuously, and measures voltage and current without error.
+    % Equations: two controls in a row. The outer one makes the wanted current of the coil i_ref = min(max(K_v e + z, 0), I) from e = V - v, where V rises from 0 V to V_set within t_soft. The inner one makes duty = min(max(K_i (i_ref - i) + y, 0), d_most).
+    % The integrals follow dz/dt = (i_ref - z)/T_v and dy/dt = (duty - y)/T_i, so that they do not run on while a limit holds.
+    % I is the smaller one of I_most and the input limit. While enable is 0.5 or less, duty is 0 and both integrals go back to 0.
+    % Energy: exchanges none.
+    % Limits: with pulses, the ripple of the current also reaches duty, which costs a little accuracy of the current and not of the voltage.
+    % If the current of the coil ends in each period, the inner control becomes slow, and the output swings and rises too high at the start. For a converter without synchronous = true, give I_light about 0.1 I_most:
+    % the share is then at most d_most i_ref/I_light. The voltage stays exact, but i_ref is more than the current that flows.
+    % electronics.data_sheets.converter_control finds K_v, T_v, K_i and T_i for a coil and a capacitor.
+    % The default values suit a converter from 12 V with 22 uH, 100 uF and 200 kHz.
+
+    parameters
+        V_set = {5, 'V'};     % Voltage of the output
+        I_most = {3, 'A'};    % Largest current of the coil
+        d_most = 0.9;         % Largest share
+        t_soft = {2, 'ms'};   % Time in which the output rises at the start
+        K_v = {1.4, 'A/V'};   % Gain of the control of the voltage
+        T_v = {0.2, 'ms'};    % Its integral time
+        K_i = {0.15, '1/A'};  % Gain of the control of the current
+        T_i = {36, 'us'};     % Its integral time
+        I_light = {0, 'A'};   % Wanted current below which duty is limited, or 0 A for no such limit
+    end
+
+    inputs
+        v = {0, 'V'};         % Voltage of the output, v:left
+        i = {0, 'A'};         % Current of the coil, iL:left
+        limit = {1000, 'A'};  % Another limit for the current of the coil, lim:left
+        enable = 1;           % on:left
+    end
+
+    outputs
+        duty = 0;          % d:right
+        i_ref = {0, 'A'};  % Wanted current of the coil, ir:right
+    end
+
+    variables
+        z = {value = {0, 'A'}, priority = priority.high};
+        y = {value = 0, priority = priority.high};
+    end
+
+    variables(Event = true, Access = private)
+        t_on = {0, 's'};  % Time at which it was enabled
+    end
+
+    intermediates(Access = private)
+        most = min(I_most, limit);
+        i_free = K_v * (V_set * nozc(min((time - t_on) / t_soft, 1)) - v) + z;
+        d_free = K_i * (i_ref - i) + y;
+        d_now = d_most * (if I_light > {0, 'A'}, nozc(min(i_ref / I_light, 1)) else 1 end);
+    end
+
+    events
+        when edge(enable > 0.5)
+            t_on = time;
+        end
+    end
+
+    equations
+        assert(V_set > {0, 'V'} && I_most > {0, 'A'} && t_soft > {0, 's'}, 'V_set, I_most and t_soft must be greater than 0');
+        assert(d_most > 0 && d_most <= 1, 'd_most must be greater than 0 and at most 1');
+        assert(K_v > {0, 'A/V'} && K_i > {0, '1/A'} && T_v > {0, 's'} && T_i > {0, 's'}, 'K_v, K_i, T_v and T_i must be greater than 0');
+        assert(I_light >= {0, 'A'}, 'I_light must be 0 A or more');
+        i_ref == nozc(min(max(i_free, {0, 'A'}), max(most, {0, 'A'})));
+        if enable > 0.5
+            duty == nozc(min(max(d_free, 0), d_now));
+            der(z) == (i_ref - z) / T_v;
+            der(y) == (duty - y) / T_i;
+        else
+            duty == 0;
+            der(z) == -z / T_i;
+            der(y) == -y / T_i;
+        end
+    end
+end

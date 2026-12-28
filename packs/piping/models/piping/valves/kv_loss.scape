@@ -1,0 +1,11 @@
+function dp = kv_loss(Kv, mdot, rho, dp_laminar)
+    % Pressure difference of a liquid at a valve from its flow coefficient
+    % The inverse of piping.valves.kv_flow without choking. A search for the flows of a circuit finds its way better from this side, because the slope never becomes infinite.
+    % Equations: with x = (mdot/Kv)^2 {1, 'bar'}/(rho {1000, 'kg/m^3'}), dp^2 = x^2/2 + x sqrt(x^2/4 + dp_laminar^2).
+    definitions
+        x = (mdot / Kv)^2 * {1, 'bar'} / (rho * {1000, 'kg/m^3'});
+        % The square root of x, with the sign of the flow
+        root = mdot / Kv * sqrt({1, 'bar'} / (rho * {1000, 'kg/m^3'}));
+        dp = root * sqrt(x / 2 + sqrt(x^2 / 4 + dp_laminar^2));
+    end
+end

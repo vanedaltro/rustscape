@@ -1,0 +1,79 @@
+component toggle
+    % Toggle
+    % Two links with a knee between them. Pushing the knee into line moves the slide little and with a very large
+    % force, as in presses, clamps and stone crushers.
+    %
+    % Assumptions: the links are stiff and have no mass or play, and the joints have no friction. One link is fixed to
+    % the frame G, on which the slide P moves along the line through its joint. The force at the knee acts across this
+    % line.
+    % Equations: height is the distance of the knee from the line, and the slide is at x = sqrt(first^2 - height^2) +
+    % sqrt(second^2 - height^2). With slope = -dx/dheight, v_P = slope * v_K and f_K = -slope * f_P. The speed of K is
+    % positive if the knee moves toward the line from above, and that of P if it moves away from the fixed joint.
+    % Forces are positive if they act on K and P.
+    % Energy: passes on all of it at each moment.
+    % Limits: with the links in line slope is zero, and no force on the slide moves the knee. It may go through and
+    % come out below, where height is negative. The run stops if a link would stand across the line.
+
+    nodes
+        K = foundation.mechanical.translational.translational;  % K:left
+        P = foundation.mechanical.translational.translational;  % P:right
+        G = foundation.mechanical.translational.translational;  % G:bottom
+    end
+
+    parameters
+        first = {150, 'mm'};   % Length of the link at the frame
+        second = {150, 'mm'};  % Length of the link at the slide
+    end
+
+    variables
+        height = {value = {40, 'mm'}, priority = priority.high};  % Distance of the knee from the line
+        v_K = {0, 'm/s'};                                         % Speed of the knee toward the line
+        v_P = {0, 'm/s'};                                         % Speed of the slide relative to the frame
+        f_K = {0, 'N'};                                           % Force on the knee
+        f_P = {0, 'N'};                                           % Force on the slide
+    end
+
+    branches
+        f_K : K.f -> G.f;
+        f_P : P.f -> G.f;
+    end
+
+    intermediates(ExternalAccess = observe)
+        x = sqrt(first^2 - height^2) + sqrt(second^2 - height^2);                        % Position of the slide
+        slope = height / sqrt(first^2 - height^2) + height / sqrt(second^2 - height^2);  % Way of the slide for a small way of the knee
+    end
+
+    intermediates(Access = private, Energy = stored)
+        nothing = {0, 'J'};
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = {0, 'W'};
+    end
+
+    equations
+        assert(first > {0, 'm'} && second > {0, 'm'}, 'first and second must be greater than 0 mm');
+        assert(abs(height) < 0.999 * min(first, second), 'a link stands across the line');
+        v_K == K.v - G.v;
+        v_P == P.v - G.v;
+        der(height) == -v_K;
+        joint : v_P == slope * v_K;
+        f_K == -slope * f_P;
+    end
+
+    faults
+        fault broken
+            % A pin is broken, so knee and slide move by themselves
+            parameters
+                drag = {1e-6, 'N*s/m'};  % What still holds loose ends, for the slip between both
+            end
+            changes
+                warmth = drag * (v_P - slope * v_K)^2;
+            end
+            equations
+                assert(drag >= {0, 'N*s/m'}, 'drag must be 0 N*s/m or more');
+                joint : f_P == drag * (v_P - slope * v_K);
+            end
+        end
+    end
+end

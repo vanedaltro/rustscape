@@ -1,0 +1,27 @@
+component converter_from_cells
+    % Converter from two cells to 5 V, as pulses and as averages
+    % Both converters get the same share of the time. The averages show the mean voltage in few steps, and the pulses also the ripple of the coil current.
+    %
+    % Run: 5 ms
+    % Expect: mean.i_L = 1.00 A
+
+    components
+        supply = foundation.electrical.sources.dc_voltage(v0 = {7.4, 'V'});
+        share = foundation.signal.sources.constant(c = 0.6932);
+        mean = electronics.converters.step_down(synchronous = true);
+        real = electronics.converters.step_down(model = electronics.drivers.detail.pulses, synchronous = true);
+        store_1 = foundation.electrical.elements.capacitor(c = {100, 'uF'}, vc.value = {5, 'V'});
+        store_2 = foundation.electrical.elements.capacitor(c = {100, 'uF'}, vc.value = {5, 'V'});
+        load_1 = foundation.electrical.elements.resistor(R = {5, 'Ohm'});
+        load_2 = foundation.electrical.elements.resistor(R = {5, 'Ohm'});
+        ground = foundation.electrical.elements.reference;
+    end
+
+    connections
+        connect(share.y, mean.duty, real.duty);
+        connect(supply.p, mean.p, real.p);
+        connect(mean.o, store_1.p, load_1.p);
+        connect(real.o, store_2.p, load_2.p);
+        connect(supply.n, mean.n, real.n, store_1.n, store_2.n, load_1.n, load_2.n, ground.V);
+    end
+end

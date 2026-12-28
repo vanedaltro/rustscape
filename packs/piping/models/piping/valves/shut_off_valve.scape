@@ -1,0 +1,44 @@
+component shut_off_valve < piping.valves.valve_body(Kv_now = bar_flow * (Kv_one / sqrt(K_open) * leak + (1 - leak) * Kv_one * free / sqrt(1 + (K_open - 1) * free^2)), open_share = free, F_L = 0.7)
+    % Gate, ball or butterfly valve
+    % A valve that opens and closes a pipe. The signal s goes from 0 for closed to 1 for fully open.
+    %
+    % Assumptions: the valve holds no liquid. Its section is that of the pipe.
+    % Equations: dp = K rho/2 (V/area)^2, where area is that of the pipe and K = K_open + what the position adds. The latter comes from the measurements of
+    % J. Weisbach, see piping.valves.shut_off_share. The liquid boils as in piping.valves.control_valve.
+    % Mass: passes on all of it.
+    % Energy: passes on all of it, so the liquid becomes warmer as its pressure falls.
+    % Limits: modern valves differ from the measured ones, most of all when nearly closed; use control_valve with points where a data sheet has them.
+    % The default values are typical of a ball valve in a pipe of one inch.
+
+    inputs
+        s = 1;  % s:top
+    end
+
+    parameters
+        kind = piping.valves.shut_off_kind.ball;  % How the valve closes
+        diameter = {25, 'mm'};                    % Inner diameter of the pipe
+        K_open = 0.1;                             % Loss coefficient when fully open
+    end
+
+    parameters(Access = private)
+        Kv_one = value(pi * diameter^2 / 4 * sqrt(2 * {1, 'bar'} / {1000, 'kg/m^3'}), 'm^3/hr');  % Kv at a loss coefficient of one
+    end
+
+    intermediates
+        free = piping.valves.shut_off_share(kind, s);
+    end
+
+    equations
+        assert(diameter > {0, 'm'}, 'diameter must be greater than 0 m');
+        assert(K_open > 0, 'K_open must be greater than 0');
+    end
+
+    faults
+        fault stuck
+            % The valve does not move any more
+            changes
+                free = frozen(free);
+            end
+        end
+    end
+end

@@ -1,0 +1,83 @@
+component pulley_block < driveline.heated
+    % Pulley block
+    % A rope that runs several times between a fixed and a moving block, so that a small force lifts a heavy load
+    % slowly.
+    %
+    % Assumptions: the falls of the rope are parallel, the rope and its sheaves have no mass or weight, and the upper
+    % block is fixed. Each sheave passes on the share efficiency of the force of the rope.
+    % Equations: the load moves by 1/falls of the way of the rope P. Its force is that of all falls: F * (e^leads +
+    % e^(leads + 1) + ... + e^(leads + falls - 1)) with F at P and e = efficiency while it is lifted, and with
+    % 1/efficiency instead while it comes down. The rope stretches by x, and F is stiffness/len * (x + damping_time *
+    % der(x)), or zero if this is negative or the rope is slack. The speed of P is positive if the rope is drawn out,
+    % and that of L if the load goes up.
+    % Energy: stores stiffness * x^2/(2 len) and makes heat of the losses.
+    % Limits: the rope never pushes: if something else lifts the load, it becomes slack. Below about slow at the rope
+    % the losses fade out, so a load at rest needs the same force as without them. leads counts the sheaves that the
+    % rope passes between P and the first fall.
+    % The default values are typical of a hand hoist with a rope of 10 mm.
+
+    nodes
+        P = foundation.mechanical.translational.translational;  % P:left
+        L = foundation.mechanical.translational.translational;  % L:right
+    end
+
+    parameters
+        falls = 4;                 % Falls of the rope that carry the load
+        leads = 1;                 % Sheaves between P and the first fall
+        efficiency = 0.96;         % Share of the force that one sheave passes on
+        stiffness = {2e5, 'N'};    % Force for each part of stretch of the rope
+        len = {20, 'm'};           % Length of the rope
+        damping_time = {5, 'ms'};  % Damping of the rope relative to its stiffness
+        slow = {1, 'mm/s'};        % Speed of the rope below which the losses fade out
+    end
+
+    variables
+        x = {value = {0, 'm'}, priority = priority.high};  % Stretch of the rope; negative if it is slack
+        v_P = {0, 'm/s'};                                  % Speed at which the rope is drawn out
+        v_L = {0, 'm/s'};                                  % Speed of the load upward
+        F = {0, 'N'};                                      % Force of the rope at P
+        f_P = {0, 'N'};                                    % Force from P into the rope
+        f_L = {0, 'N'};                                    % Force from L into the lower block
+    end
+
+    branches
+        f_P : P.f -> *;
+        f_L : L.f -> *;
+    end
+
+    intermediates(Access = private)
+        rate = stiffness / len;
+        tight = rate * max(x, {0, 'm'});
+        turning = tanh(falls * v_L / slow);
+        shares = efficiency.^(turning * ((0:falls - 1) + leads));
+    end
+
+    intermediates(ExternalAccess = observe)
+        gain = sum(shares);  % Force on the load relative to that at P
+    end
+
+    intermediates(Access = private, Energy = stored)
+        kept = rate * max(x, {0, 'm'})^2 / 2;
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = (F - tight) * (v_P - falls * v_L) + F * v_L * (falls - gain);
+    end
+
+    equations
+        assert(falls >= 1 && mod(falls, 1) == 0, 'falls must be a whole number from 1');
+        assert(leads >= 0 && mod(leads, 1) == 0, 'leads must be a whole number from 0');
+        assert(efficiency > 0 && efficiency <= 1, 'efficiency must be greater than 0 and at most 1');
+        assert(stiffness > {0, 'N'}, 'stiffness must be greater than 0 N');
+        assert(len > {0, 'm'}, 'len must be greater than 0 m');
+        assert(damping_time >= {0, 's'}, 'damping_time must be 0 s or greater');
+        assert(slow > {0, 'm/s'}, 'slow must be greater than 0 mm/s');
+        v_P == P.v;
+        v_L == L.v;
+        der(x) == v_P - falls * v_L;
+        F == mechanics.ropes.tension(x, rate, damping_time, v_P - falls * v_L, 1e-5 * len);
+        f_P == F;
+        f_L == -gain * F;
+        heat == warmth;
+    end
+end

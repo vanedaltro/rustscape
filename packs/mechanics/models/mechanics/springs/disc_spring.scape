@@ -1,0 +1,54 @@
+component disc_spring < mechanics.springs.elastic( ...
+    force = if x > {0, 'm'}, parallel * scale * u * ((rise - u) * (rise - u / 2) + 1) else {0, 'N'} end, ...
+    held = if x > {0, 'm'}, series * parallel * scale * thickness * ((rise^2 + 1) * u^2 / 2 - rise * u^3 / 2 + u^4 / 8) else {0, 'J'} end, ...
+    room = series * cone, ...
+    share = friction * (parallel - 1))
+    % Disc springs
+    % A stack of slightly conical discs, which carry a large load on a short way.
+    %
+    % Assumptions: the discs keep a cross-section that only turns, as J. O. Almen and A. Laszlo assumed, are pressed
+    % at their edges and have no mass.
+    % Equations: with u = x/(series * thickness), rise = cone/thickness and q = outer/inner, one disc has the force 4
+    % * modulus/(1 - poisson^2) * thickness^4/(K * outer^2) * u * ((rise - u) * (rise - u/2) + 1), where K = ((q -
+    % 1)/q)^2/((q + 1)/(q - 1) - 2/log(q))/pi. Discs in parallel add their forces, those in series their ways. When
+    % all of them are flat, after series * cone, block_stiffness and block_damping act too.
+    % Energy: stores the integral of the force. The friction between parallel discs makes heat.
+    % Limits: friction is the share of the force for each pair of discs that lie in each other. The discs only push.
+    % If cone is more than 1.41 times the thickness, the force falls again before the disc is flat, and it can snap
+    % through. Near flat, real discs become stiffer because they roll on each other; the equation holds up to about
+    % three quarters of the way.
+    % The default values are those of a steel disc for about 5 kN.
+
+    parameters
+        outer = {50, 'mm'};      % Outer diameter
+        inner = {25.4, 'mm'};    % Inner diameter
+        thickness = {2, 'mm'};   % Thickness of one disc
+        cone = {1.4, 'mm'};      % Height of the cone of one disc without load
+        parallel = 1;            % Discs that lie in each other
+        series = 1;              % Groups of them, one against the other
+        modulus = {206, 'GPa'};  % Young's modulus
+        poisson = 0.3;           % Poisson's ratio
+    end
+
+    parameters(Access = private)
+        q = outer / inner;
+        K = ((q - 1) / q)^2 / ((q + 1) / (q - 1) - 2 / log(q)) / pi;
+        scale = 4 * modulus / (1 - poisson^2) * thickness^4 / (K * outer^2);
+        rise = cone / thickness;
+    end
+
+    intermediates(Access = private)
+        u = x / (series * thickness);
+    end
+
+    equations
+        assert(inner > {0, 'm'} && outer > inner, 'inner must be greater than 0 mm, and outer must be greater');
+        assert(thickness > {0, 'm'}, 'thickness must be greater than 0 mm');
+        assert(cone > {0, 'm'}, 'cone must be greater than 0 mm');
+        assert(parallel >= 1 && mod(parallel, 1) == 0, 'parallel must be a whole number from 1');
+        assert(series >= 1 && mod(series, 1) == 0, 'series must be a whole number from 1');
+        assert(modulus > {0, 'Pa'}, 'modulus must be greater than 0 GPa');
+        assert(poisson >= 0 && poisson < 0.5, 'poisson must be 0 or greater and less than 0.5');
+        assert(friction * (parallel - 1) < 1, 'friction must be less than 1/(parallel - 1)');
+    end
+end

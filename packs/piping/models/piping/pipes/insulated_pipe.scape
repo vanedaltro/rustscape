@@ -1,0 +1,37 @@
+component insulated_pipe < piping.pipes.wrapped_pipe(resistance_length = layers + 1 / (pi * hull * h_outside))
+    % Insulated pipe
+    % A pipe with a wall and a layer of insulation, which gives off heat to the air at H.
+    %
+    % Assumptions: those of foundation.thermal_liquid.elements.pipe for the flow, and heat that passes only straight through the layers. The wall takes up heat, the
+    % insulation does not.
+    % Equations: for a length of one, the resistance between wall and air is ln(d_2/d_1)/(2 pi k_wall) + ln(d_3/d_2)/(2 pi k_insulation) + 1/(pi d_3 h_outside)
+    % with the diameters d_1 of the pipe inside, d_2 of the wall and d_3 of the insulation. The liquid gives its heat to the wall as in
+    % foundation.fluid.wall_heat_transfer.
+    % Mass: stores the liquid.
+    % Energy: stores that of liquid and wall. Friction warms the liquid.
+    % Limits: more segments follow the temperature along the pipe better. h_outside holds convection and radiation together, about 10 W/(m^2 K) in still air.
+    % The default values are typical of a steel pipe of one inch in a cellar.
+
+    parameters
+        h_outside = {10, 'W/(m^2*K)'};  % Heat transfer to the air
+    end
+
+    equations
+        assert(h_outside > {0, 'W/(m^2*K)'}, 'h_outside must be greater than 0 W/(m^2*K)');
+    end
+
+    faults
+        fault wet
+            % Water in the insulation makes it conduct better
+            parameters
+                factor = 4;  % Conductivity relative to that before
+            end
+            changes
+                k_insulation = k_insulation * (1 + (factor - 1) * severity);
+            end
+            equations
+                assert(factor > 0, 'factor must be greater than 0');
+            end
+        end
+    end
+end

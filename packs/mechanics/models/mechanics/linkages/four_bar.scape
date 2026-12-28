@@ -1,0 +1,58 @@
+component four_bar < mechanics.linkages.turned_shaft(moved = (reach_x * -a_y + reach_y * a_x) / (reach_x * -c_y + reach_y * c_x))
+    % Four-bar linkage
+    % A crank and a rocker that a coupler joins. Depending on the lengths, a turning crank makes the rocker swing or
+    % turn unevenly.
+    %
+    % Assumptions: the links are stiff and have no mass or play, the joints have no friction, and both bearings are
+    % fixed.
+    % Equations: the bearing of the crank S lies at zero and that of the rocker O at the distance frame. The angles of
+    % both are counted from the line between the bearings. The coupler keeps its length, which gives the angle of the
+    % rocker, turned, and by its rate the ratio moved = w_O/w. The torques follow from t_S = -moved * t_O. Both are
+    % positive if they act on the linkage.
+    % Energy: passes on all of it at each moment.
+    % Limits: the same lengths fit together in two ways. Seen from the bearing of the rocker, its pin lies clockwise
+    % of the pin of the crank, or counter-clockwise if crossed is true. The run stops where coupler and rocker come
+    % into line, because S cannot turn any further there. After F. Grashof the crank turns all around if it is the
+    % shortest link, and it and the longest one together are shorter than the other two. If O drives, crank and
+    % coupler in line are a dead point, which only an inertia on S passes.
+
+    parameters
+        crank = {40, 'mm'};     % Length of the crank at S
+        coupler = {120, 'mm'};  % Length of the coupler
+        rocker = {80, 'mm'};    % Length of the rocker at O
+        frame = {100, 'mm'};    % Distance between both bearings
+        crossed = false;        % Take the second way in which the links fit together?
+    end
+
+    intermediates(Access = private)
+        % Position of the pin of the crank, and its distance from the bearing of the rocker
+        a_x = crank * cos(angle);
+        a_y = crank * sin(angle);
+        far = sqrt((a_x - frame)^2 + a_y^2);
+        % With a crank shorter than the frame this direction swings around 180 degrees, with a longer one it turns with
+        % the crank.
+        towards = if crank < frame, pi - atan2(a_y, frame - a_x) ...
+            else angle + atan2(frame * sin(angle), crank - frame * cos(angle)) end;
+        inside = (rocker^2 + far^2 - coupler^2) / (2 * rocker * far);
+        corner = acos(min(max(inside, 1e-9 - 1), 1 - 1e-9));
+        c_x = rocker * cos(turned);
+        c_y = rocker * sin(turned);
+        reach_x = a_x - frame - c_x;
+        reach_y = a_y - c_y;
+    end
+
+    intermediates(ExternalAccess = observe)
+        turned = towards + (if crossed, corner else -corner end);  % Angle of the rocker
+    end
+
+    equations
+        assert(crank > {0, 'm'}, 'crank must be greater than 0 mm');
+        assert(coupler > {0, 'm'}, 'coupler must be greater than 0 mm');
+        assert(rocker > {0, 'm'}, 'rocker must be greater than 0 mm');
+        assert(frame > {0, 'm'}, 'frame must be greater than 0 mm');
+        assert(abs(crank - frame) > 1e-6 * frame, 'crank and frame must have different lengths');
+        assert(2 * max(max(crank, coupler), max(rocker, frame)) < crank + coupler + rocker + frame, ...
+            'the longest link must be shorter than the other three together');
+        assert(abs(inside) < 1 - 1e-9, 'the links do not reach each other at this angle');
+    end
+end

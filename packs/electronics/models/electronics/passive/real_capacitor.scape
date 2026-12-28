@@ -1,0 +1,64 @@
+component real_capacitor < foundation.electrical.branch
+    % Capacitor with its losses, inductance and loss of capacitance
+    % A capacitor as it is on a board: ceramic ones lose capacitance under voltage, and all have a resistance and an inductance in series and a leakage.
+    %
+    % Assumptions: the resistance does not depend on the frequency or the temperature.
+    % Equations: v = v_c + ESR i + ESL di/dt and i = C dv_c/dt + v_c/R_leak. With bias = true, C = C_0/(1 + (v_c/V_half)^2), otherwise C = C_0.
+    % Energy: stores ESL i^2/2 and C_0 v_c^2/2, or C_0 V_half^2/2 log(1 + (v_c/V_half)^2) with bias.
+    % Limits: ESL must be above 0 H; for a capacitor without it use foundation.electrical.elements.capacitor. Data sheets often give the capacitance that is left at one voltage V as a share s:
+    % V_half = V sqrt(s/(1 - s)).
+    % The default values are typical of a ceramic capacitor of 10 uF for 25 V.
+
+    parameters
+        C_0 = {10, 'uF'};       % Capacitance without voltage
+        ESR = {4, 'mOhm'};      % Resistance in series
+        ESL = {1, 'nH'};        % Inductance in series
+        R_leak = {50, 'MOhm'};  % Resistance of the leakage
+        bias = false;           % Does the capacitance fall with the voltage?
+        V_half = {8, 'V'};      % Voltage at which half of the capacitance is left, with bias
+    end
+
+    variables
+        v_c = {value = {0, 'V'}, priority = priority.high};  % Voltage of the plates
+        i_l = {value = {0, 'A'}, priority = priority.low};   % Current of the inductance
+    end
+
+    intermediates(Access = private)
+        x = v_c / V_half;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        field = ESL * i_l^2 / 2 + C_0 / 2 * (if bias, V_half^2 * log(1 + x^2) else v_c^2 end);
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = ESR * i_l^2 + v_c^2 / R_leak;
+    end
+
+    equations
+        assert(C_0 > {0, 'F'} && ESL > {0, 'H'}, 'C_0 and ESL must be greater than 0');
+        assert(ESR >= {0, 'Ohm'} && R_leak > {0, 'Ohm'}, 'ESR must be 0 Ohm or more and R_leak greater than 0 Ohm');
+        assert(V_half > {0, 'V'}, 'V_half must be greater than 0 V');
+        i == i_l;
+        v == v_c + ESR * i_l + ESL * der(i_l);
+        i_l == C_0 * (if bias, 1 / (1 + x^2) else 1 end) * der(v_c) + v_c / R_leak;
+    end
+
+    faults
+        fault worn
+            % Age has taken a part of the capacitance and raised the resistance. The energy of the lost part counts as lost.
+            parameters
+                share = 0.5;            % Capacitance that is left, as a share
+                added = {100, 'mOhm'};  % Growth of the resistance in series
+            end
+            changes
+                C_0 = C_0 * share;
+                ESR = ESR + added;
+            end
+            equations
+                assert(share > 0 && share <= 1, 'share must be greater than 0 and at most 1');
+                assert(added >= {0, 'Ohm'}, 'added must be 0 Ohm or more');
+            end
+        end
+    end
+end

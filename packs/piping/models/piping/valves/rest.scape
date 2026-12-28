@@ -1,0 +1,15 @@
+component (Hidden = true) rest
+    % What is left of one
+
+    inputs
+        s = 0;  % s:left
+    end
+
+    outputs
+        y = 1;  % y:right
+    end
+
+    equations
+        y == 1 - s;
+    end
+end

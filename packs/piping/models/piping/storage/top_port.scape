@@ -1,0 +1,18 @@
+component (Hidden = true) top_port < foundation.thermal_liquid.branch(port_distance = {1, 'mm'}, port_area = pi * diameter^2 / 4)
+    % Pipe that ends above the liquid of a tank
+    % A is outside and B in the tank. Liquid falls in from A at the pressure of the air, but none comes back.
+
+    parameters
+        diameter = {25, 'mm'};           % Inner diameter of the port
+        p_environment = {101325, 'Pa'};  % Pressure of the air
+    end
+
+    intermediates
+        over = A.p - p_environment;
+    end
+
+    equations
+        assert(diameter > {0, 'm'}, 'the diameter of the port must be greater than 0 m');
+        mdot == piping.valves.kv_flow(port_area * sqrt(2 * {1, 'bar'} / {1000, 'kg/m^3'}), nozc(max(over, 1e-6 * over)), rho, {1e9, 'Pa'}, {1, 'Pa'});
+    end
+end

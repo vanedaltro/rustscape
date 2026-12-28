@@ -1,0 +1,40 @@
+component curve_spring < mechanics.springs.elastic( ...
+    force = tablelookup(ways, forces, x), ...
+    held = sum(first .* part + slopes .* part.^2 / 2), ...
+    room = travel)
+    % Spring with a measured curve
+    % A spring whose force is given at some points, for example one that becomes stiffer.
+    %
+    % Assumptions: the spring has no mass, and its force depends on its way only, apart from friction.
+    % Equations: the force lies on straight lines between the points forces over ways, and goes on along the first and
+    % the last of them outside. After travel, block_stiffness and block_damping act too.
+    % Energy: stores the area under the curve. Friction makes heat.
+    % Limits: a force of zero over a part of the curve is a gap. x is zero where the curve has its zero, and x at the
+    % start is the way by which it is pressed.
+
+    parameters
+        ways = {[0, 10, 20, 30], 'mm'};      % Ways of the points, which rise
+        forces = {[0, 100, 250, 500], 'N'};  % Forces at these points
+        travel = {40, 'mm'};                 % Way until it is solid
+    end
+
+    parameters(Access = private)
+        from = ways(:);
+        to = forces(:);
+        first = to(1:end - 1);
+        slopes = diff(to) ./ diff(from);
+        far = {1e6, 'm'};
+        start = from(1:end - 1);
+        lower = [-far; from(2:end - 1)];
+        upper = [from(2:end - 1); far];
+    end
+
+    intermediates(Access = private)
+        part = min(max(x, lower), upper) - start;
+    end
+
+    equations
+        assert(numel(ways) >= 2 && numel(ways) == numel(forces), 'ways and forces must have the same number of points, at least two');
+        assert(travel > max(ways(:)) || travel == max(ways(:)), 'travel must not be less than the last of ways');
+    end
+end

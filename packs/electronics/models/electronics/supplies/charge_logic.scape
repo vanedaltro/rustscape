@@ -1,0 +1,85 @@
+component charge_logic
+    % Steps of charging a lithium battery
+    % Tells a converter how much current a battery may get: little while it is nearly empty, then the full current until its voltage is reached and the current falls by itself, and then none until the battery has lost some charge.
+    %
+    % Assumptions: it measures without error.
+    % Equations: in the mode CAREFUL the limit is I_pre, until v reaches V_pre. In the mode CHARGES it is I_charge, and the control of the converter holds V_full. It ends when i has been below I_end for t_check while v is
+    % above 0.98 V_full. In the mode DONE nothing flows, until v falls below V_again.
+    % If v falls below 0.95 V_pre in the mode CHARGES, because the battery was emptied or exchanged, it is careful again.
+    % Energy: exchanges none.
+    % Limits: it knows neither the temperature nor a time after which something must be wrong.
+    % The default values are typical of a cell with 2.5 A*hr.
+
+    parameters
+        V_full = {4.2, 'V'};     % Voltage of the full battery
+        V_pre = {3, 'V'};        % Voltage from which on it gets the full current
+        V_again = {4.05, 'V'};   % Voltage below which it charges again
+        I_charge = {1.25, 'A'};  % Current of charging
+        I_pre = {0.125, 'A'};    % Current below V_pre
+        I_end = {0.125, 'A'};    % Current at which it ends
+        t_check = {50, 'ms'};    % Time for which the current must be small
+    end
+
+    inputs
+        v = {0, 'V'};  % Voltage of the battery, v:left
+        i = {0, 'A'};  % Current that is asked for, i:left
+    end
+
+    outputs
+        limit = {0, 'A'};  % Largest current now, lim:right
+        enable = 1;        % 0 when it is done, on:right
+    end
+
+    variables(Event = true, Access = private)
+        t_end = {1e30, 's'};  % Time at which it ends, if the current stays small
+    end
+
+    intermediates(Access = private)
+        small = i < I_end && v > 0.98 * V_full;
+    end
+
+    events
+        when edge(small)
+            t_end = time + t_check;
+        elsewhen edge(~small)
+            t_end = {1e30, 's'};
+        end
+    end
+
+    modecharts(ExternalAccess = observe)
+        step = modechart
+            modes
+                mode CAREFUL
+                    equations
+                        limit == I_pre;
+                        enable == 1;
+                    end
+                end
+                mode CHARGES
+                    equations
+                        limit == I_charge;
+                        enable == 1;
+                    end
+                end
+                mode DONE
+                    equations
+                        limit == {0, 'A'};
+                        enable == 0;
+                    end
+                end
+            end
+            transitions
+                CAREFUL -> CHARGES : v > V_pre;
+                CHARGES -> CAREFUL : v < 0.95 * V_pre;
+                CHARGES -> DONE : time >= t_end;
+                DONE -> CHARGES : v < V_again;
+            end
+        end
+    end
+
+    equations
+        assert(V_pre > {0, 'V'} && V_again > V_pre && V_full > V_again, 'V_pre, V_again and V_full must be greater than 0 V and rise in this order');
+        assert(I_pre > {0, 'A'} && I_end > {0, 'A'} && I_charge > I_pre && I_charge > I_end, 'I_pre and I_end must be greater than 0 A and less than I_charge');
+        assert(t_check > {0, 's'}, 't_check must be greater than 0 s');
+    end
+end

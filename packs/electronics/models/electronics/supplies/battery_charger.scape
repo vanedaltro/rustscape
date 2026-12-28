@@ -1,0 +1,56 @@
+component battery_charger
+    % Charger for a lithium battery
+    % Charges a battery between o and n from a higher voltage at p, first with a constant current and then with a constant voltage.
+    %
+    % Assumptions: those of electronics.converters.step_down, electronics.converters.voltage_control and electronics.supplies.charge_logic.
+    % Equations: those of its parts. The mean current of the coil is that into the battery.
+    % Energy: that of its parts: coil and capacitor store some, resistances and diode make heat.
+    % Limits: averages charge a battery for hours in a few steps, whereas pulses are made for some milliseconds. It may stay connected to the battery without a supply; the battery then gives it only the leakage R_leak. It is not a supply: without a battery, its output swings between
+    % about V_again and 1.15 V_full, which takes very many steps.
+    % The default values are typical of a charger for one cell from 5 V to 12 V.
+
+    parameters
+        model = electronics.drivers.detail.averages;  % Averages, or every pulse
+        V_full = {4.2, 'V'};                          % Voltage of the full battery
+        V_pre = {3, 'V'};                             % Voltage from which on it gets the full current
+        V_again = {4.05, 'V'};                        % Voltage below which it charges again
+        I_charge = {1.25, 'A'};                       % Current of charging
+        I_pre = {0.125, 'A'};                         % Current below V_pre
+        I_end = {0.125, 'A'};                         % Current at which it ends
+        V_in = {9, 'V'};                              % Usual voltage of the input, for the control
+        f = {500, 'kHz'};                             % Frequency of the pulses
+        L = {10, 'uH'};                               % Inductance of the coil
+        C = {47, 'uF'};                               % Capacitor at the output
+        R_leak = {1, 'MOhm'};                         % Resistance from o to n
+    end
+
+    parameters(Access = private)
+        [K_v, T_v, K_i, T_i] = electronics.data_sheets.converter_control(L, C, V_in, f);
+    end
+
+    nodes
+        p = foundation.electrical.electrical;  % in:left
+        n = foundation.electrical.electrical;  % gnd:bottom
+        o = foundation.electrical.electrical;  % out:right
+    end
+
+    components
+        stage = electronics.converters.step_down(model = model, f = f, L = L);                                                                                               % at(2, 1)
+        store = foundation.electrical.elements.capacitor(c = C, r = {5, 'mOhm'}, g = 1 / R_leak, vc = {value = 0.9 * V_full, priority = priority.high});                     % at(3, 1)
+        output = foundation.electrical.sensors.voltage;                                                                                                                      % at(4, 1)
+        logic = electronics.supplies.charge_logic(V_full = V_full, V_pre = V_pre, V_again = V_again, I_charge = I_charge, I_pre = I_pre, I_end = I_end);                     % at(4, 2)
+        control = electronics.converters.voltage_control(V_set = V_full, I_most = I_charge, d_most = 0.98, t_soft = {1, 'ms'}, K_v = K_v, T_v = T_v, K_i = K_i, T_i = T_i);  % at(3, 2)
+    end
+
+    connections
+        connect(p, stage.p);
+        connect(n, stage.n, store.n, output.n);
+        connect(stage.o, store.p, output.p, o);
+        connect(output.V, logic.v, control.v);
+        connect(control.i_ref, logic.i);
+        connect(logic.limit, control.limit);
+        connect(logic.enable, control.enable);
+        connect(stage.current, control.i);
+        connect(control.duty, stage.duty);
+    end
+end

@@ -1,0 +1,41 @@
+component constant_force_spring < mechanics.springs.elastic( ...
+    force = if x < {0, 'm'}, {0, 'N'} elseif x < run_in, full * x / run_in else full end, ...
+    held = if x < {0, 'm'}, {0, 'J'} elseif x < run_in, full * x^2 / run_in / 2 else full * (x - run_in / 2) end, ...
+    room = len)
+    % Constant-force spring
+    % A strip that is wound up by itself. Whoever draws it out feels almost the same force on the whole way.
+    %
+    % Assumptions: the strip has the same radius everywhere when it is free, and becomes straight where it leaves the
+    % coil.
+    % Equations: straightening a strip with the bending stiffness modulus * width * thickness^3/(12 * (1 - poisson^2))
+    % takes the energy stiffness/(2 * radius^2) for each metre, which is the force. It grows along a straight line on
+    % the way run_in.
+    % Energy: stores the energy of the straight part. Friction makes heat.
+    % Limits: C is the coil and R the end of the strip, which goes ahead of C when it is drawn out. After len the
+    % strip is at its end, and block_stiffness acts too. The end does not push.
+    % The default values are those of a steel strip for 10 N.
+
+    parameters
+        width = {15, 'mm'};       % Width of the strip
+        thickness = {0.2, 'mm'};  % Thickness of the strip
+        radius = {10.5, 'mm'};    % Radius of the coil without load
+        run_in = {80, 'mm'};      % Way on which the force grows
+        len = {600, 'mm'};        % Longest way
+        modulus = {206, 'GPa'};   % Young's modulus
+        poisson = 0.3;            % Poisson's ratio
+    end
+
+    parameters(Access = protected)
+        full = modulus * width * thickness^3 / (24 * (1 - poisson^2) * radius^2);
+    end
+
+    equations
+        assert(width > {0, 'm'}, 'width must be greater than 0 mm');
+        assert(thickness > {0, 'm'}, 'thickness must be greater than 0 mm');
+        assert(radius > thickness, 'radius must be greater than thickness');
+        assert(run_in > {0, 'm'}, 'run_in must be greater than 0 mm');
+        assert(len > run_in, 'len must be longer than run_in');
+        assert(modulus > {0, 'Pa'}, 'modulus must be greater than 0 GPa');
+        assert(poisson >= 0 && poisson < 0.5, 'poisson must be 0 or greater and less than 0.5');
+    end
+end

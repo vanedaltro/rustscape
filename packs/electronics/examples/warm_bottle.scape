@@ -1,0 +1,27 @@
+component warm_bottle
+    % Thermostat for a bottle, from battery cells
+    % Two cells warm 60 g of water to 37 degC and keep it there, in a room with 20 degC.
+    %
+    % Run: 900 s
+    % Expect: holder.T = 310 K
+
+    components
+        cells = electronics.supplies.battery_holder;
+        holder = electronics.devices.thermostat;
+        water = foundation.thermal.elements.mass(mass = {60, 'g'}, sp_heat = {4180, 'J/(kg*K)'}, T = {293.15, 'K'});
+        walls = foundation.thermal.elements.resistance(resistance = {4, 'K/W'});
+        fins = foundation.thermal.elements.resistance(resistance = {1, 'K/W'});
+        room = foundation.thermal.sources.constant_temperature(T0 = {293.15, 'K'});
+        zero = foundation.thermal.elements.reference;
+        ground = foundation.electrical.elements.reference;
+    end
+
+    connections
+        connect(cells.p, holder.p);
+        connect(cells.n, holder.n, ground.V);
+        connect(holder.H, water.M, walls.A);
+        connect(holder.C, fins.A);
+        connect(walls.B, fins.B, room.B);
+        connect(room.A, zero.H);
+    end
+end

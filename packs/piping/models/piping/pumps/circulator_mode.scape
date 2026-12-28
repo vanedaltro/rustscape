@@ -1,0 +1,6 @@
+enumeration circulator_mode
+    % What a circulator keeps
+    speed = 0         % The speed that the signal says
+    constant = 1      % The head that the signal says, whatever the flow is
+    proportional = 2  % A head that rises from half of what the signal says at zero flow to all of it at the last flow of the curve
+end

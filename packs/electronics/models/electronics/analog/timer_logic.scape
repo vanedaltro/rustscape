@@ -1,0 +1,55 @@
+component (Hidden = true) timer_logic
+    % Memory of a timer with its comparators
+    % Takes no current. The three conditions that change it exclude each other, so it never flickers.
+
+    parameters
+        V_reset = {0.7, 'V'};  % Voltage of reset below which high is 0
+    end
+
+    nodes
+        trigger = foundation.electrical.electrical;    % trig:left
+        threshold = foundation.electrical.electrical;  % thr:left
+        control = foundation.electrical.electrical;    % ctrl:left
+        reset = foundation.electrical.electrical;      % rst:left
+        n = foundation.electrical.electrical;          % -:bottom
+    end
+
+    inputs
+        on = 0;  % on:top
+    end
+
+    outputs
+        high = 0;  % y:right
+    end
+
+    intermediates(Access = private)
+        allowed = on > 0.5 && reset.v - n.v > V_reset;
+        starts = trigger.v - n.v < (control.v - n.v) / 2;
+        ends = threshold.v > control.v;
+    end
+
+    modecharts(ExternalAccess = observe)
+        state = modechart
+            modes
+                mode LOW
+                    equations
+                        high == 0;
+                    end
+                end
+                mode HIGH
+                    equations
+                        high == 1;
+                    end
+                end
+            end
+            transitions
+                LOW -> HIGH : allowed && starts;
+                HIGH -> LOW : ~allowed || (ends && ~starts);
+            end
+        end
+    end
+
+    equations
+        assert(V_reset > {0, 'V'}, 'V_reset must be greater than 0 V');
+    end
+end

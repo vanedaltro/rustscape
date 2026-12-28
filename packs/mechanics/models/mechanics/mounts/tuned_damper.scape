@@ -1,0 +1,61 @@
+component tuned_damper < driveline.heated
+    % Tuned damper
+    % A small mass on a spring and a damper that is fixed to something that vibrates, and vibrates instead of it.
+    %
+    % Assumptions: spring and damper are linear and have no mass.
+    % Equations: with k = mass * (2 pi frequency)^2 and c = 2 * damping * mass * 2 pi frequency, the force on the mass
+    % is k * x + c * der(x), where x is the way of M relative to the mass.
+    % Energy: stores k * x^2/2 and the kinetic energy of the mass, and makes heat of c * der(x)^2.
+    % Limits: it works in one direction and near one frequency. mechanics.data_sheets.tuned_damper gives the frequency
+    % and the damping with which the largest amplitude of the machine is smallest. There is a warning beyond
+    % way_limit.
+
+    nodes
+        M = foundation.mechanical.translational.translational;  % M:left
+    end
+
+    parameters
+        mass = {5, 'kg'};        % Mass that vibrates
+        frequency = {10, 'Hz'};  % Natural frequency of this mass if M stands still
+        damping = 0.15;          % Damping, relative to the one with which it would not swing
+        way_limit = {50, 'mm'};  % Largest way of the mass in both directions
+    end
+
+    variables
+        x = {value = {0, 'm'}, priority = priority.high};    % Way of M relative to the mass
+        u = {value = {0, 'm/s'}, priority = priority.high};  % Speed of the mass
+        v = {0, 'm/s'};                                      % Speed of M
+        f = {0, 'N'};                                        % Force from M on the mass
+    end
+
+    branches
+        f : M.f -> *;
+    end
+
+    parameters(Access = private)
+        rate = value(frequency, 'Hz') * {2 * pi, '1/s'};
+        stiffness = mass * rate^2;
+        drag = 2 * damping * mass * rate;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        kept = stiffness * x^2 / 2 + mass * u^2 / 2;
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = drag * (v - u)^2;
+    end
+
+    equations
+        assert(mass > {0, 'kg'}, 'mass must be greater than 0 kg');
+        assert(frequency > {0, 'Hz'}, 'frequency must be greater than 0 Hz');
+        assert(damping >= 0, 'damping must be 0 or greater');
+        assert(way_limit > {0, 'm'}, 'way_limit must be greater than 0 mm');
+        assert(abs(x) <= way_limit, 'the mass of the damper goes beyond way_limit', Action = simscape.enum.assert.action.warn);
+        v == M.v;
+        der(x) == v - u;
+        f == stiffness * x + drag * (v - u);
+        mass * der(u) == f;
+        heat == warmth;
+    end
+end

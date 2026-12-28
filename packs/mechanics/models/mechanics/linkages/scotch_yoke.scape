@@ -1,0 +1,20 @@
+component scotch_yoke < mechanics.linkages.turned_slide(x = crank * cos(angle), slope = -(crank * sin(angle)))
+    % Scotch yoke
+    % A pin on a crank that moves a slide with a slot across. The slide follows a pure cosine.
+    %
+    % Assumptions: pin and slot are stiff and have no mass, play or friction. The frame G carries the bearing and the
+    % guide, and does not turn.
+    % Equations: x = crank * cos(angle) is the position of the slide relative to the middle of its way, v = slope * w
+    % with slope = dx/dangle, and t = -slope * f. Torque and force are positive if they act on the shaft and on the
+    % slide.
+    % Energy: passes on all of it at each moment.
+    % Limits: at the dead points slope is zero, as in mechanics.linkages.slider_crank. Put an inertia on S.
+
+    parameters
+        crank = {50, 'mm'};  % Distance of the pin from the axis
+    end
+
+    equations
+        assert(crank > {0, 'm'}, 'crank must be greater than 0 mm');
+    end
+end

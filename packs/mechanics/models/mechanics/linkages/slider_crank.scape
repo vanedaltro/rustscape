@@ -1,0 +1,32 @@
+component slider_crank < mechanics.linkages.turned_slide(x = reach, slope = -(across + (across - offset) * along / rod_way))
+    % Slider crank
+    % A crank, a rod and a slide, as in a piston engine, a pump or a press. It changes turning into sliding and back.
+    %
+    % Assumptions: the links are stiff and have no mass or play, and the joints have no friction. The frame G carries
+    % the bearing of the crank and the guide of the slide, and does not turn.
+    % Equations: x = crank * cos(angle) + sqrt(rod^2 - (crank * sin(angle) - offset)^2) is the distance of the slide
+    % from the bearing, v = slope * w with slope = dx/dangle, and t = -slope * f. At angle = 0 the crank points to the
+    % slide. Torque and force are positive if they act on the shaft and on the slide.
+    % Energy: passes on all of it at each moment.
+    % Limits: rod must be longer than crank + abs(offset). At the dead points slope is zero: there no force on the
+    % slide turns the shaft, and only its inertia carries it on. Put an inertia on S; a mass on P alone has no speed
+    % of its own there.
+
+    parameters
+        crank = {50, 'mm'};  % Length of the crank
+        rod = {200, 'mm'};   % Length of the rod
+        offset = {0, 'mm'};  % Distance of the line of the slide from the axis of the crank
+    end
+
+    intermediates(Access = private)
+        across = crank * sin(angle);
+        along = crank * cos(angle);
+        rod_way = sqrt(rod^2 - (across - offset)^2);
+        reach = along + rod_way;
+    end
+
+    equations
+        assert(crank > {0, 'm'}, 'crank must be greater than 0 mm');
+        assert(rod > crank + abs(offset), 'rod must be longer than crank + abs(offset)');
+    end
+end

@@ -1,0 +1,25 @@
+component fitting < foundation.thermal_liquid.branch(port_distance = {1, 'mm'})
+    % Fitting with a loss coefficient
+    % Any part of a pipe that costs pressure, such as an inlet, a strainer or several bends together.
+    %
+    % Assumptions: the flow is turbulent, and the fitting holds no liquid. The pressures at the ports are total ones, as in resting liquid.
+    % Equations: dp = K rho/2 v |v|, where v is the mean speed in the pipe.
+    % Mass: passes on all of it.
+    % Energy: passes on all of it, so the liquid becomes warmer as its pressure falls.
+    % Limits: below a Reynolds number of some thousand, real coefficients are larger. Those of fittings close to each other do not simply add up.
+
+    parameters
+        K = 0.5;                % Loss coefficient
+        diameter = {25, 'mm'};  % Inner diameter of the pipe
+    end
+
+    parameters(Access = private)
+        area = pi * diameter^2 / 4;
+    end
+
+    equations
+        assert(K > 0, 'K must be greater than 0');
+        assert(diameter > {0, 'm'}, 'diameter must be greater than 0 m');
+        dp == piping.fittings.loss(K, mdot, rho, nu, area, diameter);
+    end
+end

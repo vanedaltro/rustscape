@@ -1,0 +1,75 @@
+component control_valve < piping.valves.valve_body(Kv_now = bar_flow * Kvs * (leak + (1 - leak) * share), open_share = share)
+    % Control valve
+    % A valve whose flow follows the signal s, from 0 for closed to 1 for fully open.
+    %
+    % Assumptions: the valve holds no liquid, and its stem follows the signal after the lag t_stroke.
+    % Equations: the flow is Kv in m^3/h of water at 1 bar, and V = Kv sqrt(dp/bar 1000 kg/m^3/rho). Kv is Kvs times the inherent characteristic
+    % of piping.valves.inherent, plus leak. Above dp = F_L^2 (p_in - F_F p_vapor), with F_F = 0.96 - 0.28 sqrt(p_vapor/p_critical), the liquid boils in the
+    % valve and the flow does not grow with dp any more (IEC 60534-2-1).
+    % Mass: passes on all of it.
+    % Energy: passes on all of it, so the liquid becomes warmer as its pressure falls.
+    % Limits: a warning says when the flow is choked. The factor for fittings beside the valve and that for thick liquids are left out.
+    % The default values are typical of a small globe valve.
+
+    inputs
+        s = 1;  % s:top
+    end
+
+    parameters
+        Kvs = 2.5;                                   % Flow in m^3/h of water at 1 bar when fully open
+        kind = piping.valves.characteristic.linear;  % Inherent characteristic
+        range = 50;                                  % Largest over smallest flow coefficient that the valve controls
+        openings = [0, 0.25, 0.5, 0.75, 1];          % Openings of the points of the data sheet (points)
+        shares = [0, 0.1, 0.3, 0.65, 1];             % Shares of Kvs at these (points)
+        t_stroke = {0, 's'};                         % Time constant with which the stem follows
+        start = 0;                                   % Opening at the start (t_stroke)
+    end
+
+    intermediates
+        share = piping.valves.inherent(kind, position, range, openings, shares);
+    end
+
+    if t_stroke > {0, 's'}
+        variables
+            position = {value = start, priority = priority.high};  % Opening that the stem has reached
+        end
+        equations
+            t_stroke * der(position) == nozc(min(max(s, 0), 1)) - position;
+        end
+    else
+        intermediates
+            position = s;
+        end
+    end
+
+    equations
+        assert(Kvs > 0, 'Kvs must be greater than 0');
+        assert(range > 1, 'range must be greater than 1');
+        assert(t_stroke >= {0, 's'}, 't_stroke must be 0 s or more');
+        assert(start >= 0 && start <= 1, 'start must be between 0 and 1');
+        assert(all(diff(openings) > 0) && openings(1) == 0 && openings(end) == 1 && numel(openings) == numel(shares), ...
+            'openings must rise from 0 to 1 and have as many values as shares');
+        assert(all(diff(shares) >= 0) && shares(1) >= 0 && abs(shares(end) - 1) < 1e-9, 'shares must rise from 0 or more to 1');
+    end
+
+    faults
+        fault stuck
+            % The stem does not move any more
+            changes
+                share = frozen(share);
+            end
+        end
+        fault leaking
+            % Dirt at the seat keeps the valve from closing
+            parameters
+                gap = 0.02;  % Share of Kvs that stays open
+            end
+            changes
+                share = nozc(max(share, gap * severity));
+            end
+            equations
+                assert(gap >= 0 && gap <= 1, 'gap must be between 0 and 1');
+            end
+        end
+    end
+end
