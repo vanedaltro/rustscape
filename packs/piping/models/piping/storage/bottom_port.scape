@@ -1,27 +1,27 @@
-component (Hidden = true) bottom_port < foundation.thermal_liquid.branch(port_distance = {1, 'mm'}, port_area = pi*diameter^2/4)
-% Port at the bottom of a tank
-% A is outside and B in the tank. As the level falls below level_min, air enters and less and less liquid flows out.
+component (Hidden = true) bottom_port < foundation.thermal_liquid.branch(port_distance = {1, 'mm'}, port_area = pi * diameter^2 / 4)
+    % Port at the bottom of a tank
+    % A is outside and B in the tank. As the level falls below level_min, air enters and less and less liquid flows out.
 
-  inputs
-    level = {1, 'm'};   % level:top
-  end
+    inputs
+        level = {1, 'm'};  % level:top
+    end
 
-  parameters
-    diameter = {25, 'mm'};      % Inner diameter of the port
-    K = 1;                      % Loss coefficient of the port
-    level_min = {0.02, 'm'};    % Level below which the outflow ends
-  end
+    parameters
+        diameter = {25, 'mm'};    % Inner diameter of the port
+        K = 1;                    % Loss coefficient of the port
+        level_min = {0.02, 'm'};  % Level below which the outflow ends
+    end
 
-  intermediates
-    s = nozc(min(max(level/level_min, 0), 1));
-    share = if nozc(dp >= {0, 'Pa'}), 1 else s^2*(3 - 2*s) end;
-  end
+    intermediates
+        s = nozc(min(max(level / level_min, 0), 1));
+        share = if nozc(dp >= {0, 'Pa'}), 1 else s^2 * (3 - 2 * s) end;
+    end
 
-  equations
-    assert(diameter > {0, 'm'}, 'the diameter of the port must be greater than 0 m');
-    assert(K > 0, 'K must be greater than 0');
-    assert(level_min > {0, 'm'}, 'level_min must be greater than 0 m');
-    assert(level > level_min || dp >= {0, 'Pa'}, 'the tank runs empty, so less flows out than the circuit asks for', Action = simscape.enum.assert.action.warn);
-    mdot == share*piping.valves.kv_flow(port_area*sqrt(2*{1, 'bar'}/({1000, 'kg/m^3'}*K)), dp, rho, {1e9, 'Pa'}, {1, 'Pa'});
-  end
+    equations
+        assert(diameter > {0, 'm'}, 'the diameter of the port must be greater than 0 m');
+        assert(K > 0, 'K must be greater than 0');
+        assert(level_min > {0, 'm'}, 'level_min must be greater than 0 m');
+        assert(level > level_min || dp >= {0, 'Pa'}, 'the tank runs empty, so less flows out than the circuit asks for', Action = simscape.enum.assert.action.warn);
+        mdot == share * piping.valves.kv_flow(port_area * sqrt(2 * {1, 'bar'} / ({1000, 'kg/m^3'} * K)), dp, rho, {1e9, 'Pa'}, {1, 'Pa'});
+    end
 end

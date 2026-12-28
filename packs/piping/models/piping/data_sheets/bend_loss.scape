@@ -1,18 +1,18 @@
 function K = bend_loss(angle, ratio)
-% Loss coefficient of a smooth round bend
-% ratio is the radius of the bend, to the middle of the pipe, over the inner diameter. The friction along the bend is not in K.
-% Equations: K = f(angle) g(ratio), with f = 0.9 sin(angle) up to 70 degrees, 0.7 + 0.35 angle/90 degrees from 100 on and 1 at 90, and
-% g = 0.21 ratio^-2.5 below a ratio of 1 and 0.21/sqrt(ratio) above it (I. E. Idelchik, Handbook of Hydraulic Resistance). Between 70, 90 and 100
-% degrees f is a straight line.
-% Angles above 180 degrees, and ratios below 0.5, are refused.
-  definitions
-    turned = checked(value(angle, 'deg'), angle > 0 && angle <= {180.001, 'deg'}, 'the angle of a bend must be above 0 and at most 180 degrees');
-    r = checked(ratio, ratio >= 0.5, 'the radius of a bend must be at least half the diameter');
-    f = if turned <= 70, 0.9*sin(turned*pi/180) ...
-        elseif turned <= 90, 0.9*sin(70*pi/180) + (1 - 0.9*sin(70*pi/180))*(turned - 70)/20 ...
-        elseif turned <= 100, 1 + (0.7 + 0.35/0.9 - 1)*(turned - 90)/10 ...
-        else 0.7 + 0.35*turned/90 end;
-    g = if r < 1, 0.21*r^(-2.5) else 0.21/sqrt(r) end;
-    K = f*g;
-  end
+    % Loss coefficient of a smooth round bend
+    % ratio is the radius of the bend, to the middle of the pipe, over the inner diameter. The friction along the bend is not in K.
+    % Equations: K = f(angle) g(ratio), with f = 0.9 sin(angle) up to 70 degrees, 0.7 + 0.35 angle/90 degrees from 100 on and 1 at 90, and
+    % g = 0.21 ratio^-2.5 below a ratio of 1 and 0.21/sqrt(ratio) above it (I. E. Idelchik, Handbook of Hydraulic Resistance). Between 70, 90 and 100
+    % degrees f is a straight line.
+    % Angles above 180 degrees, and ratios below 0.5, are refused.
+    definitions
+        turned = checked(value(angle, 'deg'), angle > 0 && angle <= {180.001, 'deg'}, 'the angle of a bend must be above 0 and at most 180 degrees');
+        r = checked(ratio, ratio >= 0.5, 'the radius of a bend must be at least half the diameter');
+        f = if turned <= 70, 0.9 * sin(turned * pi / 180) ...
+            elseif turned <= 90, 0.9 * sin(70 * pi / 180) + (1 - 0.9 * sin(70 * pi / 180)) * (turned - 70) / 20 ...
+            elseif turned <= 100, 1 + (0.7 + 0.35 / 0.9 - 1) * (turned - 90) / 10 ...
+            else 0.7 + 0.35 * turned / 90 end;
+        g = if r < 1, 0.21 * r^(-2.5) else 0.21 / sqrt(r) end;
+        K = f * g;
+    end
 end

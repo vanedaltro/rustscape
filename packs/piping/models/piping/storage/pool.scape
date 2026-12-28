@@ -1,38 +1,38 @@
-component (Hidden = true) pool < foundation.thermal_liquid.volume(space = area*h, growth = area*rate, p.priority = priority.none, mass.nominal = {100, 'kg'})
-% Liquid with a level in a tank
-% Base of the tanks. A part built on it gives `p_top`, the pressure above the liquid, and an equation for the heat flow.
+component (Hidden = true) pool < foundation.thermal_liquid.volume(space = area * h, growth = area * rate, p.priority = priority.none, mass.nominal = {100, 'kg'})
+    % Liquid with a level in a tank
+    % Base of the tanks. A part built on it gives `p_top`, the pressure above the liquid, and an equation for the heat flow.
 
-  parameters
-    area = {0.2, 'm^2'};             % Area of the bottom
-    height = {1, 'm'};               % Height of the walls
-    level_start = {0.5, 'm'};        % Level at the start
-    gravity = {9.80665, 'm/s^2'};    % Acceleration of gravity
-  end
+    parameters
+        area = {0.2, 'm^2'};           % Area of the bottom
+        height = {1, 'm'};             % Height of the walls
+        level_start = {0.5, 'm'};      % Level at the start
+        gravity = {9.80665, 'm/s^2'};  % Acceleration of gravity
+    end
 
-  variables
-    h = {value = level_start, priority = priority.high, nominal = {0.1, 'm'}};   % Level
-    rate = {value = {0, 'm/s'}, nominal = {1e-3, 'm/s'}};                         % Speed at which the level rises
-  end
+    variables
+        h = {value = level_start, priority = priority.high, nominal = {0.1, 'm'}};  % Level
+        rate = {value = {0, 'm/s'}, nominal = {1e-3, 'm/s'}};                       % Speed at which the level rises
+    end
 
-  intermediates
-    p_top = {101325, 'Pa'};
-  end
+    intermediates
+        p_top = {101325, 'Pa'};
+    end
 
-  intermediates (Access = private, Energy = stored)
-    weight = mass*gravity*h/2;
-  end
+    intermediates(Access = private, Energy = stored)
+        weight = mass * gravity * h / 2;
+    end
 
-  intermediates (Access = private, Energy = lost)
-    above = p_top*growth;   % Work against what is above the liquid
-    % Liquid that becomes thinner rises, and its weight does not change.
-    thinner = gravity/2*(mass*rate - h*der(mass));
-  end
+    intermediates(Access = private, Energy = lost)
+        above = p_top * growth;  % Work against what is above the liquid
+        % Liquid that becomes thinner rises, and its weight does not change.
+        thinner = gravity / 2 * (mass * rate - h * der(mass));
+    end
 
-  equations
-    assert(area > {0, 'm^2'}, 'area must be greater than 0 m^2');
-    assert(gravity >= {0, 'm/s^2'}, 'gravity must be 0 m/s^2 or more');
-    assert(level_start > {0, 'm'} && level_start <= height, 'level_start must be above 0 m and at most height');
-    der(h) == rate;
-    p == p_top + rho*gravity*h;
-  end
+    equations
+        assert(area > {0, 'm^2'}, 'area must be greater than 0 m^2');
+        assert(gravity >= {0, 'm/s^2'}, 'gravity must be 0 m/s^2 or more');
+        assert(level_start > {0, 'm'} && level_start <= height, 'level_start must be above 0 m and at most height');
+        der(h) == rate;
+        p == p_top + rho * gravity * h;
+    end
 end

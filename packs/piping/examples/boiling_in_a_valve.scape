@@ -1,0 +1,25 @@
+component boiling_in_a_valve
+    % Hot water boils in a valve
+    % The pressure behind a valve falls from 4 bar to 0.5 bar. The flow grows until the water of 80 degC boils in the narrowest section, at a pressure difference of about 2.9 bar.
+    % From then on it stays the same, and there is a warning.
+    %
+    % Run: 10 s
+    % Expect: valve.mdot = 4.64 kg/s
+
+    components
+        hot = foundation.thermal_liquid.elements.reservoir(p0 = {4, 'bar'}, T0 = {80, 'degC'});                    % at(1, 1)
+        valve = piping.valves.control_valve(Kvs = 10);                                                             % at(2, 1)
+        open = foundation.signal.sources.constant(c = 1);                                                          % at(2, 0)
+        behind = foundation.thermal_liquid.elements.controlled_reservoir;                                          % at(3, 1)
+        falls = foundation.signal.sources.ramp(slope = {-0.35, 'bar/s'}, start = {4, 'bar'}, t_stop = {10, 's'});  % at(4, 1)
+        cold = foundation.signal.sources.constant(c = {80, 'degC'});                                               % at(4, 2)
+    end
+
+    connections
+        connect(hot.A, valve.A);
+        connect(open.y, valve.s);
+        connect(valve.B, behind.A);
+        connect(falls.y, behind.P);
+        connect(cold.y, behind.S);
+    end
+end

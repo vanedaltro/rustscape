@@ -1,0 +1,30 @@
+component ventilation
+    % Fan, duct and damper
+    % A fan blows fresh air through a duct. After 10 s a damper closes half way: the flow falls, and the pressure behind the fan rises along its curve.
+    %
+    % Run: 20 s
+    % Expect: fan.V = 276 m^3/hr
+
+    components
+        outside = foundation.gas.elements.reservoir(T0 = {5, 'degC'});                         % at(1, 1)
+        fan = piping.air.fan;                                                                  % at(2, 1)
+        full = foundation.signal.sources.constant(c = 1);                                      % at(2, 0)
+        duct = piping.air.duct;                                                                % at(3, 1)
+        damper = piping.air.damper;                                                            % at(4, 1)
+        closes = foundation.signal.sources.step(t_step = {10, 's'}, before = 1, after = 0.5);  % at(4, 0)
+        room = foundation.gas.elements.reservoir;                                              % at(5, 1)
+        attic = foundation.thermal.sources.constant_temperature(T0 = {10, 'degC'});            % at(3, 0)
+        zero = foundation.thermal.elements.reference;                                          % at(3, 2)
+    end
+
+    connections
+        connect(outside.A, fan.A);
+        connect(full.y, fan.u);
+        connect(fan.B, duct.A);
+        connect(duct.B, damper.A);
+        connect(damper.B, room.A);
+        connect(closes.y, damper.s);
+        connect(attic.B, duct.H);
+        connect(attic.A, zero.H);
+    end
+end

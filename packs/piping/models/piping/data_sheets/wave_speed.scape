@@ -1,11 +1,11 @@
 function c = wave_speed(diameter, wall, E_wall, bulk, rho)
-% Speed of pressure waves in a pipe
-% diameter is that inside the pipe, wall the thickness of its wall and E_wall the modulus of elasticity of its material, about {210, 'GPa'} for steel and {1, 'GPa'} for
-% polyethylene in short waves. bulk is the bulk modulus of the liquid, {2.18, 'GPa'} for water at 20 degC, and rho its density.
-% Equations: c = sqrt(bulk/rho/(1 + bulk diameter/(E_wall wall))), for a thin wall that can stretch freely (D. J. Korteweg).
-  definitions
-    sound = diameter > 0*diameter && wall > 0*wall && E_wall > 0*E_wall && bulk > 0*bulk && rho > 0*rho;
-    stiff = checked(bulk, sound, 'diameter, wall, E_wall, bulk and rho must be greater than 0');
-    c = sqrt(stiff/rho/(1 + stiff*diameter/(E_wall*wall)));
-  end
+    % Speed of pressure waves in a pipe
+    % diameter is that inside the pipe, wall the thickness of its wall and E_wall the modulus of elasticity of its material, about {210, 'GPa'} for steel and {1, 'GPa'} for
+    % polyethylene in short waves. bulk is the bulk modulus of the liquid, {2.18, 'GPa'} for water at 20 degC, and rho its density.
+    % Equations: c = sqrt(bulk/rho/(1 + bulk diameter/(E_wall wall))), for a thin wall that can stretch freely (D. J. Korteweg).
+    definitions
+        sound = diameter > 0 * diameter && wall > 0 * wall && E_wall > 0 * E_wall && bulk > 0 * bulk && rho > 0 * rho;
+        stiff = checked(bulk, sound, 'diameter, wall, E_wall, bulk and rho must be greater than 0');
+        c = sqrt(stiff / rho / (1 + stiff * diameter / (E_wall * wall)));
+    end
 end

@@ -1,23 +1,23 @@
-component buried_pipe < piping.pipes.wrapped_pipe(resistance_length = layers + acosh(2*depth/hull)/(2*pi*k_ground))
-% Buried pipe
-% A pipe in the ground, with insulation. H is the surface of the ground.
-%
-% Assumptions: those of insulated_pipe. The ground is the same everywhere, and its heat flow is that of a steady state.
-% Equations: for a length of one, the resistance is that of the layers in insulated_pipe and acosh(2 depth/d_3)/(2 pi k_ground) of the ground, which is exact for a
-% round pipe with one temperature at a depth below a surface with one temperature.
-% Mass: stores the liquid.
-% Energy: stores that of liquid and wall, but not the heat in the ground. Friction warms the liquid.
-% Limits: the ground follows the weather only after weeks. Give H a mean temperature of the season instead of that of the air. Pipes side by side warm each other, which is
-% left out.
-% The default values are typical of a pipe of a small network for district heat in moist soil.
+component buried_pipe < piping.pipes.wrapped_pipe(resistance_length = layers + acosh(2 * depth / hull) / (2 * pi * k_ground))
+    % Buried pipe
+    % A pipe in the ground, with insulation. H is the surface of the ground.
+    %
+    % Assumptions: those of insulated_pipe. The ground is the same everywhere, and its heat flow is that of a steady state.
+    % Equations: for a length of one, the resistance is that of the layers in insulated_pipe and acosh(2 depth/d_3)/(2 pi k_ground) of the ground, which is exact for a
+    % round pipe with one temperature at a depth below a surface with one temperature.
+    % Mass: stores the liquid.
+    % Energy: stores that of liquid and wall, but not the heat in the ground. Friction warms the liquid.
+    % Limits: the ground follows the weather only after weeks. Give H a mean temperature of the season instead of that of the air. Pipes side by side warm each other, which is
+    % left out.
+    % The default values are typical of a pipe of a small network for district heat in moist soil.
 
-  parameters
-    depth = {0.8, 'm'};               % Depth of the middle of the pipe
-    k_ground = {1.5, 'W/(m*K)'};      % Conductivity of the ground
-  end
+    parameters
+        depth = {0.8, 'm'};           % Depth of the middle of the pipe
+        k_ground = {1.5, 'W/(m*K)'};  % Conductivity of the ground
+    end
 
-  equations
-    assert(depth > hull/2, 'depth must be greater than half the outer diameter');
-    assert(k_ground > {0, 'W/(m*K)'}, 'k_ground must be greater than 0 W/(m*K)');
-  end
+    equations
+        assert(depth > hull / 2, 'depth must be greater than half the outer diameter');
+        assert(k_ground > {0, 'W/(m*K)'}, 'k_ground must be greater than 0 W/(m*K)');
+    end
 end

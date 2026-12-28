@@ -1,61 +1,61 @@
 component radiator < piping.heating.body(segments = 5, volume = {6, 'l'}, capacity = {12, 'kJ/K'}, Kv = 3)
-% Radiator
-% A radiator, convector or heated towel rail that gives off heat to the room at H. The numbers are those of its data sheet.
-%
-% Assumptions: water and metal have the same temperature at each place, and the water flows through the radiator once.
-% Equations: Q = Q_n (dT/dT_n)^exponent, where dT is how much warmer the water is than the room. Each segment gives off its share. EN 442 finds
-% Q_n and the exponent, with water of 75 degC that leaves at 65 degC into a room of 20 degC, so dT_n is 50 K.
-% Mass: stores the water in it.
-% Energy: stores that of water and metal.
-% Limits: Q_n belongs to the mean of the temperatures at both ends. The water cools down along a curve, so the radiator gives a little less, most of all with little flow. Radiation and
-% convection leave together.
-% The default values are typical of a steel panel of 1.2 m^2 with two layers.
+    % Radiator
+    % A radiator, convector or heated towel rail that gives off heat to the room at H. The numbers are those of its data sheet.
+    %
+    % Assumptions: water and metal have the same temperature at each place, and the water flows through the radiator once.
+    % Equations: Q = Q_n (dT/dT_n)^exponent, where dT is how much warmer the water is than the room. Each segment gives off its share. EN 442 finds
+    % Q_n and the exponent, with water of 75 degC that leaves at 65 degC into a room of 20 degC, so dT_n is 50 K.
+    % Mass: stores the water in it.
+    % Energy: stores that of water and metal.
+    % Limits: Q_n belongs to the mean of the temperatures at both ends. The water cools down along a curve, so the radiator gives a little less, most of all with little flow. Radiation and
+    % convection leave together.
+    % The default values are typical of a steel panel of 1.2 m^2 with two layers.
 
-  nodes
-    H = foundation.thermal.thermal;   % H:top
-  end
-
-  parameters
-    Q_n = {1500, 'W'};   % Heat flow at dT_n
-    exponent = 1.3;      % Exponent
-  end
-  parameters (Conversion = relative)
-    dT_n = {50, 'K'};    % Mean temperature of the water above that of the room for Q_n
-  end
-
-  outputs
-    P = {0, 'W'};        % Heat flow to the room, P:right
-  end
-
-  for k = 1:segments
-    components (ExternalAccess = observe)
-      surface(k) = piping.heating.emitter(Q_n = Q_n/segments, dT_n = dT_n, exponent = exponent);
+    nodes
+        H = foundation.thermal.thermal;  % H:top
     end
-    connections
-      connect(W(k), surface(k).A);
-      connect(surface(k).B, H);
-    end
-  end
 
-  equations
-    assert(Q_n > {0, 'W'}, 'Q_n must be greater than 0 W');
-    assert(dT_n > {0, 'K'}, 'dT_n must be greater than 0 K');
-    assert(exponent >= 1 && exponent <= 2, 'exponent must be between 1 and 2');
-    P == sum([surface.Q]);
-  end
-
-  faults
-    fault sludge
-    % Mud in the radiator keeps a part of it cold
-      parameters
-        left = 0.6;   % Heat that it still gives, as a share
-      end
-      changes
-        Q_n = Q_n*(1 - (1 - left)*severity);
-      end
-      equations
-        assert(left > 0 && left <= 1, 'left must be above 0 and at most 1');
-      end
+    parameters
+        Q_n = {1500, 'W'};  % Heat flow at dT_n
+        exponent = 1.3;     % Exponent
     end
-  end
+    parameters(Conversion = relative)
+        dT_n = {50, 'K'};  % Mean temperature of the water above that of the room for Q_n
+    end
+
+    outputs
+        P = {0, 'W'};  % Heat flow to the room, P:right
+    end
+
+    for k = 1:segments
+        components(ExternalAccess = observe)
+            surface(k) = piping.heating.emitter(Q_n = Q_n / segments, dT_n = dT_n, exponent = exponent);
+        end
+        connections
+            connect(W(k), surface(k).A);
+            connect(surface(k).B, H);
+        end
+    end
+
+    equations
+        assert(Q_n > {0, 'W'}, 'Q_n must be greater than 0 W');
+        assert(dT_n > {0, 'K'}, 'dT_n must be greater than 0 K');
+        assert(exponent >= 1 && exponent <= 2, 'exponent must be between 1 and 2');
+        P == sum([surface.Q]);
+    end
+
+    faults
+        fault sludge
+            % Mud in the radiator keeps a part of it cold
+            parameters
+                left = 0.6;  % Heat that it still gives, as a share
+            end
+            changes
+                Q_n = Q_n * (1 - (1 - left) * severity);
+            end
+            equations
+                assert(left > 0 && left <= 1, 'left must be above 0 and at most 1');
+            end
+        end
+    end
 end

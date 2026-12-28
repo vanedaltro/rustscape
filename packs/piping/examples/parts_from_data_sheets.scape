@@ -1,0 +1,44 @@
+component parts_from_data_sheets
+    % Parts from the numbers of data sheets
+    % A radiator that gives 1500 W at 50 K and 772 W at 30 K, a valve that lets 2 m^3/h pass at 0.4 bar, a plastic pipe whose wall stretches with a wave, and an expansion vessel for 200 l of water.
+    %
+    % Run: 1 hr
+    % Expect: radiator.P = 710 W
+    % Expect: wave = 297 m/s
+
+    parameters(Access = private)
+        [Q_n, exponent] = piping.data_sheets.radiator({1500, 'W'}, {50, 'K'}, {772, 'W'}, {30, 'K'}, {50, 'K'});
+        Kvs = piping.data_sheets.kv_from_flow({2, 'm^3/hr'}, {0.4, 'bar'}, {998, 'kg/m^3'});
+        c = piping.data_sheets.wave_speed({50, 'mm'}, {4.6, 'mm'}, {1, 'GPa'}, {2.18, 'GPa'}, {998, 'kg/m^3'});
+        V_vessel = piping.data_sheets.expansion_vessel({200, 'l'}, {999.7, 'kg/m^3'}, {971.8, 'kg/m^3'}, {1, 'bar'}, {2.5, 'bar'}, {1.01325, 'bar'}, {3, 'l'});
+    end
+
+    outputs
+        wave = {0, 'm/s'};  % Speed of a wave in the plastic pipe
+        size = {0, 'l'};    % Volume of the vessel
+    end
+
+    equations
+        wave == c;
+        size == V_vessel;
+    end
+
+    components
+        hot = foundation.thermal_liquid.elements.reservoir(p0 = {2.05, 'bar'}, T0 = {70, 'degC'});  % at(1, 1)
+        valve = piping.valves.control_valve(Kvs = Kvs);                                             % at(2, 1)
+        open = foundation.signal.sources.constant(c = 0.02);                                        % at(2, 0)
+        radiator = piping.heating.radiator(Q_n = Q_n, exponent = exponent, p_start = {2, 'bar'});   % at(3, 1)
+        back = foundation.thermal_liquid.elements.reservoir(p0 = {2, 'bar'});                       % at(4, 1)
+        room = foundation.thermal.sources.constant_temperature(T0 = {20, 'degC'});                  % at(3, 0)
+        zero = foundation.thermal.elements.reference;                                               % at(4, 0)
+    end
+
+    connections
+        connect(hot.A, valve.A);
+        connect(open.y, valve.s);
+        connect(valve.B, radiator.A);
+        connect(radiator.B, back.A);
+        connect(radiator.H, room.B);
+        connect(room.A, zero.H);
+    end
+end

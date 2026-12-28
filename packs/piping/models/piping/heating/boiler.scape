@@ -1,71 +1,71 @@
 component boiler < piping.heating.body(volume = {8, 'l'}, capacity = {8, 'kJ/K'}, Kv = 4)
-% Boiler
-% Burns fuel to warm the water that flows from A to B. The signal u is the heat that is asked for, as a share of the largest.
-%
-% Assumptions: the metal follows the temperature of the water within seconds, the efficiency that of the water that enters within 10 s, and the burner its signal at once. What the efficiency leaves goes out with the flue gas.
-% Equations: the heat flow into the water is Q_max u. The burner cannot go below share_min: it goes on when u reaches share_min, and off when u falls to half of that; in between
-% it burns with share_min. It goes off at T_limit and on again T_gap below it. The fuel is P_fuel = Q/efficiency, with the efficiency from a table over the temperature of
-% the water that enters.
-% Mass: stores the water in it.
-% Energy: brings in the heat of the burner, and stores that of water and metal.
-% Limits: there is no loss while the burner rests. An efficiency above 1 is possible for boilers that condense the steam in the flue gas, if it counts the lower heating value.
-% The default values are typical of a boiler for a house that condenses.
+    % Boiler
+    % Burns fuel to warm the water that flows from A to B. The signal u is the heat that is asked for, as a share of the largest.
+    %
+    % Assumptions: the metal follows the temperature of the water within seconds, the efficiency that of the water that enters within 10 s, and the burner its signal at once. What the efficiency leaves goes out with the flue gas.
+    % Equations: the heat flow into the water is Q_max u. The burner cannot go below share_min: it goes on when u reaches share_min, and off when u falls to half of that; in between
+    % it burns with share_min. It goes off at T_limit and on again T_gap below it. The fuel is P_fuel = Q/efficiency, with the efficiency from a table over the temperature of
+    % the water that enters.
+    % Mass: stores the water in it.
+    % Energy: brings in the heat of the burner, and stores that of water and metal.
+    % Limits: there is no loss while the burner rests. An efficiency above 1 is possible for boilers that condense the steam in the flue gas, if it counts the lower heating value.
+    % The default values are typical of a boiler for a house that condenses.
 
-  inputs
-    u = 1;   % u:top
-  end
-
-  parameters
-    Q_max = {20, 'kW'};                       % Largest heat flow into the water
-    share_min = 0.2;                          % Smallest heat flow with which it burns, as a share
-    T_limit = {90, 'degC'};                   % Temperature at which the burner goes off
-    T_points = {[30, 50, 60, 80], 'degC'};    % Temperatures of the water that enters, for efficiencies
-    efficiencies = [1.06, 0.98, 0.96, 0.95];  % Heat over the lower heating value of the fuel at these
-  end
-  parameters (Conversion = relative)
-    T_gap = {10, 'K'};                        % How far it cools down until it burns again
-  end
-
-  outputs
-    P_fuel = {0, 'W'};    % Power of the fuel, P:right
-    on = 0;               % 1 while it burns, on:right
-    T = {293.15, 'K'};    % Temperature of the water that leaves, T:right
-  end
-
-  components (ExternalAccess = observe)
-    burner = piping.heating.burner(Q_max = Q_max, share_min = share_min, T_limit = T_limit, T_gap = T_gap, T_points = T_points, ...
-        efficiencies = efficiencies, T_start = T_start);
-  end
-
-  connections
-    connect(burner.H, W(segments));
-    connect(u, burner.u);
-    connect(way(1).T_in, burner.T_return);
-    connect(burner.P_fuel, P_fuel);
-    connect(burner.on, on);
-  end
-
-  equations
-    assert(Q_max > {0, 'W'}, 'Q_max must be greater than 0 W');
-    assert(share_min > 0 && share_min <= 1, 'share_min must be above 0 and at most 1');
-    assert(T_gap > {0, 'K'}, 'T_gap must be greater than 0 K');
-    assert(all(diff(T_points) > {0, 'K'}) && numel(T_points) == numel(efficiencies), 'T_points must rise and have as many values as efficiencies');
-    assert(all(efficiencies > 0) && all(efficiencies < 1.2), 'efficiencies must be above 0 and below 1.2');
-    T == water(segments).T;
-  end
-
-  faults
-    fault locked
-    % The burner does not start any more
-      parameters
-        left = 0;   % Heat flow that is left, as a share
-      end
-      changes
-        Q_max = Q_max*(1 - (1 - left)*severity);
-      end
-      equations
-        assert(left >= 0 && left <= 1, 'left must be between 0 and 1');
-      end
+    inputs
+        u = 1;  % u:top
     end
-  end
+
+    parameters
+        Q_max = {20, 'kW'};                       % Largest heat flow into the water
+        share_min = 0.2;                          % Smallest heat flow with which it burns, as a share
+        T_limit = {90, 'degC'};                   % Temperature at which the burner goes off
+        T_points = {[30, 50, 60, 80], 'degC'};    % Temperatures of the water that enters, for efficiencies
+        efficiencies = [1.06, 0.98, 0.96, 0.95];  % Heat over the lower heating value of the fuel at these
+    end
+    parameters(Conversion = relative)
+        T_gap = {10, 'K'};  % How far it cools down until it burns again
+    end
+
+    outputs
+        P_fuel = {0, 'W'};  % Power of the fuel, P:right
+        on = 0;             % 1 while it burns, on:right
+        T = {293.15, 'K'};  % Temperature of the water that leaves, T:right
+    end
+
+    components(ExternalAccess = observe)
+        burner = piping.heating.burner(Q_max = Q_max, share_min = share_min, T_limit = T_limit, T_gap = T_gap, T_points = T_points, ...
+            efficiencies = efficiencies, T_start = T_start);
+    end
+
+    connections
+        connect(burner.H, W(segments));
+        connect(u, burner.u);
+        connect(way(1).T_in, burner.T_return);
+        connect(burner.P_fuel, P_fuel);
+        connect(burner.on, on);
+    end
+
+    equations
+        assert(Q_max > {0, 'W'}, 'Q_max must be greater than 0 W');
+        assert(share_min > 0 && share_min <= 1, 'share_min must be above 0 and at most 1');
+        assert(T_gap > {0, 'K'}, 'T_gap must be greater than 0 K');
+        assert(all(diff(T_points) > {0, 'K'}) && numel(T_points) == numel(efficiencies), 'T_points must rise and have as many values as efficiencies');
+        assert(all(efficiencies > 0) && all(efficiencies < 1.2), 'efficiencies must be above 0 and below 1.2');
+        T == water(segments).T;
+    end
+
+    faults
+        fault locked
+            % The burner does not start any more
+            parameters
+                left = 0;  % Heat flow that is left, as a share
+            end
+            changes
+                Q_max = Q_max * (1 - (1 - left) * severity);
+            end
+            equations
+                assert(left >= 0 && left <= 1, 'left must be between 0 and 1');
+            end
+        end
+    end
 end

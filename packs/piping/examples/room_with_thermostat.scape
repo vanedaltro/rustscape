@@ -1,0 +1,26 @@
+component room_with_thermostat
+    % Radiator with a thermostatic valve
+    % A radiator warms a cold room. As the room becomes warm, the valve closes, until the radiator gives as much heat as the room loses.
+    %
+    % Run: 24 hr
+    % Expect: room.T = 293.6 K
+
+    components
+        supply = foundation.thermal_liquid.elements.reservoir(p0 = {2.1, 'bar'}, T0 = {60, 'degC'});  % at(1, 1)
+        valve = piping.valves.thermostatic_valve(T_start = {15, 'degC'});                             % at(2, 1)
+        radiator = piping.heating.radiator(p_start = {2, 'bar'});                                     % at(3, 1)
+        back = foundation.thermal_liquid.elements.reservoir(p0 = {2, 'bar'});                         % at(4, 1)
+        room = piping.heating.room(T_start = {15, 'degC'});                                           % at(3, 0)
+        outside = foundation.thermal.sources.constant_temperature(T0 = {0, 'degC'});                  % at(4, 0)
+        zero = foundation.thermal.elements.reference;                                                 % at(5, 0)
+    end
+
+    connections
+        connect(supply.A, valve.A);
+        connect(valve.B, radiator.A);
+        connect(radiator.B, back.A);
+        connect(radiator.H, valve.S, room.H);
+        connect(room.O, outside.B);
+        connect(outside.A, zero.H);
+    end
+end

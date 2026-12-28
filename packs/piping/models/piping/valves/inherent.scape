@@ -1,16 +1,16 @@
 function share = inherent(kind, opening, range, openings, shares)
-% Flow coefficient of a valve as a share of the largest, from its opening
-% The opening counts from 0 to 1. range is the ratio of the largest to the smallest flow coefficient that the valve can control.
-% Equations: linear is 1/range + (1 - 1/range) s, equal percentage is range^(s - 1), and quick opening is sqrt(1/range^2 + (1 - 1/range^2) s). All of them
-% begin at 1/range. Below an opening of 0.05 they go to zero in a straight line, because the plug then sits down. points goes through openings and
-% shares.
-  definitions
-    s = nozc(min(max(opening, 0), 1));
-    from = nozc(max(s, 0.05));
-    curve = if kind == piping.valves.characteristic.linear, 1/range + (1 - 1/range)*from ...
-        elseif kind == piping.valves.characteristic.equal_percentage, range^(from - 1) ...
-        elseif kind == piping.valves.characteristic.quick_opening, sqrt(1/range^2 + (1 - 1/range^2)*from) ...
-        else tablelookup(openings, shares, s, interpolation = linear, extrapolation = nearest) end;
-    share = if kind == piping.valves.characteristic.points, curve else curve*nozc(min(s/0.05, 1)) end;
-  end
+    % Flow coefficient of a valve as a share of the largest, from its opening
+    % The opening counts from 0 to 1. range is the ratio of the largest to the smallest flow coefficient that the valve can control.
+    % Equations: linear is 1/range + (1 - 1/range) s, equal percentage is range^(s - 1), and quick opening is sqrt(1/range^2 + (1 - 1/range^2) s). All of them
+    % begin at 1/range. Below an opening of 0.05 they go to zero in a straight line, because the plug then sits down. points goes through openings and
+    % shares.
+    definitions
+        s = nozc(min(max(opening, 0), 1));
+        from = nozc(max(s, 0.05));
+        curve = if kind == piping.valves.characteristic.linear, 1 / range + (1 - 1 / range) * from ...
+            elseif kind == piping.valves.characteristic.equal_percentage, range^(from - 1) ...
+            elseif kind == piping.valves.characteristic.quick_opening, sqrt(1 / range^2 + (1 - 1 / range^2) * from) ...
+            else tablelookup(openings, shares, s, interpolation = linear, extrapolation = nearest) end;
+        share = if kind == piping.valves.characteristic.points, curve else curve * nozc(min(s / 0.05, 1)) end;
+    end
 end

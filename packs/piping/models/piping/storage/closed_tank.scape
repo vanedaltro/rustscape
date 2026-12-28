@@ -1,56 +1,56 @@
 component closed_tank
-% Closed tank with a cushion of gas
-% A vessel in which gas above the liquid is pressed together as liquid enters at A. It keeps up the pressure of a supply of water while the pump rests.
-%
-% Assumptions: the walls are upright, the liquid rests and is well mixed, and the gas neither dissolves nor leaves.
-% Equations: the pressure of the gas is p_gas ((V - V_start)/(V - V_liquid))^exponent, with an exponent of 1 for slow changes and 1.4 for very quick ones. That at the
-% bottom is higher by rho gravity level. The port and the end of the outflow are those of piping.storage.open_tank.
-% Mass: stores rho area level.
-% Energy: stores that of the liquid and of its weight. The work on the gas counts as lost, and comes back when the gas pushes liquid out; what the gas keeps of
-% it and what it gives off as heat are not told apart.
-% Limits: the run stops when the vessel is nearly full. An empty vessel gives nothing, and there is a warning.
-% The default values are typical of a small waterworks of a house.
+    % Closed tank with a cushion of gas
+    % A vessel in which gas above the liquid is pressed together as liquid enters at A. It keeps up the pressure of a supply of water while the pump rests.
+    %
+    % Assumptions: the walls are upright, the liquid rests and is well mixed, and the gas neither dissolves nor leaves.
+    % Equations: the pressure of the gas is p_gas ((V - V_start)/(V - V_liquid))^exponent, with an exponent of 1 for slow changes and 1.4 for very quick ones. That at the
+    % bottom is higher by rho gravity level. The port and the end of the outflow are those of piping.storage.open_tank.
+    % Mass: stores rho area level.
+    % Energy: stores that of the liquid and of its weight. The work on the gas counts as lost, and comes back when the gas pushes liquid out; what the gas keeps of
+    % it and what it gives off as heat are not told apart.
+    % Limits: the run stops when the vessel is nearly full. An empty vessel gives nothing, and there is a warning.
+    % The default values are typical of a small waterworks of a house.
 
-  nodes
-    A = foundation.thermal_liquid.thermal_liquid;   % A:bottom
-    H = foundation.thermal.thermal;                 % H:right
-  end
+    nodes
+        A = foundation.thermal_liquid.thermal_liquid;  % A:bottom
+        H = foundation.thermal.thermal;                % H:right
+    end
 
-  parameters
-    area = {0.2, 'm^2'};             % Area of the bottom
-    height = {1.5, 'm'};             % Height of the vessel
-    level_start = {0.5, 'm'};        % Level at the start
-    p_gas = {3, 'bar'};              % Absolute pressure of the gas at the start
-    exponent = 1.2;                  % Exponent of the change of the gas
-    level_min = {0.02, 'm'};         % Level below which the outflow ends
-    diameter = {25, 'mm'};           % Inner diameter of the port
-    K_port = 1;                      % Loss coefficient of the port
-    K_wall = {0, 'W/K'};             % Conductance of the walls to H
-    T_start = {293.15, 'K'};         % Temperature at the start
-    gravity = {9.80665, 'm/s^2'};    % Acceleration of gravity
-  end
+    parameters
+        area = {0.2, 'm^2'};           % Area of the bottom
+        height = {1.5, 'm'};           % Height of the vessel
+        level_start = {0.5, 'm'};      % Level at the start
+        p_gas = {3, 'bar'};            % Absolute pressure of the gas at the start
+        exponent = 1.2;                % Exponent of the change of the gas
+        level_min = {0.02, 'm'};       % Level below which the outflow ends
+        diameter = {25, 'mm'};         % Inner diameter of the port
+        K_port = 1;                    % Loss coefficient of the port
+        K_wall = {0, 'W/K'};           % Conductance of the walls to H
+        T_start = {293.15, 'K'};       % Temperature at the start
+        gravity = {9.80665, 'm/s^2'};  % Acceleration of gravity
+    end
 
-  outputs
-    level = {0, 'm'};   % Level, level:right
-    P = {0, 'Pa'};      % Absolute pressure of the gas, P:right
-  end
+    outputs
+        level = {0, 'm'};  % Level, level:right
+        P = {0, 'Pa'};     % Absolute pressure of the gas, P:right
+    end
 
-  components (ExternalAccess = observe)
-    pool = piping.storage.gas_pool(area = area, height = height, level_start = level_start, gravity = gravity, p_gas = p_gas, exponent = exponent, ...
-        K_wall = K_wall, T.value = T_start);   % at(2, 1)
-    bottom = piping.storage.bottom_port(diameter = diameter, K = K_port, level_min = level_min);   % at(1, 1)
-  end
+    components(ExternalAccess = observe)
+        pool = piping.storage.gas_pool(area = area, height = height, level_start = level_start, gravity = gravity, p_gas = p_gas, exponent = exponent, ...
+            K_wall = K_wall, T.value = T_start);                                                      % at(2, 1)
+        bottom = piping.storage.bottom_port(diameter = diameter, K = K_port, level_min = level_min);  % at(1, 1)
+    end
 
-  connections
-    connect(A, bottom.A);
-    connect(bottom.B, pool.A);
-    connect(pool.H, H);
-    connect(pool.level, bottom.level, level);
-    connect(pool.P, P);
-  end
+    connections
+        connect(A, bottom.A);
+        connect(bottom.B, pool.A);
+        connect(pool.H, H);
+        connect(pool.level, bottom.level, level);
+        connect(pool.P, P);
+    end
 
-  equations
-    assert(K_wall >= {0, 'W/K'}, 'K_wall must be 0 W/K or more');
-    assert(level_min < height, 'level_min must be below height');
-  end
+    equations
+        assert(K_wall >= {0, 'W/K'}, 'K_wall must be 0 W/K or more');
+        assert(level_min < height, 'level_min must be below height');
+    end
 end

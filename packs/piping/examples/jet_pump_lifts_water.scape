@@ -1,0 +1,22 @@
+component jet_pump_lifts_water
+    % Jet pump lifts water
+    % Water at 3 bar drives a jet pump, which draws more from a well 1 m below into a tank with 0.4 bar more. A jet pump has no moving parts.
+    %
+    % Run: 2 s
+    % Expect: jet.ratio = 1.1
+
+    components
+        main = foundation.thermal_liquid.elements.reservoir(p0 = {3, 'bar'});     % at(1, 1)
+        well = foundation.thermal_liquid.elements.reservoir;                      % at(1, 3)
+        rise = piping.fittings.elevation(rise = {1, 'm'});                        % at(1, 2)
+        jet = piping.pumps.jet_pump;                                              % at(2, 1)
+        drain = foundation.thermal_liquid.elements.reservoir(p0 = {1.4, 'bar'});  % at(3, 1)
+    end
+
+    connections
+        connect(main.A, jet.P);
+        connect(well.A, rise.A);
+        connect(rise.B, jet.S);
+        connect(jet.D, drain.A);
+    end
+end

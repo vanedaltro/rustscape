@@ -1,0 +1,18 @@
+component tank_runs_empty
+    % A tank runs empty
+    % Water runs out of an open tank, faster at first than later (E. Torricelli): the root of the level falls evenly. Below 2 cm, air enters the port and the flow ends.
+    %
+    % Run: 200 s
+    % Expect: tank.level = 2.9 mm
+
+    components
+        tank = piping.storage.open_tank(level_start = {0.8, 'm'});  % at(2, 1)
+        lid = foundation.thermal_liquid.elements.reservoir;         % at(1, 0)
+        drain = foundation.thermal_liquid.elements.reservoir;       % at(1, 2)
+    end
+
+    connections
+        connect(tank.A, drain.A);
+        connect(tank.T, lid.A);
+    end
+end

@@ -1,45 +1,45 @@
 component (Hidden = true) overflow
-% Rim of a tank
-% Liquid above the rim flows away and leaves the model.
+    % Rim of a tank
+    % Liquid above the rim flows away and leaves the model.
 
-  nodes
-    A = foundation.thermal_liquid.thermal_liquid;   % A:left
-  end
+    nodes
+        A = foundation.thermal_liquid.thermal_liquid;  % A:left
+    end
 
-  inputs
-    level = {0, 'm'};   % level:top
-  end
+    inputs
+        level = {0, 'm'};  % level:top
+    end
 
-  outputs
-    M = {0, 'kg/s'};   % M:right
-  end
+    outputs
+        M = {0, 'kg/s'};  % M:right
+    end
 
-  parameters
-    height = {1, 'm'};
-    rim = {1, 'm'};
-    gravity = {9.80665, 'm/s^2'};
-  end
+    parameters
+        height = {1, 'm'};
+        rim = {1, 'm'};
+        gravity = {9.80665, 'm/s^2'};
+    end
 
-  variables
-    mdot = {value = {0, 'kg/s'}, nominal = {1, 'kg/s'}};
-    Phi = {value = {0, 'W'}, nominal = {1e5, 'W'}};
-  end
+    variables
+        mdot = {value = {0, 'kg/s'}, nominal = {1, 'kg/s'}};
+        Phi = {value = {0, 'W'}, nominal = {1e5, 'W'}};
+    end
 
-  branches
-    mdot : A.mdot -> *;
-    Phi : A.Phi -> *;
-  end
+    branches
+        mdot : A.mdot -> *;
+        Phi : A.Phi -> *;
+    end
 
-  intermediates
-    above = nozc(max(level - height, {0, 'm'}));
-    rho = foundation.thermal_liquid.property(A.T_TLU, A.p_TLU, A.rho_TLU, A.T, A.p);
-  end
+    intermediates
+        above = nozc(max(level - height, {0, 'm'}));
+        rho = foundation.thermal_liquid.property(A.T_TLU, A.p_TLU, A.rho_TLU, A.T, A.p);
+    end
 
-  equations
-    assert(level <= height, 'the tank runs over', Action = simscape.enum.assert.action.warn);
-    % A weir with a sharp edge
-    mdot == rho*0.62*2/3*rim*sqrt(2*(gravity + {1e-9, 'm/s^2'}))*above*sqrt(above + {1e-9, 'm'});
-    Phi == mdot*foundation.thermal_liquid.enthalpy(A.T_TLU, A.p_TLU, A.rho_TLU, A.u_TLU, A.T, A.p);
-    M == mdot;
-  end
+    equations
+        assert(level <= height, 'the tank runs over', Action = simscape.enum.assert.action.warn);
+        % A weir with a sharp edge
+        mdot == rho * 0.62 * 2 / 3 * rim * sqrt(2 * (gravity + {1e-9, 'm/s^2'})) * above * sqrt(above + {1e-9, 'm'});
+        Phi == mdot * foundation.thermal_liquid.enthalpy(A.T_TLU, A.p_TLU, A.rho_TLU, A.u_TLU, A.T, A.p);
+        M == mdot;
+    end
 end

@@ -1,0 +1,30 @@
+component balanced_branches
+    % Balance the branches of a circuit
+    % One pump supplies a short branch and a long one. A balancing valve in the short one is closed so far that both get the same flow. The third branch has a limiter, which finds its flow by itself.
+    %
+    % Run: 5 s
+    % Expect: short.mdot = 0.186 kg/s
+    % Expect: far.mdot = 0.186 kg/s
+    % Expect: limiter.mdot = 0.084 kg/s
+
+    components
+        supply = foundation.thermal_liquid.elements.reservoir(p0 = {2, 'bar'});  % at(1, 2)
+        back = foundation.thermal_liquid.elements.reservoir(p0 = {2, 'bar'});    % at(5, 2)
+        pump = piping.pumps.circulator;                                          % at(2, 2)
+        full = foundation.signal.sources.constant(c = 1);                        % at(2, 0)
+        short = piping.valves.balancing_valve(turns = 1.23);                     % at(3, 1)
+        near = piping.fittings.fitting(K = 10, diameter = {16, 'mm'});           % at(4, 1)
+        far = piping.fittings.fitting(K = 120, diameter = {16, 'mm'});           % at(4, 2)
+        limiter = piping.valves.flow_limiter;                                    % at(3, 3)
+        third = piping.fittings.fitting(K = 10, diameter = {16, 'mm'});          % at(4, 3)
+    end
+
+    connections
+        connect(supply.A, pump.A);
+        connect(full.y, pump.u);
+        connect(pump.B, short.A, far.A, limiter.A);
+        connect(short.B, near.A);
+        connect(limiter.B, third.A);
+        connect(near.B, far.B, third.B, back.A);
+    end
+end

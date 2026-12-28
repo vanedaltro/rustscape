@@ -1,12 +1,12 @@
 function R_pipe = floor_resistance(q, dT_water, R_cover)
-% Resistance between pipe and screed of a heated floor from its data sheet
-% q is the heat flow to the room for each area, dT_water the mean temperature of the water above that of the room, and R_cover the resistance of the
-% covering for which both hold.
-% Equations: dT_water = q (R_pipe + R_cover) + (q/8.92 W/m^2)^(1/1.1) K, with the curve of EN 1264-2 for the surface.
-  definitions
-    good = q > 0*q && dT_water > 0*dT_water && R_cover >= 0*R_cover;
-    surface = (value(checked(q, good, 'q and dT_water must be greater than 0, and R_cover 0 or more'), 'W/m^2')/8.92)^(1/1.1)*{1, 'K'};
-    left = (dT_water - surface)/q - R_cover;
-    R_pipe = checked(left, left > 0*left, 'q, dT_water and R_cover contradict each other: nothing is left for the resistance of the pipe');
-  end
+    % Resistance between pipe and screed of a heated floor from its data sheet
+    % q is the heat flow to the room for each area, dT_water the mean temperature of the water above that of the room, and R_cover the resistance of the
+    % covering for which both hold.
+    % Equations: dT_water = q (R_pipe + R_cover) + (q/8.92 W/m^2)^(1/1.1) K, with the curve of EN 1264-2 for the surface.
+    definitions
+        good = q > 0 * q && dT_water > 0 * dT_water && R_cover >= 0 * R_cover;
+        surface = (value(checked(q, good, 'q and dT_water must be greater than 0, and R_cover 0 or more'), 'W/m^2') / 8.92)^(1 / 1.1) * {1, 'K'};
+        left = (dT_water - surface) / q - R_cover;
+        R_pipe = checked(left, left > 0 * left, 'q, dT_water and R_cover contradict each other: nothing is left for the resistance of the pipe');
+    end
 end

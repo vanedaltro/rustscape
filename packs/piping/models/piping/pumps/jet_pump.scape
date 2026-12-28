@@ -1,70 +1,70 @@
 component jet_pump
-% Jet pump
-% A fast jet from the nozzle at P draws liquid in at S. Both mix in the throat, and a diffuser turns their speed into pressure at D.
-%
-% Assumptions: both liquids are alike, and mix completely within the throat, whose section is constant. The tip of the nozzle is thin and
-% lies at the entry of the throat. The part holds no liquid. The pressures at the ports are total ones.
-% Equations: with the areas a of the nozzle and A of the throat, the flows m_P and m_S, c = 1/(2 rho) and the pressure p_o at the entry of
-% the throat: p_P - p_o = c (1 + K_nozzle) (m_P/a)^2, p_S - p_o = c (1 + K_suction) (m_S/(A - a))^2, and from the momentum in the throat and the loss
-% behind it p_D - p_o = c (2 m_P^2/(a A) + 2 m_S^2/((A - a) A) - (1 + K_throat + K_diffuser) ((m_P + m_S)/A)^2). This is the usual theory of
-% J. E. Gosline and M. P. O'Brien. The difference p_D - p_o follows its value with the time constant t_settle, and is zero at the start.
-% Mass: passes on all of it.
-% Energy: passes on all of it, so the losses warm the liquid.
-% Limits: for flows that go backwards all terms change their sign. That keeps the equations sound, but is no
-% theory of such flows. The pressure at the entry of the throat
-% does not fall below that of vapour: the liquid boils there, less is drawn in, and there is a warning.
-% The default values are typical of a small jet pump; the loss coefficients are common ones for smooth parts.
+    % Jet pump
+    % A fast jet from the nozzle at P draws liquid in at S. Both mix in the throat, and a diffuser turns their speed into pressure at D.
+    %
+    % Assumptions: both liquids are alike, and mix completely within the throat, whose section is constant. The tip of the nozzle is thin and
+    % lies at the entry of the throat. The part holds no liquid. The pressures at the ports are total ones.
+    % Equations: with the areas a of the nozzle and A of the throat, the flows m_P and m_S, c = 1/(2 rho) and the pressure p_o at the entry of
+    % the throat: p_P - p_o = c (1 + K_nozzle) (m_P/a)^2, p_S - p_o = c (1 + K_suction) (m_S/(A - a))^2, and from the momentum in the throat and the loss
+    % behind it p_D - p_o = c (2 m_P^2/(a A) + 2 m_S^2/((A - a) A) - (1 + K_throat + K_diffuser) ((m_P + m_S)/A)^2). This is the usual theory of
+    % J. E. Gosline and M. P. O'Brien. The difference p_D - p_o follows its value with the time constant t_settle, and is zero at the start.
+    % Mass: passes on all of it.
+    % Energy: passes on all of it, so the losses warm the liquid.
+    % Limits: for flows that go backwards all terms change their sign. That keeps the equations sound, but is no
+    % theory of such flows. The pressure at the entry of the throat
+    % does not fall below that of vapour: the liquid boils there, less is drawn in, and there is a warning.
+    % The default values are typical of a small jet pump; the loss coefficients are common ones for smooth parts.
 
-  nodes
-    P = foundation.thermal_liquid.thermal_liquid;   % P:left
-    S = foundation.thermal_liquid.thermal_liquid;   % S:bottom
-    D = foundation.thermal_liquid.thermal_liquid;   % D:right
-  end
+    nodes
+        P = foundation.thermal_liquid.thermal_liquid;  % P:left
+        S = foundation.thermal_liquid.thermal_liquid;  % S:bottom
+        D = foundation.thermal_liquid.thermal_liquid;  % D:right
+    end
 
-  parameters
-    nozzle_diameter = {5, 'mm'};    % Diameter of the nozzle
-    throat_diameter = {10, 'mm'};   % Diameter of the throat
-    K_nozzle = 0.05;                % Loss coefficient of the nozzle
-    K_suction = 0.1;                % Loss coefficient of the entry of the throat
-    K_throat = 0.1;                 % Loss coefficient of the friction in the throat
-    K_diffuser = 0.15;              % Loss coefficient of the diffuser
-    t_settle = {20, 'ms'};          % Time constant with which the mixture in the throat follows
-  end
+    parameters
+        nozzle_diameter = {5, 'mm'};   % Diameter of the nozzle
+        throat_diameter = {10, 'mm'};  % Diameter of the throat
+        K_nozzle = 0.05;               % Loss coefficient of the nozzle
+        K_suction = 0.1;               % Loss coefficient of the entry of the throat
+        K_throat = 0.1;                % Loss coefficient of the friction in the throat
+        K_diffuser = 0.15;             % Loss coefficient of the diffuser
+        t_settle = {20, 'ms'};         % Time constant with which the mixture in the throat follows
+    end
 
-  parameters (Access = private)
-    a = pi*nozzle_diameter^2/4;
-    whole = pi*throat_diameter^2/4;
-  end
+    parameters(Access = private)
+        a = pi * nozzle_diameter^2 / 4;
+        whole = pi * throat_diameter^2 / 4;
+    end
 
-  outputs
-    ratio = 0;            % Flow at S over that at P, ratio:right
-    p_o = {0, 'Pa'};      % Pressure at the entry of the throat, po:right
-  end
+    outputs
+        ratio = 0;        % Flow at S over that at P, ratio:right
+        p_o = {0, 'Pa'};  % Pressure at the entry of the throat, po:right
+    end
 
-  components (ExternalAccess = observe)
-    drive = piping.fittings.way(port_area = whole);                                         % at(1, 0)
-    suction = piping.fittings.way(port_area = whole);                                       % at(1, 2)
-    throat = piping.pumps.throat(a = a, whole = whole, K_nozzle = K_nozzle, K_suction = K_suction, K_behind = K_throat + K_diffuser, t_settle = t_settle);   % at(1, 1)
-  end
+    components(ExternalAccess = observe)
+        drive = piping.fittings.way(port_area = whole);                                                                                                         % at(1, 0)
+        suction = piping.fittings.way(port_area = whole);                                                                                                       % at(1, 2)
+        throat = piping.pumps.throat(a = a, whole = whole, K_nozzle = K_nozzle, K_suction = K_suction, K_behind = K_throat + K_diffuser, t_settle = t_settle);  % at(1, 1)
+    end
 
-  connections
-    connect(P, drive.A);
-    connect(S, suction.A);
-    connect(drive.B, suction.B, D);
-    connect(drive.M, throat.m_P);
-    connect(suction.M, throat.m_S);
-    connect(drive.D, throat.rho_P);
-    connect(drive.N, throat.most);
-    connect(suction.D, throat.rho_S);
-    connect(throat.fall_P, drive.fall);
-    connect(throat.fall_S, suction.fall);
-    connect(throat.ratio, ratio);
-  end
+    connections
+        connect(P, drive.A);
+        connect(S, suction.A);
+        connect(drive.B, suction.B, D);
+        connect(drive.M, throat.m_P);
+        connect(suction.M, throat.m_S);
+        connect(drive.D, throat.rho_P);
+        connect(drive.N, throat.most);
+        connect(suction.D, throat.rho_S);
+        connect(throat.fall_P, drive.fall);
+        connect(throat.fall_S, suction.fall);
+        connect(throat.ratio, ratio);
+    end
 
-  equations
-    assert(nozzle_diameter > {0, 'm'} && nozzle_diameter < throat_diameter, 'nozzle_diameter must be above 0 m and below throat_diameter');
-    assert(t_settle > {0, 's'}, 't_settle must be greater than 0 s');
-    assert(K_nozzle >= 0 && K_suction >= 0 && K_throat >= 0 && K_diffuser >= 0, 'the loss coefficients must be 0 or more');
-    p_o == D.p - throat.gain;
-  end
+    equations
+        assert(nozzle_diameter > {0, 'm'} && nozzle_diameter < throat_diameter, 'nozzle_diameter must be above 0 m and below throat_diameter');
+        assert(t_settle > {0, 's'}, 't_settle must be greater than 0 s');
+        assert(K_nozzle >= 0 && K_suction >= 0 && K_throat >= 0 && K_diffuser >= 0, 'the loss coefficients must be 0 or more');
+        p_o == D.p - throat.gain;
+    end
 end

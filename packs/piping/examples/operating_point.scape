@@ -1,0 +1,28 @@
+component operating_point
+    % Pump and pipe
+    % A pump moves water through a long pipe. The flow is where the curve of the pump meets that of the pipe. After 5 s a valve closes half way.
+    %
+    % Run: 10 s
+    % Expect: pump.H = 5.57 m
+
+    components
+        supply = foundation.thermal_liquid.elements.reservoir;                                                    % at(1, 1)
+        motor = foundation.mechanical.sources.constant_angular_velocity(w0 = {2900, 'rpm'});                      % at(2, 0)
+        base = foundation.mechanical.rotational.reference;                                                        % at(3, 0)
+        pump = piping.pumps.centrifugal_pump;                                                                     % at(2, 1)
+        pipe = foundation.thermal_liquid.elements.pipe(length = {20, 'm'}, diameter = {25, 'mm'}, segments = 1);  % at(3, 1)
+        valve = piping.valves.control_valve(Kvs = 6, t_stroke = {0.5, 's'});                                      % at(4, 1)
+        closes = foundation.signal.sources.step(t_step = {5, 's'}, before = 1, after = 0.3);                      % at(4, 0)
+        drain = foundation.thermal_liquid.elements.reservoir;                                                     % at(5, 1)
+    end
+
+    connections
+        connect(supply.A, pump.A);
+        connect(motor.R, pump.R);
+        connect(motor.C, pump.C, base.W);
+        connect(pump.B, pipe.A);
+        connect(pipe.B, valve.A);
+        connect(valve.B, drain.A);
+        connect(closes.y, valve.s);
+    end
+end

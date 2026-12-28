@@ -1,51 +1,51 @@
 component (Hidden = true) trip
-% Lift of a safety valve
-% Opens fully when the pressure difference reaches p_set, and closes when it has fallen by the share blowdown.
+    % Lift of a safety valve
+    % Opens fully when the pressure difference reaches p_set, and closes when it has fallen by the share blowdown.
 
-  inputs
-    over = {0, 'Pa'};   % over:left
-  end
-
-  outputs
-    lift = 0;    % lift:right
-    count = 0;   % count:right
-  end
-
-  parameters
-    p_set = {3, 'bar'};
-    blowdown = 0.2;
-    t_open = {50, 'ms'};
-  end
-
-  variables (Event = true, Access = private)
-    up = 0;
-    times = 0;
-  end
-
-  variables (Access = private)
-    x = {value = 0, priority = priority.high};
-  end
-
-  equations (Initial = true)
-    up == (if over >= p_set, 1 else 0 end);
-    times == (if over >= p_set, 1 else 0 end);
-  end
-
-  events
-    when edge(over >= p_set) && up < 0.5
-      up = 1;
-      times = times + 1;
-    elsewhen edge(over <= p_set*(1 - blowdown)) && up > 0.5
-      up = 0;
+    inputs
+        over = {0, 'Pa'};  % over:left
     end
-  end
 
-  equations
-    assert(p_set > {0, 'Pa'}, 'p_set must be greater than 0 Pa');
-    assert(blowdown > 0 && blowdown < 1, 'blowdown must be between 0 and 1');
-    assert(t_open > {0, 's'}, 't_open must be greater than 0 s');
-    t_open*der(x) == up - x;
-    lift == x;
-    count == times;
-  end
+    outputs
+        lift = 0;   % lift:right
+        count = 0;  % count:right
+    end
+
+    parameters
+        p_set = {3, 'bar'};
+        blowdown = 0.2;
+        t_open = {50, 'ms'};
+    end
+
+    variables(Event = true, Access = private)
+        up = 0;
+        times = 0;
+    end
+
+    variables(Access = private)
+        x = {value = 0, priority = priority.high};
+    end
+
+    equations(Initial = true)
+        up == (if over >= p_set, 1 else 0 end);
+        times == (if over >= p_set, 1 else 0 end);
+    end
+
+    events
+        when edge(over >= p_set) && up < 0.5
+            up = 1;
+            times = times + 1;
+        elsewhen edge(over <= p_set * (1 - blowdown)) && up > 0.5
+            up = 0;
+        end
+    end
+
+    equations
+        assert(p_set > {0, 'Pa'}, 'p_set must be greater than 0 Pa');
+        assert(blowdown > 0 && blowdown < 1, 'blowdown must be between 0 and 1');
+        assert(t_open > {0, 's'}, 't_open must be greater than 0 s');
+        t_open * der(x) == up - x;
+        lift == x;
+        count == times;
+    end
 end

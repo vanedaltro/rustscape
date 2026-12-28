@@ -1,9 +1,9 @@
 function Kv = kv_from_flow(flow, dp, rho)
-% Flow coefficient of a valve from one flow
-% flow is the volume flow at the pressure difference dp with a liquid of the density rho. The result is a number without a unit, the flow in m^3/h of water at 1 bar.
-% Equations: Kv = flow sqrt(1 bar/dp rho/1000 kg/m^3).
-  definitions
-    good = flow > 0*flow && dp > 0*dp && rho > 0*rho;
-    Kv = value(checked(flow, good, 'flow, dp and rho must be greater than 0')*sqrt({1, 'bar'}/dp*rho/{1000, 'kg/m^3'}), 'm^3/hr');
-  end
+    % Flow coefficient of a valve from one flow
+    % flow is the volume flow at the pressure difference dp with a liquid of the density rho. The result is a number without a unit, the flow in m^3/h of water at 1 bar.
+    % Equations: Kv = flow sqrt(1 bar/dp rho/1000 kg/m^3).
+    definitions
+        good = flow > 0 * flow && dp > 0 * dp && rho > 0 * rho;
+        Kv = value(checked(flow, good, 'flow, dp and rho must be greater than 0') * sqrt({1, 'bar'} / dp * rho / {1000, 'kg/m^3'}), 'm^3/hr');
+    end
 end

@@ -1,0 +1,29 @@
+component two_pumps
+    % Two pumps in series and in parallel
+    % Two alike pumps behind each other add their heads, and side by side their flows. Which of both moves more water depends on the loss behind them: here it is large, and the row wins.
+    %
+    % Run: 2 s
+    % Expect: row_loss.mdot = 0.68 kg/s
+    % Expect: side_loss.mdot = 0.58 kg/s
+
+    components
+        supply = foundation.thermal_liquid.elements.reservoir;  % at(1, 2)
+        drain = foundation.thermal_liquid.elements.reservoir;   % at(5, 2)
+        full = foundation.signal.sources.constant(c = 1);       % at(1, 0)
+        first = piping.pumps.circulator;                        % at(2, 1)
+        second = piping.pumps.circulator;                       % at(3, 1)
+        row_loss = piping.fittings.fitting(K = 60);             % at(4, 1)
+        left = piping.pumps.circulator;                         % at(2, 3)
+        right = piping.pumps.circulator;                        % at(2, 4)
+        side_loss = piping.fittings.fitting(K = 60);            % at(4, 3)
+    end
+
+    connections
+        connect(full.y, first.u, second.u, left.u, right.u);
+        connect(supply.A, first.A, left.A, right.A);
+        connect(first.B, second.A);
+        connect(second.B, row_loss.A);
+        connect(left.B, right.B, side_loss.A);
+        connect(row_loss.B, side_loss.B, drain.A);
+    end
+end

@@ -1,19 +1,19 @@
 function [zero, slope] = power_curve(flow, power)
-% Power of a pump or fan from points
-% Finds the straight line power = zero + slope flow that is nearest to two or more points of the power at the shaft at the
-% nominal speed.
-% Equations: least squares.
-% Numbers are refused if the line misses a point by more than 10 % of the largest power, or if the power at zero flow is not positive.
-% The power of axial machines falls with the flow, and then slope is negative.
-  definitions
-    enough = numel(flow) >= 2 && numel(flow) == numel(power);
-    x = checked(reshape(flow, 1, numel(flow)), enough && all(diff(flow) > 0*max(flow)), 'the power needs two or more points with rising flows, as many as there are flows');
-    y = reshape(power, 1, numel(power));
-    middle = sum(x)/numel(x);
-    mean_power = sum(y)/numel(y);
-    slope = sum((x - middle).*(y - mean_power))/sum((x - middle).^2);
-    base = mean_power - slope*middle;
-    missed = max(abs(base + slope*x - y));
-    zero = checked(base, base > 0*base && missed <= 0.1*max(y), 'the points of the power do not lie near a straight line that is positive at zero flow');
-  end
+    % Power of a pump or fan from points
+    % Finds the straight line power = zero + slope flow that is nearest to two or more points of the power at the shaft at the
+    % nominal speed.
+    % Equations: least squares.
+    % Numbers are refused if the line misses a point by more than 10 % of the largest power, or if the power at zero flow is not positive.
+    % The power of axial machines falls with the flow, and then slope is negative.
+    definitions
+        enough = numel(flow) >= 2 && numel(flow) == numel(power);
+        x = checked(reshape(flow, 1, numel(flow)), enough && all(diff(flow) > 0 * max(flow)), 'the power needs two or more points with rising flows, as many as there are flows');
+        y = reshape(power, 1, numel(power));
+        middle = sum(x) / numel(x);
+        mean_power = sum(y) / numel(y);
+        slope = sum((x - middle) .* (y - mean_power)) / sum((x - middle).^2);
+        base = mean_power - slope * middle;
+        missed = max(abs(base + slope * x - y));
+        zero = checked(base, base > 0 * base && missed <= 0.1 * max(y), 'the points of the power do not lie near a straight line that is positive at zero flow');
+    end
 end

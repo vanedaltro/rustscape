@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 372 184" width="372" height="184" role="img">
+<title>heated_flat</title>
+<style>text{font:12px sans-serif;fill:#1a1a1a}.name{font-weight:bold;text-anchor:middle}.kind{fill:#555;text-anchor:middle;font-size:11px}.label{font-size:10px;fill:#333}.end{text-anchor:end}.block{fill:#fff;stroke:#333;stroke-width:1.2}.wire{fill:none;stroke-width:1.6;stroke-linecap:round}</style>
+<rect width="372" height="184" fill="#fff"/>
+<g class="part" data-name="flat"><title>piping.systems.heating_circuit</title><rect class="block" x="28" y="28" width="316" height="120" rx="4"/><rect fill="none" stroke="#999" x="31" y="31" width="310" height="114" rx="2"/><text class="name" x="186" y="46">flat</text><text class="kind" x="186" y="60">heating_circuit</text><circle cx="344" cy="76" r="3" fill="#444444"/><text class="label end" x="338" y="79">Temperature of the first room, T1</text><circle cx="344" cy="96" r="3" fill="#444444"/><text class="label end" x="338" y="99">Temperature of the second room, T2</text><circle cx="344" cy="116" r="3" fill="#444444"/><text class="label end" x="338" y="119">Temperature of the third room, T3</text><circle cx="344" cy="136" r="3" fill="#444444"/><text class="label end" x="338" y="139">Energy of the fuel since the start, fuel</text></g>
+</svg>

@@ -1,21 +1,21 @@
-component elevation < foundation.thermal_liquid.branch(port_distance = {1, 'mm'}, power = -mdot*gravity*rise)
-% Difference in height
-% Joins parts at different heights. B lies above A by rise. Networks know no heights, so put it wherever the weight of the liquid matters.
-%
-% Assumptions: the liquid in between has the mean density of both ends, and the part holds none and has no friction.
-% Equations: p_A - p_B = rho gravity rise.
-% Mass: passes on all of it.
-% Energy: the liquid gives the work mdot gravity rise to its weight, which counts as lost here and comes back where the liquid goes down.
-% Limits: the water of the pipe beside it does not take part. For a flow by warmth alone, put one element into the warm and one into the cold pipe, each connected
-% to volumes with the temperature of its pipe.
+component elevation < foundation.thermal_liquid.branch(port_distance = {1, 'mm'}, power = -mdot * gravity * rise)
+    % Difference in height
+    % Joins parts at different heights. B lies above A by rise. Networks know no heights, so put it wherever the weight of the liquid matters.
+    %
+    % Assumptions: the liquid in between has the mean density of both ends, and the part holds none and has no friction.
+    % Equations: p_A - p_B = rho gravity rise.
+    % Mass: passes on all of it.
+    % Energy: the liquid gives the work mdot gravity rise to its weight, which counts as lost here and comes back where the liquid goes down.
+    % Limits: the water of the pipe beside it does not take part. For a flow by warmth alone, put one element into the warm and one into the cold pipe, each connected
+    % to volumes with the temperature of its pipe.
 
-  parameters
-    rise = {3, 'm'};                % Height of B above A
-    gravity = {9.80665, 'm/s^2'};   % Acceleration of gravity
-  end
+    parameters
+        rise = {3, 'm'};               % Height of B above A
+        gravity = {9.80665, 'm/s^2'};  % Acceleration of gravity
+    end
 
-  equations
-    assert(gravity >= {0, 'm/s^2'}, 'gravity must be 0 m/s^2 or more');
-    dp == rho*gravity*rise;
-  end
+    equations
+        assert(gravity >= {0, 'm/s^2'}, 'gravity must be 0 m/s^2 or more');
+        dp == rho * gravity * rise;
+    end
 end

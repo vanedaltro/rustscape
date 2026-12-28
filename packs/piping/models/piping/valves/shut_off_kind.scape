@@ -1,6 +1,6 @@
 enumeration shut_off_kind
-% How a shut-off valve closes
-  gate = 0        % A slide moves across the pipe
-  ball = 1        % A ball or cock with a bore as wide as the pipe turns by 90 degrees
-  butterfly = 2   % A disc in the pipe turns by 90 degrees
+    % How a shut-off valve closes
+    gate = 0       % A slide moves across the pipe
+    ball = 1       % A ball or cock with a bore as wide as the pipe turns by 90 degrees
+    butterfly = 2  % A disc in the pipe turns by 90 degrees
 end

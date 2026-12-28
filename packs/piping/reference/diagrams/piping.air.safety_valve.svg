@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 411 414" width="411" height="414" role="img">
+<title>piping.air.safety_valve</title>
+<style>text{font:12px sans-serif;fill:#1a1a1a}.name{font-weight:bold;text-anchor:middle}.kind{fill:#555;text-anchor:middle;font-size:11px}.label{font-size:10px;fill:#333}.end{text-anchor:end}.block{fill:#fff;stroke:#333;stroke-width:1.2}.wire{fill:none;stroke-width:1.6;stroke-linecap:round}</style>
+<rect width="411" height="414" fill="#fff"/>
+<g class="net" data-carrier="foundation.gas.gas"><title>seat.A - A</title><path class="wire" stroke="#7a5c00" d="M69 76H122M55 40H69M69 40V76"/></g>
+<g class="net" data-carrier="foundation.gas.gas"><title>seat.B - B</title><path class="wire" stroke="#7a5c00" d="M202 76H226M284 40H342M226 150H284M226 76V150M284 40V150"/></g>
+<g class="net" data-carrier="signal"><title>trip.lift - lift - seat.lift</title><path class="wire" stroke="#444444" d="M212 232H236M294 196H331M79 96H122M79 160H294M79 96V160M236 160V232M294 160V196"/><circle cx="236" cy="160" r="3" fill="#444444"/></g>
+<g class="net" data-carrier="signal"><title>trip.count - count</title><path class="wire" stroke="#444444" d="M212 252H246M304 322H328M246 286H304M246 252V286M304 286V322"/></g>
+<g class="net" data-carrier="signal"><title>seat.over - trip.over</title><path class="wire" stroke="#444444" d="M89 116H122M89 232H113M89 116V232"/></g>
+<g class="part" data-name="trip"><title>piping.valves.trip</title><rect class="block" x="113" y="184" width="99" height="80" rx="4"/><text class="name" x="162" y="202">trip</text><text class="kind" x="162" y="216">trip</text><circle cx="113" cy="232" r="3" fill="#444444"/><text class="label" x="119" y="235">over</text><circle cx="212" cy="232" r="3" fill="#444444"/><text class="label end" x="206" y="235">lift</text><circle cx="212" cy="252" r="3" fill="#444444"/><text class="label end" x="206" y="255">count</text></g>
+<g class="part" data-name="seat"><title>piping.air.seat</title><rect class="block" x="122" y="28" width="80" height="100" rx="4"/><text class="name" x="162" y="46">seat</text><text class="kind" x="162" y="60">seat</text><circle cx="122" cy="76" r="3" fill="#7a5c00"/><text class="label" x="128" y="79">A</text><circle cx="202" cy="76" r="3" fill="#7a5c00"/><text class="label end" x="196" y="79">B</text><circle cx="122" cy="96" r="3" fill="#444444"/><text class="label" x="128" y="99">lift</text><circle cx="122" cy="116" r="3" fill="#444444"/><text class="label" x="128" y="119">over</text></g>
+<g class="port" data-name="A"><rect class="block" x="28" y="28" width="27" height="24" rx="12"/><text class="name" x="41" y="44">A</text><circle cx="55" cy="40" r="3" fill="#7a5c00"/></g>
+<g class="port" data-name="B"><rect class="block" x="342" y="28" width="27" height="24" rx="12"/><text class="name" x="355" y="44">B</text><circle cx="342" cy="40" r="3" fill="#7a5c00"/></g>
+<g class="port" data-name="lift"><rect class="block" x="331" y="184" width="48" height="24" rx="12"/><text class="name" x="355" y="200">lift</text><circle cx="331" cy="196" r="3" fill="#444444"/></g>
+<g class="port" data-name="count"><rect class="block" x="328" y="310" width="55" height="24" rx="12"/><text class="name" x="355" y="326">count</text><circle cx="328" cy="322" r="3" fill="#444444"/></g>
+<path class="wire" stroke="#7a5c00" d="M14 380H34"/><text class="label" x="40" y="384">foundation.gas.gas</text>
+<path class="wire" stroke="#444444" d="M14 396H34"/><text class="label" x="40" y="400">signal</text>
+</svg>

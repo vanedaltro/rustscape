@@ -1,66 +1,66 @@
-component circulator < piping.pumps.wet_end(turn = speed, taken = shaft_power/efficiency + P_standby, from_shaft = {0, 'W'})
-% Circulator
-% A pump for heating or cooling circuits with its motor inside, which sets its speed itself. The signal u from 0 to 1 is the
-% speed or the head that it keeps, as a share of the largest.
-%
-% Assumptions: those of centrifugal_pump. The motor reaches the speed that its control asks for with the time t_run_up, and it lies in the liquid,
-% which takes up all losses.
-% Equations: those of centrifugal_pump, where n is the speed as a share of the nominal one. t_run_up dn/dt = n_set - n. In mode speed, n_set = u. In mode constant, n_set solves
-% H(n, V) = u H_0, and in mode proportional H(n, V) = u H_0 (1 + V/V_max)/2, but n_set is at most 1. The electric power is
-% P = power/efficiency + P_standby, and its losses warm the casing.
-% Mass: passes on all of it.
-% Energy: gives the liquid the electric power P, which it brings into the model. The little energy in the spinning impeller is left out.
-% Limits: those of centrifugal_pump. If the head cannot be reached at full speed, the pump runs along its curve.
-% The default values are typical of a pump for the heating of a large house.
+component circulator < piping.pumps.wet_end(turn = speed, taken = shaft_power / efficiency + P_standby, from_shaft = {0, 'W'})
+    % Circulator
+    % A pump for heating or cooling circuits with its motor inside, which sets its speed itself. The signal u from 0 to 1 is the
+    % speed or the head that it keeps, as a share of the largest.
+    %
+    % Assumptions: those of centrifugal_pump. The motor reaches the speed that its control asks for with the time t_run_up, and it lies in the liquid,
+    % which takes up all losses.
+    % Equations: those of centrifugal_pump, where n is the speed as a share of the nominal one. t_run_up dn/dt = n_set - n. In mode speed, n_set = u. In mode constant, n_set solves
+    % H(n, V) = u H_0, and in mode proportional H(n, V) = u H_0 (1 + V/V_max)/2, but n_set is at most 1. The electric power is
+    % P = power/efficiency + P_standby, and its losses warm the casing.
+    % Mass: passes on all of it.
+    % Energy: gives the liquid the electric power P, which it brings into the model. The little energy in the spinning impeller is left out.
+    % Limits: those of centrifugal_pump. If the head cannot be reached at full speed, the pump runs along its curve.
+    % The default values are typical of a pump for the heating of a large house.
 
-  inputs
-    u = 1;   % u:top
-  end
-
-  parameters
-    mode = piping.pumps.circulator_mode.speed;   % What the signal sets
-    efficiency = 0.7;                            % Efficiency of the motor and its converter
-    P_standby = {2, 'W'};                        % Power that the control takes all the time
-    t_run_up = {1, 's'};                         % Time constant of the speed
-    speed_start = 0;                             % Speed at the start, as a share of the nominal one
-  end
-
-  parameters (Access = private)
-    V_max = max(flows);
-  end
-
-  variables
-    speed = {value = speed_start, priority = priority.high};   % Speed as a share of the nominal one
-  end
-
-  outputs
-    P = {0, 'W'};   % Electric power, P:right
-  end
-
-  intermediates
-    wanted = nozc(min(max(u, 0), 1));
-    forward = nozc(min(max(volume_flow, {0, 'm^3/s'}), 2*V_max));
-  end
-
-  if mode == piping.pumps.circulator_mode.speed
-    intermediates
-      asked = wanted;
+    inputs
+        u = 1;  % u:top
     end
-  else
-    intermediates
-      aim = H_0*wanted*(if mode == piping.pumps.circulator_mode.constant, 1 else nozc(min((1 + forward/V_max)/2, 1)) end);
-      % The positive root of the parabola of the head for the speed
-      root = (sqrt((H_slope*forward)^2 + 4*H_0*(aim + H_bend*forward^2) + (1e-3*H_0)^2) - H_slope*forward)/(2*H_0);
-      asked = nozc(min(root, 1));
-    end
-  end
 
-  equations
-    assert(efficiency > 0 && efficiency <= 1, 'efficiency must be above 0 and at most 1');
-    assert(P_standby >= {0, 'W'}, 'P_standby must be 0 W or more');
-    assert(t_run_up > {0, 's'}, 't_run_up must be greater than 0 s');
-    assert(speed_start >= 0 && speed_start <= 1, 'speed_start must be between 0 and 1');
-    t_run_up*der(speed) == asked - speed;
-    P == taken;
-  end
+    parameters
+        mode = piping.pumps.circulator_mode.speed;  % What the signal sets
+        efficiency = 0.7;                           % Efficiency of the motor and its converter
+        P_standby = {2, 'W'};                       % Power that the control takes all the time
+        t_run_up = {1, 's'};                        % Time constant of the speed
+        speed_start = 0;                            % Speed at the start, as a share of the nominal one
+    end
+
+    parameters(Access = private)
+        V_max = max(flows);
+    end
+
+    variables
+        speed = {value = speed_start, priority = priority.high};  % Speed as a share of the nominal one
+    end
+
+    outputs
+        P = {0, 'W'};  % Electric power, P:right
+    end
+
+    intermediates
+        wanted = nozc(min(max(u, 0), 1));
+        forward = nozc(min(max(volume_flow, {0, 'm^3/s'}), 2 * V_max));
+    end
+
+    if mode == piping.pumps.circulator_mode.speed
+        intermediates
+            asked = wanted;
+        end
+    else
+        intermediates
+            aim = H_0 * wanted * (if mode == piping.pumps.circulator_mode.constant, 1 else nozc(min((1 + forward / V_max) / 2, 1)) end);
+            % The positive root of the parabola of the head for the speed
+            root = (sqrt((H_slope * forward)^2 + 4 * H_0 * (aim + H_bend * forward^2) + (1e-3 * H_0)^2) - H_slope * forward) / (2 * H_0);
+            asked = nozc(min(root, 1));
+        end
+    end
+
+    equations
+        assert(efficiency > 0 && efficiency <= 1, 'efficiency must be above 0 and at most 1');
+        assert(P_standby >= {0, 'W'}, 'P_standby must be 0 W or more');
+        assert(t_run_up > {0, 's'}, 't_run_up must be greater than 0 s');
+        assert(speed_start >= 0 && speed_start <= 1, 'speed_start must be between 0 and 1');
+        t_run_up * der(speed) == asked - speed;
+        P == taken;
+    end
 end

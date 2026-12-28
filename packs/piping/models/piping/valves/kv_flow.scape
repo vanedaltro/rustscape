@@ -1,10 +1,10 @@
 function mdot = kv_flow(Kv, dp, rho, dp_max, dp_laminar)
-% Mass flow of a liquid through a valve from its flow coefficient
-% Kv is a volume flow, that of water with 1000 kg/m^3 at a pressure difference of 1 bar. Above dp_max the flow does not grow any more. Below about
-% dp_laminar it goes over to a proportional law, so that its slope stays finite.
-% Equations: mdot = Kv sqrt(rho {1000, 'kg/m^3'} dp/{1, 'bar'}), as IEC 60534-2-1 defines the flow coefficient.
-  definitions
-    used = nozc(min(max(dp, -dp_max), dp_max));
-    mdot = Kv*sqrt(rho*{1000, 'kg/m^3'}/{1, 'bar'})*used/sqrt(sqrt(used^2 + dp_laminar^2));
-  end
+    % Mass flow of a liquid through a valve from its flow coefficient
+    % Kv is a volume flow, that of water with 1000 kg/m^3 at a pressure difference of 1 bar. Above dp_max the flow does not grow any more. Below about
+    % dp_laminar it goes over to a proportional law, so that its slope stays finite.
+    % Equations: mdot = Kv sqrt(rho {1000, 'kg/m^3'} dp/{1, 'bar'}), as IEC 60534-2-1 defines the flow coefficient.
+    definitions
+        used = nozc(min(max(dp, -dp_max), dp_max));
+        mdot = Kv * sqrt(rho * {1000, 'kg/m^3'} / {1, 'bar'}) * used / sqrt(sqrt(used^2 + dp_laminar^2));
+    end
 end

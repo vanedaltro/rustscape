@@ -1,60 +1,60 @@
 component (Hidden = true) tee_middle
-% Pressures in a tee
-% The pressures at the ports above that of the leg with the whole flow.
+    % Pressures in a tee
+    % The pressures at the ports above that of the leg with the whole flow.
 
-  inputs
-    m_A = {0, 'kg/s'};
-    m_B = {0, 'kg/s'};
-    m_C = {0, 'kg/s'};
-    rho_A = {1000, 'kg/m^3'};
-    rho_B = {1000, 'kg/m^3'};
-    rho_C = {1000, 'kg/m^3'};
-  end
+    inputs
+        m_A = {0, 'kg/s'};
+        m_B = {0, 'kg/s'};
+        m_C = {0, 'kg/s'};
+        rho_A = {1000, 'kg/m^3'};
+        rho_B = {1000, 'kg/m^3'};
+        rho_C = {1000, 'kg/m^3'};
+    end
 
-  outputs
-    fall_A = {0, 'Pa'};
-    fall_B = {0, 'Pa'};
-    fall_C = {0, 'Pa'};
-  end
+    outputs
+        fall_A = {0, 'Pa'};
+        fall_B = {0, 'Pa'};
+        fall_C = {0, 'Pa'};
+    end
 
-  parameters
-    area = {5e-4, 'm^2'};
-    diameter = {25, 'mm'};
-    ratio = 1;
-    rounding = 0;
-    t_settle = {50, 'ms'};
-  end
+    parameters
+        area = {5e-4, 'm^2'};
+        diameter = {25, 'mm'};
+        ratio = 1;
+        rounding = 0;
+        t_settle = {50, 'ms'};
+    end
 
-  parameters (Access = private)
-    small = 50*{1e-3, 'Pa*s'}*area/diameter;   % Flow with a Reynolds number of 50 in water
-  end
+    parameters(Access = private)
+        small = 50 * {1e-3, 'Pa*s'} * area / diameter;  % Flow with a Reynolds number of 50 in water
+    end
 
-  variables
-    % What the pattern of the flow adds to the loss of each leg alone. As states they follow the flows, so a search for the flows has one answer.
-    x_A = {value = {0, 'Pa'}, priority = priority.high, nominal = {1e3, 'Pa'}};
-    x_B = {value = {0, 'Pa'}, priority = priority.high, nominal = {1e3, 'Pa'}};
-    x_C = {value = {0, 'Pa'}, priority = priority.high, nominal = {1e3, 'Pa'}};
-    rho = {value = {1000, 'kg/m^3'}, priority = priority.high, nominal = {1000, 'kg/m^3'}};   % Density of the mixture
-  end
+    variables
+        % What the pattern of the flow adds to the loss of each leg alone. As states they follow the flows, so a search for the flows has one answer.
+        x_A = {value = {0, 'Pa'}, priority = priority.high, nominal = {1e3, 'Pa'}};
+        x_B = {value = {0, 'Pa'}, priority = priority.high, nominal = {1e3, 'Pa'}};
+        x_C = {value = {0, 'Pa'}, priority = priority.high, nominal = {1e3, 'Pa'}};
+        rho = {value = {1000, 'kg/m^3'}, priority = priority.high, nominal = {1000, 'kg/m^3'}};  % Density of the mixture
+    end
 
-  intermediates
-    [a, b, c] = piping.fittings.tee_losses(m_A, m_B, m_C, ratio, rounding, small);
-    % Each leg counts for the density as much as it flows. A leg whose flow turns, and with it its temperature, then does not act on itself.
-    squares = m_A^2 + m_B^2 + m_C^2 + 3*small^2;
-    rho_mean = (rho_A*(m_A^2 + small^2) + rho_B*(m_B^2 + small^2) + rho_C*(m_C^2 + small^2))/squares;
-    factor = 1/(2*rho*area^2);
-    alone_A = factor*0.5*m_A*sqrt(m_A^2 + (10*small)^2);
-    alone_B = factor*0.5*m_B*sqrt(m_B^2 + (10*small)^2);
-    alone_C = factor*0.5*m_C*sqrt(m_C^2 + (10*small)^2);
-  end
+    intermediates
+        [a, b, c] = piping.fittings.tee_losses(m_A, m_B, m_C, ratio, rounding, small);
+        % Each leg counts for the density as much as it flows. A leg whose flow turns, and with it its temperature, then does not act on itself.
+        squares = m_A^2 + m_B^2 + m_C^2 + 3 * small^2;
+        rho_mean = (rho_A * (m_A^2 + small^2) + rho_B * (m_B^2 + small^2) + rho_C * (m_C^2 + small^2)) / squares;
+        factor = 1 / (2 * rho * area^2);
+        alone_A = factor * 0.5 * m_A * sqrt(m_A^2 + (10 * small)^2);
+        alone_B = factor * 0.5 * m_B * sqrt(m_B^2 + (10 * small)^2);
+        alone_C = factor * 0.5 * m_C * sqrt(m_C^2 + (10 * small)^2);
+    end
 
-  equations
-    t_settle*der(rho) == rho_mean - rho;
-    fall_A == x_A + alone_A;
-    t_settle*der(x_A) == factor*a - alone_A - x_A;
-    fall_B == x_B + alone_B;
-    t_settle*der(x_B) == factor*b - alone_B - x_B;
-    fall_C == x_C + alone_C;
-    t_settle*der(x_C) == factor*c - alone_C - x_C;
-  end
+    equations
+        t_settle * der(rho) == rho_mean - rho;
+        fall_A == x_A + alone_A;
+        t_settle * der(x_A) == factor * a - alone_A - x_A;
+        fall_B == x_B + alone_B;
+        t_settle * der(x_B) == factor * b - alone_B - x_B;
+        fall_C == x_C + alone_C;
+        t_settle * der(x_C) == factor * c - alone_C - x_C;
+    end
 end

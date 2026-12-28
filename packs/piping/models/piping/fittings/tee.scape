@@ -1,67 +1,67 @@
 component tee
-% Tee
-% A straight run from A to B with a branch C at right angles. What it costs depends on where the flow comes from and how it divides.
-%
-% Assumptions: turbulent flow, straight pipes before and behind, and no liquid in the tee. Both ends of the run are alike, and the branch is as wide as the run or
-% narrower. The pressures at the ports are total ones.
-% Equations: with the share q of the whole flow that goes through C, the area a of the branch over that of the run and the radius r of the edge over the diameter,
-% A. Gardel (1957) measured for a flow that divides, relative to rho v^2/2 of the whole flow: 0.03 (1 - q)^2 + 0.35 q^2 - 0.2 q (1 - q) for the run and
-% 0.95 (1 - q)^2 + K_1 q^2 + 0.4 q (1 - q) (1 + a)/a for the branch, with K_1 = (1 + (0.4 - 0.1 a)/a^2) (1 - 0.9 sqrt(r/a)). For a flow that joins it is
-% 0.03 (1 - q)^2 + (0.62 - sqrt(r) + 0.38 (1 - a)) q^2 + (2 - a) q (1 - q) for the run and -0.92 (1 - q)^2 + K_2 q^2 + (2 - a) q (1 - q) for
-% the branch, with K_2 = 1.2 - sqrt(r) + 0.8 (1/a^2 - 1). A negative value means that the faster flow drags the slower one.
-% If the whole flow is in C, the loss between C and an end is that at q = 1, less 0.3 (1 - v^2/v_whole^2), where v is the speed in that end and v_whole that
-% of the whole flow in the run. That is the 0.3 (v/v_C)^2 of a welded tee with equal areas by I. E. Idelchik.
-% The eddies in the tee follow a change of the flow with the time constant t_settle: at the start, each leg only has a loss coefficient of 0.5.
-% Mass: passes on all of it.
-% Energy: passes on all of it, and flows that join mix completely. The losses warm the liquid.
-% Limits: values for tees differ by 0.1 to 0.2 from one book to the next. Where one flow is below some percent of the whole, the part goes from one pattern to the next.
+    % Tee
+    % A straight run from A to B with a branch C at right angles. What it costs depends on where the flow comes from and how it divides.
+    %
+    % Assumptions: turbulent flow, straight pipes before and behind, and no liquid in the tee. Both ends of the run are alike, and the branch is as wide as the run or
+    % narrower. The pressures at the ports are total ones.
+    % Equations: with the share q of the whole flow that goes through C, the area a of the branch over that of the run and the radius r of the edge over the diameter,
+    % A. Gardel (1957) measured for a flow that divides, relative to rho v^2/2 of the whole flow: 0.03 (1 - q)^2 + 0.35 q^2 - 0.2 q (1 - q) for the run and
+    % 0.95 (1 - q)^2 + K_1 q^2 + 0.4 q (1 - q) (1 + a)/a for the branch, with K_1 = (1 + (0.4 - 0.1 a)/a^2) (1 - 0.9 sqrt(r/a)). For a flow that joins it is
+    % 0.03 (1 - q)^2 + (0.62 - sqrt(r) + 0.38 (1 - a)) q^2 + (2 - a) q (1 - q) for the run and -0.92 (1 - q)^2 + K_2 q^2 + (2 - a) q (1 - q) for
+    % the branch, with K_2 = 1.2 - sqrt(r) + 0.8 (1/a^2 - 1). A negative value means that the faster flow drags the slower one.
+    % If the whole flow is in C, the loss between C and an end is that at q = 1, less 0.3 (1 - v^2/v_whole^2), where v is the speed in that end and v_whole that
+    % of the whole flow in the run. That is the 0.3 (v/v_C)^2 of a welded tee with equal areas by I. E. Idelchik.
+    % The eddies in the tee follow a change of the flow with the time constant t_settle: at the start, each leg only has a loss coefficient of 0.5.
+    % Mass: passes on all of it.
+    % Energy: passes on all of it, and flows that join mix completely. The losses warm the liquid.
+    % Limits: values for tees differ by 0.1 to 0.2 from one book to the next. Where one flow is below some percent of the whole, the part goes from one pattern to the next.
 
-  nodes
-    A = foundation.thermal_liquid.thermal_liquid;   % A:left
-    B = foundation.thermal_liquid.thermal_liquid;   % B:right
-    C = foundation.thermal_liquid.thermal_liquid;   % C:bottom
-  end
+    nodes
+        A = foundation.thermal_liquid.thermal_liquid;  % A:left
+        B = foundation.thermal_liquid.thermal_liquid;  % B:right
+        C = foundation.thermal_liquid.thermal_liquid;  % C:bottom
+    end
 
-  parameters
-    diameter = {25, 'mm'};            % Inner diameter of the run
-    branch_diameter = {25, 'mm'};     % Inner diameter of the branch
-    rounding = 0;                     % Radius of the edge over the diameter of the run
-    t_settle = {50, 'ms'};            % Time constant with which the losses follow the flows
-  end
+    parameters
+        diameter = {25, 'mm'};         % Inner diameter of the run
+        branch_diameter = {25, 'mm'};  % Inner diameter of the branch
+        rounding = 0;                  % Radius of the edge over the diameter of the run
+        t_settle = {50, 'ms'};         % Time constant with which the losses follow the flows
+    end
 
-  parameters (Access = private)
-    area = pi*diameter^2/4;
-    ratio = (branch_diameter/diameter)^2;
-  end
+    parameters(Access = private)
+        area = pi * diameter^2 / 4;
+        ratio = (branch_diameter / diameter)^2;
+    end
 
-  components (ExternalAccess = observe)
-    way_A = piping.fittings.way(port_area = area);           % at(1, 1)
-    way_B = piping.fittings.way(port_area = area);           % at(3, 1)
-    way_C = piping.fittings.way(port_area = area*ratio);     % at(2, 2)
-    middle = piping.fittings.tee_middle(area = area, diameter = diameter, ratio = ratio, rounding = rounding, t_settle = t_settle);   % at(2, 1)
-  end
+    components(ExternalAccess = observe)
+        way_A = piping.fittings.way(port_area = area);                                                                                   % at(1, 1)
+        way_B = piping.fittings.way(port_area = area);                                                                                   % at(3, 1)
+        way_C = piping.fittings.way(port_area = area * ratio);                                                                           % at(2, 2)
+        middle = piping.fittings.tee_middle(area = area, diameter = diameter, ratio = ratio, rounding = rounding, t_settle = t_settle);  % at(2, 1)
+    end
 
-  connections
-    connect(A, way_A.A);
-    connect(B, way_B.A);
-    connect(C, way_C.A);
-    connect(way_A.B, way_B.B, way_C.B);
-    connect(way_A.M, middle.m_A);
-    connect(way_A.D, middle.rho_A);
-    connect(middle.fall_A, way_A.fall);
-    connect(way_B.M, middle.m_B);
-    connect(way_B.D, middle.rho_B);
-    connect(middle.fall_B, way_B.fall);
-    connect(way_C.M, middle.m_C);
-    connect(way_C.D, middle.rho_C);
-    connect(middle.fall_C, way_C.fall);
-  end
+    connections
+        connect(A, way_A.A);
+        connect(B, way_B.A);
+        connect(C, way_C.A);
+        connect(way_A.B, way_B.B, way_C.B);
+        connect(way_A.M, middle.m_A);
+        connect(way_A.D, middle.rho_A);
+        connect(middle.fall_A, way_A.fall);
+        connect(way_B.M, middle.m_B);
+        connect(way_B.D, middle.rho_B);
+        connect(middle.fall_B, way_B.fall);
+        connect(way_C.M, middle.m_C);
+        connect(way_C.D, middle.rho_C);
+        connect(middle.fall_C, way_C.fall);
+    end
 
-  equations
-    assert(diameter > {0, 'm'}, 'diameter must be greater than 0 m');
-    assert(branch_diameter > {0, 'm'} && branch_diameter <= diameter, 'branch_diameter must be above 0 m and at most diameter');
-    assert(t_settle > {0, 's'}, 't_settle must be greater than 0 s');
-    assert(rounding >= 0 && rounding <= 0.15, 'rounding must be between 0 and 0.15');
-    assert(rounding <= ratio, 'rounding must be at most the ratio of the areas');
-  end
+    equations
+        assert(diameter > {0, 'm'}, 'diameter must be greater than 0 m');
+        assert(branch_diameter > {0, 'm'} && branch_diameter <= diameter, 'branch_diameter must be above 0 m and at most diameter');
+        assert(t_settle > {0, 's'}, 't_settle must be greater than 0 s');
+        assert(rounding >= 0 && rounding <= 0.15, 'rounding must be between 0 and 0.15');
+        assert(rounding <= ratio, 'rounding must be at most the ratio of the areas');
+    end
 end
