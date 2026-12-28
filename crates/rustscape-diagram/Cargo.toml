@@ -18,7 +18,7 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
-rustscape-multibody.workspace = true
+rustscape-multibody = { workspace = true, features = ["water"] }
 rustscape-step.workspace = true
 
 [lints]

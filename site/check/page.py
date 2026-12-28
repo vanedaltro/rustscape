@@ -323,6 +323,48 @@ def download(page):
     return Path(file.value.path()).read_text()
 
 
+# A tetrahedron in the format of STL, and a model that needs it, a package and water.
+SOLID = "solid s\n" + "".join(
+    "facet normal 0 0 0\nouter loop\n" + "".join(f"vertex {x} {y} {z}\n" for x, y, z in side) + "endloop\nendfacet\n"
+    for side in (((0, 0, 0), (0, 1, 0), (1, 0, 0)), ((0, 0, 0), (1, 0, 0), (0, 0, 1)),
+                 ((0, 0, 0), (0, 0, 1), (0, 1, 0)), ((1, 0, 0), (0, 1, 0), (0, 0, 1)))) + "endsolid s\n"
+FLOAT = """mechanism float
+  bodies
+    ball = mesh('float.stl', {1, 'm'}, density = {1000, 'kg/m^3'});
+  end
+  joints
+    heave = prismatic(ground, ball, [0 0 1]);
+  end
+  contacts
+    water = added_mass(ball, mass = {[0 0 0; 0 0 0; 0 0 100], 'kg'});
+  end
+end
+"""
+USES = """component uses
+  components
+    body = float;
+    pack = battery.packs.module(series = 2, parallel = 1);
+    ground = foundation.electrical.elements.reference;
+  end
+  connections
+    connect(pack.n, ground.V);
+  end
+end
+"""
+# Asks a worker as the model editor does, and gives its last answer.
+ASK = """async ({ text, files, solid }) => {
+  const own = new Worker(new URL('worker.js', location), { type: 'module' }), heard = [];
+  own.postMessage({ do: 'file', path: 'float.stl', bytes: new TextEncoder().encode(solid) });
+  own.postMessage({ do: 'run', plan: { text, files, stop: '1 s' }, memory: 2 ** 28 });
+  return new Promise((done) => { own.onmessage = ({ data }) => {
+    heard.push(data.kind);
+    if (!['results', 'failed', 'broken'].includes(data.kind)) return;
+    own.terminate();
+    done({ heard, text: data.text, messages: data.messages, columns: data.columns?.map((one) => [one.name, one.last]) });
+  }; });
+}"""
+
+
 def water(browser, address):
     """A model with a body in water loads the larger engine by itself."""
     own = Page(browser, address).open()
@@ -349,6 +391,12 @@ def water(browser, address):
     other = Page(browser, address).open("run/" + page.url.split("/run/")[1])
     state = other.run()
     check(state.startswith("Done") and not other.problems, f"a link to it runs too: {state}")
+
+    answer = page.evaluate(ASK, {"text": USES, "files": {"float.scape": FLOAT}, "solid": SOLID})
+    # It falls with its own mass and that of the water: 1/6 of a tonne, and 100 kg.
+    fell = dict(answer.get("columns") or []).get("body.heave.v")
+    right = fell is not None and abs(fell + 9.80665 * (1000 / 6) / (1000 / 6 + 100)) < 1e-5
+    check("larger" in answer["heard"] and right, f"the larger engine gets files and packages too: {answer['heard']} {answer.get('messages')} {fell}")
 
     # The text is changed below the results of a run, which stay.
     page.select_option("#examples", place(page, "mechanisms/buoy.scape"))
