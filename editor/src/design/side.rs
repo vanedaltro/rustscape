@@ -309,7 +309,11 @@ impl DesignView {
             all.push(self.uses(answer, cx).into_any_element());
         }
         if !answer.conflict.is_empty() {
-            all.push(Self::head("These limits cannot be kept together").into_any_element());
+            let title = match answer.conflict.len() {
+                1 => "This limit cannot be kept",
+                _ => "These limits cannot be kept together",
+            };
+            all.push(Self::head(title).into_any_element());
             let limits = answer.designs.first().map(|own| &own.limits);
             let name = |number: &usize| limits?.get(*number).map(|own| own.limit.clone());
             let names = answer.conflict.iter().filter_map(name);
