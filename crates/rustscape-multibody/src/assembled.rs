@@ -462,8 +462,8 @@ impl Assembled {
         dynamics::forward(&self.layout, gravity, positions, velocities, &sums, &outside)
     }
 
-    /// What springs, damping, friction, limits, contacts and water exert: along the
-    /// motions, and on the segments.
+    /// What springs, damping, friction, limits, contacts and water exert: along
+    /// the motions, and on the segments.
     fn present(&self, state: &State) -> (Vec<f64>, Vec<Spatial>) {
         let State { positions, velocities: rates } = state;
         let layout = &self.layout;
@@ -774,8 +774,9 @@ impl Assembled {
         Ok(seat.map_or([0.0; 3], |seat| world::observed(&moving, seat, &point).1))
     }
 
-    /// Kinetic energy in J, also of the water that bodies carry, and potential energy in the field of gravity, which
-    /// is zero for a mass at the origin of the ground.
+    /// Kinetic energy in J, also of the water that bodies carry, and potential
+    /// energy in the field of gravity, which is zero for a mass at the origin of
+    /// the ground.
     ///
     /// # Errors
     ///

@@ -640,7 +640,7 @@ fn waters() -> Vec<Word> {
         ),
         may("turn", three(ANGLE), &angles("the axes of the matrices on the body")),
         may("rest", three(LENGTH), "Where that point is at rest, seen from the ground."),
-        may("rest_turn", three(ANGLE), &angles("these axes at rest")),
+        may("rest_turn", three(ANGLE), &(angles("these axes at rest") + " Axis z points upwards.")),
         symmetric(),
     ];
     let mut memory = vec![
@@ -680,8 +680,8 @@ fn waters() -> Vec<Word> {
             ItemClass::Contact,
             "buoyancy",
             "The forces on a floating body near its position of rest, against its motion from \
-             there. The matrices turn with the body about the vertical, and what is left out is \
-             zero.",
+             there. Shifts are along the axes of rest, and tilts are those that the body sees. What \
+             is left out is zero.",
             buoyancy,
         ),
         word(

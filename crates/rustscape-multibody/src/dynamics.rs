@@ -352,8 +352,8 @@ fn carry(sum: &mut [Six; 6], own: &[Six; 6], frame: &Frame) {
     }
 }
 
-/// Kinetic energy, also of the water that bodies carry, and potential energy in the field of gravity, which is zero
-/// for a mass at the origin of the ground.
+/// Kinetic energy, also of the water that bodies carry, and potential energy in
+/// the field of gravity, which is zero for a mass at the origin of the ground.
 pub(crate) fn energy(
     layout: &Layout,
     gravity: &Vector,

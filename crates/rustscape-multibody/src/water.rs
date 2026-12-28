@@ -31,6 +31,10 @@ type Six = [f64; 6];
 /// size.
 const EVEN: f64 = 1e-9;
 
+/// The largest slope of a vertical axis, which leaves room for angles that are
+/// written with few digits.
+const UPRIGHT: f64 = 1e-6;
+
 /// The names of the six motions of a floating body.
 const MOTIONS: [&str; 6] = ["surge", "sway", "heave", "roll", "pitch", "yaw"];
 
@@ -86,8 +90,15 @@ impl AddedMass {
 /// With the place `d` along the axes of the position of rest, and `u` as the
 /// upward direction of rest that the body sees, the distance is `d.x`, `d.y`,
 /// `d.z`, `u.y`, `-u.x` and the heading. For small motions these are the usual
-/// six. The tilt is seen by the body, so that the matrix turns with it about the
-/// vertical, and the forces always come from an energy.
+/// six. The tilt is seen by the body, so that the part of the matrix for heave,
+/// roll and pitch turns with it about the vertical. Shifts to the side are along
+/// the axes of rest. The forces always come from an energy.
+///
+/// Gravity pulls at the body by itself, wherever its centre of mass is. Programs
+/// for potential flow count the moment of the weight in the stiffness against
+/// roll and pitch. Their matrix is therefore right for a frame whose origin is
+/// the centre of mass. For another one, add the weight times the height of the
+/// centre of mass above it to both.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Buoyancy {
     seat: (BodyId, Frame),
@@ -106,8 +117,8 @@ impl Buoyancy {
         Self { seat: (body, frame), matrix: stiffness, rest, lift: 0.0, symmetric: false }
     }
 
-    /// Where the frame is at rest, seen from the ground. Its axis z points
-    /// upwards.
+    /// Where the frame is at rest, seen from the ground. Its axis z has to point
+    /// upwards, against gravity.
     #[must_use]
     pub fn resting_at(mut self, rest: Frame) -> Self {
         self.rest = rest;
@@ -651,6 +662,11 @@ impl Mechanism {
                     if !(own.rest.is_finite() && own.lift.is_finite()) {
                         let text = format!("the position of rest or the lift of `{name}`");
                         found.push(invalid(&format!("{text} is not finite"), origin));
+                    } else if !self.is_upright(&own.rest) {
+                        let text = format!("the axis z of `{name}` does not point upwards at rest");
+                        let help = "at rest it may only be turned about the vertical; if the body \
+                            has other axes, turn the frame on the body";
+                        found.push(invalid(&text, origin).help(help));
                     }
                     (!own.symmetric).then_some(&own.matrix)
                 }
@@ -669,6 +685,12 @@ impl Mechanism {
                 found.extend(self.uneven(wet, seats, matrix));
             }
         }
+    }
+
+    /// Whether the axis z of a frame points against gravity, if there is any.
+    fn is_upright(&self, frame: &Frame) -> bool {
+        let up = times_transposed(&frame.rotation, &self.gravity.map(|x| -x));
+        up[0].abs().max(up[1].abs()) <= UPRIGHT * up[2] || self.gravity == [0.0; 3]
     }
 
     #[inline(never)]

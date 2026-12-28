@@ -880,7 +880,7 @@ The water that bodies have to accelerate, as three rows of three numbers. For se
 
 ### `buoyancy`
 
-The forces on a floating body near its position of rest, against its motion from there. The matrices turn with the body about the vertical, and what is left out is zero.
+The forces on a floating body near its position of rest, against its motion from there. Shifts are along the axes of rest, and tilts are those that the body sees. What is left out is zero.
 
 | Setting | Takes | Meaning |
 |---|---|---|
@@ -892,7 +892,7 @@ The forces on a floating body near its position of rest, against its motion from
 | `at` | 3 numbers in `m` | The point on the body for which this holds; its origin if left out. |
 | `turn` | 3 numbers in `rad` | Turns of the axes of the matrices on the body about the fixed axes x, y and z, one after the other: roll, pitch, yaw. |
 | `rest` | 3 numbers in `m` | Where that point is at rest, seen from the ground. |
-| `rest_turn` | 3 numbers in `rad` | Turns of these axes at rest about the fixed axes x, y and z, one after the other: roll, pitch, yaw. |
+| `rest_turn` | 3 numbers in `rad` | Turns of these axes at rest about the fixed axes x, y and z, one after the other: roll, pitch, yaw. Axis z points upwards. |
 | `symmetric` | `true` or `false` | Whether to take the mean of both sides of the diagonal; if not, a matrix that is not symmetric is a mistake. |
 
 | Result | Meaning |

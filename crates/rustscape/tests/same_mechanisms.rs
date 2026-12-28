@@ -339,7 +339,7 @@ const WAVES: &str = "mechanism device
         lift = buoyancy(float, stiffness = {[0 0 0; 0 0 0; 0 0 3000], 'kN/m'},
             coupling = {[0 0 0; 0 0 0; 1e4 2e4 0], 'N/rad'},
             turning = {[5e7 0 0; 0 5e7 0; 0 0 0], 'N*m/rad'}, lift = {6865, 'kN'}, at = {[0 0 -1], 'm'},
-            rest = {[0 0 -1.2], 'm'}, rest_turn = {[0 1 0], 'deg'});
+            rest = {[0 0 -1.2], 'm'}, rest_turn = {[0 0 5], 'deg'});
         hold = buoyancy(spar, stiffness = {[1e4 0 0; 0 1e4 0; 0 0 1e5], 'N/m'},
             turning = {[9e7 0 0; 0 9e7 0; 0 0 1e6], 'N*m/rad'}, lift = {7845, 'kN'});
         wake = memory([float spar], rates = {[-1 1 -1 -0.4], '1/s'},
@@ -423,7 +423,7 @@ fn water_is_the_same_in_text_and_in_rust() {
     let stiff =
         [(3, 3, 3e6), (3, 4, 1e4), (4, 3, 1e4), (3, 5, 2e4), (5, 3, 2e4), (4, 4, 5e7), (5, 5, 5e7)];
     let floating = Buoyancy::new(float, at(0.0, 0.0, -1.0), table(6, 6, &stiff));
-    let rest = Frame::from_angles([0.0, 0.0, -1.2], [0.0, deg(1.0), 0.0]);
+    let rest = Frame::from_angles([0.0, 0.0, -1.2], [0.0, 0.0, deg(5.0)]);
     m.buoyancy("lift", floating.resting_at(rest).lifting(6865e3));
     let stiff = [(1, 1, 1e4), (2, 2, 1e4), (3, 3, 1e5), (4, 4, 9e7), (5, 5, 9e7), (6, 6, 1e6)];
     m.buoyancy("hold", Buoyancy::new(spar, at(0.0, 0.0, 0.0), table(6, 6, &stiff)).lifting(7845e3));

@@ -673,6 +673,110 @@ fn buoyancy_follows_its_energy() {
     all_near(&forces(2.0), &forces(0.0), 1e-12);
 }
 
+/// A hull that rolls, with its centre of mass above the point `at`. Gives the
+/// place after some time.
+fn rolled(at: f64, stiffness: f64) -> f64 {
+    let mut m = Mechanism::new("roll");
+    let own = MassProperties::principal(10.0, [2.0, 2.0, 2.0]);
+    let hull = m.body("hull", own.placed(&Frame::at([0.0, 0.0, 0.4])));
+    let start = [0.0, 0.0, 0.0, 1.0, 1e-4, 0.0, 0.0];
+    m.joint("free", GROUND, hull, Joint::free().starting_at(&start));
+    let seat = Frame::at([0.0, 0.0, at]);
+    let stiff = entries(6, &[(3, 3, 900.0), (4, 4, stiffness), (5, 5, stiffness)]);
+    m.buoyancy("lift", Buoyancy::new(hull, seat, stiff).resting_at(seat).lifting(10.0 * G));
+    let own = assembled(&m);
+    let mut run = simulator(&own, precise(1e-10));
+    advance(&mut run, 1.0);
+    value(&run, "free.Q1") / 1e-4
+}
+
+#[test]
+fn the_weight_counts_once() {
+    // About the centre of mass the stiffness of the programs is right.
+    let rate = (30.0_f64 / 2.0).sqrt();
+    near(rolled(0.4, 30.0), rate.cos(), 1e-5);
+    // Elsewhere the moment of the weight, which they have taken off, comes back.
+    near(rolled(0.0, 30.0 + 10.0 * G * 0.4), rate.cos(), 1e-5);
+}
+
+#[test]
+fn two_free_bodies_keep_the_momentum_of_the_whole() {
+    let mut m = Mechanism::new("pair");
+    m.set_gravity([0.0; 3]);
+    let own = MassProperties::principal(1.0, [0.1, 0.2, 0.3]);
+    let (first, second) = (m.body("first", own), m.body("second", own));
+    let start = [0.3, -0.2, 0.1, 0.9, 0.1, -0.3, 0.2];
+    let free = Joint::free();
+    m.joint("a", GROUND, first, free.clone().moving_at(&[1.0, -0.5, 0.2, 2.0, -1.0, 3.0]));
+    let speeds = [-0.3, 0.8, 0.4, -1.5, 2.0, 1.0];
+    m.joint("b", GROUND, second, free.starting_at(&start).moving_at(&speeds));
+    let mut water = vec![vec![0.0; 12]; 12];
+    for (i, row) in dense().iter().enumerate() {
+        for (k, x) in row.iter().enumerate() {
+            (water[i][k], water[6 + i][6 + k]) = (*x, 0.8 * x);
+            // The part between the bodies is not symmetric by itself.
+            let between = 0.3 * x + 0.02 * f64::from(u8::from(i > k));
+            (water[i][6 + k], water[6 + k][i]) = (between, between);
+        }
+    }
+    m.added_mass("water", AddedMass::new(&[here(first), here(second)], water));
+    let own = assembled(&m);
+    let begin = own.start();
+    let (kinetic, momentum) = (own.energy(&begin).unwrap().0, own.momentum(&begin).unwrap());
+    let mut run = simulator(&own, precise(1e-10));
+    advance(&mut run, 2.0);
+    let now = state(&own, &run);
+    near(own.energy(&now).unwrap().0, kinetic, 1e-6);
+    let later = own.momentum(&now).unwrap();
+    all_near(&later.linear, &momentum.linear, 1e-6);
+    all_near(&later.angular, &momentum.angular, 1e-6);
+    assert!((now.velocities[0] - 1.0).abs() > 0.1, "{now:?}");
+}
+
+#[test]
+fn a_weld_carries_the_force_of_the_water() {
+    let mut m = Mechanism::new("weld");
+    m.set_gravity([0.0; 3]);
+    let ball = MassProperties::sphere(1.0, 0.1);
+    let [deck, float, other] = ["deck", "float", "other"].map(|name| m.body(name, ball));
+    m.joint("slide", GROUND, deck, Joint::prismatic(UP));
+    let weld = m.joint("weld", deck, float, Joint::fixed());
+    m.joint("beside", GROUND, other, Joint::prismatic(UP));
+    m.sense_force("bolt", weld);
+    let water = entries(12, &[(3, 3, 2.0), (9, 9, 3.0), (3, 9, -1.0)]);
+    m.added_mass("water", AddedMass::new(&[here(float), here(other)], water));
+    m.push_port("push", (deck, [0.0; 3]), UP);
+    let own = assembled(&m);
+    let mut run = common::pushed(&own, &[("push", 10.0)], precise(1e-9));
+    advance(&mut run, 0.5);
+    // 4 a - c = 10 and 4 c = a, and the bolt moves 3 a - c.
+    let (a, c) = (8.0 / 3.0, 2.0 / 3.0);
+    near(value(&run, "slide.v"), 0.5 * a, 1e-8);
+    near(value(&run, "beside.v"), 0.5 * c, 1e-8);
+    near(value(&run, "bolt.fz"), 3.0 * a - c, 1e-7);
+}
+
+#[test]
+fn a_memory_acts_where_it_is_placed() {
+    let mut m = Mechanism::new("keel");
+    m.set_gravity([0.0; 3]);
+    let hull = m.body("hull", MassProperties::principal(1.0, [1.0; 3]));
+    // Turning about y, a point 1 m above moves along x of the hull, which is -y
+    // of the turned axes there.
+    let free = Joint::free().moving_at(&[0.0, 0.0, 0.0, 0.0, 2.0, 0.0]);
+    m.joint("free", GROUND, hull, free);
+    let seat = Frame::at([0.0, 0.0, 1.0]).turned(UP, std::f64::consts::FRAC_PI_2);
+    let none = || vec![Vec::new(); 6];
+    let damping = |list: &[(usize, usize, f64)]| {
+        Memory::new(&[(hull, seat)], vec![], vec![], none(), entries(6, list))
+    };
+    m.memory("across", damping(&[(2, 2, 3.0)]));
+    m.memory("ahead", damping(&[(1, 1, 50.0)]));
+    let own = assembled(&m);
+    let found = own.forward_dynamics(&own.start(), &[0.0; 6]).unwrap();
+    all_near(&found, &[-6.0, 0.0, 0.0, 0.0, -6.0, 0.0], 1e-12);
+}
+
 /// The message about a mechanism with one mistake.
 fn mistake(change: impl Fn(&mut Mechanism, BodyId, BodyId)) -> String {
     let mut m = Mechanism::new("wrong");
@@ -720,6 +824,21 @@ fn mistakes_name_the_bodies() {
     run.velocities = vec![1.0, 0.0, 0.0, 0.0, 1.0, 0.0];
     let kinetic = 0.5 * (12.0 + (0.4 * 10.0 * 0.25 + 1.0)) + 0.35;
     near(assembled(&even).energy(&run).unwrap().0, kinetic, 1e-12);
+
+    // The lift would push to the side.
+    let tilted = |m: &mut Mechanism, float: BodyId, angles: [f64; 3]| {
+        let lift = Buoyancy::new(float, Frame::identity(), entries(6, &[])).lifting(100.0);
+        m.buoyancy("lift", lift.resting_at(Frame::from_angles([0.0; 3], angles)));
+    };
+    for angles in [[0.02, 0.0, 0.0], [0.0, -0.02, 1.0], [std::f64::consts::PI, 0.0, 0.0]] {
+        let found = mistake(|m, float, _| tilted(m, float, angles));
+        assert!(found.contains("`lift` does not point upwards at rest"), "{found}");
+    }
+    let mut turned = Mechanism::new("turned");
+    let ball = turned.body("ball", MassProperties::sphere(10.0, 0.5));
+    turned.joint("free", GROUND, ball, Joint::free());
+    tilted(&mut turned, ball, [0.0, 0.0, 2.0]);
+    assembled(&turned);
 
     let six = entries(6, &[]);
     let found = mistake(|m, _, _| mass(m, &[GROUND], six.clone()));
