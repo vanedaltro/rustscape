@@ -14,6 +14,7 @@ use crate::experiment::check_name;
 use crate::matrix::Matrix;
 use crate::names::Channel;
 use crate::normal::student;
+use crate::review::{self, Pattern};
 use crate::sensitivity::{current, input_channel, sensitivities, typical};
 use crate::{Experiment, Outcome, error, warning};
 
@@ -178,6 +179,13 @@ pub struct Fit {
     pub evaluations: usize,
     /// Whether the search ended at a minimum and not by a limit.
     pub converged: bool,
+    /// Parameters that the measurements do not determine. One that stands alone has no
+    /// influence on them. Of several together, only a combination has, so that they
+    /// hide each other.
+    pub undetermined: Vec<Vec<String>>,
+    /// Measurements whose differences are not random. The model does not follow
+    /// them, or their errors depend on each other, and intervals are too narrow.
+    pub patterns: Vec<Pattern>,
     /// What to know about the result, such as parameters that cannot be told
     /// from the measurements.
     pub warnings: Vec<Diagnostic>,
@@ -247,7 +255,8 @@ struct Search<'a> {
 /// Standard deviations and confidence intervals follow from the differences
 /// that are left. They are right if errors are independent and normal and the
 /// model is nearly linear within the intervals. Parameters that the
-/// measurements do not determine are named in the warnings.
+/// measurements do not determine are named in [`Fit::undetermined`], differences
+/// that are not random in [`Fit::patterns`], and both in the warnings.
 ///
 /// # Errors
 ///
@@ -565,7 +574,7 @@ impl Search<'_> {
         let mut warnings = std::mem::take(&mut now.warnings);
         if !converged {
             let text = format!("the search was stopped after {} evaluations", self.evaluations);
-            warnings.push(warning(text).help(
+            warnings.push(warning(text).with_code("search-stopped").help(
                 "the parameters may not be the best ones; allow more evaluations, or begin elsewhere \
                  if a trial fails nearby",
             ));
@@ -574,10 +583,13 @@ impl Search<'_> {
         let is_at_bound = |k: usize| !moving.contains(&k);
         for k in (0..values.len()).filter(|k| is_at_bound(*k)) {
             let text = format!("`{}` ended at its bound {}", self.names[k], values[k]);
-            warnings.push(warning(text).help("the measurements may ask for a value beyond it"));
+            let help = "the measurements may ask for a value beyond it";
+            warnings.push(warning(text).with_code("at-bound").help(help));
         }
-        let (determined, mut others) = self.determined(values, &now, &moving, precision);
-        warnings.append(&mut others);
+        let undetermined = self.undetermined(values, &now, &moving, precision);
+        warnings.extend(undetermined.iter().map(|group| self.not_determined(group)));
+        let is_open = |k: &usize| undetermined.iter().flatten().any(|own| own == k);
+        let determined: Vec<usize> = moving.iter().copied().filter(|k| !is_open(k)).collect();
 
         // Each singular value tells how well one combination is known.
         let count = values.len();
@@ -598,7 +610,8 @@ impl Search<'_> {
                 }
             }
         } else {
-            warnings.push(warning("there are too few measured values to tell how sure this is"));
+            let text = "there are too few measured values to tell how sure this is";
+            warnings.push(warning(text).with_code("too-few-values"));
         }
         let width = student(options.confidence, freedom);
         let estimate = |k: usize| {
@@ -614,64 +627,70 @@ impl Search<'_> {
                 is_at_bound: is_at_bound(k),
             }
         };
+        let parameters: Vec<Estimate> = (0..count).map(estimate).collect();
+        warnings.extend(review::uncertain(&parameters, &covariance));
+        let patterns = review::patterns(&now.residuals, precision);
+        warnings.extend(patterns.iter().map(|own| {
+            let output = &self.trials[own.trial].measurements[own.measurement].output;
+            own.message(output, self.trials.len())
+        }));
+        let names = |group: &Vec<usize>| group.iter().map(|k| self.names[*k].to_owned()).collect();
         Fit {
-            parameters: (0..count).map(estimate).collect(),
+            parameters,
             covariance,
             residuals: now.residuals,
             sum_of_squares,
             evaluations: self.evaluations,
             converged,
+            undetermined: undetermined.iter().map(names).collect(),
+            patterns,
             warnings,
         }
     }
 
-    /// The parameters that the measurements determine, with warnings about the
-    /// others.
-    fn determined(
+    /// The parameters that the measurements do not determine, those that hide each
+    /// other together.
+    fn undetermined(
         &self,
         values: &[f64],
         now: &Evaluation,
         moving: &[usize],
         precision: f64,
-    ) -> (Vec<usize>, Vec<Diagnostic>) {
+    ) -> Vec<Vec<usize>> {
         // Derivatives are computed with about the precision of the simulation.
         let limit = (100.0 * precision).max(1e-6);
-        let name = |k: usize| format!("`{}`", self.names[k]);
-        let mut warnings = Vec::new();
-        let mut open = vec![false; self.names.len()];
         let size = |k: usize| dot(&now.columns[k], &now.columns[k]).sqrt();
-        for &k in moving {
-            // The influence of a change by the whole value or the first guess.
-            let influence = size(k) * self.sizes[k].max(values[k].abs());
-            if influence <= limit * now.extent || influence == 0.0 {
-                open[k] = true;
-                let text = format!("{} has no influence on the measured values", name(k));
-                warnings.push(warning(text).help("its value is only the first guess"));
-            }
-        }
-        let own: Vec<usize> = moving.iter().copied().filter(|k| !open[*k]).collect();
+        // The influence of a change by the whole value or the first guess.
+        let has_influence = |k: &usize| {
+            let influence = size(*k) * self.sizes[*k].max(values[*k].abs());
+            influence > limit * now.extent && influence > 0.0
+        };
+        let (own, idle): (Vec<usize>, Vec<usize>) = moving.iter().partition(|k| has_influence(k));
         let unit = |k: &usize| now.columns[*k].iter().map(|value| value / size(*k)).collect();
         let parts = decompose(own.iter().map(unit).collect());
         let largest = parts.sizes.first().copied().unwrap_or(0.0);
-        for (_, right) in
-            parts.sizes.iter().zip(&parts.right).filter(|(s, _)| **s <= limit * largest)
-        {
-            let involved: Vec<usize> = own
-                .iter()
-                .zip(right)
-                .filter(|(_, part)| part.abs() > 0.05)
-                .map(|(k, _)| *k)
-                .collect();
-            for k in &involved {
-                open[*k] = true;
-            }
-            let names: Vec<String> = involved.into_iter().map(name).collect();
+        let hidden: Vec<&Vec<f64>> = (parts.sizes.iter().zip(&parts.right))
+            .filter(|(size, _)| **size <= limit * largest)
+            .map(|(_, right)| right)
+            .collect();
+        let groups = review::groups(&hidden, own.len());
+        let groups = groups.into_iter().map(|group| group.into_iter().map(|k| own[k]).collect());
+        idle.into_iter().map(|k| vec![k]).chain(groups).collect()
+    }
+
+    /// The warning about parameters that are not determined.
+    fn not_determined(&self, group: &[usize]) -> Diagnostic {
+        let names: Vec<String> = group.iter().map(|k| format!("`{}`", self.names[*k])).collect();
+        let (text, help) = if let [name] = names.as_slice() {
+            let text = format!("{name} has no influence on the measured values");
+            (text, "its value is only the first guess")
+        } else {
             let text = format!(
                 "the measurements determine only a combination of {}, not each of them",
                 names.join(", ")
             );
-            warnings.push(warning(text).help("fix one of them, or measure something else"));
-        }
-        (moving.iter().copied().filter(|k| !open[*k]).collect(), warnings)
+            (text, "fix one of them, or measure something else")
+        };
+        warning(text).with_code("not-determined").help(help)
     }
 }

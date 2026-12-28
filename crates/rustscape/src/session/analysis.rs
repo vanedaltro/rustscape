@@ -6,7 +6,7 @@ use super::{Channel, CompiledModel, Error, Options, Outcome, Results, Simulation
 use crate::Diagnostic;
 use crate::analysis::{
     self, Analysis, Completion, Design, FitOptions, FitProgress, MOST_STATES, Measurement,
-    NoiseSource, Progress, Residual, Stop, Trial, Trim, Unknown,
+    NoiseSource, Pattern, Progress, Residual, Stop, Trial, Trim, Unknown,
 };
 use crate::solver::{Progress as Ended, Start};
 
@@ -500,6 +500,13 @@ pub struct Fit {
     pub evaluations: usize,
     /// Whether the search ended at a minimum and not by a limit.
     pub converged: bool,
+    /// Parameters that the measurements do not determine. One that stands alone has no
+    /// influence on them. Of several together, only a combination has, so that they
+    /// hide each other.
+    pub undetermined: Vec<Vec<String>>,
+    /// Measurements whose differences are not random. The model does not follow
+    /// them, or their errors depend on each other, and intervals are too narrow.
+    pub patterns: Vec<Pattern>,
     /// What to know about the result.
     pub warnings: Vec<Diagnostic>,
 }
@@ -590,6 +597,8 @@ pub fn fit_with(
         sum_of_squares: found.sum_of_squares,
         evaluations: found.evaluations,
         converged: found.converged,
+        undetermined: found.undetermined,
+        patterns: found.patterns,
         warnings: found.warnings,
     })
 }
