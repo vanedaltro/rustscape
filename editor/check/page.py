@@ -1560,6 +1560,11 @@ def design(visit):
     wait(lambda: acts("check") and acts("check")[-1][0]["action"]["problem"].get("vary") == QUESTION["vary"])
     assert acts("check")[-1][1]["vary"] == [None], acts("check")[-1]
     visit.give({"question.json": json.dumps(QUESTION).encode()})
+    # The line that was written is in no file, so the editor asks before it goes.
+    page.wait_for_timeout(1200)
+    visit.picture("o1-replace")
+    assert "goals" not in acts("check")[-1][0]["action"]["problem"]
+    visit.leave()
     wait(lambda: acts("check")[-1][0]["action"]["problem"].get("goals") == QUESTION["goals"])
     answer = search()
     # An overshoot of 5 % belongs to this part of the critical damping, which is 20 N*s/m.

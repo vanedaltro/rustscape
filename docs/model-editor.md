@@ -48,21 +48,21 @@ After a run with such changes, the menu **CSV** also has **Changes of inputs, to
 **Best design**, in the line at the top, finds the values of parameters that make something as small or as large as possible while limits hold. The [command line](command-line.md#the-best-design) does the same with the same answer, and that page explains what the measures and the parts of the answer mean.
 
 1. Set **Stop after** to the time that each run needs, and open **Best design**. It takes the place of the diagram.
-2. Below **What may change**, add a parameter or an input. Write a part of its name, and choose one from the list. It can have any value of a range, whole numbers, or a list of values that you can buy. A number without a unit has the one beside the field.
+2. Below **What may change**, add a parameter or an input. Write a part of its name, and choose one from the list. It can have any value of a range, whole numbers, or a list of values that you can buy. A number without a unit has the one beside the field, which is that of the last value if you wrote one there.
 3. Add one or two **goals**, such as the smallest `time to reach` of a variable, and the **limits** that must hold.
 4. If the design has to work in several situations, add a **case** for each, with the values that are different there. A limit holds in all of them and a goal counts in the worst one, unless you choose one of them. A goal can also be the average.
 5. Choose **Search**. A line that does not fit the model says why.
 
 You see how many runs there were and the best design so far. **End the search** keeps it. If a single run takes long, a second click gives up without an answer. You can edit the text, run the model and close the view meanwhile; the search goes on with the text that it began with.
 
-The answer has the values, the goals, and the limits with those that **decide**, which are the ones to loosen for a better design. **If something changes** says how much the goal reacts to each value and limit. If the limits cannot be kept together, it names those that exclude each other. It also says whether everything was computed, or searched so that a better design can exist, and which designs failed and why. If the text or the question was changed since, it says that too.
+The answer has the values, the goals, and the limits with those that **decide**, which are the ones to loosen for a better design. **If something changes** says how much the goal reacts to each value and limit. If the limits cannot be kept together, it names those that exclude each other. It also says whether everything was computed, or searched so that a better design can exist, and which designs failed and why. If the text, the question or the settings of the run were changed since, it says that too.
 
 With two goals, you get a curve of compromises: designs of which none is better than another in both. Click a point or a line of the table to see that design.
 
 - **Show its curves** runs the model with the values of the design, in one of the cases if there are some. The text stays as it is.
 - **Take it into the text** writes all values of the design into the model, as one step for undo. An input has its value from outside and not from the text, and a part inside another part has a text of its own; the editor says so and changes nothing.
 
-The question belongs to the model: the browser keeps it, a link has it, and a file that you save becomes a `.zip` with it. **Save the question** gives it alone, for `rustscape optimise model.scape --problem model.json --stop "3 s"`. **File**, then **Open**, takes such a file, also without a model for the one that is open. Choices between parts with several values each are written in that file and not here, but the editor shows them and searches with them.
+The question belongs to the model: the browser keeps it, a link has it, and a file that you save becomes a `.zip` with it. **Save the question** gives it alone, for `rustscape optimise model.scape --problem model.json --stop "3 s"`. **File**, then **Open**, takes such a file, also without a model for the one that is open. It asks before it replaces a question that you did not save. Choices between parts with several values each are written in that file and not here, but the editor shows them and searches with them.
 
 ## Parts from CAD files
 

@@ -13,7 +13,7 @@ use gpui_component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
 use gpui_kit_assets::IconName;
 
 use super::answer::{Known, quantity};
-use super::problem::{Case, Choice, Goal, Kind, Limit, Measure, Over, Sign, Values, parts};
+use super::problem::{Case, Choice, Goal, Kind, Limit, Measure, Over, Sign, Values, parts, usual};
 use super::{DesignView, Field};
 
 /// The most names that are proposed at once.
@@ -258,6 +258,7 @@ impl DesignView {
     fn choice(&self, number: usize, cx: &mut Context<Self>) -> AnyElement {
         let line = Line::Vary(number);
         let Some(own) = self.problem.vary.get(number) else { return div().into_any_element() };
+        let written = |own: &Field| own.input.read(cx).value().to_string();
         let rows = match own {
             Choice::Other(own) => Self::other(own, "What can change", cx),
             Choice::Parts(own) => {
@@ -273,9 +274,8 @@ impl DesignView {
                 ]
             }
             Choice::Values { name, values, low, high, list, from } => {
-                let text = name.input.read(cx).value().trim().to_owned();
-                let known = self.names.find(&text).cloned();
-                let unit = known.as_ref().map(|own| own.unit.clone());
+                let known = self.names.find(written(name).trim()).cloned();
+                let unit = own.unit(written, known.as_ref().map(|own| &*own.unit));
                 let titles = Values::ALL.map(|own| own.title().into()).to_vec();
                 let kinds =
                     Self::menu(line.id("values"), values.title(), titles, cx, move |own, kind| {
@@ -444,6 +444,8 @@ impl DesignView {
                 let unit = self
                     .unit(measure.name.input.read(cx).value().trim())
                     .map(|own| measure.kind.unit(&own));
+                let last = if *sign == Sign::Between { high } else { low };
+                let unit = usual(&last.input.read(cx).value(), unit.as_deref());
                 let last = h_flex()
                     .gap_2()
                     .flex_wrap()

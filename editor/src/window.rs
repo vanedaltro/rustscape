@@ -225,7 +225,7 @@ impl Shell {
         let parts = cx.new(|cx| PartsView::new(document.clone(), window, cx));
         let question = work.settings.get(design::KEY).map_or("", String::as_str);
         let views = (document.clone(), settings.clone(), faults.clone());
-        let (design, asked) = Self::designs(question, views, window, cx);
+        let (design, asked, wrong) = Self::designs(question, views, window, cx);
         let sides = Which::BOTH
             .map(|_| Side { runner: cx.new(|_| Runner::default()), messages: Vec::new() });
         let inputs = cx.new(|_| Inputs::default());
@@ -266,7 +266,7 @@ impl Shell {
             sides,
             compares: false,
             waits: None,
-            said: kept.said(&lost),
+            said: wrong.or_else(|| kept.said(&lost)),
             ran: Vec::new(),
             examples: Vec::new(),
             opening: None,
@@ -305,19 +305,18 @@ impl Shell {
         })
     }
 
-    /// The view of the best design with the question that belongs to the model.
+    /// The view of the best design with the question that belongs to the model, what
+    /// the file of the model has of it, and why it cannot be read.
     fn designs(
         question: &str,
         (document, settings, faults): (Entity<Document>, Entity<Settings>, Entity<Faults>),
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> (Entity<DesignView>, String) {
+    ) -> (Entity<DesignView>, String, Option<SharedString>) {
         let design = cx.new(|cx| DesignView::new(document, settings, faults, cx));
-        if let Err(why) = design.update(cx, |own, cx| own.take(question, window, cx)) {
-            eprintln!("{why}");
-        }
+        let taken = design.update(cx, |own, cx| own.take(question, window, cx));
         let asked = design.read(cx).mark(cx);
-        (design, asked)
+        (design, asked, taken.err().map(Into::into))
     }
 
     /// Hears the views that can be in place of the diagram.

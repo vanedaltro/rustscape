@@ -6,6 +6,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::answer::quantity;
+
 /// The declared unit of something in the model.
 pub type Unit<'u> = &'u dyn Fn(&str) -> Option<String>;
 
@@ -227,9 +229,16 @@ fn with(text: &str, unit: Option<&str>) -> String {
     }
 }
 
+/// The unit of a number without one: that of the last value of its line, as in a file,
+/// or the declared one.
+pub fn usual(last: &str, declared: Option<&str>) -> Option<String> {
+    let own = split(last.rsplit(',').next().unwrap_or_default()).map(|own| own.1);
+    own.filter(|own| !own.is_empty()).or(declared).map(str::to_owned)
+}
+
 /// Two values with a sign between them. The unit stands once if both have it.
 fn both(low: &str, high: &str, unit: Option<&str>) -> String {
-    let (low, high) = (with(low, unit), with(high, unit));
+    let (low, high) = (with(low, usual(high, unit).as_deref()), with(high, unit));
     match (split(&low), split(&high)) {
         (Some((number, own)), Some((_, other))) if own == other => format!("{number} .. {high}"),
         _ => format!("{low} .. {high}"),
@@ -300,6 +309,22 @@ impl<T> Measure<T> {
     }
 }
 
+impl<T> Choice<T> {
+    /// The field with the value whose unit others have too, if they are without one.
+    fn end(&self) -> Option<&T> {
+        match self {
+            Self::Values { values: Values::Range, high, .. } => Some(high),
+            Self::Values { values: Values::List, list, .. } => Some(list),
+            _ => None,
+        }
+    }
+
+    /// The unit of its numbers without one.
+    pub fn unit(&self, text: impl Fn(&T) -> String, declared: Option<&str>) -> Option<String> {
+        usual(&self.end().map_or_default(text), declared)
+    }
+}
+
 impl Choice<String> {
     fn read(text: &str) -> Self {
         let found = text.split_once('=').and_then(|(name, values)| {
@@ -314,8 +339,8 @@ impl Choice<String> {
                 (Values::List, String::new(), String::new(), values.to_owned())
             };
             // Without a unit, the start has that of the last value.
-            let end = if kind == Values::Range { &*high } else { values.rsplit(',').next()? };
-            let from = with(from, split(end).map(|own| own.1).filter(|own| !own.is_empty()));
+            let end = if kind == Values::Range { &high } else { values };
+            let from = with(from, usual(end, None).as_deref());
             Some(Self::Values { name: name.trim().to_owned(), values: kind, low, high, list, from })
         });
         found.unwrap_or_else(|| Self::Other(text.to_owned()))
@@ -340,7 +365,8 @@ impl Choice<String> {
                 if from.trim().is_empty() {
                     format!("{name} = {text}").into()
                 } else {
-                    format!("{name} = {text} from {}", with(from, own)).into()
+                    let own = self.unit(String::clone, own);
+                    format!("{name} = {text} from {}", with(from, own.as_deref())).into()
                 }
             }
         }
@@ -362,6 +388,9 @@ impl Goal<String> {
         let (largest, rest) = match text.trim().split_once(' ') {
             Some(("smallest", rest)) => (false, rest),
             Some(("largest", rest)) => (true, rest),
+            // Nobody has chosen a variable yet.
+            None if text.trim() == "smallest" => (false, ""),
+            None if text.trim() == "largest" => (true, ""),
             _ => return Self::Other(text.to_owned()),
         };
         let (rest, over) = match rest.trim_end().strip_suffix(" on average") {
@@ -413,7 +442,10 @@ impl Limit<String> {
                 };
                 let within = match within.trim() {
                     "" => String::new(),
-                    text => format!(" within {}", with(text, own)),
+                    text => {
+                        let last = if *sign == Sign::Between { high } else { low };
+                        format!(" within {}", with(text, usual(last, own).as_deref()))
+                    }
                 };
                 format!("{} {value}{within}{}", measure.write(unit), over.write())
             }
@@ -578,6 +610,15 @@ impl Written {
         }
     }
 
+    /// The value of a choice in words. That of a choice of parts is the number of the
+    /// part.
+    pub fn shown(&self, choice: usize, value: Option<f64>, unit: &str) -> String {
+        let parts = self.vary.get(choice).map_or_default(|own| parts(own).1);
+        #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a place")]
+        let part = value.and_then(|own| parts.get(own as usize).cloned());
+        part.unwrap_or_else(|| quantity(value, unit))
+    }
+
     /// The values of a part that a choice of parts offers.
     pub fn part(&self, choice: usize, name: &str) -> Vec<(String, String)> {
         let parts = self.vary.get(choice).and_then(|own| own["parts"].as_array());
@@ -687,6 +728,23 @@ mod tests {
         assert_eq!(own.goals, ["smallest rises(x, 0.9 m)"]);
         assert_eq!(own.limits, ["integral(x) = 1 .. 2 m*s within 1 m*s", "falls(x, 1 mm) <= 3 s"]);
         assert_eq!(own.cases, ["a: x = 1 m, teeth = 3"]);
+        // A value without a unit means the same in the window as in the file, also
+        // while nobody knows the declared unit.
+        let mut own =
+            Problem::read(r#"{"vary": ["damping = 1 .. 2"], "limits": ["x = 1 .. 2"]}"#).unwrap();
+        let Choice::Values { high, from, .. } = &mut own.vary[0] else { panic!() };
+        (*high, *from) = ("40 kN*s/m".to_owned(), "3".to_owned());
+        let Limit::Measured { high, within, .. } = &mut own.limits[0] else { panic!() };
+        (*high, *within) = ("2 km".to_owned(), "0.1".to_owned());
+        for units in [&unit as Unit<'_>, &|_: &str| None] {
+            let written = own.written(units);
+            assert_eq!(written.vary, ["damping = 1 .. 40 kN*s/m from 3 kN*s/m"]);
+            assert_eq!(written.limits, ["x = 1 .. 2 km within 0.1 km"]);
+            assert_eq!(Problem::read(&written.file()).unwrap().written(&unit), written);
+        }
+        // A goal without a variable stays a line with fields.
+        let own = Problem::read(r#"{"goals": ["largest"]}"#).unwrap();
+        assert!(matches!(own.goals[0], Goal::Measured { largest: true, .. }), "{own:?}");
         // A start without a unit has that of the values.
         let own = Problem::read(
             r#"{"vary": ["damping = 1 .. 2 kN*s/m from 1.5", "damping = 1, 2 kN*s/m from 1"]}"#,

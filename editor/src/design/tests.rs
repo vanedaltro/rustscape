@@ -384,6 +384,137 @@ fn values_of_parts_go_into_the_text_and_others_are_refused(cx: &mut TestAppConte
     assert_eq!(desk.now(), POSITIONER);
 }
 
+#[gpui::test]
+fn a_design_goes_from_a_part_into_the_model_and_into_no_other(cx: &mut TestAppContext) {
+    let mut desk = open(cx);
+    let motor = crate::work::FIRST;
+    let question = r#"{"vary": ["winding.R = 1, 2 Ohm"], "goals": ["largest rotor.w"]}"#;
+    desk.begin_with(motor, question);
+    desk.search();
+    let look = |own: &mut Desk<'_>| {
+        let document = own.document.clone();
+        own.cx.update(|_, cx| document.update(cx, |own, cx| own.enter("winding", cx)));
+        own.until(|own, _| !own.is_model());
+    };
+    look(&mut desk);
+    desk.asks(|own, _, cx| own.write(cx));
+    desk.until(|own, _| own.is_model() && own.now() != motor && !own.is_changing());
+    assert!(desk.now().contains("R = {1, 'Ohm'}"), "{}", desk.now());
+    desk.undo();
+    desk.settle();
+    // What waits for the way back is forgotten when another model is opened.
+    look(&mut desk);
+    let other = motor.replace("component motor", "component other");
+    desk.asks(|own, _, _| {
+        own.waiting = own.acts(&own.chosen().unwrap()).ok();
+        assert!(own.waiting.is_some());
+    });
+    let shell = desk.shell.clone();
+    let work = Work::one(&other, "1 s", &[]);
+    desk.cx.update(|_, cx| shell.update(cx, |own, cx| own.replace(work, cx)));
+    desk.until(|own, _| own.name() == "other" && own.is_checked() && own.is_current());
+    assert_eq!(desk.now(), other);
+    assert!(desk.asks(|own, _, _| own.waiting.is_none() && own.taking.is_none()));
+}
+
+#[gpui::test]
+fn parts_that_fail_and_other_settings_are_named(cx: &mut TestAppContext) {
+    let mut desk = open(cx);
+    let text = POSITIONER.replace(
+        "  equations\n",
+        "  equations\n    assert(stiffness < {150, 'N/m'}, 'too stiff');\n",
+    );
+    let question = r#"{"vary": [{"name": "spring", "parts": [
+        {"name": "soft", "values": {"stiffness": "50 N/m"}}, {"name": "stiff", "values": {"stiffness": "200 N/m"}}]}],
+        "goals": ["smallest reaches(x, 0.9 m)"]}"#;
+    desk.begin_with(&text, question);
+    let answer = desk.search();
+    assert_eq!(answer.failures.len(), 1, "{answer:?}");
+    desk.asks(|own, _, cx| {
+        let search = own.search.as_ref().unwrap();
+        assert_eq!(search.question.shown(0, answer.failures[0].values[0], ""), "stiff");
+        assert_eq!(search.plan, own.plan(search.model.clone(), cx));
+    });
+    // The answer is about a run with another end now.
+    let shell = desk.shell.clone();
+    desk.cx.update(|window, cx| {
+        shell.update(cx, |own, cx| {
+            own.settings().update(cx, |own, cx| own.write(&[("stop", "9 s")], window, cx));
+        });
+    });
+    desk.asks(|own, _, cx| {
+        let search = own.search.as_ref().unwrap();
+        assert_ne!(search.plan, own.plan(search.model.clone(), cx));
+    });
+    desk.draw();
+    // Without any design, the reason of the runs is said.
+    let question = question.replace("50 N/m", "300 N/m");
+    desk.begin_with(&text, &question);
+    desk.asks(|_, _, cx| cx.emit(Wish::Search));
+    desk.is_so(|own, _| own.search.is_some() && !own.is_searching());
+    let why = desk.asks(|own, _, _| own.search.as_ref().unwrap().trouble.clone().unwrap());
+    assert!(why.contains("every run failed") && why.contains("too stiff"), "{why}");
+}
+
+#[gpui::test]
+fn a_question_is_not_replaced_without_asking(cx: &mut TestAppContext) {
+    let mut desk = open(cx);
+    desk.begin_with(POSITIONER, QUESTION);
+    let other = r#"{"vary": ["load = 1, 2 kg"], "goals": ["smallest x"]}"#;
+    let give = |own: &mut Desk<'_>| {
+        let given = vec![("other.json".to_owned(), other.as_bytes().to_vec())];
+        let shell = own.shell.clone();
+        own.cx
+            .update(|window, cx| shell.update(cx, |own, cx| own.take_files(Ok(given), window, cx)));
+        own.cx.run_until_parked();
+    };
+    let is_asked = |own: &mut Desk<'_>| own.cx.update(gpui_component::WindowExt::has_active_dialog);
+    desk.asks(DesignView::add_limit);
+    let before = desk.asks(|own, _, cx| own.file(cx));
+    give(&mut desk);
+    assert!(is_asked(&mut desk));
+    assert_eq!(desk.asks(|own, _, cx| own.file(cx)), before);
+    desk.cx.simulate_keystrokes("escape");
+    desk.cx.run_until_parked();
+    assert!(!is_asked(&mut desk));
+    assert_eq!(desk.asks(|own, _, cx| own.file(cx)), before);
+    give(&mut desk);
+    let place = desk.cx.debug_bounds("dialog-0").unwrap().bottom_right();
+    let button = place - gpui::point(gpui::px(50.0), gpui::px(35.0));
+    desk.cx.simulate_click(button, Modifiers::default());
+    desk.cx.run_until_parked();
+    assert!(desk.asks(|own, _, cx| own.file(cx)).contains("load = 1, 2 kg"));
+}
+
+#[gpui::test]
+fn an_engine_that_ends_is_no_mistake_of_the_text(cx: &mut TestAppContext) {
+    let mut desk = open(cx);
+    desk.begin_with(POSITIONER, QUESTION);
+    desk.asks(|own, _, cx| {
+        own.asked = None;
+        own.look(cx);
+        own.helper.update(cx, |own, _| own.end());
+    });
+    let why = desk.asks(|own, _, _| own.trouble.clone().unwrap());
+    assert!(why.contains("open it to try again") && !why.contains("mistake"), "{why}");
+    desk.asks(|own, _, cx| {
+        own.show(false, cx);
+        own.show(true, cx);
+    });
+    desk.is_so(|own, _| own.trouble.is_none() && own.checks.ok);
+    // What is said about lines that are gone comes too late.
+    desk.asks(|own, window, cx| {
+        own.changed(cx);
+        own.take("", window, cx).unwrap();
+    });
+    for _ in 0..20 {
+        desk.cx.executor().advance_clock(PAUSE);
+        desk.cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(desk.asks(|own, _, _| !own.checks.ok));
+}
+
 #[test]
 fn steps_become_longer_and_do_not_waste_time() {
     let mut pace = Pace::new(1);

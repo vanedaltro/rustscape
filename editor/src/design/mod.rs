@@ -73,6 +73,15 @@ pub fn is_question(text: &str) -> Result<(), String> {
     Problem::read(text).map(drop)
 }
 
+/// Whether somebody meant a file to have a question, also if it has mistakes.
+pub fn is_meant(file: &[u8]) -> bool {
+    let all = serde_json::from_slice::<serde_json::Map<String, Value>>(file).unwrap_or_default();
+    let text = String::from_utf8_lossy(file);
+    all.contains_key("vary")
+        || all.contains_key("goals")
+        || Problem::read(&text).is_ok_and(|own| !own.is_empty())
+}
+
 /// A field of the question.
 struct Field {
     input: Entity<InputState>,
@@ -121,6 +130,8 @@ fn threads() -> usize {
 struct Search {
     model: Model,
     question: Written,
+    /// How the model is run, or why the settings do not say it.
+    plan: Result<Plan, String>,
     units: Units,
     progress: Progress,
     /// The answer with its text, when the search has ended.
@@ -148,7 +159,7 @@ pub struct DesignView {
     /// What the model has, and the text that this is about.
     names: Rc<Names>,
     asked: Option<Model>,
-    /// Why nobody knows the names of the present text.
+    /// Why nobody knows the names of the present text, in a whole sentence.
     trouble: Option<SharedString>,
     checks: Checks,
     asking: Task<()>,
@@ -229,6 +240,15 @@ impl DesignView {
     }
 
     fn follow(&mut self, news: &News, cx: &mut Context<Self>) {
+        match news {
+            // What was wanted of the earlier model is not for this one.
+            News::Opened => (self.waiting, self.taking) = (None, None),
+            // The window did not go to the model, and nobody expects it later.
+            News::Said(why) if self.waiting.take().is_some() => {
+                cx.emit(Wish::Say(format!("The design is not in the text. {why}").into()));
+            }
+            _ => {}
+        }
         if self.document.read(cx).is_model()
             && let Some(acts) = self.waiting.take()
         {
@@ -392,12 +412,20 @@ impl DesignView {
                         own.trouble = None;
                         own.check(cx);
                     }
-                    Some(Ok(names)) => own.trouble = Some(said(&names.messages)),
+                    Some(Ok(names)) => {
+                        let why = said(&names.messages);
+                        let text = "The text has a mistake, so a search cannot begin.";
+                        own.trouble = Some(format!("{text} {why}").into());
+                    }
                     Some(Err(why)) => own.trouble = Some(why.into()),
                     None => {
                         // The next look tries again.
                         own.asked = None;
-                        own.trouble = Some(own.silent(cx));
+                        let why = own.silent(cx);
+                        let text = "Nothing is known about the model.";
+                        let next = "Close this view and open it to try again.";
+                        own.trouble =
+                            Some(format!("{text} {}. {next}", why.trim_end_matches('.')).into());
                     }
                 }
                 cx.notify();
@@ -407,8 +435,9 @@ impl DesignView {
 
     /// Looks for mistakes in the question, a moment after the last change.
     fn check(&mut self, cx: &mut Context<Self>) {
-        // What was said about a line is not about another one.
+        // What was said about a line is not about another one, nor what comes later.
         self.checks = Checks::default();
+        self.checking = Task::ready(());
         if !self.open || self.trouble.is_some() || self.problem.is_empty() {
             return;
         }
@@ -441,6 +470,13 @@ impl DesignView {
         }
     }
 
+    /// How a search runs a model with the present settings.
+    fn plan(&self, model: Model, cx: &gpui::App) -> Result<Plan, String> {
+        // Nobody sees these runs, and the pace is one of the clock.
+        let plan = self.settings.read(cx).plan(model, cx)?;
+        Ok(Plan { energy: false, watch: false, pace: None, ..plan })
+    }
+
     /// Begins a search with the text as it is now.
     pub fn begin(&mut self, cx: &mut Context<Self>) {
         if self.is_searching() {
@@ -453,9 +489,8 @@ impl DesignView {
             return;
         }
         let model = self.document.read(cx).model();
-        let plan = match self.settings.read(cx).plan(model.clone(), cx) {
-            // Nobody sees these runs, and the pace is one of the clock.
-            Ok(own) => Plan { energy: false, watch: false, pace: None, ..own },
+        let plan = match self.plan(model.clone(), cx) {
+            Ok(own) => own,
             Err(why) => {
                 self.refused = Some(why.into());
                 return;
@@ -493,6 +528,7 @@ impl DesignView {
         self.search = Some(Search {
             model,
             question,
+            plan: Ok(plan),
             units: Units::default(),
             progress: Progress::default(),
             answer: None,
@@ -507,6 +543,11 @@ impl DesignView {
         cx.notify();
         let why = match answer.map(|own| read_answer::<Step>(&own)) {
             Some(Ok(own)) if own.ok => return Some(own),
+            // The first one says that all designs failed, and the others say why.
+            Some(Ok(own)) if own.messages.len() > 1 => {
+                let all = own.messages.iter().take(3).map(|own| &*own.text);
+                all.collect::<Vec<_>>().join(". ").into()
+            }
             Some(Ok(own)) => said(&own.messages),
             Some(Err(why)) => why.into(),
             None => self.silent(cx),

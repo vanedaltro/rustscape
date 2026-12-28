@@ -147,10 +147,37 @@ impl Shell {
         {
             Ok(Some(Opened::Work(work))) => self.propose(work, window, cx),
             Ok(Some(Opened::Shapes(shapes))) => self.take_shapes(&shapes, window, cx),
-            Ok(Some(Opened::Question(text))) => self.take_question(&text, window, cx),
+            Ok(Some(Opened::Question(text))) => self.propose_question(text, window, cx),
             Ok(None) => {}
             Err(why) => self.tell_somebody(why, cx),
         }
+    }
+
+    /// Opens a question about the best design of the model. If the present one is in no
+    /// file, somebody is asked first, since undo is only for the text.
+    fn propose_question(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
+        let now = self.design.read(cx).file(cx);
+        if now.is_empty() || now == text || !self.is_changed(cx) {
+            self.take_question(&text, window, cx);
+            return;
+        }
+        let shell = cx.weak_entity();
+        window.open_alert_dialog(cx, move |dialog, _, _| {
+            let (shell, text) = (shell.clone(), text.clone());
+            dialog
+                .confirm()
+                .title("Replace your question?")
+                .description(
+                    "The question for the best design is not saved as a file. Undo does not \
+                     bring it back.",
+                )
+                .ok_text("Replace it")
+                .cancel_text("Go back")
+                .on_ok(move |_, window, cx| {
+                    let _ = shell.update(cx, |own, cx| own.take_question(&text, window, cx));
+                    true
+                })
+        });
     }
 
     /// Takes a question about the best design of the model.

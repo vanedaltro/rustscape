@@ -202,8 +202,11 @@ impl Work {
                     (is_model(own) || is_shape(own) || is_question(own))
                         && !own.starts_with("__MACOSX/")
                 };
-                zip::read(&bytes, is_wanted)
-                    .ok_or_else(|| format!("{name} is damaged, or has more than a model"))?
+                let mut inside = zip::read(&bytes, is_wanted)
+                    .ok_or_else(|| format!("{name} is damaged, or has more than a model"))?;
+                // Folders have such files for many programs.
+                inside.retain(|own| !is_question(&own.0) || crate::design::is_meant(&own.1));
+                inside
             } else if is_model(&name) {
                 vec![(String::new(), bytes)]
             } else if is_shape(&name) {
@@ -233,8 +236,7 @@ impl Work {
                 let text = String::from_utf8(bytes).map_err(|_| format!("{name} is no text"))?;
                 if is_question(&path) {
                     match crate::design::is_question(&text) {
-                        // Folders have such files for many programs.
-                        Err(_) if is_zip => {}
+                        Err(why) if is_zip => return Err(format!("{path} in {name}: {why}")),
                         Err(why) => return Err(format!("{name}: {why}")),
                         Ok(()) if question.is_some() => {
                             return Err("Two of these files have a question".to_owned());
@@ -536,6 +538,22 @@ mod tests {
         let zip = zip::write([("a.scape", TWO[0].as_bytes()), ("b.json", b"[3]")]).unwrap();
         assert_eq!(work(vec![("a.zip".into(), zip)]).unwrap(), own);
         assert!(given(&[("b.json", "[3]")]).unwrap_err().contains("no question"));
+        let own = given(&[("a.scape", TWO[0])]).unwrap();
+        let zipped = |all: &[(&str, &[u8])]| {
+            Work::given(vec![("a.zip".into(), zip::write(all.iter().copied()).unwrap())])
+        };
+        let text = TWO[0].as_bytes();
+        let others: [&[u8]; 3] = [b"\xff\xfe{", b"{}", b"{\"name\": \"x\"}"];
+        for other in others {
+            // They also do not decide about the folder of the model.
+            let found = zipped(&[("x/a.scape", text), ("package.json", other)]);
+            assert_eq!(found, Ok(Opened::Work(own.clone())));
+            assert!(zipped(&[("package.json", other)]).unwrap_err().contains("no file"));
+        }
+        // A question with a mistake is not left out without a word.
+        let wrong = b"{\"goals\": [], \"limit\": []}";
+        let why = zipped(&[("a.scape", text), ("b.json", wrong)]).unwrap_err();
+        assert!(why.contains("b.json") && why.contains("`limit`"), "{why}");
         assert!(given(&[("b.json", question), ("c.json", question)]).unwrap_err().contains("Two"));
     }
 

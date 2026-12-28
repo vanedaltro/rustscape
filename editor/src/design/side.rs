@@ -80,9 +80,7 @@ impl DesignView {
         let danger = cx.theme().danger;
         let wrong = |text: SharedString| div().text_color(danger).child(text).into_any_element();
         if let Some(why) = &self.trouble {
-            all.push(wrong(
-                format!("The text has a mistake, so a search cannot begin. {why}").into(),
-            ));
+            all.push(wrong(why.clone()));
         }
         all.extend(self.refused.clone().map(wrong));
         if !self.checks.is_good() {
@@ -108,6 +106,9 @@ impl DesignView {
             );
         } else if own.question != self.written(cx) {
             all.push(Self::soft("The question was changed after the search began.", cx));
+        } else if own.plan != self.plan(own.model.clone(), cx) {
+            let text = "The end or the settings of the run were changed after the search began.";
+            all.push(Self::soft(text, cx));
         }
         if let Some(why) = &own.trouble {
             let text = format!("There is no answer. {why}");
@@ -134,15 +135,7 @@ impl DesignView {
             for (number, value) in progress.design.iter().enumerate() {
                 let name = names.get(number).cloned().unwrap_or_default();
                 let unit = own.units.parameters.get(number).map_or("", String::as_str);
-                // The value of a choice of parts is the number of the part.
-                let parts = own.question.vary.get(number).map(super::problem::parts);
-                #[expect(
-                    clippy::cast_possible_truncation,
-                    clippy::cast_sign_loss,
-                    reason = "a place"
-                )]
-                let part = parts.and_then(|(_, own)| own.get(*value as usize).cloned());
-                let value = part.unwrap_or_else(|| quantity(Some(*value), unit));
+                let value = own.question.shown(number, Some(*value), unit);
                 all.push(div().child(format!("{name} = {value}")).into_any_element());
             }
             let goal = own.question.goals.first().cloned().unwrap_or_default();
@@ -328,12 +321,12 @@ impl DesignView {
             all.push(Self::head("Designs that failed").into_any_element());
         }
         let first = answer.designs.first().map_or(&[][..], |own| &own.parameters);
+        let question = self.search.as_ref().map(|own| &own.question);
         for own in answer.failures.iter().take(5) {
-            let values = own
-                .values
-                .iter()
-                .zip(first)
-                .map(|(value, own)| format!("{} = {}", own.name, quantity(*value, &own.unit)));
+            let values = own.values.iter().zip(first).enumerate().map(|(number, (value, own))| {
+                let shown = question.map(|all| all.shown(number, *value, &own.unit));
+                format!("{} = {}", own.name, shown.unwrap_or_default())
+            });
             let values = values.collect::<Vec<_>>().join(", ");
             let why = own.errors.first().map_or("", |own| &own.message);
             let text = format!("{values}{}: {why}", answer.in_case(Some(own.case)));
