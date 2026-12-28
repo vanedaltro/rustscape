@@ -71,7 +71,10 @@ const CASES: &[Case] = &[
             ("rate = {-1, 'N/m'}", "rate must be"),
             ("damping = {-1, 'N*s/m'}", "damping must be"),
             ("travel = {0, 'mm'}", "travel must be"),
-            ("stops = simscape.enum.hardstop.smooth, stop_stiffness = {0, 'N/m'}", "stop_stiffness must be"),
+            (
+                "stops = simscape.enum.hardstop.smooth, stop_stiffness = {0, 'N/m'}",
+                "stop_stiffness must be",
+            ),
         ],
     ),
     (
@@ -125,13 +128,7 @@ const CASES: &[Case] = &[
         ],
     ),
     ("linkages.scotch_yoke", "P G", &[("crank = {-1, 'mm'}", "crank must be")]),
-    (
-        "linkages.toggle",
-        "G",
-        &[
-            ("first = {0, 'mm'}", "first and second must be"),
-        ],
-    ),
+    ("linkages.toggle", "G", &[("first = {0, 'mm'}", "first and second must be")]),
     (
         "linkages.four_bar",
         "O",
@@ -191,7 +188,11 @@ const CASES: &[Case] = &[
             ("rope_mass = {0, 'kg'}", "must be greater than 0 kg"),
         ],
     ),
-    ("ropes.counterweight", "", &[("mass = {0, 'kg'}", "mass must be"), ("len = {0, 'm'}", "len must be")]),
+    (
+        "ropes.counterweight",
+        "",
+        &[("mass = {0, 'kg'}", "mass must be"), ("len = {0, 'm'}", "len must be")],
+    ),
     (
         "guides.linear_guide",
         "C",
@@ -238,8 +239,10 @@ fn a_captive_spring_starts_between_its_stops() {
 
 #[test]
 fn links_must_reach_each_other_at_the_start() {
-    let parts = "load = T.mass; link = M.linkages.toggle(height.value = {149.9, 'mm'}); end_mass = T.mass;";
-    let errors = fails_to_start(PACKS, &sections(parts, "load.M link.K; link.P end_mass.M; link.G *"));
+    let parts =
+        "load = T.mass; link = M.linkages.toggle(height.value = {149.9, 'mm'}); end_mass = T.mass;";
+    let errors =
+        fails_to_start(PACKS, &sections(parts, "load.M link.K; link.P end_mass.M; link.G *"));
     assert!(errors.contains("stands across the line"), "{errors}");
     let parts = "wheel = inertia; link = M.linkages.four_bar(crank = {200, 'mm'}, angle.value = {180, 'deg'}); end_wheel = inertia;";
     let errors = fails_to_start(PACKS, &sections(parts, "wheel.I link.S; link.O end_wheel.I"));

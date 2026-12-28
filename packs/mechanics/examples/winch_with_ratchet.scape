@@ -1,0 +1,28 @@
+import foundation.mechanical.rotational.*;
+import foundation.mechanical.sources.*;
+
+component winch_with_ratchet
+    % Ratchet that holds a load
+    % A hand pulls a drum forward for one second and then lets go. The load turns it back to
+    % the last tooth, where the pawl holds it.
+    %
+    % Run: 3 s
+    % Expect: ratchet.seat = 7.000
+    % Expect: ratchet.angle = 1.832 rad
+
+    components
+        pull = foundation.signal.sources.step(before = {30, 'N*m'}, after = {0, 'N*m'}, t_step = {1, 's'});
+        hand = torque;
+        load = constant_torque(t0 = {-10, 'N*m'});
+        drum = inertia(inertia = {0.2, 'kg*m^2'});
+        oil = damper(D = {10, 'N*m*s/rad'});
+        ratchet = mechanics.linkages.ratchet;
+        frame = reference;
+    end
+
+    connections
+        connect(pull.y, hand.S);
+        connect(hand.R, load.R, drum.I, oil.R, ratchet.R);
+        connect(hand.C, load.C, oil.C, ratchet.C, frame.W);
+    end
+end

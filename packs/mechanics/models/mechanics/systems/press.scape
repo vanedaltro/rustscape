@@ -15,17 +15,18 @@ component press
     % The default values are typical of a bench press for 10 kN.
 
     parameters
-        speed = {90, 'rpm'};              % Speed of the motor without load, at the crankshaft
-        slip_torque = {40, 'N*m*s/rad'};  % Torque of the motor for each radian per second of slip
-        crank = {30, 'mm'};               % Length of the crank, half of the stroke
-        rod = {250, 'mm'};                % Length of the rod
-        ram_mass = {80, 'kg'};            % Mass of the ram
-        table = {1.5, 'kg*m^2'};          % Moment of inertia of the table
-        slots = 6;                        % Steps of the table for one turn
-        pressing = {12, 'mm'};            % Way on which the tool is pressed
-        frame_mass = {400, 'kg'};         % Mass of the frame
-        damper_mass = {20, 'kg'};         % Mass of the tuned damper
-        gravity = {9.81, 'm/s^2'};        % Acceleration of gravity
+        speed = {90, 'rpm'};               % Speed of the motor without load, at the crankshaft
+        slip_torque = {40, 'N*m*s/rad'};   % Torque of the motor for each radian per second of slip
+        crank = {30, 'mm'};                % Length of the crank, half of the stroke
+        rod = {250, 'mm'};                 % Length of the rod
+        ram_mass = {80, 'kg'};             % Mass of the ram
+        table = {1.5, 'kg*m^2'};           % Moment of inertia of the table
+        slots = 6;                         % Steps of the table for one turn
+        pressing = {12, 'mm'};             % Way on which the tool is pressed
+        frame_mass = {400, 'kg'};          % Mass of the frame
+        damper_mass = {20, 'kg'};          % Mass of the tuned damper
+        mount_stiffness = {2000, 'N/mm'};  % Stiffness of all mounts for slow motion; extra is 40 % of it
+        gravity = {9.81, 'm/s^2'};         % Acceleration of gravity
     end
 
     outputs
@@ -41,7 +42,7 @@ component press
         % The run begins while the ram is halfway down and the table rests.
         halfway = sqrt(rod^2 - crank^2);
         carried = (frame_mass + ram_mass) * gravity;
-        [frequency, damping] = mechanics.data_sheets.tuned_damper(frame_mass, sqrt({2400, 'N/mm'} / frame_mass) / (2 * pi), damper_mass);
+        [frequency, damping] = mechanics.data_sheets.tuned_damper(frame_mass, sqrt(1.2 * mount_stiffness / frame_mass) / (2 * pi), damper_mass);
     end
 
     components(ExternalAccess = observe)
@@ -57,8 +58,8 @@ component press
         tool = mechanics.springs.disc_spring(parallel = 2, series = 12, friction = 0.03, ...
             x.value = halfway - (rod + crank) + pressing);                                                                        % at(6, 2)
         frame = foundation.mechanical.translational.weighted_mass(mass = frame_mass, gravity = gravity, incline = {-90, 'deg'});  % at(5, 3)
-        mounts = mechanics.mounts.rubber_mount(stiffness = {2000, 'N/mm'}, extra = {800, 'N/mm'}, ...
-            x.value = carried / {2000, 'N/mm'}, y.value = carried / {2000, 'N/mm'});                             % at(6, 3)
+        mounts = mechanics.mounts.rubber_mount(stiffness = mount_stiffness, extra = 0.4 * mount_stiffness, ...
+            x.value = carried / mount_stiffness, y.value = carried / mount_stiffness);                           % at(6, 3)
         absorber = mechanics.mounts.tuned_damper(mass = damper_mass, frequency = frequency, damping = damping);  % at(4, 3)
         feed = mechanics.linkages.geneva(slots = slots, angle.value = {90, 'deg'});                              % at(3, 0)
         turntable = foundation.mechanical.rotational.inertia(inertia = table);                                   % at(4, 0)
@@ -88,7 +89,7 @@ component press
         crank_angle == shaft.angle;
         press_force == tool.f;
         table_angle == -feed.turned - pi / slots;
-        shaking == mounts.x - carried / {2000, 'N/mm'};
+        shaking == mounts.x - carried / mount_stiffness;
         work_in == slip.t * motor.w;
         heat == slip.t * slip.w + tool.heat + guide.heat + lift.heat + mounts.heat + absorber.heat + cam.heat + back.heat;
     end

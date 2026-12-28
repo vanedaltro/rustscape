@@ -1,0 +1,40 @@
+import foundation.mechanical.rotational.*;
+import foundation.mechanical.sources.*;
+
+component load_on_a_capstan
+    % Capstan that draws a load
+    % A slow drum with a rope around it one and a half times draws 100 kg over the ground. The
+    % hand at the loose end holds only 50 N; the friction adds the rest.
+    %
+    % Run: 8 s
+    % Expect: load.v = 0.1549 m/s
+    % Expect: drum.F_A = 154.9 N
+    % Expect: drum.slip = 0.04507 m/s
+
+    components
+        plan = foundation.signal.sources.ramp(slope = {2, 'rad/s^2'}, start = {0, 'rad/s'}, t_stop = {1, 's'});
+        motor = angular_velocity;
+        drum = mechanics.ropes.capstan;
+        long_rope = mechanics.ropes.rope(len = {20, 'm'});
+        load = foundation.mechanical.translational.mass(mass = {100, 'kg'});
+        ground = foundation.mechanical.translational.damper(D = {1000, 'N*s/m'});
+        short_rope = mechanics.ropes.rope(len = {2, 'm'});
+        end_mass = foundation.mechanical.translational.mass(mass = {0.5, 'kg'});
+        hand = constant_force(f0 = {50, 'N'});
+        frame = reference;
+        floor = foundation.mechanical.translational.reference;
+    end
+
+    connections
+        connect(plan.y, motor.S);
+        connect(motor.R, drum.S);
+        connect(motor.C, frame.W);
+        connect(load.M, ground.R);
+        connect(load.N, long_rope.C);
+        connect(long_rope.R, drum.A);
+        connect(drum.B, short_rope.C);
+        connect(short_rope.R, end_mass.M);
+        connect(end_mass.N, hand.R);
+        connect(hand.C, ground.C, floor.V);
+    end
+end

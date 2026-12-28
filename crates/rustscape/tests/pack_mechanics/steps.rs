@@ -75,7 +75,11 @@ fn a_fast_cam_loses_its_follower() {
                 least = least.min(-bench.value("cam.f"));
             }
         }
-        assert_eq!(least <= 0.0, leaves, "at {share} of {speed} rad/s the least force is {least} N");
+        assert_eq!(
+            least <= 0.0,
+            leaves,
+            "at {share} of {speed} rad/s the least force is {least} N"
+        );
     }
 }
 

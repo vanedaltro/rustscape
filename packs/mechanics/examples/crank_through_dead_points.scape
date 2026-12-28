@@ -1,0 +1,26 @@
+import foundation.mechanical.rotational.*;
+import foundation.mechanical.sources.*;
+
+component crank_through_dead_points
+    % Crank that passes its dead points
+    % A flywheel carries a slide of 5 kg back and forth. The slide stands still at both
+    % dead points, and the wheel gives its energy back and takes it again.
+    %
+    % Run: 2 s
+    % Expect: link.angle = 26.16 rad
+    % Expect: wheel.w = 11.97 rad/s
+
+    components
+        wheel = driveline.shafts.flywheel(outer = {0.2, 'm'}, w.value = {120, 'rpm'});
+        link = mechanics.linkages.slider_crank(angle.value = {90, 'deg'});
+        slide = foundation.mechanical.translational.mass(mass = {5, 'kg'}, v.priority = priority.low);
+        guide = mechanics.guides.linear_guide;
+        frame = foundation.mechanical.translational.reference;
+    end
+
+    connections
+        connect(wheel.I, link.S);
+        connect(link.P, slide.M, guide.R);
+        connect(link.G, guide.C, frame.V);
+    end
+end

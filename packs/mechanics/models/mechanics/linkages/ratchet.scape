@@ -11,8 +11,7 @@ component ratchet < driveline.heated
     % even torque.
     % Energy: stores that of the contact. The clicks and the damping make heat.
     % Limits: the play is up to one tooth; a driveline.clutches.freewheel has none. A wheel with much speed that falls
-    % into the pawl gives a hard shock, because nothing else is elastic here: add a mechanics.dampers or
-    % driveline.couplings.flexible_coupling part.
+    % into the pawl gives a hard shock, because nothing else is elastic here: add a driveline.couplings.flexible_coupling.
 
     nodes
         R = foundation.mechanical.rotational.rotational;  % R:left

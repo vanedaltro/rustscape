@@ -55,7 +55,8 @@ fn caught(values: &str, mass: f64, speed: f64) -> Bench {
 #[test]
 fn a_damped_stop_brakes_evenly() {
     // With damping = mass/(2 stroke) the force is mass * speed^2/(2 stroke) on the whole way.
-    let weak = ", return_rate = {0, 'N/m'}, return_preload = {1e-6, 'N'}, damping = {400, 'N*s^2/m^2'}";
+    let weak =
+        ", return_rate = {0, 'N/m'}, return_preload = {1e-6, 'N'}, damping = {400, 'N*s^2/m^2'}";
     let mut bench = caught(weak, 20.0, 1.0);
     bench.to(0.0999).is("stop.f", 0.0, 0.0).is("load.v", 1.0, 1e-12);
     for share in [0.1, 0.3, 0.6, 0.75] {

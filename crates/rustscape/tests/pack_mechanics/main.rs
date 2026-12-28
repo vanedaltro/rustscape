@@ -36,9 +36,8 @@ fn near(actual: f64, expected: f64, share: f64) {
 /// Members of a component and its nets, which semicolons separate. `T.` stands for the
 /// translational parts of the library, and `M.` for this package.
 fn sections(parts: &str, nets: &str) -> String {
-    let parts = parts
-        .replace(" T.", " foundation.mechanical.translational.")
-        .replace(" M.", " mechanics.");
+    let parts =
+        parts.replace(" T.", " foundation.mechanical.translational.").replace(" M.", " mechanics.");
     let nets: Vec<String> = nets
         .split(';')
         .map(|net| net.split_whitespace().collect::<Vec<_>>().join(", "))

@@ -1,0 +1,26 @@
+import foundation.mechanical.rotational.*;
+import foundation.mechanical.sources.*;
+
+component indexing_table
+    % Table that turns in steps
+    % A Geneva drive turns a table by 60 degrees for each turn of its driver. In between the
+    % table stands still. In the middle of a step it is as fast as the driver.
+    %
+    % Run: 7 s
+    % Expect: counter.A = -3.665 rad
+    % Expect: table.w = -3.142 rad/s
+
+    components
+        motor = constant_angular_velocity(w0 = {30, 'rpm'});
+        feed = mechanics.linkages.geneva;
+        table = inertia(inertia = {0.5, 'kg*m^2'});
+        counter = foundation.mechanical.sensors.rotational_motion;
+        frame = reference;
+    end
+
+    connections
+        connect(motor.R, feed.S);
+        connect(feed.O, table.I, counter.R);
+        connect(motor.C, counter.C, frame.W);
+    end
+end

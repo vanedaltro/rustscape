@@ -1,0 +1,25 @@
+import foundation.mechanical.rotational.*;
+import foundation.mechanical.sources.*;
+
+component hoist_with_pulley_block
+    % Pulley block that lifts 100 kg
+    % A winch draws in the rope with 0.2 m/s. Four falls lift the load four times slower, and
+    % the winch needs a little more than a quarter of its weight.
+    %
+    % Run: 3 s
+    % Expect: load.v = 0.05000 m/s
+    % Expect: block.F = 271.3 N
+
+    components
+        winch = constant_velocity(v0 = {0.2, 'm/s'});
+        block = mechanics.ropes.pulley_block(damping_time = {100, 'ms'});
+        load = foundation.mechanical.translational.weighted_mass(mass = {100, 'kg'});
+        frame = foundation.mechanical.translational.reference;
+    end
+
+    connections
+        connect(winch.R, block.P);
+        connect(winch.C, frame.V);
+        connect(block.L, load.M);
+    end
+end

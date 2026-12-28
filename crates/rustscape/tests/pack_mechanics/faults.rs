@@ -26,7 +26,10 @@ fn pressed(part: &str, name: &str, choice: &str, stop: f64) -> Case {
 fn loose(part: &str, name: &str) -> Case {
     let slide = part.contains("crank");
     let (load, nets) = if slide {
-        ("foundation.mechanical.translational.mass(mass = {2, 'kg'}, v.priority = priority.low)", "x.P load.M; x.G still.V")
+        (
+            "foundation.mechanical.translational.mass(mass = {2, 'kg'}, v.priority = priority.low)",
+            "x.P load.M; x.G still.V",
+        )
     } else {
         ("inertia(inertia = {0.1, 'kg*m^2'}, w.priority = priority.low)", "x.O load.I")
     };

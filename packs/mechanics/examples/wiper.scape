@@ -1,0 +1,26 @@
+import foundation.mechanical.rotational.*;
+import foundation.mechanical.sources.*;
+
+component wiper
+    % Wiper with a four-bar linkage
+    % A motor turns the crank all around, and the blade swings back and forth. The losses of
+    % the blade grow with its speed. After one and a half turns the crank lies in line with
+    % the frame, and the blade turns with 30/(150 + 30) of its speed.
+    %
+    % Run: 2 s
+    % Expect: link.w_O = 0.7854 rad/s
+
+    components
+        motor = constant_angular_velocity(w0 = {45, 'rpm'});
+        link = mechanics.linkages.four_bar(crank = {30, 'mm'}, coupler = {150, 'mm'}, rocker = {60, 'mm'}, frame = {150, 'mm'});
+        blade = inertia(inertia = {0.02, 'kg*m^2'}, w.priority = priority.low);
+        rubber = damper(D = {0.5, 'N*m*s/rad'});
+        frame = reference;
+    end
+
+    connections
+        connect(motor.R, link.S);
+        connect(link.O, blade.I, rubber.R);
+        connect(motor.C, rubber.C, frame.W);
+    end
+end

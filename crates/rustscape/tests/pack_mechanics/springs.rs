@@ -84,8 +84,9 @@ fn disc([outer, inner, t, cone]: [f64; 4], way: f64) -> f64 {
 fn disc_springs_have_the_forces_of_the_standard() {
     // Forces at three quarters of the way from the tables of DIN 2093.
     for (thickness, cone, force) in [(2.0, 1.4, 4762.0), (3.0, 1.1, 11976.0)] {
-        let mut bench =
-            pressed(&format!("disc_spring(thickness = {{{thickness}, 'mm'}}, cone = {{{cone}, 'mm'}})"));
+        let mut bench = pressed(&format!(
+            "disc_spring(thickness = {{{thickness}, 'mm'}}, cone = {{{cone}, 'mm'}})"
+        ));
         bench.to(0.075 * cone);
         near(bench.value("spring.f"), force, 2e-3);
         near(bench.value("spring.f"), disc([50.0, 25.4, thickness, cone], 0.75 * cone), 1e-9);
@@ -175,7 +176,8 @@ fn a_preloaded_spring_waits_for_its_preload() {
         }
     }
     // Elastic stops give way by a hair.
-    let elastic = "preloaded_spring(damping = {200, 'N*s/m'}, stops = simscape.enum.hardstop.smooth)";
+    let elastic =
+        "preloaded_spring(damping = {200, 'N*s/m'}, stops = simscape.enum.hardstop.smooth)";
     let mut bench = loaded(elastic, 1.0, 199.0);
     bench.to(2.0).is("spring.x", 0.0, 2e-5);
     bench.audit(&["push"]);

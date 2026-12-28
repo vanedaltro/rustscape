@@ -1,0 +1,29 @@
+import foundation.mechanical.rotational.*;
+import foundation.mechanical.sources.*;
+
+component valve_with_cam
+    % Valve on a cam
+    % A cam lifts a valve of 0.1 kg against its spring, 10 times in a second. At 50 ms the
+    % valve is fully open.
+    %
+    % Run: 50 ms
+    % Expect: valve_spring.x = 16.97 mm
+    % Expect: cam.f = -175.9 N
+
+    components
+        shaft = constant_angular_velocity(w0 = {600, 'rpm'});
+        cam = mechanics.linkages.cam(lift = {9, 'mm'}, rise = {70, 'deg'}, dwell = {0, 'deg'}, fall = {70, 'deg'}, angle.value = {-110, 'deg'});
+        valve = foundation.mechanical.translational.mass(mass = {0.1, 'kg'});
+        valve_spring = mechanics.springs.coil_spring(turns = 5, x.value = {8, 'mm'});
+        frame = foundation.mechanical.translational.reference;
+        ground = reference;
+    end
+
+    connections
+        connect(shaft.R, cam.S);
+        connect(shaft.C, ground.W);
+        connect(cam.P, valve.M);
+        connect(valve.N, valve_spring.R);
+        connect(cam.G, valve_spring.C, frame.V);
+    end
+end

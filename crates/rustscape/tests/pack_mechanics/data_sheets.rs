@@ -89,13 +89,34 @@ fn a_tuned_damper_has_the_values_of_den_hartog() {
 #[test]
 fn numbers_that_contradict_each_other_are_refused() {
     for (call, message) in [
-        ("coil_spring({3, 'mm'}, {25, 'mm'}, 8, 2, {80, 'GPa'}, {900, 'N'}, {900, 'MPa'})", "more stress in the wire"),
-        ("coil_spring({3, 'mm'}, {8, 'mm'}, 8, 2, {80, 'GPa'}, {1, 'N'}, {900, 'MPa'})", "between 3 and 30"),
-        ("coil_spring({3, 'mm'}, {25, 'mm'}, 0, 2, {80, 'GPa'}, {1, 'N'}, {900, 'MPa'})", "turns must be"),
-        ("torsion_spring({2, 'mm'}, {20, 'mm'}, 6, {206, 'GPa'}, {2, 'N*m'}, {1200, 'MPa'})", "more stress in the wire"),
-        ("gas_spring({400, 'N'}, {430, 'N'}, {590, 'N'}, {200, 'mm'}, {8, 'mm'}, 1)", "out_push must be"),
-        ("gas_spring({430, 'N'}, {400, 'N'}, {420, 'N'}, {200, 'mm'}, {8, 'mm'}, 1)", "in_push must be"),
-        ("gas_spring({430, 'N'}, {400, 'N'}, {590, 'N'}, {200, 'mm'}, {8, 'mm'}, 2)", "exponent must be"),
+        (
+            "coil_spring({3, 'mm'}, {25, 'mm'}, 8, 2, {80, 'GPa'}, {900, 'N'}, {900, 'MPa'})",
+            "more stress in the wire",
+        ),
+        (
+            "coil_spring({3, 'mm'}, {8, 'mm'}, 8, 2, {80, 'GPa'}, {1, 'N'}, {900, 'MPa'})",
+            "between 3 and 30",
+        ),
+        (
+            "coil_spring({3, 'mm'}, {25, 'mm'}, 0, 2, {80, 'GPa'}, {1, 'N'}, {900, 'MPa'})",
+            "turns must be",
+        ),
+        (
+            "torsion_spring({2, 'mm'}, {20, 'mm'}, 6, {206, 'GPa'}, {2, 'N*m'}, {1200, 'MPa'})",
+            "more stress in the wire",
+        ),
+        (
+            "gas_spring({400, 'N'}, {430, 'N'}, {590, 'N'}, {200, 'mm'}, {8, 'mm'}, 1)",
+            "out_push must be",
+        ),
+        (
+            "gas_spring({430, 'N'}, {400, 'N'}, {420, 'N'}, {200, 'mm'}, {8, 'mm'}, 1)",
+            "in_push must be",
+        ),
+        (
+            "gas_spring({430, 'N'}, {400, 'N'}, {590, 'N'}, {200, 'mm'}, {8, 'mm'}, 2)",
+            "exponent must be",
+        ),
         ("rubber_mount({100, 'N/mm'}, {90, 'N/mm'}, 0.1, {15, 'Hz'})", "dynamic_stiffness must be"),
         ("rubber_mount({100, 'N/mm'}, {130, 'N/mm'}, 0, {15, 'Hz'})", "loss_factor must be"),
         ("tuned_damper({100, 'kg'}, {10, 'Hz'}, {0, 'kg'})", "mass and machine_mass must be"),
@@ -106,7 +127,8 @@ fn numbers_that_contradict_each_other_are_refused() {
             "parameters (Access = private)\nfound = mechanics.data_sheets.{call};\nend\n\
              components\nframe = reference;\nend"
         );
-        let errors = try_compile(PACKS, &sections).err().unwrap_or_else(|| panic!("`{call}` was accepted"));
+        let errors =
+            try_compile(PACKS, &sections).err().unwrap_or_else(|| panic!("`{call}` was accepted"));
         assert!(errors.contains(message), "`{call}`: {errors}");
     }
     // The same in a part

@@ -66,6 +66,17 @@ Used by the package `packs/driveline`:
 
 The works from worm gears on describe the methods and were not read for this. The default values of these parts are round numbers of our own, typical of such parts, and belong to no product.
 
+Used by the package `packs/mechanics`:
+
+- Coil springs with the factor of M. Bergsträsser, torsion springs with that of A. M. Wahl, and leaf springs as beams: textbooks of machine elements, such as the one by Budynas and Nisbett above. The rate of one spring is compared with its example 10-1.
+- Disc springs: J. O. Almen and A. Laszlo, *The Uniform-Section Disk Spring*, Transactions of the ASME 58, 305 (1936). Two forces are compared with the tables of DIN 2093.
+- Tuned dampers: J. P. Den Hartog, *Mechanical Vibrations*, McGraw-Hill (1956).
+- Four-bar and slider-crank linkages, cam motions and Geneva drives: geometry, as in R. L. Norton, *Design of Machinery*, McGraw-Hill (2012). The angles and the speed of one four-bar linkage are compared with its examples 4-1 and 6-7. The condition for a crank that turns all around is that of F. Grashof.
+- Ropes on drums: the formula of L. Euler and J. A. Eytelwein. Pulley blocks with one efficiency for each sheave are in all textbooks of hoists.
+- Rubber mounts as a spring beside a spring and a damper in series, gas springs with a polytropic curve, and stops with holes that close along the way: general knowledge in our own words.
+
+These works describe the methods and were not read for this. The published numbers in the tests were written down from memory, and agree with the parts. The default values are round numbers of our own, typical of such parts, and belong to no product.
+
 Used by the package `packs/vehicle`:
 
 - Urban Dynamometer Driving Schedule (UDDS): [uddscol.txt](https://www.epa.gov/sites/default/files/2015-10/uddscol.txt) from the [US Environmental Protection Agency](https://www.epa.gov/vehicle-and-fuel-emissions-testing/dynamometer-drive-schedules). It is a work of the government of the United States, which has no copyright there ([17 U.S.C. 105](https://www.law.cornell.edu/uscode/text/17/105)). All 1370 speeds agree with the regulation, [40 CFR part 86, appendix I (a)](https://www.law.cornell.edu/cfr/text/40/appendix-I_to_part_86), whose copy at this address prints second 1218 as 1318. `cargo xtask drive-cycle DIRECTORY` fetches the file and writes the component `vehicle.cycles.urban`.

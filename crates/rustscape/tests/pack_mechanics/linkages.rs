@@ -183,7 +183,8 @@ fn a_four_bar_linkage_closes() {
         assert!(far.abs() < PI, "the rocker turned around: {far}");
     }
     // Two cranks that turn around both, because the frame is the shortest link.
-    let long = "crank = {120, 'mm'}, coupler = {110, 'mm'}, rocker = {90, 'mm'}, frame = {40, 'mm'}";
+    let long =
+        "crank = {120, 'mm'}, coupler = {110, 'mm'}, rocker = {90, 'mm'}, frame = {40, 'mm'}";
     let far = turns_like(long, [0.12, 0.11, 0.09, 0.04], false);
     near(far, 15.0, 0.1);
 }
