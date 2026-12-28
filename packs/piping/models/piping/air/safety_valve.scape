@@ -1,4 +1,4 @@
-component safety_valve < foundation.gas.branch(port_area = pi*seat_diameter^2, mdot.nominal = {0.1, 'kg/s'}, Phi.nominal = {3e4, 'W'})
+component safety_valve
 % Safety valve for gases
 % Opens at once and fully when the pressure at A is p_set above that at B, and closes when it has fallen by a stated share.
 %
@@ -9,6 +9,11 @@ component safety_valve < foundation.gas.branch(port_area = pi*seat_diameter^2, m
 % Energy: passes on all of it.
 % Limits: it has no partial opening. In a small volume it opens and closes many times, which real valves do too.
 % The default values are typical of a vessel for compressed air.
+
+  nodes
+    A = foundation.gas.gas;   % A:left
+    B = foundation.gas.gas;   % B:right
+  end
 
   parameters
     p_set = {10, 'bar'};         % Pressure difference at which it opens
@@ -25,11 +30,15 @@ component safety_valve < foundation.gas.branch(port_area = pi*seat_diameter^2, m
   end
 
   components (ExternalAccess = observe)
-    trip = piping.valves.trip(p_set = p_set, blowdown = blowdown, t_open = t_open);
+    trip = piping.valves.trip(p_set = p_set, blowdown = blowdown, t_open = t_open);   % at(1, 1)
+    seat = piping.air.seat(area = K_dr*pi*seat_diameter^2/4, leak = leak);   % at(1, 0)
   end
 
   connections
-    connect(trip.lift, lift);
+    connect(A, seat.A);
+    connect(seat.B, B);
+    connect(seat.over, trip.over);
+    connect(trip.lift, seat.lift, lift);
     connect(trip.count, count);
   end
 
@@ -37,7 +46,5 @@ component safety_valve < foundation.gas.branch(port_area = pi*seat_diameter^2, m
     assert(seat_diameter > {0, 'm'}, 'seat_diameter must be greater than 0 m');
     assert(K_dr > 0 && K_dr <= 1, 'K_dr must be above 0 and at most 1');
     assert(leak > 0 && leak < 1, 'leak must be between 0 and 1');
-    trip.over == dp;
-    mdot == foundation.fluid.nozzle(A.p, B.p, A.rho, B.rho, A.kappa, B.kappa, K_dr*pi*seat_diameter^2/4*(leak + (1 - leak)*lift), 0.999);
   end
 end

@@ -8,8 +8,7 @@ component control_valve < piping.valves.valve_body(Kv_now = bar_flow*Kvs*(leak +
 % valve and the flow does not grow with dp any more (IEC 60534-2-1).
 % Mass: passes on all of it.
 % Energy: passes on all of it, so the liquid becomes warmer as its pressure falls.
-% Limits: a warning says when the flow is choked. The factor for fittings beside the valve and that for thick liquids are left out. If leak is 0, liquid
-% behind the closed valve needs a chamber.
+% Limits: a warning says when the flow is choked. The factor for fittings beside the valve and that for thick liquids are left out.
 % The default values are typical of a small globe valve.
 
   inputs

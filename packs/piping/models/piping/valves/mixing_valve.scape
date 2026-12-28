@@ -32,16 +32,15 @@ component mixing_valve
   components (ExternalAccess = observe)
     from_A = piping.valves.control_valve(Kvs = Kvs, kind = kind_A, range = range, leak = leak, t_stroke = t_stroke);   % at(1, 1)
     from_B = piping.valves.control_valve(Kvs = Kvs, kind = kind_B, range = range, leak = leak, t_stroke = t_stroke);   % at(1, 2)
+    other = piping.valves.rest;   % at(0, 1)
   end
 
   connections
     connect(A, from_A.A);
     connect(B, from_B.A);
     connect(from_A.B, from_B.B, AB);
-    connect(s, from_A.s);
+    connect(s, from_A.s, other.s);
+    connect(other.y, from_B.s);
   end
 
-  equations
-    from_B.s == 1 - s;
-  end
 end

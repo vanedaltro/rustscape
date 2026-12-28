@@ -1,6 +1,6 @@
 component (Hidden = true) body
 % Water in a body of metal
-% Base of radiators, boilers and collectors: volumes in a row, each in a piece of metal with its temperature. The liquid enters each through a part of the loss.
+% Base of radiators, boilers and collectors: volumes in a row, each in a piece of metal that takes on its temperature with the time t_metal. The loss of pressure is shared by the ways between them and at both ends.
 
   nodes
     A = foundation.thermal_liquid.thermal_liquid;   % A:left
@@ -14,6 +14,7 @@ component (Hidden = true) body
     Kv = 5;                        % Flow in m^3/h of water at 1 bar through the whole body
     p_start = {101325, 'Pa'};      % Pressure at the start
     T_start = {293.15, 'K'};       % Temperature at the start
+    t_metal = {5, 's'};            % Time in which the metal follows the water
   end
 
   for k = 1:segments
@@ -21,16 +22,22 @@ component (Hidden = true) body
       W(k) = foundation.thermal.thermal;   % W:top
     end
     components (ExternalAccess = observe)
-      way(k) = piping.heating.passage(Kv = Kv*sqrt(segments));
       water(k) = foundation.thermal_liquid.elements.constant_volume_chamber(volume = volume/segments, p.value = p_start, T.value = T_start);
-      metal(k) = foundation.thermal.elements.mass(mass = {1, 'kg'}, sp_heat = capacity/segments/{1, 'kg'}, T = {value = T_start, priority = priority.none});
+      metal(k) = foundation.thermal.elements.mass(mass = {1, 'kg'}, sp_heat = capacity/segments/{1, 'kg'}, T.value = T_start);
+      film(k) = foundation.thermal.elements.resistance(resistance = t_metal*segments/capacity);
     end
     connections
       connect(way(k).B, water(k).A);
-      connect(water(k).H, metal(k).M, W(k));
+      connect(water(k).H, film(k).A, W(k));
+      connect(film(k).B, metal(k).M);
     end
   end
-  for k = 1:segments - 1
+  for k = 1:segments + 1
+    components (ExternalAccess = observe)
+      way(k) = piping.heating.passage(Kv = Kv*sqrt(segments + 1));
+    end
+  end
+  for k = 1:segments
     connections
       connect(water(k).A, way(k + 1).A);
     end
@@ -38,13 +45,14 @@ component (Hidden = true) body
 
   connections
     connect(A, way(1).A);
-    connect(water(segments).A, B);
+    connect(way(segments + 1).B, B);
   end
 
   equations
     assert(segments >= 1 && segments == round(segments), 'segments must be a whole number from 1 on');
     assert(volume > {0, 'm^3'}, 'volume must be greater than 0 m^3');
     assert(capacity > {0, 'J/K'}, 'capacity must be greater than 0 J/K');
+    assert(t_metal > {0, 's'}, 't_metal must be greater than 0 s');
     assert(Kv > 0, 'Kv must be greater than 0');
   end
 end

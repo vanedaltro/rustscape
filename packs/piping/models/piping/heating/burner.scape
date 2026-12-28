@@ -22,6 +22,8 @@ component (Hidden = true) burner
     T_limit = {95, 'degC'};
     T_points = {[30, 80], 'degC'};
     efficiencies = [0.95, 0.95];
+    T_start = {293.15, 'K'};
+    t_exchanger = {10, 's'};
   end
   parameters (Conversion = relative)
     T_gap = {10, 'K'};
@@ -29,6 +31,7 @@ component (Hidden = true) burner
 
   variables
     Q = {value = {0, 'W'}, nominal = {1e4, 'W'}};
+    T_cold = {value = T_start, priority = priority.high, nominal = {300, 'K'}};   % Temperature at the cold end of the heat exchanger
   end
 
   branches
@@ -41,7 +44,7 @@ component (Hidden = true) burner
   end
 
   intermediates
-    efficiency = tablelookup(T_points, efficiencies, T_return, interpolation = linear, extrapolation = nearest);
+    efficiency = tablelookup(T_points, efficiencies, T_cold, interpolation = linear, extrapolation = nearest);
     fire = asked*cool*nozc(min(max(u, share_min), 1));
   end
 
@@ -65,6 +68,7 @@ component (Hidden = true) burner
 
   equations
     assert(cool > 0.5, 'the boiler has reached T_limit, and its burner is off until it has cooled down', Action = simscape.enum.assert.action.warn);
+    t_exchanger*der(T_cold) == T_return - T_cold;
     Q == Q_max*fire;
     P_fuel == Q/efficiency;
     on == asked*cool;

@@ -11,6 +11,7 @@ component tee
 % the branch, with K_2 = 1.2 - sqrt(r) + 0.8 (1/a^2 - 1). A negative value means that the faster flow drags the slower one.
 % If the whole flow is in C, the loss between C and an end is that at q = 1, less 0.3 (1 - v^2/v_whole^2), where v is the speed in that end and v_whole that
 % of the whole flow in the run. That is the 0.3 (v/v_C)^2 of a welded tee with equal areas by I. E. Idelchik.
+% The eddies in the tee follow a change of the flow with the time constant t_settle: at the start, each leg only has a loss coefficient of 0.5.
 % Mass: passes on all of it.
 % Energy: passes on all of it, and flows that join mix completely. The losses warm the liquid.
 % Limits: values for tees differ by 0.1 to 0.2 from one book to the next. Where one flow is below some percent of the whole, the part goes from one pattern to the next.
@@ -25,6 +26,7 @@ component tee
     diameter = {25, 'mm'};            % Inner diameter of the run
     branch_diameter = {25, 'mm'};     % Inner diameter of the branch
     rounding = 0;                     % Radius of the edge over the diameter of the run
+    t_settle = {50, 'ms'};            % Time constant with which the losses follow the flows
   end
 
   parameters (Access = private)
@@ -36,6 +38,7 @@ component tee
     way_A = piping.fittings.way(port_area = area);           % at(1, 1)
     way_B = piping.fittings.way(port_area = area);           % at(3, 1)
     way_C = piping.fittings.way(port_area = area*ratio);     % at(2, 2)
+    middle = piping.fittings.tee_middle(area = area, diameter = diameter, ratio = ratio, rounding = rounding, t_settle = t_settle);   % at(2, 1)
   end
 
   connections
@@ -43,21 +46,22 @@ component tee
     connect(B, way_B.A);
     connect(C, way_C.A);
     connect(way_A.B, way_B.B, way_C.B);
-  end
-
-  intermediates (Access = private)
-    rho = (way_A.D + way_B.D + way_C.D)/3;
-    small = 50*{1e-3, 'Pa*s'}*area/diameter;   % Flow with a Reynolds number of 50 in water
-    [fall_A, fall_B, fall_C] = piping.fittings.tee_losses(way_A.M, way_B.M, way_C.M, ratio, rounding, small);
+    connect(way_A.M, middle.m_A);
+    connect(way_A.D, middle.rho_A);
+    connect(middle.fall_A, way_A.fall);
+    connect(way_B.M, middle.m_B);
+    connect(way_B.D, middle.rho_B);
+    connect(middle.fall_B, way_B.fall);
+    connect(way_C.M, middle.m_C);
+    connect(way_C.D, middle.rho_C);
+    connect(middle.fall_C, way_C.fall);
   end
 
   equations
     assert(diameter > {0, 'm'}, 'diameter must be greater than 0 m');
     assert(branch_diameter > {0, 'm'} && branch_diameter <= diameter, 'branch_diameter must be above 0 m and at most diameter');
+    assert(t_settle > {0, 's'}, 't_settle must be greater than 0 s');
     assert(rounding >= 0 && rounding <= 0.15, 'rounding must be between 0 and 0.15');
     assert(rounding <= ratio, 'rounding must be at most the ratio of the areas');
-    way_A.fall == fall_A/(2*rho*area^2);
-    way_B.fall == fall_B/(2*rho*area^2);
-    way_C.fall == fall_C/(2*rho*area^2);
   end
 end

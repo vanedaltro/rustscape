@@ -36,6 +36,14 @@ component (Hidden = true) floor_cell
     warmer = value(T_surface - H.T, 'K');
   end
 
+  intermediates (Access = private, Energy = stored)
+    screed = area*capacity*T;
+  end
+
+  intermediates (Access = private, Energy = lost)
+    given = Q_room + Q_below - Q_pipe;
+  end
+
   equations
     assert(T_surface <= T_max, 'the surface of the floor is warmer than T_max', Action = simscape.enum.assert.action.warn);
     Q_pipe == area*(W.T - T)/R_pipe;

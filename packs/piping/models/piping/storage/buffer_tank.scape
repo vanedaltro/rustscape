@@ -2,7 +2,8 @@ component buffer_tank
 % Buffer tank with layers
 % A tank full of water that is warm at the top and cold at the bottom. The pipes with warm water join it at A, and those with cold water at B.
 %
-% Assumptions: the tank consists of layers of equal size, each well mixed. The water moves from layer to layer without loss of pressure.
+% Assumptions: the tank consists of layers of equal size, each well mixed. The water moves from layer to layer nearly without loss of pressure,
+% and loses rho v^2/2 at each port.
 % Equations: each layer is a foundation.thermal_liquid.elements.constant_volume_chamber. Resting layers exchange heat by k area/distance, and if a lower one is warmer, 10 kW/K
 % mix them. Each gives off its share of K_wall to H.
 % Mass: stores that of the water.
@@ -21,6 +22,7 @@ component buffer_tank
     volume = {500, 'l'};             % Volume
     height = {1.6, 'm'};             % Height
     layers = 10;                     % Number of layers
+    diameter = {25, 'mm'};           % Inner diameter of both ports
     K_wall = {2, 'W/K'};             % Conductance of all walls to H
     k_water = {0.6, 'W/(m*K)'};      % Conductivity of water, or more to count the walls inside
     p_start = {101325, 'Pa'};        % Pressure at the start
@@ -58,9 +60,16 @@ component buffer_tank
     end
   end
 
+  components (ExternalAccess = observe)
+    neck_A = piping.fittings.fitting(K = 1, diameter = diameter);
+    neck_B = piping.fittings.fitting(K = 1, diameter = diameter);
+  end
+
   connections
-    connect(A, layer(1).A);
-    connect(B, layer(layers).A);
+    connect(A, neck_A.A);
+    connect(neck_A.B, layer(1).A);
+    connect(B, neck_B.A);
+    connect(neck_B.B, layer(layers).A);
   end
 
   equations

@@ -1,0 +1,21 @@
+component (Hidden = true) seat < foundation.gas.branch(port_area = 10*area, mdot.nominal = {0.1, 'kg/s'}, Phi.nominal = {3e4, 'W'})
+% Seat of a safety valve for gases
+
+  inputs
+    lift = 0;   % lift:top
+  end
+
+  outputs
+    over = {0, 'Pa'};   % over:top
+  end
+
+  parameters
+    area = {5e-5, 'm^2'};   % Area of an ideal nozzle for the same flow
+    leak = 1e-7;
+  end
+
+  equations
+    over == dp;
+    mdot == foundation.fluid.nozzle(A.p, B.p, A.rho, B.rho, A.kappa, B.kappa, area*(leak + (1 - leak)*lift), 0.999);
+  end
+end

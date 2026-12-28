@@ -1,0 +1,19 @@
+component (Hidden = true) seat < piping.valves.valve_body(Kv_now = bar_flow*Kv_seat*(leak + (1 - leak)*lift))
+% Seat of a safety valve for liquids
+
+  inputs
+    lift = 0;   % lift:top
+  end
+
+  outputs
+    over = {0, 'Pa'};   % over:top
+  end
+
+  parameters
+    Kv_seat = 1;
+  end
+
+  equations
+    over == dp;
+  end
+end

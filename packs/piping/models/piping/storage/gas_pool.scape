@@ -22,6 +22,7 @@ component (Hidden = true) gas_pool < piping.storage.pool(p_top = p_gas*((V_vesse
     assert(h < 0.98*height, 'the tank is full of liquid');
     level == h;
     P == p_top;
-    Q == K_wall*(H.T - T);
+    % The small number lets H take the temperature of the liquid if nothing is connected.
+    Q == (K_wall + {1e-9, 'W/K'})*(H.T - T);
   end
 end

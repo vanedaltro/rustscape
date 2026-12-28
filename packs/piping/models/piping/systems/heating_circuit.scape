@@ -1,0 +1,111 @@
+component heating_circuit
+% Heating of a flat over a day
+% A boiler warms two rooms with radiators and thermostatic valves, and a third with floor heating behind a mixing valve. The air outside is coldest at 6 h and warmest at 18 h.
+%
+% Assumptions: those of its parts. The pipes between the boiler and the rooms run through a cellar that stays at T_cellar.
+% Equations: those of its parts. piping.heating.heating_curve says how warm the water has to be, and a controller sets the burner. A second one holds the
+% water of the floor at T_floor with the mixing valve.
+% Mass: the expansion vessel takes up the water that becomes thinner, so none enters or leaves unless the safety valve opens.
+% Energy: that of its parts. The burner and both pumps bring it in, and the rooms and the cellar lose it.
+% Limits: it has no hot water for the taps, and neither sun nor people warm the rooms.
+% The default values are typical of an old flat of 60 m^2 in winter.
+
+  parameters
+    T_mean = {0, 'degC'};       % Mean temperature of the air outside
+    T_floor = {35, 'degC'};     % Temperature of the water into the floor
+    T_cellar = {12, 'degC'};    % Temperature of the cellar
+    Q_boiler = {8, 'kW'};       % Largest heat flow of the boiler
+    p_fill = {2.5, 'bar'};      % Absolute pressure of the water at the start
+  end
+  parameters (Conversion = relative)
+    T_swing = {5, 'K'};         % How far the air outside is above and below it in a day
+  end
+
+  parameters (Access = private)
+    T_water = {313.15, 'K'};
+  end
+
+  outputs
+    T_room_1 = {293.15, 'K'};   % Temperature of the first room, T1:right
+    T_room_2 = {293.15, 'K'};   % Temperature of the second room, T2:right
+    T_room_3 = {293.15, 'K'};   % Temperature of the third room, T3:right
+    fuel = {0, 'kW*hr'};        % Energy of the fuel since the start, fuel:right
+  end
+
+  components (ExternalAccess = observe)
+    boiler = piping.heating.boiler(Q_max = Q_boiler, share_min = 0.15, p_start = p_fill, T_start = T_water);                          % at(1, 2)
+    supply = piping.pipes.insulated_pipe(length = {10, 'm'}, segments = 2, p_start = p_fill, T_start = T_water);                       % at(2, 2)
+    back = piping.pipes.insulated_pipe(length = {10, 'm'}, segments = 2, p_start = p_fill, T_start = T_water);                         % at(2, 5)
+    vessel = piping.storage.expansion_vessel(V_nominal = {12, 'l'}, p_start = p_fill);                                                 % at(0, 5)
+    safety = piping.valves.safety_valve;                                                                                               % at(1, 1)
+    drain = foundation.thermal_liquid.elements.reservoir;                                                                              % at(0, 1)
+    pump = piping.pumps.circulator(mode = piping.pumps.circulator_mode.proportional);                                                  % at(3, 2)
+    head = foundation.signal.sources.constant(c = 0.4);                                                                                % at(3, 1)
+    valve_1 = piping.valves.thermostatic_valve;                                                                                        % at(4, 1)
+    valve_2 = piping.valves.thermostatic_valve;                                                                                        % at(4, 3)
+    radiator_1 = piping.heating.radiator(Q_n = {2200, 'W'}, p_start = p_fill, T_start = T_water);                                      % at(5, 1)
+    radiator_2 = piping.heating.radiator(Q_n = {1800, 'W'}, p_start = p_fill, T_start = T_water);                                      % at(5, 3)
+    mixer = piping.valves.mixing_valve(Kvs = 2.5, t_stroke = {60, 's'});                                                               % at(4, 5)
+    floor_pump = piping.pumps.circulator(flows = {[0, 1, 2], 'm^3/hr'}, heads = {[5, 4, 2], 'm'}, powers = {[15, 22, 29], 'W'});       % at(5, 5)
+    fast = foundation.signal.sources.constant(c = 0.7);                                                                                % at(5, 6)
+    floor = piping.heating.floor_heating(p_start = p_fill, T_start = {298.15, 'K'});                                                   % at(6, 5)
+    way_back = piping.fittings.fitting(K = 3, diameter = {16, 'mm'});                                                                   % at(3, 5)
+    room_1 = piping.heating.room(G_direct = {25, 'W/K'}, G_outside = {30, 'W/K'}, T_wall_start = {291.15, 'K'});                       % at(6, 1)
+    room_2 = piping.heating.room(T_wall_start = {291.15, 'K'});                                                                        % at(6, 3)
+    room_3 = piping.heating.room(T_wall_start = {291.15, 'K'});                                                                        % at(7, 5)
+    outside = foundation.thermal.sources.temperature;                                                                                  % at(8, 3)
+    cellar = foundation.thermal.sources.constant_temperature(T0 = T_cellar);                                                           % at(2, 4)
+    zero = foundation.thermal.elements.reference;                                                                                      % at(8, 6)
+    weather = foundation.signal.sources.sine(amp = T_swing, offset = T_mean, frequency = {1/86400, 'Hz'}, shift = {180, 'deg'});       % at(0, 0)
+    curve = piping.heating.heating_curve;                                                                                              % at(1, 0)
+    too_cold = foundation.signal.arithmetic.subtract;                                                                                  % at(2, 0)
+    burn = foundation.signal.continuous.pi_controller(Kp = {0.04, '1/K'}, Ti = {5, 'min'}, start = 0.3, lower = 0, upper = 1);         % at(3, 0)
+    wanted = foundation.signal.sources.constant(c = T_floor);                                                                          % at(2, 7)
+    mixed = foundation.thermal_liquid.sensors.temperature;                                                                             % at(5, 7)
+    too_cool = foundation.signal.arithmetic.subtract;                                                                                  % at(3, 7)
+    turn = foundation.signal.continuous.pi_controller(Kp = {0.02, '1/K'}, Ti = {5, 'min'}, start = 0.3, lower = 0, upper = 1);         % at(4, 7)
+    meter = foundation.signal.continuous.integrator;                                                                                   % at(4, 0)
+  end
+
+  connections
+    % Water
+    connect(boiler.B, supply.A, safety.A);
+    connect(safety.B, drain.A);
+    connect(supply.B, pump.A, mixer.A);
+    connect(pump.B, valve_1.A, valve_2.A);
+    connect(valve_1.B, radiator_1.A);
+    connect(valve_2.B, radiator_2.A);
+    connect(mixer.AB, floor_pump.A, mixed.A);
+    connect(floor_pump.B, floor.A);
+    connect(floor.B, mixer.B, way_back.A);
+    connect(way_back.B, radiator_1.B, radiator_2.B, back.A);
+    connect(back.B, boiler.A, vessel.A);
+    % Heat
+    connect(radiator_1.H, valve_1.S, room_1.H);
+    connect(radiator_2.H, valve_2.S, room_2.H);
+    connect(floor.H, room_3.H);
+    connect(room_1.O, room_2.O, room_3.O, outside.B);
+    connect(cellar.B, supply.H, back.H, vessel.H, floor.L);
+    connect(zero.H, outside.A, cellar.A);
+    % Signals
+    connect(weather.y, outside.S, curve.T_out);
+    connect(curve.T_flow, too_cold.u1);
+    connect(boiler.T, too_cold.u2);
+    connect(too_cold.y, burn.u);
+    connect(burn.y, boiler.u);
+    connect(head.y, pump.u);
+    connect(fast.y, floor_pump.u);
+    connect(wanted.y, too_cool.u1);
+    connect(mixed.S, too_cool.u2);
+    connect(too_cool.y, turn.u);
+    connect(turn.y, mixer.s);
+    connect(boiler.P_fuel, meter.u);
+    connect(meter.y, fuel);
+  end
+
+  equations
+    T_room_1 == room_1.T;
+    T_room_2 == room_2.T;
+    T_room_3 == room_3.T;
+  end
+end

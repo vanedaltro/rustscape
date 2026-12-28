@@ -1,4 +1,4 @@
-component safety_valve < piping.valves.valve_body(Kv_now = bar_flow*Kv_seat*(leak + (1 - leak)*lift), leak = 1e-6)
+component safety_valve
 % Safety valve for liquids
 % Opens at once and fully when the pressure at A is p_set above that at B, and closes when it has fallen by a stated share.
 %
@@ -11,11 +11,17 @@ component safety_valve < piping.valves.valve_body(Kv_now = bar_flow*Kv_seat*(lea
 % turns into steam behind the seat needs a valve that is sized for steam.
 % The default values are typical of a valve for a boiler with 50 kW.
 
+  nodes
+    A = foundation.thermal_liquid.thermal_liquid;   % A:left
+    B = foundation.thermal_liquid.thermal_liquid;   % B:right
+  end
+
   parameters
     p_set = {3, 'bar'};          % Pressure difference at which it opens
     blowdown = 0.2;              % Share of p_set by which the pressure falls until it closes
     seat_diameter = {12, 'mm'};  % Diameter of the seat
     K_dr = 0.4;                  % Certified coefficient of discharge
+    leak = 1e-9;                 % Share of the largest flow that passes the closed valve
     t_open = {50, 'ms'};         % Time constant of the plug
   end
 
@@ -29,17 +35,20 @@ component safety_valve < piping.valves.valve_body(Kv_now = bar_flow*Kv_seat*(lea
   end
 
   components (ExternalAccess = observe)
-    trip = piping.valves.trip(p_set = p_set, blowdown = blowdown, t_open = t_open);
+    trip = piping.valves.trip(p_set = p_set, blowdown = blowdown, t_open = t_open);   % at(1, 1)
+    seat = piping.valves.seat(Kv_seat = Kv_seat, leak = leak);   % at(1, 0)
   end
 
   connections
-    connect(trip.lift, lift);
+    connect(A, seat.A);
+    connect(seat.B, B);
+    connect(seat.over, trip.over);
+    connect(trip.lift, seat.lift, lift);
     connect(trip.count, count);
   end
 
   equations
     assert(seat_diameter > {0, 'm'}, 'seat_diameter must be greater than 0 m');
     assert(K_dr > 0 && K_dr <= 1, 'K_dr must be above 0 and at most 1');
-    trip.over == dp;
   end
 end

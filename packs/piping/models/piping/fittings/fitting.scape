@@ -1,4 +1,4 @@
-component fitting < foundation.thermal_liquid.branch
+component fitting < foundation.thermal_liquid.branch(port_distance = {1, 'mm'})
 % Fitting with a loss coefficient
 % Any part of a pipe that costs pressure, such as an inlet, a strainer or several bends together.
 %

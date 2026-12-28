@@ -1,4 +1,4 @@
-component (Hidden = true) valve_body < foundation.thermal_liquid.branch
+component (Hidden = true) valve_body < foundation.thermal_liquid.branch(port_distance = {10, 'mm'})
 % Valve for liquids with a flow coefficient
 % Base of the valves. A part built on it gives the intermediate `Kv_now`, a volume flow.
 
@@ -21,14 +21,16 @@ component (Hidden = true) valve_body < foundation.thermal_liquid.branch
     p_vapor = tablelookup(A.T_TLU, A.p_vapor_TLU, T_in, interpolation = smooth, extrapolation = nearest);
     F_F = 0.96 - 0.28*sqrt(p_vapor/p_critical);
     dp_choked = F_L^2*nozc(max(p_in - F_F*p_vapor, {1, 'Pa'}));
+    most = piping.valves.kv_flow(Kv_now, dp_choked, rho, dp_choked, dp_laminar);
   end
 
   equations
-    assert(leak >= 0 && leak < 1, 'leak must be at least 0 and below 1');
+    assert(leak > 0 && leak < 1, 'leak must be between 0 and 1');
     assert(F_L > 0 && F_L <= 1, 'F_L must be above 0 and at most 1');
     assert(p_critical > {0, 'Pa'}, 'p_critical must be greater than 0 Pa');
     assert(dp_laminar > {0, 'Pa'}, 'dp_laminar must be greater than 0 Pa');
     assert(abs(dp) <= dp_choked, 'the liquid boils in the valve, so the flow does not grow any more', Action = simscape.enum.assert.action.warn);
-    mdot == piping.valves.kv_flow(Kv_now, dp, rho, dp_choked, dp_laminar);
+    % Where the liquid boils, the pressure difference rises steeply: by 1 bar for each 0.01 % of the flow.
+    dp == piping.valves.kv_loss(Kv_now, mdot, rho, dp_laminar) + {1e9, 'Pa'}*(nozc(max(mdot/most - 1, 0)) - nozc(max(-mdot/most - 1, 0)));
   end
 end

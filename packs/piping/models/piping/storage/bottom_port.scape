@@ -1,4 +1,4 @@
-component (Hidden = true) bottom_port < foundation.thermal_liquid.branch(port_area = pi*diameter^2/4)
+component (Hidden = true) bottom_port < foundation.thermal_liquid.branch(port_distance = {1, 'mm'}, port_area = pi*diameter^2/4)
 % Port at the bottom of a tank
 % A is outside and B in the tank. As the level falls below level_min, air enters and less and less liquid flows out.
 

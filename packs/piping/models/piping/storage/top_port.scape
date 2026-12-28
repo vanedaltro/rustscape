@@ -1,4 +1,4 @@
-component (Hidden = true) top_port < foundation.thermal_liquid.branch(port_area = pi*diameter^2/4)
+component (Hidden = true) top_port < foundation.thermal_liquid.branch(port_distance = {1, 'mm'}, port_area = pi*diameter^2/4)
 % Pipe that ends above the liquid of a tank
 % A is outside and B in the tank. Liquid falls in from A at the pressure of the air, but none comes back.
 

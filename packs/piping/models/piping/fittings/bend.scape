@@ -1,4 +1,4 @@
-component bend < foundation.thermal_liquid.branch
+component bend < foundation.thermal_liquid.branch(port_distance = {1, 'mm'})
 % Bend
 % A smooth round bend in a pipe.
 %

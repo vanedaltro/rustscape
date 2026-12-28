@@ -1,4 +1,4 @@
-component elevation < foundation.thermal_liquid.branch(power = -mdot*gravity*rise)
+component elevation < foundation.thermal_liquid.branch(port_distance = {1, 'mm'}, power = -mdot*gravity*rise)
 % Difference in height
 % Joins parts at different heights. B lies above A by rise. Networks know no heights, so put it wherever the weight of the liquid matters.
 %

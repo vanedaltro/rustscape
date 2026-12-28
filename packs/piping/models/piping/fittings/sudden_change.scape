@@ -1,4 +1,4 @@
-component sudden_change < foundation.thermal_liquid.branch
+component sudden_change < foundation.thermal_liquid.branch(port_distance = {1, 'mm'})
 % Sudden change of area
 % A step from a pipe with diameter_A to one with diameter_B.
 %

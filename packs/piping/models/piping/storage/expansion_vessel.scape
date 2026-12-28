@@ -1,15 +1,21 @@
-component expansion_vessel < foundation.thermal_liquid.volume(space = V_nominal*(dead + filled), growth = V_nominal*steep*p_rest/p^2*rate, ...
-    p.value = p_start, T.value = T_start)
+component expansion_vessel
 % Expansion vessel
 % A vessel with a membrane between gas and water. It takes up the water of a circuit that expands as it becomes warm, and so limits the pressure.
 %
 % Assumptions: the gas keeps the temperature of its surroundings, and the membrane has no strength.
 % Equations: with p_rest = p_gas + p_environment, the water fills V_nominal (1 - p_rest/p) above p_rest and nothing below it, besides a dead volume.
-% The bend at p_rest is rounded over 2 % of the volume with foundation.fluid.ease.
+% Then the membrane rests on the port, and the pressure
+% falls steeply within half of the dead volume.
+% The pipe to it loses 1.5 rho v^2/2.
 % Mass: stores the water in it.
 % Energy: stores that of the water. The work p dV on the gas leaves as heat, because the gas does not become warmer, and comes back when the water leaves; it counts as lost.
-% Limits: water that enters keeps its warmth, and passes heat only to H. The part neither bursts nor becomes full, but warns above p_max.
+% Limits: water that enters keeps its warmth, and passes heat only to H. The part does not burst, but warns above p_max.
 % The default values are typical of a house. piping.data_sheets.expansion_vessel finds the size.
+
+  nodes
+    A = foundation.thermal_liquid.thermal_liquid;   % A:left
+    H = foundation.thermal.thermal;                 % H:top
+  end
 
   parameters
     V_nominal = {25, 'l'};            % Volume of the vessel
@@ -20,38 +26,29 @@ component expansion_vessel < foundation.thermal_liquid.volume(space = V_nominal*
     K_wall = {0.5, 'W/K'};            % Conductance from the water to H
     p_start = {2.5e5, 'Pa'};          % Absolute pressure at the start
     T_start = {293.15, 'K'};          % Temperature at the start
-  end
-
-  variables
-    rate = {value = {0, 'Pa/s'}, nominal = {1e3, 'Pa/s'}};   % Rate of the pressure
+    diameter = {20, 'mm'};            % Inner diameter of the pipe to the vessel
   end
 
   outputs
     fill = 0;   % Share of the volume with water, fill:right
   end
 
-  intermediates (Access = private)
-    p_rest = p_gas + p_environment;
-    open = 1 - p_rest/p;
-    filled = foundation.fluid.ease(open, 0.02);
-    bent = nozc(min(max(open/0.02 + 0.5, 0), 1));
-    steep = bent^2*(3 - 2*bent);   % Slope of filled over open
+  components (ExternalAccess = observe)
+    neck = piping.fittings.fitting(K = 1.5, diameter = diameter);   % at(1, 1)
+    bag = piping.storage.bag(V_nominal = V_nominal, p_gas = p_gas, p_environment = p_environment, dead = dead, K_wall = K_wall, ...
+        p_start = p_start, T.value = T_start);   % at(2, 1)
   end
 
-  intermediates (Access = private, Energy = lost)
-    squeezed = p*growth;   % Work on the gas, which gives it off as heat
+  connections
+    connect(A, neck.A);
+    connect(neck.B, bag.A);
+    connect(bag.H, H);
+    connect(bag.fill, fill);
   end
 
   equations
-    assert(V_nominal > {0, 'm^3'}, 'V_nominal must be greater than 0 m^3');
-    assert(p_gas > {0, 'Pa'}, 'p_gas must be greater than 0 Pa');
     assert(p_max > p_gas, 'p_max must be greater than p_gas');
-    assert(dead > 0 && dead < 0.1, 'dead must be above 0 and below 0.1');
-    assert(K_wall >= {0, 'W/K'}, 'K_wall must be 0 W/K or more');
-    assert(p - p_environment <= p_max, 'the pressure in the expansion vessel is above p_max; a safety valve could limit it', Action = simscape.enum.assert.action.warn);
-    rate == der(p);
-    Q == K_wall*(H.T - T);
-    fill == dead + filled;
+    assert(bag.p - p_environment <= p_max, 'the pressure in the expansion vessel is above p_max; a safety valve could limit it', Action = simscape.enum.assert.action.warn);
   end
 
   faults
