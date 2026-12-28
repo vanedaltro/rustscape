@@ -34,7 +34,7 @@ component four_bar < mechanics.linkages.turned_shaft(moved = (reach_x * -a_y + r
         towards = if crank < frame, pi - atan2(a_y, frame - a_x) ...
             else angle + atan2(frame * sin(angle), crank - frame * cos(angle)) end;
         inside = (rocker^2 + far^2 - coupler^2) / (2 * rocker * far);
-        corner = acos(min(max(inside, -1), 1));
+        corner = acos(min(max(inside, 1e-9 - 1), 1 - 1e-9));
         c_x = rocker * cos(turned);
         c_y = rocker * sin(turned);
         reach_x = a_x - frame - c_x;
@@ -51,6 +51,8 @@ component four_bar < mechanics.linkages.turned_shaft(moved = (reach_x * -a_y + r
         assert(rocker > {0, 'm'}, 'rocker must be greater than 0 mm');
         assert(frame > {0, 'm'}, 'frame must be greater than 0 mm');
         assert(abs(crank - frame) > 1e-6 * frame, 'crank and frame must have different lengths');
+        assert(2 * max(max(crank, coupler), max(rocker, frame)) < crank + coupler + rocker + frame, ...
+            'the longest link must be shorter than the other three together');
         assert(abs(inside) < 1 - 1e-9, 'the links do not reach each other at this angle');
     end
 end

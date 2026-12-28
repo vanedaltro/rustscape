@@ -138,6 +138,7 @@ const CASES: &[Case] = &[
         &[
             ("coupler = {0, 'mm'}", "coupler must be"),
             ("crank = {100, 'mm'}", "crank and frame must"),
+            ("coupler = {500, 'mm'}", "the longest link must be"),
         ],
     ),
     ("linkages.geneva", "O", &[("slots = 2", "slots must be"), ("slots = 4.5", "slots must be")]),
@@ -240,7 +241,7 @@ fn links_must_reach_each_other_at_the_start() {
     let parts = "load = T.mass; link = M.linkages.toggle(height.value = {149.9, 'mm'}); end_mass = T.mass;";
     let errors = fails_to_start(PACKS, &sections(parts, "load.M link.K; link.P end_mass.M; link.G *"));
     assert!(errors.contains("stands across the line"), "{errors}");
-    let parts = "wheel = inertia; link = M.linkages.four_bar(coupler = {500, 'mm'}); end_wheel = inertia;";
+    let parts = "wheel = inertia; link = M.linkages.four_bar(crank = {200, 'mm'}, angle.value = {180, 'deg'}); end_wheel = inertia;";
     let errors = fails_to_start(PACKS, &sections(parts, "wheel.I link.S; link.O end_wheel.I"));
     assert!(errors.contains("do not reach each other"), "{errors}");
 }
