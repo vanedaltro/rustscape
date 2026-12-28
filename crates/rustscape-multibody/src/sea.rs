@@ -22,7 +22,7 @@ use crate::math::{
     unit, zero,
 };
 use crate::mechanism::{BodyId, Mechanism, invalid};
-use crate::water::{AddedMass, Water, Wet, seat_of};
+use crate::water::{AddedMass, Water, Wet, resting, seat_of};
 use crate::world::{Loads, Moving, carrier};
 
 /// Below this speed in m/s, quadratic drag along a line passes smoothly through
@@ -498,16 +498,7 @@ pub(crate) fn streams(
     let Some((sea, waves)) = mechanism.sea() else {
         return Ok(vec![Stream::default(); mechanism.waters.len()]);
     };
-    let resting = |segment: usize| {
-        let floating = mechanism.waters.iter().find_map(|own| match &own.water {
-            Water::Buoyancy(own) => {
-                let seat = seat_of(layout, &own.seat);
-                (seat.segment == Some(segment)).then(|| own.rest.then(&seat.frame.inverse()))
-            }
-            _ => None,
-        });
-        floating.unwrap_or(poses[segment])
-    };
+    let resting = |segment: usize| resting(mechanism, layout, segment).unwrap_or(poses[segment]);
     let one = |wet: &Wet| {
         let seat = match &wet.water {
             Water::Drag(own) => &own.seat,

@@ -70,9 +70,20 @@ end
 
 With one body, the name can be left out. A body with another mass than the water that it displaces, such as a flap on the seabed, needs a joint that holds it: its lift and its weight are two forces here. The weight counts once, although the stiffness in the files contains its moment.
 
-A body that nothing holds drifts slowly in waves, by an amount that grows with the square of their height. Real waves do this too, but linear theory has only a part of that force. **Do not trust such a drift**; hold the body with a mooring, or look at the motions around it only.
+**Do not trust the slow drift of a body that nothing holds**; see [below](#drift). Hold it with a mooring, or look at the motions around it only.
 
 Waves push a body where it rests, not where it has drifted to.
+
+### Drift
+
+Real waves push a floating body along, by a mean force that grows with the square of their height. Linear theory does not have this force, and neither has a mechanism here. For a feeling of its size: a round float of 10 m radius and 2.5 m draft, free in waves of 2.5 m, feels about 42 kN in waves of 5 s, 3 kN in waves of 6 s and next to nothing in waves of 8 s, which it follows like a cork. These numbers are ours, from the waves that Capytaine computed around the float and the law of momentum of [H. Maruo and J. N. Newman](references.md#waves). A body that takes power from the waves, or that is held, feels more. WEC-Sim adds this force if the file has it; rustscape does not read it yet.
+
+What a run shows instead has two causes, and both are no forecast:
+
+- **The start.** A body that begins at rest in the middle of a wave keeps a mean speed from it, in proportion to the height. With `--soft-start` it is small.
+- **The added mass** [turns with the body](multibody.md#bodies-in-water). A body that heaves and pitches at the same time therefore moves on with a mean speed that grows with the square of the height. The float of RM3 alone does so against the waves, with 0.05 m/s in waves of 2.5 m and 8 s.
+
+An earlier state of this program had a third cause, which was a mistake. The memory of the water tilted with the body while the forces of the waves and the lift did not. The mean of pitch times the force of the memory on heave then pushed the body without end: the float of RM3 by 27 kN against waves of 2.5 m and 8 s, and by 224 kN at 5 s, where it pitches most. RM3, free in all motions, drifted 62 m in 100 s against a sea of 2.5 m. Now the memory [stays level](multibody.md#bodies-in-water), as in WEC-Sim, and the same run gives 3 m. A run still [warns](#what-this-theory-does-not-explain) when a body goes further than a fifth of its size, to the side as well.
 
 ### Drag, slender parts and currents
 

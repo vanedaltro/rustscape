@@ -291,6 +291,7 @@ Used by the crate `rustscape-waves`. Methods, in our own words and code; these w
 - Spectrum from measured heights: P. D. Welch, IEEE Transactions on Audio and Electroacoustics 15, 70 (1967). Fourier transforms of any length: L. I. Bluestein, IEEE Transactions on Audio and Electroacoustics 18, 451 (1970).
 - A first value for the dispersion relation: C. Eckart, *The propagation of gravity waves from deep to shallow water* (1952).
 - Damping from the force of the waves, used by hand to check files: M. D. Haskind (1957), and J. N. Newman, *The exciting forces on fixed bodies in waves*, Journal of Ship Research 6, 10 (1962).
+- Mean force of waves on a floating body from the momentum of the waves around it: H. Maruo, *The drift of a body floating on waves*, Journal of Ship Research 4, 1 (1960), and J. N. Newman, *The drift force and moment on ships in waves*, Journal of Ship Research 11, 51 (1967). Used by hand, with a check against the exact waves around a fixed cylinder: R. C. MacCamy and R. A. Fuchs, *Wave forces on piles* (1954).
 - Forces on slender parts from the speed and the acceleration of the water: J. R. Morison, M. P. O'Brien, J. W. Johnson and S. A. Schaaf, *The force exerted by surface waves on piles*, Petroleum Transactions 189, 149 (1950). Speeds and accelerations in linear waves and their sum over the depth are general knowledge.
 - Transposed matrices of the two ways to solve for the flow around a mesh are general knowledge about boundary elements.
 

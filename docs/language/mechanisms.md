@@ -902,7 +902,7 @@ The forces on a floating body near its position of rest, against its motion from
 
 ### `memory`
 
-The forces of water that earlier motions still move, against the motion. With states `x` in N and the velocities `v` and `w` along the axes of each body, `x` changes by `rates*x + from_v*v + from_w*w`, the force is `force*x + force_v*v + force_w*w` and the moment `moment*x + moment_v*v + moment_w*w`. The four last matrices have three rows for each pair of bodies, as those of `added_mass`.
+The forces of water that earlier motions still move, against the motion. With states `x` in N and the velocities `v` and `w` of each body, `x` changes by `rates*x + from_v*v + from_w*w`, the force is `force*x + force_v*v + force_w*w` and the moment `moment*x + moment_v*v + moment_w*w`. The axes turn with the heading of the body and stay level when it tilts. The four last matrices have three rows for each pair of bodies, as those of `added_mass`.
 
 | Setting | Takes | Meaning |
 |---|---|---|

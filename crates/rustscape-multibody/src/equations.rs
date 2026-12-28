@@ -435,7 +435,9 @@ impl Assembled {
         let mut states = &self.remembered[..];
         for (_, memory) in self.mechanism.memories() {
             let (own, rest) = states.split_at(memory.states());
-            for (segment, load) in memory.act(layout, &speeds, own, &mut |x| x).loads {
+            for (segment, load) in
+                memory.act((&self.mechanism, layout), (&speeds, &moving), own, &mut |x| x).loads
+            {
                 outside[segment] = outside[segment].plus(&load);
             }
             states = rest;
@@ -558,7 +560,7 @@ impl Assembled {
         if !mechanism.waters.is_empty() {
             push(still(mechanism, layout, &moving, &mut |x| w.keep(x)));
             w.done()?;
-            let (loads, power) = self.memories(&mut w, &speeds)?;
+            let (loads, power) = self.memories(&mut w, &speeds, &moving)?;
             push(loads);
             taken = taken + power;
             let (loads, power) = self.streams(&mut w, &moving)?;
@@ -826,6 +828,7 @@ impl Assembled {
         &self,
         w: &mut Writer,
         speeds: &[Spatial<Symbol>],
+        moving: &[Option<world::Moving<Symbol>>],
     ) -> Built<(world::Loads<Symbol>, Symbol)> {
         let (mut loads, mut taken) = (Vec::new(), Symbol::from(0.0));
         let mut start = self.remembered.iter();
@@ -838,7 +841,10 @@ impl Assembled {
                 changes.push(w.atom(&own.der(), &wet.origin)?);
                 states.push(symbol);
             }
-            let acts = memory.act(&self.layout, speeds, &states, &mut |x| w.keep(x));
+            let acts =
+                memory.act((&self.mechanism, &self.layout), (speeds, moving), &states, &mut |x| {
+                    w.keep(x)
+                });
             w.done()?;
             for (change, value) in changes.iter().zip(&acts.changes) {
                 w.equation(change, value, &wet.origin)?;
