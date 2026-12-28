@@ -67,7 +67,8 @@ pub struct SeaOptions {
     /// The direction in which the sea travels in radians.
     pub direction: f64,
     /// The exponent `s` of the spreading `cos(angle/2)^(2*s)` around the
-    /// direction. Without it, all waves travel in the same direction.
+    /// direction. Without it, all waves travel in the same direction, as those of
+    /// regular and measured seas always do.
     pub spreading: Option<f64>,
     /// The depth of the water in metres; infinite for deep water.
     pub depth: f64,
@@ -215,7 +216,10 @@ impl Sea {
             }
         });
         let left_out = (1.0 - whole / spectrum.moment(0)).max(0.0);
-        Ok(options.sea(waves.collect(), left_out, None))
+        let waves: Vec<Wave> = waves.collect();
+        // A single wave is a regular one.
+        let repeats = if let [only] = waves[..] { Some(2.0 * PI / only.frequency) } else { None };
+        Ok(options.sea(waves, left_out, repeats))
     }
 
     /// The sea of measured heights in metres at the origin with a time step in
@@ -289,7 +293,7 @@ impl Sea {
         place: usize,
     ) -> Result<Vec<Harmonic>, Diagnostic> {
         #[allow(clippy::float_cmp)]
-        let same = |a: f64, b: f64| a == b || (a - b).abs() <= 1e-3 * b.abs();
+        let same = |a: f64, b: f64| a == b || (b.is_finite() && (a - b).abs() <= 1e-3 * b.abs());
         if !same(self.depth, coefficients.depth) || !same(self.gravity, coefficients.gravity) {
             return Err(unusable(format!(
                 "the sea has the depth {} m and the gravity {} m/s^2, but the coefficients are \
@@ -339,6 +343,8 @@ impl Sea {
     ///
     /// With few waves this is large after a short time, and a long simulation
     /// then sees the same sea again and again.
+    ///
+    /// The work grows with the delay and with the number of waves.
     #[must_use]
     pub fn returns(&self, until: f64) -> Option<Returns> {
         let highest = self.waves.iter().map(|own| own.frequency).fold(0.0, f64::max);
@@ -555,6 +561,15 @@ mod tests {
         }
         let own = equal.returns(1000.0).unwrap();
         assert!(own.likeness > 0.99 && (own.after - 200.0 * PI).abs() < 1.0, "{own:?}");
+    }
+
+    #[test]
+    fn a_sea_of_one_wave_repeats() {
+        let spectrum = Spectrum::jonswap(2.5, 8.0, 3.3).unwrap();
+        let one = SeaOptions { waves: 1, ..SeaOptions::default() };
+        let sea = Sea::irregular(&spectrum, &one).unwrap();
+        let period = sea.repeats_after().unwrap();
+        assert!((sea.height(3.0 + period) - sea.height(3.0)).abs() < 1e-12);
     }
 
     #[test]

@@ -211,6 +211,10 @@ fn forces(lines: &mut Lines, own: &mut Coefficients) -> Result<(), Diagnostic> {
             lines.at += 1;
             if heading {
                 let text = line.split(':').nth(1).unwrap_or_default();
+                // Counted with all frequencies before it.
+                if (list.len() + 1) * size * own.frequencies.len() > LARGEST {
+                    return Err(too_large());
+                }
                 headings.push(lines.numbers_of(text, 1)?[0].to_radians());
                 list.push(polar(lines, size, weight)?);
             }

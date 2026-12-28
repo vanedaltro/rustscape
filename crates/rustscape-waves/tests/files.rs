@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 
 use rustscape_ir::Random;
 use rustscape_waves::{
-    Coefficients, Complex, Kind, Matrix, Nemoh, ReadOptions, open, read_aqwa, read_capytaine,
-    read_wamit, read_wec_sim,
+    Coefficients, Complex, FitOptions, Kind, Matrix, Memory, Nemoh, ReadOptions, Sea, SeaOptions,
+    open, read_aqwa, read_capytaine, read_wamit, read_wec_sim,
 };
 
 fn data(name: &str) -> PathBuf {
@@ -86,6 +86,10 @@ fn two_bodies() {
     assert_eq!((own.body("small").unwrap(), own.body("1").unwrap()), (1, 0));
     assert!(own.body("middle").is_err() && own.body("3").is_err());
     assert_eq!(own.name(8), "heave of small");
+    assert_eq!(
+        [own.bodies[0].reference, own.bodies[1].reference],
+        [Some([0.0, 0.0, -1.0]), Some([9.0, 0.0, -0.5])]
+    );
     // The small body is 9 m behind the large one, so the wave comes later.
     let [a, b] = [2, 8].map(|place| own.wave_force(place, 1.0, 0.0).unwrap().angle());
     assert!(b < a - 0.5, "{a} {b}");
@@ -342,6 +346,159 @@ fn wave_forces_between_the_values_of_a_table() {
     // A whole turn changes nothing.
     let turn = own.wave_force(2, 1.0, 2.0 * std::f64::consts::PI).unwrap();
     assert!((turn - own.wave_force(2, 1.0, 0.0).unwrap()).size() < 1e-6 * turn.size());
+}
+
+#[test]
+fn wave_forces_on_a_body_at_an_unknown_place() {
+    // A body with a motion along one line has no point for its turns, and may be
+    // far from the origin.
+    let mut near = read(&data("one_body.nc"));
+    let forget = |own: &mut Coefficients| {
+        for body in &mut own.bodies {
+            (body.reference, body.centre_of_buoyancy, body.centre_of_gravity) = (None, None, None);
+        }
+    };
+    let mut far = near.clone();
+    for (heading, direction) in far.directions.clone().iter().enumerate() {
+        for row in &mut far.excitation[heading] {
+            for (own, w) in row.iter_mut().zip(&far.frequencies) {
+                let number = rustscape_waves::wave_number(*w, far.depth, far.gravity);
+                *own = *own * Complex::polar(1.0, -number * 60.0 * direction.cos());
+            }
+        }
+    }
+    forget(&mut near);
+    forget(&mut far);
+    for w in [0.6, 1.0, 1.4] {
+        let [a, b] = [&near, &far].map(|own| own.wave_force(2, w, 0.0).unwrap().size());
+        assert!((a / b - 1.0).abs() < 0.02, "{w} {a} {b}");
+    }
+    // With one of these points there is nothing to guess.
+    far.bodies[0].centre_of_buoyancy = Some([60.0, 0.0, -1.0]);
+    let [a, b] = [&near, &far].map(|own| own.wave_force(2, 1.0, 0.7).unwrap().size());
+    assert!((a / b - 1.0).abs() < 0.02, "{a} {b}");
+
+    // Between directions, several bodies need their places.
+    let mut two = read(&data("two_bodies.nc"));
+    forget(&mut two);
+    assert!(two.wave_force(8, 1.1, 0.0).is_ok());
+    let error = two.wave_force(8, 1.1, 0.5).unwrap_err().to_string();
+    assert!(error.contains("where `small` is"), "{error}");
+}
+
+#[test]
+fn a_sea_has_the_depth_of_the_coefficients() {
+    let mut own = read(&data("one_body.nc"));
+    let sea = |depth| {
+        let options = SeaOptions { depth, ..SeaOptions::of(&own) };
+        Sea::regular(1.0, 5.0, &options).unwrap()
+    };
+    let (shallow, deep) = (sea(25.0), sea(f64::INFINITY));
+    assert!(shallow.force(&own, 2).is_ok() && deep.force(&own, 2).is_err());
+    own.depth = f64::INFINITY;
+    assert!(shallow.force(&own, 2).is_err() && deep.force(&own, 2).is_ok());
+}
+
+#[test]
+fn a_small_body_beside_a_large_one_has_its_waves() {
+    let mut own = read(&data("two_bodies.nc"));
+    let factor = |place: usize| if place < 6 { 1.0 } else { 3e-3 };
+    for list in [&mut own.damping, &mut own.added_mass] {
+        for matrix in list {
+            for i in 0..12 {
+                for j in 0..12 {
+                    matrix[(i, j)] *= factor(i) * factor(j);
+                }
+            }
+        }
+    }
+    let options = FitOptions { error: 0.05, ..FitOptions::default() };
+    let memory = Memory::fit(&own, &[8], &options).unwrap();
+    assert!(memory.states() > 0 && memory.errors.mean > 0.0, "{:?}", memory.errors);
+    own.damping[7][(8, 8)] = -5e-3;
+    assert!(own.check().iter().any(|own| own.kind == Kind::NegativeDamping && own.row == 8));
+}
+
+#[test]
+fn energy_from_motions_together_is_found_beside_a_negative_damping() {
+    let mut own = read(&data("two_bodies.nc"));
+    for matrix in &mut own.damping {
+        matrix[(2, 8)] *= 3.0;
+        matrix[(8, 2)] *= 3.0;
+    }
+    own.damping[4][(2, 2)] = -900.0;
+    let found = own.check();
+    for kind in [Kind::NegativeDamping, Kind::GivesEnergy] {
+        assert!(found.iter().any(|own| own.kind == kind), "{found:?}");
+    }
+}
+
+#[test]
+fn many_findings_are_repaired_in_a_short_time() {
+    let mut own = read(&data("one_body.nc"));
+    let count = 2000;
+    own.frequencies = (1..=count).map(|k| 0.002 * f64::from(k)).collect();
+    (own.directions, own.excitation, own.froude_krylov) = (Vec::new(), Vec::new(), None);
+    own.added_mass = vec![Matrix::zeros(6, 6); own.frequencies.len()];
+    own.damping = own.added_mass.clone();
+    for matrix in own.damping.iter_mut().step_by(2) {
+        for k in 0..6 {
+            matrix[(k, k)] = f64::NAN;
+        }
+    }
+    let found = own.check();
+    assert_eq!(found.len(), 6000);
+    let repair = own.repair(&found).unwrap();
+    assert!(repair.coefficients.check().iter().all(|own| own.kind != Kind::NotFinite));
+}
+
+/// A table of NEMOH with one frequency for each pair of columns.
+fn zones(titles: &[String], columns: &[(usize, usize)], values: &[f64]) -> String {
+    let mut text = String::from("VARIABLES=\"w (rad/s)\"\n");
+    for (body, row) in columns {
+        writeln!(text, "\"abs(F {body} {row})\" \"angle(F {body} {row})\"").unwrap();
+    }
+    for title in titles {
+        writeln!(text, "Zone t=\"{title}\",I= 1,F=POINT").unwrap();
+        text.push_str(" 1.0");
+        for value in values {
+            write!(text, " {value} 0.0").unwrap();
+        }
+        text.push('\n');
+    }
+    text
+}
+
+#[test]
+fn nemoh_counts_forces_in_two_ways() {
+    // The first body has one motion and the second three.
+    let heave = "1 0. 0. 1. 0. 0. 0.\n";
+    let three = "1 1. 0. 0. 0. 0. 0.\n1 0. 1. 0. 0. 0. 0.\n1 0. 0. 1. 0. 0. 0.\n";
+    let body = |name: &str, count: usize, lines: &str| {
+        format!("--- Body\n{name}.dat ! mesh\n1 1\n{count}\n{lines}{count}\n{lines}0\n")
+    };
+    let description = format!(
+        "--- Environment\n1000.\n9.81\n0.\n0. 0.\n--- Bodies\n2\n{}{}",
+        body("one", 1, heave),
+        body("two", 3, three)
+    );
+    let own = [(1, 1), (2, 1), (2, 2), (2, 3)];
+    let on = [(1, 1), (2, 2), (2, 3), (2, 4)];
+    let motions: Vec<String> = (0..4).map(|k| format!("Motion {k}")).collect();
+    let waves = ["Force - beta = 0.000 deg".to_owned()];
+    let nemoh = Nemoh {
+        description,
+        radiation: zones(&motions, &own, &[1.0, 2.0, 3.0, 4.0]),
+        excitation: zones(&waves, &own, &[1.0, 2.0, 3.0, 4.0]),
+        froude_krylov: Some(zones(&waves, &on, &[1.0, 2.0, 3.0, 4.0])),
+        ..Nemoh::default()
+    };
+    let read = nemoh.read().unwrap();
+    assert_eq!(read.froude_krylov.as_ref().unwrap()[0], read.excitation[0]);
+    let sizes = [2, 6, 7, 8].map(|place: usize| read.excitation[0][place][0].re);
+    assert_eq!(sizes, [1.0, 2.0, 3.0, 4.0]);
+    let twice = zones(&waves, &[(1, 1), (2, 1), (2, 1), (2, 3)], &[1.0, 2.0, 3.0, 4.0]);
+    assert!(Nemoh { excitation: twice, ..nemoh }.read().is_err());
 }
 
 #[test]

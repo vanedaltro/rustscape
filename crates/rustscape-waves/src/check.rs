@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use rustscape_ir::Diagnostic;
 
-use crate::coefficients::Coefficients;
+use crate::coefficients::{Coefficients, mix as between};
 use crate::numbers::{Complex, Matrix, eigen, real};
 use crate::unusable;
 
@@ -15,9 +15,12 @@ const NOISE: f64 = 0.01;
 const SKEW: f64 = 0.02;
 /// How much damping may be left at the ends of the table.
 const REST: f64 = 0.05;
-/// Motions with less than this part of the largest damping of their kind cause
-/// no waves, such as the yaw of a round body.
+/// Motions with less than this part of the largest damping of their kind of the
+/// same body cause no waves, such as the yaw of a round body.
 const STILL: f64 = 1e-4;
+/// The same for all bodies together. A small body beside a large one makes small
+/// waves, but its own motion depends on them.
+const NOTHING: f64 = 1e-6;
 /// The widest false band, as a part of its frequency to each side.
 const WIDEST: f64 = 0.12;
 
@@ -127,13 +130,18 @@ impl Coefficients {
     pub(crate) fn moving(&self) -> Vec<usize> {
         let scale = self.scales();
         // Forces and moments have different units.
-        let most = |turns: bool| {
-            let own = scale.iter().enumerate().filter(|(place, _)| (place % 6 >= 3) == turns);
+        let most = |body: Option<usize>, turns: bool| {
+            let own = scale.iter().enumerate().filter(|(place, _)| {
+                (place % 6 >= 3) == turns && body.is_none_or(|own| own == place / 6)
+            });
             own.fold(0.0, |most: f64, own| most.max(*own.1))
         };
-        let limits = [most(false) * STILL, most(true) * STILL];
         (0..scale.len())
-            .filter(|place| scale[*place] > limits[usize::from(place % 6 >= 3)])
+            .filter(|place| {
+                let turns = place % 6 >= 3;
+                let limit = most(Some(place / 6), turns) * STILL;
+                scale[*place] > limit.max(most(None, turns) * NOTHING)
+            })
             .collect()
     }
 
@@ -292,12 +300,14 @@ impl Coefficients {
             let band = self.band(from, to);
             let (size, place) =
                 worst[from..=to].iter().fold((0.0, 0), |a, b| if b.0 > a.0 { *b } else { a });
-            let known = |own: &Finding| {
-                own.kind == Kind::NegativeDamping
-                    && own.band.from <= band.to
-                    && band.from <= own.band.to
+            // Motions that give out energy alone have their own findings.
+            let known = |frequency: &f64| {
+                own.iter().any(|own| {
+                    own.kind == Kind::NegativeDamping
+                        && (own.band.from..=own.band.to).contains(frequency)
+                })
             };
-            if own.iter().any(known) {
+            if self.frequencies[from..=to].iter().all(known) {
                 continue;
             }
             let text = format!(
@@ -339,11 +349,16 @@ impl Coefficients {
         for finding in &replaced {
             // Bands that touch each other are one gap.
             let (mut from, mut to) = (finding.band.from, finding.band.to);
-            for _ in 0..replaced.len() {
+            loop {
+                let old = (from, to);
                 for other in replaced.iter().filter(|own| own.row == finding.row) {
                     if other.band.from <= to && from <= other.band.to {
                         (from, to) = (from.min(other.band.from), to.max(other.band.to));
                     }
+                }
+                #[allow(clippy::float_cmp)]
+                if old == (from, to) {
+                    break;
                 }
             }
             let before = self.frequencies.partition_point(|own| *own < from);
@@ -404,7 +419,7 @@ impl Coefficients {
                 let way = |k: usize| old.way(row / 6, list[k], old.directions[heading]);
                 let forces = &old.excitation[heading][row];
                 let [a, b] = [before, after].map(|k| forces[k] * Complex::polar(1.0, way(k)));
-                let own = a.times(1.0 - part) + b.times(part);
+                let own = between(a, b, part, old.turn(row / 6, heading, before, after));
                 self.excitation[heading][row][k] = own * Complex::polar(1.0, -way(k));
             }
         }

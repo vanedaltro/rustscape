@@ -289,6 +289,7 @@ Used by the crate `rustscape-waves`. Methods, in our own words and code; these w
 - Spreading over directions as a power of a cosine: H. Mitsuyasu et al., Journal of Physical Oceanography 5, 750 (1975).
 - Spectrum from measured heights: P. D. Welch, IEEE Transactions on Audio and Electroacoustics 15, 70 (1967). Fourier transforms of any length: L. I. Bluestein, IEEE Transactions on Audio and Electroacoustics 18, 451 (1970).
 - A first value for the dispersion relation: C. Eckart, *The propagation of gravity waves from deep to shallow water* (1952).
+- Damping from the force of the waves, used by hand to check files: M. D. Haskind (1957), and J. N. Newman, *The exciting forces on fixed bodies in waves*, Journal of Ship Research 6, 10 (1962).
 - Transposed matrices of the two ways to solve for the flow around a mesh are general knowledge about boundary elements.
 
 The layouts of files are facts from their public descriptions: the [HDF5 file format](https://support.hdfgroup.org/documentation/hdf5/latest/_f_m_t3.html), the [NetCDF classic format](https://docs.unidata.ucar.edu/netcdf-c/current/file_format_specifications.html), and for the texts of NEMOH, WAMIT and Aqwa the readers and examples of WEC-Sim. The readers here are our own.

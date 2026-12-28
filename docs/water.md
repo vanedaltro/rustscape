@@ -100,7 +100,7 @@ $ rustscape waves write sphere --repair --sea jonswap --height '2.5 m' --period 
 
 A sea is a sum of waves, 200 if `--count` says nothing. All have the same energy, and their frequencies are drawn at random, each from a part of the spectrum. So the sea does not repeat after a short time, as one from equal steps does. The command warns if within three hours it becomes much like its start again. Four times the standard deviation of the height is the significant height; over 1000 periods it was within 3 % for all seeds that the tests use.
 
-`--seed` chooses the sea. The same number gives the same heights to the last bit, in Scape and in Rust. The depth of the water and gravity come from the file, and the length of each wave solves the dispersion relation for this depth. `--direction` must lie between directions of the file.
+`--seed` chooses the sea. The same number gives the same heights to the last bit, in Scape and in Rust. The depth of the water and gravity come from the file, and the length of each wave solves the dispersion relation for this depth. `--direction` must lie between directions of the file. If the file does not say where each of several bodies is, only its own directions can be used.
 
 The component records the height at the origin as `surface` and the force as `wave`.
 
@@ -129,7 +129,9 @@ fn prepare(own: &Coefficients) -> Result<(), rustscape::Diagnostic> {
 
 ## How it was tested
 
-- The public examples of [WEC-Sim](references.md#waves) for a sphere, two cubes, the converter RM3 and the flap OSWEC were read from all programs that they have, by hand. Between 0.2 and 2 rad/s, the programs agree for the sphere within 1.9 % in added mass, 2.8 % in damping and 1.0 % in the wave force, and for the cubes within 9 %. For RM3 they differ more, at narrow resonances and in how far the matrices are symmetric.
+- The public examples of [WEC-Sim](references.md#waves) for a sphere, two cubes, the converter RM3 and the flap OSWEC were read from all programs that they have, by hand. Between 0.2 and 2 rad/s, all programs agree for the sphere within 2 % in added mass, 3 % in damping and 1.1 % in the wave force. For the cubes, WAMIT, Capytaine and NEMOH agree within 4.1 %, 6.1 % and 2.4 %. For RM3 they differ more, at narrow resonances and in how far the matrices are symmetric. The public files of Aqwa for the cubes, RM3 and OSWEC have values far from those of the others: the added mass of a cube in heave, for example, is negative in long waves. Only its file for the sphere confirms that reader.
+- In the damping of the sphere and the force of the waves on it, two separate results, the [relation of Haskind](references.md#waves) holds at five frequencies from 0.02 to 3.4 rad/s: for WAMIT within 0.3 %, and for NEMOH within 2 %.
+- Aqwa counts the angle of a force from the crest at the centre of mass, and the reader moves it to the origin. No public file has a body for which this matters, so only a text of our own tests it.
 - The tests in the repository use files that Capytaine made for them, and the sphere of NEMOH. WAMIT and Aqwa are not free, so their layouts are tested with texts that the tests write.
 - Files with bytes that were changed at random end in an error or in coefficients, never in a crash.
 - Not tested: HDF5 files with other compression than gzip, which are refused, bodies turned about `z` in WAMIT, which are refused too, and seas compared with other programs.

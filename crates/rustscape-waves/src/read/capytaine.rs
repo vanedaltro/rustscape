@@ -177,6 +177,9 @@ fn read(file: &dyn Named) -> Result<Coefficients, Diagnostic> {
         return Err(damaged("the frequencies `omega` should have one dimension"));
     };
     let all = &omega.array.values;
+    if all.is_empty() {
+        return Err(damaged("the file has no frequencies"));
+    }
     let split = ["Froude_Krylov_force", "diffraction_force"];
     let whole = own.find("excitation_force")?.is_some();
     // Results may have no waves, only what the motions cause.
@@ -249,9 +252,23 @@ fn read(file: &dyn Named) -> Result<Coefficients, Diagnostic> {
 
 fn describe(own: &Reader, names: Vec<String>, table: &Table) -> Result<Vec<Body>, Diagnostic> {
     let single = names.len() == 1;
-    let point = |name: &str| -> Result<Option<[f64; 3]>, Diagnostic> {
-        let own = if single { own.find(name)? } else { None };
-        Ok(own.and_then(|own| own.array.values.try_into().ok()))
+    // Files with several bodies name them in `body`, and have such values for
+    // each.
+    let all = own.file.texts("body").ok().flatten().map_or_default(|own| own.list);
+    let values = |name: &str, body: &str, count: usize| -> Result<Option<Vec<f64>>, Diagnostic> {
+        let Some(own) = own.find(name)? else { return Ok(None) };
+        let list = &own.array.values;
+        let part = match own.names.first().map(String::as_str) {
+            Some("body") if list.len() == count * all.len() => {
+                let place = all.iter().position(|own| own == body).or(single.then_some(0));
+                place.and_then(|place| list.get(count * place..count * (place + 1)))
+            }
+            _ => (single && list.len() == count).then_some(&list[..]),
+        };
+        Ok(part.filter(|own| own.iter().all(|own| own.is_finite())).map(<[f64]>::to_vec))
+    };
+    let point = |name: &str, body: &str| -> Result<Option<[f64; 3]>, Diagnostic> {
+        Ok(values(name, body, 3)?.and_then(|own| own.try_into().ok()))
     };
     let density = own.single("rho")?;
     let stiffness = own.find("hydrostatic_stiffness")?;
@@ -268,20 +285,17 @@ fn describe(own: &Reader, names: Vec<String>, table: &Table) -> Result<Vec<Body>
     let known = title("body_name")?.or(title("body")?);
     let mut bodies = Vec::new();
     for (index, name) in names.into_iter().enumerate() {
+        let key = name.clone();
         let name = if name.is_empty() { known.clone().unwrap_or_default() } else { name };
         let mut body = Body::new(if name.is_empty() { format!("body{}", index + 1) } else { name });
         body.motions = std::array::from_fn(|row| {
             let place = 6 * index + row;
             table.forces.contains(&place) && table.motions.contains(&place)
         });
-        body.centre_of_gravity = point("center_of_mass")?;
-        body.centre_of_buoyancy = point("center_of_buoyancy")?;
-        body.reference = point("rotation_center")?.or(body.centre_of_gravity);
-        body.volume = if single {
-            own.find("disp_mass")?.and_then(|own| own.array.values.first().map(|own| own / density))
-        } else {
-            None
-        };
+        body.centre_of_gravity = point("center_of_mass", &key)?;
+        body.centre_of_buoyancy = point("center_of_buoyancy", &key)?;
+        body.reference = point("rotation_center", &key)?.or(body.centre_of_gravity);
+        body.volume = values("disp_mass", &key, 1)?.map(|own| own[0] / density);
         if let Some(whole) = &whole {
             let mut stiffness = Matrix::zeros(6, 6);
             for (row, force) in table.forces.iter().enumerate() {

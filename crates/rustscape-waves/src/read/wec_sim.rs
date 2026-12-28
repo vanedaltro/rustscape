@@ -76,6 +76,9 @@ pub fn read_wec_sim(bytes: &[u8]) -> Result<Coefficients, Diagnostic> {
     };
     let frequencies = own.array(&setting("w"))?.values;
     let headings = own.array(&setting("wave_dir"))?.values;
+    if frequencies.is_empty() {
+        return Err(damaged("the file has no frequencies"));
+    }
     let members = own.file.list()?;
     let count = (1..=members.len()).take_while(|k| members.contains(&format!("body{k}"))).count();
     let size = 6 * count;

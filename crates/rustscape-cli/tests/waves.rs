@@ -113,6 +113,15 @@ fn a_regular_wave_moves_the_sphere_as_the_table_says() {
 }
 
 #[test]
+fn a_sea_ends_where_the_table_is_cut() {
+    let here = Directory::new();
+    let base = ["waves", "write", &sphere(), "--until", "2 rad/s", "--sea", "jonswap"];
+    let sea = ["--height", "1", "--period", "5 s", "--error", "0.05", "--accept"];
+    let done = here.run(&[&base[..], &sea].concat()).with(0);
+    assert!(done.errors.contains("outside the frequencies of the file"), "{done:?}");
+}
+
+#[test]
 fn what_a_file_has() {
     let here = Directory::new();
     let done = here.run(&["waves", "check", &sphere()]).with(1);

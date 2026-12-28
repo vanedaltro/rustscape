@@ -320,18 +320,25 @@ impl Table {
 /// The place of each pair of columns.
 fn columns(table: &Table, forces: &Places) -> Result<Vec<usize>, Diagnostic> {
     let place = |(body, row): &(usize, usize)| -> Option<usize> {
-        let (body, row) = (body.checked_sub(1)?, row.checked_sub(1)?);
-        let own = forces.get(body)?;
-        // `FKForce.tec` goes on counting from body to body.
-        let before: usize = forces[..body].iter().map(Vec::len).sum();
-        own.get(row).or_else(|| own.get(row.checked_sub(before)?)).copied()
+        let (index, row) = (body.checked_sub(1)?, row.checked_sub(1)?);
+        let own = forces.get(index)?;
+        // `FKForce.tec` goes on counting from body to body. The numbers of all rows
+        // of a body together say which way it is.
+        let most = table.header.iter().filter(|own| own.0 == *body).map(|own| own.1).max()?;
+        let before: usize = forces[..index].iter().map(Vec::len).sum();
+        let before = if most > own.len() { before } else { 0 };
+        own.get(row.checked_sub(before)?).copied()
     };
-    table
-        .header
-        .iter()
-        .map(place)
-        .collect::<Option<_>>()
-        .ok_or_else(|| damaged(format!("{} has a force that Nemoh.cal does not have", table.file)))
+    if table.header.len() > 6 * super::MOST_BODIES {
+        return Err(damaged(format!("{} has too many forces", table.file)));
+    }
+    let list = table.header.iter().map(place).collect::<Option<Vec<_>>>().ok_or_else(|| {
+        damaged(format!("{} has a force that Nemoh.cal does not have", table.file))
+    })?;
+    if (1..list.len()).any(|k| list[..k].contains(&list[k])) {
+        return Err(damaged(format!("{} has a force twice", table.file)));
+    }
+    Ok(list)
 }
 
 /// Reads the forces of waves, and the directions in degrees.

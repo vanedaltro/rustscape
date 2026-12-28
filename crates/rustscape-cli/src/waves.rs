@@ -468,7 +468,7 @@ fn quality(own: &Memory) -> String {
     let part = |own: f64| format!("{:.2} %", 100.0 * own);
     let mut text = format!(
         "{} states, {}\nerror of the damping: {} on average, {} at most\nerror of the added mass: \
-         {} at most\nerror of the answer to a push: {} on average\n",
+         {} at most\nerror of the answer to a push: {} at most\n",
         own.states(),
         if own.is_passive() { "never gives out energy" } else { "can give out energy" },
         part(mean),
@@ -494,10 +494,8 @@ fn write(arguments: &Arguments, own: Coefficients) -> Done<Verdict> {
         Some(name) => known!(own.body(name)),
         None => 0,
     };
-    let sea = match sea(arguments, &own)? {
-        Some(sea) => Some(known!(sea)),
-        None => None,
-    };
+    // Refuses wrong arguments before the work begins.
+    sea(arguments, &own)?;
     let given = arguments.text("--name")?;
     let name = given.or_else(|| output?.file_stem()?.to_str()).unwrap_or("body");
     if output.is_some_and(|own| own.file_stem().is_none_or(|own| own != name)) {
@@ -506,6 +504,11 @@ fn write(arguments: &Arguments, own: Coefficients) -> Done<Verdict> {
     let mass = positive(arguments, "--mass", "kg")?;
     let place = Coefficients::place(body, Motion::Heave);
     let (own, memory) = known!(fitted(arguments, own, &[place])?);
+    // The sea has the frequencies that are left of the table.
+    let sea = match sea(arguments, &own)? {
+        Some(sea) => Some(known!(sea)),
+        None => None,
+    };
     if let Some(sea) = &sea {
         tell_sea(sea);
     }

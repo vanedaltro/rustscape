@@ -189,6 +189,7 @@ impl<'a> File<'a> {
         at.skip(if flags & 4 == 0 { 0 } else { 8 })?;
         at.skip(usize::from(flags & 16 != 0))?;
         let count = size(at.little(1 << (flags & 3))?)?;
+        self.spend(count)?;
         let name = String::from_utf8_lossy(at.take(count)?).into_owned();
         Ok((name, if kind == 0 { Some(at.little(self.wide)?) } else { None }))
     }
@@ -291,6 +292,7 @@ impl<'a> File<'a> {
                 let rest = text.take(text.rest())?;
                 let end = rest.iter().take(4096).position(|own| *own == 0);
                 let end = end.ok_or_else(|| damaged("a name in the HDF5 file does not end"))?;
+                self.spend(end)?;
                 own.insert(String::from_utf8_lossy(&rest[..end]).into_owned(), address);
                 if own.len() > MESSAGES {
                     return Err(damaged("a group of the HDF5 file has too many members"));
@@ -325,6 +327,7 @@ impl<'a> File<'a> {
             for _ in 0..count {
                 let key = at.take(key)?;
                 let child = at.little(self.wide)?;
+                self.spend(self.wide)?;
                 if level > 0 {
                     open.push(child);
                 } else if seen.insert(child) {
@@ -397,6 +400,9 @@ impl<'a> File<'a> {
             if !seen.insert(address) {
                 return Err(damaged("a tree of the HDF5 file goes round in a circle"));
             }
+            if count > MESSAGES {
+                return Err(damaged("a list of the HDF5 file is too long"));
+            }
             let mut at = self.at(address)?;
             at.expect(if level == 0 { b"BTLF" } else { b"BTIN" })?;
             at.skip(2)?;
@@ -445,10 +451,16 @@ impl<'a> File<'a> {
             1 if matches!(bytes, 4 | 8) && bits & 0x40 == 0 => Type::Float { bytes, big },
             3 if bytes > 0 => Type::Text(bytes),
             9 if bits & 15 == 1 && bytes == 8 + self.wide => Type::LongText,
-            9 if bytes == 8 + self.wide => match self.kind(at.take(at.rest())?)? {
-                Type::Other("a reference") => Type::References,
-                _ => Type::Other("a list of varying length"),
-            },
+            9 if bytes == 8 + self.wide => {
+                // The type of the entries. It could be such a list again, and so on.
+                let inner = at.byte()? & 15;
+                at.skip(3)?;
+                if inner == 7 && size(at.little(4)?)? == self.wide {
+                    Type::References
+                } else {
+                    Type::Other("a list of varying length")
+                }
+            }
             0 | 1 => Type::Other("a number with an unusual size"),
             6 => Type::Other("a value with several fields"),
             7 if bytes == self.wide => Type::Other("a reference"),
@@ -561,6 +573,10 @@ impl<'a> File<'a> {
                 return Err(damaged("a chunk of the HDF5 file lies outside its data"));
             }
             self.spend(full)?;
+            // Data that does not get smaller grows by some bytes only.
+            if stored > full.saturating_mul(2).saturating_add(1024) {
+                return Err(damaged("a chunk of the HDF5 file is larger than its data"));
+            }
             let mut own = self.at(address)?.take(stored)?.to_vec();
             for (index, (filter, setting)) in filters.iter().enumerate().rev() {
                 if index < 32 && skipped >> index & 1 == 1 {
@@ -593,6 +609,8 @@ impl<'a> File<'a> {
         let start = 8 + self.long;
         let mut heap = Cursor::at(heap.take(whole.saturating_sub(start).min(heap.rest()))?, 0)?;
         while heap.rest() >= start {
+            // Each text looks through the heap again.
+            self.spend(8)?;
             let index = heap.little(2)?;
             heap.skip(6)?;
             let count = size(heap.little(self.long)?)?;
@@ -817,6 +835,7 @@ impl Heap {
                 let size = self.size(row);
                 for _ in 0..self.width {
                     let child = at.little(file.wide)?;
+                    file.spend(file.wide)?;
                     let end = from.checked_add(size).ok_or_else(lost)?;
                     if offset >= from && offset < end {
                         found = Some((child, size));
@@ -955,4 +974,66 @@ fn integer(own: &[u8], big: bool, signed: bool) -> f64 {
     let bits = whole(own, big);
     let free = 64 - 8 * u32::try_from(own.len()).unwrap_or(8);
     if signed { ((bits << free).cast_signed() >> free) as f64 } else { bits as f64 }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn file(bytes: &[u8]) -> File<'_> {
+        File { bytes, wide: 8, long: 8, root: 0, left: Cell::new(64 << 20) }
+    }
+
+    fn put(own: &mut [u8], at: usize, value: u64) {
+        own[at..at + 8].copy_from_slice(&value.to_le_bytes());
+    }
+
+    /// The error of something that would take much memory.
+    fn stops<T>(own: Result<T, Diagnostic>) {
+        let text = own.err().map_or_default(|own| own.to_string());
+        assert!(text.contains("more than is sensible"), "{text}");
+    }
+
+    #[test]
+    fn lists_of_lists_do_not_fill_the_stack() {
+        // Lists of lists of lists and so on, as deep as a message can be.
+        let kind = [9, 0, 0, 0, 16, 0, 0, 0].repeat(8000);
+        assert_eq!(file(&[]).kind(&kind).unwrap(), Type::Other("a list of varying length"));
+        let mut kind = vec![9, 0, 0, 0, 16, 0, 0, 0];
+        kind.extend([7, 0, 0, 0, 8, 0, 0, 0]);
+        assert_eq!(file(&[]).kind(&kind).unwrap(), Type::References);
+    }
+
+    #[test]
+    fn trees_in_each_other_use_little_memory() {
+        // Each node says that it has 65535 children, which lie over each other, and
+        // the last one is the next node.
+        let (count, step) = (2000, 32);
+        let mut own = vec![0; count * step + 24 + 16 * 65535];
+        for k in 0..count {
+            own[k * step..k * step + 8].copy_from_slice(b"TREE\x01\x01\xff\xff");
+            put(&mut own, k * step + 24 + 16 * 65534 + 8, ((k + 1) * step) as u64);
+        }
+        stops(file(&own).walk(0, 1, 8, &mut |_, _| Ok(())));
+    }
+
+    #[test]
+    fn names_in_each_other_use_little_memory() {
+        // A group whose names are the ends of one long text.
+        let count = 65535;
+        let names = 4096;
+        let mut own = vec![0; 200 + names];
+        own[..8].copy_from_slice(b"HEAP\0\0\0\0");
+        put(&mut own, 24, 200);
+        own[40..48].copy_from_slice(b"TREE\0\0\x01\0");
+        put(&mut own, 72, 200 + names as u64);
+        own[200..200 + names - 1].fill(b'a');
+        own.extend(b"SNOD\x01\0\xff\xff");
+        for k in 0..count {
+            let mut entry = [0; 40];
+            put(&mut entry, 0, k % 1024);
+            own.extend(entry);
+        }
+        stops(file(&own).symbols(40, 0, &mut BTreeMap::new()));
+    }
 }

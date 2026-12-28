@@ -110,7 +110,7 @@ impl Spectrum {
     /// Fails if there are fewer than eight heights in a piece, or a height is not
     /// a number.
     pub fn from_heights(step: f64, heights: &[f64], pieces: usize) -> Result<Self, Diagnostic> {
-        let length = 2 * heights.len() / (pieces + 1);
+        let length = 2 * heights.len() / pieces.saturating_add(1);
         if pieces == 0 || length < 8 {
             return Err(unusable("each piece needs at least eight heights"));
         }
@@ -347,5 +347,6 @@ mod tests {
         assert!(Spectrum::table(&[1.0, 2.0], &[1.0, -1.0]).is_err());
         assert!(Spectrum::table(&[1.0, 2.0], &[0.0, 0.0]).is_err());
         assert!(Spectrum::from_heights(0.1, &[0.0; 10], 3).is_err());
+        assert!(Spectrum::from_heights(0.1, &[0.0; 10], usize::MAX).is_err());
     }
 }

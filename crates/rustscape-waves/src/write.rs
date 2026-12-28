@@ -60,6 +60,9 @@ impl Heave<'_> {
         let stiffness = stiffness.ok_or_else(|| {
             unusable(format!("the file does not have the hydrostatic stiffness of `{}`", body.name))
         })?;
+        if !stiffness.is_finite() {
+            return Err(unusable(format!("the stiffness of `{}` is not a number", body.name)));
+        }
         let mass =
             self.mass.or(body.volume.map(|volume| volume * own.density)).ok_or_else(|| {
                 unusable(format!("the file does not have the volume of `{}`", body.name))

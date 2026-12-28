@@ -1,6 +1,7 @@
 //! What a solver for potential flow has computed for bodies in waves.
 
 use std::fmt;
+use std::ops::Range;
 
 use rustscape_ir::Diagnostic;
 
@@ -94,6 +95,10 @@ impl Body {
     }
 }
 
+/// The most frequencies. Tables have some hundreds, and the check of each value
+/// looks at all those near it.
+const MOST_FREQUENCIES: usize = 5000;
+
 /// Wave forces: for each direction, for each row, for each frequency.
 pub(crate) type Forces = Vec<Vec<Vec<Complex>>>;
 
@@ -179,10 +184,12 @@ impl Coefficients {
     /// frequencies and directions of the table.
     ///
     /// Between two values, the force is taken along a straight line in the
-    /// complex plane, after the way of the wave to the body was taken out.
+    /// complex plane, after the way of the wave to the body was taken out. If the
+    /// file does not say where the body is, the forces of the body show the way.
     ///
     /// # Errors
-    /// Fails outside the table: what a body does there is not known.
+    /// Fails outside the table: what a body does there is not known. Between two
+    /// directions, the place of each of several bodies must be known.
     pub fn wave_force(
         &self,
         place: usize,
@@ -205,13 +212,26 @@ impl Coefficients {
         }
         let (low, part) = between(list, frequency).ok_or_else(outside)?;
         let [(first, first_part), (second, second_part)] = self.beside(direction)?;
+        let known = self.whereabouts(place / 6).is_some();
+        if second_part > 0.0 && !known && self.bodies.len() > 1 {
+            return Err(unusable(format!(
+                "the file does not say where `{}` is, so its wave force between two directions of \
+                 the table is not known",
+                self.bodies[place / 6].name
+            ))
+            .help("use a direction of the table, or set the reference point of the body"));
+        }
         let own = |heading: usize| -> Complex {
             let row = &self.excitation[heading][place];
             let at = |index: usize| {
                 let way = self.way(place / 6, list[index], self.directions[heading]);
                 row[index] * Complex::polar(1.0, way)
             };
-            if part == 0.0 { at(low) } else { at(low).times(1.0 - part) + at(low + 1).times(part) }
+            if part == 0.0 {
+                at(low)
+            } else {
+                mix(at(low), at(low + 1), part, self.turn(place / 6, heading, low, low + 1))
+            }
         };
         let mut force = own(first).times(first_part);
         if second_part > 0.0 {
@@ -220,14 +240,38 @@ impl Coefficients {
         Ok(force * Complex::polar(1.0, -self.way(place / 6, frequency, direction)))
     }
 
+    /// A point of a body, as far as the file has one.
+    pub(crate) fn whereabouts(&self, body: usize) -> Option<[f64; 3]> {
+        let own = &self.bodies[body];
+        own.reference.or(own.centre_of_buoyancy).or(own.centre_of_gravity)
+    }
+
     /// The angle by which a wave comes later to a body than to the origin.
     pub(crate) fn way(&self, body: usize, frequency: f64, direction: f64) -> f64 {
-        let [x, y, _] = self.bodies[body].reference.unwrap_or_default();
+        let [x, y, _] = self.whereabouts(body).unwrap_or_default();
         if x == 0.0 && y == 0.0 {
             return 0.0;
         }
         let (sine, cosine) = libm::sincos(direction);
         wave_number(frequency, self.depth, self.gravity) * (x * cosine + y * sine)
+    }
+
+    /// The angle by which the forces on a body turn from one frequency to another,
+    /// if the file does not say where the body is. A body far from the origin has
+    /// large angles, and a straight line between two forces would be too short.
+    pub(crate) fn turn(&self, body: usize, heading: usize, from: usize, to: usize) -> f64 {
+        if self.whereabouts(body).is_some() {
+            return 0.0;
+        }
+        // Rows that are close to zero turn in other ways, but count little.
+        let sum = |rows: Range<usize>| {
+            rows.fold(Complex::ZERO, |sum, row| {
+                let row = &self.excitation[heading][6 * body + row];
+                sum + row[to] * row[from].conjugate()
+            })
+        };
+        let forces = sum(0..3);
+        if forces == Complex::ZERO { sum(3..6).angle() } else { forces.angle() }
     }
 
     /// The directions of the table beside one, each with its part.
@@ -293,6 +337,11 @@ impl Coefficients {
             return Err(damaged("the file has no coefficients of a body"));
         }
         let positive = |own: f64| own > 0.0 && own.is_finite();
+        if count > MOST_FREQUENCIES {
+            return Err(damaged(format!(
+                "the table has {count} frequencies, and at most {MOST_FREQUENCIES} are supported"
+            )));
+        }
         if !(positive(self.density) && positive(self.gravity) && self.depth > 0.0) {
             return Err(damaged("density, gravity and depth must be above zero"));
         }
@@ -320,6 +369,15 @@ impl Coefficients {
         self.froude_krylov = self.froude_krylov.as_ref().map(turned);
         Ok(self)
     }
+}
+
+/// A force between two others, of which the second is turned by an angle.
+pub(crate) fn mix(a: Complex, b: Complex, part: f64, turn: f64) -> Complex {
+    if turn == 0.0 {
+        return a.times(1.0 - part) + b.times(part);
+    }
+    let straight = a.times(1.0 - part) + (b * Complex::polar(1.0, -turn)).times(part);
+    straight * Complex::polar(1.0, part * turn)
 }
 
 /// The order in which the values grow.
