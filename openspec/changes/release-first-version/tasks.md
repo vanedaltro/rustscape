@@ -8,9 +8,9 @@
 
 ## 2. Files
 
-- [ ] 2.1 Build the command line and the language server for Linux, macOS and Windows with checksums and licences, and verify each on a clean computer
-- [ ] 2.2 Build the library for C and C++ for the same systems and verify an example that uses only the packed files
-- [ ] 2.3 Start all builds and their tests from a tag, together with those of the other languages and the editor, and verify with a trial that publishes nothing
+- [x] 2.1 Build the command line and the language server for Linux, macOS and Windows with checksums and licences, and verify each on a clean computer
+- [x] 2.2 Build the library for C and C++ for the same systems and verify an example that uses only the packed files
+- [x] 2.3 Start all builds and their tests from a tag, together with those of the other languages and the editor, and verify with a trial that publishes nothing
 
 ## 3. Publishing
 

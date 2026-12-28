@@ -64,7 +64,7 @@ These differences are intended, but can surprise:
 | [Large networks](large-networks.md), with threads and in pieces | The same results with 1 to 16 threads. Pieces are compared with the same network in one piece | There are no couplers for fluids other than isothermal liquids |
 | [Fixed steps and C code](realtime.md) | The engine itself on all conformance cases that allow it, and [an ESP32](realtime-boards.md) | Other boards. Two of six models are too slow for real time there |
 | [C, C++, Python and Lua](bindings.md) | One scenario that must give the same bits as in Rust | See 0.3 below |
-| [Language server](editors.md) | Tests of the protocol; an answer after 2.5 ms in a project of 1,000 files | The extension was tried by hand only on macOS |
+| [Language server](editors.md) | Tests of the protocol; an answer after 2.5 ms in a project of 1,000 files | Other editors than Visual Studio Code were not tried |
 | [Model editor](model-editor.md) | Tests with a simulated mouse and keyboard, and the page in Chromium, Firefox and WebKit | Touch and screen readers. It is the youngest part |
 
 ### Conditions of the roadmap that are not met
@@ -75,13 +75,13 @@ The [roadmap](../ROADMAP.md#exit-criteria) has conditions for the releases 0.1 t
 |---|---|---|
 | 0.1 | Closed forms on Linux, macOS and Windows; stiff test problems | Met. Linux and Windows are tested by the workflows, macOS by hand before each change |
 | 0.2 | Energy audit of the library; a motor drive across four domains | Met |
-| 0.3 | The same bits from all five languages on each platform; wheels install without a compiler | **Not met on all systems.** The bits are the same in all languages on Linux with x86-64 and on Windows (by the workflows) and on macOS with an Apple processor (by hand). On Linux with Arm only Python was compared with Rust, and on Macs with Intel processors nothing was. The wheels install and run on all of these but the last. The workflow of a release compares all languages on all five systems, but has not run yet |
+| 0.3 | The same bits from all five languages on each platform; wheels install without a compiler | Met. The workflow of a release compares all languages with its own files on Linux and macOS, each with x86-64 and Arm, and on Windows, and installs the wheels there |
 | 0.4 | Four compact models within 0.1 percent of ngspice | Met, for the parameters in [the table](language/verilog-a.md#comparison-with-ngspice) |
 | 0.5 | C code agrees with the engine; step times for one board | Met |
 | 0.6 | Exported units pass the FMI checker and run in two other tools | **Not shown.** The repository has no record of the tools and their versions, and no test repeats it. The work on compiled compact models is not finished either |
 | 0.7 | A buck converter with a digital controller, and a converter with successive approximation | Both run in the tests. **Not finished:** waveform files in GTKWave |
 | 0.8 | Mass and energy of four systems with fluids | Met in the tests. **Not finished:** the service for properties of fluids |
-| 0.9 | Feedback under 100 ms in 1,000 files | Met. **Not finished:** the extension on three systems |
+| 0.9 | Feedback under 100 ms in 1,000 files | Met. The workflow of a release tests the extension on the same five systems |
 
 ### What to know before you install it
 

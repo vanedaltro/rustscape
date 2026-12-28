@@ -16,7 +16,7 @@
 
 - [x] 3.1 Implement the Python package with type stubs and verify tests on each supported Python version
 - [x] 3.2 Implement NumPy access, optional pandas export and threaded sweeps and verify no copy occurs and that threads scale
-- [ ] 3.3 Build wheels for Linux, macOS and Windows and verify each installs and simulates in a clean environment
+- [x] 3.3 Build wheels for Linux, macOS and Windows and verify each installs and simulates in a clean environment
 
 ## 4. Lua
 
@@ -26,4 +26,4 @@
 ## 5. Consistency
 
 - [x] 5.1 Implement host inputs and callbacks in every language and verify errors raised in callbacks reach the caller
-- [ ] 5.2 Verify one shared scenario returns bit-identical results from all five languages on each platform
+- [x] 5.2 Verify one shared scenario returns bit-identical results from all five languages on each platform

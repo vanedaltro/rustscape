@@ -1137,8 +1137,8 @@ void best_designs() {
   const Optimum found = run.optimise(problem);
   const FoundDesign &best = found.best();
   CHECK(found.kept() && found.coverage == Coverage::searched && !found.text.empty());
-  const double drain = best.value("drain");
-  CLOSE(0.01 * drain * (1.0 - std::exp(-100.0 / (2.0 * drain))), 0.3, 1e-5);
+  const double slowest = best.value("drain");
+  CLOSE(0.01 * slowest * (1.0 - std::exp(-100.0 / (2.0 * slowest))), 0.3, 1e-5);
   CHECK(best.limits[0].decides && best.limits[0].price && !best.goals[0].readings[0].time);
   CHECK(best.goals[0].in_case == std::size_t{0} && !best.parameters[0].at);
 

@@ -23,7 +23,7 @@ just editor
 code --install-extension target/release-files/rustscape-*.vsix
 ```
 
-This needs Node.js with `npm`, which fetches the packages that the extension uses. The extension was tested on macOS; Linux and Windows have not been tried.
+This needs Node.js with `npm`, which fetches the packages that the extension uses. The workflow of a release tests the packed extension on Linux, macOS and Windows.
 
 ## Other editors
 
