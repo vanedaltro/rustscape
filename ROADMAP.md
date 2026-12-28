@@ -24,6 +24,8 @@ The motion of mechanisms while a model runs, `add-live-view`, and large networks
 
 **After 0.1.0 comes the search for the best design,** `add-design-optimiser` (L), and the view of models, results and runs in notebooks, `add-notebook-view` (M). Neither holds up 0.1.0.
 
+**More common parts are built beside all this,** `add-common-parts` (XL): mechanics, piping and electronic circuits.
+
 **Then come three features that help with a model that exists already,** before the rest of the parts and the mechanics. They do not need each other:
 
 - `explain-results` (L) says why a value, a spike or a slow stretch happened, by parts, equations and events.
@@ -72,6 +74,7 @@ graph TD
   ana --> note[add-notebook-view]
   live --> note
   best --> note
+  parts --> common[add-common-parts]
   best --> why[explain-results]
   best --> meas[add-measurement-fitting]
   best --> tests[add-model-tests]
