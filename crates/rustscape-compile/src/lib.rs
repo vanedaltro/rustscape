@@ -10,6 +10,7 @@
 
 mod alias;
 mod checks;
+mod clocks;
 mod compiled;
 mod diagnose;
 mod explore;
@@ -28,6 +29,7 @@ mod system;
 mod tear;
 mod whole;
 
+pub use clocks::Clock;
 pub use compiled::{CompiledModel, Mode, Options, compile};
 pub use fold::simplify;
 pub use phasor::{Phasor, PhasorKind, PhasorPart, Phasors};

@@ -78,11 +78,11 @@ type Outcome = Result<Arc<System>, Vec<Diagnostic>>;
 /// are reached.
 #[derive(Debug)]
 pub struct CompiledModel {
-    base: Arc<Base>,
-    settings: Settings,
-    conditions: Vec<ExprId>,
-    phasors: Option<Phasors>,
-    modes: Mutex<BTreeMap<Mode, Outcome>>,
+    pub(crate) base: Arc<Base>,
+    pub(crate) settings: Settings,
+    pub(crate) conditions: Vec<ExprId>,
+    pub(crate) phasors: Option<Phasors>,
+    pub(crate) modes: Mutex<BTreeMap<Mode, Outcome>>,
 }
 
 /// Prepares a model.
@@ -117,7 +117,7 @@ pub fn compile(model: &Model, options: &Options) -> Result<CompiledModel, Vec<Di
 /// So can those with a quiet condition where the equation gives the value of an
 /// unknown: it has this unknown in either case. A model of a transistor has
 /// many, and a system for every combination would take too long.
-fn structural_conditions(base: &Base) -> Vec<ExprId> {
+pub(crate) fn structural_conditions(base: &Base) -> Vec<ExprId> {
     let graph = &base.graph;
     let (explicit, others): (Vec<ExprId>, Vec<ExprId>) =
         base.equations.iter().map(|e| e.residual).partition(|root| is_explicit(base, *root));

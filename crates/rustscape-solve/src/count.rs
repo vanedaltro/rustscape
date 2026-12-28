@@ -10,6 +10,7 @@ use crate::event::Cause;
 use crate::profile::Shared;
 use crate::signals::{Role, operands};
 use crate::simulator::Simulator;
+use crate::why::Failures;
 
 /// How much work a run needed since its start.
 ///
@@ -65,6 +66,8 @@ pub(crate) struct Counts {
     pub sources: BTreeMap<Counted, u64>,
     /// To whom all of this belongs, if somebody asked.
     pub shared: Option<Shared>,
+    /// Steps whose equations could not be solved, if somebody asked.
+    pub failures: Failures,
     /// The largest absolute values so far of some symbols.
     pub peaks: Vec<(SymbolId, f64)>,
 }
@@ -135,8 +138,12 @@ impl Simulator {
     /// as the end of a ramp or a changed input, are not listed.
     #[must_use]
     pub fn event_sources(&self) -> Vec<EventSource> {
+        self.sources_of(&self.counts.sources)
+    }
+
+    pub(crate) fn sources_of(&self, sources: &BTreeMap<Counted, u64>) -> Vec<EventSource> {
         let mut list: Vec<EventSource> = Vec::new();
-        for (source, count) in &self.counts.sources {
+        for (source, count) in sources {
             let (description, component, origin) = self.describe_source(*source);
             let same = |other: &&mut EventSource| {
                 other.description == description

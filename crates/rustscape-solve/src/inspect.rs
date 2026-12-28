@@ -63,6 +63,16 @@ impl Simulator {
         Some(self.given_now(given))
     }
 
+    /// The inputs with the values that they have unless somebody sets them, in SI
+    /// units.
+    #[must_use]
+    pub fn first_inputs(&self) -> Vec<(String, f64)> {
+        let targets = self.targets();
+        let first = |symbol| targets.iter().find(|own| own.symbol == symbol);
+        let inputs = self.model.runtime().inputs.iter();
+        inputs.map(|(name, id)| (name.clone(), first(*id).map_or(0.0, |own| own.value))).collect()
+    }
+
     /// The position of a variable, input or derivative that the model uses
     /// among the symbols, such as `r.i` or `der(x)`.
     #[must_use]

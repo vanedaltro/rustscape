@@ -176,6 +176,7 @@ mod explain;
 mod export;
 mod faults;
 mod functions;
+mod journal;
 mod live;
 mod mixed;
 mod netlist;
@@ -248,6 +249,9 @@ pub use crate::language::model::ChosenFault;
 pub use crate::osdi::Library as CompiledModels;
 pub use crate::packages::{Change, Install, Package, Report as InstallReport, Update};
 pub use crate::solver::{
-    Activity, ModelMessage, RunProfile, RunTimes, StartCause, StartProblem, interruptible,
+    ActiveCondition, Activity, AskedVariable, Assignment, CauseKind, ChangeCause, Determination,
+    ExplainedChange, ExplainedValue, FailedIteration, LinkedGroup, ModelMessage, RunProfile,
+    RunTimes, SlowStretch, StartCause, StartProblem, StepLimit, ValueEquation, ValueTerm,
+    interruptible,
 };
 pub use crate::spice::{Analysis as NetlistAnalysis, Dialect, Options as NetlistOptions};

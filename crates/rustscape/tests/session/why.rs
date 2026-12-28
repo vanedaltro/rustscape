@@ -1,0 +1,316 @@
+//! Why a run did what it did, against closed forms.
+
+use rustscape::session::{
+    CauseKind, CompileOptions, Determination, ExplainedChange, Options, Project, Simulation,
+};
+
+fn simulation(text: &str, stop: f64) -> Simulation {
+    let name = text.split_whitespace().nth(1).unwrap();
+    let model = Project::from_text(&format!("{name}.scape"), text).model(None, &[]).unwrap();
+    let compiled = model.compile(&CompileOptions::default()).unwrap();
+    compiled.simulate(&Options::until(stop)).unwrap()
+}
+
+/// The contribution of the only cause with a name.
+#[track_caller]
+fn part(change: &ExplainedChange, kind: CauseKind, name: &str) -> f64 {
+    let mut found = change.causes.iter().filter(|own| own.kind == kind && own.name.contains(name));
+    let own = found.next().unwrap_or_else(|| panic!("no {name}:\n{change}"));
+    assert!(found.next().is_none(), "two of {name}:\n{change}");
+    own.contribution
+}
+
+#[track_caller]
+fn near(actual: f64, expected: f64, tolerance: f64) {
+    let error = (actual - expected).abs();
+    assert!(error <= tolerance, "{actual} instead of {expected}, off by {error:e}");
+}
+
+const TWO_INPUTS: &str = "component linear
+  inputs
+    a = 0;
+    b = 0;
+  end
+  variables
+    x = {value = 0, priority = priority.high};
+    y = 0;
+  end
+  equations
+    {1, 's'}*der(x) == -x + a + b;
+    y == 2*x;
+  end
+end";
+
+#[test]
+fn two_inputs_share_a_change_as_in_closed_form() {
+    let mut run = simulation(TWO_INPUTS, 3.0);
+    run.set("a", 1.0, None).unwrap();
+    run.advance_to(1.0).unwrap();
+    run.set("b", 2.0, None).unwrap();
+    run.advance_to(2.0).unwrap();
+    run.set("a", 0.5, None).unwrap();
+    run.advance_to(3.0).unwrap();
+    let change = run.explain_change("y", 1.0, 3.0).unwrap();
+    println!("{change}");
+    // Before, x = 1 - exp(-t). At 1 s, it rises at exp(-1), b adds 2 and at 2 s, a
+    // takes 0.5 away.
+    let e = |t: f64| (-t).exp();
+    near(part(&change, CauseKind::State, "x"), 2.0 * e(1.0) * (1.0 - e(2.0)), 1e-4);
+    near(part(&change, CauseKind::Input, "b"), 4.0 * (1.0 - e(2.0)), 1e-4);
+    near(part(&change, CauseKind::Input, "a"), -1.0 * (1.0 - e(1.0)), 1e-4);
+    near(change.remainder, 0.0, 1e-4);
+}
+
+const PRODUCT: &str = "component product
+  inputs
+    a = 1;
+    b = 2;
+  end
+  variables
+    x = {value = 0, priority = priority.high};
+  end
+  equations
+    {1, 's'}*der(x) == a*b;
+  end
+end";
+
+#[test]
+fn ramps_that_are_multiplied_share_a_change_as_in_closed_form() {
+    let mut run = simulation(PRODUCT, 2.0);
+    run.set_ramp("a", 1.0, 1.0, None).unwrap();
+    run.set_ramp("b", 2.0, 1.0, None).unwrap();
+    run.run().unwrap();
+    let change = run.explain_change("x", 0.0, 2.0).unwrap();
+    println!("{change}");
+    // The rate at the beginning is 2. It grows by b da + a db, for the time that
+    // is left.
+    near(part(&change, CauseKind::State, "x"), 4.0, 1e-3);
+    near(part(&change, CauseKind::Input, "a"), 16.0 / 3.0, 1e-3);
+    near(part(&change, CauseKind::Input, "b"), 10.0 / 3.0, 1e-3);
+    near(change.after - change.before, 38.0 / 3.0, 1e-3);
+    assert!(!change.doubtful, "{change}");
+}
+
+const DRAG: &str = "component drag
+  inputs
+    push = 0;
+  end
+  variables
+    v = {value = 0, priority = priority.high};
+  end
+  equations
+    {1, 's'}*der(v) == push - v^2;
+  end
+end";
+
+#[test]
+fn a_nonlinear_answer_belongs_to_its_only_input() {
+    let mut run = simulation(DRAG, 1.5);
+    run.advance_to(0.5).unwrap();
+    run.set("push", 1.0, None).unwrap();
+    run.advance_to(1.5).unwrap();
+    let change = run.explain_change("v", 0.5, 1.5).unwrap();
+    println!("{change}");
+    near(part(&change, CauseKind::Input, "push"), 1.0_f64.tanh(), 1e-3);
+    near(change.remainder, 0.0, 1e-3);
+}
+
+const TIMED: &str = "component timed
+  variables
+    x = {value = 1, priority = priority.high};
+    y = 0;
+  end
+  equations
+    {1, 's'}*der(x) == -x;
+    y == x + sin(time*{3, '1/s'});
+  end
+end";
+
+#[test]
+fn equations_with_the_time_are_named() {
+    let mut run = simulation(TIMED, 1.0);
+    run.run().unwrap();
+    let change = run.explain_change("y", 0.0, 1.0).unwrap();
+    println!("{change}");
+    near(part(&change, CauseKind::State, "x"), (-1.0_f64).exp() - 1.0, 1e-3);
+    let time = change.causes.iter().find(|own| own.kind == CauseKind::Time).unwrap();
+    near(time.contribution, 3.0_f64.sin(), 1e-3);
+    assert!(time.origin.to_string().contains("timed.scape:8"), "{}", time.origin);
+}
+
+/// A coil whose current must go through a large resistance once a switch opens.
+const COIL: &str = "component coil
+  parameters
+    L = {0.1, 'H'};
+    R = {10, 'Ohm'};
+    off = {1000, 'Ohm'};
+    opening = {20, 'ms'};
+  end
+  variables
+    i = {value = {1, 'A'}, priority = priority.high};
+    v = {0, 'V'};
+  end
+  equations
+    if time < opening
+      v == {0, 'V'};
+    else
+      v == off*i;
+    end
+    L*der(i) == {10, 'V'} - R*i - v;
+  end
+end";
+
+#[test]
+fn a_spike_belongs_to_the_switch_that_opened() {
+    let mut run = simulation(COIL, 0.021);
+    run.run().unwrap();
+    let change = run.explain_change("v", 0.0199, 0.020_01).unwrap();
+    println!("{change}");
+    let first = &change.causes[0];
+    assert_eq!(first.kind, CauseKind::Event, "{change}");
+    assert!(first.name.contains("time") && first.name.contains("opening"), "{}", first.name);
+    assert!(first.origin.to_string().contains("coil.scape:14"), "{}", first.origin);
+    near(first.time.unwrap(), 0.02, 1e-9);
+    assert!(!change.doubtful, "{change}");
+    // i decays from 1 A to 10/1010 A with L/(R + off).
+    let i = 10.0 / 1010.0 + (1.0 - 10.0 / 1010.0) * (-1e-5 * 10100.0_f64).exp();
+    near(change.after, 1000.0 * i, 1.0);
+    let sum: f64 = change.causes.iter().map(|own| own.contribution).sum();
+    near(sum + change.remainder, change.after - change.before, 1e-9);
+}
+
+const CIRCUIT: &str = "component circuit
+  inputs
+    drive = {12, 'V'};
+  end
+  parameters
+    R = {6, 'Ohm'};
+    G = {0.25, 'S'};
+  end
+  variables
+    lamp = {0, 'A'};
+    motor = {0, 'A'};
+    total = {0, 'A'};
+    left = {0, 'V'};
+    right = {0, 'V'};
+  end
+  equations
+    lamp == drive/R;
+    motor == G*{4, 'V'};
+    total == lamp + motor;
+    left + 0.5*right == drive;
+    left - tanh(right/{1, 'V'})*{1, 'V'} == {2, 'V'};
+  end
+end";
+
+#[test]
+fn a_value_is_the_sum_of_its_terms() {
+    let mut run = simulation(CIRCUIT, 1.0);
+    run.run().unwrap();
+    let why = run.explain_value("total", 1.0).unwrap();
+    println!("{why}");
+    assert_eq!(why.determination, Determination::Equation);
+    near(why.value, 3.0, 1e-12);
+    let terms: Vec<_> =
+        why.terms.iter().map(|own| (own.text.as_deref().unwrap(), own.value)).collect();
+    assert_eq!(terms, [("lamp", 2.0), ("motor", 1.0)]);
+    assert!(why.equation.unwrap().origin.to_string().contains("circuit.scape:19"));
+    let input = run.explain_value("drive", 1.0).unwrap();
+    assert_eq!(input.determination, Determination::Input);
+    let group = run.explain_value("left", 1.0).unwrap();
+    println!("{group}");
+    assert_eq!(group.determination, Determination::Group);
+    let mut names = group.group.unwrap().variables;
+    names.sort();
+    assert_eq!(names, ["left", "right"]);
+}
+
+#[test]
+fn a_question_leaves_the_run_as_it_is() {
+    let run_to = |ask: bool| {
+        let mut run = simulation(TWO_INPUTS, 3.0);
+        for k in 1..=30_u8 {
+            run.set("a", f64::from(k).sin(), None).unwrap();
+            run.advance_to(f64::from(k) * 0.1).unwrap();
+            if ask && k % 10 == 0 {
+                run.explain_value("x", run.time()).unwrap();
+                run.explain_change("x", 0.05, run.time()).unwrap();
+                run.explain_slow(0.05, run.time()).unwrap();
+            }
+        }
+        run.results().column("x").unwrap().iter().map(|own| own.to_bits()).collect::<Vec<_>>()
+    };
+    assert_eq!(run_to(true), run_to(false));
+}
+
+#[test]
+fn a_question_belongs_to_the_run_as_it_was() {
+    let mut run = simulation(TWO_INPUTS, 3.0);
+    run.set("a", 1.0, None).unwrap();
+    run.advance_to(1.0).unwrap();
+    let mark = run.snapshot();
+    let value = run.value("x", None).unwrap();
+    run.set("a", 5.0, None).unwrap();
+    run.advance_to(2.0).unwrap();
+    // Later changes do not matter at an earlier time.
+    assert_eq!(run.explain_value("x", 1.0).unwrap().value.to_bits(), value.to_bits());
+    run.restore(&mark).unwrap();
+    run.advance_to(2.0).unwrap();
+    let change = run.explain_change("x", 0.0, 2.0).unwrap();
+    // The input had its value from the start on, so `x` was changing already.
+    near(part(&change, CauseKind::State, "x"), 1.0 - (-2.0_f64).exp(), 1e-3);
+    let copy = run.duplicate().unwrap();
+    assert_eq!(copy.explain_change("x", 0.0, 2.0).unwrap(), change);
+}
+
+#[test]
+fn mistakes_say_what_to_do() {
+    let mut run = simulation(TWO_INPUTS, 3.0);
+    run.advance_to(1.0).unwrap();
+    let late = run.explain_value("x", 2.0).unwrap_err().to_string();
+    assert!(late.contains("has not reached 2 s"), "{late}");
+    let unknown = run.explain_value("z", 1.0).unwrap_err().to_string();
+    assert!(unknown.contains("`z`"), "{unknown}");
+    assert!(run.explain_change("x", 0.8, 0.2).is_err());
+    assert!(run.explain_change("x", f64::NAN, 1.0).is_err());
+    assert!(run.explain_slow(1.0, 1.0).is_err());
+}
+
+/// A relief valve without hysteresis next to a slow tank.
+const VALVE: &str = "component valve
+  parameters
+    limit = {2, 'bar'};
+  end
+  variables
+    p = {value = {1.9, 'bar'}, priority = priority.high};
+    h = {value = 0, priority = priority.high};
+  end
+  variables (Event = true)
+    open = 0;
+  end
+  events
+    when edge(p > limit)
+      open = 1;
+    elsewhen edge(p < limit - {0.001, 'bar'})
+      open = 0;
+    end
+  end
+  equations
+    {1, 's'}*der(p) == {1, 'bar'} - open*{2, 'bar'};
+    {1, 's'}*der(h) == 10*cos(time*{40, '1/s'})*(if time < {0.05, 's'}, 1 else 0 end);
+  end
+end";
+
+#[test]
+fn a_chattering_valve_is_named_for_its_stretch() {
+    let mut run = simulation(VALVE, 1.0);
+    run.run().unwrap();
+    let slow = run.explain_slow(0.2, 1.0).unwrap();
+    println!("{slow}");
+    let names: Vec<_> = slow.conditions.iter().map(|own| own.description.as_str()).collect();
+    assert!(names.iter().any(|own| own.contains("p > limit")), "{names:?}");
+    assert!(!names.iter().any(|own| own.contains("0.05")), "{names:?}");
+    assert!(slow.work.events > 100, "{slow}");
+    let early = run.explain_slow(0.0, 0.06).unwrap();
+    assert!(early.work.events < 5, "{early}");
+}

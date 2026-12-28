@@ -777,6 +777,7 @@ impl Simulator {
             self.trace = trace;
             self.recording = recording;
         }
+        self.show(Glance::Back);
         Ok(())
     }
 
@@ -1837,6 +1838,10 @@ impl Simulator {
                     self.state.growing = false;
                     self.state.hold = self.state.order + 1;
                     length *= 0.25;
+                    if self.counts.shared.is_some() {
+                        let plan = self.current();
+                        self.counts.fail(plan, &diverged.unknowns, &diverged.equations);
+                    }
                     diverged
                 }
             };

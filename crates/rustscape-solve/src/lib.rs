@@ -40,6 +40,7 @@ pub mod tape;
 mod times;
 mod trace;
 mod trim;
+mod why;
 
 pub use analog::Analysis;
 pub use companion::{Companion, Failure, Place, Read, Said};
@@ -61,3 +62,8 @@ pub use tally::{Sample, Tally};
 pub use times::{Activity, RunTimes};
 pub use trace::{ModeChange, Sampling, Trace};
 pub use trim::{Free, Trim};
+pub use why::{
+    ActiveCondition, AskedVariable, Assignment, CauseKind, ChangeCause, Determination,
+    ExplainedChange, ExplainedValue, FailedIteration, LinkedGroup, MomentRecorder, SlowStretch,
+    SpanRecorder, StepLimit, ValueEquation, ValueTerm, WorkRecorder,
+};

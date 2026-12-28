@@ -19,6 +19,7 @@ mod running;
 mod small_signals;
 mod verilog;
 mod view;
+mod why;
 
 use rustscape::session::{CompileOptions, CompiledModel, Error, Options, Project};
 

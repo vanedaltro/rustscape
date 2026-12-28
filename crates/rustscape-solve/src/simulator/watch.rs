@@ -17,6 +17,9 @@ pub enum Glance {
     Before,
     /// An event has happened. The values are those after it.
     After,
+    /// The run went back to a saved state with [`Simulator::restore`]. Steps and
+    /// events after that state did not happen.
+    Back,
 }
 
 /// Is shown every step of a run.

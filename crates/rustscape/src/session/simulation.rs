@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use super::functions::join;
+use super::journal::Journal;
 use super::live::{Live, Log};
 use super::outside::Attached;
 use super::quantity::{from_si, rate_to_si, to_si};
@@ -11,7 +12,7 @@ use super::{CompiledModel, Error, HostFunction, InputFunction, Options, Outcome,
 use crate::analysis::Experiment;
 use crate::results::{EnergyReport, Mark, Recording, Results as Recorded, Summary, summary};
 use crate::solver::{
-    Cancel, ModelMessage, OperatingPoint, Progress, RunProfile, RunTimes, Simulator,
+    Cancel, ModelMessage, OperatingPoint, Progress, RunProfile, RunTimes, Settings, Simulator,
     Snapshot as State, Start,
 };
 use crate::units::Unit;
@@ -73,6 +74,8 @@ pub struct Snapshot {
     branch: Arc<()>,
     mark: Mark,
     log: Log,
+    /// How the run was solved, and until when.
+    options: (Settings, f64),
 }
 
 impl Supplied {
@@ -158,6 +161,8 @@ impl Simulation {
         }
         let units = model.source().units();
         let units = (!units.is_empty()).then(|| units.attach(&mut run, None));
+        let mut log = Log::default();
+        log.journal = Journal::of(&model, &run);
         Ok(Self {
             model,
             options,
@@ -168,17 +173,28 @@ impl Simulation {
             units,
             lineage: Lineage { earlier: Vec::new(), present: Arc::new(()) },
             live: None,
-            log: Log::default(),
+            log,
         })
     }
 
     /// Notes the functions that the simulator has already.
     pub(super) fn with_functions(mut self, supplied: &Supplied) -> Self {
         self.supplied = supplied.clone();
+        self.note_functions();
+        for (name, function) in &supplied.inputs {
+            self.log.journal.input_function(name, function);
+        }
         if self.units.is_some() {
             self.connect();
         }
         self
+    }
+
+    /// Notes the functions of the equations in the journal.
+    fn note_functions(&mut self) {
+        for (name, function) in &self.supplied.functions {
+            self.log.journal.function(name, function);
+        }
     }
 
     /// An error of this simulation, with source lines and the present time.
@@ -217,6 +233,7 @@ impl Simulation {
     /// not finite.
     pub fn set(&mut self, name: &str, value: f64, unit: Option<&str>) -> Outcome<()> {
         let value = self.change(name, value, unit)?;
+        self.log.journal.set(self.is_input(name), name, value);
         self.note(name, value);
         Ok(())
     }
@@ -224,9 +241,8 @@ impl Simulation {
     /// Does the work of [`set`](Self::set) and returns the value in SI units.
     pub(super) fn change(&mut self, name: &str, value: f64, unit: Option<&str>) -> Outcome<f64> {
         // Asking for the present value would call the function of the input.
-        let is_input = self.model.inner().runtime().inputs.contains_key(name);
-        if is_input || self.run.parameter(name).is_none() {
-            return self.change_ramp(name, value, 0.0, unit);
+        if self.is_input(name) || self.run.parameter(name).is_none() {
+            return Ok(self.change_ramp(name, value, 0.0, unit)?.0);
         }
         let own = self.model.known_unit(name)?;
         let value = to_si(name, &own, value, unit)?;
@@ -255,7 +271,8 @@ impl Simulation {
         rate: f64,
         unit: Option<&str>,
     ) -> Outcome<()> {
-        let value = self.change_ramp(name, value, rate, unit)?;
+        let (value, own) = self.change_ramp(name, value, rate, unit)?;
+        self.log.journal.input(name, value, own);
         if rate == 0.0 {
             self.note(name, value);
         }
@@ -268,7 +285,7 @@ impl Simulation {
         value: f64,
         rate: f64,
         unit: Option<&str>,
-    ) -> Outcome<f64> {
+    ) -> Outcome<(f64, f64)> {
         self.check_input(name)?;
         let own = self.unit(name)?;
         let value = to_si(name, &own, value, unit)?;
@@ -285,11 +302,15 @@ impl Simulation {
                 .insert(name.to_owned(), line.with_rate(move |_| Ok::<_, HostError>(rate)));
         }
         self.touch();
-        Ok(value)
+        Ok((value, rate))
+    }
+
+    fn is_input(&self, name: &str) -> bool {
+        self.model.inner().runtime().inputs.contains_key(name)
     }
 
     fn check_input(&self, name: &str) -> Outcome<()> {
-        if !self.model.inner().runtime().inputs.contains_key(name) {
+        if !self.is_input(name) {
             self.model.changeable(name)?;
             let text = format!("`{name}` is a parameter and not an input");
             return Err(Diagnostic::error("unknown-name", text).into());
@@ -309,6 +330,7 @@ impl Simulation {
         let own = self.unit(name)?;
         let solver = function.for_solver(name, &own, self.options.stop)?;
         self.run.set_input_function(name, solver)?;
+        self.log.journal.input_function(name, &function);
         self.supplied.inputs.insert(name.to_owned(), function);
         self.touch();
         Ok(())
@@ -325,6 +347,7 @@ impl Simulation {
             let text = format!("the model calls no function `{name}`");
             return Err(Diagnostic::error("unknown-name", text).into());
         }
+        self.log.journal.function(name, &function);
         self.supplied.functions.insert(name.to_owned(), function);
         self.connect();
         self.touch();
@@ -397,6 +420,9 @@ impl Simulation {
         }
         self.host_functions()?;
         let result = self.run.start(start).and_then(|()| self.keep_recorded());
+        if result.is_ok() {
+            self.log.journal.start(start);
+        }
         result.map_err(|errors| self.explain(errors))
     }
 
@@ -404,6 +430,9 @@ impl Simulation {
     pub(super) fn rest_near(&mut self, point: &OperatingPoint) -> Outcome<()> {
         self.host_functions()?;
         let result = self.run.rest_near(point).and_then(|()| self.keep_recorded());
+        if result.is_ok() {
+            self.log.journal.rest(point);
+        }
         result.map_err(|errors| self.explain(errors))
     }
 
@@ -429,6 +458,8 @@ impl Simulation {
         }
         let run = &mut self.run;
         let result = exclusive(&mut self.results).and_then(|results| results.advance(run, time));
+        let reached = self.time();
+        self.log.journal.advance(time, reached);
         result.map_err(|errors| self.explain(errors))
     }
 
@@ -533,7 +564,13 @@ impl Simulation {
             branch: Arc::clone(&self.lineage.present),
             mark: self.results.mark(),
             log: self.log.clone(),
+            options: self.solving(),
         }
+    }
+
+    /// The options that decide about the steps.
+    fn solving(&self) -> (Settings, f64) {
+        (self.options.settings(), self.options.stop)
     }
 
     /// Returns to a saved state, with the inputs, parameters, input functions
@@ -571,6 +608,9 @@ impl Simulation {
         self.run.restore(&snapshot.state).map_err(|errors| self.explain(errors))?;
         self.supplied.inputs.clone_from(&snapshot.supplied.inputs);
         self.log.clone_from(&snapshot.log);
+        if snapshot.options != self.solving() {
+            self.log.journal.lose("it went on from a run with other options");
+        }
         let result = (|| {
             if self.lineage.contains(&snapshot.branch, &snapshot.mark) {
                 exclusive(&mut self.results)?.rewind(&snapshot.mark).map_err(one)?;
@@ -585,6 +625,7 @@ impl Simulation {
         if !self.supplied.has_functions_of(&snapshot.supplied) {
             // The values of the snapshot come from other functions.
             self.connect();
+            self.note_functions();
         }
         Ok(())
     }
