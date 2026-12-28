@@ -10,6 +10,7 @@ crates/rustscape-lang/library/examples/electrical/three_phase_loads.scape
 packs/electrical/examples/synchronous_buck.scape
 packs/electrical/examples/motor_drive.scape
 packs/electronics/examples/clamped_surge.scape
+packs/electronics/examples/warm_bottle.scape
 packs/electrical/examples/ieee_14_bus.scape
 
 Shafts, gears and loads
@@ -17,6 +18,11 @@ crates/rustscape-lang/library/examples/translational/mass_on_a_spring.scape
 packs/driveline/examples/closing_clutch.scape
 packs/driveline/examples/gear_shift.scape
 packs/driveline/examples/hoist_with_worm_gear.scape
+
+Springs, linkages and cams
+packs/mechanics/examples/crank_through_dead_points.scape
+packs/mechanics/examples/valve_with_cam.scape
+packs/mechanics/examples/bench_press.scape
 
 Mechanisms in space
 docs/examples/robot/moving_robot.scape | 8 s | robot.shoulder.q, robot.elbow.q, robot.wrist.q | robot_arm.scape, joint_drive.scape, robot_arm.step
@@ -38,6 +44,11 @@ crates/rustscape-lang/library/examples/isothermal_liquid/hydraulic_press.scape
 crates/rustscape-lang/library/examples/gas/pneumatic_cylinder.scape
 packs/fluid_power/examples/switched_cylinder.scape
 packs/fluid_power/examples/lifting.scape
+
+Piping and heating
+packs/piping/examples/operating_point.scape
+packs/piping/examples/water_hammer.scape
+packs/piping/examples/room_with_thermostat.scape
 
 Batteries, vehicles and energy
 packs/battery/examples/half_discharged.scape
