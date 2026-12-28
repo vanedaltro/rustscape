@@ -335,6 +335,7 @@ The answer of a fit has these, all of them warnings or notes:
 | `no-version` | No version of a package is in the range that is needed |
 | `not-changeable` | A change of a diagram is not possible. The message says why, for example because the part stands in a loop, is inherited, or is used in an equation |
 | `not-drawable` | A component has no diagram, for example because it has mistakes or the picture would have too many parts |
+| `not-in-this-build` | The engine was built without the parts for bodies in water, or for Verilog, SPICE, compiled models and simulation units. In a browser, the page loads an engine with water by itself |
 | `not-installed` | A package that the project needs is not there yet |
 | `outdated-lock` | `rustscape.lock` does not suit `rustscape.toml` any more |
 | `refused-content` | A package has something that is not allowed, such as a link, or a path that leads out of it |

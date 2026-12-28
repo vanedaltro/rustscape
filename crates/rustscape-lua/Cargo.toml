@@ -20,7 +20,7 @@ luajit = ["dep:mlua", "dep:rustscape", "mlua/luajit"]
 
 [dependencies]
 mlua = { version = "0.12.3", default-features = false, features = ["module"], optional = true }
-rustscape = { workspace = true, features = ["arrow"], optional = true }
+rustscape = { workspace = true, features = ["arrow", "foreign", "water"], optional = true }
 
 [lints]
 workspace = true

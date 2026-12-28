@@ -1,15 +1,20 @@
 // Runs the engine beside the page, so that the page can always be used.
 
-import { Engine, needed } from './engine.js';
+import { Engine, lacks, needed } from './engine.js';
 
 /** How long the engine works before it looks whether it should stop. */
 const PART = 40;
 
-/** The engine, or the larger one with analyses, for which the model editor starts a worker of this name. */
-const FILE = self.name === 'analyses' ? 'analyses.wasm' : 'engine.wasm';
+/** The engine that has everything. The model editor starts a worker of this name for its analyses. */
+const LARGER = 'analyses.wasm';
+/** Whether this is the engine now. A model with bodies in water needs it too. */
+let larger = self.name === 'analyses';
 
 let engine, known;
-const loaded = new Set();
+/** The engine that has the last run. Another one may have taken its place for a new text. */
+let ran;
+/** The files of the packages that the engine has, and CAD files, for another one that may take its place. */
+const loaded = new Map(), given = new Map();
 let stopped = false;
 /** What somebody who watches a run wants, and how to end a pause for it. */
 let wishes = [], wake = () => {};
@@ -26,7 +31,7 @@ const fetched = async (path) => {
 /** Loads the engine once, and the packages that a text uses, or all without a text. */
 async function prepare(text) {
   if (!engine) {
-    const [found, file] = await Promise.all([fetched('examples.json'), fetched(FILE)]);
+    const [found, file] = await Promise.all([fetched('examples.json'), fetched(larger ? LARGER : 'engine.wasm')]);
     known = (await found.json()).packages;
     engine = await Engine.load(file);
   }
@@ -34,8 +39,42 @@ async function prepare(text) {
   await Promise.all(names.filter((name) => !loaded.has(name)).map(async (name) => {
     const files = await (await fetched(`packages/${name}.json`)).json();
     engine.ask({ do: 'package', name, files });
-    loaded.add(name);
+    loaded.set(name, files);
   }));
+}
+
+/** Goes on with another engine, which gets all that the last one was given. */
+function change(next) {
+  engine = next;
+  for (const [name, files] of loaded) engine.ask({ do: 'package', name, files });
+  for (const [path, bytes] of given) engine.file(path, bytes);
+}
+
+/** Puts the larger engine in the place of the usual one. */
+async function enlarge() {
+  postMessage({ kind: 'larger', text: 'Loading a larger engine, which has the parts for water' });
+  let next;
+  try {
+    next = await Engine.load(await fetched(LARGER));
+  } catch (error) {
+    // One that lacked something says so for every text from then on.
+    change(await engine.anew());
+    throw new Error(`Bodies in water need a larger engine: ${error.message}`);
+  }
+  larger = true;
+  change(next);
+  given.clear();
+}
+
+/** The answer to a request in JSON, from the larger engine if the usual one
+ * lacks something for it. `again` is called when that engine begins. */
+async function answered(request, again = () => {}) {
+  const text = engine.words(request);
+  if (larger || !lacks(text)) return text;
+  await enlarge();
+  again();
+  await breathe();
+  return engine.words(request);
 }
 
 /** Lets messages of the page arrive. */
@@ -95,13 +134,18 @@ class Show {
 }
 
 async function run({ plan, memory }) {
-  [stopped, wishes] = [false, []];
+  // The memory of the last run is needed for the new one.
+  [stopped, wishes, ran] = [false, [], null];
   // Own files of the model editor can use other packages than its text.
   await prepare([plan.text, ...Object.values(plan.files ?? {})].join('\n'));
   postMessage({ kind: 'begun' });
   await breathe();
-  const begin = performance.now();
-  const started = engine.ask({ do: 'start', ...plan });
+  let begin = performance.now();
+  const started = JSON.parse(await answered(JSON.stringify({ do: 'start', ...plan }), () => {
+    postMessage({ kind: 'begun' });
+    begin = performance.now();
+  }));
+  ran = engine;
   if (!started.ok) return { kind: 'failed', messages: started.messages };
   const show = plan.watch ? new Show(started) : null;
   let steps = 10, part, why = null;
@@ -135,24 +179,28 @@ const TASKS = {
   run,
   check: async ({ text }) => {
     await prepare(text);
-    postMessage({ kind: 'checking' });
-    return { kind: 'checked', ...engine.ask({ do: 'check', text }) };
+    const begun = () => postMessage({ kind: 'checking' });
+    begun();
+    return { kind: 'checked', ...JSON.parse(await answered(JSON.stringify({ do: 'check', text }), begun)) };
   },
   /** A CAD file of the model editor, which has no answer. */
   file: async ({ path, bytes }) => {
     await prepare('');
     engine.file(path, bytes);
+    if (larger) return;
+    if (bytes) given.set(path, bytes);
+    else given.delete(path);
   },
   /** A question of the model editor about a text, in JSON as its answer. */
   ask: async ({ request, packages }) => {
     await prepare(packages ? undefined : '');
-    return { kind: 'answer', text: engine.words(request) };
+    return { kind: 'answer', text: await answered(request) };
   },
-  column: ({ index }) => ({ kind: 'column', index, values: engine.column(index) }),
-  diagram: () => ({ kind: 'diagram', ...engine.ask({ do: 'diagram' }) }),
-  motion: () => ({ kind: 'motion', ...engine.ask({ do: 'motion' }) }),
-  scene: () => ({ kind: 'scene', ...engine.ask({ do: 'scene' }) }),
-  table: () => ({ kind: 'table', bytes: engine.table() }),
+  column: ({ index }) => ({ kind: 'column', index, values: (ran ?? engine).column(index) }),
+  diagram: () => ({ kind: 'diagram', ...(ran ?? engine).ask({ do: 'diagram' }) }),
+  motion: () => ({ kind: 'motion', ...(ran ?? engine).ask({ do: 'motion' }) }),
+  scene: () => ({ kind: 'scene', ...(ran ?? engine).ask({ do: 'scene' }) }),
+  table: () => ({ kind: 'table', bytes: (ran ?? engine).table() }),
 };
 
 // One task after the other, except for what is about the run that goes on.
@@ -173,7 +221,7 @@ onmessage = ({ data }) => {
       // Firefox has a name of its own for a stack that is used up.
       const deep = error instanceof RangeError || error.name === 'InternalError';
       const ended = deep || error instanceof WebAssembly.RuntimeError;
-      const text = ended && engine?.problem();
+      const text = ended && (engine?.problem() || ran?.problem());
       // Without memory the engine ends and has no words left.
       postMessage({ kind: 'broken', ended, deep, full: ended && !deep && !text, text: text || error.message });
     }

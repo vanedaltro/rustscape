@@ -38,7 +38,8 @@ pub use question::{Cell, SheetWire};
 pub enum Kind {
     #[default]
     Usual,
-    /// One that can also do analyses. A browser loads another file for it.
+    /// One that can also do analyses. A browser loads another file for it, which
+    /// engines of the other kinds load too when a model has bodies in water.
     Analyses,
 }
 
@@ -137,6 +138,8 @@ pub trait Engine {
 pub enum Event {
     /// The engine is loaded and begins with the model.
     Begun,
+    /// The model needs a larger engine, which is loaded now. The text says so.
+    Larger { text: String },
     /// The run is at `time` and ends at `stop`, both in seconds.
     Progress { time: f64, stop: f64 },
     /// The model could not be run.
@@ -255,7 +258,8 @@ fn read(answer: &str) -> Option<Event> {
         kind: String,
     }
     let kind = serde_json::from_str::<Kind>(answer).ok()?.kind;
-    if !["begun", "progress", "failed", "opened", "refused", "results", "broken"].contains(&&*kind)
+    if !["begun", "larger", "progress", "failed", "opened", "refused", "results", "broken"]
+        .contains(&&*kind)
     {
         return None;
     }
@@ -373,6 +377,8 @@ mod tests {
     fn answers_of_the_worker_are_read() {
         let read = |text| read(text).unwrap();
         assert_eq!(read(r#"{"kind":"begun"}"#), Event::Begun);
+        let larger = read(r#"{"kind":"larger","text":"Loading"}"#);
+        assert_eq!(larger, Event::Larger { text: "Loading".into() });
         let progress = read(r#"{"kind":"progress","time":1,"stop":2.5}"#);
         assert_eq!(progress, Event::Progress { time: 1.0, stop: 2.5 });
         let opened = read(

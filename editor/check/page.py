@@ -1012,6 +1012,50 @@ def motion(visit):
     visit.picture("m6-lost-phase")
 
 
+def water(visit):
+    """A buoy, for which each engine of the window gives its place to the larger one."""
+    page = visit.page
+    larger = lambda: any(own.endswith("/run/analyses.wasm") for own in visit.requests)
+    enter(visit)
+    visit.run("results")
+    visit.settle()
+    assert not larger(), "a model without water needs no larger engine"
+    model(visit, "docs/examples/mechanisms/buoy.scape")
+    stop_after(visit, "20 s")
+    results = visit.run("results")
+    assert not results["failed"] and results["moves"] and larger(), results["messages"]
+    assert visit.last("larger")[0]["text"].startswith("Loading a larger engine")
+    assert any(own["name"] == "wake.power" for own in results["columns"]), results["columns"]
+    visit.settle()
+    assert not visit.answers("messages")[-1][1]["messages"], "the text has no mistakes"
+    visit.picture("w1-buoy")
+
+    # The page keeps the model, and now the larger engine is not there.
+    page.context.route("**/run/analyses.wasm", lambda route: route.fulfill(status=404))
+    page.reload()
+    page.wait_for_selector("#cover", state="hidden", timeout=60_000)
+    broken = visit.run("broken")
+    assert "need a larger engine" in broken["text"] and not broken["ended"], broken
+    visit.picture("w2-not-loaded")
+    # A text loses its first letters if the one before it began with the same ones.
+    dry_text = "% Without water\n" + (ROOT / "docs/examples/mechanisms/arm.scape").read_text()
+    replace = lambda text: (page.mouse.click(*TEXT), page.keyboard.press("ControlOrMeta+a"), page.keyboard.insert_text(text))
+    # Both engines of the window still work for a model without water.
+    replace(dry_text)
+    visit.until("""(text) => {
+      const asked = seen.said.filter((own) => own.do === 'ask' && JSON.parse(own.request).text === text);
+      return asked.some(({ id }) => seen.heard.some((own) => own.kind === 'answer' && own.id === id));
+    }""", dry_text)
+    dry = visit.run("results")
+    assert not dry["failed"] and any(own["name"] == "elbow.q" for own in dry["columns"]), dry
+    # A browser says itself that the file is not there.
+    visit.trouble[:] = [own for own in visit.trouble if "404" not in own]
+    page.context.unroute("**/run/analyses.wasm")
+    replace((ROOT / "docs/examples/mechanisms/buoy.scape").read_text())
+    assert any(own["name"] == "wake.power" for own in visit.run("results")["columns"]), "the next run finds it"
+    print(f"  the buoy ran in {results['took']:.2f} s, and again after a failure to load")
+
+
 def live(visit):
     """A run that is seen while it goes on, waits, gets another input, and is the same as before without all that."""
     page, mouse, keys = visit.page, visit.page.mouse, visit.page.keyboard
@@ -1684,7 +1728,7 @@ def main():
         for name in sys.argv[2:] or ["chromium", "webgpu", "firefox", "webkit"]:
             browser = launch(playwright, name)
             print(f"{name} {browser.version}")
-            works = (loading, parts, files, storage, link, cad, robot, design, runs, motion, live, build, fields, lambda own: help_with_text(own, first), lambda own: check(own, first), without_graphics, with_failures)
+            works = (loading, parts, files, storage, link, cad, robot, design, runs, motion, water, live, build, fields, lambda own: help_with_text(own, first), lambda own: check(own, first), without_graphics, with_failures)
             for work in works:
                 visit = Visit(browser, address, folder, name)
                 try:

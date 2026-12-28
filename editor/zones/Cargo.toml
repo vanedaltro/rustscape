@@ -1,0 +1,21 @@
+# Takes the place of a crate of `jiff` with this name; see `[patch.crates-io]`
+# in the manifest of the editor.
+[package]
+name = "jiff-tzdb-platform"
+description = "Time zones for the desktop only, so that the page of the editor does not contain them"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.98"
+license = "MIT"
+publish = false
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+jiff-tzdb = "1.0.0"
+
+[lints.rust]
+missing_docs = "warn"
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }

@@ -303,6 +303,11 @@ impl Runner {
                     self.said = "Compiling".into();
                 }
             }
+            Event::Larger { text } => {
+                if self.state == State::Beginning {
+                    self.said = text.into();
+                }
+            }
             Event::Progress { time, stop } => {
                 let time = self.shown.unwrap_or(time);
                 if self.state != State::Stopping {

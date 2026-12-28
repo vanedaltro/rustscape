@@ -5,6 +5,7 @@ use std::sync::{Arc, OnceLock};
 
 use super::compiled::{Channel, CompiledModel};
 use super::faults::{CHOSEN, blame};
+use super::foreign::{Foreign, HERE, foreign};
 use super::netlist::Netlist;
 use super::outside::{Outside, is_library, not_loaded};
 use super::parts::{Circuits, Netlists};
@@ -82,6 +83,7 @@ impl Function {
     }
 }
 
+/// Opening a program checks that this build can read it.
 fn is_verilog(path: &Path) -> bool {
     path.extension().is_some_and(|ending| ending == "va") || is_digital(path) || is_mixed(path)
 }
@@ -177,6 +179,9 @@ impl Project {
             && self.units.is_empty()
             && self.devices.is_empty()
             && self.functions.is_empty());
+        if is_verilog(&path) {
+            foreign()?;
+        }
         if self.is_program() || is_verilog(&path) && others {
             let text = "a program in Verilog is a project of its own";
             return Err(Diagnostic::error("invalid-request", text)
@@ -217,6 +222,7 @@ impl Project {
     /// Fails if it cannot be opened or does not end in `.va`, or in `.v` for
     /// digital Verilog, or if the project itself is a program in Verilog-A.
     pub fn add_verilog(&mut self, path: impl Into<PathBuf>) -> Outcome<()> {
+        foreign()?;
         let path = path.into();
         if self.is_digital() {
             if !is_digital(&path) {
@@ -337,10 +343,14 @@ impl Project {
     }
 
     /// Where the analog part of such a program comes from.
-    pub(super) fn source_of(program: &Arc<verilog::Program>, overrides: &[(&str, &str)]) -> Source {
+    pub(super) fn source_of(
+        program: &Arc<verilog::Program>,
+        overrides: &[(&str, &str)],
+    ) -> Result<Source, Diagnostic> {
+        let proof = foreign()?;
         let given = overrides.iter().map(|(name, value)| ((*name).into(), (*value).into()));
-        let text = Text::Verilog(Arc::clone(program));
-        Source { text, given: given.collect(), start: Start::Steady, ..Source::default() }
+        let text = Text::Verilog(Arc::clone(program), proof);
+        Ok(Source { text, given: given.collect(), start: Start::Steady, ..Source::default() })
     }
 
     /// Whether the project is a program in Verilog, digital or not.
@@ -350,7 +360,7 @@ impl Project {
 
     /// The program in Verilog, if the project is one.
     pub(super) fn program(&self) -> Option<&Arc<verilog::Program>> {
-        self.is_program()
+        (HERE && self.is_program())
             .then(|| self.program.get_or_init(|| Arc::new(self.program_files().parse())))
     }
 
@@ -403,6 +413,7 @@ impl Project {
         name: Option<&str>,
         options: UnitOptions,
     ) -> Outcome<Arc<Imported>> {
+        foreign()?;
         if self.is_program() {
             let text = "a program in Verilog is a project of its own and cannot use units";
             return Err(Diagnostic::error("invalid-request", text).into());
@@ -441,6 +452,7 @@ impl Project {
     /// Fails if the file is no such library, or another one has a model with the
     /// same name.
     pub fn add_compiled_models(&mut self, path: impl AsRef<Path>) -> Outcome<Arc<Library>> {
+        foreign()?;
         if self.is_program() {
             let text =
                 "a program in Verilog is a project of its own and cannot use compiled models";
@@ -516,7 +528,8 @@ impl Project {
             .mechanics(self.words.clone());
         let files = self.paths.iter().chain(libraries).fold(files, Files::root);
         let files = self.texts.iter().fold(files, |files, (path, text)| files.source(path, text));
-        let files = self.units.iter().fold(files, |files, unit| {
+        let units = self.units.iter().filter(|_| HERE);
+        let files = units.fold(files, |files, unit| {
             // The place in messages.
             let path = format!("{} as {}", unit.path().display(), unit.name());
             files.external(unit.name(), path, unit.source(), unit.functions().to_vec())
@@ -529,9 +542,12 @@ impl Project {
         };
         let known = |files: Files, own: &Function| own.declare(files).unwrap_or_default();
         let files = self.functions.iter().fold(files, known);
-        let files =
-            if self.devices.is_empty() { files } else { files.foreign(self.devices.clone()) };
-        if modules.is_empty() {
+        let files = if !HERE || self.devices.is_empty() {
+            files
+        } else {
+            files.foreign(self.devices.clone())
+        };
+        if !HERE || modules.is_empty() {
             return files;
         }
         let modules = modules.iter().fold(verilog::Project::new(), verilog::Project::file);
@@ -621,13 +637,14 @@ impl Project {
         let given = overrides.iter().map(|(name, value)| ((*name).into(), (*value).into()));
         let given = given.collect();
         let (text, made) = if let Some(program) = self.program() {
+            let proof = foreign()?;
             // Values for instances become part of the text.
             let made = if overrides.iter().any(|(name, _)| name.contains('.')) {
                 self.program_files().model(&name, overrides)
             } else {
                 program.model(&name, overrides, &verilog::Conditions::default())
             };
-            (Text::Verilog(Arc::clone(program)), made.map(|model| (model, Vec::new())))
+            (Text::Verilog(Arc::clone(program), proof), made.map(|model| (model, Vec::new())))
         } else {
             {
                 let made = self.files().model_with_faults(&name, overrides, faults);
@@ -718,7 +735,7 @@ pub(super) struct Source {
     start: Start,
     /// The simulation units and compiled models in the model.
     units: Outside,
-    netlist: Option<Arc<crate::spice::Netlist>>,
+    netlist: Option<(Arc<spice::Netlist>, Foreign)>,
     /// The faults that were chosen.
     faults: Vec<ChosenFault>,
 }
@@ -726,15 +743,15 @@ pub(super) struct Source {
 #[derive(Debug)]
 enum Text {
     Scape(Arc<Files>),
-    Verilog(Arc<verilog::Program>),
+    Verilog(Arc<verilog::Program>, Foreign),
     /// The model was built by a program, from this component.
     Built(Box<crate::Library>, crate::ComponentId),
     /// Nothing but the equations is known.
     None,
 }
 
-impl From<Arc<crate::spice::Netlist>> for Source {
-    fn from(netlist: Arc<crate::spice::Netlist>) -> Self {
+impl From<(Arc<spice::Netlist>, Foreign)> for Source {
+    fn from(netlist: (Arc<spice::Netlist>, Foreign)) -> Self {
         Self { netlist: Some(netlist), ..Self::default() }
     }
 }
@@ -769,12 +786,12 @@ impl Source {
     /// Adds the source line to a message, if it is known.
     pub fn with_line(&self, message: Diagnostic) -> Diagnostic {
         let message = match &self.netlist {
-            Some(netlist) => netlist.explain(message),
+            Some((netlist, _)) => netlist.explain(message),
             None => message,
         };
         let mut message = match &self.text {
             Text::Scape(files) => files.with_line(message),
-            Text::Verilog(program) => program.with_line(message),
+            Text::Verilog(program, _) => program.with_line(message),
             Text::Built(..) | Text::None => message,
         };
         if let (None, Some((Origin::Source { file, .. }, _))) =
@@ -806,7 +823,7 @@ impl Source {
                 Diagram::new(files, name, &given, levels).map_err(|errors| self.explain(errors))
             }
             Text::Built(library, component) => Ok(Diagram::of(library, *component, levels)?),
-            Text::Verilog(_) | Text::None => {
+            Text::Verilog(..) | Text::None => {
                 let text = format!("`{name}` was not made from components, so it has no diagram");
                 Err(Diagnostic::error("not-drawable", text).into())
             }

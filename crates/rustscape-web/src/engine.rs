@@ -313,7 +313,9 @@ impl Engine {
     }
 
     /// Answers a request in JSON, with JSON except for a table. An answer has
-    /// the field `ok`; if it is false, `messages` say why.
+    /// the field `ok`; if it is false, `messages` say why. With the field
+    /// `lacks`, a model needs something that only the larger build has, and the
+    /// answer is not to be used.
     #[must_use]
     pub fn answer(&mut self, request: &[u8]) -> Vec<u8> {
         let answer = match serde_json::from_slice(request) {
@@ -324,6 +326,10 @@ impl Engine {
             },
             Ok(request) => self.work(request).unwrap_or_else(|error| reply::failed(&error)),
         };
+        let mut answer = answer;
+        if rustscape::multibody::lacks_water() {
+            answer["lacks"] = "water".into();
+        }
         answer.to_string().into_bytes()
     }
 

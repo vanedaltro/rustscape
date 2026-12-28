@@ -5,6 +5,7 @@ use std::io::{BufWriter, Write};
 use std::path::Path;
 use std::sync::Arc;
 
+use super::foreign::{Foreign, foreign};
 use super::project::Source;
 use super::{CompileOptions, CompiledModel, Error, Model, Options, Outcome, Results, Simulation};
 use crate::compiler::InputDerivative;
@@ -43,6 +44,7 @@ use crate::{Diagnostic, Initial, Library, Priority};
 #[derive(Debug, Clone)]
 pub struct Netlist {
     netlist: Arc<spice::Netlist>,
+    proof: Foreign,
 }
 
 /// Finds a dialect of netlists by its name: `ngspice`, `ltspice` or `pspice`.
@@ -183,8 +185,9 @@ impl Netlist {
     ///
     /// Fails with all mistakes that were found.
     pub fn open(path: impl AsRef<Path>, options: &spice::Options) -> Outcome<Self> {
+        let proof = foreign()?;
         let netlist = spice::Netlist::open(path, options)?;
-        Ok(Self { netlist: Arc::new(netlist) })
+        Ok(Self { netlist: Arc::new(netlist), proof })
     }
 
     /// Reads a text. `name` stands for its file in messages.
@@ -193,8 +196,9 @@ impl Netlist {
     ///
     /// Fails with all mistakes that were found.
     pub fn from_text(name: &str, text: &str, options: &spice::Options) -> Outcome<Self> {
+        let proof = foreign()?;
         let netlist = spice::Netlist::parse(name, text, options)?;
-        Ok(Self { netlist: Arc::new(netlist) })
+        Ok(Self { netlist: Arc::new(netlist), proof })
     }
 
     /// Whether a file has an ending that netlists usually have.
@@ -296,7 +300,7 @@ impl Netlist {
                 want(name, *value, if *firm { Priority::High } else { Priority::Low });
             }
         }
-        let source = Source::from(Arc::clone(&self.netlist));
+        let source = Source::from((Arc::clone(&self.netlist), self.proof));
         Ok((Model::from_parts(model, Arc::new(source)), circuit))
     }
 

@@ -79,6 +79,8 @@ Whatever a program can do belongs into `rustscape::session` first, with the same
 - `licences.txt` has the terms of all crates in the engine and of the fonts. The build collects it, and fails if a crate comes without a file with its licence.
 - `site/share.png` is what other sites show for a link. `site/check/share.py` makes it from the front page; run it when that changes.
 
+[The engines of the pages](docs/architecture.md#the-engines-of-the-pages) says how large the engine may be and where new code goes.
+
 A browser has no threads, clock, files, programs or libraries. Code that all targets share asks for them only where it can go on without them, as `crates/rustscape-solve/src/clock.rs` does.
 
 The examples of the page are listed in `site/run/examples.txt`. `just site-compare` runs all of them with the engine for the browser, in Node.js, and with the command line, and names the variable that differs most where it is by more than the tolerance. None should: the engine computes functions such as `exp` with `libm` on every system, because those of the systems differ in their last digits. `node site/check/parts.mjs` tests parts of the page without a browser. `site/check/page.py` uses the page in a real browser; it needs Playwright. `site/check/site.py` opens all other pages in the same way, and fails if one asks another host for anything or does not fit a telephone.

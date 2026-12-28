@@ -9,7 +9,7 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-rustscape.workspace = true
+rustscape = { workspace = true, features = ["foreign", "water"] }
 
 [lints]
 workspace = true

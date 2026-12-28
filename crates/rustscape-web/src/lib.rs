@@ -20,7 +20,8 @@
 //!
 //! Everybody who runs a model loads the engine. Analyses that only some need, such
 //! as the search for the best design, are in a second build with the feature
-//! `analyses`, which a page loads when somebody first asks for one.
+//! `analyses`, which a page loads when somebody first asks for one, or when a
+//! model has bodies in water: only that build has the feature `water`.
 //!
 //! # What a browser does not have
 //!

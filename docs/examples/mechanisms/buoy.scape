@@ -1,0 +1,21 @@
+mechanism buoy
+    % A sphere that swings up and down in water
+    % It has 10 m across, floats half under water and is let go 1 m above its
+    % rest. The numbers of `wake` only show how a memory of the water is written.
+    parameters
+        m = {261.8, 't'};  % As much as the water that it displaces
+    end
+    bodies
+        ball = sphere(m, {5, 'm'});
+    end
+    joints
+        heave = prismatic(ground, ball, [0 0 1], start = {1, 'm'});
+    end
+    contacts
+        water = added_mass(ball, mass = m/2 * [0 0 0; 0 0 0; 0 0 1]);
+        lift = buoyancy(ball, stiffness = {[0 0 0; 0 0 0; 0 0 770], 'kN/m'}, ...
+            lift = m * {9.80665, 'm/s^2'});
+        wake = memory(ball, rates = {[-0.8 1 -1 -0.8], '1/s'}, ...
+            from_v = {[0 0 200; 0 0 0], 'kN/m'}, force = [0 0 1; 0 0 0]);
+    end
+end

@@ -7,6 +7,7 @@ use rustscape_ir::Diagnostic;
 
 use crate::curve::Curve;
 use crate::joint::{Law, Motion};
+use crate::kept::Kept;
 use crate::mass::{Inertia, MassProperties};
 use crate::math::{Frame, Scalar, Spatial, Vector, constant, dot, from_quaternion, turn, unit};
 use crate::mechanism::{Mechanism, invalid, part};
@@ -53,7 +54,7 @@ pub(crate) struct Layout {
     pub positions: usize,
     pub velocities: usize,
     /// The added masses of bodies in water.
-    pub carried: Vec<Carried>,
+    pub carried: Kept<Carried>,
 }
 
 /// The order in which the joints lead away from the ground.
@@ -128,7 +129,7 @@ impl Layout {
             joints: vec![0..0; mechanism.joints.len()],
             positions,
             velocities,
-            carried: Vec::new(),
+            carried: Kept::new(),
         };
         for joint in order {
             let connection = &mechanism.joints[joint];
@@ -173,7 +174,7 @@ impl Layout {
         for segment in &mut layout.segments {
             segment.inertia = segment.mass.about_origin();
         }
-        layout.carried = carried(mechanism, &layout);
+        layout.carried = carried(mechanism, &layout).into();
         Ok(layout)
     }
 

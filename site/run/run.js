@@ -89,6 +89,15 @@ const HEARD = {
     enter('running', 'Preparing the model');
     timer = setTimeout(() => stop(`The run was stopped after ${SECONDS} seconds.`), SECONDS * 1000);
   },
+  /** The engine lacks something for the model, and another one is loaded in its
+   * place. That can take long and does not count as a part of the run. */
+  larger({ text }) {
+    checked();
+    // It can also be for a check, for which a run that was asked for waits.
+    if (mode !== 'running' && mode !== 'loading') return;
+    clearTimeout(timer);
+    enter('loading', text);
+  },
   progress({ time, stop: until }) {
     if (mode === 'running') $('state').textContent = `Running: ${Math.floor(100 * time / until)}%`;
   },

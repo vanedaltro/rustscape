@@ -141,7 +141,7 @@ fn compile() -> Result<PathBuf, String> {
 }
 
 /// How many bytes a file has with gzip.
-fn compressed(bytes: &[u8]) -> std::io::Result<usize> {
+pub fn compressed(bytes: &[u8]) -> std::io::Result<usize> {
     let mut small = GzEncoder::new(Vec::new(), Compression::best());
     small.write_all(bytes)?;
     Ok(small.finish()?.len())

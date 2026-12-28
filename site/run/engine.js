@@ -7,11 +7,17 @@ export class Engine {
     const made = source instanceof Response
       ? await WebAssembly.instantiateStreaming(source)
       : await WebAssembly.instantiate(source);
-    return new Engine(made.instance.exports);
+    return new Engine(made.instance.exports, made.module);
   }
 
-  constructor(calls) {
+  /** The same engine from its beginning, without loading anything. */
+  async anew() {
+    return new Engine((await WebAssembly.instantiate(this.module)).exports, this.module);
+  }
+
+  constructor(calls, module) {
     this.calls = calls;
+    this.module = module;
     calls.prepare();
   }
 
@@ -74,6 +80,10 @@ export class Engine {
     return new TextDecoder().decode(this.bytes(this.calls.problem(), this.calls.problem_length()));
   }
 }
+
+/** Whether an answer in JSON says that the engine lacks something for the
+ * request. In a text of somebody, a quote has a backslash before it. */
+export const lacks = (answer) => answer.includes('"lacks":');
 
 /** The names of the packages that a text uses, with those that they need. */
 export function needed(text, packages) {

@@ -11,6 +11,7 @@ use rustscape_ir::{
     NodeRef, Order,
 };
 
+use super::foreign::foreign;
 use super::netlist::Netlist;
 use crate::language::model::{Supplied, Supplier, Supply};
 use crate::spice::{self, Options};
@@ -44,10 +45,12 @@ impl Supplier for Netlists {
         if std::fs::File::open(path).is_ok_and(|file| !defines(file)) {
             return Ok(Vec::new());
         }
+        foreign().map_err(|error| vec![error])?;
         spice::Netlist::open(path, &self.0).map(supplied)
     }
 
     fn parse(&self, name: &str, text: &str) -> Result<Vec<Supplied>, Vec<Diagnostic>> {
+        foreign().map_err(|error| vec![error])?;
         spice::Netlist::parse(name, text, &self.0).map(supplied)
     }
 }

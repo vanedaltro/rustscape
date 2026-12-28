@@ -11,6 +11,13 @@ keywords.workspace = true
 categories = ["development-tools", "simulation"]
 exclude.workspace = true
 
+[features]
+default = ["foreign", "water"]
+# Verilog-A and parts of others beside models in Scape. Without it, only
+# `Texts` is of use, as in the engine for the pages.
+foreign = ["rustscape/foreign"]
+water = ["rustscape/water"]
+
 [dependencies]
 rustscape.workspace = true
 serde_json.workspace = true
