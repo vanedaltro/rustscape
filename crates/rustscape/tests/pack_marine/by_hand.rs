@@ -76,15 +76,15 @@ pub fn latched(w: f64, height: f64, damping: f64, hold: f64, periods: usize) -> 
         std::array::from_fn(|i| x[i] + h / 6.0 * (a[i] + 2.0 * b[i] + 2.0 * c[i] + d[i]))
     };
     let period = 2.0 * PI / w;
-    let stop = period * f64::from(u32::try_from(periods).unwrap());
+    let finish = period * f64::from(u32::try_from(periods).unwrap());
     let (mut t, mut x) = (0.0, [0.0; 5]);
     // Until when it is held, and the direction in which it moved.
     let (mut until, mut direction) = (None, 0.0);
     let mut before = None;
-    while t < stop {
-        let mut h = 1e-3_f64.min(stop - t);
-        if before.is_none() && t + h > stop - period {
-            h = stop - period - t;
+    while t < finish {
+        let mut h = 1e-3_f64.min(finish - t);
+        if before.is_none() && t + h > finish - period {
+            h = finish - period - t;
         }
         if let Some(end) = until {
             h = h.min(end - t);
@@ -117,7 +117,7 @@ pub fn latched(w: f64, height: f64, damping: f64, hold: f64, periods: usize) -> 
             x = next;
             t += h;
         }
-        if before.is_none() && t >= stop - period - 1e-9 {
+        if before.is_none() && t >= finish - period - 1e-9 {
             before = Some(x[4]);
         }
     }

@@ -56,6 +56,14 @@ branches
     i_M : M.i -> *;
 end
 
+intermediates(Access = private, Energy = stored)
+    nothing = {0, 'J'};
+end
+
+intermediates(Access = private, Energy = lost)
+    none = {0, 'W'};
+end
+
 equations
     assert(window > {0, 's'}, 'window must be greater than 0 s');
     v == {0, 'V'};

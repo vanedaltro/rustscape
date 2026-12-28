@@ -25,7 +25,7 @@ fn the_generator_gets_the_force_and_the_line_the_rest() {
         let voltage = 1000.0 - 0.1 * i;
         let heat = 200.0 + 2.0 * 150.0 + 5e-3 * 150.0 * 150.0;
         near(value(&own, "y.i"), i, 1e-6);
-        near(value(&own, "x.absorbed"), 0.5 * (2000.0 * i + 2000.0 * 1000.0 / 300.0), 1e-6);
+        near(value(&own, "x.absorbed"), f64::midpoint(2000.0 * i, 2000.0 * 1000.0 / 300.0), 1e-6);
         near(value(&own, "y.delivered"), voltage * i - heat, 1e-6);
         near(value(&own, "y.heat"), heat, 1e-6);
         near(value(&own, "line.i"), (voltage * i - heat) / 2000.0, 1e-6);

@@ -4,7 +4,7 @@ component buoy_in_a_sea
     % other, and the accumulators cannot even out all of it.
     %
     % Run: 120 s
-    % Expect: meter.mean = 3.1e4 W
+    % Expect: meter.mean = 3.04e4 W
 
     parameters(ExternalAccess = observe)
         [heights, frequencies, phases] = marine.waves.sea({2, 'm'}, {8, 's'}, 40);  % Amplitudes, frequencies and phases of the waves

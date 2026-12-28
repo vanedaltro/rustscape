@@ -14,6 +14,8 @@ holds the current with a controller that has a proportional and an integral part
 **Equations:** the wanted current out of the generator is F/K, but at most i\_max. With the error d between this
 and the current, the voltage of p above n is -(b L d + b^2 L/4 times the integral of d) with b = bandwidth. The
 power that enters at p and n leaves at P and N except for heat = P\_fixed + V\_drop \|i\| + R\_on i^2.
+The controller does not know the induced voltage, so a little current goes before the wanted one: the rod feels as if it
+had 4 K^2/(L bandwidth^2) more mass, which is 1.6 t with the default values.
 Energy: stores none, and gives heat away as a loss.
 Limits: the voltage of P above N must be greater than 0. The run warns if the generator would need more than
 this voltage. A force of the losses in the iron of the generator comes on top of F.

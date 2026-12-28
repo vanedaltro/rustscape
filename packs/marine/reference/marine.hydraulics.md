@@ -8,7 +8,7 @@ Hydraulic power take-off
 A cylinder between R and C pumps oil through four check valves into an accumulator with a high pressure. From
 there a motor with a generator takes an even flow, and the oil returns to an accumulator with a low pressure. The generator gives its power at p and n.
 
-**Assumptions:** the oil keeps its temperature, and the pipes are short: they belong to the volumes. The cylinder has a rod on one
+**Assumptions:** the oil keeps its temperature. The pipes are short: each side of the cylinder has one, which is a volume V\_line without friction. The cylinder has a rod on one
 side, so both strokes push with different forces. The volume that the rod takes comes from the low accumulator.
 
 **Equations:** those of its parts. Once the pressures are even, the force on the body has almost the same size at any speed, about
@@ -39,6 +39,8 @@ The default values are round numbers for marine.bodies.round\_float in waves wit
 | --- | --- | --- |
 | `x` | `m` | Position of the rod, zero in the middle, x |
 | `p_high` | `Pa` | Pressure in front of the motor, absolute, ph |
+| `p_low` | `Pa` | Pressure behind it, absolute, pl |
+| `w` | `rad/s` | Speed of the motor, w |
 | `absorbed` | `W` | Power that the body gives to the rod, Pm |
 | `delivered` | `W` | Power that leaves at p and n, Pe |
 | `heat` | `W` | Power of the losses, heat |
@@ -51,6 +53,7 @@ The default values are round numbers for marine.bodies.round\_float in waves wit
 | `friction` | `3` | `kN` | Friction of the seals of the cylinder |
 | `leak` | `0.5` | `ml/(s*bar)` | Flow past the piston for each pressure difference |
 | `area_valve` | `2000` | `mm^2` | Area of each check valve |
+| `V_line` | `5` | `l` | Volume of the pipe between each side of the cylinder and its valves |
 | `V_high` | `300` | `l` | Volume of the gas in the high accumulator without oil |
 | `p_gas_high` | `50` | `bar` | Absolute pressure of the gas then |
 | `V_low` | `300` | `l` | Volume of the gas in the low accumulator without oil |
@@ -73,6 +76,8 @@ The default values are round numbers for marine.bodies.round\_float in waves wit
 | `cylinder` | `fluid_power.cylinders.cylinder` | at(1, 3) |
 | `push` | `foundation.mechanical.sensors.force` | at(0, 3) |
 | `way` | `foundation.mechanical.sensors.translational_motion` | at(0, 1) |
+| `line_A` | `foundation.isothermal_liquid.elements.constant_volume_chamber` | at(2, 2) |
+| `line_B` | `foundation.isothermal_liquid.elements.constant_volume_chamber` | at(2, 4) |
 | `suck_A` | `fluid_power.valves.check_valve` | at(3, 4) |
 | `suck_B` | `fluid_power.valves.check_valve` | at(4, 4) |
 | `press_A` | `fluid_power.valves.check_valve` | at(3, 2) |
@@ -90,8 +95,8 @@ connections
     connect(R, push.R, way.R);
     connect(push.C, cylinder.R);
     connect(C, cylinder.C, way.C);
-    connect(cylinder.A, suck_A.B, press_A.A);
-    connect(cylinder.B, suck_B.B, press_B.A);
+    connect(cylinder.A, line_A.A, suck_A.B, press_A.A);
+    connect(cylinder.B, line_B.A, suck_B.B, press_B.A);
     connect(press_A.B, press_B.B, high.A, relief.A, motor.A);
     connect(oil.A, suck_A.A, suck_B.A, low.A, relief.B, motor.B);
     connect(u, motor.u);
@@ -108,6 +113,8 @@ equations
     assert(friction >= {0, 'N'}, 'friction must be 0 N or more');
     x == way.P;
     p_high == high.p;
+    p_low == low.p;
+    w == generator.w;
     absorbed == push.F * way.V;
     delivered == -generator.v * generator.i;
     heat == cylinder.heat + suck_A.heat + suck_B.heat + press_A.heat + press_B.heat + high.heat + low.heat + relief.heat + motor.heat + generator.loss;

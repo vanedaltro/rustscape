@@ -51,11 +51,13 @@ pub fn search(sections: &str, vary: &[&str], goal: &str, stop: f64) -> (Vec<f64>
     let options = Options { rtol: 1e-6, atol: 1e-8, ..Options::until(stop) };
     let run = model.simulate(&options).unwrap_or_else(|error| panic!("{error}"));
     let mut texts = DesignTexts::default();
-    vary.iter().for_each(|own| texts.vary(*own));
+    for own in vary {
+        texts.vary(*own);
+    }
     texts.goal(goal);
     let question =
         texts.question(&described, run.model(), true).unwrap_or_else(|error| panic!("{error}"));
-    let found = run.optimise(&question.problem(), &OptimiseOptions::default()).unwrap();
+    let found = run.optimise(question.problem(), &OptimiseOptions::default()).unwrap();
     let best = found.best();
     assert!(best.kept, "{found}");
     let chosen = best.parameters.iter().map(|own| own.value).collect();

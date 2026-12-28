@@ -106,8 +106,8 @@ fn the_accumulator_evens_out_the_strokes() {
     let own = run(&driven(parameters, 0.45, 8.0, 2.0), &options);
     let results = own.results();
     let (times, p) = (results.times().unwrap(), results.column("x.p_high").unwrap());
-    let last = times.iter().zip(p.iter()).filter(|own| *own.0 > 232.0).map(|own| *own.1);
-    let (low, high) = last.fold((f64::MAX, 0.0_f64), |a, p| (a.0.min(p), a.1.max(p)));
+    let period = times.iter().zip(p.iter()).filter(|own| *own.0 > 232.0).map(|own| *own.1);
+    let (low, high) = period.fold((f64::MAX, 0.0_f64), |a, p| (a.0.min(p), a.1.max(p)));
     let mean = f64::midpoint(low, high);
     let (stroke, lost) = pumped(0.45, 8.0, value(&own, "p_low"), mean);
     // The flow is a half wave of a sine, and the motor takes its mean evenly: this share of a

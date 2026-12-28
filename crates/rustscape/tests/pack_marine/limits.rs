@@ -3,7 +3,10 @@
 use crate::PACKS;
 use crate::bench::refuses;
 
-const PARTS: &[(&str, &str, &[(&str, &str)])] = &[
+/// A part, its nodes, and parameters with what the message says about them.
+type Refused = (&'static str, &'static str, &'static [(&'static str, &'static str)]);
+
+const PARTS: &[Refused] = &[
     (
         "bodies.round_float",
         "R",
@@ -105,7 +108,7 @@ fn functions_refuse_what_has_no_answer() {
         let text = format!(
             "parameters\n a = marine.tuning.{call};\nend\nvariables\n x = 0;\nend\nequations\n x == a;\nend"
         );
-        let error = crate::bench::try_compile(PACKS, &text).err().expect(call);
+        let error = crate::bench::try_compile(PACKS, &text).expect_err(call);
         assert!(error.contains(message), "{call}: {error}");
     }
 }

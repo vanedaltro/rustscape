@@ -110,3 +110,37 @@ fn a_brake_can_be_too_strong_or_too_weak() {
     let own = run(&held(0.5, 2.5e5, "F_max = {50, 'kN'}"), &accurate(20.0));
     assert!(own.warnings().iter().any(|own| own.message.contains("a real one would slip")));
 }
+
+/// In an irregular sea, one fixed time still gives much more than the best resistor alone. Both
+/// were chosen for this sea, which no real control knows before.
+#[test]
+fn latching_gains_in_an_irregular_sea() {
+    let taken = |load: f64, latch: &str, wires: &str| {
+        let text = format!(
+            "parameters
+               [heights, frequencies, phases] = M.waves.sea({{1.2, 'm'}}, {{8, 's'}}, 40);
+             end
+             components
+               float = M.bodies.round_float(heights = heights, frequencies = frequencies,
+                 phases = phases, soft_start = {{16, 's'}});
+               x = M.generators.linear_generator; load = EE.resistor(R = {{{load}, 'Ohm'}}); {latch}
+             end
+             connections
+               connect(float.R, x.R); connect(x.C, *);
+               connect(x.p, load.p); connect(x.n, load.n, *); {wires}
+             end
+             variables
+               taken = {{0, 'W'}};
+             end
+             equations
+               taken == integ(load.v*load.i, {{160, 's'}})/{{160, 's'}};
+             end"
+        );
+        value(&run(&text, &Options { rtol: 1e-6, atol: 1e-8, ..accurate(200.0) }), "taken")
+    };
+    let alone = [6.0, 8.0, 10.0].map(|load| taken(load, "", "")).into_iter().fold(0.0, f64::max);
+    let brake = "brake = M.brakes.latch(hold_time = {1.2, 's'});";
+    let held = taken(15.0, brake, "connect(brake.R, float.R); connect(brake.C, *);");
+    println!("{held} W held, {alone} W alone");
+    assert!(held > 1.5 * alone && held < 1.7 * alone, "{held} {alone}");
+}

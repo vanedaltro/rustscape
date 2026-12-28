@@ -279,6 +279,17 @@ These external programs were run for comparison only. None of their code is part
 
 The default values of parts are round numbers of our own, typical of such parts, and belong to no product.
 
+## Power from waves
+
+Used by the package `packs/marine`. All of it is general knowledge in our own words and code. These works describe the methods and were not read for this:
+
+- The most power that a body can take from a wave, the best damping, and resonance by control: J. Falnes, *Ocean Waves and Oscillating Systems*, Cambridge University Press (2002).
+- Holding a body for a part of each wave: K. Budal and J. Falnes, *A resonant point absorber of ocean-wave power*, Nature 256, 478 (1975).
+- Force of the waves on a round body from its damping: M. D. Haskind (1957), and J. N. Newman, Journal of Ship Research 6, 10 (1962).
+- Spectrum of the sea: W. J. Pierson and L. Moskowitz, Journal of Geophysical Research 69, 5181 (1964).
+
+The memory of the water in `round_float` is a simple curve of our own. The default values are round numbers of our own and belong to no product.
+
 ## Waves
 
 Used by the crate `rustscape-waves`. Methods, in our own words and code; these works describe them and were not read for this unless it is said:

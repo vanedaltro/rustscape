@@ -8,6 +8,10 @@ Licence: MIT
 
 Uses: electrical 0.1.0, fluid\_power 0.1.0
 
+## Guides
+
+- [Power from waves](guides/start.md)
+
 ## [marine.bodies](marine.bodies.md)
 
 | Name | Meaning |

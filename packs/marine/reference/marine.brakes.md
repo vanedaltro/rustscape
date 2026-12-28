@@ -17,8 +17,9 @@ marine.tuning.hold\_time gives a first value. In an irregular sea nobody knows t
 guess. at\_force uses only the force on the brake, which can be measured. by\_signal leaves the choice to another part. If
 that part looks at waves that have not arrived, it needs a forecast that a real converter does not have.
 Energy: stores none and loses none.
-Limits: R needs a mass. With at\_force, a body stays held for as long as the sea is too weak for release\_force. The
-run warns above F\_max, where a real brake would slip.
+Limits: R needs a mass. With at\_force, the brake opens at once if the force is already above release\_force when it closes, and
+a body stays held for as long as the sea is too weak for release\_force. So this number must be a little below the largest force of
+the waves. The run warns above F\_max, where a real brake would slip.
 The default values are round numbers for marine.bodies.round\_float in waves of 8 s.
 
 | Node | Domain | Meaning |

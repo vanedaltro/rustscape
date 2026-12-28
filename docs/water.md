@@ -12,7 +12,7 @@ The folder [`docs/examples/water`](examples/water) has a sphere of 10 m diameter
 $ rustscape waves write sphere --repair --error 0.03 -o sphere.scape
 ```
 
-It is a component with a port `R` on the body, to which a spring, a damper or a generator can be connected. Lifted by one metre and released, it swings:
+It is a component with a port `R` on the body, to which a spring, a damper or a generator can be connected. The package [marine](../packs/marine/docs/start.md) has generators, hydraulics and control that take power from it. Lifted by one metre and released, it swings:
 
 ```console
 $ rustscape run sphere.scape --set 'z0=1 m' --stop '20 s' --record z

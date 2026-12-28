@@ -34,7 +34,7 @@ component buoy_in_a_sea
 end
 ```
 
-After 120 s, `meter.mean` is 3.1e4 W.
+After 120 s, `meter.mean` is 3.04e4 W.
 
 ## A buoy with a linear generator and a resistor
 

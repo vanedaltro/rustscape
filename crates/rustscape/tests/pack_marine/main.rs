@@ -96,8 +96,8 @@ fn audit(run: &Simulation, givers: &[&str]) {
     let most = report.accounts.iter().map(|own| own.exchanged).fold(0.0, f64::max);
     for own in &report.accounts {
         assert!(own.resolved || own.component == "body", "`{}`\n{report}", own.component);
-        let gives = own.supplied > 1e-6 * most;
-        assert!(!gives || givers.contains(&own.component.as_str()), "{}\n{report}", own.component);
+        let source = own.supplied > 1e-6 * most;
+        assert!(!source || givers.contains(&own.component.as_str()), "{}\n{report}", own.component);
         assert!(own.mismatch.unwrap_or(0.0) <= 1e-4 * most, "{}\n{report}", own.component);
     }
     if report.accounts.iter().any(|own| !own.resolved) {
