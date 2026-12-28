@@ -121,6 +121,8 @@ The limits in `xtask/src/site/mod.rs` count bytes with gzip, because that is wha
 
 With `Kept`, the usual engine still knows the words, so completion and descriptions work. When a mechanism is built with one of them, the answer has the field `lacks`. The worker then loads the larger engine, gives it the same packages and CAD files, and asks again, so a page never sees that answer; it hears only a message to show while it waits. This covers runs, checks, questions of the model editor and models from links, without any list of words in JavaScript.
 
+An engine that lacked something once says so in every later answer, because it keeps what it read of a text. So the worker goes on with a new usual engine if the larger one cannot be loaded, and models without water still run. Results are asked from the engine that made them, also after another one took its place for a new text.
+
 Both features are on by default. Crates of this repository that need them name them, because the workspace turns default features off. `cargo xtask site compare` runs a model of each kind and fails if the usual engine lacks something for a model without water.
 
 To see what the bytes are, build with `CARGO_PROFILE_WEB_STRIP=debuginfo`, which keeps the names of functions, and add up their sizes, for example with `twiggy`. The model editor in `editor` has a limit of its own. For it, `editor/zones` takes the place of a crate that would put the time zones of the world into the page.
