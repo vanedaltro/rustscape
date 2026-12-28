@@ -173,6 +173,11 @@ scenario-compare *files:
 python *options: scenario
     {{ python_command }} crates/rustscape-python/check.py {{ options }}
 
+# Compute the notebook of the tutorial with a kernel of Jupyter; `just notebook --write` saves its outputs
+[group('bindings')]
+notebook *options:
+    {{ python_command }} crates/rustscape-python/check.py --notebook {{ options }}
+
 # Write the header of the C interface again
 [group('check')]
 header:
