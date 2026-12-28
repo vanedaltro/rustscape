@@ -132,6 +132,9 @@ pub fn check_page(name: &str, least: usize, here: &Directory, folder: &Path) {
         if let Some(tests) = part.strip_prefix("toml\n").filter(|own| own.contains("[[test]]")) {
             here.write(&format!("{model}.test.toml"), tests);
         }
+        if let Some(table) = part.strip_prefix("csv\n") {
+            here.write("measured.csv", table);
+        }
         if let Some(problem) = part.strip_prefix("json\n").filter(|own| own.contains("\"vary\"")) {
             here.write("problem.json", problem);
         }

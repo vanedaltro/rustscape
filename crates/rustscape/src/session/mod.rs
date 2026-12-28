@@ -125,6 +125,12 @@
 //! connections and draws what differs, and [`Project::add_revision`] reads one of
 //! them from a commit. See `docs/model-tests.md`.
 //!
+//! # Fits to measurements
+//!
+//! [`fit`] finds parameters with which runs agree best with measured values.
+//! [`MeasuredTable`] reads such values from the text of a file and asks where it has two
+//! meanings, and [`FitTexts`] reads questions that people write, like `rustscape fit`.
+//!
 //! # Functions of the program
 //!
 //! An input can follow a function. If it fails, the run stops and the error
@@ -207,6 +213,7 @@ mod results;
 mod signals;
 mod simulation;
 mod split;
+mod table;
 mod view;
 
 pub use analysis::{
@@ -244,10 +251,16 @@ pub use picture::{PartsPicture, mesh_picture};
 pub use places::{SplitPlace, SplitPlaces};
 pub use project::{Model, Project};
 pub use quantity::{density, hertz, seconds};
-pub use question::{AnswerFormat, DesignQuestion, DesignTexts};
+pub use question::{
+    AnswerFormat, DesignQuestion, DesignTexts, FitError, FitInput, FitPoint, FitQuestion,
+    FitSeries, FitTexts, FitTrial, FittedSeries, FoundFit, PointUse, TrialTexts,
+};
 pub use results::{Format, Results};
 pub use simulation::{Simulation, Snapshot};
 pub use split::{CouplerError, SplitModel, SplitReport, SplitSimulation};
+pub use table::{
+    ClockForm, ColumnKind, DateOrder, MeasuredTable, TableColumn, TableQuestion, TableReading,
+};
 pub use view::{BoundedView, ViewOptions};
 
 pub use crate::analysis::{

@@ -477,3 +477,144 @@ fn warnings_about_the_runs_are_passed_on() {
     near(found.value("k").unwrap(), 1.5, 1e-4);
     assert!(text(&found.warnings).contains("pairs of slightly different runs"));
 }
+
+/// Two capacitors, each charged through a resistor of its own.
+#[test]
+fn pairs_that_hide_each_other_are_named_as_pairs() {
+    let model = single(|c| {
+        for k in 1..=2 {
+            let r = c.parameter(&format!("R{k}"), 2.0, "kOhm")?;
+            let capacitance = c.parameter(&format!("C{k}"), 100.0 * f64::from(k), "uF")?;
+            let v = c.variable(&format!("v{k}"), "V")?;
+            c.initial(&v, q(0.0, "V"), Priority::High)?;
+            c.equation(capacitance * v.der(), (q(5.0, "V") - &v) / r)?;
+        }
+        Ok(())
+    });
+    let names = ["R1", "R2", "C1", "C2"];
+    let truth = experiment(&model, &names);
+    let times = regular(40, 0.02);
+    for seed in 0..10 {
+        let measurements = vec![
+            measured(&truth, "v1", &times, 0.02, seed),
+            measured(&truth, "v2", &times, 0.02, seed + 100),
+        ];
+        let trial = Trial { experiment: truth.clone(), measurements };
+        let unknowns = names.map(Unknown::new);
+        let found = fit(&[trial], &unknowns, &FitOptions::default()).unwrap();
+        assert_eq!(found.undetermined, [["R1", "C1"], ["R2", "C2"]], "{found}");
+        assert!(found.parameters.iter().all(|own| own.interval.is_none()), "{found}");
+        assert_eq!(found.patterns, []);
+        let codes: Vec<_> = found.warnings.iter().map(|own| own.code.as_deref()).collect();
+        assert_eq!(codes, [Some("not-determined"); 2]);
+    }
+}
+
+/// The first one of a pair ends at its bound, which says nothing about the other one.
+#[test]
+fn a_bound_does_not_determine_what_hides_behind_it() {
+    let truth = experiment(&charging(), &["R", "C"]);
+    for seed in 0..10 {
+        let data = measured(&truth, "v", &regular(40, 0.02), 0.01, seed);
+        let trial = Trial { experiment: truth.clone(), measurements: vec![data] };
+        let unknowns =
+            [Unknown::new("R").from(800.0).within(100.0, 1000.0), Unknown::new("C").from(1e-6)];
+        let found = fit(&[trial], &unknowns, &FitOptions::default()).unwrap();
+        assert_eq!(found.undetermined, [["R", "C"]], "{seed}: {found}");
+        assert!(found.parameters.iter().all(|own| own.interval.is_none()), "{seed}: {found}");
+        let codes: Vec<_> = found.warnings.iter().map(|own| own.code.as_deref()).collect();
+        assert_eq!(codes, [Some("not-determined")], "{seed}: {found}");
+    }
+}
+
+/// Not many values are needed to see that a model is too low in the middle.
+#[test]
+fn a_pattern_is_found_in_few_values() {
+    let truth = experiment(&charging(), &["R"]);
+    let mut data = measured(&truth, "v", &regular(26, 0.04), 0.001, 5);
+    for (time, value) in &mut data.points {
+        *value += 0.3 * (*time - 0.3) * (0.8 - *time);
+    }
+    let trial = Trial { experiment: truth, measurements: vec![data] };
+    let found = fit(&[trial], &[Unknown::new("R")], &FitOptions::default()).unwrap();
+    assert_eq!(found.patterns.len(), 1, "{:?}", found.residuals);
+}
+
+/// Something swings that is not in the model.
+#[test]
+fn a_model_that_cannot_follow_is_found() {
+    let truth = experiment(&charging(), &["R"]);
+    let times = regular(50, 0.02);
+    let mut data = measured(&truth, "v", &times, 0.01, 5);
+    for (time, value) in &mut data.points {
+        *value -= 0.3 * (*time * 5.0).sin();
+    }
+    let trial = Trial { experiment: truth, measurements: vec![data] };
+    let found = fit(&[trial], &[Unknown::new("R")], &FitOptions::default()).unwrap();
+    let [own] = found.patterns.as_slice() else { panic!("{found}") };
+    assert!((own.trial, own.measurement) == (0, 0) && own.correlation > 0.8, "{own:?}");
+    assert!(own.error > 0.05 && own.error < 0.3, "{own:?}");
+    assert!(text(&found.warnings).contains("what is left of `v` is not random"));
+}
+
+/// Of a thousand good fits, with errors of several kinds, none gets a warning.
+#[test]
+fn good_fits_get_no_warning() {
+    let truth = experiment(&charging(), &["R", "C"]);
+    let exact = truth.clone().with_settings(tight(1e-10));
+    let kinds = [
+        Distribution::normal(0.0, 1.0),
+        Distribution::uniform(-1.0, 1.0),
+        Distribution::normal(0.0, 1.0),
+    ];
+    let mut contained = 0;
+    for seed in 0..1000 {
+        let count = [8, 25, 60, 150][usize::try_from(seed % 4).unwrap()];
+        let times = regular(count, 1.0 / f64::from(count));
+        let found = sensitivities(&exact, &["v"], &[], &times).unwrap();
+        let mut draws = Draws::new(seed, 7);
+        let kind = usize::try_from(seed / 4 % 3).unwrap();
+        let mut error = || {
+            let own = 0.05 * draws.value(&kinds[kind]);
+            // Some errors are much larger than others.
+            if kind == 2 { own * own.abs() * 100.0 } else { own }
+        };
+        let points = times.iter().zip(&found.values).map(|(t, row)| (*t, row[0] + error()));
+        let trial = Trial {
+            experiment: truth.clone(),
+            measurements: vec![Measurement::new("v", points.collect())],
+        };
+        let unknowns = [Unknown::new("R").from(1500.0), Unknown::new("u")];
+        let found = fit(&[trial], &unknowns, &FitOptions::default()).unwrap();
+        assert!(found.converged && found.undetermined.is_empty(), "{seed}: {found}");
+        assert_eq!(found.patterns, [], "{seed}");
+        // Eight values with large errors can leave a wide interval, which is true.
+        let notes = found.warnings.iter().all(|own| own.code.as_deref() == Some("uncertain"));
+        assert!(notes && (count == 8 || found.warnings.is_empty()), "{seed}: {found}");
+        let (low, high) = found.parameters[0].interval.unwrap();
+        contained += i32::from(low < 2000.0 && 2000.0 < high);
+    }
+    // 950 are expected, with a deviation of 7.
+    assert!((915..=980).contains(&contained), "{contained}");
+}
+
+/// What the fit finds is right, but says little.
+#[test]
+fn badly_determined_parameters_get_a_note() {
+    // The current through a resistor that hardly matters beside another one.
+    let model = single(|c| {
+        let (a, b) = (c.parameter("a", 1.0, "1")?, c.parameter("b", 1.0, "1")?);
+        let y = c.variable("y", "1")?;
+        let slow = 1.0 + 0.01 * Expr::time() / q(1.0, "s");
+        c.equation(y, a + b * slow)
+    });
+    let truth = experiment(&model, &["a", "b"]);
+    let data = measured(&truth, "y", &regular(30, 0.03), 0.01, 3);
+    let trial = Trial { experiment: truth, measurements: vec![data] };
+    let unknowns = [Unknown::new("a"), Unknown::new("b")];
+    let found = fit(&[trial], &unknowns, &FitOptions::default()).unwrap();
+    let notes = text(&found.warnings);
+    assert!(notes.contains("`a` and `b` can hardly be told apart"), "{found}{notes}");
+    assert!(found.undetermined.is_empty() && found.parameters[0].interval.is_some());
+    assert!(found.warnings.iter().all(|own| own.code.as_deref() == Some("uncertain")));
+}

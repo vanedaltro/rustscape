@@ -1,0 +1,35 @@
+{
+  "vary": ["R = 1 .. 100 K/W"],
+  "trials": [
+    {
+      "file": "cell-2.csv",
+      "use": "fit",
+      "columns": [
+        "time = time_s in s",
+        "surface = surface_degC in degC",
+        "chamber = chamber_degC in degC"
+      ],
+      "set": ["start = 43.6 degC"]
+    },
+    {
+      "file": "cell-3.csv",
+      "use": "check",
+      "columns": [
+        "time = time_s in s",
+        "surface = surface_degC in degC",
+        "chamber = chamber_degC in degC"
+      ],
+      "set": ["start = 41.9 degC"]
+    },
+    {
+      "file": "cell-4.csv",
+      "use": "check",
+      "columns": [
+        "time = time_s in s",
+        "surface = surface_degC in degC",
+        "chamber = chamber_degC in degC"
+      ],
+      "set": ["start = 45.6 degC"]
+    }
+  ]
+}

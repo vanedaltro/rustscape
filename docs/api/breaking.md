@@ -65,3 +65,5 @@ rules are in [api-stability.md](../api-stability.md).
 - `+ pub rustscape_lang::syntax::ast::Section::Faults(rustscape_lang::syntax::ast::Block<rustscape_lang::syntax::ast::Fault>)`: how a component fails. Add a case for it, or `_`; it occurs only in files that use the section `faults` or name an equation.
 - `+ pub rustscape_lang::syntax::ast::Statement::Named(alloc::boxed::Box<rustscape_lang::syntax::ast::NamedStatement>)`: how a component fails. Add a case for it, or `_`; it occurs only in files that use the section `faults` or name an equation.
 - `+ pub rustscape_ir::DomainParameter::structural: bool`: a domain can be built for the default of a parameter. Use the builders, or give `false`.
+- `+ pub rustscape_analysis::Fit::patterns: alloc::vec::Vec<rustscape_analysis::Pattern>`: what is not random about the differences that a fit leaves. Let `fit` make it, or give an empty list.
+- `+ pub rustscape_analysis::Fit::undetermined: alloc::vec::Vec<alloc::vec::Vec<alloc::string::String>>`: which parameters hide each other. Let `fit` make it, or give an empty list.

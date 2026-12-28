@@ -93,6 +93,65 @@ fn a_continuous_input_is_followed_within_steps() {
     close(run.value("y").unwrap(), 8.0, 1e-6);
 }
 
+/// Between long quiet stretches, a short pulse is not missed, and the integral of
+/// straight lines is that of trapezoids.
+#[test]
+fn an_input_through_points_is_followed_exactly() {
+    let points = [
+        (0.5, 1.0),
+        (100.0, 1.0),
+        (200.0, 1.0),
+        (200.001, 501.0),
+        (200.002, 1.0),
+        // A jump.
+        (300.0, 1.0),
+        (300.0, 3.0),
+        (400.0, 5.0),
+    ];
+    // 1 before the first point, 5 after the last one.
+    let area = |to: f64| match to {
+        _ if to <= 200.0 => to,
+        _ if to <= 300.0 => to + 0.5,
+        _ if to <= 400.0 => 300.5 + 3.0 * (to - 300.0) + 0.01 * (to - 300.0).powi(2),
+        _ => 700.5 + 5.0 * (to - 400.0),
+    };
+    let input = InputFunction::through(&points).unwrap();
+    for stops in [vec![450.0], vec![0.25, 0.5, 200.0, 250.0, 300.0, 350.0, 400.0, 450.0]] {
+        let mut run = simulator(&integrator(), tight(1e-9));
+        run.set_input_function("u", input.clone()).unwrap();
+        for stop in stops {
+            run.advance(stop).unwrap();
+            close(run.value("y").unwrap(), area(stop), 1e-6);
+        }
+        assert_eq!(run.value("u"), Some(5.0));
+        // Equal values are no reason for a step.
+        let events = run.trace().times.windows(2).filter(|own| own[0] == own[1]).count();
+        assert_eq!(events, 5);
+    }
+    let mut run = simulator(&integrator(), tight(1e-9));
+    run.set_input_function("u", input.shifted(2.0)).unwrap();
+    run.advance(200.5).unwrap();
+    close(run.value("y").unwrap(), 201.0 + 401.0, 1e-6);
+
+    // Times that rounding moves a little do not stop a run.
+    let many: Vec<(f64, f64)> = (0..3000).map(|k| (f64::from(k) * 0.1, f64::from(k % 7))).collect();
+    let mut run = simulator(&integrator(), tight(1e-9));
+    run.set_input_function("u", InputFunction::through(&many).unwrap()).unwrap();
+    run.advance(299.9).unwrap();
+    let sum: f64 = many.windows(2).map(|own| 0.05 * (own[0].1 + own[1].1)).sum();
+    // Each point begins the steps anew, whose errors add up.
+    close(run.value("y").unwrap(), sum, 1e-2);
+
+    for (points, part) in [
+        (vec![], "at least one"),
+        (vec![(0.0, f64::NAN)], "not finite"),
+        (vec![(1.0, 0.0), (0.5, 0.0)], "0.5 s follows one at 1 s"),
+    ] {
+        let message = InputFunction::through(&points).unwrap_err().message;
+        assert!(message.contains(part), "{message}");
+    }
+}
+
 #[test]
 fn a_failure_stops_the_run_at_the_last_good_step() {
     for is_sampled in [true, false] {

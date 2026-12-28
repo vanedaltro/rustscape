@@ -176,6 +176,7 @@ mod precise;
 mod random;
 mod reduce;
 mod response;
+mod review;
 mod roots;
 mod sensitivity;
 mod sparse;
@@ -207,6 +208,7 @@ pub use point::{
 pub use random::{Distribution, Draws};
 pub use reduce::{MOST_STATES, StateSpace};
 pub use response::{FrequencyResponse, continuous_phase, logarithmic};
+pub use review::Pattern;
 pub use rustscape_solve::{Analysis, Complex, Free, Trim};
 pub use sensitivity::{Sensitivities, sensitivities};
 pub use sweep::{

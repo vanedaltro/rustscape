@@ -1,0 +1,33 @@
+# Cooling of an LG M50 cell (cell 3) at rest after a discharge with 5 A.
+# Source: C.-H. Chen, F. Brosa Planella, K. O'Regan, D. Gastol, W. D. Widanage and E. Kendrick,
+# J. Electrochem. Soc. 167, 080534 (2020); data at https://doi.org/10.5281/zenodo.4032561.
+# Licence of these data: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/.
+# Changed for rustscape: taken from `packs/battery/data/lg_m50.csv`, which has a part of these data.
+time_s,surface_degC,chamber_degC
+0.01002,41.9,27.6
+0.16998,41.9,27.6
+0.33,41.9,27.6
+0.94002,41.9,27.6
+2.26002,41.9,27.6
+4.66998,42.0,27.6
+8.58,42.0,27.6
+14.55,42.1,27.6
+24.39,42.0,27.6
+41.22,41.8,27.6
+74.74998,41.3,27.6
+134.71002,40.4,27.5
+254.71002,38.6,27.4
+434.71002,36.4,27.3
+704.71002,33.8,27.2
+1154.71002,30.9,27.0
+1754.71002,28.7,26.9
+2354.71002,27.6,26.8
+2954.71002,27.0,26.7
+3554.71002,26.7,26.7
+4154.71002,26.5,26.8
+4754.71002,26.4,26.8
+5354.71002,26.4,26.7
+5954.71002,26.4,26.7
+6554.71002,26.4,26.7
+7154.71002,26.4,26.7
+7200,26.4,26.7

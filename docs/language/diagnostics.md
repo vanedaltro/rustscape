@@ -287,6 +287,36 @@ These occur while a model is simulated, and name the time.
 | `no-stored-curve` | A curve has not been stored yet, or its file is damaged |
 | `no-tests` | No file with tests was found, or none has a test with this name |
 
+## Measurements and fits
+
+[Questions about parameters](../command-line.md#parameters-from-measurements) have `invalid-question` and the codes about names and units from above. Tables have these:
+
+| Code | Meaning |
+|---|---|
+| `ambiguous-name` | Several columns have this name |
+| `ambiguous-table` | Something in a table has two meanings, such as `1,234` |
+| `missing-values` | Rows without a time were left out, or an input was not measured during the whole run; a warning |
+| `nothing-measured` | A table has no value that the fit can use |
+| `table-reading` | How something in a table was understood; a note, or a warning if names were not used |
+| `times-decrease` | A row is earlier than the one before it |
+| `unknown-start` | It is not clear at which time of a table the run begins |
+| `unknown-unit` | A column does not say its unit, or not whether it counts turns or radians |
+| `unreadable-cell` | A cell is not like the others of its column; an error if the column is used |
+| `unreadable-row` | A line has too many or too few values, or is damaged; a warning |
+| `unreadable-table` | A file is no table |
+
+The answer of a fit has these, all of them warnings or notes:
+
+| Code | Meaning |
+|---|---|
+| `at-bound` | A parameter ended at the end of its range |
+| `check-failed` | The model does not follow the data that only check it |
+| `not-determined` | The measurements do not determine a parameter, or several hide each other |
+| `not-random` | What is left of a measurement is not random |
+| `search-stopped` | The search ended before it was at a minimum |
+| `too-few-values` | There are too few values to say how certain the parameters are |
+| `uncertain` | The interval of a parameter is so wide that it says little |
+
 ## Packages and their pages
 
 [Packages](../packages.md) are installed by `rustscape package` and described by `rustscape doc`.

@@ -90,10 +90,11 @@ fn copy(from: &Path, to: &Path) {
 }
 
 /// Each page with the directories of its files.
-const PAGES: [(&str, &[&str]); 3] = [
+const PAGES: [(&str, &[&str]); 4] = [
     ("README.md", &["circuit", "charger", "cooling"]),
     ("verilog-a.md", &["verilog"]),
     ("robot-arm.md", &["arm"]),
+    ("measurement.md", &["measurement"]),
 ];
 
 /// The files of the example that the page about the robot arm uses.
@@ -184,12 +185,38 @@ fn the_files_are_those_of_the_text() {
                 }
                 let text = std::fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
                 let name = format!("{directory}/{shown_name}");
-                assert!(shown.iter().any(|(_, block)| *block == text), "{name} is not shown");
                 assert!(page.contains(&format!("`{name}`")), "{name} is not named");
+                // Tables are too long to show them.
+                if name.ends_with("csv") {
+                    continue;
+                }
+                assert!(shown.iter().any(|(_, block)| *block == text), "{name} is not shown");
                 count += 1;
             }
         }
         assert_eq!(count, shown.len(), "a block of {name} has no file");
+    }
+}
+
+/// The tables about cooling are a part of the data of the battery package.
+#[test]
+fn the_measurement_is_that_of_the_package() {
+    let read = |name: &str| {
+        let text = std::fs::read_to_string(repository().join(name)).unwrap();
+        let rows = text.lines().filter(|line| !line.starts_with('#'));
+        rows.map(|line| line.split(',').map(str::to_owned).collect()).collect::<Vec<Vec<String>>>()
+    };
+    let all = read("packs/battery/data/lg_m50.csv");
+    let place = |name: &str| all[0].iter().position(|own| own == name).unwrap();
+    for cell in ["2", "3", "4"] {
+        let own = read(&format!("docs/tutorial/measurement/cell-{cell}.csv"));
+        let columns: Vec<usize> = own[0].iter().map(|name| place(name)).collect();
+        let rest =
+            |row: &&Vec<String>| row[place("cell")] == cell && row[place("current_A")] == "0";
+        let expected = all.iter().filter(rest);
+        let expected: Vec<Vec<String>> =
+            expected.map(|row| columns.iter().map(|k| row[*k].clone()).collect()).collect();
+        assert_eq!(own[1..], expected);
     }
 }
 

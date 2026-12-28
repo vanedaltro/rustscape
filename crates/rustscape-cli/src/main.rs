@@ -14,6 +14,7 @@ mod explain;
 mod export;
 mod faults;
 mod files;
+mod fit;
 mod fmt;
 mod generate;
 mod mixed;
@@ -69,12 +70,13 @@ impl From<rustscape::session::Error> for Refusal {
 /// Stack for the work, the same on every system.
 const STACK: usize = 64 << 20;
 
-const COMMANDS: [&Command; 17] = [
+const COMMANDS: [&Command; 18] = [
     &check::COMMAND,
     &run::COMMAND,
     &test::COMMAND,
     &faults::COMMAND,
     &optimise::COMMAND,
+    &fit::COMMAND,
     &explain::COMMAND,
     &realtime::COMMAND,
     &generate::COMMAND,

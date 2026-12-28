@@ -8,6 +8,7 @@
 | `rustscape run PATH [COMPONENT]` | Simulates a model and writes a table, or runs [digital Verilog](language/verilog.md) and writes waveforms |
 | `rustscape test [PATH ...]` | Runs [the tests that stand beside models](model-tests.md) |
 | `rustscape faults PATH [COMPONENT]` | Compares a model with and without [faults](faults.md#studies), or lists them with `--list` |
+| `rustscape fit PATH [COMPONENT]` | Finds [parameters with which a model follows measurements](#parameters-from-measurements) |
 | `rustscape optimise PATH [COMPONENT]` | Searches [the best values of parameters](#the-best-design) while limits hold |
 | `rustscape explain PATH [COMPONENT]` | Says [why a model does not start](debugging.md#why-a-model-does-not-start) from the wanted values |
 | `rustscape realtime PATH [COMPONENT]` | Recommends step size and iterations for [steps with a fixed cost](realtime.md) |
@@ -211,12 +212,175 @@ If no design keeps all limits, the answer is the one that comes closest, with th
 | | `case`, `margin` | Where the measure is closest to its value, and how far it is from there; below zero if it is beyond |
 | | `decides`, `price` | Whether the goal would be better without the limit, and how much the first goal changes if the value of the limit grows by one unit, or `null` if this is not known |
 
+## Parameters from measurements
+
+`rustscape fit` finds the values of parameters with which a model follows measurements, and says how certain they are. [A tutorial](tutorial/measurement.md) does this with a public measurement of battery cells. Here a spreadsheet has written the temperatures of a pot of tea and of the room, with decimal commas and one gap:
+
+```csv
+Zeit (min);Tee (°C);Raum
+0;80,1;21,0
+1;70,7;21,0
+2;63,4;21,0
+3;57,0;21,0
+4;;21,0
+5;46,7;21,0
+6;42,5;21,4
+7;39,4;21,4
+8;36,8;21,4
+9;34,1;21,4
+10;32,2;21,4
+```
+
+```scape
+component tea
+  inputs
+    room = {20, 'degC'};
+  end
+  parameters
+    tau = {10, 'min'};      % heat capacity times resistance
+    start = {90, 'degC'};
+  end
+  variables
+    T = {value = start, priority = priority.high};
+  end
+  equations
+    tau*der(T) == room - T;
+  end
+end
+```
+
+`--preview` shows how a table is understood. It needs no model:
+
+```console
+$ rustscape fit --preview --data measured.csv
+measured.csv: 3 columns and 11 rows in UTF-8
+  separator: `;`
+  decimals begin with: `,`
+  names: line 1
+  first row: line 2
+     column  unit  values
+  1  Zeit    min   from 0 to 10
+  2  Tee     degC  from 32.2 to 80.1, 1 missing
+  3  Raum    -     from 21 to 21.4
+```
+
+`--column` says what a column is: `time`, a variable of the model that is to follow it, or an input that takes its values from it.
+
+```console
+$ rustscape fit tea.scape --data measured.csv --column "time = Zeit" --column "T = Tee" --column "room = Raum in degC" --vary "tau = 1 .. 60 min" --vary "start = 40 .. 100 degC" --check "8 .. 10 min"
+Parameters:
+  tau = 5.98794 min, between 5.897 and 6.07888 min
+  start = 80.0459 degC, between 79.6572 and 80.4345 degC
+
+Measurements:
+  measured.csv
+    T: 7 values fitted, error 0.164 K, at most 0.264 K, 1 missing
+    T: 3 values for checking, error 0.164 K, at most 0.212 K
+
+How it was found:
+  the search ended at a minimum after 5 computations of all runs
+  each interval has the true value in 95 % of all cases
+```
+
+### Tables
+
+A table is a text whose first lines can have names, units and remarks. The command finds out what separates the columns (`;`, a tab, `,`, `|` or spaces) and what begins the decimals, reads UTF-8, UTF-16 and Windows-1252, and knows quoted fields and the line ends of all systems. Lines that begin with `#`, `%` or `//` are remarks; the last one before the rows can have the names. A file of a spreadsheet such as `.xlsx` has to be saved as CSV first.
+
+- **Two meanings.** `1,234` can be 1.234 or 1234. If no other cell of the file decides it, the command says so and stops. The same holds for dates such as `01/02/2026` or `26-01-02`, for times such as `10:30`, and for separators. `--reading` answers: `decimal=,`, `separator=tab`, `dates=day first` (or `month first`, `year first`), `clock=mm:ss` (or `h:mm`). `names=3` chooses the line of the names, and `names=0` says that there are none.
+- **Names.** Write a column with its name, with all that stands at its head, or by its number, as in `T = column 3`.
+- **Units.** A unit in brackets, or in a line of its own, is used. Others, as in `voltage_V`, are only a proposal, which the preview shows with a question mark. Write such units out, as in `v = voltage_V in V`. A unit of another dimension than the variable is an error. `1/min` or `Hz` at the head of a column can count turns or radians, so for a variable in `rad/s` the command asks for `rpm` or another unit. A number without a unit is right only for something without a unit.
+- **Times** are numbers with a unit, times of the clock such as `23:59:58.5`, or dates with times. After midnight, a clock without dates goes on with the next day. Times must not decrease.
+- **Gaps.** An empty cell, `NaN`, `N/A`, `-` or `null` is a missing value. `--reading missing=-999` adds a text. The other values of the row are used, and the answer counts the missing ones. If only spaces divide the columns, nobody can say which value of a short row is missing, so such rows are left out with a warning. A cell that cannot be read stops the command, which names its line.
+
+### The question
+
+`--vary "R = 1 .. 40 kOhm"` finds a value in a range. `from 5 kOhm` after it says where to begin, which matters if there are several minima; without it, the search begins at the value of the model. `--vary R` alone allows any value, also below zero.
+
+`+- 0.5 K` after a column says how large its errors are. If several variables are measured, say it for each of them: it decides how much each counts. Without it, an error counts relative to the largest value of its variable, which for temperatures is one in kelvin.
+
+A run begins at time 0 of the table, or at its first row if it has times of the clock. If the times begin below zero or long after it, `--start` has to say when: `first`, or a time such as `100 s` or `12:30:00`. The values with which the model begins do not follow from the table. Set them, or find them too, as above.
+
+`--leave-out "10 .. 20 s"` leaves a span out. `--check "8 .. 10 min"` uses it only to check the answer, and so does `--check-data` for a whole table. Each span is in the time of the table, includes both ends, and can be open at one, as in `60 s ..`.
+
+A measured input follows straight lines between its values, keeps the first and the last one outside, and passes over gaps, which the answer counts. **What happened between two values is lost**: if the true input changed faster than it was measured, as a switched voltage does, the parameters take the error. Each value also ends a step of the solver. With thousands of them, choose a smaller `--rtol`, such as `1e-6`.
+
+### A file with the question
+
+`--problem FILE` reads the question from a file in JSON. Here two tables are one question, each with values of its own. The names of files are relative to the folder of the question:
+
+```json
+{
+  "vary": ["tau = 1 .. 60 min"],
+  "trials": [
+    {
+      "file": "measured.csv",
+      "columns": ["time = Zeit", "T = Tee +- 0.2 K", "room = Raum in degC"],
+      "set": ["start = 80 degC"],
+      "leave_out": ["0 .. 1 min"]
+    },
+    {
+      "name": "again",
+      "file": "measured.csv",
+      "use": "check",
+      "reading": { "decimal": "," },
+      "columns": ["time = Zeit", "T = Tee", "room = Raum in degC"],
+      "start": "2 min",
+      "set": ["start = 63.4 degC"]
+    }
+  ]
+}
+```
+
+```console
+$ rustscape fit tea.scape --problem problem.json --format csv
+parameter,unit,value,deviation,low,high,state
+tau,min,5.9904970760038685,0.01885580511670117,5.94591018194161,6.035083970066128,found
+```
+
+A trial can also have `check` with spans, like `--check`. The same question always has the same answer, and the function `fit` of the [other languages](bindings.md#analyses) has it to the last bit, if it gets the same values.
+
+### How certain the answer is
+
+An interval contains the true value with the probability of `--confidence`, if errors are random and the model is right. The command looks for signs that this is not so:
+
+| Code | What it means |
+|---|---|
+| `not-determined` | The measurements do not determine a parameter, which then has no interval. If several are named together, only a combination of them matters, and they hide each other |
+| `too-few-values` | There are not more values than parameters, so nothing is known about errors |
+| `at-bound` | A parameter ended at the end of its range |
+| `uncertain` | An interval is so wide that it says little; a note |
+| `not-random` | Neighbouring differences between measurement and model are alike. The model does not follow the measurement, or its errors depend on each other. This needs at least 16 values, and stays silent for fewer |
+| `check-failed` | The error in the data that only check is more than twice that in the fitted data, and larger than by chance, or the run fails there |
+| `search-stopped` | The search ended before it was at a minimum; the exit code is 1 |
+
+No warning does not mean that the model is right. Look at the curves: `--curves FILE` writes each measured value with what the model computes, their difference, and what it was used for (`fit`, `check` or `none`).
+
+### The answer for programs
+
+`--format csv` has a line for each parameter: `parameter`, `unit`, `value`, `deviation`, `low`, `high` and `state` (`found`, `at-bound` or `not-determined`). `--format json` writes one object. Units are those of the declarations, or SI units with `--si`.
+
+| Field | Content |
+|---|---|
+| `version` | The version of this format, as for `check` |
+| `converged`, `evaluations` | Whether the search ended at a minimum, and how often all runs were computed |
+| `sum_of_squares` | The sum of squares of all differences, each divided by the deviation of its variable |
+| `confidence` | The probability of the intervals |
+| `parameters` | Each with `name`, `unit`, `value`, `deviation`, `low`, `high` and `state`. What is not determined is `null` |
+| `covariance` | A row for each parameter, in the units of the parameters |
+| `undetermined` | Lists of names of parameters that hide each other, or of one that has no influence |
+| `trials` | Each with `name`, `file`, `stop` (the length of the run in seconds), `failed`, `inputs` and `variables` |
+| `notes` | What to know about the answer, as [diagnostics](#json) |
+
+Each of `variables` has `name`, `unit`, `column` (from 1), `missing` (how many rows have no value), `fitted` and `checked` (with `count`, the root of the mean square `mean`, and `largest`, or `null`), `fails_check`, and `correlation` if what is left is not random. Each of `inputs` has `name`, `column` and `missing`. Differences of temperatures have no offset.
+
+With `--preview`, `--format json` writes `version` and `tables`. Each has `file`, `encoding`, `separator`, `decimal`, `names_line`, `units_line`, `first_line`, `last_line`, `rows`, `columns`, `questions` and `notes`. A column has `name`, `title`, `unit`, `unit_is_stated`, `kind` (`numbers`, `clock`, `text` or `empty`), `lowest`, `highest`, `missing`, `unreadable` and the first cells in `shown`. A question has the `choice` for `--reading`, possible `answers`, the numbers of the `columns` that depend on it, and a `message`.
+
 ## Exit codes
 
 | Code | Meaning |
 |---|---|
 | 0 | Success. Warnings and notes do not change this |
-| 1 | A model has errors, a component, parameter or variable that was named does not exist or cannot have the value, a run failed, `realtime` found no step with the accuracy, `generate` found something without a fixed cost, `explain` found a reason, a run of `faults` failed, `optimise` found no design that keeps all limits, `export` cannot make the wanted kind of unit or use a library named by `--runtime`, packages do not fit together or are not what they were, `doc` found a broken link, a failing example or, with `--check`, a page that is not up to date, a test of `test` failed, `cad` got a damaged file, a part that cannot be computed, or the name of a part or body that is not there, or `fmt` found a file with syntax errors or, with `--check`, one to be formatted |
+| 1 | A model has errors, a component, parameter or variable that was named does not exist or cannot have the value, a run failed, `realtime` found no step with the accuracy, `generate` found something without a fixed cost, `explain` found a reason, a run of `faults` failed, `optimise` found no design that keeps all limits, `fit` found no minimum or a table that it cannot read for certain, `export` cannot make the wanted kind of unit or use a library named by `--runtime`, packages do not fit together or are not what they were, `doc` found a broken link, a failing example or, with `--check`, a page that is not up to date, a test of `test` failed, `cad` got a damaged file, a part that cannot be computed, or the name of a part or body that is not there, or `fmt` found a file with syntax errors or, with `--check`, one to be formatted |
 | 2 | The command could not do its work: wrong arguments, a missing file, no installed library for `export`, no density for a part in `cad`, no test for `test`, or an output that cannot be written |
 | 3 | In `test`, no test failed, but at least one could not run |
 
@@ -235,6 +399,7 @@ With code 2, the reason is on standard error.
 | `run --places` | Where [a coupler would help](large-networks.md#finding-places), and nothing else | Errors and warnings |
 | `faults` | The table and the reasons of runs that failed, or with `--list` the faults | Errors and warnings; the number of runs that failed |
 | `optimise` | The answer | Errors and warnings; notes about the search, the reason of the first run that failed, and whether no design keeps all limits |
+| `fit` | The answer, or with `--preview` how the tables were understood | Errors and warnings; notes about the measurements and the answer; with `--progress` a line for each computation |
 | `explain` | The explanation | Mistakes that prevent any run |
 | `realtime` | The error for each step size and the recommendation; with `--split` also the parts | Errors and warnings |
 | `generate` | The files that were written | Errors and warnings |
