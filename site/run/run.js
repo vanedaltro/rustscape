@@ -93,7 +93,8 @@ const HEARD = {
    * place. That can take long and does not count as a part of the run. */
   larger({ text }) {
     checked();
-    if (mode !== 'running') return;
+    // It can also be for a check, for which a run that was asked for waits.
+    if (mode !== 'running' && mode !== 'loading') return;
     clearTimeout(timer);
     enter('loading', text);
   },

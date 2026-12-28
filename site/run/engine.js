@@ -7,11 +7,17 @@ export class Engine {
     const made = source instanceof Response
       ? await WebAssembly.instantiateStreaming(source)
       : await WebAssembly.instantiate(source);
-    return new Engine(made.instance.exports);
+    return new Engine(made.instance.exports, made.module);
   }
 
-  constructor(calls) {
+  /** The same engine from its beginning, without loading anything. */
+  async anew() {
+    return new Engine((await WebAssembly.instantiate(this.module)).exports, this.module);
+  }
+
+  constructor(calls, module) {
     this.calls = calls;
+    this.module = module;
     calls.prepare();
   }
 

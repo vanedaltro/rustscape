@@ -316,6 +316,13 @@ def place(page, ending):
     return next(str(k) for k, own in enumerate(known) if own.endswith(ending))
 
 
+def download(page):
+    """The results as a file."""
+    with page.expect_download() as file:
+        page.click("#csv")
+    return Path(file.value.path()).read_text()
+
+
 def water(browser, address):
     """A model with a body in water loads the larger engine by itself."""
     own = Page(browser, address).open()
@@ -328,6 +335,10 @@ def water(browser, address):
     page.select_option("#examples", place(page, "mechanisms/buoy.scape"))
     state = own.run()
     check("need a larger engine" in state and "could not be loaded" in state, f"a larger engine that is not there: {state}")
+    page.select_option("#examples", place(page, "mechanisms/arm.scape"))
+    state = own.run()
+    check(state.startswith("Done"), f"after that, a model without water still runs: {state}")
+    page.select_option("#examples", place(page, "mechanisms/buoy.scape"))
     own.context.unroute("**/analyses.wasm")
     state = own.run()
     check(state.startswith("Done") and larger(), f"a body in water runs with it: {state}")
@@ -338,6 +349,22 @@ def water(browser, address):
     other = Page(browser, address).open("run/" + page.url.split("/run/")[1])
     state = other.run()
     check(state.startswith("Done") and not other.problems, f"a link to it runs too: {state}")
+
+    # The text is changed below the results of a run, which stay.
+    page.select_option("#examples", place(page, "mechanisms/buoy.scape"))
+    text = page.input_value("#text")
+    last = Page(browser, address).open()
+    page = last.page
+    last.run()
+    before = download(page)
+    with page.expect_response("**/analyses.wasm"):
+        page.fill("#text", text)
+    check(download(page) == before and before.startswith("time"), "results stay when the text needs a larger engine")
+    page.locator("#variables input:not(:checked)").first.check()
+    page.click("#tab-diagram")
+    page.wait_for_selector("#diagram img, #diagram p:not(:text('One moment'))")
+    check(page.locator("#diagram img").count() == 1 and not last.problems, f"also their diagram {last.problems}")
+    check(last.run().startswith("Done"), "and the new text runs")
 
 
 def widths(browser, address, folder):

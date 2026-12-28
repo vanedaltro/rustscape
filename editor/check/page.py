@@ -1038,9 +1038,21 @@ def water(visit):
     assert "need a larger engine" in broken["text"] and not broken["ended"], broken
     visit.picture("w2-not-loaded")
     # A browser says itself that the file is not there.
+    # WebKit loses the first letters if they are the same as before, so the old text goes first.
+    replace = lambda path: (page.mouse.click(*TEXT), page.keyboard.press("ControlOrMeta+a"),
+                            page.keyboard.press("Backspace"), page.keyboard.insert_text((ROOT / path).read_text()))
+    # Both engines of the window still work for a model without water.
+    replace("docs/examples/mechanisms/arm.scape")
+    visit.until("""(text) => {
+      const asked = seen.said.filter((own) => own.do === 'ask' && JSON.parse(own.request).text === text);
+      return asked.some(({ id }) => seen.heard.some((own) => own.kind === 'answer' && own.id === id));
+    }""", (ROOT / "docs/examples/mechanisms/arm.scape").read_text())
+    dry = visit.run("results")
+    assert not dry["failed"] and any(own["name"] == "elbow.q" for own in dry["columns"]), dry
     visit.trouble[:] = [own for own in visit.trouble if "404" not in own]
     page.context.unroute("**/run/analyses.wasm")
-    assert not visit.run("results")["failed"], "the next run finds it"
+    replace("docs/examples/mechanisms/buoy.scape")
+    assert any(own["name"] == "wake.power" for own in visit.run("results")["columns"]), "the next run finds it"
     print(f"  the buoy ran in {results['took']:.2f} s, and again after a failure to load")
 
 
