@@ -7,7 +7,7 @@ component split_drives
 % torque and the force: 2 N*m / 0.1 N*m*s/rad and 10 N / 20 N*s/m.
 %
 % Run: 3 s
-% Expect: brake.w = 20.00 rad/s
+% Expect: brake.w = 20.0 rad/s
 % Expect: drag.v = 0.500 m/s
   components
     torque = sources.constant_torque(t0 = {2, 'N*m'});

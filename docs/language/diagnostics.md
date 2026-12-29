@@ -180,7 +180,6 @@ A search for a [state that repeats](../periodic.md) gives these.
 | `no-periodic-form` | The model has something that is no sum of a few harmonics, such as events that change equations, a delay, or a source with another frequency. The message names it |
 | `no-periodic-state` | No state was found. There may be one all the same |
 | `no-second-opinion` | Ohmic found no operating point or response of this model |
-| `table-range` | In this state, a table without values beyond its ends would be asked for one |
 | `periodic-state` | Something else that the solver warns of |
 | `unchecked-condition` | A condition such as an `assert` was not checked, because it depends on events, or the model can end a run at one; a warning |
 
@@ -480,6 +479,7 @@ Programs with [a digital and an analog part](mixed-signal.md), and models that r
 | `invalid-urdf` | A robot description cannot be read, or lacks something that is needed |
 | `little-braking` | Two solids touch with so little braking that bounces can add energy; a warning |
 | `negative-mass` | The mass of bodies together with that of their [water](../multibody.md#bodies-in-water) is below zero for some motion; the message names the bodies |
+| `no-rest` | As a warning: no position was found in which the [mooring lines](../water.md) of a mechanism are at rest, so they start with a motion. Check whether their weights, lengths and floats can be at rest |
 | `open-mesh` | The surface of a mesh is not closed or its triangles face different ways, so it has no volume; the message names an edge |
 | `over-driven` | Loops or other drives do not let a joint follow its given motion; the message names a drive to leave out |
 | `redundant-constraint` | A loop holds something that is held already, so forces in it are not unique; a note |
