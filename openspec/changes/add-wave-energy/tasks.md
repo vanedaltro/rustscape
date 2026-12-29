@@ -36,6 +36,6 @@
 
 ## 6. Studies and use
 
-- [ ] 6.1 Compute the power for each sea state and the energy of a year, and search the best power take-off for a site
+- [x] 6.1 Compute the power for each sea state and the energy of a year, and search the best power take-off for a site
 - [ ] 6.2 Show the surface of the sea in the view of motions, and verify it in all browsers
-- [ ] 6.3 Write a tutorial with RM3 from the wave to the grid, checked by a run
+- [x] 6.3 Write a tutorial with RM3 from the wave to the grid, checked by a run

@@ -81,6 +81,10 @@ With the pressure on the real shape, the sphere that is dropped from half a diam
 - **The reference for RM3 and OSWEC** are the files of WEC-Sim's own cases, `rm3.h5` and `oswec.h5`. Tables of different programs differ by more than 2 percent near narrow resonances, and the public files of Aqwa for these devices are far from all others, for a reason that is not known. The reader for Aqwa is confirmed for one body at the origin only.
 - **RM3 is the first complete device,** a float on a spar with a plate. OSWEC, a flap with a hinge, is the second.
 
+**Seas of a site.** The sea of a body that `rustscape waves write` made consists of public parameters, which the study of a site replaces together. Directions say where the waves go. Regular waves with the significant height carry twice the energy of the sea, so they serve to compare designs and not to compute the energy of a year. The feature `site` stays out of the engines of the pages.
+
+**Slopes at a limit.** Where a controller leaves its limit, the slope of a state by a parameter has a kink. Errors of slopes do not count in steps that are not longer than the tolerance for the time of events, since otherwise a search never ends there.
+
 ## Risks / Trade-offs
 
 - The mass matrix of mechanisms assumes rigid bodies in many places. The change there is the largest risk and gets its own tests with closed forms.

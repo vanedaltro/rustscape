@@ -76,3 +76,22 @@ The system SHALL compute the mean power for each sea state of a table and the en
 #### Scenario: Two sea states
 - **WHEN** a site has two sea states with known hours
 - **THEN** the energy is the sum of mean power times hours, and each state is listed
+
+#### Scenario: State that fails
+- **WHEN** the run of one sea state fails
+- **THEN** the state is named, its hours are reported as missing, and its power is not counted as zero
+
+#### Scenario: No state is known
+- **WHEN** no state of a site gives a mean power
+- **THEN** its energy is reported as not known, and not as zero
+
+#### Scenario: Best setting for a site
+- **WHEN** a setting of the power take-off is searched for the energy of a year
+- **THEN** all candidates meet the same seas, and the best one is computed again in other seas
+
+### Requirement: Moorings from lines
+The command line SHALL make the text of a mooring from a table of lines.
+
+#### Scenario: Body held by the text
+- **WHEN** a body is held at rest by the mooring that was made from a table of lines
+- **THEN** it is pulled as by the lines themselves
