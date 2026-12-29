@@ -17,6 +17,8 @@ pub(crate) enum JointKind {
     Planar(Vector),
     Spherical,
     Free,
+    /// Three shifts without a turn.
+    Shifts,
     /// Along a curve that the joint has.
     Curve,
 }
@@ -28,14 +30,14 @@ impl JointKind {
             Self::Fixed => 0,
             Self::Revolute(_) | Self::Prismatic(_) | Self::Curve => 1,
             Self::Cylindrical(_) | Self::Universal(..) => 2,
-            Self::Planar(_) | Self::Spherical => 3,
+            Self::Planar(_) | Self::Spherical | Self::Shifts => 3,
             Self::Free => 6,
         }
     }
 
     pub fn axes(&self) -> Vec<Vector> {
         match *self {
-            Self::Fixed | Self::Spherical | Self::Free | Self::Curve => Vec::new(),
+            Self::Fixed | Self::Spherical | Self::Free | Self::Shifts | Self::Curve => Vec::new(),
             Self::Revolute(a) | Self::Prismatic(a) | Self::Cylindrical(a) | Self::Planar(a) => {
                 vec![a]
             }
@@ -58,9 +60,11 @@ impl JointKind {
             }
             Self::Curve => vec![Motion::Track],
             Self::Spherical => vec![Motion::Ball],
+            Self::Shifts => crate::math::identity().map(Motion::Slide).to_vec(),
             Self::Free => {
-                let [x, y, z] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
-                vec![Motion::Slide(x), Motion::Slide(y), Motion::Slide(z), Motion::Ball]
+                let mut all = Self::Shifts.motions();
+                all.push(Motion::Ball);
+                all
             }
         }
     }
@@ -240,6 +244,12 @@ impl Joint {
     #[must_use]
     pub fn free() -> Self {
         Self::new(JointKind::Free)
+    }
+
+    /// The child moves freely along x, y and z of the parent and does not turn.
+    #[must_use]
+    pub fn shifts() -> Self {
+        Self::new(JointKind::Shifts)
     }
 
     /// A bead on a wire: the child follows a curve that is fixed to the parent,

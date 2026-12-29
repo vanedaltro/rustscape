@@ -116,7 +116,7 @@ The limits in `xtask/src/site/mod.rs` count bytes with gzip, because that is wha
 | The code | Put it | How |
 |---|---|---|
 | Works on files of others or loads libraries, which a page never has: Verilog, netlists of SPICE, compiled models, simulation units | In neither engine | Let its data hold a `Foreign` of `crates/rustscape/src/session/foreign.rs`. Without the feature `foreign` there is no such value, and the compiler leaves out all code that needs one |
-| Is needed by few models and begins with an entry in a list of a mechanism, as water does | In the larger engine | Keep the list in a `Kept` of `crates/rustscape-multibody/src/kept.rs`, which has room only with the feature `water`. No other code needs a condition |
+| Is needed by few models and begins with an entry in a list of a mechanism, as water does | In the larger engine | Keep the list in a `Kept` of `crates/rustscape-multibody/src/kept.rs`, which has room only with the feature `water`. Code that makes something for the list, before it is in there, begins with a look at `HAS_ROOM`; no other code needs a condition |
 | Answers a question that somebody asks on purpose | In the larger engine | A request of its own in `rustscape-web` behind the feature `analyses` |
 | Is a text or a table that only the page shows | In a file beside the page | As `catalogue.json` and the packages |
 | Everything else | In both | |

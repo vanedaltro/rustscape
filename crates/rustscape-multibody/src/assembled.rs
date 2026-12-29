@@ -10,6 +10,7 @@ use crate::dynamics::{self, Unnamed, frames, poses, velocities};
 use crate::jet::Jet;
 use crate::joint::Motion;
 use crate::layout::Layout;
+use crate::lines::{hang, hanging_at_start};
 use crate::loops::{Condition, Loop, slopes};
 use crate::math::{Frame, Spatial, Vector, is_turn, length};
 use crate::mechanism::{BodyId, Closing, JointId, Mechanism, PortKind, invalid};
@@ -210,7 +211,7 @@ impl Mechanism {
         let size = typical_size(&self);
         let closed = assemble(&self, &layout, &loops, closing_size(&self, size))
             .map_err(|error| vec![error])?;
-        let Closed { positions, velocities, leading, needed, redundant, notes } = closed;
+        let Closed { mut positions, velocities, leading, needed, redundant, notes } = closed;
         let uneven =
             loops.iter().find(|own| own.unevenness(&frames(&layout, &positions)) > 1e-6 * size);
         if let Some(own) = uneven {
@@ -223,7 +224,10 @@ impl Mechanism {
         if let Some(error) = tilted(&self, &layout, &places) {
             return Err(vec![error]);
         }
-        let streams = streams(&self, &layout, &places).map_err(|error| vec![error])?;
+        let (hung, loose) = hang(&self, &layout, &places, &mut positions);
+        warnings.extend(loose);
+        let places = poses(&layout, &frames(&layout, &positions));
+        let streams = streams(&self, &layout, &places, hung).map_err(|error| vec![error])?;
         let mut assembled = Assembled {
             mechanism: self,
             layout,
@@ -501,6 +505,9 @@ impl Assembled {
             }
             for felt in flows(self, &moving, &self.time, &mut |x| x) {
                 loads.extend(felt.loads);
+            }
+            for (_, own) in hanging_at_start(self, &moving, self.time) {
+                loads.extend(own.loads);
             }
             for (segment, load) in loads {
                 outside[segment] = outside[segment].plus(&load);

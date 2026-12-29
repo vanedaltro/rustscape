@@ -1,0 +1,32 @@
+mechanism moored
+    % A buoy that three chains hold in waves and a current
+    % It has 6 m across and floats half under water, 40 m deep. The numbers of
+    % the water around it are rough ones for a sphere.
+    parameters
+        rho = {1025, 'kg/m^3'};
+        r = {3, 'm'};
+        m = {48, 't'};  % Less than the water that it displaces: the chains pull
+        chain = {20, 'kg/m'};
+    end
+    bodies
+        buoy = sphere(m, r);
+    end
+    joints
+        free_buoy = free(ground, buoy);
+    end
+    contacts
+        sea = waves(frequencies = {[0.75 0.9 1.1], 'rad/s'}, ...
+            amplitudes = {[0.6 0.7 0.3], 'm'}, phases = {[0 2 4], 'rad'}, ...
+            depth = {40, 'm'}, soft_start = {20, 's'}, current = {[0.5 0 0], 'm/s'});
+        water = pressure(buoy, rho);
+        carried = added_mass(buoy, mass = rho * pi / 3 * r^3 * [1 0 0; 0 1 0; 0 0 1]);
+        friction = drag(buoy, force_vv = rho / 2 * pi / 2 * r^2 * [0.8 0 0; 0 0.8 0; 0 0 0.8], ...
+            force_v = {[3 0 0; 0 3 0; 0 0 10], 'kN*s/m'});
+        north = mooring_line(ground, buoy, {110, 'm'}, chain, {60, 'mm'}, {8e7, 'N'}, ...
+            on_first = {[-50 86.6 -40], 'm'}, on_second = {[-1.5 2.6 0], 'm'}, friction = 0.6);
+        south = mooring_line(ground, buoy, {110, 'm'}, chain, {60, 'mm'}, {8e7, 'N'}, ...
+            on_first = {[-50 -86.6 -40], 'm'}, on_second = {[-1.5 -2.6 0], 'm'}, friction = 0.6);
+        lee = mooring_line(ground, buoy, {110, 'm'}, chain, {60, 'mm'}, {8e7, 'N'}, ...
+            on_first = {[100 0 -40], 'm'}, on_second = {[3 0 0], 'm'}, friction = 0.6);
+    end
+end

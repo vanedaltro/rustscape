@@ -561,6 +561,7 @@ fn write(arguments: &Arguments, own: Coefficients) -> Done<Verdict> {
     };
     if let Some(sea) = &sea {
         tell_sea(sea);
+        tell_start(sea, whole.then_some(&*places));
     }
     let (coefficients, memory, sea) = (&own, &memory, sea.as_ref());
     let text = if whole {
@@ -701,6 +702,32 @@ fn sea(arguments: &Arguments, own: &Coefficients) -> Outcome<Option<Result<Sea, 
         }
     };
     Ok(Some(spectrum.and_then(|own| Sea::irregular(&own, &options))))
+}
+
+/// Says what a sea does to bodies at its start, and to those that nothing holds.
+/// `places` are the motions of the bodies of a mechanism.
+fn tell_start(own: &Sea, places: Option<&[usize]>) {
+    if own.soft_start <= 0.0 {
+        let most = own.waves.iter().max_by(|a, b| a.amplitude.total_cmp(&b.amplitude));
+        // Some periods of the highest wave, in tens of seconds.
+        let period = most.map_or(10.0, |own| std::f64::consts::TAU / own.frequency);
+        let time = 10.0 * (0.5 * period).ceil().clamp(1.0, 100.0);
+        complain(&format!(
+            "note: the waves begin at once, which is a push that no sea has; with \
+             `--soft-start '{time} s'` they grow from nothing, and a run is right after that time"
+        ));
+    }
+    let free = [Motion::Surge, Motion::Sway, Motion::Yaw]
+        .into_iter()
+        .filter(|own| places.is_some_and(|places| places.iter().any(|k| k % 6 == own.index())));
+    let free: Vec<&str> = free.map(Motion::name).collect();
+    if !free.is_empty() {
+        complain(&format!(
+            "note: nothing brings a floating body back in {}, so what pushes it at the start moves \
+             it away for good; hold it with a `mooring` in `contacts`, and let the waves grow slowly",
+            free.join(", ")
+        ));
+    }
 }
 
 /// Says when a sea comes again, and what the table left out.

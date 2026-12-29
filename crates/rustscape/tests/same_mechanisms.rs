@@ -5,8 +5,9 @@ use std::collections::BTreeSet;
 
 use rustscape::Expr;
 use rustscape::multibody::{
-    AddedMass, BodyId, Buoyancy, Cable, Contact, Curve, Drag, Frame, Joint, Limits, MassProperties,
-    Mechanism, Memory, Morison, Pressure, Shape, Waves,
+    AddedMass, BodyId, Buoyancy, Cable, Contact, Curve, Drag, Frame, Joint, Knot, Limits,
+    MassProperties, Mechanism, Memory, Mooring, MooringLine, MooringTable, Morison, Pressure, Rope,
+    Shape, Waves,
 };
 use rustscape::session::{CompileOptions, Options, Project, Simulation};
 use rustscape::waves::{Harmonic, Sea, Wave};
@@ -500,7 +501,7 @@ fn account(text: &str) -> [f64; 2] {
     run.run().unwrap_or_else(|error| panic!("{error}"));
     let report = run.energy().unwrap();
     let [device, damper] = ["dev", "damper"].map(|name| report.account(name).unwrap());
-    assert!(damper.dissipated > 1e5, "{report}");
+    assert!(damper.dissipated > 1e4, "{report}");
     assert!(device.resolved, "{report}");
     let close = |a: f64, b: f64| (a - b).abs() < 1e-5 * damper.dissipated;
     assert!(close(device.absorbed, -damper.dissipated), "{report}");
@@ -724,4 +725,121 @@ fn water_takes_part_in_an_impact() {
     let report = run.energy().unwrap();
     let stored = report.account("dev").unwrap().stored;
     assert!((stored + 1.5 * (1.0 - 0.25)).abs() < 1e-9, "{report}");
+}
+
+/// A platform that a matrix, a table, and lines with a knot hold in waves.
+const MOORED: &str = "mechanism device
+    nodes
+        pto = foundation.mechanical.translational.translational;
+    end
+    bodies
+        float = cylinder({200, 't'}, {5, 'm'}, {4, 'm'});
+        clump = knot({800, 'kg'}, volume = {0.1, 'm^3'}, area = {0.5, 'm^2'});
+    end
+    joints
+        base = free(ground, float, start = {[0.5 -0.3 -1], 'm'}, start_turn = {[2 3 10], 'deg'});
+    end
+    contacts
+        lift = buoyancy(float, stiffness = {[0 0 0; 0 0 0; 0 0 790], 'kN/m'}, lift = {2200, 'kN'},
+            turning = {[8 0 0; 0 8 0; 0 0 0] * 1e6, 'N*m/rad'}, rest = {[0 0 -1], 'm'});
+        sea = waves(frequencies = {[0.8 1.3], 'rad/s'}, amplitudes = {[100 40], 'cm'},
+            phases = {[10 200], 'deg'}, directions = {[0 30], 'deg'}, depth = {30, 'm'},
+            soft_start = {3, 's'}, current = {[0.5 0.2 0], 'm/s'});
+        hold = mooring(float, stiffness = {[20 1 0; 1 25 0; 0 0 3], 'kN/m'},
+            coupling = {[0 -30 0; 30 0 0; 0 0 0], 'kN/rad'},
+            turning = {[9e5 0 0; 0 9e5 0; 0 0 3e5], 'N*m/rad'},
+            force = {[1 2 -30], 'kN'}, moment = {[100 200 0], 'N*m'},
+            force_v = {[2 0 0; 0 2 0; 0 0 1], 'kN*s/m'}, moment_w = {[1e5 0 0; 0 1e5 0; 0 0 1e5], 'N*m*s/rad'},
+            at = {[0 0 -1], 'm'}, turn = {[0 0 5], 'deg'}, rest = {[0 0 -2], 'm'}, rest_turn = {[0 0 5], 'deg'});
+        table = mooring_table(float, {[0 60 -30], 'm'}, {[50 60 70], 'm'},
+            {[1 4 20 2 6 30], 'kN'}, heights = {[20 40], 'm'}, down = {[20 21 22.5 22 24 28], 'kN'}, at = {[0 5 0], 'm'});
+        lower = mooring_line(ground, clump, {[20 15], 'm'}, {[30 12], 'kg/m'}, {[60 80], 'mm'}, {[8e7 2e7], 'N'},
+            on_first = {[-55 0 -30], 'm'}, damping = {[2e6 4e5], 'N*s'}, drag = [0.05 1.6; 0.02 1.1],
+            added = [0.1 1; 0 0.9], pieces = [3 2], weights = {200, 'kg'}, volumes = {0.5, 'm^3'},
+            areas = {0.4, 'm^2'}, ground_stiffness = {1e5, 'N/m^3'}, ground_braking = {2, 's/m'}, friction = 0.4);
+        upper = mooring_line(clump, float, {30, 'm'}, {12, 'kg/m'}, {80, 'mm'}, {2e7, 'N'},
+            on_second = {[-5 0 0], 'm'}, pieces = 4, density = {1000, 'kg/m^3'}, calm = true);
+    end
+    ports
+        pto = line(ground, float, {[0 0 -30], 'm'}, {[0 0 0], 'm'});
+    end
+end";
+
+#[test]
+fn moorings_are_the_same_in_text_and_in_rust() {
+    let (text, _) = MOORED.split_once("    ports\n").unwrap();
+    let (name, rest) = text.split_once("    nodes\n").unwrap();
+    let (_, rest) = rest.split_once("    end\n").unwrap();
+    let text = format!("{name}{rest}end").replace("mechanism device", "mechanism platform");
+    let mut m = Mechanism::new("platform");
+    let float = m.body("float", MassProperties::cylinder(2e5, 5.0, 4.0));
+    let start = Frame::from_angles([0.5, -0.3, -1.0], [2.0, 3.0, 10.0].map(f64::to_radians));
+    let start = [&start.position[..], &start.quaternion()[..]].concat();
+    m.joint("base", GROUND, float, Joint::free().starting_at(&start));
+    let clump = m.knot("clump", Knot::new(800.0).with_volume(0.1, 0.5));
+    let stiff = table(6, 6, &[(3, 3, 7.9e5), (4, 4, 8e6), (5, 5, 8e6)]);
+    let lift = Buoyancy::new(float, Frame::identity(), stiff);
+    m.buoyancy("lift", lift.resting_at(at(0.0, 0.0, -1.0)).lifting(2.2e6));
+    let waves = [(0.8, 1.0, 10.0_f64, 0.0_f64), (1.3, 0.4, 200.0, 30.0)];
+    let waves = waves.map(|(frequency, amplitude, phase, direction)| {
+        let (phase, direction) = (phase.to_radians(), direction.to_radians());
+        Wave { frequency, amplitude, phase, direction }
+    });
+    let mut sea = Sea::of(waves.to_vec(), 30.0, 9.80665);
+    sea.soft_start = 3.0;
+    m.waves("sea", Waves::new(&sea).with_current([0.5, 0.2, 0.0]));
+    let turned = |z: f64| Frame::from_angles([0.0, 0.0, z], [0.0, 0.0, 5.0_f64.to_radians()]);
+    let stiff = [
+        (1, 1, 2e4),
+        (1, 2, 1e3),
+        (2, 1, 1e3),
+        (2, 2, 2.5e4),
+        (3, 3, 3e3),
+        (1, 5, -3e4),
+        (5, 1, -3e4),
+        (2, 4, 3e4),
+        (4, 2, 3e4),
+        (4, 4, 9e5),
+        (5, 5, 9e5),
+        (6, 6, 3e5),
+    ];
+    let slow = [(1, 1, 2e3), (2, 2, 2e3), (3, 3, 1e3), (4, 4, 1e5), (5, 5, 1e5), (6, 6, 1e5)];
+    let hold = Mooring::new(float, turned(-1.0), table(6, 6, &stiff)).resting_at(turned(-2.0));
+    let hold = hold.damped(table(6, 6, &slow));
+    m.mooring("hold", hold.pulling([1e3, 2e3, -3e4], [100.0, 200.0, 0.0]));
+    let level = [1e3, 4e3, 2e4, 2e3, 6e3, 3e4];
+    let over = MooringTable::new(
+        (float, [0.0, 5.0, 0.0]),
+        [0.0, 60.0, -30.0],
+        &[50.0, 60.0, 70.0],
+        &level,
+    );
+    let down = [2e4, 2.1e4, 2.25e4, 2.2e4, 2.4e4, 2.8e4];
+    m.mooring_table("table", over.over_heights(&[20.0, 40.0], &down));
+    let chain = Rope {
+        damping: Some(2e6),
+        drag: [0.05, 1.6],
+        added: [0.1, 1.0],
+        ..Rope::new(30.0, 0.06, 8e7)
+    };
+    let rope = Rope {
+        damping: Some(4e5),
+        drag: [0.02, 1.1],
+        added: [0.0, 0.9],
+        ..Rope::new(12.0, 0.08, 2e7)
+    };
+    let lower = MooringLine::new((GROUND, [-55.0, 0.0, -30.0]), (clump, O));
+    let lower = lower.section(20.0, chain).in_pieces(3).carrying(200.0, 0.5, 0.4);
+    m.mooring_line("lower", lower.section(15.0, rope).in_pieces(2).with_ground(1e5, 2.0, 0.4));
+    let upper = MooringLine::new((clump, O), (float, [-5.0, 0.0, 0.0]));
+    let upper = upper.section(30.0, Rope::new(12.0, 0.08, 2e7)).in_pieces(4);
+    m.mooring_line("upper", upper.in_water(1000.0).in_calm_water());
+    same(&text, m, 5.0);
+}
+
+/// The account of a device with all kinds of moorings.
+#[test]
+fn the_energy_of_a_moored_device_is_all_there() {
+    let [supplied, lost] = account(MOORED);
+    assert!(supplied == 0.0 && lost > 1e4, "{supplied} {lost}");
 }

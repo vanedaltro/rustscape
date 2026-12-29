@@ -87,21 +87,17 @@ fn near(actual: f64, expected: f64, share: f64) {
 }
 
 /// Checks that nothing is missing, that all parts are understood, and that no part except
-/// `givers` gives energy. The body that `rustscape waves write` makes has no account of its
-/// own: what it gives is the rest, and only the parts beside it can be checked.
+/// `givers` gives energy.
 #[track_caller]
 fn audit(run: &Simulation, givers: &[&str]) {
     let report = run.energy().unwrap();
     assert!(report.left_out.is_empty(), "{report}");
     let most = report.accounts.iter().map(|own| own.exchanged).fold(0.0, f64::max);
     for own in &report.accounts {
-        assert!(own.resolved || own.component == "body", "`{}`\n{report}", own.component);
+        assert!(own.resolved, "`{}`\n{report}", own.component);
         let source = own.supplied > 1e-6 * most;
         assert!(!source || givers.contains(&own.component.as_str()), "{}\n{report}", own.component);
         assert!(own.mismatch.unwrap_or(0.0) <= 1e-4 * most, "{}\n{report}", own.component);
-    }
-    if report.accounts.iter().any(|own| !own.resolved) {
-        return;
     }
     assert!(most > 0.0 && report.imbalance().abs() < 1e-6 * most, "{report}");
 }

@@ -7,7 +7,9 @@
 //! [`Memory`] turns the damping into equations that never give out energy. A
 //! [`Sea`] is a sum of waves, from a [`Spectrum`] or from measured heights,
 //! [`Heave`] writes a body that moves along one line as a component in
-//! Scape, and [`Floating`] writes bodies that move freely as a mechanism.
+//! Scape, and [`Floating`] writes bodies that move freely as a mechanism. A
+//! [`Catenary`] is a mooring line at rest, and [`Holding`] what several of them do
+//! to a body.
 //!
 //! Nothing here depends on a solver of the engine. All numbers are in SI units
 //! and angles in radians, and they have the same bits on every computer.
@@ -22,6 +24,7 @@
 //! yaw, and moments are about the [reference point](Body::reference) of each
 //! body. Readers convert what a program does in another way.
 
+mod catenary;
 mod check;
 mod coefficients;
 mod dispersion;
@@ -36,6 +39,7 @@ mod sea;
 mod spectrum;
 mod write;
 
+pub use catenary::{Catenary, Hanging, Holding, MooredLine};
 pub use check::{Band, Finding, Kind, Repair};
 pub use coefficients::{Body, Coefficients, MOTIONS, Motion};
 pub use dispersion::wave_number;

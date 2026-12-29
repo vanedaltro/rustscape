@@ -9,6 +9,8 @@ component sphere
     % of the memory + force at the port. The memory gives out no more energy than
     % it got. Its damping differs from that of the table by at most 2.72 % of
     % the largest one.
+    % Energy: stores that of the motion, of the buoyancy and of the memory. What
+    % the waves give is a gain, and what the memory takes a loss.
     % The size is an estimate: the height or the width, whichever is less, of a
     % round body with the same volume and the same buoyancy whose sides are
     % straight, half of it under water. A run warns when the body moves by more
@@ -36,6 +38,7 @@ component sphere
             0.0; ...
             0.0], '1/s'};
         give = {[-13037.980326990344, 159735.45074855993, 0.0, 0.0], 'kg/s'};
+        share = {262144.0, 'kg'};  % Mass that has the energy of x
     end
 
     variables
@@ -53,6 +56,14 @@ component sphere
         when edge(abs(z) > size / 5)
             far = 1;
         end
+    end
+
+    intermediates(Access = private, Energy = stored)
+        moving = (mass + added) * v^2 / 2 + stiffness * z^2 / 2 + share * (x' * x) / 2;
+    end
+
+    intermediates(Access = private, Energy = lost)
+        sent = -share * (x' * change * x);
     end
 
     branches

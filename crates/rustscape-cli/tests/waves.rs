@@ -140,6 +140,45 @@ fn a_mechanism_moves_as_the_component_does() {
     }
 }
 
+/// The command says how to start a run, and that nothing holds a body.
+#[test]
+fn a_sea_needs_a_soft_start_and_free_bodies_a_mooring() {
+    let here = Directory::new();
+    let file = table("one_body.nc");
+    let sea = ["--sea", "jonswap", "--height", "0.5", "--period", "5 s", "--count", "40"];
+    let base = [&["waves", "write", &file, "--error", "0.05"][..], &sea].concat();
+    let done = here.run(&[&base[..], &["-o", "buoy.scape"]].concat()).with(0);
+    assert!(done.errors.contains("`--soft-start '20 s'`"), "{done:?}");
+    assert!(!done.errors.contains("mooring"), "{done:?}");
+    let soft = ["--soft-start", "30 s", "--mechanism"];
+    let heave = ["--motions", "heave", "-o", "heave.scape"];
+    let done = here.run(&[&base[..], &soft, &heave].concat()).with(0);
+    assert!(!done.errors.contains("note:"), "{done:?}");
+    let plane = ["--motions", "surge,heave,pitch", "--inertia", "1e4 1e4 1e4", "-o", "plane.scape"];
+    let done = here.run(&[&base[..], &soft, &plane].concat()).with(0);
+    assert!(done.errors.contains("back in surge,"), "{done:?}");
+    assert!(done.errors.contains("`mooring`") && !done.errors.contains("--soft-start"), "{done:?}");
+}
+
+/// What the waves give to the component is what it stores and what goes on, so the
+/// account of a run closes.
+#[test]
+fn the_written_component_accounts_for_its_energy() {
+    let here = Directory::new();
+    let base = ["waves", "write", &sphere(), "--repair", "--error", "0.03", "-o", "sea.scape"];
+    let sea = ["--sea", "regular", "--height", "1 m", "--period", "7 s", "--soft-start", "20 s"];
+    here.run(&[&base[..], &sea].concat()).with(0);
+    let run = ["run", "sea.scape", "--stop", "60 s", "--energy", "--record", "z", "-o", "z.csv"];
+    let done = here.run(&run).with(0);
+    let told = format!("{}{}", done.output, done.errors);
+    let line =
+        told.lines().find(|own| own.starts_with("total")).unwrap_or_else(|| panic!("{told}"));
+    let numbers: Vec<f64> = line.split_whitespace().skip(1).map(|x| x.parse().unwrap()).collect();
+    let [supplied, stored, lost, left] = numbers[..] else { panic!("{told}") };
+    assert!(supplied + lost.abs() > 1e4, "{told}");
+    assert!(left == 0.0 && (supplied - stored - lost).abs() < 1e-3 * (supplied + lost), "{told}");
+}
+
 /// What the file does not say has to be given, for the body with a name.
 #[test]
 fn a_mechanism_asks_for_what_the_file_lacks() {

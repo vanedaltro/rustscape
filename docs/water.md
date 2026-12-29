@@ -12,7 +12,7 @@ The folder [`docs/examples/water`](examples/water) has a sphere of 10 m diameter
 $ rustscape waves write sphere --repair --error 0.03 -o sphere.scape
 ```
 
-It is a component with a port `R` on the body, to which a spring, a damper or a generator can be connected. The package [marine](../packs/marine/docs/start.md) has generators, hydraulics and control that take power from it. Lifted by one metre and released, it swings:
+It is a component with a port `R` on the body, to which a spring, a damper or a generator can be connected. The package [marine](../packs/marine/docs/start.md) has generators, hydraulics and control that take power from it. It says what it stores and what the waves give and carry away, so `rustscape run --energy` closes its account. Lifted by one metre and released, it swings:
 
 ```console
 $ rustscape run sphere.scape --set 'z0=1 m' --stop '20 s' --record z
@@ -71,7 +71,7 @@ end
 
 With one body, the name can be left out. A body with another mass than the water that it displaces, such as a flap on the seabed, needs a joint that holds it: its lift and its weight are two forces here. The weight counts once, although the stiffness in the files contains its moment.
 
-**Do not trust the slow drift of a body that nothing holds**; see [below](#drift). Hold it with a mooring, or look at the motions around it only.
+**Do not trust the slow drift of a body that nothing holds**; see [below](#drift). Hold it with a [mooring](#moorings), let the waves grow slowly with `--soft-start`, and look at the motions after that time. The command says so when a file has free bodies or a sea that begins at once.
 
 Waves push a body where it rests, not where it has drifted to. This holds with its [real shape](#the-real-shape-of-a-body) too, where only the height and the tilt of the body count.
 
@@ -84,7 +84,7 @@ What a run shows instead has two causes, and both are no forecast:
 - **The start.** A body that begins at rest in the middle of a wave keeps a mean speed from it, in proportion to the height, because nothing slows a steady motion in this theory. **This is large without `--soft-start`**, which is not set by itself: in a sea of 2.5 m and 8 s with 200 waves, the float of RM3 goes 45 m in 100 s and the spar 15 m, both against the waves. With 50 s of soft start it is 3 m and less than 0.5 m.
 - **The added mass** [turns with the body](multibody.md#bodies-in-water). A body that heaves and pitches at the same time therefore moves on with a mean speed that grows with the square of the height. The float of RM3 alone does so against the waves, with 0.05 m/s in waves of 2.5 m and 8 s. A long body also turns slowly in waves from one side: a barge of 50 m by 14 m turns by 42 degrees in 200 s in waves of 2.5 m and 8 s that come at 45 degrees, and by less than one degree in a tenth of that height.
 
-With the [real shape](#the-real-shape-of-a-body) there is a third one. The undisturbed waves push a body that heaves and pitches with a mean force, which is only a part of the true one; the scattered waves have the rest, and they are linear here. The float of RM3 feels about 5 kN in waves of 2.5 m and 8 s, along the waves, where the true force is next to nothing, and drifts 12 m in 100 s. **In a sea it is much more**, because the shorter waves make the float lag behind: with 2.5 m, 8 s, 200 waves and 50 s of soft start it feels about 50 kN and drifts 70 m in 100 s. The true mean force on a similar float in that sea is about 9 kN. So a body with its real shape needs a mooring even more.
+With the [real shape](#the-real-shape-of-a-body) there is a third one. The undisturbed waves push a body that heaves and pitches with a mean force, which is only a part of the true one; the scattered waves have the rest, and they are linear here. The float of RM3 feels about 5 kN in waves of 2.5 m and 8 s, along the waves, where the true force is next to nothing, and drifts 12 m in 100 s. **In a sea it is much more**, because the shorter waves make the float lag behind: with 2.5 m, 8 s, 200 waves and 50 s of soft start it feels about 50 kN. Three such seas, with other phases, moved it by 35 m, 44 m and 50 m in 100 s, and by 59 m to 85 m in 120 s. The true mean force on a similar float in that sea is about 9 kN. So a body with its real shape needs a [mooring](#moorings) even more; there is an example of this float with three chains.
 
 An earlier state of this program had another cause, which was a mistake. The memory of the water tilted with the body while the forces of the waves and the lift did not. The mean of pitch times the force of the memory on heave then pushed the body without end: the float of RM3 by 27 kN against waves of 2.5 m and 8 s, and by 224 kN at 5 s, where it pitches most. RM3, free in all motions, drifted 62 m in 100 s against a sea of 2.5 m with 50 s of soft start. Now the memory [stays level](multibody.md#bodies-in-water), as in WEC-Sim, and the same run gives 3 m. In waves it also keeps the heading of rest, as in WEC-Sim without its option `yaw`: as long as it turned with the body, that barge was pushed 28 m against the waves in 200 s, faster and faster, instead of 6 m. A run still [warns](#what-this-theory-does-not-explain) when a body goes further than a fifth of its size, to the side as well.
 
@@ -118,6 +118,121 @@ These runs have a memory with eight states and, for the real shape, 800 triangle
 **What is still missing** is the rest of the water. The waves that the body makes and scatters, and the added mass, still are those of the shape under water at rest, although the sphere leaves the water completely in that drop. There is no slamming, no water on deck, and no force that grows with the square of the wave height except those in the pressure of the undisturbed waves. So a body that nothing holds [drifts](#drift) by a force that is not the true one.
 
 **Time.** On a laptop, 30 s of the sphere take 0.3 s. RM3 with both surfaces and all motions takes 6 s for 100 s in a regular wave, and 20 s in a sea of 200 waves, against 0.3 s and 2 s with the linear theory. Fewer `panels` than the usual 200 are faster.
+
+## Moorings
+
+A floating body needs something that brings it back. There are three ways to write it, all as items in `contacts` of a [mechanism](multibody.md#moorings):
+
+| Item | Is | Use it for |
+|---|---|---|
+| `mooring` | Matrices for stiffness and damping, and a pull at rest | Small motions around one position |
+| `mooring_table` | The force of one line over the distance to its anchor, and over the height | Large slow motions |
+| `mooring_line` | A chain or a rope that moves by itself, with drag and the seabed | Loads in the line, and lines whose own motion counts |
+
+The file [`moored.scape`](examples/water/moored.scape) is a whole example: a buoy of 6 m across that three chains hold in three waves and a current, 40 m deep.
+
+```scape
+mechanism moored
+    % A buoy that three chains hold in waves and a current
+    % It has 6 m across and floats half under water, 40 m deep. The numbers of
+    % the water around it are rough ones for a sphere.
+    parameters
+        rho = {1025, 'kg/m^3'};
+        r = {3, 'm'};
+        m = {48, 't'};  % Less than the water that it displaces: the chains pull
+        chain = {20, 'kg/m'};
+    end
+    bodies
+        buoy = sphere(m, r);
+    end
+    joints
+        free_buoy = free(ground, buoy);
+    end
+    contacts
+        sea = waves(frequencies = {[0.75 0.9 1.1], 'rad/s'}, ...
+            amplitudes = {[0.6 0.7 0.3], 'm'}, phases = {[0 2 4], 'rad'}, ...
+            depth = {40, 'm'}, soft_start = {20, 's'}, current = {[0.5 0 0], 'm/s'});
+        water = pressure(buoy, rho);
+        carried = added_mass(buoy, mass = rho * pi / 3 * r^3 * [1 0 0; 0 1 0; 0 0 1]);
+        friction = drag(buoy, force_vv = rho / 2 * pi / 2 * r^2 * [0.8 0 0; 0 0.8 0; 0 0 0.8], ...
+            force_v = {[3 0 0; 0 3 0; 0 0 10], 'kN*s/m'});
+        north = mooring_line(ground, buoy, {110, 'm'}, chain, {60, 'mm'}, {8e7, 'N'}, ...
+            on_first = {[-50 86.6 -40], 'm'}, on_second = {[-1.5 2.6 0], 'm'}, friction = 0.6);
+        south = mooring_line(ground, buoy, {110, 'm'}, chain, {60, 'mm'}, {8e7, 'N'}, ...
+            on_first = {[-50 -86.6 -40], 'm'}, on_second = {[-1.5 -2.6 0], 'm'}, friction = 0.6);
+        lee = mooring_line(ground, buoy, {110, 'm'}, chain, {60, 'mm'}, {8e7, 'N'}, ...
+            on_first = {[100 0 -40], 'm'}, on_second = {[3 0 0], 'm'}, friction = 0.6);
+    end
+end
+```
+
+```console
+$ rustscape run moored.scape --stop '60 s' --rtol 1e-4 --atol 1e-6 --record 'free_buoy.q*' --record '*.tension2'
+```
+
+The buoy goes with the current by 1 m to 4 m and stays there. `tension1` and `tension2` are the forces at both ends of a line, and `x7`, `y7`, `z7` the place of its seventh mass.
+
+**Lines start at rest.** Before the run, the shape is found in which every line hangs still between its ends, also on the seabed and in the current. The bodies stay where their joints put them, so the pull of the lines has to be a part of their balance: here the buoy weighs 10 t less than the water that it displaces.
+
+**How many pieces.** The usual 20 are enough for the tension at rest within 1 % when a line is drawn out. A loose one is bent sharply where it leaves the seabed, and its pieces have to be shorter than a quarter of the level tension over the weight of a metre. Compare a run with twice as many.
+
+**Time.** A pull runs through a chain at 2 km/s, and an explicit method has to follow it with steps of milliseconds. The solver here is implicit and takes the steps that the accuracy asks for, so choose that: `--rtol 1e-4 --atol 1e-6` is enough for lines. For the float of RM3 [below](#the-float-of-rm3-in-a-sea), 100 s of a sea of 200 waves took
+
+| Held by | Steps | Seconds of a processor |
+|---|---|---|
+| Nothing | 1,150 | 9 |
+| A `mooring` with a matrix | 1,230 | 10 |
+| Three chains, 10 pieces each | 3,700 | 23 |
+| Three chains, 20 pieces each | 5,610 | 30 |
+| The same, 40 pieces | 9,230 | 53 |
+| 20 pieces, ten times as stiff | 9,660 | 53 |
+| 20 pieces with the usual tolerances | 14,950 | 80 |
+
+With the usual tolerances the float was at the same place within 2 µm. So stiff lines do cost steps, about 1.7 times as many for ten times the stiffness, where an explicit method needs more than three times as many. The computer was busy with other work, so only the ratios count.
+
+What helps besides the tolerances: fewer pieces, `calm = true`, which leaves out the waves at the line but not the current, and a seabed that is not harder than needed. Every mass that touches the seabed costs small steps. The usual seabed is soft clay with 3e5 N/m³ (`ground_stiffness`), into which a chain sinks by one or two centimetres.
+
+### The float of RM3 in a sea
+
+The float of RM3 with its [real shape](#the-real-shape-of-a-body), free in all motions, is pushed away by a sea of 2.5 m and 8 s, as described [above](#drift). In a run with the coefficients of WAMIT, 200 waves and 50 s of soft start it was 44 m away after 100 s, and went on. With three chains of 250 m and 100 kg/m to anchors 237 m away, 70 m deep, it stayed within 4.2 m in the same sea. The largest slow forces of that sea are still [not the true ones](#drift), so this shows how a mooring works and not how strong it has to be.
+
+### Matrices and tables from lines
+
+`Catenary` in the module `waves` solves the elastic catenary, with a part of the line on the seabed. `Holding` makes the matrix of several lines about a position of a body, and `table` the numbers for a `mooring_table`:
+
+```rust
+use rustscape::multibody::{BodyId, Frame, Mechanism, Mooring, MooringTable};
+use rustscape::waves::{Catenary, Holding, MooredLine};
+
+/// Holds a body, whose origin rests at the origin, with three chains, 40 m deep.
+fn moor(m: &mut Mechanism, buoy: BodyId) -> Result<(), rustscape::Diagnostic> {
+    // The length, the weight of a metre in water, and the stiffness.
+    let chain = Catenary::new(110.0, 167.7, 8e7);
+    let line = |anchor: [f64; 3], fairlead: [f64; 3]| MooredLine { line: chain, anchor, fairlead };
+    let lines = [
+        line([-50.0, 86.6, -40.0], [-1.5, 2.6, 0.0]),
+        line([-50.0, -86.6, -40.0], [-1.5, -2.6, 0.0]),
+    ];
+    let own = Holding::new(&lines, [0.0; 3], 40.0)?;
+    let rows = (0..6).map(|row| own.stiffness.row(row).to_vec()).collect();
+    let matrix = Mooring::new(buoy, Frame::identity(), rows).pulling(own.force, own.moment);
+    m.mooring("two", matrix);
+
+    // The third one as a table over the distance and the height.
+    let distances: Vec<f64> = (0..19).map(|k| 82.0 + f64::from(k)).collect();
+    let heights = [36.0, 38.0, 40.0, 42.0, 44.0];
+    let [level, down] = chain.table(&distances, &heights, true)?;
+    let table = MooringTable::new((buoy, [3.0, 0.0, 0.0]), [100.0, 0.0, -40.0], &distances, &level);
+    m.mooring_table("third", table.over_heights(&heights, &down));
+    Ok(())
+}
+```
+
+A matrix and a table give back all that they take, unless a matrix for damping is given. They have no drag and no mass, and they do not know how fast a line can follow: in short waves a real chain is much stiffer than its catenary, because the water holds it.
+
+### What lines do not have
+
+Lines do not bend stiffly, do not twist and do not stretch for good. They do not touch bodies or each other, and shed no eddies. The waves act on them as they are where the line rests, and not where it has moved to. Their mass across their direction is that of the mean direction of both neighbours. The seabed is flat.
 
 ## Read and check a file
 
@@ -188,7 +303,7 @@ $ rustscape waves write sphere --repair --sea jonswap --height '2.5 m' --period 
 | `pierson-moskowitz`, a sea that wind has blown on for long | Significant height | Of the peak |
 | `jonswap`, a sea that still grows; `--sharpness` is 3.3 if nothing is said | Significant height | Of the peak |
 
-A sea is a sum of waves, 200 if `--count` says nothing. All have the same energy, and their frequencies are drawn at random, each from a part of the spectrum. So the sea does not repeat after a short time, as one from equal steps does. The command warns if within three hours it becomes much like its start again. Four times the standard deviation of the height is the significant height; over 1000 periods it was within 3 % for all seeds that the tests use.
+A sea is a sum of waves, 200 if `--count` says nothing. All have the same energy, and their frequencies are drawn at random, each from a part of the spectrum. So the sea does not repeat after a short time, as one from equal steps does. The command warns if within three hours it becomes much like its start again. Without `--soft-start` the waves begin at full height at once. That is a push which no sea has, and its swings die slowly; the command then proposes a time of some periods, and a run should be judged only after it. Four times the standard deviation of the height is the significant height; over 1000 periods it was within 3 % for all seeds that the tests use.
 
 `--seed` chooses the sea. The same number gives the same heights to the last bit, in Scape and in Rust. The depth of the water and gravity come from the file, and the length of each wave solves the dispersion relation for this depth. `--direction` must lie between directions of the file. If the file does not say where each of several bodies is, only its own directions can be used.
 
@@ -259,6 +374,10 @@ Between 0.7 and 0.9 rad/s the stored angle has 3.4 times the energy that the tab
 The mechanism of the flap was also tested against its own table: in two regular waves of 5 cm, from two directions, its angle is within 0.1 % of the answer for that frequency.
 
 ## How it was tested
+
+- Lines at rest against closed forms: a line that hardly stretches is the classical catenary within 1e-9, and the matrix of the three lines of the floating wind turbine OC3-Hywind agrees with the [published one](references.md#waves) within 0.2 %. The tension of a line of 20 pieces is within 0.1 % of the catenary when it is drawn out, and within 0.7 % with 40 pieces when it is loose.
+- Lines that move: a hanging chain swings as the five first motions of a chain do, within 10 % of the largest swing with 30 pieces and 41 % with 10. A line that falls to the seabed loses what its drag, its damping and the seabed take, within 0.01 %. One line of OC3-Hywind whose upper end is led on a path of up to 8 m was compared with [MoorDyn](references.md#waves) 2.7.2: over 60 s the places of two masses agree within 4 cm, and the tensions, which go up to 2180 kN, within 14 kN.
+- A body on a matrix keeps its energy within 1e-5 for 30 s, and one on a table moves as with the catenary itself within 3 cm in 10 s.
 
 - The pressure on the real shape against closed forms: a ball at 25 heights within 0.2 % of its largest lift with 200 triangles, a block that tilts by up to 40 degrees within rounding, a cylinder within 0.1 %, and a small ball below waves in deep and shallow water within 0.1 % of the pressure's slope times its volume. A mesh of 14,400 triangles, made simpler to 120, 200 or 400, gives the same lift within 0.6 %. A ball that falls into water at rest and jumps out again keeps its energy within 1 % for 30 s.
 - Two bodies from a file in a small wave from the side: all twelve motions follow the answer of the coupled linear equations for the frequency within 0.2 % of the largest one. The same holds for a pair of bodies whose twelve motions all act on each other, in waves of two frequencies, and for its decay without waves.

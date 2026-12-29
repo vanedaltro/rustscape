@@ -135,6 +135,30 @@ fn the_written_sphere_in_an_irregular_sea_accounts_for_its_energy() {
     }
 }
 
+/// The sphere falls into water at rest. What it had is what the damper and the waves
+/// that it makes have taken, and what is still there.
+#[test]
+fn the_written_sphere_loses_what_its_waves_carry_away() {
+    let (own, memory) = sphere();
+    let ball =
+        Heave { name: "ball", coefficients: &own, body: 0, memory: &memory, mass: None, sea: None };
+    let text = "components
+           body = ball(z0 = {1, 'm'}); x = foundation.mechanical.translational.damper(D = {50, 'kN*s/m'});
+         end
+         connections
+           connect(body.R, x.R); connect(x.C, *);
+         end";
+    let run = run_with(&beside(text, "ball", &ball.text().unwrap()), "trial", &usual(40.0));
+    let report = run.energy().unwrap();
+    let [body, damper] = ["body", "x"].map(|name| report.account(name).unwrap());
+    // The stiffness of the table for one metre.
+    let first = 0.5 * own.bodies[0].stiffness.as_ref().unwrap()[(2, 2)];
+    assert!(body.resolved && body.dissipated > 0.3 * first, "{report}");
+    assert!((body.dissipated + damper.dissipated - first).abs() < 1e-3 * first, "{report}");
+    assert!((body.stored + first).abs() < 1e-3 * first, "{report}");
+    assert!(body.mismatch.unwrap() < 1e-5 * first, "{report}");
+}
+
 /// The default float as a mechanism, without waves.
 const BUOY: &str = "mechanism buoy
     nodes
