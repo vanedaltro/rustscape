@@ -38,6 +38,13 @@ The system SHALL apply buoyancy, wave forces, added mass, memory and drag to the
 - **WHEN** the converter RM3 runs in the regular wave of the regression case of WEC-Sim, without forces between the bodies as there
 - **THEN** the amplitude of its power take-off agrees with that case within 2 percent
 
+### Requirement: Real shape
+The system SHALL offer the pressure of the undisturbed sea on the closed shape of a body, up to the surface of the waves, and SHALL refuse a body on which a lift or stiffness would count twice.
+
+#### Scenario: Ball under water
+- **WHEN** a ball rests at any depth in calm water
+- **THEN** its lift agrees with the closed form within 0.2 percent of the largest lift
+
 ### Requirement: Limits of the theory
 The system SHALL warn when a body moves so far that the linear theory is not valid.
 
@@ -56,7 +63,7 @@ The system SHALL provide moorings as matrices, as tables and as lines that move 
 The package `marine` SHALL provide converters with a hydraulic and a direct power take-off, and the energy of each SHALL be accounted for.
 
 #### Scenario: Best damping
-- **WHEN** the damping of a power take-off is searched for one body in one regular wave
+- **WHEN** the damping of an ideal power take-off is searched for one body in one regular wave
 - **THEN** the result agrees with the closed form within 1 percent
 
 ### Requirement: Energy of a site

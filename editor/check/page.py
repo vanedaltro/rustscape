@@ -322,8 +322,17 @@ class Visit:
     def pull(self, menu):
         """Opens a menu and waits until it is there, which takes longer on a busy computer."""
         below = {"x": menu[0] - 20, "y": 46, "width": 60, "height": 30}
-        before, end = self.shot(clip=below), time.perf_counter() + 10
+        # A page that has just begun still colours its text there, which is no menu.
+        before, end = self.shot(clip=below), time.perf_counter() + 20
+        while True:
+            self.page.wait_for_timeout(150)
+            now = self.shot(clip=below)
+            if now == before:
+                break
+            assert time.perf_counter() < end, f"what is below the menu at {menu} does not come to rest"
+            before = now
         self.page.mouse.click(*menu)
+        end = time.perf_counter() + 10
         while self.shot(clip=below) == before:
             assert time.perf_counter() < end, f"the menu at {menu} does not open"
         self.page.wait_for_timeout(200)

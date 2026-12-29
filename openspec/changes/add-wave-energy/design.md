@@ -45,17 +45,20 @@ RM3 in heave, against stored runs of WEC-Sim. The largest difference at any time
 |---|---|---|---|
 | Regular wave | 0.67 percent | 1.32 percent | 0.79 percent |
 | Regular wave, convolution | 0.45 percent | 1.11 percent | 0.60 percent |
-| Irregular sea, convolution | 0.28 percent, fitted | 0.84 percent | 0.48 percent |
+| Irregular sea, convolution | 0.82 percent | 0.93 percent | not computed again |
 | Regular wave, states of WEC-Sim | 0.17 percent | 0.83 percent | 0.28 percent |
-| Irregular sea, states of WEC-Sim | 0.07 percent | 0.74 percent | 0.15 percent |
+| Irregular sea, states of WEC-Sim | 0.57 percent | 0.73 percent | not computed again |
 
-- The phases of the irregular sea are not stored. They were fitted to the float in one run; the spar and the other run then follow without another choice.
+- The phases of the irregular sea come from a run in WEC-Sim_Applications (commit `d53d4d4`) that stores 500 of them for the same seed. So nothing is fitted; an earlier comparison had fitted them to the float.
 - The force is not stored either. It is the damping times the relative velocity from the stored positions.
 - With the usual memory of this project, the float is 2.8 and 3.4 percent away from the two cases with states. The cause is the fit with two states in `rm3.h5`, whose added mass is 7 percent too large at the frequency of the wave.
 - These cases leave out the forces between the bodies. With them, the spar moves about a third more.
 - What is left, up to 1.3 percent at the spar, is not traced to a cause.
-- OSWEC is compared only by the size of its swing, 0.090 rad stored against 0.088 rad expected, because the phases of its one stored run are unknown. Its flap agrees with the frequency domain within 0.1 percent.
-- RM3 in all six motions is not confirmed. Without a mooring it drifted 55 m in 100 s against the waves, for a reason that is not known yet.
+- OSWEC agrees within 2.0 percent of its largest angle between 0.47 and 0.72 rad/s. Above 0.81 rad/s its phases are not known, so nothing can be said there. Its flap agrees with the frequency domain within 0.1 percent.
+- The drift of RM3 against the waves was a mistake of this project: the memory of the water turned with the tilt and the heading of a body, and the force of the waves did not. The float now drifts 3 m instead of 62 m in 100 s with a soft start of 50 s. Without a soft start it still goes 45 m, from the kick at the start.
+- RM3 in all six motions has no reference to compare with, since the stored runs have heave only.
+
+With the pressure on the real shape, the sphere that is dropped from half a diameter is 14 percent of the drop away from the measurement, instead of 35 percent. Waves that the body makes, and its added mass, stay linear. A free body in a sea then drifts much too far, 70 m in 100 s for the float of RM3, because the second-order force of the scattered waves is missing. Such a body needs a mooring.
 
 ## Decisions
 
@@ -65,9 +68,12 @@ RM3 in heave, against stored runs of WEC-Sim. The largest difference at any time
 - **The size of a body** from a file is an estimate, and called so: the smaller of height and width of a round body with straight sides that floats half under water.
 
 - **Added mass belongs to the inertia.** `A_inf` is a full matrix of 6 by 6 for each body and couples bodies. It is added to the equations of motion, not applied as a force that depends on the acceleration.
-- **The added mass turns with the body.** Its matrix is constant in a frame on the body, and the equations have the velocity terms of Kirchhoff, also between bodies, so energy and momentum of the whole are kept. The pages of WEC-Sim name no such terms, so the comparison in 3.4 can differ for fast or large turns.
+- **The added mass turns with the body.** Its matrix is constant in a frame on the body, and the equations have the velocity terms of Kirchhoff, also between bodies, so energy and momentum of the whole are kept. The pages of WEC-Sim name no such terms, so results can differ for fast or large turns. They leave a mean speed of about 0.05 m/s for the float of RM3, and a slow turning of long bodies in waves from the side. A level added mass would remove both and give up the exact momentum; it stays as it is until a comparison shows that this matters.
 - **The weight counts once.** Programs for potential flow put a part of the weight into the stiffness against roll and pitch. Here gravity pulls at the body, so an importer places the buoyancy at the centre of mass, or corrects roll and pitch. A rest position that is not upright is refused.
 - **A place that a file does not state is asked for.** Moments and forces between directions depend on it. The importer never takes the origin instead.
+- **The memory keeps level axes.** It never tilts with a body. In waves it also keeps the heading of rest, as the force of the waves does; in calm water it follows the heading.
+- **Nothing counts twice.** A body with `pressure` cannot also have a linear lift or stiffness, and the part of the undisturbed wave is taken off the forces of the table.
+- **The best damping** holds for an ideal damper within 1 percent. The controller of a real converter acts like a small mass, 1.6 t with the usual values, and moves the optimum by up to 1.6 percent.
 - **Memory as states.** A fit in the time domain gives a linear system, made passive. Its error against the table is reported, and the number of states follows from the wanted error. A convolution is kept in the tests as the reference.
 - **Check first.** An importer reports false bands, damping below zero, tables that end too early and matrices that are not symmetric. It repairs nothing without being told.
 - **Waves are data of the model.** Phases come from a seed that is stored, so a sea can be repeated in every language to the last bit.

@@ -17,16 +17,17 @@
 - [x] 3.2 Add buoyancy, wave forces and memory to bodies of a mechanism, and verify free decay and regular waves
 - [x] 3.3 Add linear and quadratic drag, Morison elements and currents, and verify them with closed forms
 - [x] 3.4 Compare RM3 in heave with the regression cases of WEC-Sim, in regular and irregular waves
-- [ ] 3.5 Add buoyancy and wave pressure on the real shape, and verify them with the sphere that is dropped from half a diameter
+- [x] 3.5 Add buoyancy and wave pressure on the real shape, and verify them with the sphere that is dropped from half a diameter
 - [x] 3.6 Warn when a body moves too far for the linear theory, with its size from its shape or from the user, and verify it with the sphere
 - [x] 3.7 Keep the parts for water out of the engine that every visitor loads, before more of them are added
-- [ ] 3.8 Compare OSWEC with WEC-Sim curve by curve, with a run whose waves are known; the stored case does not say its phases
-- [ ] 3.9 Explain why RM3, free in all six motions, drifted 55 m in 100 s against the waves, and correct it or say what is missing
+- [x] 3.8 Compare OSWEC with WEC-Sim curve by curve, as far as the phases of its waves are known
+- [x] 3.9 Explain why RM3, free in all six motions, drifted 55 m in 100 s against the waves, and correct it or say what is missing
 
 ## 4. Converters
 
-- [ ] 4.1 Make the package `marine` with a hydraulic and a direct power take-off, and verify their energy balance
-- [ ] 4.2 Add passive, reactive and latching control, and verify the known best damping for a regular wave
+- [x] 4.1 Make the package `marine` with a hydraulic and a direct power take-off, and verify their energy balance
+- [x] 4.2 Add passive, reactive and latching control, and verify the known best damping for a regular wave
+- [ ] 4.3 Give the component that `rustscape waves write` makes an account of its energy, and suggest a soft start for bodies that nothing holds
 
 ## 5. Moorings
 

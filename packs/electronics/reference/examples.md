@@ -115,6 +115,9 @@ component drive_loses_a_phase
     % Two windings in series and two switches make 0.8 Ohm, and K counts twice:
     % 2 K 12 V/0.8 Ohm = (4 K^2/0.8 Ohm + D) w gives 197 rad/s for the healthy drive.
     %
+    % The switches work so often that a table of every step is large; on the command line,
+    % `--interval 1e-4` keeps it small.
+    %
 
     outputs
         speed = {0, 'rad/s'};  % Speed of the fan
