@@ -25,7 +25,7 @@ use crate::math::{
     scale, sub, times, times_transposed, transposed, unit,
 };
 use crate::mechanism::{BodyId, Mechanism, invalid};
-use crate::pressure::Pressure;
+use crate::pressure::{Pressure, pushed};
 use crate::sea::{Drag, Morison, Waves};
 use crate::world::{Loads, Moving};
 
@@ -274,11 +274,14 @@ impl Buoyancy {
 ///
 /// Velocities and forces are those at the origin of a frame on each body, whose
 /// axis z points upwards when the body rests. Their axes are those of this frame
-/// put upright: they turn with the heading of the body, but do not tilt with
-/// it. The waves that a body made do not tilt with it either, and neither do the
-/// forces of [`Waves`] and the lift. If they did here, a body that heaves and
-/// pitches in waves would be pushed to one side without end, by a force that is
-/// no part of the linear theory.
+/// put upright, so they do not tilt with the body. The waves that a body made do
+/// not tilt with it either, and neither do the forces of [`Waves`] and the lift.
+///
+/// If [`Waves`] push one of the bodies, the axes keep the heading of rest, for
+/// which the forces of the waves are given. Otherwise they turn with the heading of
+/// the body. If they turned or tilted while the forces of the waves do not, a body
+/// that heaves and pitches in waves, or that sways and yaws, would be pushed to one
+/// side without end, by a force that is no part of the linear theory.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Memory {
     seats: Vec<(BodyId, Frame)>,
@@ -312,26 +315,52 @@ impl Memory {
         self.a.len()
     }
 
-    /// What it does at a moment.
+    /// The axes of its bodies at rest, seen from the ground, if they are kept
+    /// because waves push one of the bodies. `resting` is where a segment rests.
+    pub(crate) fn kept(
+        &self,
+        (mechanism, layout): (&Mechanism, &Layout),
+        resting: &dyn Fn(usize) -> Frame,
+    ) -> Vec<Matrix> {
+        let is_pushed = |seat: &(BodyId, Frame)| {
+            mechanism.sea().is_some_and(|(_, waves)| pushed(layout, waves, seat.0).is_some())
+        };
+        if !self.seats.iter().any(is_pushed) {
+            return Vec::new();
+        }
+        let level = level(&mechanism.gravity);
+        let one = |own: &(BodyId, Frame)| {
+            let Seat { segment, frame } = seat_of(layout, own);
+            let pose = segment.map_or_else(Frame::identity, resting).rotation;
+            product(&pose, &untilted(&level, &pose, &frame.rotation, &mut |x| x))
+        };
+        self.seats.iter().map(one).collect()
+    }
+
+    /// What it does at a moment. `kept` are its axes if they do not turn.
     #[inline(never)]
     pub(crate) fn act<T: Scalar>(
         &self,
-        (mechanism, layout): (&Mechanism, &Layout),
+        (mechanism, layout, kept): (&Mechanism, &Layout, &[Matrix]),
         (speeds, moving): (&[Spatial<T>], &[Option<Moving<T>>]),
         states: &[T],
         keep: &mut dyn FnMut(T) -> T,
     ) -> Remembered<T> {
         let level = level(&mechanism.gravity);
-        let mut upright = |own: &(BodyId, Frame)| {
+        let mut upright = |(n, own): (usize, &(BodyId, Frame))| {
             let Seat { segment, frame } = seat_of(layout, own);
             let pose = segment.and_then(|k| moving[k].as_ref()).map(|own| &own.pose.rotation);
-            let rotation = match pose {
-                Some(pose) => untilted(&level, pose, &frame.rotation, keep),
-                None => frame.lift().rotation,
+            let rotation = match (pose, kept.get(n)) {
+                (Some(pose), Some(axes)) => {
+                    let axes = axes.map(|row| row.map(T::from));
+                    product(&transposed(pose), &axes).map(|row| row.map(&mut *keep))
+                }
+                (Some(pose), None) => untilted(&level, pose, &frame.rotation, keep),
+                (None, _) => frame.lift().rotation,
             };
             (segment, Frame { rotation, ..frame.lift() })
         };
-        let seats: Vec<_> = self.seats.iter().map(&mut upright).collect();
+        let seats: Vec<_> = self.seats.iter().enumerate().map(&mut upright).collect();
         let mut rates: Vec<T> = Vec::new();
         for (segment, frame) in &seats {
             let own = segment.map_or_else(Spatial::zero, |k| frame.motion_inward(&speeds[k]));

@@ -18,12 +18,12 @@ use rustscape_waves::{Harmonic, Sea, wave_number};
 use crate::assembled::Assembled;
 use crate::layout::Layout;
 use crate::math::{
-    Frame, Scalar, Spatial, Vector, add, constant, cross, dot, length, scale, sub, times,
+    Frame, Matrix, Scalar, Spatial, Vector, add, constant, cross, dot, length, scale, sub, times,
     times_transposed, unit, zero,
 };
 use crate::mechanism::{BodyId, Mechanism, invalid};
 use crate::pressure::{Pressing, pushed, remaining};
-use crate::water::{AddedMass, Water, Wet, resting, seat_of};
+use crate::water::{AddedMass, Memory, Water, Wet, resting, seat_of};
 use crate::world::{Loads, Moving, carrier};
 
 /// Below this speed in m/s, quadratic drag along a line passes smoothly through
@@ -158,6 +158,8 @@ pub(crate) struct Stream {
     forces: Vec<Parts>,
     /// The surface of a [`Pressure`].
     pressing: Option<Box<Pressing>>,
+    /// The axes of a [`Memory`] if they stay as they are at rest.
+    kept: Vec<Matrix>,
 }
 
 /// Damping of a body by the water that its speed causes, with one part that
@@ -503,6 +505,14 @@ pub(crate) fn flows<'a, T: Scalar>(
     found
 }
 
+/// All memories, each with its axes if these do not turn with the body.
+pub(crate) fn remembering(own: &Assembled) -> impl Iterator<Item = (&Wet, &Memory, &[Matrix])> {
+    own.mechanism.waters.iter().zip(&own.streams).filter_map(|(wet, stream)| match &wet.water {
+        Water::Memory(memory) => Some((wet, memory, &stream.kept[..])),
+        _ => None,
+    })
+}
+
 /// The motion of the water for each item, where its body rests. This is where
 /// its buoyancy says, and otherwise where it is at the start.
 pub(crate) fn streams(
@@ -536,6 +546,10 @@ pub(crate) fn streams(
             Water::Morison(own) => &own.seat,
             Water::Waves(_) => {
                 return Ok(Stream { forces: forces.clone(), ..Stream::default() });
+            }
+            Water::Memory(own) => {
+                let kept = own.kept((mechanism, layout), &resting);
+                return Ok(Stream { kept, ..Stream::default() });
             }
             Water::Pressure(_) => {
                 return Ok(Stream { pressing: surfaces.next().map(Box::new), ..Stream::default() });

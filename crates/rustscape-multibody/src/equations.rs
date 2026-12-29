@@ -23,7 +23,7 @@ use crate::dynamics::{Naming, Quantity, accelerations, frames, loads, velocities
 use crate::joint::Motion;
 use crate::math::{Frame, Spatial, quaternion_product};
 use crate::mechanism::PortKind;
-use crate::sea::{Seen, flows};
+use crate::sea::{Seen, flows, remembering};
 use crate::symbol::Symbol;
 use crate::water::{Water, afloat, still};
 use crate::world::{self, Access};
@@ -433,11 +433,10 @@ impl Assembled {
             outside[segment] = outside[segment].plus(&load);
         }
         let mut states = &self.remembered[..];
-        for (_, memory) in self.mechanism.memories() {
+        for (_, memory, kept) in remembering(self) {
             let (own, rest) = states.split_at(memory.states());
-            for (segment, load) in
-                memory.act((&self.mechanism, layout), (&speeds, &moving), own, &mut |x| x).loads
-            {
+            let place = (&self.mechanism, layout, kept);
+            for (segment, load) in memory.act(place, (&speeds, &moving), own, &mut |x| x).loads {
                 outside[segment] = outside[segment].plus(&load);
             }
             states = rest;
@@ -832,7 +831,7 @@ impl Assembled {
     ) -> Built<(world::Loads<Symbol>, Symbol)> {
         let (mut loads, mut taken) = (Vec::new(), Symbol::from(0.0));
         let mut start = self.remembered.iter();
-        for (wet, memory) in self.mechanism.memories() {
+        for (wet, memory, kept) in remembering(self) {
             let (mut states, mut changes) = (Vec::new(), Vec::new());
             for (k, value) in (1..=memory.states()).zip(&mut start) {
                 let kind = w.load()[1];
@@ -841,10 +840,8 @@ impl Assembled {
                 changes.push(w.atom(&own.der(), &wet.origin)?);
                 states.push(symbol);
             }
-            let acts =
-                memory.act((&self.mechanism, &self.layout), (speeds, moving), &states, &mut |x| {
-                    w.keep(x)
-                });
+            let place = (&self.mechanism, &self.layout, kept);
+            let acts = memory.act(place, (speeds, moving), &states, &mut |x| w.keep(x));
             w.done()?;
             for (change, value) in changes.iter().zip(&acts.changes) {
                 w.equation(change, value, &wet.origin)?;

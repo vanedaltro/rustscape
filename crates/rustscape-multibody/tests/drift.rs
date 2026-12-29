@@ -152,3 +152,46 @@ fn the_frame_of_a_memory_has_to_point_upwards_at_rest() {
     assert!(found.contains("`hull` is at rest"), "{found}");
     assert!(made(turned(1.6), false, 0.0).is_err());
 }
+
+/// The same about the vertical. In waves from one side, a body that is longer than
+/// wide sways and yaws. Its memory must then keep the heading for which the
+/// forces of the waves are given. Here nothing pushes along x.
+#[test]
+fn a_body_that_sways_and_yaws_in_waves_is_not_pushed_ahead() {
+    for heading in [0.0, 0.5] {
+        let mut m = Mechanism::new("barge");
+        let hull = m.body("hull", MassProperties::principal(1000.0, [900.0, 800.0, 700.0]));
+        let start = Frame::identity().turned(UP, heading);
+        m.joint("free", GROUND, hull, Joint::free().on_parent(start));
+        let stiffness = diagonal([0.0, 0.0, 9e3, 7e3, 7e3, 5e3]);
+        let lift = Buoyancy::new(hull, Frame::identity(), stiffness).resting_at(start);
+        m.buoyancy("lift", lift.lifting(1000.0 * G));
+        m.memory("wake", damping(hull, Frame::identity(), [0.0, 900.0, 0.0, 0.0, 0.0, 600.0]));
+        let sea = Sea::regular(0.4, 3.0, &SeaOptions::default()).unwrap();
+        let aside = start.direction(&[0.0, 1.0, 0.0]);
+        let wave = |amplitude: f64, phase: f64| {
+            let frequency = sea.waves[0].frequency;
+            vec![Harmonic { frequency, amplitude, phase }]
+        };
+        let still = || wave(0.0, 0.0);
+        let forces = [
+            wave(1500.0 * aside[0], 0.3),
+            wave(1500.0 * aside[1], 0.3),
+            still(),
+            still(),
+            still(),
+            wave(900.0, -1.2),
+        ];
+        m.waves("sea", Waves::new(&sea).pushing(&[(hull, [0.0; 3])], &forces));
+        let mut run = simulator(&assembled(&m), precise(1e-9));
+        let mut yaw = 0.0_f64;
+        for step in 1..=400 {
+            advance(&mut run, 0.25 * f64::from(step));
+            yaw = yaw.max(2.0 * value(&run, "free.Q3").abs());
+        }
+        assert!(yaw > 0.1, "{yaw}");
+        // The coordinates of the joint are along the axes of rest.
+        let way = value(&run, "free.q1");
+        assert!(way.abs() < 1e-6, "{way} m ahead");
+    }
+}

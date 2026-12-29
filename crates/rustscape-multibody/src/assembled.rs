@@ -13,7 +13,7 @@ use crate::layout::Layout;
 use crate::loops::{Condition, Loop, slopes};
 use crate::math::{Frame, Spatial, Vector, is_turn, length};
 use crate::mechanism::{BodyId, Closing, JointId, Mechanism, PortKind, invalid};
-use crate::sea::{Stream, flows, streams};
+use crate::sea::{Stream, flows, remembering, streams};
 use crate::water::{floating_energy, negative, still, tilted};
 use crate::world;
 
@@ -493,13 +493,10 @@ impl Assembled {
             }
             let mut loads = still(&self.mechanism, layout, &moving, &mut |x| x);
             let mut states = &self.remembered[..];
-            for (_, memory) in self.mechanism.memories() {
+            for (_, memory, kept) in remembering(self) {
                 let (own, rest) = states.split_at(memory.states());
-                loads.extend(
-                    memory
-                        .act((&self.mechanism, layout), (&speeds, &moving), own, &mut |x| x)
-                        .loads,
-                );
+                let place = (&self.mechanism, layout, kept);
+                loads.extend(memory.act(place, (&speeds, &moving), own, &mut |x| x).loads);
                 states = rest;
             }
             for felt in flows(self, &moving, &self.time, &mut |x| x) {
