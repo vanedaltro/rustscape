@@ -154,7 +154,7 @@ fn a_sea_needs_a_soft_start_and_free_bodies_a_mooring() {
     let heave = ["--motions", "heave", "-o", "heave.scape"];
     let done = here.run(&[&base[..], &soft, &heave].concat()).with(0);
     assert!(!done.errors.contains("note:"), "{done:?}");
-    let plane = ["--motions", "surge,heave", "-o", "plane.scape"];
+    let plane = ["--motions", "surge,heave,pitch", "--inertia", "1e4 1e4 1e4", "-o", "plane.scape"];
     let done = here.run(&[&base[..], &soft, &plane].concat()).with(0);
     assert!(done.errors.contains("back in surge,"), "{done:?}");
     assert!(done.errors.contains("`mooring`") && !done.errors.contains("--soft-start"), "{done:?}");
