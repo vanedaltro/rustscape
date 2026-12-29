@@ -1,0 +1,10 @@
+component moored_damper
+    % RM3 on its chains, with a damper between its bodies
+    components
+        bodies = moored;
+        brake = plain_damper;
+    end
+    connections
+        connect(bodies.rod, brake.R);
+    end
+end

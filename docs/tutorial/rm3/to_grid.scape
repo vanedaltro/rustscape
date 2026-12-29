@@ -1,0 +1,22 @@
+component to_grid
+    % RM3 from the waves to a grid of 20 kV
+    components
+        converter = device;
+        store = bank;
+        inverter = energy.converters.inverter(P_n = {600, 'kW'}, V_n = {1700, 'V'}, V_min = {1200, 'V'});
+        no_reactive = foundation.signal.sources.constant(c = {0, 'var'});
+        transformer = electrical.networks.transformer(S_n = {800, 'kVA'}, V_1 = {20, 'kV'}, V_2 = {1.7, 'kV'});
+        meter = energy.systems.electricity_meter;
+        grid = electrical.networks.grid(V_n = {20, 'kV'}, S_k = {50, 'MVA'});
+    end
+    connections
+        connect(converter.P, store.p, inverter.p);
+        connect(converter.N, store.n, inverter.n, *);
+        connect(store.wanted, inverter.P);
+        connect(no_reactive.y, inverter.Q);
+        connect(inverter.a, transformer.s);
+        connect(transformer.p, meter.p);
+        connect(meter.n, grid.p);
+        connect(transformer.n2, grid.n, *);
+    end
+end

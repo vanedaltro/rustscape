@@ -10,6 +10,7 @@ pages = [
     "docs/tutorial/verilog-a.md",
     "docs/tutorial/robot-arm.md",
     "docs/tutorial/measurement.md",
+    "docs/tutorial/wave-energy.md",
     "docs/tutorial/notebook.md",
     "docs/command-line.md",
     "docs/debugging.md",

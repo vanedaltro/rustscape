@@ -7,7 +7,7 @@ A buoy or a flap moves in the waves, and a power take-off turns this motion into
 marine = { version = "0.1", path = "../marine" }
 ```
 
-`rustscape package install` also installs the other two.
+`rustscape package install` also installs the other two. The tutorial `docs/tutorial/wave-energy.md` builds a whole converter with this package, from the wave to the grid.
 
 ## A buoy with a generator
 

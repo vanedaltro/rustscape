@@ -3,9 +3,11 @@
 
 mod common;
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use common::{Directory, repository};
+use rustscape::waves::{Coefficients, Complex, Matrix, ReadOptions, open};
 
 /// The fenced blocks with a tag, each with its first line.
 fn blocks(page: &str, wanted: &str) -> Vec<(usize, String)> {
@@ -117,7 +119,10 @@ fn follow(page: &str, here: &Directory) -> usize {
             let words = words(command);
             assert_eq!(words[0], "rustscape", "line {line}");
             let done = here.run(&words[1..]);
-            let fails = |line: &&str| line.starts_with("error") || line.starts_with("No design");
+            let fails = |line: &&str| {
+                ["error[", "error:", "No design"].iter().any(|start| line.starts_with(start))
+                    || line.contains(": the damping is below zero")
+            };
             let failed = shown.iter().any(fails);
             assert_eq!(done.code, Some(i32::from(failed)), "line {line}: {done:?}");
             // Windows writes the paths of files in its own way.
@@ -217,6 +222,318 @@ fn the_measurement_is_that_of_the_package() {
         let expected: Vec<Vec<String>> =
             expected.map(|row| columns.iter().map(|k| row[*k].clone()).collect()).collect();
         assert_eq!(own[1..], expected);
+    }
+}
+
+/// The page about the wave energy converter, and a copy of its files that finds the
+/// packages.
+fn converter() -> (String, Directory) {
+    let here = Directory::new();
+    copy(&repository().join("docs/tutorial/rm3"), &here.0.join("rm3"));
+    let packs = repository().join("packs").display().to_string().replace('\\', "/");
+    // Windows begins the full names of paths with this.
+    let packs = packs.trim_start_matches("//?/");
+    let project = here.read("rm3/rustscape.toml");
+    assert_eq!(project.matches("../../../packs/").count(), 3);
+    here.write("rm3/rustscape.toml", project.replace("../../../packs", packs));
+    let page = page("wave-energy.md");
+    let install = blocks(&page, "sh").remove(0).1;
+    here.run(&words(install.trim_end())[1..]).with(0);
+    (page, here)
+}
+
+/// The years with long seas are too long for a test; the page says so.
+#[test]
+fn a_wave_energy_converter_does_what_is_shown() {
+    let (page, here) = converter();
+    let count = follow(&page, &here);
+    assert_eq!(count, 13);
+    // The moorings in the file are those that the command wrote.
+    let command = words(
+        page.lines()
+            .find_map(|line| line.strip_prefix("$ rustscape waves moor "))
+            .expect("the command for moorings"),
+    );
+    let arguments = ["waves", "moor"].into_iter().chain(command.iter().map(String::as_str));
+    let item = here.run(&arguments.collect::<Vec<_>>()).with(0).output;
+    let plain = |text: &str| text.split_whitespace().collect::<String>();
+    assert!(plain(&here.read("rm3/moored.scape")).contains(&plain(&item)), "{item}");
+}
+
+#[test]
+fn the_files_of_the_wave_energy_converter_are_those_of_the_text() {
+    let page = page("wave-energy.md");
+    let shown = ["scape", "toml", "csv"].map(|tag| blocks(&page, tag)).concat();
+    let mut count = 0;
+    for entry in std::fs::read_dir(repository().join("docs/tutorial/rm3")).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.file_name().unwrap().to_str().unwrap().to_owned();
+        // Written by the commands of the page, if somebody followed it here.
+        if [".rustscape", "rustscape.lock", "water.scape", "plane.scape"].contains(&&*name) {
+            continue;
+        }
+        assert!(page.contains(&format!("`rm3/{name}`")), "{name} is not named");
+        if ["rm3.h5", "LICENSE", "ORIGIN.txt"].contains(&&*name) {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
+        assert!(shown.iter().any(|(_, block)| *block == text), "{name} is not shown");
+        count += 1;
+    }
+    assert_eq!(count, shown.len(), "a block has no file");
+}
+
+/// The columns of a table, by their names without units.
+fn columns(text: &str) -> HashMap<String, Vec<f64>> {
+    let mut lines = text.lines();
+    let names = lines.next().unwrap().split(',').map(|name| name.split(" [").next().unwrap());
+    let mut own: Vec<(String, Vec<f64>)> = names.map(|name| (name.to_owned(), vec![])).collect();
+    for line in lines {
+        for ((_, column), value) in own.iter_mut().zip(line.split(',')) {
+            column.push(value.parse().unwrap());
+        }
+    }
+    own.into_iter().collect()
+}
+
+fn mean(values: &[f64]) -> f64 {
+    values.iter().sum::<f64>() / f64::from(u32::try_from(values.len()).unwrap())
+}
+
+fn largest(values: &[f64]) -> f64 {
+    values.iter().fold(0.0, |most, own| own.abs().max(most))
+}
+
+/// Fails if the page does not have a text with numbers of a run.
+fn says(page: &str, text: &str) {
+    assert!(page.contains(text), "the page does not say `{text}`");
+}
+
+/// Writes the bodies with a command of the page.
+fn bodies(page: &str, here: &Directory, word: &str) {
+    let mut lines = page.lines().filter_map(|line| line.strip_prefix("$ rustscape waves write "));
+    let command = lines.find(|line| line.contains(word)).unwrap();
+    let command = format!("waves write {}", command.trim_end_matches(" --overwrite"));
+    here.run(&[words(&command), vec!["--overwrite".into()]].concat()).with(0);
+}
+
+/// The heights of both bodies and the power of the damper for a wave of one metre, from
+/// the equation of motion for one frequency.
+fn from_the_table(own: &Coefficients, w: f64, damping: f64) -> [f64; 3] {
+    let next = own.frequencies.partition_point(|one| *one < w);
+    let (low, high) = (own.frequencies[next - 1], own.frequencies[next]);
+    let part = (w - low) / (high - low);
+    let places = [2, 8];
+    let at = |list: &[Matrix], row: usize, column: usize| {
+        let one = |k: usize| {
+            f64::midpoint(
+                list[k][(places[row], places[column])],
+                list[k][(places[column], places[row])],
+            )
+        };
+        one(next - 1) * (1.0 - part) + one(next) * part
+    };
+    let term = |row: usize, column: usize| {
+        let (mut mass, mut loss) =
+            (at(&own.added_mass, row, column), at(&own.damping, row, column));
+        loss += if row == column { damping } else { -damping };
+        let mut still = 0.0;
+        if row == column {
+            let body = &own.bodies[row];
+            mass += own.density * body.volume.unwrap();
+            still = body.stiffness.as_ref().unwrap()[(2, 2)];
+        }
+        Complex::new(still - w * w * mass, w * loss)
+    };
+    let force = places.map(|place| own.wave_force(place, w, 0.0).unwrap());
+    let cross = |a: Complex, b: Complex, c: Complex, d: Complex| a * d + (b * c).times(-1.0);
+    let whole = cross(term(0, 0), term(0, 1), term(1, 0), term(1, 1)).size();
+    let float = cross(force[0], term(0, 1), force[1], term(1, 1));
+    let spar = cross(term(0, 0), force[0], term(1, 0), force[1]);
+    let slide = (float + spar.times(-1.0)).size() / whole;
+    [float.size() / whole, spar.size() / whole, 0.5 * damping * (w * slide).powi(2)]
+}
+
+/// The numbers in the text about the damper and the moorings.
+#[test]
+fn the_text_about_the_damped_converter_has_the_numbers_of_its_runs() {
+    let (page, here) = converter();
+    bodies(&page, &here, "--sea regular");
+    let run = |name: &str, more: &str| {
+        let line =
+            format!("run rm3 {name} --record brake.absorbed --record bodies.*_joint.* {more}");
+        columns(&here.run(&words(&line)).with(0).output)
+    };
+    let more = "--record bodies.*.power --stop \"168 s\" --interval \"0.05 s\"";
+    let own = run("damped", more);
+    let end = &own["time"].iter().position(|time| *time > 152.0 + 1e-6).unwrap();
+    let last = |name: &str| &own[name][*end..];
+    let [float, spar] =
+        ["float", "spar"].map(|name| largest(last(&format!("bodies.{name}_joint.q"))));
+    says(&page, &format!("float moves by {float:.2} m up and down, and the spar by {spar:.2} m"));
+    let [waves, wake] =
+        ["sea", "wake"].map(|name| 1e-3 * mean(last(&format!("bodies.{name}.power"))));
+    let taken = mean(last("brake.absorbed"));
+    says(&page, &format!("**{taken:.1} kW**"));
+    says(&page, &format!("waves to the bodies | {waves:.1} |"));
+    says(&page, &format!("that the bodies make | {wake:.1} |"));
+    says(&page, &format!("Into the damper | {taken:.1} |"));
+    assert!((waves - wake - taken).abs() < 1e-3 * waves, "{waves} {wake} {taken}");
+
+    // Against the table itself.
+    let table = open(&here.0.join("rm3/rm3.h5"), &ReadOptions::default()).unwrap();
+    let w = std::f64::consts::TAU / 8.0;
+    let [a, b, power] = from_the_table(&table, w, 1.2e6);
+    let (a, b, power) = (1.25 * a, 1.25 * b, 1.25e-3 * 1.25 * power);
+    says(&page, &format!("gives {a:.2} m, {b:.2} m and {power:.1} kW"));
+    assert!((float / a - 1.0).abs() < 3e-3 && (taken / power - 1.0).abs() < 3e-3);
+    let passing = 1000.0 * 9.81_f64.powi(2) * 2.5_f64.powi(2) * 8.0 / 32e3 / std::f64::consts::PI;
+    says(&page, &format!("carries {passing:.1} kW through each metre"));
+    says(&page, &format!("what passes through {:.1} m", taken / passing));
+
+    bodies(&page, &here, "--motions heave --repair --sea jonswap");
+    let own = run("damped", "--stop \"660 s\" --interval \"0.1 s\"");
+    says(&page, &format!("up to {:.1} MW for a moment", 1e-3 * largest(&own["brake.absorbed"])));
+    bodies(&page, &here, "--motions surge,heave,pitch");
+    let own = run("moored_damper", "--stop \"660 s\" --interval \"0.2 s\"");
+    let away = largest(&own["bodies.spar_joint.q1"]);
+    says(&page, &format!("The spar goes up to {away:.2} m along"));
+    let tilt = largest(&own["bodies.spar_joint.q3"]).to_degrees();
+    says(&page, &format!("tilts by up to {tilt:.1} degrees"));
+}
+
+/// What the text computes from the tables on the page.
+#[test]
+fn the_text_about_the_converter_agrees_with_its_tables() {
+    let page = page("wave-energy.md");
+    let work = |from: &str| -> Vec<f64> {
+        let lines = page[page.find(from).unwrap()..].lines().skip(3).take(5);
+        lines.map(|line| line.split(',').nth(1).unwrap().parse().unwrap()).collect()
+    };
+    let free = work("$ rustscape run rm3 damped --stop \"660 s\"");
+    let moored = work("$ rustscape run rm3 moored_damper");
+    says(&page, &format!("that is {:.1} kW on average", (free[4] - free[0]) / 0.48));
+    let steps = free.windows(2).map(|pair| (pair[1] - pair[0]) / 0.12);
+    let (low, high) =
+        steps.fold((f64::MAX, 0.0), |(low, high), own| (f64::min(low, own), f64::max(high, own)));
+    says(&page, &format!("{low:.0} kW in one interval of two minutes, {high:.0} kW in another"));
+    let less = 100.0 * (1.0 - moored[4] / free[4]);
+    says(&page, &format!("after 600 s is {less:.1} % less than without moorings"));
+    says(&page, "160.0,38.1642\n168.0,40.4577");
+    says(&page, &format!("gives {:.3} MJ in 8 s", 40.4577 - 38.1642));
+
+    // The long study, which was run by hand, agrees with itself.
+    let cells = |start: &str| -> Vec<f64> {
+        let line = page.lines().find(|line| line.starts_with(start)).unwrap();
+        let cells = line.trim_matches('|').split('|');
+        cells.filter_map(|cell| cell.split_whitespace().next()?.parse().ok()).collect()
+    };
+    let rows = ["| 1 m |", "| 1.5 m |", "| 2.5 m |", "| 3.5 m |", "| 4.5 m |"].map(cells);
+    let whole: f64 = rows.iter().map(|row| row[5]).sum();
+    assert!((whole - 686.0).abs() < 1.5, "{whole}");
+    for row in &rows {
+        assert!((row[2] * row[4] * 1e-3 - row[5]).abs() < 1.0, "{row:?}");
+    }
+    let last = |column: usize| rows[3][column] + rows[4][column];
+    let (hours, energy) = (100.0 * last(2) / 8760.0, 100.0 * last(5) / whole);
+    says(&page, &format!("{hours:.0} % of the hours and {energy:.0} % of the energy"));
+}
+
+/// The best damping for regular waves is the one that the equation of motion gives.
+#[test]
+fn the_best_damping_on_the_page_follows_from_the_table() {
+    let page = page("wave-energy.md");
+    let folder = repository().join("docs/tutorial/rm3");
+    let table = open(&folder.join("rm3.h5"), &ReadOptions::default()).unwrap();
+    let site = columns(&std::fs::read_to_string(folder.join("made_up_site.csv")).unwrap());
+    // The energy of a year in MWh.
+    let year = |damping: f64| -> f64 {
+        let one = |k: usize| {
+            let power = from_the_table(&table, std::f64::consts::TAU / site["Tp"][k], damping)[2];
+            1e-6 * site["hours"][k] * power * (0.5 * site["Hs"][k]).powi(2)
+        };
+        (0..site["Tp"].len()).map(one).sum()
+    };
+    let all = (100..1000).map(|k| 1e4 * f64::from(k));
+    let best = all.max_by(|a, b| year(*a).total_cmp(&year(*b))).unwrap();
+    let shown = |start: &str| -> f64 {
+        let line = page.lines().find_map(|line| line.trim_start().strip_prefix(start)).unwrap();
+        line.split_whitespace().next().unwrap().parse().unwrap()
+    };
+    let near = |a: f64, b: f64, part: f64| assert!((a / b - 1.0).abs() < part, "{a} {b}");
+    near(1e3 * shown("brake.damping = "), best, 0.02);
+    near(shown("with the values of the model: "), year(1.2e6), 0.005);
+    near(shown("with the best design: "), year(best), 0.005);
+}
+
+/// The table of what each part takes on the way to the grid.
+#[test]
+fn the_table_of_losses_is_that_of_the_run() {
+    let (page, here) = converter();
+    bodies(&page, &here, "--motions heave --repair --sea jonswap");
+    let done = here.run(&words(
+        "run rm3 to_grid --phasor \"50 Hz\" --stop \"360 s\" --record meter.energy --energy",
+    ));
+    let done = done.with(0);
+    let row = |name: &str| -> Vec<f64> {
+        let mut rows = done.errors.lines().map(|line| line.split_whitespace().collect::<Vec<_>>());
+        let row = rows.find(|row| row.len() == 5 && row[0] == name).unwrap();
+        row[1..].iter().map(|own| 1e-6 * own.parse::<f64>().unwrap()).collect()
+    };
+    let bodies = row("converter.bodies");
+    let taken = bodies[0] - bodies[1];
+    let given = -row("store")[1];
+    let whole = taken + given;
+    says(&page, &format!("by the generator | {taken:.2} | |"));
+    says(&page, &format!("lower than they began | {given:.2} | |"));
+    says(&page, &format!("| **{whole:.2}** | **100 %** |"));
+    let mut sum = 0.0;
+    for (name, text) in [
+        ("converter.take_off.generator.iron", "Lost in the iron of the generator"),
+        ("converter.take_off.generator.winding", "Lost in its winding"),
+        ("converter.take_off.converter", "Lost in its converter"),
+        ("store", "Lost in the capacitors"),
+        ("inverter", "Lost in the inverter"),
+        ("transformer", "Lost in the transformer"),
+    ] {
+        let lost = row(name)[2];
+        says(&page, &format!("| {text} | {lost:.2} | {:.1} % |", 100.0 * lost / whole));
+        sum += lost;
+    }
+    let grid = row("grid")[2];
+    says(&page, &format!("**{grid:.2}** | **{:.1} %** |", 100.0 * grid / whole));
+    assert!((sum + grid - whole).abs() < 1e-3 * whole, "{sum} {grid} {whole}");
+    let after: f64 = ["store", "inverter", "transformer"].iter().map(|name| row(name)[2]).sum();
+    let part = 100.0 * after / (after + grid);
+    says(&page, &format!("what comes after the line lost {part:.1} % of what they got"));
+}
+
+/// The shortened file has the numbers of the whole one, a part of which another test
+/// has as text.
+#[test]
+fn the_coefficients_are_those_of_wec_sim() {
+    let own =
+        open(&repository().join("docs/tutorial/rm3/rm3.h5"), &ReadOptions::default()).unwrap();
+    let whole = repository().join("crates/rustscape/tests/wec_sim/rm3_heave.csv");
+    let whole = columns(&std::fs::read_to_string(whole).unwrap());
+    assert_eq!((own.frequencies.len(), whole["w"].len()), (130, 260));
+    for k in 0..130 {
+        let known = |name: &str| whole[name][2 * k + 1];
+        let same = |found: f64, name: &str| {
+            let near = 1e-5 * known(name).abs() + 1e-9 * largest(&whole[name]);
+            assert!((found - known(name)).abs() <= near, "{name}: {found} {}", known(name));
+        };
+        same(own.frequencies[k], "w");
+        for (row, to) in [(2, "f"), (8, "s")] {
+            for (column, from) in [(2, "f"), (8, "s")] {
+                same(own.added_mass[k][(row, column)], &format!("a_{to}{from}"));
+                same(own.damping[k][(row, column)], &format!("b_{to}{from}"));
+            }
+        }
+        for (row, name) in [(2, "float"), (8, "spar")] {
+            same(own.excitation[0][row][k].re, &format!("f_{name}_re"));
+            same(own.excitation[0][row][k].im, &format!("f_{name}_im"));
+        }
     }
 }
 

@@ -4,6 +4,8 @@ A buoy or a ship makes waves when it moves, and waves push it. How much depends 
 
 One body that moves up and down (`heave`) becomes a component in Scape. Several bodies, or one that moves in more ways, become a [mechanism](multibody.md) in which they also push each other through the water. Both can be in water at rest or in waves. All of this is the module `waves` of `rustscape`, and the command `rustscape waves`.
 
+To learn it with a whole machine, follow the tutorial of the [converter RM3](tutorial/wave-energy.md), from the wave to the grid and the energy of a year.
+
 ## A sphere that is dropped
 
 The folder [`docs/examples/water`](examples/water) has a sphere of 10 m diameter that floats half under water, 50 m deep. NEMOH computed its coefficients, and the folder `sphere` has them. This command made `sphere.scape` from them:

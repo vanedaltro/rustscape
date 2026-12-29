@@ -1,0 +1,4 @@
+anchor x [m],anchor y [m],anchor z [m],end x [m],end y [m],end z [m],length [m],weight [N/m],stiffness [N]
+-243,0,-70,-3,0,0,256,490,2.5e8
+121.5,210.44,-70,1.5,2.6,0,256,490,2.5e8
+121.5,-210.44,-70,1.5,-2.6,0,256,490,2.5e8

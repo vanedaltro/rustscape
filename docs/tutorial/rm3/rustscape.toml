@@ -1,0 +1,9 @@
+[package]
+name = "rm3"
+version = "0.1.0"
+models = "."
+
+[dependencies]
+electrical = { version = "0.1", path = "../../../packs/electrical" }
+energy = { version = "0.1", path = "../../../packs/energy" }
+marine = { version = "0.1", path = "../../../packs/marine" }
