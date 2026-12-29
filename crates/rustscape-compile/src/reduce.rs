@@ -20,6 +20,9 @@ const MAX_ORDER: u32 = 30;
 /// of a switch does, while the solver keeps what it integrates.
 const COMPUTED: f64 = 10.0;
 
+/// What rounding leaves of numbers that cancel is a smaller share of them.
+const SMALL_BUT_LEFT: f64 = 1e-9;
+
 /// The preference counts only for entries of at least this size.
 const RELIABLE: f64 = 0.05;
 
@@ -64,6 +67,8 @@ pub(crate) struct Index {
     pub highest: Vec<SymbolId>,
     /// Constraint rows of each block that has any.
     constraints: Vec<Vec<Row>>,
+    /// Whether entries far below the largest one of a constraint count, too.
+    lenient: bool,
     /// Derivatives that only the differentiated equations have.
     added: BTreeSet<SymbolId>,
 }
@@ -193,7 +198,7 @@ impl Index {
         let highest: Vec<SymbolId> = bases.iter().map(|b| highest[b]).collect();
         let added = bases.iter().zip(&highest).filter(|(base, top)| own[*base] != **top);
         let added = added.map(|(_, top)| *top).collect();
-        let mut index = Self { equations, highest, constraints: Vec::new(), added };
+        let mut index = Self { equations, highest, constraints: Vec::new(), lenient: false, added };
         index.collect_constraints(graph, symbols, hosts, &matched, nominal, parameters, notes)?;
         Ok(index)
     }
@@ -311,6 +316,15 @@ impl Index {
         Ok(())
     }
 
+    /// Lets small entries count, unless they are what rounding leaves of larger ones,
+    /// and forgets the typical size of the constraints. Where sources hold a junction at
+    /// some volts, its slope at typical values is so large that nothing else counts
+    /// beside it, although the constraints do not depend on each other.
+    pub fn accept_small(&mut self) {
+        self.lenient = true;
+        self.constraints.iter_mut().flatten().for_each(|row| row.size = None);
+    }
+
     /// Chooses states at a point. Returns the choice and how far it is from
     /// being singular, or `None` if every choice is closer than `tolerance`.
     pub fn choose(
@@ -379,6 +393,8 @@ impl Index {
                 let mut place: HashMap<SymbolId, usize> = HashMap::new();
                 for (_, row) in rows.iter().filter(|(order, _)| *order > level) {
                     let mut row = row.clone();
+                    // The largest number that each entry was computed from.
+                    let mut origin = if self.lenient { row.clone() } else { BTreeMap::new() };
                     // Only few earlier rows matter in a large network. A row has none
                     // of the pivots before its own, so that all come in order.
                     let mut due: BTreeSet<usize> =
@@ -390,6 +406,10 @@ impl Index {
                         for (unknown, value) in other {
                             if unknown != pivot {
                                 *row.entry(*unknown).or_insert(0.0) -= factor * value;
+                                if self.lenient {
+                                    let largest = origin.entry(*unknown).or_insert(0.0);
+                                    *largest = largest.abs().max((factor * value).abs());
+                                }
                                 due.extend(place.get(unknown));
                             }
                         }
@@ -411,7 +431,10 @@ impl Index {
                         }
                     }
                     let (pivot, size) = best?;
-                    if size <= tolerance {
+                    let is_left = origin
+                        .get(&pivot)
+                        .is_some_and(|origin| size > SMALL_BUT_LEFT * origin.abs());
+                    if size <= tolerance && !is_left {
                         return None;
                     }
                     quality = quality.min(size);

@@ -112,6 +112,8 @@ pub use rustscape_jit as jit;
 pub use rustscape_lang as language;
 pub use rustscape_multibody as multibody;
 pub use rustscape_osdi as osdi;
+#[cfg(feature = "periodic")]
+pub use rustscape_periodic as periodic;
 pub use rustscape_pkg as packages;
 pub use rustscape_realtime as realtime;
 pub use rustscape_results as results;

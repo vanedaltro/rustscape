@@ -46,6 +46,7 @@ rustscape-lang = { version = "0.1.0", path = "crates/rustscape-lang" }
 rustscape-lsp = { version = "0.1.0", path = "crates/rustscape-lsp", default-features = false }
 rustscape-multibody = { version = "0.1.0", path = "crates/rustscape-multibody", default-features = false }
 rustscape-osdi = { version = "0.1.0", path = "crates/rustscape-osdi" }
+rustscape-periodic = { version = "0.1.0", path = "crates/rustscape-periodic" }
 rustscape-pkg = { version = "0.1.0", path = "crates/rustscape-pkg" }
 rustscape-realtime = { version = "0.1.0", path = "crates/rustscape-realtime" }
 rustscape-results = { version = "0.1.0", path = "crates/rustscape-results", default-features = false }

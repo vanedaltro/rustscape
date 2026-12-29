@@ -1,0 +1,12 @@
+rectifier
+* tone 1000 harmonics 60
+v1 in 0 dc 1 ac 1 sin(0 5 1k)
+d1 in out dio
+r1 out 0 1k
+c1 out 0 220n
+.model dio d(is=1e-14 rs=2 n=1.05 cjo=4p vj=0.7 m=0.4 tt=5n)
+.op
+.ac lin 3 500 1500
+.hb 1k 60
+.tran 1e-05 0.001
+.end

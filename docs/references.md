@@ -40,6 +40,7 @@ IEEE Std 1364-2005 is the reference for the numbers of clauses and the rules of 
 | [faer](https://codeberg.org/sarah-quinones/faer) | MIT | Linear algebra; sparse performance to be measured |
 | [rumoca](https://github.com/CogniPilot/rumoca) | Apache-2.0 | Closest Rust relative (Modelica); worth studying, possible collaboration |
 | [OpenVAF-Reloaded](https://github.com/OpenVAF/OpenVAF-Reloaded) | GPL-3.0 | Optional external program; never linked or copied |
+| [Ohmic](https://github.com/CyberdyneCorp/ohmic) | MIT or Apache-2.0 | Solver for [states that repeat](periodic.md), with the feature `periodic`, and a second engine for circuits in tests |
 | [ngspice](https://ngspice.sourceforge.io/) | BSD, parts under others | Test oracle for Verilog-A; fetched and built by `just validate` |
 | [PSP](https://www.cea.fr/cea-tech/leti/pspsupport) | Own licence: free use, copies and changes with acknowledgement of NXP and CEA-Leti | Compact model for tests; fetched, never stored here |
 | [BSIM4 in Verilog-A](https://github.com/dwarning/VA-Models) | CC BY-NC 4.0 | Compact model for tests, only for those who accept its licence; never stored here |
@@ -223,6 +224,15 @@ The tests in `crates/rustscape/tests/pack_electronics/published.rs` compare part
 | Photodiode | Vishay, *BPW34* | Current of a short circuit and voltage without a load at 1 mW/cm^2 | -4 % and -12 % with the default values |
 
 For the light-dependent resistor, the Hall switch, the current shunt, the strain gauges, the accelerometer, the gyroscope and the ultrasonic sensor no comparison was made. The bounces of the relay and the curve of its coil current are not published there either, so they stay assumptions.
+
+## States that repeat
+
+The solver for [states that repeat](periodic.md) is that of Ohmic. The equations around it are our own; these works describe the methods and the closed forms of the tests:
+
+- Harmonic balance: K. S. Kundert and A. Sangiovanni-Vincentelli, *Simulation of nonlinear circuits in the frequency domain*, IEEE Transactions on Computer-Aided Design 5, 521 (1986), and S. A. Maas, *Nonlinear Microwave and RF Circuits*, Artech House (2003).
+- Holding back the voltage of a junction between iterations: L. W. Nagel, *SPICE2: A Computer Program to Simulate Semiconductor Circuits*, University of California, Berkeley, memorandum ERL-M520 (1975).
+- The oscillator of the tests: B. van der Pol, *On relaxation-oscillations*, Philosophical Magazine 2, 978 (1926).
+- Compression and intercept of an amplifier with a cubic curve: B. Razavi, *RF Microelectronics*, Prentice Hall (2011).
 
 ## Hydraulics and pneumatics
 

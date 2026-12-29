@@ -1,0 +1,18 @@
+common emitter
+* tone 1e+06 harmonics 20
+vcc vcc 0 12
+v1 in 0 dc 0 ac 1 sin(0 0.05 1meg)
+rs in a 50
+c1 a b 1n
+rb1 vcc b 47k
+rb2 b 0 10k
+rc vcc out 2.2k
+re e 0 470
+ce e 0 10n
+q1 out b e npn
+.model npn npn(is=1e-15 bf=150 vaf=80 cje=2p cjc=1p tf=0.3n rb=100 rc=5 re=1)
+.op
+.ac lin 3 500000 1.5e+06
+.hb 1meg 20
+.tran 1e-08 1e-06
+.end

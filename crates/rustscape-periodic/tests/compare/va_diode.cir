@@ -1,0 +1,12 @@
+va diode
+* tone 10000 harmonics 60
+.hdl "va_diode.va"
+.model part part
+v1 in 0 dc 0.5 ac 1 sin(0.5 3 10k)
+n1 in out part
+r1 out 0 1k
+c1 out 0 10n
+.op
+.ac lin 3 5000 15000
+.hb 10k 60
+.end

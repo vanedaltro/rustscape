@@ -1,0 +1,13 @@
+va cubic
+* tone 1e+07 harmonics 20
+.hdl "va_cubic.va"
+.model part part
+v1 in 0 dc 0.1 ac 1 sin(0.1 0.4 10meg)
+rs in g1 50
+n1 g1 out 0 part
+r1 out 0 200
+c1 out 0 20p
+.op
+.ac lin 3 5e+06 1.5e+07
+.hb 10meg 20
+.end

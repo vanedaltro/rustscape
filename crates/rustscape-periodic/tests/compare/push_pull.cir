@@ -1,0 +1,17 @@
+push pull
+* tone 10000 harmonics 60
+vcc vcc 0 9
+vee vee 0 -9
+v1 in 0 dc 0.2 ac 1 sin(0.2 3 10k)
+r1 in b 100
+q1 vcc b out npn
+q2 vee b out pnp
+rl out 0 100
+cl out 0 1n
+.model npn npn(is=1e-14 bf=120 vaf=100 cje=5p cjc=3p tf=0.5n)
+.model pnp pnp(is=1e-14 bf=80 vaf=60 cje=5p cjc=3p tf=0.8n)
+.op
+.ac lin 3 5000 15000
+.hb 10k 60
+.tran 1e-06 0.0001
+.end

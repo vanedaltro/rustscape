@@ -1,0 +1,13 @@
+varactor
+* tone 1e+07 harmonics 30
+v1 in 0 dc 4 ac 1 sin(4 2 10meg)
+r1 in out 50
+l1 out x 1u
+d1 0 x var
+r2 x 0 1k
+.model var d(is=1e-15 cjo=30p vj=0.75 m=0.5)
+.op
+.ac lin 3 5e+06 1.5e+07
+.hb 10meg 30
+.tran 1e-09 1e-07
+.end

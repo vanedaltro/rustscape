@@ -1,0 +1,13 @@
+mos level 3
+* tone 1e+06 harmonics 20
+vdd vdd 0 3
+v1 in 0 dc 1.2 ac 1 sin(1.2 0.2 1meg)
+rd vdd out 3k
+m1 out in 0 0 nm w=20u l=1u
+cl out 0 2p
+.model nm nmos(level=3 vto=0.6 kp=120u gamma=0.4 phi=0.7 theta=0.1 vmax=1.5e5 eta=0.02 kappa=0.3 tox=15n nsub=1e17 xj=0.2u cgso=0.2n cgdo=0.2n)
+.op
+.ac lin 3 500000 1.5e+06
+.hb 1meg 20
+.tran 1e-08 1e-06
+.end

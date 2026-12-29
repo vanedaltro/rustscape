@@ -21,7 +21,7 @@ const CIRCUIT: &str = "component circuit
 end
 ";
 
-const PACKS: [&str; 10] = [
+const PACKS: [&str; 11] = [
     "battery",
     "driveline",
     "electrical",
@@ -31,6 +31,7 @@ const PACKS: [&str; 10] = [
     "marine",
     "mechanics",
     "piping",
+    "rf",
     "vehicle",
 ];
 

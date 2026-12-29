@@ -1,0 +1,34 @@
+[package]
+name = "rustscape-periodic"
+description = "Periodic steady states by harmonic balance (an internal part of rustscape)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
+exclude.workspace = true
+
+[dependencies]
+libm.workspace = true
+num-complex = { version = "0.4", default-features = false, features = ["std"] }
+ohmic-base = "=0.1.0"
+ohmic-device = "=0.1.0"
+ohmic-engine = "=0.1.0"
+ohmic-results = "=0.1.0"
+ohmic-rf = "=0.1.0"
+rustscape-analysis.workspace = true
+rustscape-compile.workspace = true
+rustscape-ir.workspace = true
+rustscape-solve.workspace = true
+rustscape-units.workspace = true
+
+[dev-dependencies]
+rustscape-lang.workspace = true
+rustscape-spice.workspace = true
+rustscape-vams.workspace = true
+
+[lints]
+workspace = true

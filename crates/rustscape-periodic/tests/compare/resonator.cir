@@ -1,0 +1,12 @@
+resonator
+* tone 100000 harmonics 5
+v1 in 0 dc 0 ac 1 sin(0 1 100k)
+r1 in a 50
+l1 a b 100u
+c1 b out 25n
+r2 out 0 20
+.op
+.ac lin 3 50000 150000
+.hb 100k 5
+.tran 1e-07 1e-05
+.end

@@ -25,6 +25,8 @@ rf = ["dep:rustscape-rf", "rustscape-analysis/rf"]
 arrow = ["rustscape-results/arrow"]
 # Native code at run time.
 jit = ["dep:rustscape-jit"]
+# Periodic steady states by harmonic balance, with the solver of Ohmic.
+periodic = ["dep:rustscape-periodic"]
 
 [dependencies]
 rustscape-analysis.workspace = true
@@ -39,6 +41,7 @@ rustscape-jit = { workspace = true, optional = true }
 rustscape-lang.workspace = true
 rustscape-multibody.workspace = true
 rustscape-osdi.workspace = true
+rustscape-periodic = { workspace = true, optional = true }
 rustscape-pkg.workspace = true
 rustscape-realtime.workspace = true
 rustscape-results.workspace = true
@@ -53,6 +56,8 @@ serde_json.workspace = true
 
 [dev-dependencies]
 roxmltree.workspace = true
+# The tests of periodic steady states need the feature of this crate itself.
+rustscape = { path = ".", features = ["periodic"] }
 
 [[bench]]
 name = "networks"

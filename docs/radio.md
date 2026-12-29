@@ -209,7 +209,7 @@ It loses 2.0 dB at 5 GHz, 39 dB at 4.5 GHz and 37 dB at 5.5 GHz. Its middle is a
 
 ## Touchstone files
 
-`Touchstone::open` reads versions 1.0, 1.1 and 2.0: S, Y, Z, H and G, in all formats and units, with matrices of any size, both orders for two ports, triangles, a reference for each port, and noise data. `save` and `text` write them. A file of version 1 has one reference, so ports that differ need version 2 or `renormalised`. H and G are read, but not written.
+`Touchstone::open` reads versions 1.0, 1.1 and 2.0: S, Y, Z, H and G, in all formats and units, with matrices of any size, both orders for two ports, triangles, a reference for each port, and noise data. `save` and `text` write all of these too, with `WriteOptions`. A file of version 1 has one reference, so ports that differ need version 2 or `renormalised`.
 
 A mistake names its line and column. What was read with a doubt is in `warnings`. Two things to look at:
 

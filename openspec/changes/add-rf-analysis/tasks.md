@@ -8,20 +8,21 @@
 
 ## 2. Small signals
 
-- [ ] 2.1 Add ports, S-parameters and stability figures, and verify them with closed forms and with Ohmic
-- [ ] 2.2 Add the noise figure, and verify it with an attenuator and a cascade
-- [ ] 2.3 Write and read Touchstone files, and verify them with files of other programs and damaged ones
+- [x] 2.1 Add ports, S-parameters and stability figures, and verify them with closed forms and with Ohmic
+- [x] 2.2 Add the noise figure, and verify it with an attenuator and a cascade
+- [x] 2.3 Write and read Touchstone files, and verify them with files of other programs and damaged ones
 
 ## 3. Lines
 
-- [ ] 3.1 Add lines without and with losses and coupled lines, and verify them over frequency and over time with closed forms
-- [ ] 3.2 Add microstrip lines from published formulas, and verify them against the numbers in their papers
+- [x] 3.1 Add lines without and with losses and coupled lines, and verify them over frequency and over time with closed forms
+- [x] 3.2 Add microstrip lines from published formulas, and verify them against published numbers in open documents and an independent solution of the field
+- [ ] 3.3 Compare the microstrip formulas with the numbers in their original papers, and confirm which impedance the current factor of the metal losses means, once somebody can read the papers
 
 ## 4. Periodic steady states
 
-- [ ] 4.1 Add harmonic balance with one and two tones as an optional feature, and verify an amplifier, a mixer and an oscillator
-- [ ] 4.2 Name the part that does not fit, and verify it with events, delays and digital parts
-- [ ] 4.3 Compare a set of SPICE and Verilog-A circuits in both engines, and explain each difference
+- [x] 4.1 Add harmonic balance with one and two tones as an optional feature, and verify an amplifier, a mixer and an oscillator
+- [x] 4.2 Name the part that does not fit, and verify it with events, delays and digital parts
+- [x] 4.3 Compare a set of SPICE and Verilog-A circuits in both engines, and explain each difference
 
 ## 5. Use
 

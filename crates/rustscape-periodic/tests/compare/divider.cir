@@ -1,0 +1,11 @@
+divider
+* tone 1000 harmonics 5
+v1 in 0 dc 1 ac 1 sin(1 2 1k)
+r1 in out 2k
+r2 out 0 1k
+c1 out 0 100n
+.op
+.ac lin 3 500 1500
+.hb 1k 5
+.tran 1e-05 0.001
+.end

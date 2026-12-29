@@ -1,0 +1,14 @@
+nmos amplifier
+* tone 1e+06 harmonics 20
+vdd vdd 0 5
+v1 in 0 dc 1.5 ac 1 sin(1.5 0.3 1meg)
+rd vdd out 2k
+m1 out in s 0 nm w=50u l=2u ad=100p as=100p pd=54u ps=54u
+rs s 0 100
+cl out 0 5p
+.model nm nmos(level=1 vto=0.8 kp=80u gamma=0.5 phi=0.65 lambda=0.03 cgso=0.3n cgdo=0.3n cj=0.4m cjsw=0.3n tox=20n)
+.op
+.ac lin 3 500000 1.5e+06
+.hb 1meg 20
+.tran 1e-08 1e-06
+.end

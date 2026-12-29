@@ -7,14 +7,14 @@ Analyses electrical models as radio-frequency circuits, with waves at ports, lin
 ## ADDED Requirements
 
 ### Requirement: S-parameters
-The system SHALL compute the S-parameters between the ports of a model over frequency, for the reference impedance that each port states.
+The system SHALL compute the S-parameters between the ports of a model over frequency, for the reference impedance that each port states. They are ratios of Kurokawa power waves.
 
 #### Scenario: Matched attenuator
 - **WHEN** a resistive attenuator of 10 dB for 50 ohms is analysed between ports of 50 ohms
 - **THEN** its transmission is -10 dB within 0.001 dB, and its reflection is below -80 dB
 
 ### Requirement: Noise figure
-The system SHALL compute the noise figure between two ports at the reference temperature of 290 K.
+The system SHALL compute the noise figure between two ports at the reference temperature of 290 K. It SHALL name each part that amplifies or has losses but states no noise.
 
 #### Scenario: Warm attenuator
 - **WHEN** a matched attenuator of 10 dB has a temperature of 290 K
@@ -28,8 +28,15 @@ The system SHALL write S-parameters as Touchstone files and SHALL read such file
 - **THEN** the S-parameters at the frequencies of the file are the same within the digits of the file
 
 #### Scenario: File that no real part can have
-- **WHEN** a file that is not passive is used in a run over time
+- **WHEN** a model for runs over time is made from a file that is not passive
 - **THEN** the system refuses it and names a frequency where it gives out power
+
+### Requirement: Files beyond their frequencies
+The system SHALL warn when it computes a value between the frequencies of a file, and SHALL refuse frequencies beyond them unless the user asks for the value at the end.
+
+#### Scenario: Above the last frequency
+- **WHEN** a model with a file up to 6 GHz is analysed at 7 GHz without further options
+- **THEN** the system refuses it and names the frequency
 
 ### Requirement: Transmission lines
 The system SHALL provide transmission lines with and without losses for analyses over frequency and over time.
@@ -41,6 +48,13 @@ The system SHALL provide transmission lines with and without losses for analyses
 #### Scenario: Reflection over time
 - **WHEN** a step reaches the open end of a matched line
 - **THEN** the reflected step arrives at the source after twice the delay of the line
+
+### Requirement: Lines with losses over time
+A line with losses in a run over time SHALL be causal and passive, and its S-parameters SHALL be within a stated error of the exact ones up to a stated frequency. A line for which this is not possible SHALL be refused with the reason.
+
+#### Scenario: Pulse through a line with skin effect
+- **WHEN** a pulse passes a line with skin effect
+- **THEN** the voltage at its end agrees with the one computed from the exact S-parameters within the stated error
 
 ### Requirement: Periodic steady state
 The system SHALL find the steady state of circuits driven with one or two tones, without a run over the time that they need to settle.
@@ -55,6 +69,10 @@ The system SHALL refuse a periodic steady state for models whose equations do no
 #### Scenario: Digital part
 - **WHEN** the model has a digital counter
 - **THEN** no result is given, and the message names the counter
+
+#### Scenario: Model that can end its run
+- **WHEN** a model can end its own run
+- **THEN** the state has a warning that names this
 
 ### Requirement: Optional part
 The methods for periodic steady states SHALL be optional, and programs and pages that do not use them SHALL NOT contain or load them.

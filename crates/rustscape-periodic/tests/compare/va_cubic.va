@@ -1,0 +1,9 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module part(a, b, c);
+    inout a, b, c; electrical a, b, c;
+    analog begin
+        I(b, c) <+ 20m*V(a, c) - 4m*pow(V(a, c), 3) + 1m*V(a, c)*V(b, c);
+        I(a, c) <+ ddt(1p*V(a, c)*(1 + 0.1*V(a, c)));
+    end
+endmodule
