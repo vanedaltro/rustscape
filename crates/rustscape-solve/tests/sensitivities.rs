@@ -403,6 +403,32 @@ fn slopes_that_jump_with_a_kink_do_not_end_the_run() {
     near(run.sensitivity("heat", "k").unwrap(), 2.0 * current * falls, 1e-4);
 }
 
+/// The current of a generator whose force is limited: a parameter of some millions
+/// moves it so little that no step is short enough for the kink of its slope. The limit is no
+/// event, as those within `nozc`.
+#[test]
+fn a_kink_in_the_slope_of_a_state_does_not_end_the_run() {
+    // x' = w (min(k c (100 - t), 1000) - x). The slope s of x by k is zero until the
+    // limit lets go at 50 s, and then s' = w (c (100 - t) - s).
+    let (start, top, meets, w) = (4e6, 1000.0, 50.0, 100.0);
+    let c = top / (start * meets);
+    let model = single(|own| {
+        let gain = own.parameter("k", start, "1")?;
+        let x = own.variable("x", "1")?;
+        own.initial(&x, top, Priority::High)?;
+        let wanted = gain * (c * (2.0 * meets - Expr::time() / seconds()));
+        let limited = wanted.combine(BinaryOp::Minimum, top).quiet();
+        own.equation(seconds() * x.der(), w * (limited - &x))
+    });
+    let model = adjustable(&model, &["k"]);
+    let mut run = followed(&model, tight(1e-10), &["k"]);
+    let after = 0.02;
+    run.advance(meets + after).unwrap();
+    let late = meets + 1.0 / w;
+    let slope = c * (late - after - late * (-w * after).exp());
+    near(run.sensitivity("x", "k").unwrap(), slope, 1e-4);
+}
+
 #[test]
 fn mistakes_are_explained() {
     let model = adjustable(&charging(), &["T"]);

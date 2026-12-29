@@ -460,7 +460,11 @@ impl Simulator {
                 short: 0.0,
             };
             let own = if trapezoidal { measure.trapezoidal() } else { measure.backward(order) };
-            errors = errors.or(&own);
+            // The slope of a state can have a kink too, for which no step may be short
+            // enough. In less time than events are known to, it does no harm.
+            if end - self.state.time > self.settings.event_tolerance {
+                errors = errors.or(&own);
+            }
             self.trial_slopes.push(slopes);
         }
         Ok(errors)
