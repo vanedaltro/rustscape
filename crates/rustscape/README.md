@@ -43,6 +43,7 @@ The module `session` is all that most programs need. The library of parts is ins
 |---|---|
 | `arrow` (default) | Reads and writes results as Parquet and Arrow files |
 | `jit` | Translates models into machine code at run time |
+| `periodic` | Finds [states that repeat](https://github.com/vanedaltro/rustscape/blob/main/docs/periodic.md) by harmonic balance, with the solver of Ohmic |
 
 The [documentation](https://vanedaltro.github.io/rustscape/) has a tutorial, the language, the library and a gallery. The [release notes](https://github.com/vanedaltro/rustscape/blob/main/docs/release-notes.md) say what is known not to work, and the [rules for changes](https://github.com/vanedaltro/rustscape/blob/main/docs/api-stability.md) what a later release may change. It needs Rust 1.98 or later.
 

@@ -17,7 +17,7 @@ In short: Simscape has far more ready parts, a graphical environment and many ye
 | Hardware | C code, FPGAs through HDL Coder, ready workflows for test benches | C99 for boards | FPGA: backlog |
 | Large networks | Couplers that split a network | [Couplers](large-networks.md) for electrical, thermal, liquid and mechanical networks, with their error, and proposals where to place them. Several threads help few networks | Proposals for capacitors, three phases and rings |
 | Harmonics | Functions for distortion and limits | Results can be analysed in Python or another program | Backlog |
-| Radio frequency | Separate products, such as RF Blockset and RF Toolbox | Frequency response and noise of circuits | S-parameters, lines and harmonic balance: planned |
+| Radio frequency | Separate products, such as RF Blockset and RF Toolbox | Frequency response and noise of circuits; [harmonic balance](periodic.md) with one and two tones in the Rust crate | S-parameters and lines: planned |
 
 ### Electrical
 

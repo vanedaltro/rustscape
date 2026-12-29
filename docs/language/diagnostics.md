@@ -168,6 +168,21 @@ A model that is compiled [with phasors](../phasors.md) has to suit them.
 | `phasor-undetermined` | Equations for products leave open the phase of their factors |
 | `phasor-unsupported` | Noise and other requests of Verilog-A have no amplitudes |
 
+## States that repeat
+
+A search for a [state that repeats](../periodic.md) gives these.
+
+| Code | Meaning |
+|---|---|
+| `doubtful-oscillation` | Over time, the model oscillates in another way than the state that was found; a warning |
+| `few-harmonics` | The harmonics that were left out matter by more than about 1 %; a warning |
+| `invalid-setting` | A tone, a tolerance or another setting is not possible, or a source has a harmonic beyond those that are kept |
+| `no-periodic-form` | The model has something that is no sum of a few harmonics, such as events that change equations, a delay, or a source with another frequency. The message names it |
+| `no-periodic-state` | No state was found. There may be one all the same |
+| `no-second-opinion` | Ohmic found no operating point or response of this model |
+| `periodic-state` | Something else that the solver warns of |
+| `unchecked-condition` | A condition such as an `assert` was not checked, because it depends on events; a warning |
+
 ## Runs
 
 These occur while a model is simulated, and name the time.

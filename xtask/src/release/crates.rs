@@ -62,7 +62,9 @@ fn ordered(packages: Vec<Package>) -> Result<Vec<Package>, String> {
     let mut order: Vec<Package> = Vec::new();
     while !left.is_empty() {
         let is_ready = |own: &&Package| {
-            let mut needs = own.dependencies.iter().filter(|need| need.path.is_some());
+            // A crate may need itself for its tests, with a feature. Packing leaves that out.
+            let mut needs =
+                own.dependencies.iter().filter(|need| need.path.is_some() && need.name != own.name);
             needs.all(|need| order.iter().any(|there| there.name == need.name))
         };
         let Some(name) = left.values().find(is_ready).map(|own| own.name.clone()) else {
