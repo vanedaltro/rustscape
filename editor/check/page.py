@@ -5,6 +5,7 @@ python editor/check/page.py [FOLDER [BROWSER ...]], where FOLDER gets pictures
 and BROWSER is chromium, webgpu (Chromium with it), firefox or webkit. With
 SITE=target/site it uses the editor of the whole site, and with
 RUSTSCAPE_COMMAND=target/release/rustscape it compares a search with that program.
+CHECKS="motion water" does only the checks with these names.
 """
 
 import base64
@@ -957,6 +958,50 @@ def stop_after(visit, time):
     visit.page.keyboard.type(time)
 
 
+def replaced(visit):
+    """The whole text gives its place to another one that begins with the same word, and comes back."""
+    page, keys = visit.page, visit.page.keyboard
+    enter(visit)
+    first = visit.text()
+    if visit.name in ("chromium", "webgpu"):
+        page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    texts = [f"mechanism {name}\nend\n" for name in ("arm", "buoy", "arch", "mechanism")]
+    page.mouse.click(*TEXT)
+
+    def all_():
+        keys.press("ControlOrMeta+a")
+        # A browser writes text without keys into a field that knows the selection a moment later.
+        page.wait_for_timeout(250)
+
+    for text in texts * 2:
+        # As dictation and the keyboards of telephones do it.
+        all_()
+        keys.insert_text(text)
+        visit.reads(text.__eq__)
+    for text in texts:
+        all_()
+        keys.type(text.rstrip())
+        visit.reads(text.rstrip().__eq__)
+        all_()
+        keys.press("ControlOrMeta+c")
+        keys.type("mechanism other")
+        visit.reads("mechanism other".__eq__)
+        all_()
+        keys.press("ControlOrMeta+v")
+        visit.reads(text.rstrip().__eq__)
+    # At the beginning of the history, undo changes nothing any more.
+    end = time.perf_counter() + 60
+    while visit.text() != first:
+        assert time.perf_counter() < end, f"undo does not lead back:\n{visit.text()}"
+        for _ in range(5):
+            keys.press("ControlOrMeta+z")
+    for _ in range(5):
+        keys.press("ControlOrMeta+z")
+        page.wait_for_timeout(50)
+    assert visit.text() == first, f"undo changed the first text:\n{visit.text()}"
+    print("  a text takes the place of another one as a whole, and undo leads back")
+
+
 def motion(visit):
     """An arm that moves, seen from several sides, and a drive that loses a phase."""
     page, mouse = visit.page, visit.page.mouse
@@ -1049,8 +1094,7 @@ def water(visit):
     broken = visit.run("broken")
     assert "need a larger engine" in broken["text"] and not broken["ended"], broken
     visit.picture("w2-not-loaded")
-    # A text loses its first letters if the one before it began with the same ones.
-    dry_text = "% Without water\n" + (ROOT / "docs/examples/mechanisms/arm.scape").read_text()
+    dry_text = (ROOT / "docs/examples/mechanisms/arm.scape").read_text()
     replace = lambda text: (page.mouse.click(*TEXT), page.keyboard.press("ControlOrMeta+a"), page.keyboard.insert_text(text))
     # Both engines of the window still work for a model without water.
     replace(dry_text)
@@ -1740,8 +1784,11 @@ def main():
         for name in sys.argv[2:] or ["chromium", "webgpu", "firefox", "webkit"]:
             browser = launch(playwright, name)
             print(f"{name} {browser.version}")
-            works = (loading, parts, files, storage, link, cad, robot, design, runs, motion, water, live, build, fields, lambda own: help_with_text(own, first), lambda own: check(own, first), without_graphics, with_failures)
+            works = (loading, replaced, parts, files, storage, link, cad, robot, design, runs, motion, water, live, build, fields, lambda own: help_with_text(own, first), lambda own: check(own, first), without_graphics, with_failures)
+            wanted = os.environ.get("CHECKS", "").split()
             for work in works:
+                if wanted and work.__name__ not in wanted:
+                    continue
                 visit = Visit(browser, address, folder, name)
                 try:
                     work(visit)
