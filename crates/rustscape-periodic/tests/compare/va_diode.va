@@ -1,0 +1,13 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module part(a, c);
+    inout a, c; electrical a, c, i;
+    parameter real is = 1e-13, n = 1.2, rs = 3, cj = 5p, tt = 2n;
+    real vt, id;
+    analog begin
+        vt = n*$vt(300.15);
+        id = is*(limexp(V(i, c)/vt) - 1);
+        I(a, i) <+ V(a, i)/rs;
+        I(i, c) <+ id + 1e-12*V(i, c) + ddt(tt*id + cj*V(i, c));
+    end
+endmodule

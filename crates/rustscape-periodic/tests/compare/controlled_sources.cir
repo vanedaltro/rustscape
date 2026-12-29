@@ -1,0 +1,16 @@
+controlled sources
+* tone 10000 harmonics 12
+v1 in 0 dc 0.1 ac 1 sin(0.1 0.2 10k)
+r1 in 0 1k
+e1 a 0 in 0 5
+r2 a b 1k
+c1 b 0 10n
+g1 0 out b 0 2m
+r3 out 0 1k
+f1 0 out v1 0.5
+b1 out 0 i=1m*v(out)*v(out)*v(out)
+.op
+.ac lin 3 5000 15000
+.hb 10k 12
+.tran 1e-06 0.0001
+.end

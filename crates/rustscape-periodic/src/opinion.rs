@@ -8,7 +8,7 @@ use std::f64::consts::TAU;
 use std::sync::Arc;
 
 use num_complex::Complex64;
-use ohmic_base::CancelToken;
+use ohmic_base::SimError;
 use ohmic_device::{AnalysisSpec, FrequencySweep, SweepScale};
 use ohmic_engine::toolkit;
 use ohmic_results::{MemorySink, Run, Silent};
@@ -30,6 +30,16 @@ pub struct Opinion {
     pub ours: f64,
     /// Its value in Ohmic.
     pub theirs: f64,
+}
+
+/// How often the equations may be evaluated for one operating point.
+const MOST_EVALUATIONS: u64 = 100_000;
+
+fn gave_up(error: SimError) -> Vec<Diagnostic> {
+    match error {
+        SimError::Cancelled => failed("no operating point after many attempts"),
+        error => failed(error),
+    }
 }
 
 fn failed(text: impl std::fmt::Display) -> Vec<Diagnostic> {
@@ -54,11 +64,10 @@ pub fn second_opinion(experiment: &Experiment, start: &[(&str, f64)]) -> Outcome
         *rest = start.iter().find(|(own, _)| *own == name).map_or(0.0, |(_, value)| *value);
     }
     let form = Arc::new(form);
-    let made = circuit(&form, &prepared, request.tolerance, &[]);
+    let made = circuit(&form, &prepared, request.tolerance, &[], MOST_EVALUATIONS);
     let (mut sink, mut silent) = (MemorySink::default(), Silent);
-    let cancel = CancelToken::default();
-    let mut run = Run { sink: &mut sink, observer: &mut silent, cancel: &cancel };
-    let found = toolkit::operating_point(&made.circuit, false, &mut run).map_err(failed)?;
+    let mut run = Run { sink: &mut sink, observer: &mut silent, cancel: &made.budget.cancel };
+    let found = toolkit::operating_point(&made.circuit, false, &mut run).map_err(gave_up)?;
     let unknowns: Vec<f64> = (made.places.iter().zip(&form.sizes).zip(&form.rest))
         .map(|((place, size), rest)| rest + size * found.x[place.index()])
         .collect();
@@ -97,7 +106,7 @@ pub fn second_response(
         let Some(terms) = symbol.and_then(|symbol| form.symbols[symbol].as_ref()) else {
             return Err(failed(format!("there is no variable `{output}`")));
         };
-        let mut made = circuit(&form, &prepared, request.tolerance, &[1.0]);
+        let mut made = circuit(&form, &prepared, request.tolerance, &[1.0], MOST_EVALUATIONS);
         let sweep = FrequencySweep {
             scale: SweepScale::Linear,
             points: 1,
@@ -105,9 +114,8 @@ pub fn second_response(
             stop: *frequency,
         };
         let (mut sink, mut silent) = (MemorySink::default(), Silent);
-        let cancel = CancelToken::default();
-        let mut run = Run { sink: &mut sink, observer: &mut silent, cancel: &cancel };
-        ohmic_engine::run(&mut made.circuit, &AnalysisSpec::Ac(sweep), &mut run).map_err(failed)?;
+            let mut run = Run { sink: &mut sink, observer: &mut silent, cancel: &made.budget.cancel };
+        ohmic_engine::run(&mut made.circuit, &AnalysisSpec::Ac(sweep), &mut run).map_err(gave_up)?;
         let tables = sink.into_tables();
         let Some(table) = tables.last() else { return Err(failed("no result")) };
         let mut sum = Complex64::ZERO;

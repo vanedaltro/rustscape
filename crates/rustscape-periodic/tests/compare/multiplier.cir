@@ -1,0 +1,22 @@
+multiplier
+* tone 1e+06 harmonics 30
+vcc vcc 0 12
+vb b 0 6
+v1 in 0 dc 0 ac 1 sin(0 0.02 1meg)
+v2 lo b dc 0 sin(0 0.1 2meg)
+i1 e 0 1m
+q1 x b1 e npn
+q2 y b2 e npn
+vb1 b1 in 2
+vb2 b2 0 2
+q3 vcc lo x npn
+q4 out b x npn
+q5 out lo y npn
+q6 vcc b y npn
+r1 vcc out 2k
+.model npn npn(is=1e-16 bf=200 cje=0.3p cjc=0.2p tf=30p)
+.op
+.ac lin 3 500000 1.5e+06
+.hb 1meg 30
+.tran 1e-08 1e-06
+.end

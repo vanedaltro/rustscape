@@ -1,0 +1,15 @@
+cmos inverter
+* tone 1e+07 harmonics 60
+vdd vdd 0 3.3
+v1 in 0 dc 1.6 ac 1 sin(1.6 0.8 10meg)
+mp out in vdd vdd pm w=20u l=1u
+mn out in 0 0 nm w=10u l=1u
+cl out 0 1p
+rl out 0 100k
+.model nm nmos(level=1 vto=0.7 kp=100u lambda=0.05 cgso=0.2n cgdo=0.2n)
+.model pm pmos(level=1 vto=-0.7 kp=50u lambda=0.05 cgso=0.2n cgdo=0.2n)
+.op
+.ac lin 3 5e+06 1.5e+07
+.hb 10meg 60
+.tran 1e-09 1e-07
+.end

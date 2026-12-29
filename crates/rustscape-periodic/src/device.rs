@@ -5,9 +5,10 @@
 //! from nothing, they grow from their values there.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use num_complex::Complex64;
-use ohmic_base::{MatrixSlot, StateSlot, Unknown};
+use ohmic_base::{CancelToken, MatrixSlot, StateSlot, Unknown};
 use ohmic_device::{
     Batch, Circuit, CircuitLayout, DeviceBatch, DeviceModel, EvalContext, Layout, Options, Stamps,
 };
@@ -23,6 +24,25 @@ const CRITICAL: f64 = 25.0;
 pub(crate) struct Made {
     pub circuit: Circuit,
     pub places: Vec<Unknown>,
+    pub budget: Arc<Budget>,
+}
+
+/// How often the equations may be evaluated. The solver tries ever smaller steps if it
+/// finds nothing, which can take days, so this makes it give up. It is no time, so that
+/// the end is the same on every system.
+#[derive(Debug)]
+pub(crate) struct Budget {
+    used: AtomicU64,
+    most: u64,
+    pub cancel: CancelToken,
+}
+
+impl Budget {
+    fn spend(&self) {
+        if self.used.fetch_add(1, Ordering::Relaxed) >= self.most {
+            self.cancel.cancel();
+        }
+    }
 }
 
 /// Terms with constant factors. Those of each sign are a device of their own, because
@@ -111,6 +131,7 @@ struct Bent(Arc<Curves>);
 
 struct Curves {
     form: Arc<Form>,
+    budget: Arc<Budget>,
     places: Vec<Unknown>,
     rows: Vec<Curve>,
     /// The unknowns that exponentials depend on, with the value where they were
@@ -201,6 +222,7 @@ impl DeviceModel for Bent {
 
     fn eval(&self, cx: &EvalContext<'_>, out: &mut Stamps<'_>) {
         let own = &*self.0;
+        own.budget.spend();
         let form = &*own.form;
         let mut unknowns: Vec<f64> = (own.places.iter().zip(&form.sizes).zip(&form.rest))
             .map(|((place, size), rest)| rest + size * cx.at(*place))
@@ -226,13 +248,17 @@ impl DeviceModel for Bent {
     }
 }
 
-/// Makes the circuit. `small` gives waves an amplitude for small signals.
+/// Makes the circuit. `small` gives waves an amplitude for small signals, and `most` is
+/// how often the equations may be evaluated.
 pub(crate) fn circuit(
     form: &Arc<Form>,
     prepared: &Prepared,
     tolerance: f64,
     small: &[f64],
+    most: u64,
 ) -> Made {
+    let cancel = CancelToken::default();
+    let budget = Arc::new(Budget { used: AtomicU64::new(0), most, cancel });
     let mut layout = CircuitLayout::new();
     let places: Vec<Unknown> = form.names.iter().map(|name| layout.node(name)).collect();
     let mut batches: Vec<Box<dyn DeviceBatch>> = Vec::new();
@@ -260,7 +286,7 @@ pub(crate) fn circuit(
         batches.push(Box::new(Batch(vec![source])));
     }
     layout.begin_device();
-    let curves = curves(form, &places, &mut layout);
+    let curves = curves(form, &budget, &places, &mut layout);
     if !curves.rows.is_empty() {
         batches.push(Box::new(Batch(vec![Bent(Arc::new(curves))])));
     }
@@ -282,7 +308,7 @@ pub(crate) fn circuit(
         events: None,
         detached: None,
     };
-    Made { circuit, places }
+    Made { circuit, places, budget }
 }
 
 fn linear_terms(
@@ -324,7 +350,10 @@ fn linear_terms(
     terms
 }
 
-fn curves(form: &Arc<Form>, places: &[Unknown], layout: &mut CircuitLayout) -> Curves {
+fn curves(
+    form: &Arc<Form>,
+    budget: &Arc<Budget>,
+    places: &[Unknown], layout: &mut CircuitLayout) -> Curves {
     let mut steep: Vec<usize> = form.steep.iter().flat_map(|(_, on)| on.clone()).collect();
     steep.sort_unstable();
     steep.dedup();
@@ -346,5 +375,5 @@ fn curves(form: &Arc<Form>, places: &[Unknown], layout: &mut CircuitLayout) -> C
         rows.push(Curve { row: own, weight: row.weight, root, slopes });
     }
     let steep = steep.iter().map(|k| (*k, layout.state())).collect();
-    Curves { form: Arc::clone(form), places: places.to_vec(), rows, steep, groups }
+    Curves { form: Arc::clone(form), budget: Arc::clone(budget), places: places.to_vec(), rows, steep, groups }
 }

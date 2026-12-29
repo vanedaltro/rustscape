@@ -1,0 +1,14 @@
+coupled coils
+* tone 10000 harmonics 5
+v1 in 0 dc 0 ac 1 sin(0 5 10k)
+r1 in a 10
+l1 a 0 1m
+l2 out 0 4m
+k1 l1 l2 0.95
+r2 out 0 200
+c2 out 0 10n
+.op
+.ac lin 3 5000 15000
+.hb 10k 5
+.tran 1e-06 0.0001
+.end

@@ -1,0 +1,14 @@
+va transistor
+* tone 1e+08 harmonics 30
+.hdl "va_transistor.va"
+.model part part
+v1 in 0 dc 1 ac 1 sin(1 0.4 100meg)
+vdd vdd 0 3
+rg in a 1k
+rd vdd out 5k
+n1 out a 0 part
+c1 out 0 50f
+.op
+.ac lin 3 5e+07 1.5e+08
+.hb 100meg 30
+.end

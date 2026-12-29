@@ -1,0 +1,16 @@
+colpitts driven
+* tone 1e+06 harmonics 30
+vcc vcc 0 5
+v1 in 0 dc 0.8 ac 1 sin(0.8 0.1 1meg)
+rb in b 1k
+q1 out b 0 npn
+l1 vcc t 10u
+r1 t out 20
+c1 out 0 1n
+r2 vcc out 500
+.model npn npn(is=1e-15 bf=100 cje=3p cjc=2p tf=0.4n)
+.op
+.ac lin 3 500000 1.5e+06
+.hb 1meg 30
+.tran 1e-08 1e-06
+.end

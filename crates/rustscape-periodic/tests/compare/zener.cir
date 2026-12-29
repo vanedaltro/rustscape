@@ -1,0 +1,13 @@
+zener
+* tone 1000 harmonics 60
+v1 in 0 dc 12 ac 1 sin(12 3 1k)
+r1 in out 470
+d1 0 out zen
+r2 out 0 2k
+c1 out 0 10n
+.model zen d(is=1e-14 rs=5 bv=5.6 ibv=5m cjo=50p)
+.op
+.ac lin 3 500 1500
+.hb 1k 60
+.tran 1e-05 0.001
+.end

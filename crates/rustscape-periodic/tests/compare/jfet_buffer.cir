@@ -1,0 +1,14 @@
+jfet buffer
+* tone 100000 harmonics 30
+vdd vdd 0 15
+v1 in 0 dc 0 ac 1 sin(0 1 100k)
+rg in g 10k
+j1 vdd g out nj
+rs out 0 2.2k
+cl out 0 1n
+.model nj njf(vto=-2 beta=1.5m lambda=5m cgs=4p cgd=3p is=1e-14)
+.op
+.ac lin 3 50000 150000
+.hb 100k 30
+.tran 1e-07 1e-05
+.end

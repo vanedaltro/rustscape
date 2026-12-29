@@ -1,0 +1,16 @@
+bridge
+* tone 1000 harmonics 60
+v1 a b dc 2 ac 1 sin(0 6 1k)
+d1 a out dio
+d2 b out dio
+d3 0 a dio
+d4 0 b dio
+r1 out 0 1k
+c1 out 0 47n
+r2 b 0 1meg
+.model dio d(is=1e-12 rs=1 n=1.5 cjo=10p)
+.op
+.ac lin 3 500 1500
+.hb 1k 60
+.tran 1e-05 0.001
+.end

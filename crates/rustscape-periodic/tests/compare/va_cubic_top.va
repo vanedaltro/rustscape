@@ -1,0 +1,8 @@
+module top;
+    electrical g, g1, in, out; ground g;
+    part #() d1(g1, out, g);
+    analog begin
+        V(in, g) <+ 0.1 + 0.4*sin(2*`M_PI*1e+07*$abstime) + ac_stim("ac", 1);
+        I(in, g1) <+ V(in, g1)/50; I(out, g) <+ V(out, g)/200 + ddt(20p*V(out, g));
+    end
+endmodule

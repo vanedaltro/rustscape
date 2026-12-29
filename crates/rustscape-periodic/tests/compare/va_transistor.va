@@ -1,0 +1,16 @@
+`include "disciplines.vams"
+`include "constants.vams"
+module part(d, g, s);
+    inout d, g, s; electrical d, g, s;
+    parameter real k = 2m, vth = 0.7, lambda = 0.05, cgs = 20f, cgd = 5f, soft = 0.05;
+    real drive, sat, id;
+    analog begin
+        // A soft transition from off to on, and from the triode region to saturation.
+        drive = soft*ln(1 + limexp((V(g, s) - vth)/soft));
+        sat = tanh(V(d, s)/(0.1 + drive));
+        id = 0.5*k*drive*drive*sat*(1 + lambda*V(d, s));
+        I(d, s) <+ id;
+        I(g, s) <+ ddt(cgs*V(g, s));
+        I(g, d) <+ ddt(cgd*V(g, d));
+    end
+endmodule

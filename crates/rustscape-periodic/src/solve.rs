@@ -5,7 +5,7 @@ use std::f64::consts::TAU;
 use std::sync::Arc;
 
 use num_complex::Complex64;
-use ohmic_base::{CancelToken, Lack, SimError, SimWarning, Unknown};
+use ohmic_base::{Lack, SimError, SimWarning, Unknown};
 use ohmic_device::{BalanceRequest, Probe, Tone};
 use ohmic_results::{MemorySink, Observer, Run};
 use ohmic_rf::balance::{self, Balanced};
@@ -24,6 +24,9 @@ use crate::state::{Accuracy, PeriodicState, Share};
 /// the same as a multiple of the tolerance that was asked for.
 const ALLOWED: f64 = 1e-6;
 const ALLOWED_TOLERANCES: f64 = 1e3;
+/// How many attempts with all their iterations the solver may use up. It also tries
+/// weaker sources and follows an oscillation over time, which counts.
+const ATTEMPTS: u64 = 200;
 /// What is left in the highest harmonics that deserves a warning.
 const MUCH_LEFT: f64 = 0.01;
 /// A swing below this many units of the solver is nothing but rounding.
@@ -64,7 +67,17 @@ pub fn periodic_state(experiment: &Experiment, request: &Request) -> Outcome<Per
     let observed = observed(&point.run, &prepared, request).map_err(|error| vec![error])?;
     let omega = TAU * request.tones[0].frequency;
     let form = Arc::new(form(model, &prepared, omega, observed.as_slice())?);
-    let made = circuit(&form, &prepared, request.tolerance, &[]);
+    let points = Grid::new(
+        &request.tones.iter().map(tone).collect::<Vec<_>>(),
+        request.order,
+        request.points,
+        0.0,
+    )
+    // Whatever is wrong with the frequencies shows here already.
+    .map_err(|error| vec![Diagnostic::error("invalid-setting", error.to_string())])?
+    .len();
+    let most = ATTEMPTS * points as u64 * u64::from(request.iterations.max(1));
+    let made = circuit(&form, &prepared, request.tolerance, &[], most);
     let probe = match observed {
         Some(symbol) => match form.unknowns.iter().position(|own| *own == symbol) {
             Some(k) => Some(Probe::Voltage([made.places[k], Unknown::GROUND])),
@@ -78,7 +91,6 @@ pub fn periodic_state(experiment: &Experiment, request: &Request) -> Outcome<Per
         },
         None => None,
     };
-    let tone = |tone: &crate::Tone| Tone { frequency: tone.frequency, harmonics: tone.harmonics };
     let balance = BalanceRequest {
         tones: request.tones.iter().map(tone).collect(),
         order: request.order,
@@ -86,12 +98,8 @@ pub fn periodic_state(experiment: &Experiment, request: &Request) -> Outcome<Per
         iterations: request.iterations,
         oscillator: probe,
     };
-    // Whatever is wrong with the frequencies shows here already.
-    Grid::new(&balance.tones, balance.order, balance.points, 0.0)
-        .map_err(|error| vec![Diagnostic::error("invalid-setting", error.to_string())])?;
     let (mut sink, mut notes) = (MemorySink::default(), Notes::default());
-    let cancel = CancelToken::default();
-    let mut run = Run { sink: &mut sink, observer: &mut notes, cancel: &cancel };
+    let mut run = Run { sink: &mut sink, observer: &mut notes, cancel: &made.budget.cancel };
     let found = balance::solve(&made.circuit, &balance, &mut run);
     let mut found = found.map_err(|error| vec![explain(&error, request)])?;
     if let Some(probe) = probe {
@@ -139,6 +147,10 @@ pub fn periodic_state(experiment: &Experiment, request: &Request) -> Outcome<Per
     Ok(PeriodicState::new(Arc::clone(model), solution, tones, begins, drives, accuracy, warnings))
 }
 
+fn tone(tone: &crate::Tone) -> Tone {
+    Tone { frequency: tone.frequency, harmonics: tone.harmonics }
+}
+
 /// The symbol that shows an oscillation.
 fn observed(
     run: &rustscape_solve::Simulator,
@@ -182,6 +194,8 @@ fn explain(error: &SimError, request: &Request) -> Diagnostic {
 fn explain_other(error: &SimError) -> Diagnostic {
     let failed = |text: String| Diagnostic::error("no-periodic-state", text);
     match error {
+        SimError::Cancelled => failed("no periodic state was found after many attempts".to_owned())
+            .help("there may be one all the same: try other harmonics, or a run over time"),
         SimError::Singular { unknown } => {
             failed(format!("no periodic state was found, because nothing decides `{unknown}`"))
                 .help("a part without a path for direct current, or a value that only grows, has \

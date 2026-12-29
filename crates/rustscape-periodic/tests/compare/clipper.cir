@@ -1,0 +1,13 @@
+clipper
+* tone 10000 harmonics 60
+v1 in 0 dc 0.3 ac 1 sin(0.3 3 10k)
+r1 in out 1k
+d1 out 0 dio
+d2 0 out dio
+c1 out 0 100p
+.model dio d(is=2.5n rs=0.6 n=1.75 cjo=4p tt=4n)
+.op
+.ac lin 3 5000 15000
+.hb 10k 60
+.tran 1e-06 0.0001
+.end
