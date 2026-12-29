@@ -6,7 +6,7 @@ component split_drives
 % `rustscape run --split --interval 1e-3`. At the end the dampers alone hold the
 % torque and the force: 2 N*m / 0.1 N*m*s/rad and 10 N / 20 N*s/m.
 %
-% Run: 5 s
+% Run: 3 s
 % Expect: brake.w = 20.00 rad/s
 % Expect: drag.v = 0.500 m/s
   components

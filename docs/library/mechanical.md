@@ -1081,4 +1081,4 @@ component split_drives
 end
 ```
 
-After 5 s, `brake.w` is 20.00 rad/s and `drag.v` is 0.500 m/s.
+After 3 s, `brake.w` is 20.00 rad/s and `drag.v` is 0.500 m/s.

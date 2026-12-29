@@ -58,7 +58,7 @@ RM3 in heave, against stored runs of WEC-Sim. The largest difference at any time
 - The drift of RM3 against the waves was a mistake of this project: the memory of the water turned with the tilt and the heading of a body, and the force of the waves did not. The float now drifts 3 m instead of 62 m in 100 s with a soft start of 50 s. Without a soft start it still goes 45 m, from the kick at the start.
 - RM3 in all six motions has no reference to compare with, since the stored runs have heave only.
 
-With the pressure on the real shape, the sphere that is dropped from half a diameter is 14 percent of the drop away from the measurement, instead of 35 percent. Waves that the body makes, and its added mass, stay linear. A free body in a sea then drifts much too far, 70 m in 100 s for the float of RM3, because the second-order force of the scattered waves is missing. Such a body needs a mooring.
+With the pressure on the real shape, the sphere that is dropped from half a diameter is 14 percent of the drop away from the measurement, instead of 35 percent. Waves that the body makes, and its added mass, stay linear. A free body in a sea then drifts much too far, 35 m to 50 m in 100 s for the float of RM3, depending on the phases of the waves, because the second-order force of the scattered waves is missing. Such a body needs a mooring.
 
 ## Decisions
 

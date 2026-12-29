@@ -53,11 +53,15 @@ The system SHALL warn when a body moves so far that the linear theory is not val
 - **THEN** the run warns when the limit is crossed, and names the body and its motion compared with its size
 
 ### Requirement: Moorings
-The system SHALL provide moorings as matrices, as tables and as lines that move and touch the seabed.
+The system SHALL provide moorings as matrices, as tables and as lines that move and touch the seabed. Lines SHALL start at rest, also in a current, and a run SHALL warn if no such shape is found.
 
 #### Scenario: Line at rest
-- **WHEN** a line hangs between a float and an anchor at rest
+- **WHEN** a line hangs between a float and an anchor at rest, in pieces shorter than a quarter of its level tension over its weight for each metre in water
 - **THEN** its tension agrees with the elastic catenary within 1 percent
+
+#### Scenario: Weight on the seabed
+- **WHEN** a knot with a weight lies on the seabed
+- **THEN** the seabed of the first line that ends at it carries it
 
 ### Requirement: Converters
 The package `marine` SHALL provide converters with a hydraulic and a direct power take-off, and the energy of each SHALL be accounted for.

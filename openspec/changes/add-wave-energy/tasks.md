@@ -27,12 +27,12 @@
 
 - [x] 4.1 Make the package `marine` with a hydraulic and a direct power take-off, and verify their energy balance
 - [x] 4.2 Add passive, reactive and latching control, and verify the known best damping for a regular wave
-- [ ] 4.3 Give the component that `rustscape waves write` makes an account of its energy, and suggest a soft start for bodies that nothing holds
+- [x] 4.3 Give the component that `rustscape waves write` makes an account of its energy, and suggest a soft start for bodies that nothing holds
 
 ## 5. Moorings
 
-- [ ] 5.1 Add moorings as matrices and tables, and verify them with a catenary
-- [ ] 5.2 Add lines that move, with drag and contact with the seabed, and compare them with the original MoorDyn
+- [x] 5.1 Add moorings as matrices and tables, and verify them with a catenary
+- [x] 5.2 Add lines that move, with drag and contact with the seabed, and compare them with the original MoorDyn
 
 ## 6. Studies and use
 

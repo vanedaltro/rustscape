@@ -26,6 +26,6 @@
 
 ## 5. Use
 
-- [ ] 5.1 Offer the analyses on the command line and in all languages with the same numbers
+- [x] 5.1 Offer the analyses on the command line and in all languages with the same numbers
 - [ ] 5.2 Show a Smith chart and spectra in the model editor, loaded only when they are used, and verify them in all browsers
-- [ ] 5.3 Document it with a matching network, a small amplifier and a mixer, checked by a run
+- [x] 5.3 Document it with a matching network, a small amplifier and a mixer, checked by a run

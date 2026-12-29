@@ -75,7 +75,11 @@ The system SHALL refuse a periodic steady state for models whose equations do no
 - **THEN** the state has a warning that names this
 
 ### Requirement: Optional part
-The methods for periodic steady states SHALL be optional, and programs and pages that do not use them SHALL NOT contain or load them.
+The methods for periodic steady states SHALL be a feature that can be left out. It is on by default in the command line and the bindings, and off in the Rust crate. The engines of the pages and the crate for real time SHALL NOT contain it unless a page asks for it.
+
+#### Scenario: Program without the methods
+- **WHEN** a program that was built without them is asked for a periodic steady state
+- **THEN** it refuses with the code `not-in-this-build`
 
 #### Scenario: Editor without radio circuits
 - **WHEN** a user opens the model editor and runs a model over time
