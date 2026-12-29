@@ -1,0 +1,22 @@
+component attenuator_between_ports
+    % Attenuator between two ports
+    % A source of 50 Ohm sends a wave through an attenuator of 10 dB. With a source of 2 V, a matched load without the attenuator would
+    % get 1 V, and with it 0.316 V. Over frequency, S21 is -10 dB, and the noise figure is 10 dB.
+    %
+    % Run: 1 ms
+    % Expect: output.v = 316.2 mV
+
+    components
+        input = rf.port(port_number = 1);                          % at(1, 1)
+        pad = rf.attenuator(loss = 10);                            % at(1, 2)
+        output = rf.port(port_number = 2);                         % at(1, 3)
+        level = foundation.signal.sources.constant(c = {2, 'V'});  % at(2, 1)
+    end
+
+    connections
+        connect(level.y, input.e);
+        connect(input.p, pad.p1);
+        connect(pad.p2, output.p);
+        connect(input.n, pad.n1, pad.n2, output.n, *);
+    end
+end

@@ -763,3 +763,52 @@ fn a_swinging_delay_takes_few_steps() {
     let steps = run.trace().times.len();
     assert!(steps < 500, "{steps}");
 }
+
+#[test]
+fn echoes_of_two_delays_die_out() {
+    // A jump comes back after each sum of both delays. Once the echoes are smaller than
+    // the tolerance, their number must not grow any more.
+    let model = single(|c| {
+        let x = c.variable("x", "1")?;
+        let first = c.operator("first", &delay(&x, seconds(1.0), 1.0, 0.0.into()))?;
+        let second = c.operator("second", &delay(&x, seconds(0.8716), 1.0, 0.0.into()))?;
+        let jump = after(0.3).select(Expr::from(1.0), Expr::from(0.0));
+        c.equation(&x, jump - 0.4 * first - 0.3 * second)
+    });
+    let events = |end: f64| {
+        let mut run = simulator(&model, Settings::default());
+        run.advance(end).unwrap();
+        close(run.value("x").unwrap(), 1.0 / 1.7, 1e-6);
+        run.statistics().events
+    };
+    let (first, second) = (events(100.0), events(200.0));
+    println!("{first} {second}");
+    assert!(second < 2 * first + 100 && second < 10_000, "{first} {second}");
+}
+
+#[test]
+fn small_echoes_are_as_exact_as_large_ones() {
+    // The equation is linear, so a jump of 1e-5 has 1e-5 of the answer. Its echoes are
+    // small beside the typical size of one, but not beside the absolute tolerance, and
+    // may not pass as kinks.
+    let model = |size: f64| {
+        single(|c| {
+            let x = c.variable("x", "1")?;
+            let first = c.operator("first", &delay(&x, seconds(1.0), 1.0, 0.0.into()))?;
+            let second = c.operator("second", &delay(&x, seconds(0.8716), 1.0, 0.0.into()))?;
+            let jump = after(0.3).select(Expr::from(size), Expr::from(0.0));
+            c.equation(&x, jump - 0.5 * first - 0.4 * second)
+        })
+    };
+    let (large, small) = (model(1.0), model(1e-5));
+    let mut runs = [&large, &small].map(|own| simulator(own, Settings::default()));
+    for k in 1..60 {
+        // Away from all sums of both delays.
+        let end = f64::from(k) + 0.3507;
+        let [large, small] = runs.each_mut().map(|run| {
+            run.advance(end).unwrap();
+            run.value("x").unwrap()
+        });
+        assert!((small * 1e5 - large).abs() < 2e-4, "{end}: {small} {large}");
+    }
+}

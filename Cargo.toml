@@ -51,6 +51,7 @@ rustscape-realtime = { version = "0.1.0", path = "crates/rustscape-realtime" }
 rustscape-results = { version = "0.1.0", path = "crates/rustscape-results", default-features = false }
 rustscape-step = { version = "0.1.0", path = "crates/rustscape-step" }
 rustscape-spice = { version = "0.1.0", path = "crates/rustscape-spice" }
+rustscape-rf = { version = "0.1.0", path = "crates/rustscape-rf" }
 rustscape-solve = { version = "0.1.0", path = "crates/rustscape-solve" }
 rustscape-units = { version = "0.1.0", path = "crates/rustscape-units" }
 rustscape-vams = { version = "0.1.0", path = "crates/rustscape-vams" }

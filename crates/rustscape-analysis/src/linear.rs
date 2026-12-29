@@ -68,6 +68,9 @@ pub struct Linear {
     /// What to know about the point, such as conditions on their threshold.
     pub warnings: Vec<Diagnostic>,
     pub(crate) reduced: Outcome<Reduced>,
+    /// The row of the first equation of the model.
+    #[cfg(feature = "rf")]
+    pub(crate) first: usize,
 }
 
 /// Identifies a symbol: variable, element and order of the derivative.
@@ -490,6 +493,8 @@ pub(crate) fn linear_model(
         delays,
         warnings,
         reduced: Err(Vec::new()),
+        #[cfg(feature = "rf")]
+        first: assembly.first,
     };
     Ok((linear, observed))
 }

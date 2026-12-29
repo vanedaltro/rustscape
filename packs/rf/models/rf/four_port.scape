@@ -1,0 +1,57 @@
+component four_port
+    % Network with four ports from a file
+    % Stands for S-parameters over frequency, such as those of a Touchstone file. The
+    % analysis of S-parameters gets the file with the name of this part.
+    %
+    % Assumptions: for the operating point, each port is a resistance of R_rest, since
+    % a file does not say what constant voltages do. It cannot run over time: make a
+    % passive model of the file for that.
+    % Equations: b = S a, with the waves of the reference impedances of the file.
+
+    nodes
+        p1 = foundation.electrical.electrical;  % 1:left
+        p2 = foundation.electrical.electrical;  % 2:right
+        p3 = foundation.electrical.electrical;  % 3:left
+        p4 = foundation.electrical.electrical;  % 4:right
+        n = foundation.electrical.electrical;   % -:bottom
+    end
+
+    parameters
+        R_rest = {1e9, 'Ohm'};  % Resistance of each port at the operating point
+    end
+
+    parameters(Access = private)
+        needs_file = 1;  % Marks a part that waits for its file
+    end
+
+    variables
+        v1 = {0, 'V'};  % Voltage of p1 above n
+        i1 = {0, 'A'};  % Current into p1
+        v2 = {0, 'V'};  % Voltage of p2 above n
+        i2 = {0, 'A'};  % Current into p2
+        v3 = {0, 'V'};  % Voltage of p3 above n
+        i3 = {0, 'A'};  % Current into p3
+        v4 = {0, 'V'};  % Voltage of p4 above n
+        i4 = {0, 'A'};  % Current into p4
+    end
+
+    branches
+        i1 : p1.i -> n.i;
+        i2 : p2.i -> n.i;
+        i3 : p3.i -> n.i;
+        i4 : p4.i -> n.i;
+    end
+
+    equations
+        assert(R_rest > {0, 'Ohm'}, 'R_rest must be greater than 0 Ohm');
+        assert(time <= {0, 's'}, 'a network from a file has no equations over time; make a passive model of it');
+        v1 == p1.v - n.v;
+        v1 == R_rest * i1;
+        v2 == p2.v - n.v;
+        v2 == R_rest * i2;
+        v3 == p3.v - n.v;
+        v3 == R_rest * i3;
+        v4 == p4.v - n.v;
+        v4 == R_rest * i4;
+    end
+end

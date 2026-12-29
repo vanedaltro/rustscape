@@ -115,6 +115,8 @@ pub use rustscape_osdi as osdi;
 pub use rustscape_pkg as packages;
 pub use rustscape_realtime as realtime;
 pub use rustscape_results as results;
+#[cfg(feature = "rf")]
+pub use rustscape_rf as rf;
 pub use rustscape_solve as solver;
 pub use rustscape_spice as spice;
 pub use rustscape_step as step;
@@ -141,3 +143,8 @@ struct LiveView;
 #[cfg(doctest)]
 #[doc = include_str!("../../../docs/water.md")]
 struct Water;
+
+/// Tests the example of the page about radio circuits.
+#[cfg(all(doctest, feature = "rf"))]
+#[doc = include_str!("../../../docs/radio.md")]
+struct Radio;

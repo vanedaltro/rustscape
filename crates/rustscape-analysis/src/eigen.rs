@@ -150,7 +150,7 @@ pub(crate) fn reflect_columns<R: Real>(
 }
 
 /// The eigenvalues of one block.
-fn solve<R: Real>(mut a: Rows<R>) -> Option<Vec<Complex>> {
+pub(crate) fn solve<R: Real>(mut a: Rows<R>) -> Option<Vec<Complex>> {
     let count = a.len();
     if a.iter().flatten().any(|value| !value.to_f64().is_finite()) {
         return None;

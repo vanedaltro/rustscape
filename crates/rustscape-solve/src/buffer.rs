@@ -149,6 +149,11 @@ impl Buffer {
         Kept::Value(segment.map_or(piece.first, |segment| segment.value(time)))
     }
 
+    /// How many pieces are kept.
+    pub fn count(&self) -> usize {
+        self.pieces.len()
+    }
+
     /// The latest value of the run, if there is one in the last piece.
     pub fn latest(&self) -> Option<f64> {
         let segment = self.pieces.back()?.segments.back()?;

@@ -1,0 +1,28 @@
+component port < foundation.electrical.branch
+    % Port of a radio circuit
+    % A place where waves enter and leave. S-parameters are those between the ports
+    % 1, 2 and so on of a model. Over time, it is a source with the voltage e behind
+    % the resistance R, so with e at zero it is a load.
+    %
+    % Assumptions: it adds no noise. The reference impedance is R + jX in analyses
+    % over frequency, and R alone over time.
+    % Equations: v = e + R i, where i enters at p. A source with the peak voltage e
+    % offers the power e^2 / (8 R).
+
+    parameters
+        port_number = 1;  % Number of the port, from 1
+        R = {50, 'Ohm'};  % Reference resistance
+        X = {0, 'Ohm'};   % Reference reactance, in analyses over frequency
+    end
+
+    inputs
+        e = {0, 'V'};  % e:left
+    end
+
+    equations
+        assert(R > {0, 'Ohm'}, 'R must be greater than 0 Ohm');
+        assert(abs(X) < {inf, 'Ohm'}, 'X must be finite');
+        assert(port_number >= 1 && port_number == round(port_number), 'port_number must be a whole number from 1 on');
+        v == e + R * i;
+    end
+end

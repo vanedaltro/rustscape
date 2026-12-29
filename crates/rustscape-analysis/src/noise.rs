@@ -135,7 +135,7 @@ fn between(points: &[(f64, f64)], x: f64) -> f64 {
 }
 
 /// The density of a source at a frequency.
-fn density(kind: &NoiseKind<f64>, frequency: f64) -> f64 {
+pub(crate) fn density(kind: &NoiseKind<f64>, frequency: f64) -> f64 {
     match kind {
         NoiseKind::White(power) => *power,
         // Not a number at zero hertz without power, unless this is said.
@@ -248,7 +248,7 @@ impl Carrier {
 }
 
 /// The densities of all sources at the current point.
-fn strengths(run: &Simulator, plans: &[NoisePlan]) -> Outcome<Vec<NoiseKind<f64>>> {
+pub(crate) fn strengths(run: &Simulator, plans: &[NoisePlan]) -> Outcome<Vec<NoiseKind<f64>>> {
     let moment = moment(run)?;
     let roots: Vec<ExprId> = plans.iter().flat_map(|plan| plan.kind.operands()).copied().collect();
     let mut values = moment.evaluate(run.model().graph(), &roots).into_iter();

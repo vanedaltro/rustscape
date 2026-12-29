@@ -18,6 +18,9 @@ use crate::tape::Tape;
 /// formulas have at most this order.
 pub(crate) const SMOOTH: u8 = 5;
 
+/// The number of pieces of one past from which on kinks begin no more of them.
+const CROWDED: usize = 16;
+
 /// How often delays that depend on the solution are computed again.
 pub(crate) const REPEATS: usize = 25;
 
@@ -376,16 +379,19 @@ impl Simulator {
             if self.delays.foreign.contains(&k) {
                 continue;
             }
-            // A wave that goes to and fro between pieces would bring each jump back
-            // for ever, however small it has become. The other piece need not stop for
-            // what its tolerances allow, nor for a kink, which its steps can follow.
-            if self.delays.sent.contains(&k)
-                && buffer.latest().is_some_and(|before| {
-                    let (value, plan) = (readings[k].input, &self.model.runtime().delays[k]);
-                    let size = value.abs() + self.model.scaling(plan.of).0;
-                    (value - before).abs() <= self.settings.relative_tolerance * size
-                })
-            {
+            // A wave that goes to and fro would bring each jump back for ever, however
+            // small it has become. What the tolerances allow is at most a kink. Another
+            // simulator need not stop for those, which its steps can follow, and nor need
+            // this one if there are many of them: waves with several delays that meet
+            // would make ever more.
+            let small = buffer.latest().is_some_and(|before| {
+                let (value, plan) = (readings[k].input, &self.model.runtime().delays[k]);
+                let typical = self.model.scaling(plan.of).0;
+                let allowed = self.settings.relative_tolerance * value.abs()
+                    + self.settings.absolute_tolerance * typical;
+                (value - before).abs() <= allowed
+            });
+            if small && (self.delays.sent.contains(&k) || buffer.count() > CROWDED) {
                 continue;
             }
             let own = match (level, plan.influences[k]) {
@@ -394,6 +400,7 @@ impl Simulator {
                 (Some(level), Influence::Integrated) => level + 1,
                 (Some(_), Influence::Nothing) => continue,
             };
+            let own = own.max(u8::from(small));
             if own <= SMOOTH {
                 buffer.split(time, readings[k].input, own);
             }

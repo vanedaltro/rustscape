@@ -47,11 +47,13 @@ fn duration(text: &str) -> f64 {
         return 1.0;
     };
     let factor = match unit {
+        "s" => 1.0,
         "ms" => 1e-3,
         "us" => 1e-6,
+        "ns" => 1e-9,
         "min" => 60.0,
         "h" | "hr" => 3600.0,
-        _ => 1.0,
+        other => panic!("unknown unit {other}"),
     };
     number.parse::<f64>().unwrap() * factor
 }
@@ -360,10 +362,12 @@ fn every_value_in_single_parts_is_explained() {
             continue;
         }
         let mut without: Vec<String> = Vec::new();
+        // No step is longer than the delay of a line, which is a nanosecond.
+        let duration = if name.starts_with("rf.") { 50e-9 } else { 0.01 };
         let result = loop {
             let (project, bench) = bench(&sources, name, &without);
             let project = roots.iter().fold(project, Project::root);
-            let result = seen.run(name, &project.source("bench.scape", bench), "bench", 0.01);
+            let result = seen.run(name, &project.source("bench.scape", bench), "bench", duration);
             let missing = result.as_ref().err().and_then(|error| {
                 error.lines().next()?.split_once("` has no member `")?.1.split('`').next()
             });

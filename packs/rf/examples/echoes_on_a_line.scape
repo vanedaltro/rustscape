@@ -1,0 +1,23 @@
+component echoes_on_a_line
+    % Echoes on a line that does not match
+    % A step of 1 V behind 50 Ohm enters a line of 100 Ohm. A wave of 2/3 V travels to the load of 300 Ohm, where another 1/3 V turns
+    % back, so the load gets 1 V 2 ns after the step. The wave of 1/3 V is at the source after 4 ns, and so on, until 0.857 V are left,
+    % as with two plain wires.
+    %
+    % Run: 4 ns
+    % Expect: load.v = 1 V
+
+    components
+        step = foundation.signal.sources.step(before = {0, 'V'}, after = {1, 'V'}, t_step = {1, 'ns'});  % at(1, 1)
+        source = rf.port(port_number = 1);                                                               % at(2, 1)
+        line = rf.line(Z = {100, 'Ohm'}, travel = {2, 'ns'});                                            % at(3, 1)
+        load = foundation.electrical.elements.resistor(R = {300, 'Ohm'});                                % at(4, 1)
+    end
+
+    connections
+        connect(step.y, source.e);
+        connect(source.p, line.p1);
+        connect(line.p2, load.p);
+        connect(source.n, line.n1, line.n2, load.n, *);
+    end
+end

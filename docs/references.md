@@ -279,6 +279,39 @@ These external programs were run for comparison only. None of their code is part
 
 The default values of parts are round numbers of our own, typical of such parts, and belong to no product.
 
+## Radio circuits
+
+Used by the crate `rustscape-rf` and the package `packs/rf`. Methods, in our own words and code; these works describe them and were not read for this unless it is said:
+
+- Waves at ports with complex references, and their change to other references: K. Kurokawa, *Power waves and the scattering matrix*, IEEE Transactions on Microwave Theory and Techniques 13, 194 (1965). Our S-parameters are these.
+- Stability and the largest gain of amplifiers: J. M. Rollett, *Stability and power-gain invariants of linear twoports*, IRE Transactions on Circuit Theory 9, 29 (1962). One number for stability: M. L. Edwards and J. H. Sinsky, *A new criterion for linear 2-port stability using a single geometrically derived parameter*, IEEE Transactions on Microwave Theory and Techniques 40, 2303 (1992).
+- Noise of passive networks from their losses: R. Q. Twiss, *Nyquist's and Thevenin's theorems generalized for nonreciprocal linear networks*, Journal of Applied Physics 26, 599 (1955), and H. Bosma, *On the theory of linear noisy systems*, Philips Research Reports Supplement 10 (1967).
+- Noise figures of a chain of stages: H. T. Friis, *Noise figures of radio receivers*, Proceedings of the IRE 32, 419 (1944). Noise parameters of two-ports with correlated sources: H. Rothe and W. Dahlke, *Theory of noisy fourpoles*, Proceedings of the IRE 44, 811 (1956).
+- Fractions for data over frequency: B. Gustavsen and A. Semlyen, *Rational approximation of frequency domain responses by vector fitting*, IEEE Transactions on Power Delivery 14, 1052 (1999); B. Gustavsen, *Improving the pole relocating properties of vector fitting*, the same 21, 1587 (2006); D. Deschrijver et al., IEEE Microwave and Wireless Components Letters 18, 383 (2008).
+- Where a model gives out power, from the eigenvalues of a matrix: S. Boyd, V. Balakrishnan and P. Kabamba, *A bisection method for computing the H-infinity norm of a transfer matrix and related problems*, Mathematics of Control, Signals and Systems 2, 207 (1989), and N. A. Bruinsma and M. Steinbuch, Systems & Control Letters 14, 287 (1990). Small changes that make it passive: S. Grivet-Talocia, *Passivity enforcement via perturbation of Hamiltonian matrices*, IEEE Transactions on Circuits and Systems I 51, 1755 (2004).
+- Losses of the skin effect: H. A. Wheeler, *Formulas for the skin effect*, Proceedings of the IRE 30, 412 (1942). A dielectric whose loss tangent hardly changes: A. R. Djordjevic, R. M. Biljic, V. D. Likar-Smiljanic and T. K. Sarkar, *Wideband frequency-domain characterization of FR-4 and time-domain causality*, IEEE Transactions on Electromagnetic Compatibility 43, 662 (2001).
+- Lines over time by waves that arrive later: F. H. Branin, *Transient analysis of lossless transmission lines*, Proceedings of the IEEE 55, 2012 (1967). Taking the delay out of the data before a fit: A. Morched, B. Gustavsen and M. Tartibi, *A universal model for accurate calculation of electromagnetic transients on overhead lines and underground cables*, IEEE Transactions on Power Delivery 14, 1032 (1999). That fractions are found for what comes back and what arrives, and not for the wave impedance, is our own choice.
+- Filters of coupled strips: S. B. Cohn, *Parallel-coupled transmission-line-resonator filters*, IRE Transactions on Microwave Theory and Techniques 6, 223 (1958).
+
+Formulas for lines on boards. **We could not read the original papers.** The formulas, their ranges and their accuracy come from the open documents named below, which cite them:
+
+- A strip above a plane: E. Hammerstad and O. Jensen, *Accurate models for microstrip computer-aided design*, IEEE MTT-S International Microwave Symposium Digest, 407 (1980).
+- Its permittivity over frequency: M. Kirschning and R. H. Jansen, *Accurate model for effective dielectric constant of microstrip with validity up to millimetre-wave frequencies*, Electronics Letters 18, 272 (1982). Its impedance over frequency: R. H. Jansen and M. Kirschning, *Arguments and an accurate model for the power-current formulation of microstrip characteristic impedance*, Archiv für Elektronik und Übertragungstechnik 37, 108 (1983); this entry is cited by others, but we did not find it in the register of Crossref.
+- Two strips: M. Kirschning and R. H. Jansen, *Accurate wide-range design equations for the frequency-dependent characteristic of parallel coupled microstrip lines*, IEEE Transactions on Microwave Theory and Techniques 32, 83 (1984), with corrections in 33, 288 (1985), which we could not read either. Their thickness: R. H. Jansen, *High-speed computation of single and coupled microstrip parameters including dispersion, high-order modes, loss and finite strip thickness*, the same 26, 75 (1978).
+- An open end: M. Kirschning, R. H. Jansen and N. H. L. Koster, *Accurate model for open end effect of microstrip lines*, Electronics Letters 17, 123 (1981).
+- Strips between planes: S. B. Cohn, *Characteristic impedance of the shielded-strip transmission line*, IRE Transactions on Microwave Theory and Techniques 2, 52 (1954), and *Shielded coupled-strip transmission line*, the same 3, 29 (1955); H. A. Wheeler, *Transmission-line properties of a strip line between parallel planes*, IEEE Transactions on Microwave Theory and Techniques 26, 866 (1978).
+- Coplanar lines: G. Ghione and C. Naldi, *Analytical formulas for coplanar lines in hybrid and monolithic MICs*, Electronics Letters 20, 179 (1984).
+- Read for all of this: S. Jahn et al., *Qucs Technical Papers*, chapters on microstrip and coplanar lines; M. Steer, *Microwave and RF Design II: Transmission Lines*, LibreTexts, with its table of impedances; the article on strip lines in Wikipedia, for the formula of Wheeler. No text of them is in this repository, and the source code of Qucs was not opened.
+- Files: *Touchstone File Format Specification*, version 2.0, IBIS Open Forum (2009), read for this. No text of it is in this repository.
+
+Used for comparison only, and not part of rustscape:
+
+| Files or program | Licence | Use |
+|---|---|---|
+| Test and example data of scikit-rf, from its repository in December 2026 | BSD-3-Clause | 159 Touchstone files of many programs and devices, read by our reader; 148 of them were compared with a second reading in Python |
+| scikit-rf, its module for microstrip lines | BSD-3-Clause | Impedance and permittivity of six strips over frequency, compared with ours |
+| Ohmic 0.1.0 | MIT or Apache-2.0 | S-parameters and noise of a transistor stage, run by hand |
+
 ## Power from waves
 
 Used by the package `packs/marine`. All of it is general knowledge in our own words and code. These works describe the methods and were not read for this:
