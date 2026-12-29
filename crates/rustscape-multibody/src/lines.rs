@@ -251,6 +251,11 @@ impl MooringLine {
         self
     }
 
+    /// The thickness of its thickest section.
+    pub(crate) fn diameter(&self) -> f64 {
+        self.sections.iter().map(|own| own.rope.diameter).fold(0.0, f64::max)
+    }
+
     /// How many pieces each section has.
     fn pieces(&self) -> Vec<usize> {
         let whole: f64 = self.sections.iter().map(|own| own.length).sum();

@@ -185,7 +185,8 @@ fn the_example_of_a_robot_has_its_cad_file_and_moves(cx: &mut TestAppContext) {
         let most = own.main.iter().map(|own| own.1.abs()).fold(0.0, f64::max);
         assert!((most - wave).abs() < 0.08, "{name}: {most}");
     }
-    desk.shell(|own, _, cx| assert!(own.results.read(cx).scene().is_some()));
+    // The motion comes after the results.
+    desk.wait(|own, cx| own.results.read(cx).scene().is_some());
 }
 
 #[gpui::test]

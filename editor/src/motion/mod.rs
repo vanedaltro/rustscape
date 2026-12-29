@@ -9,6 +9,7 @@
 mod scene;
 mod solid;
 mod stage;
+mod water;
 
 pub use scene::{Scene, Vector, dot, plus};
 pub use solid::{Camera, Eye, Lit};
@@ -24,7 +25,7 @@ use gpui::{
 use gpui_component::button::{Button, ButtonVariants as _};
 use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_component::slider::{Slider, SliderEvent, SliderState};
-use gpui_component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
+use gpui_component::{ActiveTheme as _, Selectable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit_assets::IconName;
 
 use crate::results::number;
@@ -322,6 +323,20 @@ impl MotionView {
                     .child(format!("{} s", crate::results::clock(self.time, to - from))),
             )
             .when(!live, |own| own.child(self.speeds(cx)))
+            .when(scene.sea.is_some(), |own| {
+                let shown = self.stage.sea;
+                own.child(
+                    Button::new("sea")
+                        .small()
+                        .label("Sea")
+                        .selected(shown)
+                        .tooltip(if shown { "Hide the water" } else { "Show the water" })
+                        .on_click(cx.listener(|own, _, _, cx| {
+                            own.stage.sea = !own.stage.sea;
+                            cx.notify();
+                        })),
+                )
+            })
             .child(self.follows(scene, cx))
             .child(
                 Button::new("reset")

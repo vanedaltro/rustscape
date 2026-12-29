@@ -269,6 +269,53 @@ fn an_arm_moves_as_its_joints_say(cx: &mut TestAppContext) {
     assert_ne!(tip(0), tip(times.len() - 1));
 }
 
+/// The surface that is drawn at the origin is that of which the run says the height.
+#[gpui::test]
+fn the_sea_is_that_of_the_run(cx: &mut TestAppContext) {
+    let mut desk = open(cx);
+    desk.load(FLOAT);
+    desk.write(&[("stop", "4 s")]);
+    desk.run();
+    desk.wait(|own, cx| own.results.read(cx).scene().is_some_and(|own| !own.is_live()));
+    let table = desk.table(Which::Healthy);
+    let table = columns(&table);
+    let column =
+        |name: &str| -> Vec<f64> { table[name].iter().map(|own| own.parse().unwrap()).collect() };
+    let (times, surface) = (column("time [s]"), column("sea.surface [m]"));
+    let scene = desk.shell(|own, _, cx| own.results.read(cx).scene().unwrap());
+    let sea = scene.sea.as_ref().unwrap();
+    for (time, height) in times.iter().zip(&surface) {
+        let found = sea.height(*time, [0.0; 2]);
+        assert!((found - height).abs() < 1e-9, "{found} {height} at {time}");
+    }
+    assert!(times.len() > 20 && surface.iter().any(|own| own.abs() > 0.2));
+    // The line begins at the ground, and its points are those of the results.
+    let last = times.len() - 1;
+    let line = &scene.strung(times[last], &scene.poses_at(times[last]))[0];
+    assert_eq!((line.len(), line[0]), (21, [60.0, 5.0, -30.0]));
+    let z = column("line.z7 [m]")[last];
+    assert!((f64::from(line[7][2]) - z).abs() < 1e-4, "{line:?} {z}");
+}
+
+/// A buoy at a chain in two waves.
+const FLOAT: &str = "mechanism float
+  bodies
+    buoy = sphere({10, 't'}, {2, 'm'});
+  end
+  joints
+    heave = prismatic(ground, buoy, [0 0 1], start = {0.3, 'm'});
+  end
+  contacts
+    sea = waves(frequencies = {[0.8 1.3], 'rad/s'}, amplitudes = {[0.6 0.3], 'm'}, ...
+      phases = {[1 2], 'rad'}, directions = {[0.5 -1], 'rad'}, depth = {30, 'm'}, ...
+      soft_start = {2, 's'});
+    water = pressure(buoy, {1025, 'kg/m^3'});
+    line = mooring_line(ground, buoy, {75, 'm'}, {20, 'kg/m'}, {50, 'mm'}, {5e7, 'N'}, ...
+      on_first = {[60 5 -30], 'm'}, on_second = {[1.5 0 -1], 'm'});
+  end
+end
+";
+
 const MODEL: &str = "component room
     components
         supply = foundation.electrical.sources.dc_voltage(v0 = {10, 'V'});

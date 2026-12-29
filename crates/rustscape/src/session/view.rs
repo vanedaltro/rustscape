@@ -7,9 +7,10 @@ use serde_json::{Value, json};
 
 use super::{Channel, Outcome, Simulation};
 use crate::results::Selection;
-use crate::{Diagnostic, Facets, Figure, Pose};
+use crate::{Diagnostic, Facets, Figure, Pose, Strand};
 
 mod bounded;
+pub(super) mod water;
 
 pub use bounded::BoundedView;
 
@@ -251,6 +252,7 @@ impl Simulation {
         }
         data["times"] = json!(doubles(&[self.time()]));
         data["poses"] = json!(singles(numbers(&places)));
+        data["bends"] = json!(self.bends_now(&self.strands_now()));
         let model = self.model();
         let plot = |own: &Channel| -> Outcome<Value> {
             // Pictures have SI units.
@@ -288,6 +290,16 @@ impl Simulation {
     ///   its `facets`. Those have `points` and `normals` as `f32`, `triangles` as
     ///   `u32`, a `color` of red, green, blue and opacity from 0 to 1, and
     ///   whether they are `endless`, as the ground is.
+    /// - `sea`, if a mechanism is in the sea: its `waves` with five numbers as `f64`
+    ///   for each, and its `soft_start`. The numbers are the frequency in rad/s, the
+    ///   amplitude in m, the phase, and the wave number along x and along y in rad/m,
+    ///   as in [`SurfaceWave`](crate::SurfaceWave), which says how high the water is.
+    ///   If several mechanisms have a sea, this is that of the first.
+    /// - `strands`, if there are mooring lines whose points are recorded. Each has its
+    ///   `name`, its `diameter`, its `color`, its `ends` as the number of a body with a
+    ///   point in the axes of that body, and how many points are `between` them.
+    /// - `bends`: for each moment, `x`, `y` and `z` as `f32` of all these points, one
+    ///   line after the other.
     ///
     /// # Errors
     ///
@@ -367,6 +379,9 @@ impl Simulation {
         }
         let names: Vec<Vec<String>> = scenes.iter().map(crate::Scene::needed).collect();
         let count: usize = scenes.iter().map(|own| own.scenery.figures(1.0).len()).sum();
+        let strands = self.strands_recorded();
+        // A point has three numbers, and a place seven.
+        let count = count + water::needed(&strands).count().div_ceil(7);
         let rows = moments(&times, most.min(PLACES / count.max(1)).max(2));
         // For each scene the places of its bodies at each moment.
         let mut poses: Vec<Vec<Vec<Pose>>> = Vec::new();
@@ -387,12 +402,34 @@ impl Simulation {
         }
         let times: Vec<f64> = rows.iter().map(|row| times[*row]).collect();
         let places = (0..rows.len()).flat_map(|k| poses.iter().flat_map(move |own| &own[k]));
-        let scene = json!({
+        let mut scene = json!({
             "times": doubles(&times),
             "poses": singles(numbers(places)),
             "bodies": self.bodies(reach, boxes)
         });
+        water::add(&mut scene, scenes, &strands);
+        if !strands.is_empty() {
+            let mut columns = Vec::new();
+            for name in water::needed(&strands) {
+                let series = results.series(name)?;
+                columns.push(rows.iter().map(|row| series.si()[*row]).collect::<Vec<f64>>());
+            }
+            let bends = (0..rows.len()).flat_map(|k| columns.iter().map(move |own| own[k]));
+            scene["bends"] = json!(singles(bends));
+        }
         Ok((scene, times.len()))
+    }
+
+    /// The mooring lines whose points were recorded.
+    fn strands_recorded(&self) -> Vec<Strand> {
+        let knows = |name: &str| self.results.index(name).is_ok();
+        water::strands(&self.model().inner().model().scenes, knows)
+    }
+
+    /// The mooring lines whose points this run computes.
+    pub(super) fn strands_now(&self) -> Vec<Strand> {
+        let knows = |name: &str| self.run.symbol(name).is_some();
+        water::strands(&self.model().inner().model().scenes, knows)
     }
 
     pub(super) fn bodies(&self, reach: f64, boxes: &BTreeSet<usize>) -> Vec<Value> {

@@ -70,7 +70,7 @@ pub use model::{
 };
 pub use places::Parts;
 pub use random::Random;
-pub use scene::{Facets, Figure, Pose, Scene, Scenery};
+pub use scene::{Facets, Figure, Pose, Scene, Scenery, Strand, SurfaceWave, WaterSurface};
 pub use special::{erf, erfc, modulo, remainder};
 pub use table::{
     Ending, Extrapolation, Interpolation, Layout, Line, MAX_AXES, Partial, RANGE_SLACK, Samples,

@@ -5,6 +5,7 @@
 //! the usual size takes a few milliseconds.
 
 use super::scene::{Facets, Pose, Scene, Vector, cross, dot, minus, plus};
+use super::water;
 
 /// Where the picture is seen from.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -57,7 +58,7 @@ impl Camera {
 /// A corner of a triangle on its way to the picture. Everything but `w` is
 /// divided by `w` later, which keeps it straight in the picture.
 #[derive(Clone, Copy)]
-struct Corner {
+pub struct Corner {
     /// Right and up in the picture, where 1 is its edge.
     x: f32,
     y: f32,
@@ -93,10 +94,10 @@ pub struct Canvas {
 
 /// How a triangle is filled.
 #[derive(Clone, Copy)]
-struct Fill {
-    color: [f32; 4],
+pub struct Fill {
+    pub color: [f32; 4],
     /// The distance of the lines on it, or 0 for none.
-    lines: f32,
+    pub lines: f32,
 }
 
 /// How bright a surface is, by its direction and that to the eye.
@@ -106,7 +107,7 @@ fn light(normal: Vector, to: Vector) -> f32 {
     0.45 + 0.2 * normal[2] + 0.4 * dot(normal, SUN).max(0.0) + 0.1 * dot(normal, to).abs()
 }
 
-fn unit(own: Vector) -> Vector {
+pub fn unit(own: Vector) -> Vector {
     let size = dot(own, own).sqrt();
     if size > 0.0 { own.map(|x| x / size) } else { own }
 }
@@ -259,8 +260,8 @@ pub struct Lit {
 pub struct Eye {
     axes: [Vector; 3],
     /// The eye and the middle of the picture, seen from the middle.
-    place: Vector,
-    centre: Vector,
+    pub place: Vector,
+    pub centre: Vector,
     distance: f32,
     wide: f32,
     high: f32,
@@ -332,21 +333,27 @@ impl Eye {
             let faces: f32 = corners.iter().zip(to).map(|(own, to)| dot(normals[*own], to)).sum();
             let side = if faces < 0.0 { -1.0 } else { 1.0 };
             let corner = |k: usize| {
-                let at = seen[corners[k]];
-                Corner {
-                    x: self.wide * dot(self.axes[0], at),
-                    y: self.high * dot(self.axes[1], at),
-                    w: self.distance - dot(self.axes[2], at),
-                    light: light(normals[corners[k]].map(|x| x * side), to[k]),
-                    own: [own.points[corners[k]][0], own.points[corners[k]][1]],
-                }
+                let bright = light(normals[corners[k]].map(|x| x * side), to[k]);
+                let [x, y, _] = own.points[corners[k]];
+                self.corner(seen[corners[k]], bright, [x, y])
             };
             self.cut([corner(0), corner(1), corner(2)], &fill, canvas);
         }
     }
 
+    /// A corner at a place as seen from the middle, and `own` for its lines.
+    pub fn corner(&self, at: Vector, light: f32, own: [f32; 2]) -> Corner {
+        Corner {
+            x: self.wide * dot(self.axes[0], at),
+            y: self.high * dot(self.axes[1], at),
+            w: self.distance - dot(self.axes[2], at),
+            light,
+            own,
+        }
+    }
+
     /// Draws the part of a triangle that is in front of the eye.
-    fn cut(&self, corners: [Corner; 3], fill: &Fill, canvas: &mut Canvas) {
+    pub fn cut(&self, corners: [Corner; 3], fill: &Fill, canvas: &mut Canvas) {
         let outside = |far: fn(&Corner) -> f32| corners.iter().all(|own| far(own) > own.w);
         if outside(|own| own.x)
             || outside(|own| -own.x)
@@ -375,9 +382,9 @@ impl Eye {
     }
 }
 
-/// Draws all bodies where they are at a time. `follow` is the body that stays
-/// in the middle. `size` is that of the scene, and `lit` are triangles with other
-/// colours.
+/// Draws all bodies and lines where they are at a time, without the sea. `follow` is
+/// the body that stays in the middle. `size` is that of the scene, and `lit` are
+/// triangles with other colours. Gives how all that was seen.
 pub fn draw(
     scene: &Scene,
     time: f64,
@@ -386,13 +393,17 @@ pub fn draw(
     size: f32,
     lit: &[Lit],
     canvas: &mut Canvas,
-) {
+) -> Eye {
     let poses = scene.poses_at(time);
     let centre = follow.and_then(|own| poses.get(own)).map_or([0.0; 3], |own| own.place);
     #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
     let (width, height) = (canvas.width as f32, canvas.height as f32);
     let eye = Eye::new(camera, centre, width, height);
     let lines = 10_f32.powf((size / 5.0).log10().round());
+    let still = Pose { place: [0.0; 3], turn: [0.0, 0.0, 0.0, 1.0] };
+    for own in water::tubes(scene, time, &poses, camera) {
+        eye.facets(&own, &still, (lines, 0, &[]), canvas);
+    }
     let mut clear = Vec::new();
     for (number, (body, pose)) in scene.bodies.iter().zip(&poses).enumerate() {
         let lit: Vec<Lit> = lit.iter().filter(|own| own.body == number).copied().collect();
@@ -412,6 +423,7 @@ pub fn draw(
     for (_, own, pose, first, lit) in clear {
         eye.facets(own, pose, (lines, first, &lit), canvas);
     }
+    eye
 }
 
 #[cfg(test)]

@@ -161,7 +161,7 @@ function render({ model, el }) {
   root.append(make("style", "", STYLE), make("div", "title", about.title));
 
   // The mechanism has a frame without an origin, which draws and nothing else.
-  let frame = null, isReady = false, places = null;
+  let frame = null, isReady = false, places = null, time = 0;
   const page = model.get("stage");
   if (page) {
     frame = make("iframe");
@@ -171,7 +171,7 @@ function render({ model, el }) {
     root.append(frame);
   }
   const tell = (own) => { if (isReady) frame.contentWindow.postMessage(own, "*"); };
-  const place = () => { if (places) tell({ places }); };
+  const place = () => { if (places) tell({ places, time }); };
   const listen = ({ source, data }) => {
     if (!frame || source !== frame.contentWindow || data !== "ready") return;
     isReady = true;
@@ -288,6 +288,7 @@ function render({ model, el }) {
     if (own.number < number) return;
     number = own.number;
     own.curves.forEach(([t, v], k) => { [plots[k].t, plots[k].v] = [Array.from(doubles(t)), Array.from(doubles(v))]; });
+    time = own.head.time;
     if (own.places.byteLength) { places = bytes(own.places); place(); }
     take(own.head);
     draw();
@@ -305,6 +306,7 @@ function render({ model, el }) {
       });
       if (one.t.length > MOST) thin(one);
     });
+    time = own.head.time;
     if (buffers[2].byteLength) { places = bytes(buffers[2]); place(); }
     take(own.head);
     draw();

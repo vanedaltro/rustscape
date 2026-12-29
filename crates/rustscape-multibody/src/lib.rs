@@ -39,6 +39,7 @@ mod polytope;
 mod pressure;
 mod recording;
 mod sea;
+mod seen;
 mod shape;
 mod surface;
 mod symbol;

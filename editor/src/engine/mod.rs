@@ -204,6 +204,9 @@ pub struct Picture {
     pub state: String,
     /// The places of the bodies as in [`Event::Scene`].
     pub places: String,
+    /// The points of the mooring lines, in the same way.
+    #[serde(default)]
+    pub bends: String,
 }
 
 /// Values of a column from a row on.

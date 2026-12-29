@@ -195,7 +195,7 @@ impl ResultsView {
         let Some(own) = self.kept_mut(which).filter(|own| own.is_live()) else { return };
         own.append(&news.parts);
         if let (Some(picture), Some(Ok(scene))) = (&news.picture, own.scene()) {
-            scene.add(picture.time, &picture.places);
+            scene.add(picture.time, &picture.places, &picture.bends);
             if is_shown {
                 self.motion.update(cx, MotionView::follow_run);
             }

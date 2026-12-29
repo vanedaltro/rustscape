@@ -12,7 +12,7 @@ use serde_json::json;
 
 use super::journal::Journal;
 use super::quantity::to_si;
-use super::view::{length, numbers, singles};
+use super::view::{length, numbers, singles, water};
 use super::{Channel, CompiledModel, Outcome, Simulation, Snapshot};
 use crate::results::Selection;
 use crate::solver::{Progress, poll};
@@ -95,13 +95,17 @@ pub struct Picture {
     /// Counts the pictures of the run from one. Some are missing for whoever is
     /// too slow for them.
     pub number: u64,
+    /// The points of the mooring lines between their ends, one line after the other,
+    /// as [`Simulation::shapes`] names them.
+    pub bends: Vec<[f64; 3]>,
 }
 
 impl Picture {
     /// The picture as JSON, for a program that draws it: `time`, `behind`,
     /// `state` as `running`, `paused` or `resting`, `number`, `values` with
-    /// `null` for what is not finite, and `places` as the field `poses` of
-    /// [`Simulation::motion`]: seven numbers of 32 bits for each body in base 64.
+    /// `null` for what is not finite, and `places` and `bends` as the fields `poses`
+    /// and `bends` of [`Simulation::motion`]: seven numbers of 32 bits for each body in
+    /// base 64, and three for each point of a mooring line.
     #[must_use]
     pub fn to_json(&self) -> String {
         json!({
@@ -114,7 +118,8 @@ impl Picture {
             },
             "number": self.number,
             "values": self.values,
-            "places": singles(numbers(&self.places))
+            "places": singles(numbers(&self.places)),
+            "bends": singles(self.bends.iter().flatten().copied())
         })
         .to_string()
     }
@@ -428,10 +433,12 @@ struct Before {
 pub(super) struct Live {
     shared: Arc<Shared>,
     /// The symbols that pictures need: those that decide where the bodies of
-    /// each scene are, and then the chosen variables.
+    /// each scene are, then the chosen variables, and then the points of lines.
     symbols: Vec<usize>,
     /// How many of them belong to each scene.
     counts: Vec<usize>,
+    /// How many of them belong to lines.
+    bends: usize,
     clock: Clock,
     /// The shortest time between two pictures.
     interval: f64,
@@ -610,12 +617,17 @@ impl Simulation {
         for own in &variables {
             symbols.push(symbol(&own.name)?);
         }
+        let strands = self.strands_now();
+        let bends: Vec<usize> =
+            water::needed(&strands).filter_map(|name| self.run.symbol(name)).collect();
+        symbols.extend(&bends);
         let shared = Arc::new(Shared::default());
         (shared.desk().pace, shared.desk().paused) = (options.pace, options.paused);
         self.live = Some(Box::new(Live {
             shared: Arc::clone(&shared),
             symbols,
             counts,
+            bends: bends.len(),
             clock: Clock::start(),
             interval: 1.0 / options.rate,
             pace: options.pace,
@@ -1000,10 +1012,13 @@ impl Simulation {
             from += count;
         }
         values.drain(..from);
+        let bends = values.split_off(values.len().saturating_sub(live.bends));
+        let bends = bends.as_chunks().0.to_vec();
         let behind = live.pace.map_or(0.0, |pace| (live.wanted(time) - time) / pace).max(0.0);
         let Some(live) = &mut self.live else { return };
         live.count += 1;
-        let picture = Picture { time: at, places, values, behind, state, number: live.count };
+        let picture =
+            Picture { time: at, places, values, behind, state, number: live.count, bends };
         live.shared.desk().picture = Some(Arc::new(picture));
         live.shared.shown.notify_all();
         live.last = (live.now, begin.now());
@@ -1032,8 +1047,9 @@ impl Simulation {
     }
 
     /// The shapes of the bodies that [`Watch::bodies`] names, as JSON: the field
-    /// `bodies` of [`motion`](Self::motion). What has no end, as the ground, is
-    /// drawn as far as the run may need at its present place.
+    /// `bodies` of [`motion`](Self::motion), and its fields `sea` and `strands` if
+    /// there are such. What has no end, as the ground, is drawn as far as the run may
+    /// need at its present place.
     ///
     /// # Errors
     ///
@@ -1042,8 +1058,10 @@ impl Simulation {
     pub fn shapes(&mut self) -> Outcome<String> {
         let places = self.places_now()?;
         let reach = places.iter().map(|own| length(&own.position)).fold(0.0, f64::max);
-        Ok(json!({ "bodies": self.bodies(2.0 * reach, &std::collections::BTreeSet::new()) })
-            .to_string())
+        let bodies = self.bodies(2.0 * reach, &std::collections::BTreeSet::new());
+        let mut shapes = json!({ "bodies": bodies });
+        water::add(&mut shapes, &self.model().inner().model().scenes, &self.strands_now());
+        Ok(shapes.to_string())
     }
 }
 
