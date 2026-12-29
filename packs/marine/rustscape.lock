@@ -1,0 +1,15 @@
+# The packages that this project uses. `rustscape package` writes this file.
+# Keep it with the project, so that everybody gets the same packages.
+format = 1
+
+[[package]]
+name = "electrical"
+version = "0.1.0"
+path = "../electrical"
+checksum = "sha256:d70e23a4146cf2f715a16edc57d87a6d3640f8bdcc129710f211f42954a49510"
+
+[[package]]
+name = "fluid_power"
+version = "0.1.0"
+path = "../fluid_power"
+checksum = "sha256:b3e1576fceef62446c111ec300a41da5de0e46cde1b9bdb9eedeef8dddc378da"

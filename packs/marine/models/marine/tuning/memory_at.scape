@@ -1,0 +1,13 @@
+function [added, damping] = memory_at(w, change, feel, give)
+    % Added mass and damping of a memory at one frequency
+    % For the matrices that `rustscape waves write` puts into a body. added comes on top of the added mass at infinite
+    % frequency.
+    % Equations: with x' = change x + feel v and the force give x, the answer to v = exp(i w t) is
+    % give (i w - change)^-1 feel = damping + i w added.
+    definitions
+        states = numel(feel);
+        moved = (change * change + w^2 * eye(states)) \ feel;
+        added = -(give * moved);
+        damping = -(give * (change * moved));
+    end
+end

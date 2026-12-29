@@ -1,0 +1,27 @@
+component buoy_in_a_sea
+    % Hydraulics in an irregular sea
+    % The float of buoy_with_hydraulics in a sea with a significant height of 2 m and a peak period of 8 s. High and low waves follow each
+    % other, and the accumulators cannot even out all of it.
+    %
+    % Run: 120 s
+    % Expect: meter.mean = 3.04e4 W
+
+    parameters(ExternalAccess = observe)
+        [heights, frequencies, phases] = marine.waves.sea({2, 'm'}, {8, 's'}, 40);  % Amplitudes, frequencies and phases of the waves
+    end
+
+    components
+        float = marine.bodies.round_float(heights = heights, frequencies = frequencies, phases = phases, soft_start = {16, 's'});  % at(1, 1)
+        hydraulics = marine.hydraulics.take_off;                                                                                   % at(1, 2)
+        meter = marine.sensors.power_meter(window = {80, 's'});                                                                    % at(2, 2)
+        load = foundation.electrical.elements.resistor(R = {2, 'Ohm'});                                                            % at(3, 2)
+    end
+
+    connections
+        connect(float.R, hydraulics.R);
+        connect(hydraulics.C, *);
+        connect(hydraulics.p, meter.p);
+        connect(meter.n, load.p);
+        connect(hydraulics.n, load.n, meter.M, *);
+    end
+end

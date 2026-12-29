@@ -1,0 +1,10 @@
+function R_load = load_resistance(damping, K, R_winding, R_iron)
+    % Resistor with which a generator has a wanted damping
+    % For marine.generators.linear_generator, or the rotary one, in waves that are slow against L/R of the circuit.
+    % Equations: damping = K^2 (1/R_iron + 1/(R_winding + R_load)).
+    definitions
+        left = damping - K^2 / R_iron;
+        circuit = K^2 / checked(left, left > 0 * left, 'the iron alone brakes more than damping');
+        R_load = checked(circuit - R_winding, circuit >= R_winding, 'the winding alone brakes less than damping: K is too small');
+    end
+end

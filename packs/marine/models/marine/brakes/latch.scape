@@ -1,0 +1,97 @@
+component latch < foundation.mechanical.translational.branch
+    % Brake that latches a body
+    % Holds R at C each time the velocity crosses zero, and lets it go later. A body whose own period is shorter than that of the waves
+    % then moves in step with them and takes much more power from them, without any power for the brake.
+    %
+    % Assumptions: the brake closes and opens at once and does not slip. While it is open it does not rub.
+    % Equations: no force while R is free and no velocity while it is held. It holds as soon as the velocity
+    % changes its sign after it was above v_least, and lets go by the rule.
+    % What it knows: after_time uses only a clock, but the best hold_time depends on the period of the waves, for which
+    % marine.tuning.hold_time gives a first value. In an irregular sea nobody knows the next period, so this value is a
+    % guess. at_force uses only the force on the brake, which can be measured. by_signal leaves the choice to another part. If
+    % that part looks at waves that have not arrived, it needs a forecast that a real converter does not have.
+    % Energy: stores none and loses none.
+    % Limits: R needs a mass. With at_force, the brake opens at once if the force is already above release_force when it closes, and
+    % a body stays held for as long as the sea is too weak for release_force. So this number must be a little below the largest force of
+    % the waves. The run warns above F_max, where a real brake would slip.
+    % The default values are round numbers for marine.bodies.round_float in waves of 8 s.
+
+    inputs
+        release = 0;  % Lets go above 0.5 with the rule by_signal, s:left
+    end
+
+    outputs
+        held = 0;  % 1 while it holds, held:right
+    end
+
+    parameters
+        rule = marine.control.release_rule.after_time;  % When it lets go
+        hold_time = {1.8, 's'};                         % Time for which it holds (after_time)
+        release_force = {200, 'kN'};                    % Force at which it lets go (at_force)
+        v_least = {5, 'mm/s'};                          % Speed that the body must reach before it is held again
+        F_max = {2000, 'kN'};                           % Largest force that the brake can hold
+    end
+
+    variables(Event = true, Access = private)
+        since = {0, 's'};  % Time at which it closed
+    end
+
+    intermediates(Access = private)
+        ready = if rule == marine.control.release_rule.after_time, time - since - hold_time ...
+            elseif rule == marine.control.release_rule.at_force, (abs(f) / release_force - 1) * {1, 's'} else (release - 0.5) * {1, 's'} end;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        nothing = {0, 'J'};
+    end
+
+    intermediates(Access = private, Energy = lost)
+        rubbed = f * v;
+    end
+
+    equations
+        assert(hold_time > {0, 's'}, 'hold_time must be greater than 0 s');
+        assert(release_force > {0, 'N'}, 'release_force must be greater than 0 N');
+        assert(v_least > {0, 'm/s'}, 'v_least must be greater than 0 m/s');
+        assert(F_max > {0, 'N'}, 'F_max must be greater than 0 N');
+        assert(abs(f) <= F_max, 'the force on the latch is above F_max, so a real one would slip', Action = simscape.enum.assert.action.warn);
+        held == (if brake == 3, 1 else 0 end);
+    end
+
+    modecharts(ExternalAccess = observe)
+        brake = modechart
+            modes
+                mode OPEN  % Free and slow, as at the start
+                    equations
+                        f == {0, 'N'};
+                    end
+                end
+                mode FORWARD
+                    equations
+                        f == {0, 'N'};
+                    end
+                end
+                mode BACKWARD
+                    equations
+                        f == {0, 'N'};
+                    end
+                end
+                mode HELD
+                    entry
+                        since = time;
+                    end
+                    equations
+                        v == {0, 'm/s'};
+                    end
+                end
+            end
+            transitions
+                OPEN -> FORWARD : v > v_least;
+                OPEN -> BACKWARD : v < -v_least;
+                FORWARD -> HELD : v <= {0, 'm/s'};
+                BACKWARD -> HELD : v >= {0, 'm/s'};
+                HELD -> OPEN : ready >= {0, 's'};
+            end
+        end
+    end
+end

@@ -1,0 +1,30 @@
+component flap_with_hydraulics
+    % A flap that pushes a cylinder
+    % The flap of flap_with_generator moves the rod of a hydraulic take-off through an arm of 1.5 m.
+    %
+    % Run: 80 s
+    % Expect: meter.mean = 7.8e4 W
+
+    components
+        wave = foundation.signal.sources.sine(amp = {1000, 'kN*m'}, frequency = {1 / 8, 'Hz'});  % at(1, 1)
+        push = foundation.mechanical.sources.torque;                                             % at(2, 1)
+        flap = foundation.mechanical.rotational.inertia(inertia = {5e6, 'kg*m^2'});              % at(3, 1)
+        lift = foundation.mechanical.rotational.spring(spr_rate = {2e6, 'N*m/rad'});             % at(3, 2)
+        water = foundation.mechanical.rotational.damper(D = {1e6, 'N*m*s/rad'});                 % at(3, 3)
+        arm = foundation.mechanical.mechanisms.wheel_axle(radius = {1.5, 'm'});                  % at(4, 1)
+        hydraulics = marine.hydraulics.take_off;                                                 % at(5, 1)
+        meter = marine.sensors.power_meter(window = {8, 's'});                                   % at(6, 1)
+        load = foundation.electrical.elements.resistor(R = {2, 'Ohm'});                          % at(7, 1)
+    end
+
+    connections
+        connect(wave.y, push.S);
+        connect(push.R, flap.I, lift.R, water.R, arm.A);
+        connect(push.C, lift.C, water.C, *);
+        connect(hydraulics.C, *);
+        connect(arm.P, hydraulics.R);
+        connect(hydraulics.p, meter.p);
+        connect(meter.n, load.p);
+        connect(hydraulics.n, load.n, meter.M, *);
+    end
+end

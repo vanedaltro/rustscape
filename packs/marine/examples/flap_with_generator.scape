@@ -1,0 +1,28 @@
+component flap_with_generator
+    % A flap on a hinge with a rotary generator
+    % A flap stands on the seabed and swings in a wave of 8 s, whose moment has an amplitude of 1000 kN*m. The inertia has the water
+    % that moves with it, the spring is its buoyancy and the damper the waves that it makes.
+    %
+    % Run: 80 s
+    % Expect: meter.mean = 8.74e4 W
+
+    components
+        wave = foundation.signal.sources.sine(amp = {1000, 'kN*m'}, frequency = {1 / 8, 'Hz'});                                                                  % at(1, 1)
+        push = foundation.mechanical.sources.torque;                                                                                                             % at(2, 1)
+        flap = foundation.mechanical.rotational.inertia(inertia = {5e6, 'kg*m^2'});                                                                              % at(3, 1)
+        lift = foundation.mechanical.rotational.spring(spr_rate = {2e6, 'N*m/rad'});                                                                             % at(3, 2)
+        water = foundation.mechanical.rotational.damper(D = {1e6, 'N*m*s/rad'});                                                                                 % at(3, 3)
+        generator = marine.generators.rotary_generator;                                                                                                          % at(4, 1)
+        meter = marine.sensors.power_meter(window = {8, 's'});                                                                                                   % at(5, 1)
+        load = foundation.electrical.elements.resistor(R = marine.tuning.load_resistance({1.7e6, 'N*m*s/rad'}, {5000, 'V*s/rad'}, {0.1, 'Ohm'}, {300, 'Ohm'}));  % at(6, 1)
+    end
+
+    connections
+        connect(wave.y, push.S);
+        connect(push.R, flap.I, lift.R, water.R, generator.R);
+        connect(push.C, lift.C, water.C, generator.C, *);
+        connect(generator.p, meter.p);
+        connect(meter.n, load.p);
+        connect(generator.n, load.n, meter.M, *);
+    end
+end

@@ -1,0 +1,33 @@
+component reactive_buoy
+    % A buoy that its generator brings closer to resonance
+    % The same float in a smaller wave, 0.8 m high. The converter gives the generator a negative stiffness, so that the buoy moves more. For
+    % a part of each wave, power flows back from the line to the buoy.
+    %
+    % A take-off without losses would want own_stiffness and a damping as small as radiated, and would get limit. This one takes less of
+    % both, because each ampere costs something and the float must not move too far.
+    %
+    % Run: 80 s
+    % Expect: meter.mean = 4.37e4 W
+
+    parameters(ExternalAccess = observe)
+        w = {2 * pi / 8, 'rad/s'};  % Frequency of the wave
+        [more, radiated] = marine.bodies.radiation(w, {100, 'kN*s/m'}, {1.2, 'rad/s'}, {1.2, '1/s'});
+        [best_damping, own_stiffness] = marine.tuning.reactive(w, {400, 't'} + more, {800, 'kN/m'}, radiated);
+        limit = marine.tuning.most_power({0.4, 'm'} * marine.waves.force(w, radiated, {1025, 'kg/m^3'}, {9.80665, 'm/s^2'}), radiated);  % Largest power from this wave
+    end
+
+    components
+        float = marine.bodies.round_float(heights = {0.4, 'm'}, soft_start = {16, 's'});                          % at(1, 1)
+        take_off = marine.systems.driven_generator(damping = {150, 'kN*s/m'}, stiffness = 0.85 * own_stiffness);  % at(1, 2)
+        meter = marine.sensors.power_meter(window = {8, 's'});                                                    % at(2, 2)
+        line = foundation.electrical.sources.dc_voltage(v0 = {3000, 'V'});                                        % at(3, 2)
+    end
+
+    connections
+        connect(float.R, take_off.R);
+        connect(take_off.C, *);
+        connect(take_off.P, meter.p);
+        connect(meter.n, line.p);
+        connect(take_off.N, line.n, meter.M, *);
+    end
+end

@@ -1,0 +1,63 @@
+component rotary_generator
+    % Slow rotary generator
+    % A generator on the hinge of a flap, without a gear. The shaft R turns against the case C, and the voltage of p above n
+    % follows its speed.
+    %
+    % Assumptions: those of marine.generators.linear_generator. The flap swings by less than the angle between the stops.
+    % Equations: those of marine.generators.linear_generator with an angular velocity and a torque. With a resistor
+    % R_load and a slow motion, it is a damper with K^2 (1/R_iron + 1/(R_winding + R_load)).
+    % Energy: stores that of the field and of the stops; heat is the power that winding and iron take, without that of the stops.
+    % Limits: the rotor has no inertia; count it with the flap. The run warns when the shaft meets a stop.
+    % The default values are round numbers for a flap of some 10 m, not those of a product.
+
+    nodes
+        R = foundation.mechanical.rotational.rotational;  % R:left
+        C = foundation.mechanical.rotational.rotational;  % C:left
+        p = foundation.electrical.electrical;             % +:right
+        n = foundation.electrical.electrical;             % -:right
+    end
+
+    outputs
+        x = {0, 'rad'};       % Angle of the shaft, zero in the middle, x:top
+        w = {0, 'rad/s'};     % Speed of the shaft, w:top
+        absorbed = {0, 'W'};  % Power that the shaft gives to the generator, Pm:bottom
+        heat = {0, 'W'};      % Power that winding and iron take, heat:bottom
+    end
+
+    parameters
+        K = {5000, 'V*s/rad'};              % Volts for each radian per second, or newton metres for each ampere
+        R_winding = {0.1, 'Ohm'};           % Resistance of the winding
+        L = {10, 'mH'};                     % Inductance of the winding
+        R_iron = {300, 'Ohm'};              % Resistance across the induced voltage that stands for the losses in the iron
+        travel = {60, 'deg'};               % Angle from the middle to each stop
+        stop_stiffness = {1e8, 'N*m/rad'};  % Stiffness of the stops
+        stop_damping = {1e7, 'N*m*s/rad'};  % Damping of the stops
+        x_start = {0, 'rad'};               % Angle at the start
+    end
+
+    components(ExternalAccess = observe)
+        core = foundation.electrical.elements.rotational_converter(K = K);        % at(2, 2)
+        iron = foundation.electrical.elements.resistor(R = R_iron);               % at(3, 2) turn(90)
+        winding = foundation.electrical.elements.inductor(l = L, r = R_winding);  % at(4, 1)
+        ends = foundation.mechanical.rotational.hard_stop(upper_bnd = travel, lower_bnd = -travel, ...
+            stiff_up = stop_stiffness, stiff_low = stop_stiffness, D_up = stop_damping, D_low = stop_damping, ...
+            transition = {0.01, 'rad'}, phi.value = x_start);  % at(1, 3)
+    end
+
+    connections
+        connect(R, core.R, ends.R);
+        connect(C, core.C, ends.C);
+        connect(core.p, iron.p, winding.p);
+        connect(winding.n, p);
+        connect(core.n, iron.n, n);
+    end
+
+    equations
+        assert(travel > {0, 'rad'} && abs(x_start) < travel, 'travel must be greater than 0 rad, and x_start must lie between the stops');
+        assert(abs(ends.phi) <= travel, 'the shaft of the generator meets a stop', Action = simscape.enum.assert.action.warn);
+        x == ends.phi;
+        w == ends.w;
+        absorbed == (core.t + ends.t) * ends.w;
+        heat == R_winding * winding.i_L^2 + iron.v * iron.i;
+    end
+end

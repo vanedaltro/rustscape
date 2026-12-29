@@ -1,0 +1,29 @@
+component latched_buoy
+    % A buoy that a brake holds for a part of each wave
+    % The same float with a generator and a resistor. At each end of its way a brake holds it for some time, so that it moves in step with a wave
+    % whose period is longer than its own.
+    %
+    % Run: 80 s
+    % Expect: meter.mean = 5.18e4 W
+
+    parameters(ExternalAccess = observe)
+        w = {2 * pi / 8, 'rad/s'};  % Frequency of the wave
+        [more, radiated] = marine.bodies.radiation(w, {100, 'kN*s/m'}, {1.2, 'rad/s'}, {1.2, '1/s'});
+    end
+
+    components
+        float = marine.bodies.round_float(heights = {0.5, 'm'}, soft_start = {16, 's'});                        % at(1, 1)
+        brake = marine.brakes.latch(hold_time = marine.tuning.hold_time(w, {400, 't'} + more, {800, 'kN/m'}));  % at(0, 2)
+        generator = marine.generators.linear_generator;                                                         % at(1, 2)
+        meter = marine.sensors.power_meter(window = {8, 's'});                                                  % at(2, 2)
+        load = foundation.electrical.elements.resistor(R = {15, 'Ohm'});                                        % at(3, 2)
+    end
+
+    connections
+        connect(float.R, generator.R, brake.R);
+        connect(generator.C, brake.C, *);
+        connect(generator.p, meter.p);
+        connect(meter.n, load.p);
+        connect(generator.n, load.n, meter.M, *);
+    end
+end

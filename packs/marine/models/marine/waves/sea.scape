@@ -1,0 +1,18 @@
+function [heights, frequencies, phases] = sea(significant, peak, count)
+    % Waves of an irregular sea after Pierson and Moskowitz
+    % significant is the significant height, peak the period of the peak and count the number of waves. The results are
+    % amplitudes, angular frequencies and phases.
+    % Equations: all waves have the same energy, so each has the amplitude significant/sqrt(8 count). The energy above the frequency w is
+    % the share 1 - exp(-1.25 (w_peak/w)^4), and each wave stands in the middle of its part.
+    % The phases follow the fractions of the golden ratio. They look random but are always the same.
+    % Limits: this is one sea. For others, with a seed, other spectra and water that is not deep, use
+    % `rustscape waves write --sea`. With few waves the sea soon repeats itself nearly.
+    definitions
+        n = checked(count, count >= 1 && count == floor(count), 'count must be a whole number above 0');
+        middle = (linspace(1, n, n) - 0.5) / n;
+        frequencies = 2 * pi / peak * (1.25 ./ (-log(middle))).^0.25;
+        heights = significant / sqrt(8 * n) * ones(1, n);
+        turned = 0.6180339887498949 * linspace(1, n, n).^2;
+        phases = 2 * pi * (turned - floor(turned));
+    end
+end

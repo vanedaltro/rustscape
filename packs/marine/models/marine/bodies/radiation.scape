@@ -1,0 +1,12 @@
+function [more, radiated] = radiation(w, peak, w_peak, width)
+    % Damping and added mass of a round float by the waves that it makes
+    % For marine.bodies.round_float. more comes on top of the added mass at infinite frequency, and radiated is the
+    % damping. w can be a row of frequencies.
+    % Equations: radiated = peak (width w)^2/D and more = peak width (w_peak^2 - w^2)/D with D = (w_peak^2 - w^2)^2 + (width w)^2.
+    definitions
+        away = w_peak^2 - w.^2;
+        D = away.^2 + (width * w).^2;
+        radiated = peak * (width * w).^2 ./ D;
+        more = peak * width * away ./ D;
+    end
+end

@@ -1,0 +1,9 @@
+function amplitude = force(w, radiated, rho, gravity)
+    % Force of a wave of 1 m amplitude on a round body in heave
+    % For deep water, where w^2 depth is more than 3 gravity. radiated is the damping of the body at w.
+    % Equations: the relation of Haskind for a body that sends its waves evenly to all sides,
+    % amplitude = sqrt(2 rho gravity^3 radiated/w^3).
+    definitions
+        amplitude = sqrt(2 * rho * gravity^3 .* radiated ./ w.^3);
+    end
+end

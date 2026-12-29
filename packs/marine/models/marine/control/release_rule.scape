@@ -1,0 +1,6 @@
+enumeration release_rule
+    % When a latch lets a body go
+    after_time = 1  % After hold_time
+    at_force = 2    % As soon as the force that it holds reaches release_force
+    by_signal = 3   % As soon as the input release is above 0.5
+end
