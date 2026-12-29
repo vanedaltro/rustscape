@@ -919,7 +919,7 @@ void component_lines(Record &record, const std::string &text) {
 
 void codes(Record &record, const std::vector<Message> &warnings) {
   for (const Message &own : warnings) {
-    record.text("warning", own.code.empty() ? "-" : own.code);
+    record.text("warning", code(own));
   }
 }
 

@@ -1718,10 +1718,7 @@ static void write_codes(rustscape_messages *messages) {
   size_t count = 0, index;
   must(rustscape_messages_count(messages, &count));
   for (index = 0; index < count; ++index) {
-    rustscape_message own;
-    own.size = sizeof own;
-    must(rustscape_messages_get(messages, index, &own));
-    fprintf(record, "text warning %s\n", word(own.code));
+    fprintf(record, "text warning %s\n", code_of(messages, index));
   }
   must(rustscape_messages_release(messages));
 }

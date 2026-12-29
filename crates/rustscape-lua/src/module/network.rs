@@ -205,7 +205,7 @@ pub fn options(arguments: &mut Arguments) -> Answer<RadioOptions> {
     let given =
         arguments.options(&["files", "noise", "group_delay", "temperature", "temperatures"])?;
     let mut own = RadioOptions::default();
-    given.read("files", &mut own.files, |given| given.named(file))?;
+    given.read("files", &mut own.files, |given| given.named(|name, given| file(name, &given)))?;
     given.read("noise", &mut own.noise, Given::boolean)?;
     given.read("group_delay", &mut own.group_delay, Given::boolean)?;
     given.read("temperature", &mut own.temperature, Given::number)?;
@@ -216,7 +216,7 @@ pub fn options(arguments: &mut Arguments) -> Answer<RadioOptions> {
 }
 
 /// What a part does: a network, or a table with more about it.
-fn file(name: String, given: Given) -> Answer<RadioFile> {
+fn file(name: String, given: &Given) -> Answer<RadioFile> {
     if let Some(network) = Object::<RadioNetwork>::from(&given.value) {
         return Ok(RadioFile::new(name, network.value()?.touchstone().clone()));
     }

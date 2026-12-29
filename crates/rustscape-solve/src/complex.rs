@@ -33,13 +33,13 @@ impl Complex {
     /// The absolute value.
     #[must_use]
     pub fn abs(self) -> f64 {
-        self.re.hypot(self.im)
+        libm::hypot(self.re, self.im)
     }
 
     /// The angle in radians, from -pi to pi.
     #[must_use]
     pub fn arg(self) -> f64 {
-        self.im.atan2(self.re)
+        libm::atan2(self.im, self.re)
     }
 
     /// The number with the opposite imaginary part.
@@ -51,8 +51,9 @@ impl Complex {
     /// The exponential function.
     #[must_use]
     pub fn exp(self) -> Self {
-        let (sin, cos) = self.im.sin_cos();
-        Self::new(cos, sin) * self.re.exp()
+        // The same bits on every system.
+        let (sin, cos) = libm::sincos(self.im);
+        Self::new(cos, sin) * libm::exp(self.re)
     }
 
     /// Whether both parts are finite.
