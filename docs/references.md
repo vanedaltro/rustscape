@@ -291,11 +291,12 @@ Used by the crate `rustscape-rf` and the package `packs/rf`. Methods, in our own
 - Where a model gives out power, from the eigenvalues of a matrix: S. Boyd, V. Balakrishnan and P. Kabamba, *A bisection method for computing the H-infinity norm of a transfer matrix and related problems*, Mathematics of Control, Signals and Systems 2, 207 (1989), and N. A. Bruinsma and M. Steinbuch, Systems & Control Letters 14, 287 (1990). Small changes that make it passive: S. Grivet-Talocia, *Passivity enforcement via perturbation of Hamiltonian matrices*, IEEE Transactions on Circuits and Systems I 51, 1755 (2004).
 - Files: *Touchstone File Format Specification*, version 2.0, IBIS Open Forum (2009), read for this. No text of it is in this repository.
 
-Read for comparison only, and not part of rustscape:
+Used for comparison only, and not part of rustscape:
 
-| Files | Licence | Use |
+| Files or program | Licence | Use |
 |---|---|---|
 | Test and example data of scikit-rf, from its repository in December 2026 | BSD-3-Clause | 159 Touchstone files of many programs and devices, read by our reader; 148 of them were compared with a second reading in Python |
+| Ohmic 0.1.0 | MIT or Apache-2.0 | S-parameters and noise of a transistor stage, run by hand |
 
 ## Power from waves
 
