@@ -75,6 +75,16 @@ rustscape optimise packs/marine/examples/reactive_buoy.scape --stop "80 s" --var
 
 This takes some seconds and finds 55 kW, with the float at the limit.
 
+## The energy of a year
+
+One sea says little about a site. Put its seas into a table, with height, period and hours in a year, and let `rustscape site` compute the mean power in each and the energy of the year:
+
+```sh
+rustscape site packs/marine/examples/reactive_buoy.scape --table docs/examples/water/site.csv --sea regular
+```
+
+It lists `absorbed`, which is taken from the waves, and `delivered` for each state. With `--vary` it searches the settings with the most energy in a year. Regular waves are for a quick look: they carry twice the energy of a sea with the same significant height. For the real seas leave out `--sea regular`; that takes much longer, because each state gets several long runs. The guide on bodies in water (`docs/water.md`) says how sure the means are.
+
 ### What the control knows
 
 A real control does not know the waves that have not arrived yet. No part of this package looks at them:

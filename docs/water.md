@@ -228,6 +228,25 @@ fn moor(m: &mut Mechanism, buoy: BodyId) -> Result<(), rustscape::Diagnostic> {
 }
 ```
 
+#### Lines from a table
+
+On the command line, `waves moor` does the same for lines in a table:
+
+```console
+$ rustscape waves moor docs/examples/water/lines.csv --depth 40 --body buoy
+```
+
+```text
+anchor x [m],anchor y [m],anchor z [m],end x [m],end y [m],end z [m],length [m],weight [N/m],stiffness [N]
+-50,86.6,-40,-1.5,2.6,0,110,167.7,8e7
+-50,-86.6,-40,-1.5,-2.6,0,110,167.7,8e7
+100,0,-40,3,0,0,110,167.7,8e7
+```
+
+Places are along the axes of the ground, with `z` up from the surface, while the body rests. `--rest` says where its origin is then, if not at the origin of the ground. The weight is that of a metre in the water; instead of it, `mass` and `diameter` can be given, and `friction` is that on the seabed. The command writes the text of an item, which you put under `contacts` in your mechanism. It says how strongly the lines pull at rest, which the body has to carry.
+
+Without more options this is one `mooring` with a matrix, for small motions. With `--reach 5` it is a `mooring_table` for each line, for a body that moves by up to 5 m to all sides.
+
 A matrix and a table give back all that they take, unless a matrix for damping is given. They have no drag and no mass, and they do not know how fast a line can follow: in short waves a real chain is much stiffer than its catenary, because the water holds it.
 
 ### What lines do not have
@@ -311,7 +330,68 @@ The component records the height at the origin as `surface` and the force as `wa
 
 A mechanism records the height as `sea.surface`, and the forces and moments on each body along the axes of the ground, such as `sea.float.fz`.
 
+## The energy of a year
+
+A site is described by its seas and by how many hours of a year each of them lasts. `rustscape site` runs a device in each and adds up mean power times hours:
+
+```text
+Hs [m],Te [s],hours [h]
+0.5,5.5,2100
+1,6,2900
+1.5,7,2060
+2.5,8,1300
+4,9.5,400
+```
+
+```console
+$ rustscape site packs/marine/examples/reactive_buoy.scape --table docs/examples/water/site.csv
+absorbed: `take_off.absorbed`, the power taken from the waves by the take-off
+delivered: `take_off.delivered`, the power delivered, after the losses that the model has
+
+  state  height [m]  period [s]  hours  absorbed [kW]  scatter  energy [MWh]  delivered [kW]  scatter  energy [MWh]
+      1         0.5     6.08881   2100  4.389 +- 0.32      6 %         9.218   3.616 +- 0.28      6 %         7.593
+      2           1     6.64234   2900   22.42 +- 2.3      8 %         65.02      19.35 +- 2      8 %         56.11
+      3         1.5      7.7494   2060     71.7 +- 12     14 %         147.7     61.81 +- 11     14 %         127.3
+      4         2.5     8.85646   1300    138.2 +- 11      6 %         179.7    114.6 +- 7.6      5 %         148.9
+      5           4      10.517    400    216.3 +- 13      5 %         86.53    155.3 +- 8.2      4 %         62.11
+
+energy absorbed in 8760 h: 488.1 +- 25 MWh, on average 55.72 kW
+energy delivered in 8760 h: 402.1 +- 22 MWh, on average 45.9 kW
+Each mean is over 1051.7 s, after 105.17 s that are left out, in which the waves grow for 52.5852 s.
+Each state has 5 seas with other phases. `scatter` is the standard deviation of their means, and the mean of all possible seas is within `+-` with 95 %.
+```
+
+This took 460 s of computing, shared by the cores. In regular waves (`--sea regular`) it takes a few seconds, but it answers another question. A regular wave carries twice the energy of a sea whose significant height is the height of this wave, and it has only one period. Here it gives 1017 MWh instead of 488. Use it to compare designs quickly, and not for the energy of a site.
+
+The command also says that the buoy moves by more than a fifth of its size in four of the five states. Linear theory is not made for that, and the true energy is then likely less.
+
+**Which power.** `absorbed` is the power that the take-off takes from the waves, and `delivered` what is left after the losses that the model has. The parts of the [package `marine`](../packs/marine/docs/start.md) have outputs with these names. For another model, name the variables with `--absorbed` and `--delivered`. If only one is known, the answer says so.
+
+**The table.** Columns are found by usual names: `Hs` or `height`, `hours`, `direction`, and one period. `Tp` is that of the peak, `Te` the energy period and `Tz` that between crossings; the last two are converted to that of the peak for the chosen spectrum, and a note says how. `--column "hours = column 3"` names others. A direction is where the waves go, as everywhere here, and not where they come from. A row that is not complete is an error. If the hours are not those of a year, a warning says so, and the energy is that of the hours in the table.
+
+**The model** needs waves that are parameters. The bodies of `marine` and those that `waves write --sea` makes have them, and each state takes the place of the sea that was written. The forces of a body from a file depend on the frequency, so name this file again with `--coefficients`.
+
+**How sure a mean is.** A mean over a random sea depends on its phases and on the length. So each state has 5 seas (`--seeds`), and each mean leaves out the start: twice the time in which the waves grow, and at least 10 periods. It is then taken over 100 of the longest periods of the table (`--length`). `scatter` is the standard deviation between the seas. With 95 %, the mean of all possible seas is within `+-`, by [Student's distribution](references.md#waves). This says nothing about errors of the model, of linear theory, or of the table. In regular waves there is one run for each state, and a note tells if its power still changes, as when an accumulator fills slowly. In irregular waves, look at `change` in the JSON.
+
+**A state that fails** is named with the reason and is not in the sum, and the exit code is 1. The energy then says for how many hours it is.
+
+### The best settings for a site
+
+With `--vary`, the command searches the settings that give the most energy in a year:
+
+```sh
+rustscape site buoy.scape --table site.csv --vary "damper.d = 10 .. 500 kN*s/m" --limit "max(z) <= 2 m"
+```
+
+`--vary` and `--limit` are written as for [`rustscape optimise`](command-line.md#the-best-design). All candidates meet the same seas, so a difference between them is not chance. But the best one was chosen for these seas. So its year is computed again in others, and this number is the one to expect. `--goal` chooses between `absorbed` and `delivered`; without it, it is what is delivered, if that is known. Limits hold in every sea from the beginning of the run. A design with a state that fails is not taken.
+
+One setting for the whole year is searched. A machine that adapts to each sea gets more: run the command for tables with one state each.
+
+A search needs many runs: designs times states times seas. Begin with `--sea regular` or few and short seas, and use all of them at the end.
+
 ## In Rust
+
+The energy of a year is `Project::site_yield`, and the search `Project::site_optimise`, with the feature `site`, which is on if nothing else is said.
 
 The module `waves` has more: `Floating` writes mechanisms, and there are seas from a table of a spectrum or from measured heights, waves from many directions, and memories of several bodies.
 
@@ -375,6 +455,8 @@ The mechanism of the flap was also tested against its own table: in two regular 
 
 ## How it was tested
 
+- The energy of a year for one body with a linear damper: in regular waves, the mean power of each state is within 0.01 % of the closed form. In irregular waves it agrees with the sum over the spectrum within the margin that is shown. The best damping for a year is within 0.3 % of that of a direct search over the closed form. The answer is the same text with 1, 2 and 7 threads. For the sphere of NEMOH with a damper, three states agree with the equation for each frequency within 0.5 %.
+- The text of `waves moor`: a body on the matrix is pulled at rest as by the catenaries within 2 N, and one on the tables, 3.5 m away from there, within 60 N of 50 kN.
 - Lines at rest against closed forms: a line that hardly stretches is the classical catenary within 1e-9, and the matrix of the three lines of the floating wind turbine OC3-Hywind agrees with the [published one](references.md#waves) within 0.2 %. The tension of a line of 20 pieces is within 0.1 % of the catenary when it is drawn out, and within 0.7 % with 40 pieces when it is loose.
 - Lines that move: a hanging chain swings as the five first motions of a chain do, within 10 % of the largest swing with 30 pieces and 41 % with 10. A line that falls to the seabed loses what its drag, its damping and the seabed take, within 0.01 %. One line of OC3-Hywind whose upper end is led on a path of up to 8 m was compared with [MoorDyn](references.md#waves) 2.7.2: over 60 s the places of two masses agree within 4 cm, and the tensions, which go up to 2180 kN, within 14 kN.
 - A body on a matrix keeps its energy within 1e-5 for 30 s, and one on a table moves as with the catenary itself within 3 cm in 10 s.

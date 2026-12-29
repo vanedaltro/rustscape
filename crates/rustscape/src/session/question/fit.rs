@@ -18,6 +18,8 @@ use crate::session::{
 };
 use crate::{Diagnostic, VariableKind};
 
+#[cfg(feature = "site")]
+pub(in crate::session) use chance::of_ratio as chance_of_ratio;
 pub use trial::{FitInput, FitPoint, FitSeries, FitTrial, PointUse};
 
 /// A file with measurements and what to do with it, as texts.

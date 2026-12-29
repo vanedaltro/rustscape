@@ -12,13 +12,15 @@ categories.workspace = true
 exclude.workspace = true
 
 [features]
-default = ["arrow", "foreign", "rf", "water"]
+default = ["arrow", "foreign", "rf", "site", "water"]
 # Models in Verilog and in the language of SPICE, compiled models of OSDI and
 # simulation units of FMI. Without it, opening one fails. The crates in this
 # repository ask for these two by name; the engine for the pages does not.
 foreign = []
 # Bodies in water within mechanisms.
 water = ["rustscape-multibody/water"]
+# The energy of a year for devices in waves, and the best settings for a site.
+site = ["rustscape-analysis/site"]
 # S-parameters, noise figures and Touchstone files.
 rf = ["dep:rustscape-rf", "rustscape-analysis/rf"]
 # Reading and writing results as Parquet and Arrow files.

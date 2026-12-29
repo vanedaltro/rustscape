@@ -137,7 +137,7 @@ const KEPT_MODELS: usize = 64;
 type Built = Messages<Arc<Pattern>>;
 
 /// What is known about the models of a study.
-struct Workbench {
+pub(super) struct Workbench {
     compile: CompileOptions,
     /// The positions of the parameters that are part of the model.
     built: Vec<usize>,
@@ -145,14 +145,31 @@ struct Workbench {
     models: Mutex<BTreeMap<Vec<usize>, Built>>,
     /// The model as it is without a choice, for the lines in messages.
     own: CompiledModel,
+    /// How many models stay in memory.
+    kept: usize,
+}
+
+#[cfg(feature = "site")]
+impl Workbench {
+    /// The same for a study with other values, one of `count` that share the memory.
+    pub(super) fn another(&self, count: usize) -> Self {
+        Self {
+            compile: self.compile.clone(),
+            built: self.built.clone(),
+            channels: self.channels.clone(),
+            models: Mutex::default(),
+            own: self.own.clone(),
+            kept: (KEPT_MODELS / count).max(1),
+        }
+    }
 }
 
 /// Runs of models that are built for a choice of some parameters.
-struct Varied<'a, P> {
-    project: &'a Project,
-    study: &'a DesignStudy,
-    bench: &'a Workbench,
-    prepare: P,
+pub(super) struct Varied<'a, P> {
+    pub project: &'a Project,
+    pub study: &'a DesignStudy,
+    pub bench: &'a Workbench,
+    pub prepare: P,
 }
 
 impl<P: Fn(&mut Simulation) -> Outcome<()> + Sync> Varied<'_, P> {
@@ -165,7 +182,7 @@ impl<P: Fn(&mut Simulation) -> Outcome<()> + Sync> Varied<'_, P> {
         // Meanwhile, other threads can build other models.
         let made = self.build(choice);
         let mut models = lock();
-        if models.len() >= KEPT_MODELS {
+        if models.len() >= self.bench.kept {
             models.pop_first();
         }
         models.insert(choice.to_vec(), made.clone());
@@ -175,7 +192,14 @@ impl<P: Fn(&mut Simulation) -> Outcome<()> + Sync> Varied<'_, P> {
     fn build(&self, choice: &[usize]) -> Built {
         let mut own: Vec<(String, String)> = Vec::new();
         for (position, number) in self.bench.built.iter().zip(choice) {
-            own.extend(self.texts(&self.study.problem.parameters[*position], *number));
+            let parameter = &self.study.problem.parameters[*position];
+            let counted = u32::try_from(*number).map_or(f64::NAN, f64::from);
+            let value = match &parameter.values {
+                DesignValues::List(values) => values[*number],
+                DesignValues::Whole(first, _) => whole(*first) + counted,
+                _ => counted,
+            };
+            own.extend(texts(parameter, value, |name| self.unit(name)));
         }
         let made = || -> Outcome<Simulation> {
             let given = self.study.overrides.iter();
@@ -190,26 +214,35 @@ impl<P: Fn(&mut Simulation) -> Outcome<()> + Sync> Varied<'_, P> {
         let simulation = made().map_err(|error| error.messages().to_vec())?;
         Pattern::new(&simulation).map(Arc::new)
     }
+}
 
-    /// The values of a choice as a model file has them.
-    fn texts(&self, parameter: &DesignParameter, number: usize) -> Vec<(String, String)> {
-        let text = |name: &String, value: f64| {
-            let unit = self.unit(name).filter(|unit| unit != "1").unwrap_or_default();
-            (name.clone(), format!("{value:?} {unit}").trim_end().to_owned())
-        };
-        match &parameter.values {
-            DesignValues::Parts(parts) => {
-                let Part { values, settings, .. } = &parts[number];
-                let values = values.iter().map(|(name, value)| text(name, *value));
-                values.chain(settings.iter().cloned()).collect()
-            }
-            DesignValues::List(values) => vec![text(&parameter.name, values[number])],
-            DesignValues::Whole(first, _) => {
-                let value = i64::try_from(number).map_or(*first, |number| first + number);
-                vec![(parameter.name.clone(), value.to_string())]
-            }
-            _ => Vec::new(),
+/// A whole number of a question, which has far fewer digits than a float.
+#[allow(clippy::cast_precision_loss)]
+fn whole(value: i64) -> f64 {
+    value as f64
+}
+
+/// A value of a parameter in the SI unit, or the number of its part, as a model file has
+/// it. `unit` knows the SI units of parameters.
+pub(super) fn texts(
+    parameter: &DesignParameter,
+    value: f64,
+    unit: impl Fn(&str) -> Option<String>,
+) -> Vec<(String, String)> {
+    let text = |name: &String, value: f64| {
+        let unit = unit(name).filter(|unit| unit != "1").unwrap_or_default();
+        (name.clone(), format!("{value:?} {unit}").trim_end().to_owned())
+    };
+    match &parameter.values {
+        DesignValues::Parts(parts) => {
+            let mut numbered = (0_u32..).map(f64::from).zip(parts);
+            let own = numbered.find(|(number, _)| number.total_cmp(&value).is_eq());
+            let Some((_, Part { values, settings, .. })) = own else { return Vec::new() };
+            let values = values.iter().map(|(name, value)| text(name, *value));
+            values.chain(settings.iter().cloned()).collect()
         }
+        DesignValues::Whole(..) => vec![(parameter.name.clone(), value.to_string())],
+        _ => vec![text(&parameter.name, value)],
     }
 }
 
@@ -239,7 +272,10 @@ impl<P: Fn(&mut Simulation) -> Outcome<()> + Sync> Workshop for Varied<'_, P> {
 }
 
 /// Adds the lines of the model to messages in an answer.
-fn explained(mut found: Optimum, explain: impl Fn(Vec<Diagnostic>) -> super::Error) -> Optimum {
+pub(super) fn explained(
+    mut found: Optimum,
+    explain: impl Fn(Vec<Diagnostic>) -> super::Error,
+) -> Optimum {
     for own in &mut found.failures {
         own.errors = explain(std::mem::take(&mut own.errors)).messages().to_vec();
     }
@@ -437,7 +473,7 @@ impl Project {
     }
 
     /// Decides which parameters stay adjustable in one model.
-    fn workbench(&self, study: &DesignStudy) -> Outcome<Workbench> {
+    pub(super) fn workbench(&self, study: &DesignStudy) -> Outcome<Workbench> {
         check_functions(&study.problem, &study.functions)?;
         let overrides: Vec<(&str, &str)> =
             study.overrides.iter().map(|(name, value)| (&**name, &**value)).collect();
@@ -469,7 +505,14 @@ impl Project {
             }
         }
         let compiled = model.compile(&compile)?;
-        Ok(Workbench { compile, built, channels, models: Mutex::default(), own: compiled })
+        Ok(Workbench {
+            compile,
+            built,
+            channels,
+            models: Mutex::default(),
+            own: compiled,
+            kept: KEPT_MODELS,
+        })
     }
 }
 

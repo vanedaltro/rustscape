@@ -158,7 +158,7 @@ impl Floating<'_> {
         bodies: &[Whole],
         forces: &[Option<Vec<Harmonic>>],
     ) -> std::fmt::Result {
-        self.head(text, way, bodies)?;
+        self.head(text, way, bodies, forces)?;
         writeln!(text, "contacts")?;
         let names: Vec<&str> = bodies.iter().map(|own| own.name.as_str()).collect();
         let list = format!("[{}]", names.join(" "));
@@ -205,7 +205,7 @@ impl Floating<'_> {
             writeln!(text, ");")?;
         }
         if let Some(sea) = self.sea {
-            waves(text, sea, &list, forces)?;
+            waves(text, sea, &list, way)?;
             if moved {
                 table(text, "at", &arms, "m")?;
             }
@@ -215,7 +215,13 @@ impl Floating<'_> {
     }
 
     /// Everything before the water.
-    fn head(&self, text: &mut String, way: Way, bodies: &[Whole]) -> std::fmt::Result {
+    fn head(
+        &self,
+        text: &mut String,
+        way: Way,
+        bodies: &[Whole],
+        forces: &[Option<Vec<Harmonic>>],
+    ) -> std::fmt::Result {
         let titles: Vec<String> = bodies.iter().map(|own| format!("`{}`", own.title)).collect();
         writeln!(
             text,
@@ -252,6 +258,9 @@ impl Floating<'_> {
                     own.name, own.name
                 )?;
             }
+        }
+        if let Some(sea) = self.sea {
+            numbers_of(text, sea, way, forces)?;
         }
         writeln!(text, "end\nbodies")?;
         writeln!(
@@ -495,11 +504,12 @@ fn level(own: &Body, title: &str, centre: [f64; 3], volume: f64) -> Result<(), D
 /// The name of a body in the text.
 fn named(own: &str, index: usize) -> String {
     /// Words that mean something else there.
-    const TAKEN: &str = " added and annotations assert bodies branches break case catch classdef \
-        component components connections constraints contacts continue der domain edge else elseif \
-        elsewhen end equations events for function global ground if in inputs intermediates joints \
-        let mechanism nodes otherwise outputs parameters parfor persistent pi ports return sea \
-        setup spmd switch time try variables wake when while ";
+    const TAKEN: &str = " added and annotations assert bodies branches break case catch classdef component \
+        components connections constraints contacts continue delays der directions domain edge \
+        else elseif elsewhen end equations events for forces frequencies function global \
+        ground heights if in inputs intermediates joints let mechanism moment_delays moments \
+        nodes otherwise outputs parameters parfor persistent phases pi ports return sea setup \
+        soft_start spmd switch time try variables wake when while ";
     /// What the text puts behind the name of a body.
     const ENDINGS: [&str; 5] = ["_mass", "_size", "_joint", "_lift", "_hull"];
     let taken = TAKEN.contains(&format!(" {own} ")) || ENDINGS.iter().any(|end| own.ends_with(end));
@@ -517,44 +527,77 @@ fn pairs(whole: &Matrix, count: usize, row: usize, column: usize) -> Vec<f64> {
     found
 }
 
-/// The sea, without the end of the line.
-fn waves(
+/// The numbers of the sea as parameters, so that another sea can take the place of
+/// this one.
+fn numbers_of(
     text: &mut String,
     sea: &Sea,
-    list: &str,
+    way: Way,
     forces: &[Option<Vec<Harmonic>>],
 ) -> std::fmt::Result {
-    write!(text, "sea = waves({list}")?;
     let mut row = |name: &str, values: Vec<f64>, unit: &str| {
-        write!(text, ", ...\n{name} = {{[")?;
+        write!(text, "{name} = {{[")?;
         numbers(text, &values, usize::MAX)?;
-        write!(text, "], '{unit}'}}")
+        writeln!(text, "], '{unit}'}};")
     };
     let part = |pick: fn(&crate::Wave) -> f64| sea.waves.iter().map(pick).collect::<Vec<_>>();
     row("frequencies", part(|own| own.frequency), "rad/s")?;
-    row("amplitudes", part(|own| own.amplitude), "m")?;
+    row("heights", part(|own| own.amplitude), "m")?;
     row("phases", part(|own| own.phase), "rad")?;
     row("directions", part(|own| own.direction), "rad")?;
+    let mut rows = |name: &str, first: usize, pick: fn(&Harmonic) -> f64, unit: &str| {
+        write!(text, "{name} = {{[")?;
+        rows_of_three(text, &gather(forces, sea.waves.len(), first, pick))?;
+        writeln!(text, "], '{unit}'}};")
+    };
+    rows("forces", 0, |own| own.amplitude, "N")?;
+    rows("delays", 0, |own| own.phase, "rad")?;
+    if way != Way::Heave {
+        rows("moments", 3, |own| own.amplitude, "N*m")?;
+        rows("moment_delays", 3, |own| own.phase, "rad")?;
+    }
+    if sea.soft_start > 0.0 {
+        let time = sea.soft_start;
+        writeln!(text, "soft_start = {{{time:?}, 's'}};  % Time over which the waves grow")?;
+    }
+    Ok(())
+}
+
+/// Three numbers for each body and wave, from the motion `first` on.
+fn gather(
+    forces: &[Option<Vec<Harmonic>>],
+    waves: usize,
+    first: usize,
+    pick: fn(&Harmonic) -> f64,
+) -> Vec<f64> {
+    let mut found = Vec::new();
+    for body in forces.chunks(6) {
+        for wave in 0..waves {
+            let value = |own: &Option<Vec<Harmonic>>| own.as_ref().map(|own| pick(&own[wave]));
+            found.extend(body[first..first + 3].iter().map(|own| value(own).unwrap_or(0.0)));
+        }
+    }
+    found
+}
+
+/// The sea, without the end of the line.
+fn waves(text: &mut String, sea: &Sea, list: &str, way: Way) -> std::fmt::Result {
+    write!(
+        text,
+        "sea = waves({list}, frequencies = frequencies, amplitudes = heights, ...
+phases = phases, directions = directions"
+    )?;
     if sea.depth.is_finite() {
         write!(text, ", ...\ndepth = {{{:?}, 'm'}}", sea.depth)?;
     }
     if sea.soft_start > 0.0 {
-        write!(text, ", ...\nsoft_start = {{{:?}, 's'}}", sea.soft_start)?;
+        write!(text, ", soft_start = soft_start")?;
     }
-    let gather = |first: usize, pick: fn(&Harmonic) -> f64| -> Vec<f64> {
-        let mut found = Vec::new();
-        for body in forces.chunks(6) {
-            for wave in 0..sea.waves.len() {
-                let value = |own: &Option<Vec<Harmonic>>| own.as_ref().map(|own| pick(&own[wave]));
-                found.extend(body[first..first + 3].iter().map(|own| value(own).unwrap_or(0.0)));
-            }
-        }
-        found
-    };
-    table(text, "force", &gather(0, |own| own.amplitude), "N")?;
-    table(text, "force_phase", &gather(0, |own| own.phase), "rad")?;
-    table(text, "moment", &gather(3, |own| own.amplitude), "N*m")?;
-    table(text, "moment_phase", &gather(3, |own| own.phase), "rad")
+    write!(text, ", ...\nforce = forces, force_phase = delays")?;
+    if way != Way::Heave {
+        write!(text, ", moment = moments, moment_phase = moment_delays")?;
+    }
+    Ok(())
 }
 
 /// A setting with rows of three numbers, unless all of them are zero.
@@ -563,17 +606,22 @@ fn table(text: &mut String, name: &str, values: &[f64], unit: &str) -> std::fmt:
         return Ok(());
     }
     write!(text, ", ...\n{name} = {{[")?;
+    rows_of_three(text, values)?;
+    write!(text, "], '{unit}'}}")
+}
+
+pub(crate) fn rows_of_three(text: &mut String, values: &[f64]) -> std::fmt::Result {
     for (row, part) in values.chunks(3).enumerate() {
         if row > 0 {
             writeln!(text, "; ...")?;
         }
         numbers(text, part, 3)?;
     }
-    write!(text, "], '{unit}'}}")
+    Ok(())
 }
 
 /// Numbers of one row, on several lines if there are many.
-fn numbers(text: &mut String, values: &[f64], columns: usize) -> std::fmt::Result {
+pub(crate) fn numbers(text: &mut String, values: &[f64], columns: usize) -> std::fmt::Result {
     let line = columns.clamp(1, 4);
     for (k, own) in values.iter().enumerate() {
         match k {

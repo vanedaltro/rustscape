@@ -218,11 +218,13 @@ end
 fn tables_about_the_run_do_not_mix_with_results() {
     let here = Directory::with(&[("rc.scape", RC)]);
     let base = ["run", "rc.scape", "--stop", "1 ms", "--energy", "--summary"];
+    // It has no ports, so a table would have only zeros.
+    let none = "No energy was accounted for";
     let done = here.run(&base).with(0);
     assert!(done.output.starts_with("time [s]") && !done.output.contains("steps"), "{done:?}");
-    assert!(done.errors.contains("steps: ") && done.errors.contains("dissipated/J"), "{done:?}");
+    assert!(done.errors.contains("steps: ") && done.errors.contains(none), "{done:?}");
     let done = here.run(&[&base[..], &["-o", "run.csv"]].concat()).with(0);
-    assert!(done.output.contains("steps: ") && done.output.contains("dissipated/J"), "{done:?}");
+    assert!(done.output.contains("steps: ") && done.output.contains(none), "{done:?}");
     assert!(done.errors.is_empty(), "{done:?}");
 }
 

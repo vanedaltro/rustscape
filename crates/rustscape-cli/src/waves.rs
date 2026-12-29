@@ -16,7 +16,7 @@ use crate::cad::save;
 use crate::fmt::formatted;
 use crate::report::{complain, print};
 use crate::run::tell;
-use crate::{Outcome, Verdict, refuse};
+use crate::{Outcome, Verdict, moor, refuse};
 
 /// How long a sea must not return, in seconds.
 const LONG: f64 = 10_800.0;
@@ -27,13 +27,15 @@ const FLAGS: &[Flag] = &[
     Flag::with(
         "--density",
         "DENSITY",
-        "of the water, such as `1025 kg/m^3`; only files of WAMIT need it",
+        "of the water, such as `1025 kg/m^3`; only files of WAMIT need it, and lines of\n\
+         `moor` with a mass (default there: 1025 kg/m^3)",
     ),
     Flag::with(
         "--body",
         "NAME|NUMBER",
         "with `memory` and `write`: one body of the file (default: all, but the first with\n\
-         `write` without `--mechanism`)",
+         `write` without `--mechanism`); with `moor`: the name of the body in the mechanism\n\
+         (default: float)",
     ),
     Flag::with(
         "--motions",
@@ -120,13 +122,39 @@ const FLAGS: &[Flag] = &[
         "with `--mechanism`: the closed surface of a body on which the pressure of the sea\n\
          acts, such as `cylinder({10, 'm'}, {5, 'm'})`, for large motions",
     ),
-    Flag::with("--name", "NAME", "with `write`: the name of the component"),
+    Flag::with("--depth", "METRES", "with `moor`: of the water; anchors there lie on the seabed"),
+    Flag::with(
+        "--rest",
+        "\"X Y Z\"",
+        "with `moor`: where the origin of the body rests, in metres (default: 0 0 0)",
+    ),
+    Flag::with(
+        "--reach",
+        "METRES",
+        "with `moor`: make a table for each line, for a body that moves so far to all sides",
+    ),
+    Flag::with(
+        "--points",
+        "NUMBER",
+        "with `--reach`: how many distances a table has (default: 41)",
+    ),
+    Flag::list(
+        "--reading",
+        "CHOICE=VALUE",
+        "with `moor`: how to read the table, as for `rustscape fit`",
+    ),
+    Flag::with(
+        "--name",
+        "NAME",
+        "with `write`: the name of the component; with `moor`: that of the item\n\
+         (default: mooring_lines)",
+    ),
     Flag {
         short: Some("-o"),
         ..Flag::with(
             "--output",
             "TEXT",
-            "with `write`: write the text into this file, which must not exist yet",
+            "with `write` and `moor`: write the text into this file, which must not exist yet",
         )
     },
     Flag::switch("--overwrite", "let the new text take the place of an old one"),
@@ -136,13 +164,18 @@ const FLAGS: &[Flag] = &[
 pub const COMMAND: Command = Command {
     name: "waves",
     summary: "Use bodies in waves from WEC-Sim, Capytaine, NEMOH, WAMIT and Aqwa.",
-    usage: "check|memory|write FILE [OPTION ...]",
+    usage: "check|memory|write|moor FILE [OPTION ...]",
     flags: FLAGS,
     notes: "\
 `check` says what the file has, and lists the false bands, dampings below zero
 and other mistakes in its tables. It repairs nothing.
 `memory` finds the linear system that stands for the waves that the bodies make.
 With `--format json` it gives the matrices.
+`moor` makes an item of a mechanism that holds a body as the lines of a table do: a
+`mooring` with a matrix for small motions, or with `--reach` a `mooring_table` for
+each line. The table has the columns `anchor x`, `anchor y`, `anchor z`, `end x`,
+`end y`, `end z`, `length`, `stiffness`, either `weight` (of a metre in the water) or
+`mass` and `diameter`, and perhaps `friction`.
 `write` makes a component in Scape of a body in heave, perhaps in a sea, or with
 `--mechanism` a mechanism of all bodies that push each other through the water.
 
@@ -157,6 +190,7 @@ examples:
   rustscape waves write Sphere --repair -o sphere.scape
   rustscape waves write Sphere --repair --sea jonswap --height 2.5 --period '8 s'
   rustscape waves write rm3.h5 --mechanism --motions heave -o rm3.scape
+  rustscape waves moor lines.csv --depth 70 --body float --rest '0 0 -0.7'
 ",
     work,
 };
@@ -169,18 +203,28 @@ const SEA: [&str; 7] =
     ["--height", "--period", "--sharpness", "--direction", "--count", "--seed", "--soft-start"];
 
 fn work(arguments: &Arguments) -> Outcome<Verdict> {
-    const ACTIONS: &str = "`check`, `memory` or `write`";
+    const ACTIONS: &str = "`check`, `memory`, `write` or `moor`";
     let Some((action, rest)) = arguments.free.split_first() else {
         return refuse(format!("say what to do: {ACTIONS}"));
     };
     let action = &*action.to_string_lossy();
-    if !["check", "memory", "write"].contains(&action) {
+    if !["check", "memory", "write", "moor"].contains(&action) {
         return refuse(format!("there is no `{action}`; use {ACTIONS}"));
     }
     let [file] = rest else {
         return refuse(format!("name one file, as in `rustscape waves {action} body.nc`"));
     };
     let wrong = |list: &[&'static str]| list.iter().find(|own| arguments.has(own)).copied();
+    if action == "moor" {
+        let others = FIT[1..].iter().chain(&WRITE[..3]).chain(&MECHANISM).chain(&SEA);
+        if let Some(flag) = others.chain(&["--format"]).find(|own| arguments.has(own)) {
+            return refuse(format!("`{flag}` has no meaning with `moor`"));
+        }
+        return moor::work(arguments, Path::new(file));
+    }
+    if let Some(flag) = wrong(&moor::FLAGS) {
+        return refuse(format!("`{flag}` has a meaning only with `moor`"));
+    }
     let foreign = match action {
         "check" => wrong(&FIT).or_else(|| wrong(&MECHANISM)).or_else(|| wrong(&WRITE)),
         "memory" => wrong(&WRITE).or_else(|| wrong(&MECHANISM[1..])),
@@ -357,7 +401,7 @@ fn finding_json(own: &Coefficients, one: &Finding) -> Value {
 }
 
 /// A positive number, perhaps with its unit.
-fn positive(arguments: &Arguments, name: &str, unit: &str) -> Outcome<Option<f64>> {
+pub fn positive(arguments: &Arguments, name: &str, unit: &str) -> Outcome<Option<f64>> {
     Ok(match plain(arguments, name, unit)? {
         Some(own) if own > 0.0 => Some(own),
         None => None,
@@ -376,7 +420,7 @@ fn plain(arguments: &Arguments, name: &str, unit: &str) -> Outcome<Option<f64>> 
     }
 }
 
-fn whole<T: std::str::FromStr>(arguments: &Arguments, name: &str) -> Outcome<Option<T>> {
+pub fn whole<T: std::str::FromStr>(arguments: &Arguments, name: &str) -> Outcome<Option<T>> {
     let Some(text) = arguments.text(name)? else { return Ok(None) };
     match text.trim().parse() {
         Ok(own) => Ok(Some(own)),

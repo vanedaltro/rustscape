@@ -47,6 +47,13 @@ pub enum MeasureKind {
     Smallest,
     /// Its mean over the time of the run, which a model can end early.
     Mean,
+    /// Its mean from a time on until the end of the run, which leaves out how a
+    /// run begins.
+    #[cfg(feature = "site")]
+    MeanFrom {
+        /// The time in seconds.
+        from: f64,
+    },
     /// Its integral over the time of the run.
     Integral,
     /// The time in seconds at which it first meets a value. A value that it has
@@ -101,6 +108,14 @@ impl Measure {
         Self::new(variable, MeasureKind::Mean)
     }
 
+    /// The mean of a variable from a time in seconds until the end of the run. A run
+    /// that has ended before has none, which is an error.
+    #[cfg(feature = "site")]
+    #[must_use]
+    pub fn mean_from(variable: &str, from: f64) -> Self {
+        Self::new(variable, MeasureKind::MeanFrom { from })
+    }
+
     /// The integral of a variable over the time of the run.
     #[must_use]
     pub fn integral(variable: &str) -> Self {
@@ -131,6 +146,13 @@ impl Measure {
         {
             return Err(error(format!("`{}` cannot reach {level}", self.variable)));
         }
+        #[cfg(feature = "site")]
+        if let MeasureKind::MeanFrom { from } = self.kind
+            && !(from >= 0.0 && from < experiment.stop)
+        {
+            let text = format!("a run until {} s has no mean from {from} s on", experiment.stop);
+            return Err(error(text));
+        }
         if self.kind == MeasureKind::Function {
             return Ok(());
         }
@@ -154,6 +176,8 @@ impl fmt::Display for Measure {
             MeasureKind::Largest => write!(f, "the largest value of `{name}`"),
             MeasureKind::Smallest => write!(f, "the smallest value of `{name}`"),
             MeasureKind::Mean => write!(f, "the mean of `{name}`"),
+            #[cfg(feature = "site")]
+            MeasureKind::MeanFrom { from } => write!(f, "the mean of `{name}` from {from} s on"),
             MeasureKind::Integral => write!(f, "the integral of `{name}`"),
             MeasureKind::Reaches { level, way } => {
                 let way = match way {
@@ -283,7 +307,9 @@ pub(crate) fn measure_near(
             own.slopes.push((above.extended - below.extended) / width);
         }
     }
-    warnings.push(from_pairs());
+    if !parameters.is_empty() {
+        warnings.push(from_pairs());
+    }
     Ok((found, warnings))
 }
 
@@ -547,6 +573,10 @@ fn step(tracks: &mut [Track], run: &Simulator, start: f64) {
                     }
                 }
             }
+            #[cfg(feature = "site")]
+            MeasureKind::MeanFrom { from } if end > from => own.add(run, start.max(from), end),
+            #[cfg(feature = "site")]
+            MeasureKind::MeanFrom { .. } => {}
             MeasureKind::End | MeasureKind::Function => {}
         }
         own.last = rows[5].1[own.symbol];
@@ -568,6 +598,21 @@ impl Track {
             self.side = side(mark.value, level);
         }
         self.best = Some(mark);
+    }
+
+    /// Adds the integral over a part of a step that ends with it.
+    #[cfg(feature = "site")]
+    fn add(&mut self, run: &Simulator, from: f64, to: f64) {
+        for (position, weight) in RULE {
+            let (time, weight) = (from + position * (to - from), weight * (to - from));
+            let values = run.values_during(time);
+            self.sum += weight * values[self.symbol];
+            let slopes = run.slopes_during(time, &values);
+            self.sums.resize(slopes.len(), 0.0);
+            for (sum, list) in self.sums.iter_mut().zip(&slopes) {
+                *sum += weight * list[self.symbol];
+            }
+        }
     }
 
     /// Looks for a value beyond the best one in a step, in the direction of
@@ -669,6 +714,11 @@ impl Track {
                 let sign = if before { 1.0 } else { -1.0 };
                 self.sums.iter_mut().zip(shift).for_each(|(sum, own)| *sum += sign * value * own);
             }
+            #[cfg(feature = "site")]
+            MeasureKind::MeanFrom { from } if mark.time > from => {
+                let sign = if before { 1.0 } else { -1.0 };
+                self.sums.iter_mut().zip(shift).for_each(|(sum, own)| *sum += sign * value * own);
+            }
             MeasureKind::Reaches { level, way } if self.reached.is_none() => {
                 let now = side(value, level);
                 if self.side != 0.0 && now != self.side && self.counts(way) {
@@ -722,6 +772,15 @@ impl Track {
                 let mean = self.sum / end.time;
                 let slopes = self.sums.iter().zip(shift);
                 let slopes = slopes.map(|(sum, shift)| (sum - mean * shift) / end.time).collect();
+                found(mean, None, slopes)
+            }
+            #[cfg(feature = "site")]
+            MeasureKind::MeanFrom { from } => {
+                // Not a number if the model has ended the run before.
+                let span = if end.time > from { end.time - from } else { f64::NAN };
+                let mean = self.sum / span;
+                let slopes = self.sums.iter().zip(shift);
+                let slopes = slopes.map(|(sum, shift)| (sum - mean * shift) / span).collect();
                 found(mean, None, slopes)
             }
             // The mean of no time is the only value.
