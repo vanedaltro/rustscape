@@ -221,6 +221,42 @@ fn a_filter_far_from_its_band_still_has_a_chain() {
 }
 
 #[test]
+fn a_chain_keeps_what_hardly_passes() {
+    // Two pieces of 200 dB each, with different references where they meet. Both obey
+    // reciprocity, so the way back is that of the way there. Of 400 dB, the matrices ABCD
+    // have no digit left.
+    let (far, middle) = (c(0.0, 1e-10), c(0.2, 0.1));
+    let one = Network::new(
+        vec![1.0],
+        vec![c(50.0, 0.0), c(75.0, 5.0)],
+        vec![matrix(2, &[c(0.1, 0.0), far, far, c(0.0, 0.0)])],
+    )
+    .unwrap();
+    let next = Network::new(
+        vec![1.0],
+        vec![c(75.0, -5.0), c(20.0, 0.0)],
+        vec![matrix(2, &[middle, far, far, c(0.3, 0.0)])],
+    )
+    .unwrap();
+    let both = one.then(&next).unwrap();
+    let (there, back) = (both.s(2, 1)[0], both.s(1, 2)[0]);
+    close(there * 1e20, back * 1e20, 1e-13);
+    assert!((there.abs() / 1e-20 - 1.0).abs() < 0.3, "{there}");
+    close(both.s(1, 1)[0], c(0.1, 0.0), 1e-15);
+    close(both.s(2, 2)[0], c(0.3, 0.0), 1e-15);
+    // Nothing passes: what comes back is that of each alone.
+    let wall = Network::new(
+        vec![1.0],
+        vec![c(50.0, 0.0); 2],
+        vec![matrix(2, &[c(0.5, 0.0), c(0.0, 0.0), c(0.0, 0.0), c(0.5, 0.0)])],
+    )
+    .unwrap();
+    let both = wall.then(&wall).unwrap();
+    close(both.s(1, 1)[0], c(0.5, 0.0), 1e-15);
+    close(both.s(2, 1)[0], c(0.0, 0.0), 0.0);
+}
+
+#[test]
 fn what_nothing_passes_has_no_gain() {
     // An open circuit at both ports: 0 / 0 is not a gain.
     let s = matrix(2, &[c(1.0, 0.0), c(0.0, 0.0), c(0.0, 0.0), c(1.0, 0.0)]);

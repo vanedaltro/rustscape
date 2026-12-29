@@ -211,6 +211,47 @@ fn models_over_time_follow_their_lines() {
 }
 
 #[test]
+fn short_lines_have_models_too() {
+    // A few hundredths of a wave, with small losses of each kind: a wider band shows the
+    // delay to the search. Each of these was refused without it.
+    let (z, length) = (50.0, 0.1);
+    let delay = length * 2.0 / LIGHT;
+    for (turns, r, k, g, tangent) in [
+        (0.08, 0.0716, 0.0, 0.0, 8.3e-3),
+        (0.07, 0.0, 6.67e-3, 0.0, 0.0),
+        (0.16, 0.0, 0.0, 0.0436, 0.0),
+        (0.12, 5.48, 0.0, 0.0, 0.0),
+    ] {
+        let highest = turns / delay;
+        let line = Line::single(z, 4.0)
+            .and_then(|own| own.with_resistance(&[r * z / length]))
+            .and_then(|own| own.with_skin(&[k * z / length / highest.sqrt()]))
+            .and_then(|own| own.with_conductance(&[g / z / length]))
+            .and_then(|own| own.with_loss_tangent(tangent, 1e9))
+            .unwrap();
+        follows(&line, length, &LineOptions::up_to(highest), 20);
+    }
+}
+
+#[test]
+fn one_conductor_has_no_modes_to_couple() {
+    // So large a skin effect needs more poles, and the message must not blame modes.
+    let (z, length) = (50.0, 0.1);
+    for (turns, loss) in [(22.91, 1.67), (0.12, 0.631), (0.18, 0.38)] {
+        let highest = turns * LIGHT / 2.0 / length;
+        let line = Line::single(z, 4.0).unwrap();
+        let line = line.with_skin(&[loss * z / length / highest.sqrt()]).unwrap();
+        match line.over_time(length, &LineOptions::up_to(highest)) {
+            Ok(own) => assert!(own.error <= 1e-3, "{}", own.error),
+            Err(error) => {
+                let text = error.to_string();
+                assert!(text.contains("no model with 30 poles or less"), "{text}");
+            }
+        }
+    }
+}
+
+#[test]
 fn coupled_models_over_time() {
     let line = Line::pair((60.0, 7.3), (37.0, 5.8)).unwrap();
     let model = line.over_time(0.05, &LineOptions::up_to(1e10)).unwrap();

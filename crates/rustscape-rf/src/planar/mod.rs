@@ -110,10 +110,11 @@ impl Substrate {
 
     /// Warns if the skin effect is not the whole loss of the metal.
     fn skin_warning(&self, lowest: f64, list: &mut Vec<Diagnostic>) {
-        if self.conductivity.is_infinite() || lowest <= 0.0 {
+        if self.conductivity.is_infinite() {
             return;
         }
-        if self.thickness < 3.0 * self.skin_depth(lowest) {
+        // At rest, the depth has no limit, and the resistance of the metal is left out.
+        if self.thickness < 3.0 * self.skin_depth(lowest.max(0.0)) {
             list.push(outside(format!(
                 "at {lowest} Hz the metal is thinner than three skin depths, so its losses are higher \
                  than those given"
@@ -211,7 +212,8 @@ fn elliptic(k: f64, other: f64) -> f64 {
         while (a - b).abs() > 1e-15 * a {
             (a, b) = (f64::midpoint(a, b), (a * b).sqrt());
         }
-        a
+        // Not `a`, which would hide that `own` is not a number.
+        f64::midpoint(a, b)
     };
     mean(k) / mean(other)
 }

@@ -386,8 +386,10 @@ impl Simulator {
             // would make ever more.
             let small = buffer.latest().is_some_and(|before| {
                 let (value, plan) = (readings[k].input, &self.model.runtime().delays[k]);
-                let size = value.abs() + self.model.scaling(plan.of).0;
-                (value - before).abs() <= self.settings.relative_tolerance * size
+                let typical = self.model.scaling(plan.of).0;
+                let allowed = self.settings.relative_tolerance * value.abs()
+                    + self.settings.absolute_tolerance * typical;
+                (value - before).abs() <= allowed
             });
             if small && (self.delays.sent.contains(&k) || buffer.count() > CROWDED) {
                 continue;

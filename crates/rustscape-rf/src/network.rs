@@ -381,16 +381,48 @@ impl Network {
     ///
     /// # Errors
     ///
-    /// Fails for other numbers of ports, if the frequencies differ, or if nothing
-    /// passes one of them.
+    /// Fails for other numbers of ports, if the frequencies differ, or if both together
+    /// have no answer, as two circuits that amplify can.
     pub fn then(&self, next: &Self) -> Result<Self, Diagnostic> {
         if self.frequencies != next.frequencies {
             return Err(unusable("both networks need the same frequencies"));
         }
-        let (first, second) = (self.chains()?, next.chains()?);
-        let both: Vec<Matrix> = first.iter().zip(&second).map(|(a, b)| a.times(b)).collect();
-        let references = [self.references[0], next.references[1]];
-        Self::from_chains(self.frequencies.clone(), references, &both)
+        self.need_two()?;
+        next.need_two()?;
+        // Waves pass from one to the other where both have the same real reference. The
+        // matrices ABCD would lose all digits of what hardly passes.
+        let middle = Complex::from(self.references[1].re);
+        let between = |own: &Self, references: [Complex; 2]| {
+            if own.references == references {
+                Ok(own.clone())
+            } else {
+                own.renormalised(&references)
+            }
+        };
+        let first = between(self, [self.references[0], middle])?;
+        let second = between(next, [middle, next.references[1]])?;
+        let mut list = Vec::new();
+        for ((a, b), frequency) in first.s.iter().zip(&second.s).zip(&self.frequencies) {
+            let below = ONE - a[(1, 1)] * b[(0, 0)];
+            if below == ZERO {
+                return Err(unusable(format!("both networks have no answer at {frequency} Hz")));
+            }
+            let echo = ONE / below;
+            list.push(
+                Matrix::from_rows(
+                    2,
+                    2,
+                    vec![
+                        a[(0, 0)] + a[(0, 1)] * b[(0, 0)] * a[(1, 0)] * echo,
+                        a[(0, 1)] * b[(0, 1)] * echo,
+                        b[(1, 0)] * a[(1, 0)] * echo,
+                        b[(1, 1)] + b[(1, 0)] * a[(1, 1)] * b[(0, 1)] * echo,
+                    ],
+                )
+                .ok_or_else(|| unusable("the networks have no matrix"))?,
+            );
+        }
+        Self::new(self.frequencies.clone(), vec![self.references[0], next.references[1]], list)
     }
 
     /// The S-parameters at any frequency in Hz, and where they came from.

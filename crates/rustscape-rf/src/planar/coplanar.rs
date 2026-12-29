@@ -2,7 +2,7 @@
 // Short names as in the publications.
 #![allow(clippy::many_single_char_names)]
 
-use std::f64::consts::PI;
+use std::f64::consts::{FRAC_2_PI, LN_2, PI};
 
 use rustscape_ir::Diagnostic;
 use rustscape_solve::Complex;
@@ -60,9 +60,12 @@ impl Coplanar {
         // sinh^2(b) - sinh^2(a) = sinh(b + a) sinh(b - a)
         let rest = (small(sum) * small(difference)).sqrt() / small(b);
         let (impedance, permittivity) = if self.backed {
-            let k = libm::tanh(a) / libm::tanh(b);
-            let other = rest / libm::cosh(a);
-            let below = elliptic(k, other);
+            let below = if a > 100.0 {
+                // `K(k')` is `pi/2` here, and `K(k) = ln(4 / k')`.
+                FRAC_2_PI * (a + LN_2 - libm::log(rest))
+            } else {
+                elliptic(libm::tanh(a) / libm::tanh(b), rest / libm::cosh(a))
+            };
             let filled = below / (above + below);
             let e = 1.0 + filled * (own.permittivity - 1.0);
             (0.5 * VACUUM / (above + below) / e.sqrt(), e)

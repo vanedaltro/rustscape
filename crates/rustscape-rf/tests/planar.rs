@@ -205,6 +205,33 @@ fn two_strips_between_planes() {
 }
 
 #[test]
+fn strips_far_apart_or_very_wide() {
+    // Hyperbolic sines of a wide gap are larger than any number. The odd mode then was a
+    // half too large, without a word.
+    let alone = Stripline::new(board(2.25), 1e-3).unwrap().at(1e9).impedance;
+    for gap in [0.1, 0.5, 1.0, 100.0] {
+        let (even, odd) = CoupledStripline::new(board(2.25), 1e-3, gap).unwrap().at(1e9);
+        near(even.impedance, alone, 1e-12);
+        near(odd.impedance, alone, 1e-12);
+    }
+    // The widest strip is nearly a plate on both sides: 377 b / (4 (w + 2 ln(2) b / pi)).
+    let ends = 2.0 * std::f64::consts::LN_2 / std::f64::consts::PI;
+    let own = Stripline::new(board(1.0), 0.1).unwrap().at(1e9).impedance;
+    near(own, 0.25 * VACUUM / (100.0 + ends), 1e-6);
+    assert!(Stripline::new(board(1.0), 0.11).is_err());
+    assert!(CoupledStripline::new(board(1.0), 0.11, 1e-3).is_err());
+    // A coplanar line on a very thin board above a plane: the same on both sides of the
+    // place where another form takes over, and a plate far beyond.
+    let backed = |u: f64| {
+        let line = Coplanar::new(board(9.0), u * 1e-3, 1e-3).unwrap();
+        Coplanar { backed: true, ..line }.at(1e6)
+    };
+    let border = 400.0 / std::f64::consts::PI;
+    near(backed(border * (1.0 - 1e-12)).impedance, backed(border * (1.0 + 1e-12)).impedance, 1e-10);
+    near(backed(5e3).impedance, VACUUM / 3.0 / 5e3, 1e-3);
+}
+
+#[test]
 fn coplanar_lines() {
     // On a half space the permittivity is (e + 1) / 2 and Z = 30 pi K(k')/K(k) / sqrt(..).
     // With k = 0.5: K(k) = 1.685750, K(k') = 2.156516.
@@ -274,6 +301,11 @@ fn warnings_and_wrong_numbers() {
     let thin = Substrate { conductivity: 5.8e7, thickness: 1e-6, ..board(9.8) };
     let list = Microstrip::new(thin, 1e-3).unwrap().warnings(1e8, 1e10);
     assert!(list[0].to_string().contains("three skin depths"), "{list:?}");
+    // At rest, the resistance of the metal is left out, however thick it is.
+    let copper = Substrate { conductivity: 5.8e7, thickness: 35e-6, ..board(9.8) };
+    let own = Microstrip::new(copper, 1e-3).unwrap();
+    assert!(own.warnings(1e9, 1e10).is_empty());
+    assert!(own.warnings(0.0, 1e10)[0].to_string().contains("three skin depths"));
     let own = CoupledMicrostrip::new(board(9.8), 1e-3, 0.05e-3).unwrap();
     assert!(own.warnings(1e9, 1e10)[0].to_string().contains("the gap in heights"));
     let own = Stripline::new(board(4.0), 1e-3).unwrap();

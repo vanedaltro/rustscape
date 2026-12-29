@@ -35,6 +35,9 @@ const REST: usize = 200;
 /// The most angles that a check of one mode looks at.
 const MOST_ANGLES: f64 = 60_000.0;
 
+/// The most waves on a line for which a wider search is worth its time.
+const MOST_TURNS: f64 = 8.0;
+
 /// How closely a [`LineModel`] follows a line.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LineOptions {
@@ -217,7 +220,27 @@ impl Mode<'_> {
     }
 
     /// Fractions for this mode, or the smallest error that was found.
-    fn fit(&self, options: &LineOptions) -> Result<(Part, f64, f64), (f64, f64)> {
+    ///
+    /// A line that is short even for the shortest wave hardly shows its delay, so the
+    /// search may find nothing that is passive. Following it further helps then, and what
+    /// is good there is good below.
+    fn follow(&self, options: &LineOptions) -> Result<Part, (f64, f64)> {
+        let mut own = options.clone();
+        let mut first = None;
+        loop {
+            match self.fit(&own) {
+                Ok(part) => return Ok(part),
+                Err(best) => first = first.or(Some(best)),
+            }
+            own.highest *= 4.0;
+            if self.wave(own.highest).0.im > PI * MOST_TURNS {
+                return Err(first.unwrap_or((f64::INFINITY, options.highest)));
+            }
+        }
+    }
+
+    /// Fractions up to the highest frequency.
+    fn fit(&self, options: &LineOptions) -> Result<Part, (f64, f64)> {
         let highest = options.highest;
         let (top, admittance) = self.wave(highest);
         let impedance = 1.0 / size(admittance);
@@ -268,7 +291,7 @@ impl Mode<'_> {
                 let part = if gain > 1.0 { part.scaled((1.0 - 1e-9) / gain) } else { part };
                 let (error, worst) = part.error(&all);
                 if error <= options.error {
-                    return Ok((part, error, worst / TAU));
+                    return Ok(part);
                 }
                 if error < best.0 {
                     best = (error, worst / TAU);
@@ -360,6 +383,49 @@ impl Line {
             ));
         }
         let modes = self.modes(options.highest).ok_or_else(|| unusable("the line has no modes"))?;
+        // Some of the error is left for the sum of the modes, and for other references than
+        // those of the search.
+        let mut share = if self.conductors() > 1 { 0.5 } else { 1.0 };
+        let mut own = self.with_modes(length, options, &modes, share)?;
+        while own.error > options.error && share > 0.2 && !self.is_lossless() {
+            share *= 0.5;
+            match self.with_modes(length, options, &modes, share) {
+                Ok(next) if next.error < own.error => own = next,
+                _ => break,
+            }
+        }
+        if own.error <= options.error {
+            return Ok(own);
+        }
+        Err(if self.is_coupled(&modes, options.highest) {
+            let text = format!(
+                "the losses of the line couple its modes, which this model leaves out; it differs \
+                 by {:.2e} at {} Hz",
+                own.error, own.worst
+            );
+            Diagnostic::error("no-passive-model", text)
+                .help("allow a larger error, or use the line over frequency only")
+        } else {
+            too_far(options, (own.error, own.worst))
+        })
+    }
+
+    /// Whether losses let the modes change each other.
+    fn is_coupled(&self, modes: &Modes, highest: f64) -> bool {
+        [0.0, highest].iter().any(|frequency| {
+            let (z, y) = self.immittances(*frequency);
+            modes.mix(&z, &y) > 1e-9
+        })
+    }
+
+    /// The model whose modes each have a share of the error.
+    fn with_modes(
+        &self,
+        length: f64,
+        options: &LineOptions,
+        modes: &Modes,
+        share: f64,
+    ) -> Result<LineModel, Diagnostic> {
         let mut parts = Vec::new();
         for k in 0..self.conductors() {
             let of = |frequency: f64| {
@@ -378,48 +444,47 @@ impl Line {
                 });
                 continue;
             }
-            // Some of the error is left for the sum of the modes.
-            let share = if self.conductors() > 1 { 0.5 } else { 1.0 };
             let wanted =
                 LineOptions { error: (options.error * share).max(1e-6), ..options.clone() };
-            parts.push(mode.fit(&wanted).map(|own| own.0).map_err(|(error, worst)| {
-                let mut text = format!(
-                    "no model with {} poles or less follows the line within {}",
-                    options.poles, options.error
-                );
-                if error.is_finite() {
-                    text = format!("{text}; the best one differs by {error:.2e} at {worst} Hz");
-                }
-                Diagnostic::error("no-passive-model", text).help(
-                    "allow a larger error or more poles, lower the highest frequency, or divide \
-                     the line into shorter pieces",
-                )
-            })?);
+            parts.push(mode.follow(&wanted).map_err(|best| too_far(options, best))?);
         }
         let mut own = LineModel {
             error: 0.0,
             worst: 0.0,
             highest: options.highest,
             delays: parts.iter().map(|own| own.delay).collect(),
-            modes,
+            modes: modes.clone(),
             parts,
             natural: self.natural(),
         };
-        own.compare(self, length, options)?;
+        own.compare(self, length)?;
         Ok(own)
     }
 }
 
+/// Says that fractions do not follow a line, with the error of the best ones and where
+/// it is.
+fn too_far(options: &LineOptions, (error, worst): (f64, f64)) -> Diagnostic {
+    let mut text = format!(
+        "no model with {} poles or less follows the line within {}",
+        options.poles, options.error
+    );
+    if error.is_finite() {
+        text = format!("{text}; the best one differs by {error:.2e} at {worst} Hz");
+    }
+    Diagnostic::error("no-passive-model", text).help(
+        "allow a larger error or more poles, lower the highest frequency, or divide the line \
+         into shorter pieces",
+    )
+}
+
 impl LineModel {
-    fn compare(
-        &mut self,
-        line: &Line,
-        length: f64,
-        options: &LineOptions,
-    ) -> Result<(), Diagnostic> {
+    /// Finds the largest difference from the line.
+    fn compare(&mut self, line: &Line, length: f64) -> Result<(), Diagnostic> {
+        let highest = self.highest;
         let mut frequencies = vec![0.0];
-        frequencies.extend(spread(1e-6 * options.highest, options.highest, 300, true));
-        frequencies.extend(spread(options.highest / 700.0, options.highest, 700, false));
+        frequencies.extend(spread(1e-6 * highest, highest, 300, true));
+        frequencies.extend(spread(highest / 700.0, highest, 700, false));
         frequencies.sort_by(f64::total_cmp);
         frequencies.dedup();
         let references = self.references();
@@ -433,15 +498,6 @@ impl LineModel {
             if error > self.error {
                 (self.error, self.worst) = (error, *frequency);
             }
-        }
-        if self.error > options.error {
-            let text = format!(
-                "the losses of the line couple its modes, which this model leaves out; it differs \
-                 by {:.2e} at {} Hz",
-                self.error, self.worst
-            );
-            return Err(Diagnostic::error("no-passive-model", text)
-                .help("allow a larger error, or use the line over frequency only"));
         }
         Ok(())
     }

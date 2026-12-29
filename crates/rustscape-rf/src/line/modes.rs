@@ -2,7 +2,7 @@
 
 use rustscape_solve::Complex;
 
-use crate::matrix::Matrix;
+use crate::matrix::{Matrix, size};
 
 /// A square matrix of real numbers, stored row by row.
 #[derive(Debug, Clone, PartialEq)]
@@ -208,6 +208,12 @@ impl Modes {
         Some(Self { voltages, inverse })
     }
 
+    /// How much the impedances and admittances of a line let the modes change each other.
+    pub fn mix(&self, z: &Matrix, y: &Matrix) -> f64 {
+        let voltages = self.voltages.transposed().complex();
+        beside(&self.inverse.complex(), z).max(beside(&voltages, y))
+    }
+
     /// The impedances of each mode from those of the line, for each metre.
     pub fn impedances(&self, z: &Matrix) -> Vec<Complex> {
         diagonal(&self.inverse.complex(), z)
@@ -217,6 +223,23 @@ impl Modes {
     pub fn admittances(&self, y: &Matrix) -> Vec<Complex> {
         diagonal(&self.voltages.transposed().complex(), y)
     }
+}
+
+/// The largest number beside the diagonal of `left own left'`, relative to those on it
+/// in the same row and column.
+fn beside(left: &Matrix, own: &Matrix) -> f64 {
+    let all = left.times(own).times(&left.transpose());
+    let mut most = 0.0_f64;
+    for i in 0..all.rows() {
+        for j in 0..i {
+            let own = (size(all[(i, i)]) * size(all[(j, j)])).sqrt();
+            let other = size(all[(i, j)]).max(size(all[(j, i)]));
+            if other > 0.0 {
+                most = most.max(other / own);
+            }
+        }
+    }
+    most
 }
 
 /// The diagonal of `left own left'`.
