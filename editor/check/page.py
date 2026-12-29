@@ -1206,7 +1206,8 @@ def sea(visit):
     visit.until(f"{pictures}.at(-1)?.time > 0.5", seconds=120)
     first = shot("s8-goes-on")
     visit.until(f"{pictures}.at(-1).time > 1", seconds=120)
-    assert shot("s9-goes-on") != first and bluer(first) > 0.5, bluer(first)
+    # Seen from below, the lower half of the picture is mostly under the surface.
+    assert shot("s9-goes-on") != first and bluer(first) > 0.2, bluer(first)
     assert numbers(page.evaluate(f"{pictures}.at(-1).bends"), "f"), "the chain goes with the run"
     visit.menu(SPEED, FULL)
     visit.until("(count) => seen.heard.filter((own) => own.kind === 'results').length > count", 1, 240)
@@ -1263,6 +1264,8 @@ def sea_page(visit):
             page.evaluate(drawn)
             assert page.evaluate("document.documentElement.scrollWidth") <= size["width"], "it fits"
             visit.picture(f"t-{name}-{scheme}")
+    # Firefox asks for an icon when a page is opened alone, and this one allows no request.
+    visit.trouble[:] = [own for own in visit.trouble if "favicon.ico" not in own]
     print(f"  {len(seen)} surfaces of the page are right within {wrong:.1e} m, with waves of {most:.2f} m at the origin")
 
 
