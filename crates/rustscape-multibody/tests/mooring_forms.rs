@@ -64,9 +64,9 @@ fn a_line_without_weight_goes_with_the_water() {
     let own = assembled(&m);
     let place = own.line_start("line")[4];
     let mut run = begun(&own, 1e-8);
-    let k = w * w / G;
-    let size = amplitude * (k * place[2]).exp();
-    let start = phase - k * place[0];
+    let number = w * w / G;
+    let size = amplitude * (number * place[2]).exp();
+    let start = phase - number * place[0];
     for time in [1.0, 2.5, 4.0] {
         advance(&mut run, time);
         // The water has a speed at the start, and the line has none.
