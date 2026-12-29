@@ -183,11 +183,44 @@ fn a_cascade_follows_the_formula_of_friis() {
 fn a_part_with_losses_but_no_noise_is_named() {
     let (_folder, own) = with_amplifier("silent", "", &format!("{PORTS}x = amplifier;"), AMPLIFIER);
     let options = RadioOptions { noise: true, ..RadioOptions::default() };
-    // It amplifies, so no thermal noise could be its own.
+    // It amplifies, so no thermal noise could be its own. Without a word, a noise
+    // figure of 0 dB would look like a result.
     let own = solve(&own, &[1e9], &options);
     assert!((own.noise().unwrap()[0].minimum - 1.0).abs() < 1e-12);
+    assert!(own.warnings.iter().any(|own| own.message.contains("`x` amplifies")), "{own:?}");
     let parts = format!("{PORTS}x = EE.diode;\n");
     let own =
         noisy(&parts, &format!("{GROUND}connect(a.p, x.p, b.p);\nconnect(x.n, a.n);"), &[1e9]);
     assert!(own.warnings.iter().any(|own| own.message.contains("`x` takes up power")), "{own:?}");
+    // A capacitor behind a resistance takes up nothing at 0 Hz, but later.
+    let series = "component lossy < foundation.electrical.branch
+        variables\n u = {0, 'V'};\n end
+        equations\n v == {10, 'Ohm'}*i + u;\n i == {1, 'pF'}*der(u);\n end\nend";
+    let mut own = project(
+        &format!("{PORTS}x = lossy;\nr = EE.resistor;"),
+        &format!("{GROUND}connect(a.p, x.p, r.p, b.p);\nconnect(x.n, r.n, a.n);"),
+    );
+    own.add_text("lossy.scape", series);
+    let own = solve(&own, &[0.0, 1e9, 2e9], &options);
+    let count = own.warnings.iter().filter(|own| own.message.contains("`x` takes up power"));
+    assert_eq!(count.count(), 1, "{own:?}");
+}
+
+#[test]
+fn ideal_parts_are_named_only_if_they_amplify() {
+    // Sources of a voltage have no admittances, and still a gain needs a word.
+    let parts = format!("{PORTS}x = ES.voltage_controlled_voltage(K = 3);\nr = EE.resistor;");
+    let wires = "connect(a.p, x.p1, r.p);\nconnect(x.p2, b.p);\nconnect(x.n1, x.n2, r.n, a.n);";
+    let own = noisy(&parts, &format!("{GROUND}{wires}"), &[1e9]);
+    let named: Vec<&str> = own.warnings.iter().map(|own| own.message.as_str()).collect();
+    assert_eq!(named, ["`x` amplifies, but its model has no noise"]);
+    // Sources for the operating point and an ideal transformer add none in truth.
+    let parts = format!(
+        "{PORTS}d = ES.dc_voltage(v0 = {{5, 'V'}});\ni = ES.dc_current;\nr = EE.resistor;
+        k = EE.capacitor;\nt = EE.ideal_transformer(n = 3);"
+    );
+    let wires = "connect(a.p, k.p);\nconnect(k.n, r.p, t.p1, i.p);\nconnect(t.p2, b.p);
+        connect(r.n, d.p);\nconnect(d.n, i.n, t.n1, t.n2, a.n);";
+    let own = noisy(&parts, &format!("{GROUND}{wires}"), &[1e6, 1e9]);
+    assert!(own.warnings.is_empty(), "{:?}", own.warnings);
 }

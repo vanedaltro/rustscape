@@ -85,7 +85,7 @@ What makes noise:
 - **Parts in Verilog-A** and compiled compact models have the noise that they state, with correlated sources.
 - **Files**: see below.
 
-Any other part with losses adds none, and a warning names it. If it is passive, a temperature in `temperatures` gives it the noise of its losses. This includes the resistors of a SPICE netlist. At 0 Hz, a coil without resistance makes the noise impossible to compute, and the message says so.
+Any other part with losses adds none, and a warning names it. If it is passive, a temperature in `temperatures` gives it the noise of its losses. This includes the resistors of a SPICE netlist. A part that amplifies and states no noise, such as a controlled source or a transistor without noise sources, is named too: the noise figure is then lower than that of a real circuit. Only an ideal operational amplifier, whose gain has no limit, is not named. At 0 Hz, a coil without resistance makes the noise impossible to compute, as a resistor of 0 ohms does at all frequencies, and the message says so.
 
 ## Touchstone files
 
@@ -135,8 +135,9 @@ The result is a component with the nodes `p1`, `p2` and so on and the common nod
 It is refused
 
 - if the file itself gives out power. The message names the worst frequency. `gain` says how much is taken for rounding or errors of measurement, by default 0.001 above 1;
-- if no model with up to `poles` poles, 40 by default, is close enough. This happens with noisy measurements, and with long lines, whose delay needs many poles. Allow a larger `error`, or use `wave_line` of the library for the line;
-- if its references are complex.
+- if no model with up to `poles` poles, 40 by default, is close enough. This happens with noisy measurements, and with long lines, whose delay needs many poles. Allow a larger `error`, or use `wave_line` of the library for the line.
+
+Complex references are replaced by their real parts first. The model is the same circuit, and `error` counts for the new references.
 
 Below the lowest frequency of a file and above the highest one, nothing is known, and the model has whatever follows from its fractions. If the operating point matters, the file should begin at 0 Hz.
 

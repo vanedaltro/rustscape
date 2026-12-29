@@ -34,6 +34,13 @@ fn even(from: f64, to: f64, count: usize) -> Vec<f64> {
 fn largest(own: &Rational, last: f64) -> f64 {
     let mut f = even(0.0, 3.0 * last, 20_000);
     f.extend([10.0 * last, 100.0 * last, 1e6 * last]);
+    // A weakly damped pole makes a peak that such a grid does not show.
+    for pole in &own.poles {
+        let (place, width) = (pole.place.im / TAU, pole.place.re / TAU);
+        f.extend((-400..=400).map(|k| (place + width * f64::from(k) / 20.0).abs()));
+    }
+    f.sort_by(f64::total_cmp);
+    f.dedup();
     let gains = own.network(&f).unwrap().largest_gains();
     let best =
         gains.iter().enumerate().fold((0, 0.0), |a, b| if *b.1 > a.1 { (b.0, *b.1) } else { a });
@@ -216,4 +223,22 @@ fn whatever_comes_out_is_passive() {
     }
     println!("{models} models, {refusals} refusals");
     assert!(models >= 36, "{models} models, {refusals} refusals");
+}
+
+#[test]
+fn narrow_resonances_stay_passive() {
+    // Coils and capacitors without losses: the gain is one everywhere, and all that
+    // the error of the search adds is too much.
+    for (l, k, r) in [(5e-6, 5e-15, 0.0), (1e-6, 2e-14, 0.01), (5e-9, 5e-12, 0.0)] {
+        let place = 1.0 / (TAU * f64::sqrt(l * k));
+        let width = 125.0 / (TAU * l);
+        let mut f: Vec<f64> = (-150..=150)
+            .map(|j| place + width * f64::from(j) / 15.0)
+            .filter(|f| *f > 0.0)
+            .collect();
+        f.dedup();
+        let data = resonance(&f, (r, l, k));
+        let own = Rational::new(&data, &RationalOptions::default()).unwrap();
+        assert!(largest(&own, f[f.len() - 1]) <= 1.0, "{own:?}");
+    }
 }

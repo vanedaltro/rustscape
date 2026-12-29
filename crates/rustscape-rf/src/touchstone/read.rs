@@ -7,9 +7,18 @@ use rustscape_solve::Complex;
 
 use super::{Format, FrequencyUnit, Parameter, Touchstone, Version, polar};
 use crate::matrix::{Matrix, ZERO};
+use crate::network::Network;
 use crate::noise::NoiseParameters;
 
 type Read<T> = Result<T, Diagnostic>;
+
+/// The numbers of the network, with the line of each frequency.
+#[derive(Default)]
+struct Data {
+    frequencies: Vec<f64>,
+    matrices: Vec<Matrix>,
+    lines: Vec<u32>,
+}
 
 /// The most ports. Even their first matrix would be a file of 40 MB.
 const MOST_PORTS: usize = 1000;
@@ -517,15 +526,14 @@ impl<'a> Reader<'a> {
             }
         }
         let network = std::mem::take(&mut self.network);
-        let (frequencies, matrices, rest) = match self.version {
+        let (data, rest) = match self.version {
             Version::One => self.old_data(network, ports, options)?,
             Version::Two => {
-                let (frequencies, matrices) = self.new_data(&network, ports, options)?;
-                (frequencies, matrices, std::mem::take(&mut self.noise))
+                (self.new_data(&network, ports, options)?, std::mem::take(&mut self.noise))
             }
         };
-        let noise =
-            self.noise_data(&rest, options, references[0], *frequencies.last().unwrap_or(&0.0))?;
+        let highest = *data.frequencies.last().unwrap_or(&0.0);
+        let noise = self.noise_data(&rest, options, references[0], highest)?;
         if self.comments.iter().any(|own| own.to_ascii_lowercase().starts_with("port impedance")) {
             let text = "the file has port impedances in comments, which belong to no standard";
             self.warnings.push(Diagnostic::warning("impedances-in-comments", text).help(
@@ -533,11 +541,8 @@ impl<'a> Reader<'a> {
                  wrote it did not convert them, let it do that",
             ));
         }
-        let references = references.into_iter().map(Complex::from).collect();
-        let network = options
-            .parameter
-            .network(frequencies, references, matrices)
-            .map_err(|error| error.at(&self.place(1, 1), "in this file"))?;
+        let references: Vec<Complex> = references.into_iter().map(Complex::from).collect();
+        let network = self.network(options.parameter, &references, &data)?;
         Ok(Touchstone {
             network,
             noise,
@@ -545,6 +550,19 @@ impl<'a> Reader<'a> {
             version: self.version,
             parameter: options.parameter,
             warnings: self.warnings,
+        })
+    }
+
+    /// The network. Matrices that have no S-parameters name their line.
+    fn network(&self, kind: Parameter, references: &[Complex], data: &Data) -> Read<Network> {
+        let some = |range: std::ops::Range<usize>| {
+            let frequencies = data.frequencies[range.clone()].to_vec();
+            kind.network(frequencies, references.to_vec(), data.matrices[range].to_vec())
+        };
+        let count = data.lines.len();
+        some(0..count).map_err(|error| {
+            let line = (0..count).find(|k| some(*k..k + 1).is_err()).map_or(1, |k| data.lines[k]);
+            error.at(&self.place(line, 1), "for the numbers that begin here")
         })
     }
 
@@ -667,26 +685,26 @@ impl<'a> Reader<'a> {
     }
 
     /// Reads the lines of version 1. What follows the network is noise.
-    #[expect(clippy::type_complexity, reason = "it is taken apart at once")]
     fn old_data(
         &self,
         mut lines: Vec<Vec<Word<'a>>>,
         ports: usize,
         options: Options,
-    ) -> Read<(Vec<f64>, Vec<Matrix>, Vec<Vec<Word<'a>>>)> {
+    ) -> Read<(Data, Vec<Vec<Word<'a>>>)> {
         let wanted = 2 * ports * ports;
-        let (mut frequencies, mut matrices) = (Vec::new(), Vec::new());
+        let mut data = Data::default();
         let mut at = 0;
         while let Some(first) = lines.get(at) {
             let frequency = self.frequency(first[0], options.unit)?;
             // Noise begins where the frequency does not go on to rise.
             if ports == 2
                 && first.len() == 5
-                && frequencies.last().is_some_and(|last| frequency <= *last)
+                && data.frequencies.last().is_some_and(|last| frequency <= *last)
             {
                 break;
             }
-            self.rises(first[0], frequencies.last(), frequency)?;
+            self.rises(first[0], data.frequencies.last(), frequency)?;
+            data.lines.push(first[0].line);
             let mut list: Vec<Word<'_>> = first[1..].to_vec();
             at += 1;
             // The lines of a matrix have an even count of numbers, and the line
@@ -707,19 +725,14 @@ impl<'a> Reader<'a> {
                 let text = format!("{ports} ports have {wanted} numbers for each frequency");
                 return Err(self.wrong(*word, text, "is one too many"));
             }
-            matrices.push(self.matrix(&list, ports, options, false)?);
-            frequencies.push(frequency);
+            data.matrices.push(self.matrix(&list, ports, options, false)?);
+            data.frequencies.push(frequency);
         }
-        Ok((frequencies, matrices, lines.split_off(at)))
+        Ok((data, lines.split_off(at)))
     }
 
     /// Reads the numbers of version 2, where only their count matters.
-    fn new_data(
-        &self,
-        lines: &[Vec<Word<'a>>],
-        ports: usize,
-        options: Options,
-    ) -> Read<(Vec<f64>, Vec<Matrix>)> {
+    fn new_data(&self, lines: &[Vec<Word<'a>>], ports: usize, options: Options) -> Read<Data> {
         let each = match self.shape {
             Shape::Full => 2 * ports * ports + 1,
             _ => ports * (ports + 1) + 1,
@@ -735,15 +748,16 @@ impl<'a> Reader<'a> {
             let last = all[all.len() - 1];
             return Err(self.wrong(last, text, "the last number"));
         }
-        let (mut frequencies, mut matrices) = (Vec::new(), Vec::new());
+        let mut data = Data::default();
         for part in all.chunks_exact(each) {
             let frequency = self.frequency(part[0], options.unit)?;
-            self.rises(part[0], frequencies.last(), frequency)?;
+            self.rises(part[0], data.frequencies.last(), frequency)?;
+            data.lines.push(part[0].line);
             let across_first = self.across_first == Some(true);
-            matrices.push(self.matrix(&part[1..], ports, options, across_first)?);
-            frequencies.push(frequency);
+            data.matrices.push(self.matrix(&part[1..], ports, options, across_first)?);
+            data.frequencies.push(frequency);
         }
-        Ok((frequencies, matrices))
+        Ok(data)
     }
 
     fn noise_data(

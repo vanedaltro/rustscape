@@ -328,6 +328,33 @@ impl<'a> Circuit<'a> {
     /// The admittances of a part between the points that it is connected with, as
     /// the currents into it that voltages cause.
     fn admittances(&self, component: &str, entries: &[Entry]) -> Option<Nodal> {
+        self.admittances_behind(component, entries, 0.0)
+    }
+
+    /// The power that a part takes up for voltages behind a resistance at each of its
+    /// points, as `Y` whose `Y + Y*` stands for it. This also exists for most parts
+    /// without admittances, such as sources of a voltage and transformers.
+    fn power(&self, component: &str, entries: &[Entry]) -> Option<Nodal> {
+        const BEHIND: f64 = 50.0;
+        let mut own = self.admittances_behind(component, entries, BEHIND)?;
+        let count = own.rows.len();
+        // Without what the resistances take up: Y + Y* - 2 R Y* Y, and half of it.
+        let one = |i: usize, j: usize| {
+            let both = (0..count).fold(ZERO, |sum, k| sum + own.y[k][i].conj() * own.y[k][j]);
+            (own.y[i][j] + own.y[j][i].conj()) * 0.5 - both * BEHIND
+        };
+        let y = (0..count).map(|i| (0..count).map(|j| one(i, j)).collect()).collect();
+        own.y = y;
+        Some(own)
+    }
+
+    /// The admittances of a part with a resistance in ohms before each of its points.
+    fn admittances_behind(
+        &self,
+        component: &str,
+        entries: &[Entry],
+        resistance: f64,
+    ) -> Option<Nodal> {
         let (rows, own) = (self.rows_of(component), self.columns_of(component));
         let mut nodes: Vec<usize> = Vec::new();
         let mut currents: Vec<(usize, usize, Complex)> = Vec::new();
@@ -370,6 +397,12 @@ impl<'a> Circuit<'a> {
                     table[row][k] += *value;
                 } else if let Some(k) = at(&nodes, *column) {
                     table[row][free.len() + k] -= *value;
+                    // The current lowers the voltage behind the resistance.
+                    let through = currents.iter().filter(|own| own.0 == *column);
+                    for (_, k, factor) in through.filter(|_| resistance > 0.0) {
+                        let Some(k) = at(&free, own[*k]) else { continue };
+                        table[row][k] -= *value * *factor * resistance;
+                    }
                 }
             }
             let answers = eliminate(table, free.len())?;
@@ -389,7 +422,8 @@ impl<'a> Circuit<'a> {
             _ => return None,
         };
         let rows = nodes.iter().map(|node| self.points[node]).collect();
-        Some(Nodal { rows, y })
+        let size = y.iter().flatten().map(|own| length(*own)).fold(0.0, f64::max);
+        Some(Nodal { rows, y, size })
     }
 
     fn solver<'b>(
@@ -441,6 +475,8 @@ struct Replaced {
 struct Nodal {
     rows: Vec<usize>,
     y: Vec<Vec<Complex>>,
+    /// The size of the largest admittance, with which others are compared.
+    size: f64,
 }
 
 impl Nodal {
@@ -448,25 +484,31 @@ impl Nodal {
     /// through the points, for positive frequencies: `2 k T (Y + Y*)`, after R. Q.
     /// Twiss (1955). It is nothing if the part is not passive.
     fn noise(&self, temperature: f64) -> Option<Vec<Vec<Complex>>> {
-        let count = self.rows.len();
-        let size = self.y.iter().flatten().map(|own| length(*own)).fold(0.0, f64::max);
-        let part = |i: usize, j: usize| self.y[i][j] + self.y[j][i].conj();
-        let passive = (0..count).all(|i| {
-            part(i, i).re >= -1e-12 * size
-                && (0..i).all(|j| {
-                    let most = part(i, i).re.max(0.0) * part(j, j).re.max(0.0);
-                    length(part(i, j)) <= most.sqrt() * (1.0 + 1e-9) + 1e-12 * size
-                })
-        });
         let scale = 2.0 * BOLTZMANN * temperature;
-        let row = |i: usize| (0..count).map(|j| part(i, j) * scale).collect();
-        passive.then(|| (0..count).map(row).collect())
+        let count = self.rows.len();
+        let row = |i: usize| (0..count).map(|j| self.part(i, j) * scale).collect();
+        self.is_passive(1e-12).then(|| (0..count).map(row).collect())
+    }
+
+    /// An entry of `Y + Y*`.
+    fn part(&self, i: usize, j: usize) -> Complex {
+        self.y[i][j] + self.y[j][i].conj()
+    }
+
+    /// Whether it never gives out power, but for this part of its largest number.
+    fn is_passive(&self, tolerance: f64) -> bool {
+        (0..self.rows.len()).all(|i| {
+            self.part(i, i).re >= -tolerance * self.size
+                && (0..i).all(|j| {
+                    let most = self.part(i, i).re.max(0.0) * self.part(j, j).re.max(0.0);
+                    length(self.part(i, j)) <= most.sqrt() * (1.0 + 1e-9) + tolerance * self.size
+                })
+        })
     }
 
     /// Whether it turns more than rounding into heat.
     fn is_lossy(&self) -> bool {
-        let size = self.y.iter().flatten().map(|own| length(*own)).fold(0.0, f64::max);
-        (0..self.rows.len()).any(|k| self.y[k][k].re > 1e-9 * size)
+        (0..self.rows.len()).any(|k| self.y[k][k].re > 1e-9 * self.size)
     }
 }
 
@@ -603,6 +645,9 @@ struct Warm {
     parts: Vec<(String, f64)>,
     /// Other parts of the circuit, which might have losses.
     others: Vec<String>,
+    /// Those of them that turned out to have losses or to amplify.
+    lossy: Vec<String>,
+    amplifying: Vec<String>,
 }
 
 impl Warm {
@@ -650,27 +695,52 @@ impl Warm {
                 None => {}
             }
         }
-        Ok(Self { kinds, parts, others })
+        Ok(Self { kinds, parts, others, lossy: Vec::new(), amplifying: Vec::new() })
     }
 
-    /// Parts with losses that have no noise.
-    fn silent(&self, circuit: &Circuit, entries: &[Entry]) -> Option<Diagnostic> {
-        let lossy = |name: &&String| {
-            circuit
-                .admittances(name, entries)
-                .is_some_and(|own| own.is_lossy() && own.noise(1.0).is_some())
-        };
-        let found: Vec<&String> = self.others.iter().filter(lossy).collect();
+    /// Sorts out other parts that amplify or have losses at a frequency.
+    fn find_silent(&mut self, circuit: &Circuit, entries: &[Entry]) {
+        let (amplifying, lossy) = (&mut self.amplifying, &mut self.lossy);
+        self.others.retain(|name| {
+            let Some(own) = circuit.power(name, entries) else { return true };
+            let list = if !own.is_passive(1e-9) {
+                &mut *amplifying
+            } else if own.is_lossy() {
+                &mut *lossy
+            } else {
+                return true;
+            };
+            list.push(name.clone());
+            false
+        });
+    }
+
+    /// Parts without noise that should have some.
+    fn silent(&self) -> impl Iterator<Item = Diagnostic> {
+        let lossy = Self::named(&self.lossy, "takes up power, but its model has no noise").map(
+            |own| own.help(
+                "if it is a warm passive part, give it a temperature; otherwise the true noise is higher",
+            ),
+        );
+        let text = "amplifies, but its model has no noise";
+        let amplifying = Self::named(&self.amplifying, text).map(|own| {
+            own.help(
+                "the noise of a real part comes on top; describe it in Verilog-A, or use a file \
+                 with noise data",
+            )
+        });
+        lossy.into_iter().chain(amplifying)
+    }
+
+    /// A warning that names the first of some parts.
+    fn named(found: &[String], what: &str) -> Option<Diagnostic> {
         let first = found.first()?;
         let rest = if found.len() > 1 {
             format!(" and {} others", found.len() - 1)
         } else {
             String::new()
         };
-        let text = format!("`{first}`{rest} takes up power, but its model has no noise");
-        Some(warning(text).help(
-            "if it is a warm passive part, give it a temperature; otherwise the true noise is higher",
-        ))
+        Some(warning(format!("`{first}`{rest} {what}")))
     }
 }
 
@@ -749,11 +819,11 @@ pub fn radio(
             return Err(vec![error(text).help("give the network that it stands for")]);
         }
     }
-    let warm = noise.map(|own| Warm::new(&circuit, own, &silent)).transpose()?;
+    let mut warm = noise.map(|own| Warm::new(&circuit, own, &silent)).transpose()?;
     let mut warnings = circuit.linear.warnings.clone();
     let mut solver = circuit.solver(&ports, &replaced)?;
     let (mut list, mut noises) = (Vec::new(), Vec::new());
-    for (k, frequency) in frequencies.iter().enumerate() {
+    for frequency in frequencies {
         let s = Complex::new(0.0, TAU * frequency);
         let entries = circuit.entries(s);
         let mut waves = Vec::new();
@@ -770,12 +840,11 @@ pub fn radio(
         solver.load(s, &entries, &waves)?;
         let own = solver.waves();
         list.push(own.map_err(|column| vec![circuit.linear.unbounded(s, column)])?);
-        let Some(warm) = &warm else { continue };
-        if k == 0 {
-            warnings.extend(warm.silent(&circuit, &entries));
-        }
+        let Some(warm) = &mut warm else { continue };
+        warm.find_silent(&circuit, &entries);
         noises.push(noise_waves(&circuit, &mut solver, warm, &waves, &entries, *frequency)?);
     }
+    warnings.extend(warm.iter().flat_map(Warm::silent));
     Ok(RadioResponse {
         ports: ports.iter().map(|own| own.0.clone()).collect(),
         frequencies: frequencies.to_vec(),
@@ -834,7 +903,8 @@ fn noise_waves(
         let Some(nodal) = circuit.admittances(name, entries) else {
             let text = format!("the thermal noise of `{name}` is not known at {frequency} Hz");
             return Err(vec![Diagnostic::error("invalid-noise", text).help(
-                "it has no admittance there, as an inductor at 0 Hz; choose another frequency",
+                "it has no admittance there, as an inductor at 0 Hz or a resistor of 0 ohms; choose \
+                 another frequency, or a small resistance",
             )]);
         };
         let Some(own) = nodal.noise(*temperature) else {

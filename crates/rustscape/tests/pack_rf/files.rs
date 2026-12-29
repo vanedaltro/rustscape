@@ -158,3 +158,33 @@ fn a_network_from_a_file_does_not_run_over_time() {
     let error = model.simulate(&Options::until(1e-9)).unwrap().run().unwrap_err().to_string();
     assert!(error.contains("make a passive model"), "{error}");
 }
+
+#[test]
+fn group_delays_are_right_at_the_ends_of_a_file_and_at_rest() {
+    // A line of 1 ns, in a file with steps far smaller than a turn.
+    let f = even(1e9, 1.01e9, 11);
+    let line = "l = EC.wave_line(l = {50, 'nH'}, c = {20, 'pF'});";
+    let wires = "connect(a.p, l.p);\nconnect(l.n, b.p);";
+    let made = scatter(&format!("{PORTS}{line}"), &format!("{GROUND}{wires}"), &f);
+    let own = project(&format!("{PORTS}{FILE}"), &format!("{GROUND}{FILE_WIRES}"));
+    let mut options = with_file(Touchstone::new(made.network.clone()));
+    options.group_delay = true;
+    let found = solve(&own, &f, &options).group_delay(2, 1);
+    assert_eq!(found.len(), f.len());
+    for (f, delay) in f.iter().zip(&found) {
+        assert!((delay / 1e-9 - 1.0).abs() < 1e-4, "{f}: {delay:e}");
+    }
+    // One frequency says nothing about a slope.
+    let (s, _) = made.network.at(1e9, Beyond::Refuse).unwrap();
+    let one = Network::new(vec![1e9], made.network.references().to_vec(), vec![s]).unwrap();
+    options.files[0].touchstone = Touchstone::new(one);
+    assert!(solve(&own, &[1e9], &options).group_delay(2, 1)[0].is_nan());
+    // At 0 Hz the line delays as everywhere, also if there is no other frequency.
+    let options = RadioOptions { group_delay: true, ..RadioOptions::default() };
+    let own = project(&format!("{PORTS}{line}"), &format!("{GROUND}{wires}"));
+    for f in [&[0.0, 1e6, 1e9][..], &[0.0]] {
+        for delay in solve(&own, f, &options).group_delay(2, 1) {
+            assert!((delay / 1e-9 - 1.0).abs() < 1e-5, "{f:?}: {delay:e}");
+        }
+    }
+}

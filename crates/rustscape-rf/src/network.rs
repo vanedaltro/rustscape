@@ -5,7 +5,7 @@ use std::f64::consts::TAU;
 use rustscape_ir::Diagnostic;
 use rustscape_solve::Complex;
 
-use crate::matrix::{Matrix, ONE, ZERO, power};
+use crate::matrix::{Matrix, ONE, ZERO, power, size};
 use crate::unusable;
 
 /// The S-parameters of a circuit at some frequencies.
@@ -55,6 +55,20 @@ fn ends(s: &Matrix, references: &[Complex]) -> Ends {
     let v = Matrix::diagonal(&opposite).plus(&s.clone().scaled_rows(references));
     let roots = roots(references);
     Ends { v: v.scaled_rows(&roots), i: one.minus(s).scaled_rows(&roots) }
+}
+
+/// The currents for a wave of size one into each port, each multiplied by the root
+/// of the resistance of its port.
+fn rest(s: &Matrix) -> Matrix {
+    Matrix::diagonal(&vec![ONE; s.rows()]).minus(s)
+}
+
+/// The matrix `X` with `X below = above`, where both have a row for each port and
+/// `below` came from S-parameters by a difference: what is left of numbers of the
+/// size of one after rounding could as well be zero.
+fn ratio(above: &Matrix, below: &Matrix, s: &Matrix) -> Option<Matrix> {
+    let largest = s.values().iter().map(|own| size(*own)).fold(1.0, f64::max);
+    below.divide_above(above, 1e-14 * largest)
 }
 
 /// The S-parameters for voltages and currents.
@@ -177,8 +191,8 @@ impl Network {
     /// Fails where there is none, as for a part that only lies in series.
     pub fn impedances(&self) -> Result<Vec<Matrix>, Diagnostic> {
         self.mapped("impedances", |s| {
-            let own = ends(s, &self.references);
-            own.i.divide(&own.v)
+            let x = ratio(&self.voltages(s), &rest(s), s)?;
+            Some(self.with_roots(&x, |_| 1.0))
         })
     }
 
@@ -189,9 +203,32 @@ impl Network {
     /// Fails where there is none, as for a part that only lies across.
     pub fn admittances(&self) -> Result<Vec<Matrix>, Diagnostic> {
         self.mapped("admittances", |s| {
-            let own = ends(s, &self.references);
-            own.v.divide(&own.i)
+            // In units of the references, voltages are numbers of the size of one.
+            let units = |k: usize| 1.0 / size(self.references[k]);
+            let scale: Vec<Complex> = (0..self.ports()).map(|k| units(k).into()).collect();
+            let x = ratio(&rest(s), &self.voltages(s).scaled_rows(&scale), s)?;
+            Some(self.with_roots(&x, units))
         })
+    }
+
+    /// The voltages for a wave of size one into each port, each multiplied by the
+    /// root of the resistance of its port.
+    fn voltages(&self, s: &Matrix) -> Matrix {
+        let opposite: Vec<Complex> = self.references.iter().map(|own| own.conj()).collect();
+        Matrix::diagonal(&opposite).plus(&s.clone().scaled_rows(&self.references))
+    }
+
+    /// Puts the roots of the resistances back: a row is divided by that of its port,
+    /// and a column multiplied by that of its port and by `unit`.
+    fn with_roots(&self, own: &Matrix, unit: impl Fn(usize) -> f64) -> Matrix {
+        let root = |k: usize| self.references[k].re.sqrt();
+        let mut own = own.clone();
+        for i in 0..self.ports() {
+            for j in 0..self.ports() {
+                own[(i, j)] = own[(i, j)] * (root(j) * unit(j) / root(i));
+            }
+        }
+        own
     }
 
     /// The matrix `[A, B; C, D]` of a two-port at each frequency, with
@@ -203,9 +240,17 @@ impl Network {
     pub fn chains(&self) -> Result<Vec<Matrix>, Diagnostic> {
         self.need_two()?;
         self.mapped("matrix ABCD", |s| {
+            // The first column belongs to a wave that makes one of size one leave port
+            // 2. Then the matrix at port 2 is never singular, however little passes.
+            let through = s[(1, 0)];
+            if through == ZERO {
+                return None;
+            }
             let own = ends(s, &self.references);
-            let far = [own.v[(1, 0)], own.v[(1, 1)], -own.i[(1, 0)], -own.i[(1, 1)]];
-            let near = [own.v[(0, 0)], own.v[(0, 1)], own.i[(0, 0)], own.i[(0, 1)]];
+            let unit = ONE / through;
+            let root = 1.0 / self.references[1].re.sqrt();
+            let far = [self.references[1] * root, own.v[(1, 1)], root.into(), -own.i[(1, 1)]];
+            let near = [own.v[(0, 0)] * unit, own.v[(0, 1)], own.i[(0, 0)] * unit, own.i[(0, 1)]];
             Matrix::from_rows(2, 2, far.to_vec())?.divide(&Matrix::from_rows(2, 2, near.to_vec())?)
         })
     }

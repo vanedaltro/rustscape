@@ -183,3 +183,49 @@ fn wrong_numbers_are_refused() {
     assert!(Network::new(vec![1.0], r.clone(), vec![matrix(1, &[c(f64::NAN, 0.0)])]).is_err());
     assert!(Network::new(vec![1.0], r, vec![Matrix::zeros(2, 2)]).is_err());
 }
+
+#[test]
+fn a_form_without_correct_digits_is_refused() {
+    // A series resistance has no impedances and one across no admittances. For large
+    // and small ones, 1 - S and 1 + S are small themselves, and only rounding keeps
+    // them from being singular.
+    let r = [c(50.0, 0.0), c(75.0, 0.0)];
+    for z in [1e2, 1e4, 1e5, 1e6, 3.3e7, 1e8] {
+        let series = matrix(2, &[c(1.0, 0.0), c(z, 0.0), c(0.0, 0.0), c(1.0, 0.0)]);
+        let own = Network::from_chains(vec![1e9], r, &[series]).unwrap();
+        assert!(own.impedances().is_err(), "{z}: {:?}", own.impedances());
+        let y = &own.admittances().unwrap()[0];
+        assert!((y[(0, 1)] * -z - c(1.0, 0.0)).abs() < 1e-6, "{y:?}");
+        let across = matrix(2, &[c(1.0, 0.0), c(0.0, 0.0), c(z, 0.0), c(1.0, 0.0)]);
+        let own = Network::from_chains(vec![1e9], r, &[across]).unwrap();
+        assert!(own.admittances().is_err(), "{z}: {:?}", own.admittances());
+        let found = &own.impedances().unwrap()[0];
+        assert!((found[(0, 1)] * z - c(1.0, 0.0)).abs() < 1e-6, "{found:?}");
+    }
+}
+
+#[test]
+fn a_filter_far_from_its_band_still_has_a_chain() {
+    // Little passes, but what passes has all its digits.
+    let s = [c(0.6, 0.8), c(0.0, 1e-9), c(0.0, 1e-9), c(-0.8, 0.6)];
+    let own = Network::new(vec![1.0], vec![c(50.0, 0.0); 2], vec![matrix(2, &s)]).unwrap();
+    let mut all = own.clone();
+    for _ in 0..3 {
+        all = all.then(&own).unwrap();
+    }
+    // Between two stages: b = S21 a / (1 - S22 S11).
+    let between = c(1.0, 0.0) - s[3] * s[0];
+    let wanted = s[2] * s[2] * s[2] * s[2] / (between * between * between);
+    let found = all.s(2, 1)[0];
+    assert!((found / wanted - c(1.0, 0.0)).abs() < 1e-9, "{found} {wanted}");
+}
+
+#[test]
+fn what_nothing_passes_has_no_gain() {
+    // An open circuit at both ports: 0 / 0 is not a gain.
+    let s = matrix(2, &[c(1.0, 0.0), c(0.0, 0.0), c(0.0, 0.0), c(1.0, 0.0)]);
+    let own = Network::new(vec![1.0], vec![c(50.0, 0.0); 2], vec![s]).unwrap();
+    let found = own.stability().unwrap()[0];
+    assert!(found.available_gain.is_none_or(|own| own == 0.0), "{found:?}");
+    assert!(!found.stable_gain.is_nan() && !found.mu.is_nan() && !found.k.is_nan());
+}

@@ -131,7 +131,7 @@ impl RadioResult {
 
     /// The delay of a group of waves in seconds at every frequency, from
     /// solutions close to it. It is empty if it was not asked for, and not a
-    /// number where nothing passes.
+    /// number where nothing passes, or where a file has no other frequency.
     #[must_use]
     pub fn group_delay(&self, to: usize, from: usize) -> Vec<f64> {
         let (Some(row), Some(column)) = (to.checked_sub(1), from.checked_sub(1)) else {
@@ -364,12 +364,22 @@ impl Simulation {
     /// Group delays from the slope between two frequencies close to each other.
     fn delays(&self, network: &Network, options: &RadioOptions) -> Outcome<Vec<Matrix>> {
         let mut near = Vec::new();
+        // At zero only one side exists, and the next frequency says what is close.
+        let next = network.frequencies().iter().copied().find(|own| *own > 0.0).unwrap_or(1.0);
         for frequency in network.frequencies() {
-            // At zero only one side exists.
-            let step = if *frequency > 0.0 { frequency * NEAR } else { 0.0 };
-            near.extend([frequency - step, frequency + step]);
+            let step = NEAR * if *frequency > 0.0 { *frequency } else { next };
+            let (mut low, mut high) = ((frequency - step).max(0.0), frequency + step);
+            // At the end of a file, only the side with data has a slope.
+            for file in &options.files {
+                let data = file.touchstone.network.frequencies();
+                let (Some(first), Some(last)) = (data.first(), data.last()) else { continue };
+                if (*first..=*last).contains(frequency) {
+                    (low, high) = (low.max(*first), high.min(*last));
+                }
+            }
+            near.extend([low, high]);
         }
-        // A file may end at one of the frequencies.
+        // The frequencies themselves can lie beyond a file if it allows that.
         let mut options = options.clone();
         for file in &mut options.files {
             file.beyond = Beyond::Hold;

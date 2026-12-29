@@ -188,6 +188,12 @@ impl Matrix {
     /// has no correct digits.
     #[must_use]
     pub fn solve(&self, right: &Self) -> Option<Self> {
+        self.solve_above(right, 0.0)
+    }
+
+    /// Like [`solve`](Self::solve), for a matrix whose numbers have errors up to
+    /// `lost`, so that anything smaller could as well be zero.
+    fn solve_above(&self, right: &Self, lost: f64) -> Option<Self> {
         if self.rows != self.columns || self.rows != right.rows || !self.is_finite() {
             return None;
         }
@@ -199,7 +205,7 @@ impl Matrix {
             let best = (k..count).max_by(|a, b| {
                 size(left[(*a, k)]).total_cmp(&size(left[(*b, k)])).then(b.cmp(a))
             })?;
-            if size(left[(best, k)]) <= 1e-14 * sizes[k] {
+            if size(left[(best, k)]) <= (1e-14 * sizes[k]).max(lost) {
                 return None;
             }
             left.swap(k, best);
@@ -231,7 +237,13 @@ impl Matrix {
     /// The matrix `X` with `X self = left`, under the conditions of
     /// [`solve`](Self::solve).
     pub(crate) fn divide(&self, left: &Self) -> Option<Self> {
-        Some(self.transpose().solve(&left.transpose())?.transpose())
+        self.divide_above(left, 0.0)
+    }
+
+    /// Like [`divide`](Self::divide), for a matrix whose numbers have errors up to
+    /// `lost`.
+    pub(crate) fn divide_above(&self, left: &Self, lost: f64) -> Option<Self> {
+        Some(self.transpose().solve_above(&left.transpose(), lost)?.transpose())
     }
 
     fn swap(&mut self, a: usize, b: usize) {

@@ -210,6 +210,8 @@ fn mistakes_name_their_line() {
         ("# Hz H RI\n1 0 0\n".into(), 1, 2, "hybrid"),
         ("# Hz S RI\n2 0 0 1 0 0 0 0 0\n1 3 2 0 1\n".into(), 2, 3, "passive"),
         ("# Hz S RI\n2 0 0 1 0 0 0 0 0\n1 3 0 0 1\n1 3 0 0 1\n".into(), 2, 4, "do not rise"),
+        // An impedance of -50 ohms has no waves for 50 ohms.
+        ("# Hz Z RI\n1 1 0\n2 3 0\n3 -1 0\n4 1 0\n".into(), 1, 4, "at 3 Hz"),
         ("[Version] 3.0\n".into(), 1, 1, "version `3.0`"),
         ("# Hz\n[Version] 2.0\n".into(), 1, 2, "first line"),
         ("# Hz\n[Reference] 50\n".into(), 1, 2, "belongs to files of version 2.0"),
