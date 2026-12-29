@@ -16,6 +16,7 @@ use rustscape_ir::Diagnostic;
 use rustscape_waves::{Harmonic, Sea, wave_number};
 
 use crate::assembled::Assembled;
+use crate::kept::HAS_ROOM;
 use crate::layout::Layout;
 use crate::lines::Hung;
 use crate::math::{
@@ -572,6 +573,9 @@ pub(crate) fn streams(
     poses: &[Frame],
     hung: Vec<Option<Hung>>,
 ) -> Result<Vec<Stream>, Diagnostic> {
+    if !HAS_ROOM {
+        return Ok(Vec::new());
+    }
     let resting = |segment: usize| resting(mechanism, layout, segment).unwrap_or(poses[segment]);
     let sea = mechanism.sea();
     let gravity = length(&mechanism.gravity);

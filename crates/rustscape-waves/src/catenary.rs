@@ -398,8 +398,10 @@ pub struct Holding {
     /// Six rows of the forces against six small motions, along and about the axes
     /// of the ground, in N/m, N and N*m. It is symmetric.
     pub stiffness: Matrix,
-    /// The force and the moment on the body at rest, in N and N*m.
-    pub force: [f64; 6],
+    /// The force on the body at rest in N.
+    pub force: [f64; 3],
+    /// The moment on it at rest in N*m, about the point that is at `rest`.
+    pub moment: [f64; 3],
 }
 
 impl Holding {
@@ -430,19 +432,19 @@ impl Holding {
                 error
             })?;
             let ahead = if far > 0.0 { [x / far, y / far] } else { [1.0, 0.0] };
-            let [[a, b], [c, d]] = hanging.growth;
+            let [[level, over], [under, upright]] = hanging.growth;
             // Friction on the seabed makes a small difference between both.
-            let mixed = f64::midpoint(b, c);
-            let aside = if far > 0.0 { hanging.horizontal / far } else { a };
+            let mixed = f64::midpoint(over, under);
+            let aside = if far > 0.0 { hanging.horizontal / far } else { level };
             let mut own_growth = [[0.0; 3]; 3];
             for i in 0..2 {
                 for k in 0..2 {
                     let same = if i == k { aside } else { 0.0 };
-                    own_growth[i][k] = same + (a - aside) * ahead[i] * ahead[k];
+                    own_growth[i][k] = same + (level - aside) * ahead[i] * ahead[k];
                 }
                 (own_growth[i][2], own_growth[2][i]) = (mixed * ahead[i], mixed * ahead[i]);
             }
-            own_growth[2][2] = d;
+            own_growth[2][2] = upright;
             let pull =
                 [-hanging.horizontal * ahead[0], -hanging.horizontal * ahead[1], -hanging.vertical];
             let arm: [f64; 3] = std::array::from_fn(|k| own.fairlead[k] - rest[k]);
@@ -464,7 +466,7 @@ impl Holding {
             for i in 0..3 {
                 for k in 0..3 {
                     let same = if i == k { inner } else { 0.0 };
-                    let both = 0.5 * (pull[i] * arm[k] + arm[i] * pull[k]);
+                    let both = f64::midpoint(pull[i] * arm[k], arm[i] * pull[k]);
                     stiffness[(3 + i, 3 + k)] += same - both;
                 }
             }
@@ -476,6 +478,7 @@ impl Holding {
                 (stiffness[(i, k)], stiffness[(k, i)]) = (mean, mean);
             }
         }
-        Ok(Self { stiffness, force })
+        let [x, y, z, roll, pitch, yaw] = force;
+        Ok(Self { stiffness, force: [x, y, z], moment: [roll, pitch, yaw] })
     }
 }

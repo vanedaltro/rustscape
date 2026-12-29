@@ -20,6 +20,7 @@ use rustscape_waves::Catenary;
 
 use crate::assembled::Assembled;
 use crate::joint::Joint;
+use crate::kept::{HAS_ROOM, miss};
 use crate::layout::Layout;
 use crate::mass::MassProperties;
 use crate::math::{Frame, Scalar, Vector, add, constant, dot, length, scale, sub, unit, zero};
@@ -310,8 +311,8 @@ impl MooringLine {
 
     /// The masses and pieces of the line. `gravity` is the size of that of the
     /// mechanism.
-    fn divided(&self, gravity: f64) -> (Vec<Mass>, Vec<Piece>) {
-        let mut masses = vec![Mass::default()];
+    fn divided(&self, gravity: f64) -> (Vec<Lump>, Vec<Piece>) {
+        let mut masses = vec![Lump::default()];
         let mut pieces = Vec::new();
         for (number, (own, count)) in self.sections.iter().zip(self.pieces()).enumerate() {
             let Section { length, rope, .. } = own;
@@ -319,7 +320,7 @@ impl MooringLine {
             // The mass that swings along a piece takes hardly any water along.
             let usual = DAMPED * length * (rope.stiffness * rope.mass).sqrt();
             let damping = rope.damping.unwrap_or(usual);
-            let half = Mass::half(rope, length, (self.density, gravity), self.bed.stiffness);
+            let half = Lump::half(rope, length, (self.density, gravity), self.bed.stiffness);
             for _ in 0..count {
                 pieces.push(Piece { length, stiffness: rope.stiffness, damping });
                 if let Some(last) = masses.last_mut() {
@@ -328,7 +329,7 @@ impl MooringLine {
                 masses.push(half);
             }
             if let (Some(clump), Some(last)) = (self.clumps.get(number), masses.last_mut()) {
-                last.join(&Mass::clump(clump, (self.density, gravity)));
+                last.join(&Lump::clump(clump, (self.density, gravity)));
             }
         }
         (masses, pieces)
@@ -355,7 +356,7 @@ impl MooringLine {
 
 /// What is known of one mass of a line, or of a knot.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
-struct Mass {
+struct Lump {
     /// In kg, without water.
     mass: f64,
     /// The mass of the water that it displaces, and that it takes along with motions
@@ -375,7 +376,7 @@ struct Mass {
     ground: f64,
 }
 
-impl Mass {
+impl Lump {
     /// Half of a piece.
     fn half(rope: &Rope, length: f64, (density, gravity): (f64, f64), bed: f64) -> Self {
         let length = 0.5 * length;
@@ -626,8 +627,8 @@ pub(crate) struct Tied {
 }
 
 impl Tied {
-    fn mass_in(&self, gravity: f64) -> Mass {
-        let mut own = Mass::clump(&self.knot.clump(), (self.knot.density, gravity));
+    fn mass_in(&self, gravity: f64) -> Lump {
+        let mut own = Lump::clump(&self.knot.clump(), (self.knot.density, gravity));
         // The body has its weight already.
         own.weight = 0.0;
         own
@@ -637,7 +638,7 @@ impl Tied {
 /// What is known of a line or of a knot before a run.
 #[derive(Debug, Clone)]
 pub(crate) struct Hung {
-    masses: Vec<Mass>,
+    masses: Vec<Lump>,
     pieces: Vec<Piece>,
     floor: Option<Floor>,
     /// Where all masses are at the start, and how the water moves there.
@@ -667,6 +668,7 @@ impl Hung {
     }
 
     /// What the line does for the states of its masses.
+    #[expect(clippy::too_many_lines, reason = "one step after the other for each mass")]
     #[inline(never)]
     fn act<T: Scalar>(
         &self,
@@ -687,10 +689,11 @@ impl Hung {
                 (seat.segment, own, place, speed)
             })
             .collect();
-        let inner = states.as_chunks::<6>().0.iter().map(|own| {
-            let [x, y, z, a, b, c] = own.clone();
-            ([x, y, z], [a, b, c])
-        });
+        let inner = states
+            .as_chunks::<6>()
+            .0
+            .iter()
+            .map(|own| (from_fn(|k| own[k].clone()), from_fn(|k| own[3 + k].clone())));
         let last = self.masses.len() - 1;
         let mut all: Vec<(Vector<T>, Vector<T>)> = Vec::with_capacity(self.masses.len());
         all.extend(ends.first().map(|(.., place, speed)| (place.clone(), speed.clone())));
@@ -809,6 +812,9 @@ pub(crate) fn hanging<'a, T: Scalar>(
     states: &mut dyn FnMut(&Wet, &Hung) -> Vec<T>,
     keep: &mut dyn FnMut(T) -> T,
 ) -> Vec<(&'a Wet, Hanging<T>)> {
+    if !HAS_ROOM {
+        return Vec::new();
+    }
     let mut swell = None;
     let mut found = Vec::new();
     for (wet, hung, seats) in all(own) {
@@ -836,6 +842,7 @@ pub(crate) fn hanging_at_start(
 /// Finds the shape of all lines at rest, and puts knots without a start there.
 /// Gives what is known of each item of the water that is a line or a knot, and a
 /// warning for lines that find no rest.
+#[expect(clippy::too_many_lines, reason = "the lists it makes refer to each other")]
 #[inline(never)]
 pub(crate) fn hang(
     mechanism: &Mechanism,
@@ -843,6 +850,9 @@ pub(crate) fn hang(
     poses: &[Frame],
     positions: &mut [f64],
 ) -> (Vec<Option<Hung>>, Vec<Diagnostic>) {
+    if !HAS_ROOM {
+        return (Vec::new(), Vec::new());
+    }
     let gravity = length(&mechanism.gravity);
     let depth = mechanism.floor();
     let mut found: Vec<Option<Hung>> = Vec::new();
@@ -958,7 +968,7 @@ pub(crate) fn hang(
     (found, notes)
 }
 
-fn hook(mass: &Mass, place: Vector, fixed: bool, floor: Option<&Floor>) -> Hook {
+fn hook(mass: &Lump, place: Vector, fixed: bool, floor: Option<&Floor>) -> Hook {
     Hook {
         place,
         fixed,
@@ -1007,7 +1017,7 @@ fn guess(
 /// The places of the masses of a line that is uniform and hangs in still water.
 fn drawn(
     own: &MooringLine,
-    (masses, pieces): (&[Mass], &[Piece]),
+    (masses, pieces): (&[Lump], &[Piece]),
     [first, second]: [Vector; 2],
     floor: Option<f64>,
 ) -> Vec<Vector> {
@@ -1059,7 +1069,7 @@ fn rest(
         let one = |((wet, own), places): ((&Wet, &Option<Hung>), &Vec<usize>)| {
             let calm = matches!(&wet.water, Water::Line(own) if own.calm);
             let Some(own) = own else { return Vec::new() };
-            let stream = |(k, mass): (&usize, &Mass)| match sea {
+            let stream = |(k, mass): (&usize, &Lump)| match sea {
                 Some(waves) if mass.displaced > 0.0 => waves.passing(hooks[*k].place, calm),
                 _ => Stream::default(),
             };
@@ -1104,7 +1114,7 @@ impl Assembled {
     pub fn line_start(&self, name: &str) -> Vec<Vector> {
         let own =
             all(self).find(|(wet, ..)| wet.name == name && matches!(wet.water, Water::Line(_)));
-        own.map(|(_, hung, _)| hung.places.clone()).unwrap_or_default()
+        own.map_or_else(Vec::new, |(_, hung, _)| hung.places.clone())
     }
 }
 
@@ -1120,6 +1130,10 @@ impl Mechanism {
     #[track_caller]
     pub fn mooring_line(&mut self, name: &str, mut line: MooringLine) {
         let origin = self.here();
+        if !HAS_ROOM {
+            miss(&mut self.waters);
+            return;
+        }
         line.mass = line.ended();
         self.waters.push(Wet { name: name.into(), water: Water::Line(Box::new(line)), origin });
     }
@@ -1136,8 +1150,12 @@ impl Mechanism {
         let joint = Joint::shifts().starting_at(&knot.start.unwrap_or_default());
         let joint = self.joint(&format!("{name}_joint"), BodyId::GROUND, body, joint);
         self.place = outer;
+        if !HAS_ROOM {
+            miss(&mut self.waters);
+            return body;
+        }
         let seat = (body, Frame::identity());
-        let added = Mass::clump(&knot.clump(), (knot.density, 1.0)).added[1];
+        let added = Lump::clump(&knot.clump(), (knot.density, 1.0)).added[1];
         let entry = |i: usize, k: usize| if i == k && i < 3 { added } else { 0.0 };
         let matrix = (0..6).map(|i| (0..6).map(|k| entry(i, k)).collect()).collect();
         let mass = AddedMass::new(&[seat], matrix);

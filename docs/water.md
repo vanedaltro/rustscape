@@ -176,9 +176,19 @@ The buoy goes with the current by 1 m to 4 m and stays there. `tension1` and `te
 
 **How many pieces.** The usual 20 are enough for the tension at rest within 1 % when a line is drawn out. A loose one is bent sharply where it leaves the seabed, and its pieces have to be shorter than a quarter of the level tension over the weight of a metre. Compare a run with twice as many.
 
-**Time.** A line is stiff: a pull runs through a chain at 2 km/s. The solver is implicit and need not follow that, so the accuracy asked for decides about its steps, and not the stiffness. `--rtol 1e-4 --atol 1e-6` is enough for lines. In this example it gave the tensions of the usual tolerances within 0.01 % in less than half of the time.
+**Time.** A pull runs through a chain at 2 km/s, and an explicit method has to follow it with steps of milliseconds. The solver here is implicit and takes the steps that the accuracy asks for, so choose that: `--rtol 1e-4 --atol 1e-6` is enough for lines. For the float of RM3 [below](#the-float-of-rm3-in-a-sea), 100 s of a sea of 200 waves took
 
-@@TIMES@@
+| Held by | Steps | Seconds of a processor |
+|---|---|---|
+| Nothing | 1,150 | 9 |
+| A `mooring` with a matrix | 1,230 | 10 |
+| Three chains, 10 pieces each | 3,700 | 23 |
+| Three chains, 20 pieces each | 5,610 | 30 |
+| The same, 40 pieces | 9,230 | 53 |
+| 20 pieces, ten times as stiff | 9,660 | 53 |
+| 20 pieces with the usual tolerances | 14,950 | 80 |
+
+With the usual tolerances the float was at the same place within 2 µm. So stiff lines do cost steps, about 1.7 times as many for ten times the stiffness, where an explicit method needs more than three times as many. The computer was busy with other work, so only the ratios count.
 
 What helps besides the tolerances: fewer pieces, `calm = true`, which leaves out the waves at the line but not the current, and a seabed that is not harder than needed. Every mass that touches the seabed costs small steps.
 
@@ -205,8 +215,7 @@ fn moor(m: &mut Mechanism, buoy: BodyId) -> Result<(), rustscape::Diagnostic> {
     ];
     let own = Holding::new(&lines, [0.0; 3], 40.0)?;
     let rows = (0..6).map(|row| own.stiffness.row(row).to_vec()).collect();
-    let [x, y, z, a, b, c] = own.force;
-    let matrix = Mooring::new(buoy, Frame::identity(), rows).pulling([x, y, z], [a, b, c]);
+    let matrix = Mooring::new(buoy, Frame::identity(), rows).pulling(own.force, own.moment);
     m.mooring("two", matrix);
 
     // The third one as a table over the distance and the height.

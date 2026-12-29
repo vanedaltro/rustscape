@@ -68,8 +68,7 @@ fn moor(m: &mut Mechanism, buoy: BodyId) -> Result<(), rustscape::Diagnostic> {
     ];
     let own = Holding::new(&lines, [0.0; 3], 40.0)?;
     let rows = (0..6).map(|row| own.stiffness.row(row).to_vec()).collect();
-    let [x, y, z, a, b, c] = own.force;
-    let matrix = Mooring::new(buoy, Frame::identity(), rows).pulling([x, y, z], [a, b, c]);
+    let matrix = Mooring::new(buoy, Frame::identity(), rows).pulling(own.force, own.moment);
     m.mooring("two", matrix);
 
     // The third one as a table over the distance and the height.

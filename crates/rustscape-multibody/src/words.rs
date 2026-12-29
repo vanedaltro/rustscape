@@ -1067,6 +1067,7 @@ fn shapes() -> Vec<Word> {
 const AXES_NAMED: [&str; 3] = ["x", "y", "z"];
 
 /// What a kind of item computes.
+#[expect(clippy::too_many_lines, reason = "it is a list")]
 fn results(class: ItemClass, name: &str) -> Vec<(String, String)> {
     let mut found = Vec::new();
     let mut add = |name: &str, text: &str| found.push((name.to_owned(), text.to_owned()));

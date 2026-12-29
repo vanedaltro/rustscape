@@ -18,6 +18,7 @@ use crate::contact::{Contact, Shape};
 use crate::curve::Curve;
 use crate::equations::{Domains, Nodes};
 use crate::joint::{Joint, Law, Limits};
+use crate::kept::{HAS_ROOM, miss};
 use crate::lines::{Knot, MooringLine, Rope};
 use crate::mass::MassProperties;
 use crate::math::{Frame, Vector};
@@ -1119,6 +1120,11 @@ impl Reader<'_> {
     }
 
     fn knot(&mut self, item: &Item) {
+        if !HAS_ROOM {
+            self.own.body(&item.name, MassProperties::point(1.0, [0.0; 3]));
+            miss(&mut self.own.waters);
+            return;
+        }
         let own = Settings(item);
         let mut made = Knot::new(own.needed("mass"))
             .with_volume(own.number("volume").unwrap_or(0.0), own.number("area").unwrap_or(0.0));
@@ -1241,25 +1247,30 @@ impl Reader<'_> {
         self.own.mooring_line(&item.name, line);
     }
 
-    fn contact(&mut self, item: &Item) {
-        if item.kind != "touch" {
-            // Without room for them, the compiler leaves out what reads them.
-            if crate::kept::lacks_room(&mut self.own.waters) {
-                return;
-            }
+    /// What water does, and what holds a body in it.
+    fn watery(&mut self, item: &Item) {
+        if !HAS_ROOM {
+            miss(&mut self.own.waters);
+            return;
         }
         match item.kind.as_str() {
-            "mooring" => return self.mooring(item),
-            "mooring_table" => return self.mooring_table(item),
-            "mooring_line" => return self.mooring_line(item),
-            "added_mass" => return self.added_mass(item),
-            "buoyancy" => return self.buoyancy(item),
-            "memory" => return self.memory(item),
-            "waves" => return self.waves(item),
-            "drag" => return self.drag(item),
-            "morison" => return self.morison(item),
-            "pressure" => return self.pressure(item),
-            _ => {}
+            "mooring" => self.mooring(item),
+            "mooring_table" => self.mooring_table(item),
+            "mooring_line" => self.mooring_line(item),
+            "added_mass" => self.added_mass(item),
+            "buoyancy" => self.buoyancy(item),
+            "memory" => self.memory(item),
+            "waves" => self.waves(item),
+            "drag" => self.drag(item),
+            "morison" => self.morison(item),
+            _ => self.pressure(item),
+        }
+    }
+
+    fn contact(&mut self, item: &Item) {
+        if item.kind != "touch" {
+            self.watery(item);
+            return;
         }
         let own = Settings(item);
         let mut sides = Vec::new();

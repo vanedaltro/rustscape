@@ -192,9 +192,9 @@ pub(crate) fn settle(hooks: &mut [Hook], struts: &[Strut]) -> f64 {
         for (number, k) in free.iter().enumerate() {
             let (own, height) = (&hooks[*k], places[*k][2]);
             let place = 3 * number + 2;
-            let (lift, half) = own.lift;
-            if lift != 0.0 && height.abs() < half {
-                matrix.add(place, place, lift / (2.0 * half));
+            let (rise, half) = own.lift;
+            if rise != 0.0 && height.abs() < half {
+                matrix.add(place, place, rise / (2.0 * half));
             }
             if let Some(own) = own.floor.filter(|own| height < own.height) {
                 let part = ((own.height - height) / own.soft).min(1.0);

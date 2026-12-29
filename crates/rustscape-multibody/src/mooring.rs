@@ -7,6 +7,7 @@ use std::array::from_fn;
 
 use rustscape_ir::Diagnostic;
 
+use crate::kept::{HAS_ROOM, miss};
 use crate::layout::Layout;
 use crate::math::{Frame, Matrix, Scalar, Spatial, Vector, dot, times, times_transposed};
 use crate::mechanism::{BodyId, Mechanism, invalid};
@@ -88,6 +89,7 @@ impl Mooring {
         self
     }
 
+    #[expect(clippy::many_single_char_names, reason = "they are rows and columns")]
     fn act<T: Scalar>(
         &self,
         (place, own): (&Frame<T>, &Moving<T>),
@@ -128,8 +130,8 @@ impl Mooring {
                 times_transposed(&self.rest.rotation.map(|row| row.map(T::from)), v)
             };
             let (shift, spin) = (inward(&own.at(&place.position)), inward(&own.speed.angular));
-            let ([a, b, c], [d, e, f]) = (shift, spin);
-            let speed = [a, b, c, d, e, f].map(&mut *keep);
+            let speed: [T; 6] =
+                from_fn(|k| keep(if k < 3 { shift[k].clone() } else { spin[k - 3].clone() }));
             let brake: [T; 6] = from_fn(|i| keep(row(&self.damping, false, i, &speed)));
             let pairs = brake.iter().zip(&speed);
             taken = pairs.fold(taken, |sum, (f, v)| sum + f.clone() * v.clone());
@@ -412,6 +414,7 @@ impl MooringTable {
 /// Slopes at points of a curve that neither rises nor falls more than its points
 /// do: the harmonic mean of both sides, or zero at a corner. After F. N. Fritsch
 /// and J. Butland, SIAM J. Sci. Stat. Comput. 5, 300 (1984).
+#[expect(clippy::many_single_char_names, reason = "as in the paper")]
 fn slopes(x: &[f64], y: &[f64]) -> Vec<f64> {
     let steps: Vec<f64> =
         x.windows(2).zip(y.windows(2)).map(|(x, y)| (y[1] - y[0]) / (x[1] - x[0])).collect();
@@ -454,8 +457,8 @@ struct Cell<T> {
 
 impl<T: Scalar> Cell<T> {
     fn new(list: &[f64], x: &T, keep: &mut dyn FnMut(T) -> T) -> Self {
-        let inner = &list[1..list.len() - 1];
-        let past: Vec<T> = inner.iter().map(|own| keep(x.clone() - T::from(*own))).collect();
+        let middle = &list[1..list.len() - 1];
+        let past: Vec<T> = middle.iter().map(|own| keep(x.clone() - T::from(*own))).collect();
         let (zero, one) = (T::from(0.0), T::from(1.0));
         let mut own = Self {
             past,
@@ -465,35 +468,35 @@ impl<T: Scalar> Cell<T> {
         };
         let first = keep(own.pick(0, &|k| T::from(list[k])));
         own.width = keep(own.pick(0, &|k| T::from(list[k + 1] - list[k])));
-        let part = keep((x.clone() - first) / own.width.clone());
-        let near = (part.clone()).if_positive_quietly(part.clone(), zero);
-        let near = keep((near.clone() - one.clone()).if_positive_quietly(one.clone(), near));
-        let more = keep(part - near.clone());
+        let way = keep((x.clone() - first) / own.width.clone());
+        let within = way.clone().if_positive_quietly(way.clone(), zero);
+        let ahead = keep((within.clone() - one.clone()).if_positive_quietly(one.clone(), within));
+        let more = keep(way - ahead.clone());
         let n = |x: f64| T::from(x);
-        let left = keep(one.clone() - near.clone());
-        let both = keep(near.clone() * left.clone());
+        let left = keep(one.clone() - ahead.clone());
+        let both = keep(ahead.clone() * left.clone());
         let steep = keep(n(6.0) * both.clone() / own.width.clone());
         let ends = [
-            keep(left.clone() * left.clone() * (one.clone() + n(2.0) * near.clone())),
-            keep(near.clone() * near.clone() * (n(3.0) - n(2.0) * near.clone())),
+            keep(left.clone() * left.clone() * (one.clone() + n(2.0) * ahead.clone())),
+            keep(ahead.clone() * ahead.clone() * (n(3.0) - n(2.0) * ahead.clone())),
         ];
         let inner = [
             keep(own.width.clone() * both.clone() * left.clone()),
-            keep(-(own.width.clone() * both * near.clone())),
+            keep(-(own.width.clone() * both * ahead.clone())),
         ];
         let bend = [
-            keep(left.clone() * (one - n(3.0) * near.clone())),
-            keep(near.clone() * (n(3.0) * near - n(2.0))),
+            keep(left.clone() * (one - n(3.0) * ahead.clone())),
+            keep(ahead.clone() * (n(3.0) * ahead - n(2.0))),
         ];
-        let [first, last] = ends;
+        let [start, end] = ends;
         let [rise, fall] = inner;
-        let [start, end] = bend;
-        own.slopes = [[-steep.clone(), start], [steep, end]];
-        let beyond = keep(more * own.width.clone());
-        let on = |value: T, slope: &T| value + beyond.clone() * slope.clone();
+        let [leaving, arriving] = bend;
+        own.slopes = [[-steep.clone(), leaving], [steep, arriving]];
+        let excess = keep(more * own.width.clone());
+        let on = |value: T, slope: &T| value + excess.clone() * slope.clone();
         own.values = [
-            [on(first, &own.slopes[0][0]), on(rise, &own.slopes[0][1])],
-            [on(last, &own.slopes[1][0]), on(fall, &own.slopes[1][1])],
+            [on(start, &own.slopes[0][0]), on(rise, &own.slopes[0][1])],
+            [on(end, &own.slopes[1][0]), on(fall, &own.slopes[1][1])],
         ];
         own.values = own.values.map(|pair| pair.map(&mut *keep));
         own
@@ -586,6 +589,10 @@ impl Mechanism {
     #[track_caller]
     pub fn mooring(&mut self, name: &str, mooring: Mooring) {
         let origin = self.here();
+        if !HAS_ROOM {
+            miss(&mut self.waters);
+            return;
+        }
         self.waters.push(Wet {
             name: name.into(),
             water: Water::Mooring(Box::new(mooring)),
@@ -599,6 +606,10 @@ impl Mechanism {
     #[track_caller]
     pub fn mooring_table(&mut self, name: &str, table: MooringTable) {
         let origin = self.here();
+        if !HAS_ROOM {
+            miss(&mut self.waters);
+            return;
+        }
         let corners = if table.problem().is_none() { table.corners() } else { Vec::new() };
         let water = Water::Table(Box::new((table, corners)));
         self.waters.push(Wet { name: name.into(), water, origin });

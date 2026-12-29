@@ -148,7 +148,7 @@ fn a_sea_needs_a_soft_start_and_free_bodies_a_mooring() {
     let sea = ["--sea", "jonswap", "--height", "0.5", "--period", "5 s", "--count", "40"];
     let base = [&["waves", "write", &file, "--error", "0.05"][..], &sea].concat();
     let done = here.run(&[&base[..], &["-o", "buoy.scape"]].concat()).with(0);
-    assert!(done.errors.contains("`--soft-start '30 s'`"), "{done:?}");
+    assert!(done.errors.contains("`--soft-start '20 s'`"), "{done:?}");
     assert!(!done.errors.contains("mooring"), "{done:?}");
     let soft = ["--soft-start", "30 s", "--mechanism"];
     let heave = ["--motions", "heave", "-o", "heave.scape"];

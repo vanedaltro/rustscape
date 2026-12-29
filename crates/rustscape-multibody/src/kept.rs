@@ -8,13 +8,17 @@
 //! which can load an engine that has all parts.
 
 #[cfg(feature = "water")]
-pub(crate) use whole::lacks_room;
+pub(crate) use whole::miss;
 #[cfg(feature = "water")]
 pub use whole::{Kept, lacks_water};
 #[cfg(not(feature = "water"))]
-pub(crate) use without::lacks_room;
+pub(crate) use without::miss;
 #[cfg(not(feature = "water"))]
 pub use without::{Kept, lacks_water};
+
+/// Whether anything can be put in a [`Kept`] list. Code behind this constant is not
+/// even translated without the feature.
+pub(crate) const HAS_ROOM: bool = cfg!(feature = "water");
 
 #[cfg(feature = "water")]
 mod whole {
@@ -38,11 +42,8 @@ mod whole {
         }
     }
 
-    /// Whether nothing can be put in the list. Without room, it remembers that
-    /// something was to be there.
-    pub(crate) const fn lacks_room<T>(_: &mut Kept<T>) -> bool {
-        false
-    }
+    /// Remembers that something was to be in the list, if it has no room.
+    pub(crate) const fn miss<T>(_: &mut Kept<T>) {}
 
     impl<T> From<Vec<T>> for Kept<T> {
         fn from(list: Vec<T>) -> Self {
@@ -97,12 +98,10 @@ mod without {
         }
     }
 
-    /// Whether nothing can be put in the list. Without room, it remembers that
-    /// something was to be there.
-    pub(crate) fn lacks_room<T>(own: &mut Kept<T>) -> bool {
+    /// Remembers that something was to be in the list, if it has no room.
+    pub(crate) fn miss<T>(own: &mut Kept<T>) {
         own.missing = true;
         LACKS.store(true, Ordering::Relaxed);
-        true
     }
 
     impl<T> From<Vec<T>> for Kept<T> {

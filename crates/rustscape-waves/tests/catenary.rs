@@ -40,8 +40,9 @@ fn three_lines_hold_a_platform_as_published() {
         near(k[(row, column)], known, 1.5e-3);
     }
     near(own.force[2], -1.607e6, 1e-3);
-    for k in [0, 1, 3, 4, 5] {
-        assert!(own.force[k].abs() < 1e-3, "{:?}", own.force);
+    let [x, y, _] = own.force;
+    for x in [x, y].into_iter().chain(own.moment) {
+        assert!(x.abs() < 1e-3, "{own:?}");
     }
 }
 
@@ -190,7 +191,8 @@ fn a_matrix_is_the_change_of_the_forces() {
             MooredLine { fairlead, ..own }
         });
         let at = std::array::from_fn(|k| rest[k] + h * motion[k]);
-        Holding::new(&moved, at, depth).unwrap().force
+        let own = Holding::new(&moved, at, depth).unwrap();
+        [own.force, own.moment].concat()
     };
     // The moment is that along fixed axes. Its slope has a part of the moment at
     // rest that no energy has, which a symmetric matrix shares between both sides.

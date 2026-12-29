@@ -354,7 +354,7 @@ fn a_falling_line_loses_what_it_says() {
     near(lost, missing, 2e-3 * missing);
 }
 
-/// A line whose upper end is moved, against a run of MoorDyn 2.7.2 of the project
+/// A line whose upper end is moved, against a run of `MoorDyn` 2.7.2 of the project
 /// `FloatingArrayDesign/MoorDyn` with its own method of Runge and Kutta and steps of
 /// 0.5 ms. Steps of 1 ms give the same digits but for the last one. The line is
 /// one of OC3-Hywind, with 20 pieces in both programs. The numbers are the tensions
@@ -404,11 +404,13 @@ fn a_moved_line_does_what_it_does_in_moordyn() {
     assert!(worst[0] < 0.05 && worst[1] < 40.0, "{worst:?}");
 }
 
+type Change<'c> = &'c dyn Fn(&mut Mechanism);
+
 #[test]
 fn mistakes_are_told() {
     let rope = Rope::new(20.0, 0.05, 1e7);
     let line = || MooringLine::new((GROUND, [30.0, 0.0, -20.0]), (GROUND, [0.0; 3]));
-    let wrong = |change: &dyn Fn(&mut Mechanism)| {
+    let wrong = |change: Change| {
         let mut m = Mechanism::new("m");
         let ball = m.body("ball", MassProperties::sphere(10.0, 1.0));
         m.joint("free", GROUND, ball, Joint::free());
@@ -416,7 +418,7 @@ fn mistakes_are_told() {
         text(&m.assemble().unwrap_err())
     };
     let body = BodyId::GROUND;
-    let cases: [(&dyn Fn(&mut Mechanism), &str); 11] = [
+    let cases: [(Change, &str); 11] = [
         (&|m| m.mooring_line("a", line()), "needs a section"),
         (&|m| m.mooring_line("a", line().section(-1.0, rope)), "above zero"),
         (
