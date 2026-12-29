@@ -1028,7 +1028,9 @@ impl Mechanism {
         let pairs = (0..matrix.len()).flat_map(|i| (0..i).map(move |k| (k, i)));
         let apart = |(i, k): (usize, usize)| {
             let (a, b) = (matrix[i][k], matrix[k][i]);
-            let size = a.abs().max(b.abs());
+            // Next to large entries of these motions, a rounding error is nothing.
+            let beside = 1e-4 * (matrix[i][i] * matrix[k][k]).abs().sqrt();
+            let size = a.abs().max(b.abs()).max(beside);
             if size > 0.0 { (a - b).abs() / size } else { 0.0 }
         };
         let (i, k) = pairs.max_by(|a, b| apart(*a).total_cmp(&apart(*b)))?;

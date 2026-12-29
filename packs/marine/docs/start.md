@@ -57,6 +57,8 @@ rustscape waves write docs/examples/water/sphere --repair --error 0.03 --sea jon
 
 The [functions in `tuning`](marine.tuning.passive_damping) need the added mass and the damping at the frequency of the wave. [`memory_at`](marine.tuning.memory_at) computes both from the matrices `change`, `feel` and `give` in the text of `ball`. Add its first result to `mass + added`.
 
+A body that `rustscape waves write` makes says what it stores and what the waves give and take, so `rustscape run --energy` accounts for all energy from the waves to the load. Without `--soft-start` the waves begin at once, and the first swings are those of a push that no sea has.
+
 ## Which control
 
 **Passive.** The force is a damping times the velocity. In one regular wave, the best damping is `sqrt(R^2 + (w (m + A) - k/w)^2)`, where `R` is the damping by the waves that the body makes. `passive_damping` has this formula, and `load_resistance` finds the resistor that gives a generator this damping.
@@ -107,7 +109,7 @@ Not covered are
 - the shape of the body above and below the surface, once it moves by more than a fifth of its size: the run warns then,
 - friction and eddies of the water, which grow with the square of the velocity. A mechanism can have drag,
 - waves that break, slam or wash over the body, and a body that leaves the water,
-- slow forces that push a body away, and moorings,
+- slow forces that push a body away. The bodies here move up and down only, so nothing has to hold them. A mechanism that floats freely can have moorings, also chains that move by themselves: the guide on bodies in water (`docs/water.md`) has an example,
 - other bodies nearby, unless their coefficients were computed together.
 
 ## How it was checked

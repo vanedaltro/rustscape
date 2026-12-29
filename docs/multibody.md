@@ -252,6 +252,7 @@ end
 | `shoulder.effort` | What a given motion takes; with a number if the joint has several motions |
 | `board_1.fx`, ..., `board_1.tz` | Force and torque in a section of a [beam](#beams) |
 | `lift.energy` | What a [buoyancy](#bodies-in-water) stores, zero at rest |
+| `chain.tension1`, `chain.tension2`, `chain.x3` | The forces at both ends of a [mooring line](#moorings), and the place of its third mass |
 | `wake.x1`, ..., `wake.power` | States of a memory of the water, and the power that it takes from the bodies |
 | `rope.tension`, `gears.load` | Effort of a cable, or of a gear, rack, belt or screw |
 
@@ -406,6 +407,34 @@ end
 - A `morison` piece with `displaced` on the same volume counts the undisturbed waves twice. Nothing checks this.
 - The [account of energy](language/reference.md#energy) counts the work of this pressure as lost, and as a gain when it comes back.
 - `floating_energy` does not have it.
+
+### Moorings
+
+What holds a floating body. The guide on [bodies in water](water.md#moorings) has a whole example and says which one to take.
+
+| Text | Rust | Is |
+|---|---|---|
+| `mooring` | `mooring`, `Mooring` | Matrices for the force on a body against its shift and its turn from rest |
+| `mooring_table` | `mooring_table`, `MooringTable` | A line without mass whose force is a table over the distance and the height |
+| `mooring_line` | `mooring_line`, `MooringLine`, `Rope` | A line that moves, as masses with elastic pieces between them |
+| `knot` | `knot`, `Knot` | A body where lines meet, or a weight or a float on a line. It is in `bodies` and needs no joint |
+
+**`mooring`** holds the point `at` of the body where `rest` says, along the axes that `rest_turn` turns. All numbers are along these axes. A stiffness has to be symmetric, or the mooring would give out energy without end; `symmetric = true` takes the mean of both sides. The matrices of tools for catenaries often are a little uneven, because the moment at rest is a part of them.
+
+**`mooring_table`** pulls the point `at` towards its anchor. Between the points of the table the force is smooth, and it comes from an energy, so nothing is won on a way around. With `heights`, the forces `level` and `down` have to fit each other for that: if they are apart by more than 5 %, that is an error. Beyond the table the force goes on evenly, with a warning.
+
+**`mooring_line`** goes from a body, a `knot` or `ground` to another one. It has one or more sections, each with its length, mass, diameter and stiffness, and `weights` with `volumes` may hang where two sections meet. On it act
+
+- tension, never a push, with a damping inside of the material;
+- its weight, the lift of the water, and the mass of the water that it takes along;
+- drag along the line and across it, by the speed of the water in the waves and the current against its own;
+- the seabed at `depth`, with stiffness, braking and friction. It pushes up only.
+
+The surface of the water is at `z = 0`, and gravity points down. A line can leave the water; it then has neither lift nor drag there. What moves with a body at an end of a line, half of a piece, is a part of the mass of that body, the same in all directions.
+
+`energy = true` records what a line stores and loses. Both depend on all of its masses, and a run then takes up to twice the time. The [account of energy](language/reference.md#energy) of a mechanism with ports has them in any case.
+
+Lines are not drawn in the pictures of a mechanism yet.
 
 ## Moments without a run
 

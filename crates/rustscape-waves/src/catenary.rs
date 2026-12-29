@@ -469,6 +469,13 @@ impl Holding {
                 }
             }
         }
+        // Sums have small errors, and only a matrix that is even gives back all.
+        for i in 0..6 {
+            for k in 0..i {
+                let mean = f64::midpoint(stiffness[(i, k)], stiffness[(k, i)]);
+                (stiffness[(i, k)], stiffness[(k, i)]) = (mean, mean);
+            }
+        }
         Ok(Self { stiffness, force })
     }
 }

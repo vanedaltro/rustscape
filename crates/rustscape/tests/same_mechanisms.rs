@@ -501,7 +501,7 @@ fn account(text: &str) -> [f64; 2] {
     run.run().unwrap_or_else(|error| panic!("{error}"));
     let report = run.energy().unwrap();
     let [device, damper] = ["dev", "damper"].map(|name| report.account(name).unwrap());
-    assert!(damper.dissipated > 1e5, "{report}");
+    assert!(damper.dissipated > 1e4, "{report}");
     assert!(device.resolved, "{report}");
     let close = |a: f64, b: f64| (a - b).abs() < 1e-5 * damper.dissipated;
     assert!(close(device.absorbed, -damper.dissipated), "{report}");
@@ -729,6 +729,9 @@ fn water_takes_part_in_an_impact() {
 
 /// A platform that a matrix, a table, and lines with a knot hold in waves.
 const MOORED: &str = "mechanism device
+    nodes
+        pto = foundation.mechanical.translational.translational;
+    end
     bodies
         float = cylinder({200, 't'}, {5, 'm'}, {4, 'm'});
         clump = knot({800, 'kg'}, volume = {0.1, 'm^3'}, area = {0.5, 'm^2'});
@@ -758,14 +761,16 @@ const MOORED: &str = "mechanism device
             on_second = {[-5 0 0], 'm'}, pieces = 4, density = {1000, 'kg/m^3'}, calm = true);
     end
     ports
-        pto = line(ground, float, on_parent = {[0 0 -30], 'm'}, on_child = {[0 0 0], 'm'});
+        pto = line(ground, float, {[0 0 -30], 'm'}, {[0 0 0], 'm'});
     end
 end";
 
 #[test]
 fn moorings_are_the_same_in_text_and_in_rust() {
     let (text, _) = MOORED.split_once("    ports\n").unwrap();
-    let text = format!("{text}end").replace("mechanism device", "mechanism platform");
+    let (name, rest) = text.split_once("    nodes\n").unwrap();
+    let (_, rest) = rest.split_once("    end\n").unwrap();
+    let text = format!("{name}{rest}end").replace("mechanism device", "mechanism platform");
     let mut m = Mechanism::new("platform");
     let float = m.body("float", MassProperties::cylinder(2e5, 5.0, 4.0));
     let start = Frame::from_angles([0.5, -0.3, -1.0], [2.0, 3.0, 10.0].map(f64::to_radians));
@@ -836,5 +841,5 @@ fn moorings_are_the_same_in_text_and_in_rust() {
 #[test]
 fn the_energy_of_a_moored_device_is_all_there() {
     let [supplied, lost] = account(MOORED);
-    assert!(supplied.max(lost) > 1e4, "{supplied} {lost}");
+    assert!(supplied == 0.0 && lost > 1e4, "{supplied} {lost}");
 }

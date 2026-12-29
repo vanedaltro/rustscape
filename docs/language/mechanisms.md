@@ -192,6 +192,18 @@ A body with the mass and the shape of another one, for parts that are used sever
 
 A body without mass, for a joint made of several.
 
+### `knot`
+
+A place where mooring lines meet, a weight or a float: a body that moves freely without turning. It needs no joint; its place is recorded as the positions `q1`, `q2` and `q3` of `<name>_joint`.
+
+| Setting | Takes | Meaning |
+|---|---|---|
+| `mass`, needed | A number in `kg` | Its mass. |
+| `volume` | A number in `m^3` | The water that it displaces, which lifts it. |
+| `area` | A number in `m^2` | Its area times its coefficient of drag. |
+| `density` | A number in `kg/m^3` | The density of the water; 1025 kg/m^3 if left out. |
+| `start` | 3 numbers in `m` | Where it starts. If left out, where all lines are at rest while the other bodies are held. |
+
 ### `world`
 
 What does not move. Only `ground` is of this kind, and it exists by itself.
@@ -1011,6 +1023,91 @@ The pressure of the undisturbed sea on the real surface of a body, up to the sur
 | `fy` | Force along y |
 | `fz` | Force along z |
 | `power` | What it takes from the body |
+
+### `mooring`
+
+Holds a body near a position of rest, by matrices with three rows each. All forces are along the axes of rest and against the motion, and come on top of `force` and `moment`. A turn counts as the sine of its angle times its axis. What is left out is zero.
+
+| Setting | Takes | Meaning |
+|---|---|---|
+| `body`, needed | A body | The body. |
+| `stiffness` | Rows of 3 numbers in `N/m` | The force for a shift. |
+| `coupling` | Rows of 3 numbers in `N/rad` | The force for a turn. The moment for a shift follows from it. |
+| `turning` | Rows of 3 numbers in `N*m/rad` | The moment for a turn. |
+| `force` | 3 numbers in `N` | The force on the body at rest. |
+| `moment` | 3 numbers in `N*m` | The moment on the body at rest. |
+| `force_v` | Rows of 3 numbers in `N*s/m` | The force for a velocity. |
+| `force_w` | Rows of 3 numbers in `N*s/rad` | The force for an angular velocity. |
+| `moment_v` | Rows of 3 numbers in `N*s` | The moment for a velocity. |
+| `moment_w` | Rows of 3 numbers in `N*m*s/rad` | The moment for an angular velocity. |
+| `at` | 3 numbers in `m` | The point on the body for which this holds. |
+| `turn` | 3 numbers in `rad` | Turns of the axes of rest on the body about the fixed axes x, y and z, one after the other: roll, pitch, yaw. |
+| `rest` | 3 numbers in `m` | Where that point is at rest, seen from the ground. |
+| `rest_turn` | 3 numbers in `rad` | Turns of these axes at rest about the fixed axes x, y and z, one after the other: roll, pitch, yaw. All numbers are along them. |
+| `symmetric` | `true` or `false` | Whether to take the mean of both sides of the diagonal of the stiffness; if not, one that is not symmetric is a mistake. |
+
+| Result | Meaning |
+|---|---|
+| `energy` | What it stores |
+| `power` | What its damping takes from the body |
+
+### `mooring_table`
+
+Holds a body with a line whose force follows from the distance to its anchor. Between the points of the table the force is smooth and gives back all that it takes. The line has no mass and no drag.
+
+| Setting | Takes | Meaning |
+|---|---|---|
+| `body`, needed | A body | The body. |
+| `anchor`, needed | 3 numbers in `m` | Where the anchor is on the ground. |
+| `distances`, needed | Numbers in `m` | Level distances from the anchor, rising. |
+| `level`, needed | Numbers in `N` | The force towards the anchor at each distance. With `heights`, the values for the first height, then those for the second one, and so on, in a single row. |
+| `heights` | Numbers in `m` | Heights above the anchor, rising. |
+| `down` | Numbers in `N` | The force downwards, in the same order. It needs `heights`. |
+| `at` | 3 numbers in `m` | Where the line is on the body; its origin if left out. |
+
+| Result | Meaning |
+|---|---|
+| `energy` | What it stores |
+| `power` | What its damping takes from the body |
+
+### `mooring_line`
+
+A chain, a rope or a wire that moves by itself in the water: masses joined by elastic pieces, with weight, lift, drag, the water that they take along, and the seabed. It starts at rest. The surface of the water is at z = 0.
+
+| Setting | Takes | Meaning |
+|---|---|---|
+| `first`, needed | A body | Where it begins: a body, a `knot`, or `ground` for an anchor. |
+| `second`, needed | A body | Where it ends. |
+| `length`, needed | Numbers in `m` | Its length without tension, or that of each section. |
+| `mass`, needed | Numbers in `kg/m` | The mass of a metre outside of the water. One number for the whole line, or one for each section. |
+| `diameter`, needed | Numbers in `m` | The diameter of a round rope with the same volume. One number for the whole line, or one for each section. |
+| `stiffness`, needed | Numbers in `N` | The tension that would double its length: Young's modulus times area. One number for the whole line, or one for each section. |
+| `on_first` | 3 numbers in `m` | The point on the first body. |
+| `on_second` | 3 numbers in `m` | The point on the second body. |
+| `damping` | Numbers in `N*s` | The tension for a stretching of one per second. If left out, 80 % of that at which a piece just does not swing by itself. One number for the whole line, or one for each section. |
+| `drag` | Rows of 2 numbers | The coefficients of drag along the line, for its skin, and across it, for its diameter: one row, or one for each section; `[0.01 1.2]` if left out. |
+| `added` | Rows of 2 numbers | The coefficients of added mass along the line and across it, in the same way; `[0 1]` if left out. |
+| `pieces` | Numbers | Into how many pieces it is divided, or each of its sections; 20 for all if left out. |
+| `weights` | Numbers in `kg` | The masses that hang where a section ends and the next one begins. |
+| `volumes` | Numbers in `m^3` | Their volumes. With much volume they are floats. |
+| `areas` | Numbers in `m^2` | Their areas times their coefficients of drag. |
+| `density` | A number in `kg/m^3` | The density of the water; 1025 kg/m^3 if left out. |
+| `depth` | A number in `m` | How deep the seabed is; that of `waves` if left out. |
+| `ground_stiffness` | A number in `N/m^3` | The pressure of the seabed for each metre that the line sinks in; 3e5 N/m^3 if left out. |
+| `ground_braking` | A number in `s/m` | How much the seabed brakes; 10 s/m if left out. |
+| `friction` | A number | The coefficient of friction on the seabed; zero if left out. |
+| `calm` | `true` or `false` | Whether to leave out the motion of the water in the waves, which saves much time in a sea of many waves. The current stays. |
+| `energy` | `true` or `false` | Whether to record `energy` and `power`, which can double the time of a run. The account of energy of the mechanism has both in any case. |
+
+| Result | Meaning |
+|---|---|
+| `x1` | Place of its first point behind the first end along x; the others follow as `x2` and so on |
+| `y1` | Place of its first point behind the first end along y; the others follow as `y2` and so on |
+| `z1` | Place of its first point behind the first end along z; the others follow as `z2` and so on |
+| `tension1` | Size of the force at its first end |
+| `tension2` | Size of the force at its second end |
+| `energy` | What it stores in its motion, its stretching and its height, with `energy = true` |
+| `power` | What it loses, less what the water gives to it, with `energy = true` |
 
 ## Shapes of contacts
 
