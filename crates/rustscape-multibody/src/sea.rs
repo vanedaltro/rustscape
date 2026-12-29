@@ -18,10 +18,11 @@ use rustscape_waves::{Harmonic, Sea, wave_number};
 use crate::assembled::Assembled;
 use crate::layout::Layout;
 use crate::math::{
-    Frame, Scalar, Spatial, Vector, add, constant, cross, dot, scale, sub, times, times_transposed,
-    unit, zero,
+    Frame, Scalar, Spatial, Vector, add, constant, cross, dot, length, scale, sub, times,
+    times_transposed, unit, zero,
 };
 use crate::mechanism::{BodyId, Mechanism, invalid};
+use crate::pressure::{Pressing, pushed, remaining};
 use crate::water::{AddedMass, Water, Wet, resting, seat_of};
 use crate::world::{Loads, Moving, carrier};
 
@@ -40,11 +41,11 @@ const SLOW: f64 = 1e-6;
 /// the body rests, so a body that drifts far still gets the waves of that place.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Waves {
-    sea: Sea,
+    pub(crate) sea: Sea,
     pub(crate) seats: Vec<(BodyId, Frame)>,
     /// For each body six rows with a part for the cosine and one for the sine of
     /// each wave.
-    forces: Vec<[Vec<f64>; 2]>,
+    pub(crate) forces: Vec<[Vec<f64>; 2]>,
     /// Whether the forces had the waves of the sea.
     fits: bool,
     current: Vector,
@@ -144,14 +145,19 @@ impl Waves {
 }
 
 /// Two parts of a sum of waves: those with the cosines and those with the sines.
-type Parts = [Vec<f64>; 2];
+pub(crate) type Parts = [Vec<f64>; 2];
 
-/// How the water moves at a place where something rests.
+/// What is known of the water before a run for one item: how it moves at the place
+/// where that rests, and more for some.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Stream {
     speeds: [Parts; 3],
     changes: [Parts; 3],
     current: Vector,
+    /// The forces of [`Waves`] that no [`Pressure`] has.
+    forces: Vec<Parts>,
+    /// The surface of a [`Pressure`].
+    pressing: Option<Box<Pressing>>,
 }
 
 /// Damping of a body by the water that its speed causes, with one part that
@@ -268,13 +274,13 @@ pub(crate) enum Seen {
 
 /// The cosine and the sine of each wave at a time, and how far the sea has
 /// grown.
-struct Swell<T> {
+pub(crate) struct Swell<T> {
     turns: Vec<[T; 2]>,
     grown: T,
 }
 
 impl<T: Scalar> Swell<T> {
-    fn new(sea: &Sea, time: &T, keep: &mut dyn FnMut(T) -> T) -> Self {
+    pub fn new(sea: &Sea, time: &T, keep: &mut dyn FnMut(T) -> T) -> Self {
         let turn = |own: &rustscape_waves::Wave| {
             let angle = keep(T::from(own.frequency) * time.clone());
             [keep(angle.clone().cos()), keep(angle.sin())]
@@ -293,7 +299,7 @@ impl<T: Scalar> Swell<T> {
 
     /// The sum of all waves with their parts. Its tree is shallow, so that long
     /// sums do no harm.
-    fn sum(&self, [cosines, sines]: &Parts) -> T {
+    pub fn sum(&self, [cosines, sines]: &Parts) -> T {
         fn total<T: Scalar>(list: &[([f64; 2], &[T; 2])]) -> T {
             match list {
                 [] => T::from(0.0),
@@ -324,7 +330,7 @@ impl Waves {
         &self,
         (mechanism, layout, wet): (&Mechanism, &Layout, &'a Wet),
         moving: &[Option<Moving<T>>],
-        swell: &Swell<T>,
+        (forces, swell): (&[Parts], &Swell<T>),
         keep: &mut dyn FnMut(T) -> T,
     ) -> Felt<'a, T> {
         let parts = self.sea.waves.iter().map(|own| {
@@ -334,7 +340,7 @@ impl Waves {
         let (cosines, sines) = parts.unzip();
         let mut seen = vec![("surface".to_owned(), Seen::Height, swell.sum(&[cosines, sines]))];
         let (mut loads, mut given) = (Vec::new(), T::from(0.0));
-        for ((body, frame), rows) in self.seats.iter().zip(self.forces.as_chunks::<6>().0) {
+        for ((body, frame), rows) in self.seats.iter().zip(forces.as_chunks::<6>().0) {
             let six: [T; 6] = from_fn(|k| keep(swell.sum(&rows[k])));
             let name = &mechanism.bodies[body.0].name;
             for (k, value) in six.iter().enumerate() {
@@ -474,13 +480,22 @@ pub(crate) fn flows<'a, T: Scalar>(
     for (wet, stream) in mechanism.waters.iter().zip(&own.streams) {
         match (&wet.water, &swell) {
             (Water::Waves(waves), Some(swell)) => {
-                found.push(waves.push((mechanism, layout, wet), moving, swell, keep));
+                found.push(waves.push(
+                    (mechanism, layout, wet),
+                    moving,
+                    (&stream.forces, swell),
+                    keep,
+                ));
             }
             (Water::Drag(drag), _) => {
                 found.push(drag.act((layout, wet), moving, stream.current, keep));
             }
             (Water::Morison(piece), _) => {
                 found.push(piece.act((layout, wet), moving, (stream, swell.as_ref()), keep));
+            }
+            (Water::Pressure(surface), _) => {
+                let Some(pressing) = &stream.pressing else { continue };
+                found.push(pressing.act((surface, layout, wet), moving, swell.as_ref(), keep));
             }
             _ => {}
         }
@@ -495,16 +510,39 @@ pub(crate) fn streams(
     layout: &Layout,
     poses: &[Frame],
 ) -> Result<Vec<Stream>, Diagnostic> {
-    let Some((sea, waves)) = mechanism.sea() else {
-        return Ok(vec![Stream::default(); mechanism.waters.len()]);
-    };
     let resting = |segment: usize| resting(mechanism, layout, segment).unwrap_or(poses[segment]);
-    let one = |wet: &Wet| {
+    let sea = mechanism.sea();
+    let gravity = length(&mechanism.gravity);
+    let mut surfaces = Vec::new();
+    for wet in &mechanism.waters {
+        let Water::Pressure(own) = &wet.water else { continue };
+        let seat = seat_of(layout, &own.seat);
+        let rest = seat.segment.map_or_else(Frame::identity, resting);
+        let linear = sea.is_some_and(|(_, waves)| pushed(layout, waves, own.seat.0).is_some());
+        let pressing = Pressing::new(
+            own,
+            (&seat.frame, &rest),
+            (sea.map(|(_, own)| &own.sea), linear),
+            gravity,
+        )
+        .map_err(|error| error.at(&wet.origin, "acts on this shape"))?;
+        surfaces.push((&**own, pressing, rest));
+    }
+    let forces = sea.map_or(Vec::new(), |(_, own)| remaining(layout, own, &surfaces));
+    let mut surfaces = surfaces.into_iter().map(|(_, own, _)| own);
+    let mut one = |wet: &Wet| {
         let seat = match &wet.water {
             Water::Drag(own) => &own.seat,
             Water::Morison(own) => &own.seat,
+            Water::Waves(_) => {
+                return Ok(Stream { forces: forces.clone(), ..Stream::default() });
+            }
+            Water::Pressure(_) => {
+                return Ok(Stream { pressing: surfaces.next().map(Box::new), ..Stream::default() });
+            }
             _ => return Ok(Stream::default()),
         };
+        let Some((sea, waves)) = sea else { return Ok(Stream::default()) };
         let seat = seat_of(layout, seat);
         let place = seat.segment.map_or_else(Frame::identity, resting).point(&seat.frame.position);
         let is_slender = matches!(wet.water, Water::Morison(_));
@@ -522,7 +560,7 @@ pub(crate) fn streams(
         }
         Ok(waves.stream([place[0], place[1], place[2].min(0.0)]))
     };
-    mechanism.waters.iter().map(one).collect()
+    mechanism.waters.iter().map(&mut one).collect()
 }
 
 impl Mechanism {

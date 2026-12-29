@@ -763,6 +763,28 @@ fn seas() -> Vec<Word> {
         at.clone(),
         turn,
     ];
+    let pressure = vec![
+        must("body", Wants::Body, "The body."),
+        must("density", one(&["kg/m^3"]), "The density of the water."),
+        may(
+            "shape",
+            Wants::Shape,
+            "Its closed surface. That of the body itself if left out. A `mesh` counts as it is, \
+             with its hollows.",
+        ),
+        may(
+            "panels",
+            one(NUMBER),
+            "The largest number of flat triangles that stand for the surface; 200 if left out. \
+             More are more exact and take more time.",
+        ),
+        may(
+            "scattered",
+            Wants::Truth,
+            "Whether the forces of `waves` on this body are those of the scattered waves alone. If \
+             not, the part of the undisturbed waves is taken off them.",
+        ),
+    ];
     let two = |unit| Wants::Numbers(unit, Count::Exactly(2));
     let morison = vec![
         must("body", Wants::Body, "The body."),
@@ -812,6 +834,15 @@ fn seas() -> Vec<Word> {
             "The force on a short piece of a slender body, from the speed and the acceleration that \
              the waves and the current have where it rests.",
             morison,
+        ),
+        word(
+            ItemClass::Contact,
+            "pressure",
+            "The pressure of the undisturbed sea on the real surface of a body, up to the surface \
+             of the waves: its buoyancy and the force of Froude and Krylov, also for large \
+             motions. The surface at rest is at z = 0. A `buoyancy` of the same body may then only \
+             say where the body rests, and how large it is.",
+            pressure,
         ),
     ]
 }
@@ -918,7 +949,7 @@ fn results(class: ItemClass, name: &str) -> Vec<(String, String)> {
             add("power", "What the waves give to the bodies");
         }
         (ItemClass::Contact, "drag") => add("power", "What it takes from the body"),
-        (ItemClass::Contact, "morison") => {
+        (ItemClass::Contact, "morison" | "pressure") => {
             along(&mut add, "f", force);
             add("power", "What it takes from the body");
         }

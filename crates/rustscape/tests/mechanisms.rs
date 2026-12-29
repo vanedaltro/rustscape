@@ -382,6 +382,9 @@ fn listed_results_are_the_real_ones() {
             (ItemClass::Contact, "waves") => ("contacts", "waves()".into()),
             (ItemClass::Contact, "drag") => ("contacts", "drag(d)".into()),
             (ItemClass::Contact, "morison") => ("contacts", "morison(d, [0 0 1])".into()),
+            (ItemClass::Contact, "pressure") => {
+                ("contacts", "pressure(d, {1000, 'kg/m^3'}, shape = sphere({1, 'm'}))".into())
+            }
             (ItemClass::Contact, name) => ("contacts", format!("{name}(ground, d)")),
             (ItemClass::Constraint, "rod") => ("constraints", "rod(c, d, {1, 'm'})".into()),
             (ItemClass::Constraint, "gear") => ("constraints", "gear(jb, ja, 2)".into()),

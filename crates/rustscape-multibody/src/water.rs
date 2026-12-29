@@ -25,6 +25,7 @@ use crate::math::{
     scale, sub, times, times_transposed, transposed, unit,
 };
 use crate::mechanism::{BodyId, Mechanism, invalid};
+use crate::pressure::Pressure;
 use crate::sea::{Drag, Morison, Waves};
 use crate::world::{Loads, Moving};
 
@@ -157,6 +158,12 @@ impl Buoyancy {
     pub fn of_size(mut self, size: f64) -> Self {
         self.size = Some(size);
         self
+    }
+
+    /// Whether it carries the body, and does not only say where that rests.
+    pub(crate) fn floats(&self) -> bool {
+        let rows = self.matrix.iter().skip(2).take(3);
+        self.lift != 0.0 || rows.flat_map(|row| row.iter().skip(2).take(3)).any(|x| *x != 0.0)
     }
 
     /// The size that its motions are compared with.
@@ -383,10 +390,10 @@ fn untilted<T: Scalar>(
     // A tilt about a level axis does not change the direction of these two.
     let cosine = frame[0][0].clone() + frame[1][1].clone();
     let sine = frame[1][0].clone() - frame[0][1].clone();
-    let size = keep(T::from(1.0) + frame[2][2].clone());
+    let whole = keep(T::from(1.0) + frame[2][2].clone());
     let over = T::from(OVER);
-    let size = keep((size.clone() - over.clone()).if_positive_quietly(size, over));
-    let (cosine, sine) = (keep(cosine / size.clone()), keep(sine / size));
+    let whole = keep((whole.clone() - over.clone()).if_positive_quietly(whole, over));
+    let (cosine, sine) = (keep(cosine / whole.clone()), keep(sine / whole));
     let (zero, one) = (T::from(0.0), T::from(1.0));
     let heading = [
         [cosine.clone(), -sine.clone(), zero.clone()],
@@ -454,6 +461,7 @@ pub(crate) enum Water {
     Waves(Waves),
     Drag(Drag),
     Morison(Box<Morison>),
+    Pressure(Box<Pressure>),
 }
 
 impl Water {
@@ -723,6 +731,7 @@ pub(crate) fn wet_segments(mechanism: &Mechanism, layout: &Layout) -> Vec<usize>
             layout.seats[seat.0.0].segment
         }
         Water::Morison(own) => layout.seats[own.seat.0.0].segment,
+        Water::Pressure(own) => layout.seats[own.seat.0.0].segment,
         _ => None,
     });
     let pushed = mechanism.sea().into_iter().flat_map(|(_, own)| &own.seats);
@@ -829,6 +838,7 @@ impl Mechanism {
                 Water::Waves(own) => &own.seats[..],
                 Water::Drag(Drag { seat, .. }) => std::slice::from_ref(seat),
                 Water::Morison(own) => std::slice::from_ref(&own.seat),
+                Water::Pressure(own) => std::slice::from_ref(&own.seat),
             };
             let before = found.len();
             // A sea can be there for slender pieces alone.
@@ -854,6 +864,10 @@ impl Mechanism {
                 }
                 Water::Drag(_) | Water::Morison(_) => {
                     Self::check_drag(wet, found);
+                    None
+                }
+                Water::Pressure(own) => {
+                    self.check_pressure(own, wet, found);
                     None
                 }
                 Water::Mass(own) => {

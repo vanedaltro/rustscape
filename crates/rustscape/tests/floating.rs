@@ -412,3 +412,62 @@ fn bodies_can_have_any_name() {
         assert!(project.model(None, &[]).is_ok(), "{word}: {text}");
     }
 }
+
+/// A sphere from the files of NEMOH, with the buoyancy of the table or of its real
+/// shape. Its height after a drop and in a wave.
+fn sphere(shape: Option<&str>, start: f64, height: f64, time: f64) -> Vec<f64> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/examples/water/sphere");
+    let own = open(&path, &ReadOptions::default()).unwrap();
+    let own = own.repair(&own.check()).unwrap().coefficients;
+    let hull = Hull {
+        centre: Some([0.0; 3]),
+        reference: Some([0.0; 3]),
+        // The mesh of the file has 0.2 % less volume than the sphere.
+        mass: shape.map(|_| own.density * 250.0 / 3.0 * std::f64::consts::PI),
+        shape: shape.map(str::to_owned),
+        ..Hull::default()
+    };
+    let places = [Coefficients::place(0, Motion::Heave)];
+    let options = FitOptions { error: 0.02, ..FitOptions::default() };
+    let memory = Memory::fit(&own, &places, &options).unwrap();
+    let options = SeaOptions { soft_start: 20.0, ..SeaOptions::of(&own) };
+    let sea = (height > 0.0).then(|| Sea::regular(height, 7.0, &options).unwrap());
+    let hulls = [hull];
+    let floating = Floating {
+        name: "ball",
+        coefficients: &own,
+        hulls: &hulls,
+        memory: &memory,
+        sea: sea.as_ref(),
+    };
+    let text = floating.text().unwrap();
+    let text = text.replace(
+        "prismatic(ground, sphere, [0 0 1]",
+        &format!("prismatic(ground, sphere, [0 0 1], start = {{{start:?}, 'm'}}"),
+    );
+    let project = Project::from_text("ball.scape", &text);
+    let model = project.model(None, &[]).unwrap_or_else(|error| panic!("{error}\n{text}"));
+    let model = model.compile(&CompileOptions::default()).unwrap();
+    let mut run =
+        model.simulate(&Options { interval: Some(0.05), ..Options::until(time) }).unwrap();
+    run.run().unwrap_or_else(|error| panic!("{error}"));
+    run.results().values("sphere_joint.q", Some("m")).unwrap()
+}
+
+/// Where a motion is small, the real shape and the table say the same. After a drop
+/// by half of the diameter, the sphere swings more slowly, as in the tank.
+#[test]
+fn the_real_shape_agrees_with_the_table_in_small_motions_only() {
+    let shape = Some("sphere({5, 'm'})");
+    let apart = |start: f64, height: f64, time: f64| {
+        let [linear, real] = [None, shape].map(|shape| sphere(shape, start, height, time));
+        let largest = linear.iter().fold(0.0_f64, |most, own| most.max(own.abs()));
+        let pairs = linear.iter().zip(&real);
+        pairs.fold(0.0_f64, |most, (a, b)| most.max((a - b).abs())) / largest
+    };
+    let (dropped, pushed) = (apart(0.1, 0.0, 15.0), apart(0.0, 0.2, 60.0));
+    let far = apart(5.0, 0.0, 15.0);
+    println!("dropped {dropped:.4}, in a wave {pushed:.4}, from half a diameter {far:.4}");
+    assert!(dropped < 0.01 && pushed < 0.015, "{dropped} {pushed}");
+    assert!(far > 0.25, "{far}");
+}

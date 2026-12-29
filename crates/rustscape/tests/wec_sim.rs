@@ -423,17 +423,18 @@ fn a_flap_on_a_hinge_follows_its_table() {
 /// window that begins and ends at zero.
 fn band(curve: &[f64]) -> Vec<f64> {
     let count = curve.len();
-    let turn = |k: usize| 2.0 * std::f64::consts::PI * k as f64 / (count - 1) as f64;
+    let number = |k: usize| f64::from(u32::try_from(k).unwrap());
+    let turn = |k: usize| 2.0 * std::f64::consts::PI * number(k) / number(count - 1);
     let window = |k: usize| 0.42 - 0.5 * turn(k).cos() + 0.08 * (2.0 * turn(k)).cos();
     let mut found = vec![0.0; count];
     for n in 15..=23 {
         let part = |wave: fn(f64) -> f64| {
-            let own = |k: usize| curve[k] * window(k) * wave(n as f64 * turn(k));
-            (0..count).map(own).sum::<f64>() * 2.0 / count as f64
+            let own = |k: usize| curve[k] * window(k) * wave(number(n) * turn(k));
+            (0..count).map(own).sum::<f64>() * 2.0 / number(count)
         };
         let parts = [part(f64::cos), part(f64::sin)];
         for (k, sum) in found.iter_mut().enumerate() {
-            let (sine, cosine) = (n as f64 * turn(k)).sin_cos();
+            let (sine, cosine) = (number(n) * turn(k)).sin_cos();
             *sum += parts[0] * cosine + parts[1] * sine;
         }
     }

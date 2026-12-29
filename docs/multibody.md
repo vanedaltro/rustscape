@@ -377,6 +377,36 @@ end
 
 A body rests where its `buoyancy` says, or where it starts if it has none.
 
+### Pressure on the real shape
+
+`pressure`, in Rust `Pressure`, sums the pressure of the undisturbed sea over the closed surface of a body, up to the surface of the waves. It is the buoyancy of any motion, not only of a small one:
+
+```scape
+mechanism bobber
+% A ball that is dropped into water
+  bodies
+    ball = sphere({261.8, 't'}, {5, 'm'});
+  end
+  joints
+    heave = prismatic(ground, ball, [0 0 1], start = {5, 'm'});
+  end
+  contacts
+    water = pressure(ball, {1000, 'kg/m^3'});
+  end
+end
+```
+
+- The shape is that of the body, or `shape`. A `mesh` counts with its hollows, and its surface must be closed. Where two shapes of a body overlap, the water counts twice.
+- At most `panels` flat triangles stand for the surface, 200 if nothing is said. A mesh with more is made simpler and keeps its volume. If a part would get lost, that is an error. Where waves are short against the triangles, these are divided as long as the number allows it.
+- Of a triangle that is partly wet, exactly the wet part counts, so the force has no jumps and an even slope.
+- The surface at rest is at `z = 0`, and gravity has to be along `-z`.
+- A `buoyancy` of the same body may only say where it rests and how large it is. A lift, or a stiffness against heave, roll or pitch, is an error, because it would count twice.
+- The forces of `waves` on the body are taken as whole, and the part of the undisturbed waves is taken off them. What `sea.ball.fz` records is the rest. With `scattered = true` they are used as they are.
+- The shortest waves, with 2 % of the energy of the sea, keep the linear force of `waves`, if that has any for the body.
+- A `morison` piece with `displaced` on the same volume counts the undisturbed waves twice. Nothing checks this.
+- The [account of energy](language/reference.md#energy) counts the work of this pressure as lost, and as a gain when it comes back.
+- `floating_energy` does not have it.
+
 ## Moments without a run
 
 An assembled mechanism also answers questions about single moments:

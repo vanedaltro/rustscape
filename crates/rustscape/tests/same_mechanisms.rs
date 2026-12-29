@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use rustscape::Expr;
 use rustscape::multibody::{
     AddedMass, BodyId, Buoyancy, Cable, Contact, Curve, Drag, Frame, Joint, Limits, MassProperties,
-    Mechanism, Memory, Morison, Shape, Waves,
+    Mechanism, Memory, Morison, Pressure, Shape, Waves,
 };
 use rustscape::session::{CompileOptions, Options, Project, Simulation};
 use rustscape::waves::{Harmonic, Sea, Wave};
@@ -618,6 +618,48 @@ fn a_sea_is_the_same_in_text_and_in_rust() {
     let own = Morison::new(spar, [0.0, 0.0, -14.0], Z).with_drag(1e5, 2e4);
     m.morison("plate", own.with_inertia(3e4, 2e5, 1e4));
     same(&format!("{text}{end}    end\nend"), m, 2.0);
+}
+
+#[test]
+fn a_pressure_is_the_same_in_text_and_in_rust() {
+    let text = "mechanism buoy
+        bodies
+            float = cylinder({800, 't'}, {8, 'm'}, {6, 'm'});
+            cap = point({10, 't'});
+        end
+        joints
+            one = free(ground, float, start = {[0 0 -1], 'm'}, start_turn = {[8 0 0], 'deg'});
+            two = fixed(float, cap, on_parent = {[0 0 3], 'm'});
+        end
+        contacts
+            sea = waves(float, frequencies = {[0.8 1.1], 'rad/s'}, amplitudes = {[1 0.3], 'm'},
+                force = {[1 0 2; 0.5 0 1] * 1e6, 'N'});
+            hull = pressure(float, {1025, 'kg/m^3'}, panels = 90);
+            dome = pressure(cap, {1025, 'kg/m^3'}, shape = sphere({2, 'm'}, at = {[0 0 1], 'm'}),
+                scattered = true);
+        end
+    end";
+    let mut m = Mechanism::new("buoy");
+    let float = m.body("float", MassProperties::cylinder(8e5, 8.0, 6.0));
+    let cap = m.body("cap", MassProperties::point(1e4, O));
+    let start = Frame::from_angles([0.0, 0.0, -1.0], [8.0_f64.to_radians(), 0.0, 0.0]);
+    let start = [&start.position[..], &start.quaternion()[..]].concat();
+    m.joint("one", GROUND, float, Joint::free().starting_at(&start));
+    m.joint("two", float, cap, Joint::fixed().on_parent(Frame::at([0.0, 0.0, 3.0])));
+    let wave = |frequency, amplitude| Wave { frequency, amplitude, phase: 0.0, direction: 0.0 };
+    let sea = Sea::of(vec![wave(0.8, 1.0), wave(1.1, 0.3)], f64::INFINITY, 9.80665);
+    let force = |first, second| {
+        let one = |frequency, amplitude| Harmonic { frequency, amplitude, phase: 0.0 };
+        vec![one(0.8, first), one(1.1, second)]
+    };
+    let none = || force(0.0, 0.0);
+    let forces = [force(1e6, 5e5), none(), force(2e6, 1e6), none(), none(), none()];
+    m.waves("sea", Waves::new(&sea).pushing(&[(float, O)], &forces));
+    let shape = Shape::Cylinder { radius: 8.0, height: 6.0 };
+    m.pressure("hull", Pressure::new(float, shape, 1025.0).with_panels(90));
+    let dome = Shape::Sphere { radius: 2.0 }.at(Frame::at([0.0, 0.0, 1.0]));
+    m.pressure("dome", Pressure::new(cap, dome, 1025.0).with_scattered_waves());
+    same(text, m, 2.0);
 }
 
 /// Two bodies become one. A force on the acceleration could not carry the
