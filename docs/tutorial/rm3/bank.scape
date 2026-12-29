@@ -1,0 +1,37 @@
+component bank
+    % Capacitors that even out the power, and what the inverter shall take from them
+    nodes
+        p = foundation.electrical.electrical;  % +:top
+        n = foundation.electrical.electrical;  % -:bottom
+    end
+    parameters
+        C = {4, 'F'};           % Capacitance
+        R = {20, 'mOhm'};       % Resistance of the capacitors
+        u_low = {2700, 'V'};    % Voltage below which the inverter takes nothing
+        T = {15, 's'};          % Time in which it takes what is above that
+        u_start = {2880, 'V'};  % Voltage at the start
+    end
+    outputs
+        wanted = {0, 'W'};  % Power for the inverter, P:right
+        heat = {0, 'W'};    % Loss, heat:right
+    end
+    variables
+        u = {value = u_start, priority = priority.high};  % Voltage of the capacitance
+        i = {0, 'A'};
+    end
+    branches
+        i : p.i -> n.i;
+    end
+    intermediates(Energy = stored)
+        inside = C * u^2 / 2;
+    end
+    intermediates(Energy = lost)
+        warmth = heat;
+    end
+    equations
+        i == C * der(u);
+        p.v - n.v == u + R * i;
+        heat == R * i^2;
+        wanted == max(C / 2 * (u^2 - u_low^2), {0, 'J'}) / T;
+    end
+end

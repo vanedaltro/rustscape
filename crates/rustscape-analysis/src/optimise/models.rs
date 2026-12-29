@@ -45,6 +45,30 @@ pub trait Workshop: Sync {
     /// Fails if the model cannot be built.
     fn experiment(&self, choice: &[usize]) -> Outcome<Experiment>;
 
+    /// The experiment for a choice in one case, which can have a model and a length
+    /// of its own. `case` is its position in the question.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the model cannot be built.
+    #[cfg(feature = "site")]
+    fn experiment_in(&self, choice: &[usize], _case: usize) -> Outcome<Experiment> {
+        self.experiment(choice)
+    }
+
+    /// How much a case counts in a goal [on average](Over::Mean), such as the hours of
+    /// a year in which it occurs. All weights are above zero.
+    #[cfg(feature = "site")]
+    fn weight(&self, _case: usize) -> f64 {
+        1.0
+    }
+
+    /// How many cases of one design are computed at the same time.
+    #[cfg(feature = "site")]
+    fn cases_at_once(&self) -> usize {
+        1
+    }
+
     /// Does a run that has not started to its end, and shows it to `look` then.
     /// Returns what each of the named functions makes of it.
     ///
@@ -402,8 +426,13 @@ impl<'a> Models<'a> {
             Over::Worst => all.map(single).collect(),
             Over::Case(name) => all.filter(|k| self.cases[*k].name == *name).map(single).collect(),
             Over::Mean => {
-                let part = super::population::as_float(self.cases.len()).recip();
-                let terms = all.map(|case| term(case, part)).collect();
+                #[cfg(feature = "site")]
+                let whole: f64 = all.clone().map(|case| self.workshop.weight(case)).sum();
+                #[cfg(feature = "site")]
+                let part = |case: usize| self.workshop.weight(case) / whole;
+                #[cfg(not(feature = "site"))]
+                let part = |_| super::population::as_float(self.cases.len()).recip();
+                let terms = all.map(|case| term(case, part(case))).collect();
                 vec![(None, Row { terms, constant: 0.0 })]
             }
         }
@@ -500,6 +529,9 @@ impl<'a> Models<'a> {
     fn prepare(&self, place: &[f64], case: usize) -> Outcome<(Experiment, Vec<usize>)> {
         let built = self.workshop.built();
         let choice: Vec<usize> = built.iter().map(|k| number(place[*k])).collect();
+        #[cfg(feature = "site")]
+        let mut experiment = self.workshop.experiment_in(&choice, case)?;
+        #[cfg(not(feature = "site"))]
         let mut experiment = self.workshop.experiment(&choice)?;
         for (k, own) in self.problem.parameters.iter().enumerate() {
             if built.contains(&k) {
@@ -611,7 +643,12 @@ impl<'a> Models<'a> {
         let scales = self.scales(place);
         let mut point = Point { values: Vec::new(), slopes: Vec::new() };
         let mut readings = Vec::new();
+        #[cfg(feature = "site")]
+        let mut ready = self.cases_together(place, slopes, own).into_iter();
         for case in 0..self.cases.len() {
+            #[cfg(feature = "site")]
+            let result = ready.next().unwrap_or_else(|| self.run_case(place, case, slopes, own));
+            #[cfg(not(feature = "site"))]
             let result = self.run_case(place, case, slopes, own);
             if !matches!(result, Err(Lost::Stopped)) {
                 self.log().progress.runs += 1;
@@ -629,6 +666,28 @@ impl<'a> Models<'a> {
             }
         }
         Ok(Shown { readings, point })
+    }
+
+    /// The results of all cases, or none if they are computed one after the other.
+    #[cfg(feature = "site")]
+    fn cases_together(
+        &self,
+        place: &[f64],
+        slopes: bool,
+        (stop, thread): (&Stop, usize),
+    ) -> Vec<Result<Vec<Found>, Lost>> {
+        let threads = self.workshop.cases_at_once();
+        if threads < 2 || self.cases.len() < 2 {
+            return Vec::new();
+        }
+        let sweep = SweepOptions { threads, stop: stop.clone(), progress: None };
+        let mut found = in_parallel(self.cases.len(), &sweep, |case, inner| {
+            // Numbers that no thread of the search has.
+            let thread = (thread + 1) * crate::sweep::MOST_THREADS + inner;
+            Some((case, self.run_case(place, case, slopes, (stop, thread))))
+        });
+        found.sort_by_key(|(case, _)| *case);
+        found.into_iter().map(|(_, result)| result).collect()
     }
 
     fn note_failure(&self, place: &[f64], case: usize, errors: &[Diagnostic]) {

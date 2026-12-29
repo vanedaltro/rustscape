@@ -6,7 +6,7 @@ use std::io::{ErrorKind, Write};
 use std::path::PathBuf;
 
 use rustscape::Diagnostic;
-use rustscape::results::ExportUnits;
+use rustscape::results::{EnergyReport, ExportUnits};
 use rustscape::session::{
     CompileOptions, CompiledModel, Error, Format, Model, Netlist, Options, Phasor, Results,
     Simulation, ViewOptions, method, readable,
@@ -468,6 +468,52 @@ pub fn view(arguments: &Arguments, run: &Simulation, verdict: &mut Verdict) -> O
     Ok(())
 }
 
+/// The accounts of energy, and what they do not have. A mechanism has accounts only if
+/// it has ports.
+fn accounts(run: &Simulation, report: &EnergyReport) -> String {
+    let is_known = |part: &str| {
+        let (own, inside) = (format!("{part}."), &report.accounts);
+        inside.iter().any(|one| {
+            one.component == part
+                || one.component.starts_with(&own)
+                || part.starts_with(&format!("{}.", one.component))
+        })
+    };
+    let channels = run.results().columns();
+    let left: Vec<String> = channels
+        .iter()
+        .filter_map(|own| {
+            let (part, last) = own.name.rsplit_once('.')?;
+            let is_left = ["energy", "power"].contains(&last) && !is_known(part);
+            is_left.then(|| format!("`{}`", own.name))
+        })
+        .collect();
+    let more = match left.as_slice() {
+        [] => String::new(),
+        list if list.len() > MOST_LEFT => {
+            format!("{} and {} more", list[..MOST_LEFT].join(", "), list.len() - MOST_LEFT)
+        }
+        list => list.join(", "),
+    };
+    if report.accounts.is_empty() {
+        // A table would have only zeros.
+        let text = "No energy was accounted for: accounts are kept where power passes a port, and no \
+                    part of this model has such a port. What a component has in its equations alone, \
+                    or a mechanism in its bodies, springs, contacts, lines and water, is not in \
+                    them.\n";
+        let more = if more.is_empty() { more } else { format!("The results have {more}.\n") };
+        return text.to_owned() + &more;
+    }
+    let mut text = report.to_string();
+    if !more.is_empty() {
+        text.extend(["not accounted for, in parts without ports for power: ", &more, "\n"]);
+    }
+    text
+}
+
+/// How many variables that belong to no account are named.
+const MOST_LEFT: usize = 6;
+
 /// What was asked for about a finished run.
 pub fn tables(arguments: &Arguments, run: &Simulation, verdict: &mut Verdict) -> Vec<String> {
     let mut tables = Vec::new();
@@ -476,7 +522,7 @@ pub fn tables(arguments: &Arguments, run: &Simulation, verdict: &mut Verdict) ->
     }
     if arguments.has("--energy") {
         match run.energy() {
-            Ok(report) => tables.push(report.to_string()),
+            Ok(report) => tables.push(accounts(run, &report)),
             Err(error) => *verdict = fail(&error),
         }
     }

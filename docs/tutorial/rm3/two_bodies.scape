@@ -1,0 +1,9 @@
+mechanism two_bodies < water
+    % The float and the spar, with a rod between them for a take-off
+    nodes
+        rod = foundation.mechanical.translational.translational;  % rod:right
+    end
+    ports
+        rod = line(spar, float, on_first = {[0 0 11.29], 'm'}, on_second = {[0 0 0], 'm'});
+    end
+end

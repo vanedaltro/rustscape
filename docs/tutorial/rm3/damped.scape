@@ -1,0 +1,10 @@
+component damped
+    % RM3 with a damper between its bodies
+    components
+        bodies = two_bodies;
+        brake = plain_damper;
+    end
+    connections
+        connect(bodies.rod, brake.R);
+    end
+end

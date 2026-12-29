@@ -1,0 +1,30 @@
+component plain_damper
+    % A take-off that is only a damper
+    parameters
+        damping = {1200, 'kN*s/m'};  % Force for each velocity
+    end
+    outputs
+        absorbed = {0, 'kW'};  % Power that the rod gives, P:bottom
+        work = {0, 'MJ'};      % Its sum since the start, W:bottom
+    end
+    nodes
+        R = foundation.mechanical.translational.translational;  % R:left
+    end
+    variables
+        f = {0, 'N'};
+    end
+    branches
+        f : R.f -> *;
+    end
+    intermediates(Energy = stored)
+        nothing = {0, 'J'};
+    end
+    intermediates(Energy = lost)
+        warmth = absorbed;
+    end
+    equations
+        f == damping * R.v;
+        absorbed == f * R.v;
+        work == integ(absorbed);
+    end
+end

@@ -152,21 +152,30 @@ impl Heave<'_> {
                 scale * scale
             )?;
         }
+        writeln!(text, "    end")?;
         if let Some((sea, forces)) = waves {
             let count = forces.len();
             let part = |pick: fn(&Harmonic) -> f64| forces.iter().map(pick).collect::<Vec<_>>();
             let wave = |pick: fn(&Wave) -> f64| sea.waves.iter().map(pick).collect::<Vec<_>>();
+            // Public, so that another sea can take the place of this one.
+            writeln!(text, "\n    parameters")?;
             list(text, "frequencies", &wave(|own| own.frequency), count, "rad/s")?;
             list(text, "heights", &wave(|own| own.amplitude), count, "m")?;
             list(text, "phases", &wave(|own| own.phase), count, "rad")?;
             list(text, "forces", &part(|own| own.amplitude), count, "N")?;
             list(text, "delays", &part(|own| own.phase), count, "rad")?;
-            writeln!(text, "        soft = {{{:?}, 's'}};", sea.soft_start)?;
+            if sea.soft_start > 0.0 {
+                let time = sea.soft_start;
+                writeln!(
+                    text,
+                    "        soft_start = {{{time:?}, 's'}};   % Time over which the waves grow"
+                )?;
+            }
+            writeln!(text, "    end")?;
         }
         writeln!(
             text,
-            "    end
-
+            "
     variables
         z = {{value = z0, priority = priority.high}};   % Height above the position at rest
         v = {{value = {{0, 'm/s'}}, priority = priority.high}};   % Velocity, up"
@@ -248,11 +257,11 @@ impl Heave<'_> {
                 ("wave", "sum(forces .* cos(frequencies*time + delays))"),
             ];
             if sea.soft_start > 0.0 {
-                writeln!(text, "        if time < soft")?;
+                writeln!(text, "        if time < soft_start")?;
                 for (name, sum) in sums {
                     writeln!(
                         text,
-                        "            {name} == {sum}*(0.5 - 0.5*cos({{pi, 'rad'}}*time/soft));"
+                        "            {name} == {sum}*(0.5 - 0.5*cos({{pi, 'rad'}}*time/soft_start));"
                     )?;
                 }
                 writeln!(text, "        else")?;

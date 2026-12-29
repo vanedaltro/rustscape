@@ -406,6 +406,18 @@ pub struct MooredLine {
     pub fairlead: [f64; 3],
 }
 
+impl MooredLine {
+    /// Whether the anchor is on the seabed, at the height `-depth`.
+    pub(crate) fn on_seabed(&self, depth: f64) -> Result<bool, Diagnostic> {
+        let deep = self.anchor[2] + depth;
+        let near = 1e-6 * (1.0 + depth.abs());
+        if deep < -near {
+            return Err(unusable("the anchor is below the seabed"));
+        }
+        Ok(deep <= near)
+    }
+}
+
 /// What lines do to a body near a position: its forces there, and how they change.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Holding {
@@ -435,12 +447,10 @@ impl Holding {
         for (number, own) in lines.iter().enumerate() {
             let [x, y, z]: [f64; 3] = std::array::from_fn(|k| own.fairlead[k] - own.anchor[k]);
             let far = libm::hypot(x, y);
-            let deep = own.anchor[2] + depth;
-            if deep < -1e-6 * (1.0 + depth.abs()) {
-                let text = format!("the anchor of line {} is below the seabed", number + 1);
-                return Err(unusable(text));
-            }
-            let on_seabed = deep <= 1e-6 * (1.0 + depth.abs());
+            let on_seabed = own.on_seabed(depth).map_err(|mut error| {
+                error.message = format!("line {}: {}", number + 1, error.message);
+                error
+            })?;
             let hanging = own.line.hang(far, z, on_seabed).map_err(|mut error| {
                 error.message = format!("line {}: {}", number + 1, error.message);
                 error

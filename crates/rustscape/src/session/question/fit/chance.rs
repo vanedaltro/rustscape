@@ -28,7 +28,7 @@ fn beta(a: f64, b: f64, x: f64) -> f64 {
 /// The probability that the mean square of `new` errors is at least `ratio` times the
 /// variance that follows from others with a number of degrees of freedom, if all of them
 /// are normal and equally large. The ratio must be above one.
-pub(super) fn of_ratio(ratio: f64, new: f64, freedom: f64) -> f64 {
+pub(in crate::session) fn of_ratio(ratio: f64, new: f64, freedom: f64) -> f64 {
     beta(freedom / 2.0, new / 2.0, freedom / (freedom + new * ratio))
 }
 

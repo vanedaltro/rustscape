@@ -1,0 +1,28 @@
+component device
+    % RM3 with a generator and its converter, up to a line for direct voltage
+    parameters
+        damping = {1200, 'kN*s/m'};  % Force of the generator for each velocity
+    end
+    outputs
+        absorbed = {0, 'kW'};   % Power that the bodies give, Pm:bottom
+        delivered = {0, 'kW'};  % Power that leaves at P and N, Pe:bottom
+    end
+    nodes
+        P = foundation.electrical.electrical;  % P:right
+        N = foundation.electrical.electrical;  % N:right
+    end
+    components
+        bodies = two_bodies;
+        take_off = marine.systems.driven_generator(damping = damping, F_max = {3000, 'kN'}, ...
+            K = {3000, 'V*s/m'}, R_winding = {0.1, 'Ohm'}, L = {20, 'mH'}, R_iron = {400, 'Ohm'}, ...
+            travel = {3, 'm'}, P_fixed = {1, 'kW'}, V_drop = {4, 'V'}, R_on = {5, 'mOhm'});
+    end
+    connections
+        connect(bodies.rod, take_off.R);
+        connect(take_off.C, *);
+        connect(take_off.P, P);
+        connect(take_off.N, N);
+        connect(take_off.absorbed, absorbed);
+        connect(take_off.delivered, delivered);
+    end
+end

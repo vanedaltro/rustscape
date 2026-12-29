@@ -113,6 +113,12 @@
 //! built with. [`Project::search`] does this in steps, and [`DesignTexts`] reads
 //! questions that people write.
 //!
+//! # The energy of a year
+//!
+//! [`Project::site_yield`] computes the mean power of a device in the sea for each state of
+//! a site and the energy of a year, and [`Project::site_optimise`] the settings with
+//! which it is the largest. See `docs/water.md`.
+//!
 //! # Tests
 //!
 //! [`run_tests`] runs the tests that stand beside models in files such as
@@ -223,6 +229,8 @@ mod reasons;
 mod results;
 mod signals;
 mod simulation;
+#[cfg(feature = "site")]
+mod site;
 mod split;
 mod steady;
 mod table;
@@ -276,6 +284,11 @@ pub use radio_network::{NoiseAt, RadioNetwork, TimeModel, write_options};
 pub use reasons::{Explanation, Reason};
 pub use results::{Format, Results};
 pub use simulation::{Simulation, Snapshot};
+#[cfg(feature = "site")]
+pub use site::{
+    MeanPower, SeaShape, SeaState, SiteBest, SiteForces, SiteSearch, SiteStudy, SiteYield,
+    StateYield, YearEnergy,
+};
 pub use split::{CouplerError, SplitModel, SplitReport, SplitSimulation};
 pub use steady::{
     SteadyAccuracy, SteadyDrive, SteadyFollowed, SteadyLine, SteadyPower, SteadyRequest,

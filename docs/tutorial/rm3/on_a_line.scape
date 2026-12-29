@@ -1,0 +1,11 @@
+component on_a_line
+    % The device on a line whose voltage somebody else holds
+    components
+        converter = device;
+        line = foundation.electrical.sources.dc_voltage(v0 = {3000, 'V'});
+    end
+    connections
+        connect(converter.P, line.p);
+        connect(converter.N, line.n, *);
+    end
+end

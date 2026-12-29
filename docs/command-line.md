@@ -19,6 +19,8 @@
 | `rustscape osdi FILE` | Loads a library of [compiled compact models](osdi.md) and shows its models |
 | `rustscape cad parts\|write\|joints\|update FILE` | Lists the parts of a STEP file, and makes [a mechanism](#mechanisms-from-step-files) from them or brings it up to date |
 | `rustscape waves check\|memory\|write FILE` | Reads [bodies in water waves](water.md) from WEC-Sim, Capytaine, NEMOH, WAMIT or Aqwa, and makes a component or a mechanism from one |
+| `rustscape waves moor FILE` | Makes the text of a [mooring](water.md#lines-from-a-table) from a table of lines |
+| `rustscape site PATH [COMPONENT]` | Computes [the energy of a year](#the-energy-of-a-year) of a device in waves, and the best settings for a site |
 | `rustscape radio PATH [COMPONENT]` | Computes [S-parameters, stability and noise figures](#radio-circuits) of a circuit with ports |
 | `rustscape touchstone show\|convert\|model FILE` | Shows and converts [files with S-parameters](#radio-circuits), and makes a component of one |
 | `rustscape line KIND` | Computes [cables and strips on boards](#radio-circuits), the strip for an impedance, and a component of a piece |
@@ -69,8 +71,40 @@ For all commands, the subcircuits of netlists below a directory, or of a netlist
 | `waves check FILE` | Says what the file has, and lists values that no body can have. The exit code is 1 if there are any |
 | `waves memory FILE` | Finds equations for the memory of the water, for the bodies and motions of `--body` and `--motions` |
 | `waves write FILE` | Makes a component of a body in heave, or with `--mechanism` a mechanism of all bodies, with `--sea` in waves |
+| `waves moor FILE` | Reads a table of mooring lines and makes a `mooring`, or with `--reach` a `mooring_table` for each line. `--depth` is needed, `--body` names the body, and `--rest` says where its origin rests. The table has [these columns](water.md#lines-from-a-table) |
 
 With `--format json`, `check` gives `source`, `density`, `gravity`, `depth` (`null` if there is no bottom), `frequencies`, `directions`, `bodies` and `findings`. A finding has `kind`, `force`, `motion`, `from`, `to`, `size` and `text`. `memory` gives `motions`, `added_mass_infinite`, `state`, `input`, `passive`, `reached` and `errors`. All numbers are in SI units and radians.
+
+### The energy of a year
+
+`rustscape site` runs a model in each sea of a table and adds up mean power times hours. [The guide on bodies in water](water.md#the-energy-of-a-year) shows an example and says what the numbers mean.
+
+| Option | Does |
+|---|---|
+| `--table FILE` | The states: a row for each with height, period and hours, and perhaps the direction |
+| `--column "height = column 2"` | Says what a column is if its name does not |
+| `--reading CHOICE=VALUE` | How to read the table, as for [`fit`](#tables) |
+| `--sea`, `--sharpness`, `--count` | `regular`, `pierson-moskowitz` or `jonswap` (default), the peak of the last one, and how many waves make a sea |
+| `--seeds`, `--seed` | How many seas each state has, 5 if nothing is said, and the seed of the first |
+| `--soft-start`, `--skip`, `--length` | How long the waves grow, what each mean leaves out, and over how long it is taken |
+| `--coefficients [PART=]FILE`, `--body`, `--density`, `--until` | For a body from `waves write`: the file that it was written from, since each sea pushes it with other forces |
+| `--absorbed`, `--delivered` | The variables with the power, if they are not called so |
+| `--vary`, `--goal`, `--limit`, `--starts`, `--runs`, `--tolerance` | Search the best settings. `--vary` and `--limit` are as for [`optimise`](#the-best-design), and `--goal` is `absorbed` or `delivered` |
+| `--threads` | How many runs at the same time. The answer does not depend on it |
+
+`--format csv` writes a line for each state, with powers in W and energies in kWh. `result` is `known`, `failed` or `no hours`. After a search these are the states with the best design. `--format json` writes one object:
+
+| Field | Content |
+|---|---|
+| `version`, `units` | The version of this format, and the units of all numbers |
+| `hours` | The sum of the hours of the table |
+| `soft_start`, `skipped` | How long the waves grow, and what each mean leaves out |
+| `absorbed`, `delivered` | `variable`, `energy`, `margin`, the `hours` that are in the energy, and the `mean` power in them. `null` if the model has no such variable or no state is known |
+| `failed` | The numbers of the states that failed, beginning with 1 |
+| `states` | `height`, `period`, `direction`, `hours`, `line` of the table, `seeds`, the time `averaged`, `errors`, `warnings`, and for both powers `mean`, `deviation` between the seas, `margin` with 95 %, and `change` along the run |
+| `notes` | What to know about the answer, as [diagnostics](#json) |
+
+With `--vary`, the object has `goal`, `design` as [`optimise`](#the-best-design) writes it, and three of the objects above: `before` with the values of the model, `best` with the best design, and `other_seas` with this design in seas that the search did not see, or `null` in regular waves.
 
 ## Radio circuits
 
@@ -478,7 +512,7 @@ A reason has `kind`, `name`, `component`, `value`, `time` and `count`, its place
 | Code | Meaning |
 |---|---|
 | 0 | Success. Warnings and notes do not change this |
-| 1 | A model has errors, a component, parameter or variable that was named does not exist or cannot have the value, a run failed, `realtime` found no step with the accuracy, `generate` found something without a fixed cost, `explain` found a reason, a run of `faults` failed, `optimise` found no design that keeps all limits, `fit` found no minimum or a table that it cannot read for certain, `export` cannot make the wanted kind of unit or use a library named by `--runtime`, packages do not fit together or are not what they were, `doc` found a broken link, a failing example or, with `--check`, a page that is not up to date, a test of `test` failed, `cad` got a damaged file, a part that cannot be computed, or the name of a part or body that is not there, or `fmt` found a file with syntax errors or, with `--check`, one to be formatted |
+| 1 | A model has errors, a component, parameter or variable that was named does not exist or cannot have the value, a run failed, `realtime` found no step with the accuracy, `generate` found something without a fixed cost, `explain` found a reason, a run of `faults` failed, `optimise` or `site` found no design that keeps all limits, a state of `site` failed, `fit` found no minimum or a table that it cannot read for certain, `export` cannot make the wanted kind of unit or use a library named by `--runtime`, packages do not fit together or are not what they were, `doc` found a broken link, a failing example or, with `--check`, a page that is not up to date, a test of `test` failed, `cad` got a damaged file, a part that cannot be computed, or the name of a part or body that is not there, or `fmt` found a file with syntax errors or, with `--check`, one to be formatted |
 | 2 | The command could not do its work: wrong arguments, a missing file, no installed library for `export`, no density for a part in `cad`, no test for `test`, or an output that cannot be written |
 | 3 | In `test`, no test failed, but at least one could not run |
 
@@ -505,7 +539,8 @@ With code 2, the reason is on standard error.
 | `export` | The file that was written, what it is for, the platforms on which it runs, and the states for Model Exchange | Errors, warnings and notes |
 | `unit` | What the unit offers, or its component with `--source` | Errors and warnings |
 | `cad` | The list, or the new text, or the name of the file that was written | Errors, warnings and notes; what changed in the file |
-| `waves` | What was found, or the new text, or the name of the file that was written | Errors and warnings; what `--repair` replaced, and the errors of the memory |
+| `waves` | What was found, or the new text, or the name of the file that was written | Errors and warnings; what `--repair` replaced, and the errors of the memory; for `moor` the pull of the lines at rest |
+| `site` | The answer | Errors and warnings; what was read from the table, and the reason why a state failed |
 | `fmt` | The files that were changed, or would be with `--check` | Errors |
 | `package` | The packages with versions and sources | Errors; packages with native code |
 | `doc` | The number of files, or with `--check` those not up to date | Errors, warnings and links to the web |
@@ -513,7 +548,7 @@ With code 2, the reason is on standard error.
 | `test` | The report, or the names with `--list` | |
 | `diff` | The differences, or the picture with `--output -` | Errors |
 
-`run --energy` prints what each part supplied, stored and dissipated, and what left as heat through thermal ports. [What ports carry](language/reference.md#energy) tells which ports count. It also warns if what a component [says about its energy](language/reference.md#energy) does not agree with its equations.
+`run --energy` prints what each part supplied, stored and dissipated, and what left as heat through thermal ports. [What ports carry](language/reference.md#energy) tells which ports count. If a part has no ports for power, as a mechanism alone, it is in no account: the command says so, and names the variables called `energy` or `power` that the results have of it. It also warns if what a component [says about its energy](language/reference.md#energy) does not agree with its equations.
 
 `run --fault` says on standard error when each fault began and ended, or that it did not begin. The table has a column with its name.
 

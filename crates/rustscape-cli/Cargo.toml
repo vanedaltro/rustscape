@@ -23,7 +23,7 @@ default = ["periodic"]
 periodic = ["rustscape/periodic"]
 
 [dependencies]
-rustscape = { workspace = true, features = ["arrow", "foreign", "rf", "water"] }
+rustscape = { workspace = true, features = ["arrow", "foreign", "rf", "site", "water"] }
 # Numbers in files with problems must be read exactly.
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 getrandom.workspace = true

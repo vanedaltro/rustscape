@@ -17,7 +17,11 @@ use crate::Diagnostic;
 use crate::units::{Registry, Temperature, Unit};
 
 pub use answer::AnswerFormat;
+#[cfg(feature = "site")]
+pub(super) use answer::{machine_readable, plural};
 pub(super) use answer::{quantity, short};
+#[cfg(feature = "site")]
+pub(super) use fit::chance_of_ratio;
 pub use fit::{
     FitError, FitInput, FitPoint, FitQuestion, FitSeries, FitTexts, FitTrial, FittedSeries,
     FoundFit, PointUse, TrialTexts,
@@ -150,6 +154,12 @@ impl DesignTexts {
         (self.vary.len(), self.goals.len())
     }
 
+    /// Whether there are goals or cases, which a search for a site has from its table.
+    #[cfg(feature = "site")]
+    pub(super) fn has_goals_or_cases(&self) -> bool {
+        !(self.goals.is_empty() && self.cases.is_empty())
+    }
+
     /// The question for a model. With `only_si`, answers are in SI units and not in
     /// those of the declarations.
     ///
@@ -261,6 +271,24 @@ impl DesignQuestion {
     #[must_use]
     pub fn goal(&self, position: usize, value: f64) -> f64 {
         self.goals[position].1.show(value)
+    }
+
+    /// The same question about another problem with one goal, which has a name for people
+    /// and the unit of a variable.
+    #[cfg(feature = "site")]
+    pub(super) fn with_goal(
+        self,
+        problem: DesignProblem,
+        name: String,
+        variable: &str,
+        compiled: &CompiledModel,
+    ) -> Outcome<Self> {
+        let known = compiled.variables();
+        let own = known.iter().find(|own| own.name == variable);
+        let own = own.map(|own| Ok::<_, Diagnostic>((super::quantity::parse(&own.unit)?, own)));
+        let scale = own.transpose()?.map(|(unit, own)| Scale::new(&unit, &own.si_unit, false));
+        let goals = vec![(name, scale.unwrap_or_else(|| Scale::plain("W")))];
+        Ok(Self { problem, goals, ..self })
     }
 
     /// Writes an answer to this question.

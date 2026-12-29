@@ -536,6 +536,12 @@ Files with [coefficients of floating bodies](../water.md) have `invalid-argument
 | Code | Meaning |
 |---|---|
 | `invalid-coefficients` | A file is damaged or lacks something, has something that is not supported, or its table has values that no body can have; the message names the body, the motion and the frequencies |
+| `invalid-lines` | The table of [mooring lines](../water.md#lines-from-a-table) lacks a column or a value, or a line cannot hang as it says |
+| `invalid-site` | A [question about a site](../water.md#the-energy-of-a-year) cannot be answered: the table lacks a column or a value, the model has no waves that can be set or no variable for the power, or an option makes no sense. As a warning, a part has waves that cannot be set, or a sea does not fit the file or the length of the run |
+| `site-hours` | The hours of the states do not add up to a year, which has 8760 to 8784 h, or a state failed and its hours are not in the sum; a warning |
+| `site-mean` | A mean says less than it seems: the power still changes along the run in regular waves, or there is only one sea for each state; a note |
+
+`rustscape site` also uses `table-reading`, `invalid-question`, `unknown-name` and `unit-mismatch`.
 
 ## Digital Verilog
 

@@ -1,0 +1,12 @@
+rm3.h5 is from the example RM3 of WEC-Sim, examples/RM3/hydroData/rm3.h5 of
+https://github.com/WEC-Sim/WEC-Sim, at commit
+6a3ed0e3b58db70f9ef0f0571c824f2f125f81c4, under the Apache License 2.0 in the
+file LICENSE.
+
+It was changed: it has every second frequency only, from 0.04 to 5.2 rad/s, and
+the tables have six digits. What was computed from these tables is left out:
+the answers to impulses, the state spaces, sizes and phases, and the two parts
+of the wave force. The numbers of the bodies are the original ones.
+
+The other files in this folder were written for the page wave-energy.md and
+belong to rustscape.
