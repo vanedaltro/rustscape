@@ -27,7 +27,7 @@ The theory is linear. It takes the motion as small, the buoyancy as growing even
 - 5.4 % of the drop after a drop by a tenth of the diameter, and
 - 35 % after one by half of the diameter, when the sphere leaves the water completely.
 
-More states or a finer table do not help against this. Large motions need the buoyancy of the real shape, which rustscape does not have yet.
+More states or a finer table do not help against this. Large motions need at least the buoyancy of the [real shape](#the-real-shape-of-a-body), which brings the second number down to 14 %.
 
 **A run warns** when a body moves by more than a fifth of its size. By then the buoyancy of a sphere that floats half under water is wrong by 5 %, and at half its diameter by a third. The files do not say how large a body is, only its volume and its stiffness. `write` makes an estimate from them, the height or the width, whichever is less, of a round body with straight sides that floats half under water, and calls it so: 6.7 m for this sphere, whose diameter is 10 m. Set `size` if you know better. The run goes on after the warning.
 
@@ -67,16 +67,57 @@ end
 | `--centre 'float=0 0 -0.72'` | If the file has no centre of mass. The height counts from the surface at rest |
 | `--reference 'float=0 0 0'` | If the file does not say about which point it takes moments. This point may lie beside the body |
 | `--mass 'float=725833'` | Never. Without it, a body weighs as much as the water that it displaces |
+| `--shape "float=mesh('float.stl')"` | Never. For [large motions](#the-real-shape-of-a-body) |
 
 With one body, the name can be left out. A body with another mass than the water that it displaces, such as a flap on the seabed, needs a joint that holds it: its lift and its weight are two forces here. The weight counts once, although the stiffness in the files contains its moment.
 
-A body that nothing holds drifts slowly in waves, by an amount that grows with the square of their height. Real waves do this too, but linear theory has only a part of that force. **Do not trust such a drift**; hold the body with a mooring, or look at the motions around it only.
+**Do not trust the slow drift of a body that nothing holds**; see [below](#drift). Hold it with a mooring, or look at the motions around it only.
 
-Waves push a body where it rests, not where it has drifted to.
+Waves push a body where it rests, not where it has drifted to. This holds with its [real shape](#the-real-shape-of-a-body) too, where only the height and the tilt of the body count.
+
+### Drift
+
+Real waves push a floating body along, by a mean force that grows with the square of their height. Linear theory does not have this force, and neither has a mechanism here. For a feeling of its size: a round float of 10 m radius and 2.5 m draft, free in waves of 2.5 m, feels about 42 kN in waves of 5 s, 3 kN in waves of 6 s and next to nothing in waves of 8 s, which it follows like a cork. These numbers are ours, from the waves that Capytaine computed around the float and the law of momentum of [H. Maruo and J. N. Newman](references.md#waves). A body that takes power from the waves, or that is held, feels more. WEC-Sim adds this force if the file has it; rustscape does not read it yet.
+
+What a run shows instead has two causes, and both are no forecast:
+
+- **The start.** A body that begins at rest in the middle of a wave keeps a mean speed from it, in proportion to the height, because nothing slows a steady motion in this theory. **This is large without `--soft-start`**, which is not set by itself: in a sea of 2.5 m and 8 s with 200 waves, the float of RM3 goes 45 m in 100 s and the spar 15 m, both against the waves. With 50 s of soft start it is 3 m and less than 0.5 m.
+- **The added mass** [turns with the body](multibody.md#bodies-in-water). A body that heaves and pitches at the same time therefore moves on with a mean speed that grows with the square of the height. The float of RM3 alone does so against the waves, with 0.05 m/s in waves of 2.5 m and 8 s. A long body also turns slowly in waves from one side: a barge of 50 m by 14 m turns by 42 degrees in 200 s in waves of 2.5 m and 8 s that come at 45 degrees, and by less than one degree in a tenth of that height.
+
+With the [real shape](#the-real-shape-of-a-body) there is a third one. The undisturbed waves push a body that heaves and pitches with a mean force, which is only a part of the true one; the scattered waves have the rest, and they are linear here. The float of RM3 feels about 5 kN in waves of 2.5 m and 8 s, along the waves, where the true force is next to nothing, and drifts 12 m in 100 s. **In a sea it is much more**, because the shorter waves make the float lag behind: with 2.5 m, 8 s, 200 waves and 50 s of soft start it feels about 50 kN and drifts 70 m in 100 s. The true mean force on a similar float in that sea is about 9 kN. So a body with its real shape needs a mooring even more.
+
+An earlier state of this program had another cause, which was a mistake. The memory of the water tilted with the body while the forces of the waves and the lift did not. The mean of pitch times the force of the memory on heave then pushed the body without end: the float of RM3 by 27 kN against waves of 2.5 m and 8 s, and by 224 kN at 5 s, where it pitches most. RM3, free in all motions, drifted 62 m in 100 s against a sea of 2.5 m with 50 s of soft start. Now the memory [stays level](multibody.md#bodies-in-water), as in WEC-Sim, and the same run gives 3 m. In waves it also keeps the heading of rest, as in WEC-Sim without its option `yaw`: as long as it turned with the body, that barge was pushed 28 m against the waves in 200 s, faster and faster, instead of 6 m. A run still [warns](#what-this-theory-does-not-explain) when a body goes further than a fifth of its size, to the side as well.
 
 ### Drag, slender parts and currents
 
 Potential flow knows no friction and no eddies. [Mechanisms](multibody.md#waves-currents-and-drag) add them: `drag` for a whole body, `morison` for slender parts, and a current in `waves`.
+
+## The real shape of a body
+
+The stiffness in a file belongs to a small motion, and so does the force of the waves. `--shape` puts the pressure of the water on the real surface of a body instead, up to the surface of the waves, wherever both are at the moment:
+
+```console
+$ rustscape waves write sphere --mechanism --motions heave --repair --centre '0 0 0' --reference '0 0 0' --shape "sphere({5, 'm'})" -o ball.scape
+```
+
+The shape is one of a [mechanism](multibody.md#pressure-on-the-real-shape), also `mesh('hull.stl')` for a closed surface from a file. Its origin is the centre of mass of the body. With several bodies, put the name in front, as in `--shape "float=mesh('float.stl')"`. The text then has an item `pressure`, and the `buoyancy` of the body only says where it rests.
+
+**Nothing counts twice.** Buoyancy and the force of the undisturbed waves, named after Froude and Krylov, are parts of the linear theory too. The lift and the stiffness are left out. From the wave force in the file, the part of the undisturbed waves is taken off, computed on the same surface with the body at rest. So the file need not give the parts apart, and in small waves the sum is the force in the file. In waves of 10 cm, the float of RM3 with the surface from WEC-Sim heaves by 0.9 % more than with the table.
+
+**The mass has to fit the shape.** Without `--mass`, a body has that of the volume in the file, and the volume of a mesh often differs. The surface of the spar of RM3 has 2.8 % more volume under water than the file says, and the spar is slender, so it rests 0.9 m higher. With the usual 200 triangles instead of its 356, it is 1.0 m, and the spar tilts by 0.1 degrees. Look at a run without waves first, and give a slender body more `panels`.
+
+What it changes for the sphere that was [dropped in a tank](#what-this-theory-does-not-explain), as the largest difference from the measurement in the first eight periods, in parts of the drop. No number was fitted:
+
+| Drop | Linear | Real shape |
+|---|---|---|
+| A tenth of the diameter | 5.6 % | 4.7 % |
+| Half of the diameter | 35 %, 13 % on average | 14 %, 4.6 % on average |
+
+These runs have a memory with eight states and, for the real shape, 800 triangles. The averages are roots of mean squares. After the large drop, the turning points now come 3 % late at first and 1 % later on, but the sphere swings back too little: to 0.59 of the drop instead of 0.67.
+
+**What is still missing** is the rest of the water. The waves that the body makes and scatters, and the added mass, still are those of the shape under water at rest, although the sphere leaves the water completely in that drop. There is no slamming, no water on deck, and no force that grows with the square of the wave height except those in the pressure of the undisturbed waves. So a body that nothing holds [drifts](#drift) by a force that is not the true one.
+
+**Time.** On a laptop, 30 s of the sphere take 0.3 s. RM3 with both surfaces and all motions takes 6 s for 100 s in a regular wave, and 20 s in a sea of 200 waves, against 0.3 s and 2 s with the linear theory. Fewer `panels` than the usual 200 are faster.
 
 ## Read and check a file
 
@@ -187,12 +228,12 @@ fn prepare(own: &Coefficients) -> Result<(), rustscape::Diagnostic> {
 | `regular`: a wave of 2.5 m and 8 s, coefficients of one frequency | 0.7 % | 1.3 % | 0.8 % | 1.3 % |
 | `regularCIC`: the same, with the integral of Cummins | 0.5 % | 1.1 % | 0.6 % | 1.0 % |
 | `regularSS`: the same, with a state space | 0.2 % * | 0.8 % * | 0.3 % * | 0.5 % * |
-| `irregularCIC`: Pierson-Moskowitz, 2.5 m and 8 s | 0.3 % ** | 0.8 % | 0.5 % | 0.5 % |
-| `irregularSS`: the same, with a state space | 0.1 % * | 0.7 % * | 0.2 % * | 0.2 % * |
+| `irregularCIC`: Pierson-Moskowitz, 2.5 m and 8 s | 0.8 % | 0.9 % | 1.4 % | 0.6 % |
+| `irregularSS`: the same, with a state space | 0.6 % * | 0.7 % * | 0.9 % * | 0.3 % * |
 
 \* With the two states for each body that the file of WEC-Sim has for these cases. They are too few: at the frequency of the wave, the added mass of the float is 7 % too large. With a memory that follows the table, both cases are 3 % away at the float, and just as far are the other cases of WEC-Sim. So these states are the reason.
 
-\** The waves follow from this curve, so it is no test. WEC-Sim draws the phases of its waves with a generator of MATLAB whose way from the seed to the numbers is not published, and does not store them. The tests take the 500 frequencies of WEC-Sim, which can be computed, and find the amplitudes and phases that explain the float in `irregularCIC`. The spar in the same case, and both bodies in `irregularSS`, then follow without another choice.
+Nothing was fitted to these curves. WEC-Sim draws the phases of its waves with a generator of MATLAB and does not store them with these cases, but a run with the same seed in its collection of applications has them. The frequencies and the energies can be computed.
 
 The force is not stored; it is the damping times the difference of the speeds of both bodies, which are not stored either and follow from the heights. What remains of the difference, up to 1.3 % at the spar, was not traced to one cause.
 
@@ -208,10 +249,18 @@ The two programs do not compute the same way:
 
 The fourth line matters most. **With the forces between the bodies**, which `write` puts in, the spar of RM3 moves by 0.163 m instead of 0.124 m in the regular wave, and the float by 1.019 m instead of 0.984 m. That is the answer of the table; WEC-Sim gives it with `b2b`, for which it stores no run.
 
-**OSWEC**, a flap on a hinge at the seabed, has one stored case: a sea from three directions with phases that are not known. It has a single motion, so nothing is left to test if the waves are found from it. Only this can be said: over the last 100 s, the stored angle has a standard deviation of 0.090 rad, and the table gives 0.088 rad on average over all phases, with 0.060 to 0.114 rad for 95 % of them. This agrees, but is a weak test. The mechanism of the flap was tested against its own table instead: in two regular waves of 5 cm, from two directions, its angle is within 0.1 % of the answer for that frequency.
+**OSWEC**, a flap on a hinge at the seabed, has one stored case, `irregularSpread_OSWEC`: a sea of 2.5 m and 8 s from three directions, for 200 s. Its phases are known for a third of the waves, all those up to 0.81 rad/s. What is slower than that in both curves can therefore be compared: between 0.47 and 0.72 rad/s, the angle of the flap differs by 2.0 % of its largest value at most. For the linear answer straight from the table, without a memory that is fitted, the two differ by 1.3 %. What is left out:
+
+- Faster waves, which have two fifths of the energy of this curve, because their phases are not known. Between 0.9 and 1.2 rad/s the stored curve has 0.92 times the energy that the table gives on average over all phases.
+- Below 0.45 rad/s there are no waves. The stored curve still has up to 0.002 rad there, near the frequency of 0.32 rad/s at which the flap swings by itself. That here has up to 0.001 rad. These are effects of second order, in which the two programs differ.
+
+Between 0.7 and 0.9 rad/s the stored angle has 3.4 times the energy that the table gives on average. That is chance, and not a mistake of either program: from 0.70 to 0.78 rad/s, where most of it is, the table gives 3.7 times the average as well once it has the known phases. In a run that is so short, about one sea in 70 has as much there.
+
+The mechanism of the flap was also tested against its own table: in two regular waves of 5 cm, from two directions, its angle is within 0.1 % of the answer for that frequency.
 
 ## How it was tested
 
+- The pressure on the real shape against closed forms: a ball at 25 heights within 0.2 % of its largest lift with 200 triangles, a block that tilts by up to 40 degrees within rounding, a cylinder within 0.1 %, and a small ball below waves in deep and shallow water within 0.1 % of the pressure's slope times its volume. A mesh of 14,400 triangles, made simpler to 120, 200 or 400, gives the same lift within 0.6 %. A ball that falls into water at rest and jumps out again keeps its energy within 1 % for 30 s.
 - Two bodies from a file in a small wave from the side: all twelve motions follow the answer of the coupled linear equations for the frequency within 0.2 % of the largest one. The same holds for a pair of bodies whose twelve motions all act on each other, in waves of two frequencies, and for its decay without waves.
 
 - The public examples of [WEC-Sim](references.md#waves) for a sphere, two cubes, the converter RM3 and the flap OSWEC were read from all programs that they have, by hand. Between 0.2 and 2 rad/s, all programs agree for the sphere within 2 % in added mass, 3 % in damping and 1.1 % in the wave force. For the cubes, WAMIT, Capytaine and NEMOH agree within 4.1 %, 6.1 % and 2.4 %. For RM3 they differ more, at narrow resonances and in how far the matrices are symmetric. The public files of Aqwa for the cubes, RM3 and OSWEC have values far from those of the others: the added mass of a cube in heave, for example, is negative in long waves. Only its file for the sphere confirms that reader.

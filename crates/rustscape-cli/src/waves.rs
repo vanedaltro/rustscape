@@ -114,6 +114,12 @@ const FLAGS: &[Flag] = &[
         "with `--mechanism`: the point for the moments, in metres, if the file does not\n\
          say it",
     ),
+    Flag::list(
+        "--shape",
+        "[NAME=]SHAPE",
+        "with `--mechanism`: the closed surface of a body on which the pressure of the sea\n\
+         acts, such as `cylinder({10, 'm'}, {5, 'm'})`, for large motions",
+    ),
     Flag::with("--name", "NAME", "with `write`: the name of the component"),
     Flag {
         short: Some("-o"),
@@ -158,7 +164,7 @@ examples:
 /// The options that only some actions have.
 const FIT: [&str; 6] = ["--body", "--repair", "--accept", "--until", "--error", "--states"];
 const WRITE: [&str; 6] = ["--sea", "--mechanism", "--mass", "--name", "--output", "--overwrite"];
-const MECHANISM: [&str; 4] = ["--motions", "--inertia", "--centre", "--reference"];
+const MECHANISM: [&str; 5] = ["--motions", "--inertia", "--centre", "--reference", "--shape"];
 const SEA: [&str; 7] =
     ["--height", "--period", "--sharpness", "--direction", "--count", "--seed", "--soft-start"];
 
@@ -589,10 +595,16 @@ fn write(arguments: &Arguments, own: Coefficients) -> Done<Verdict> {
 fn hulls(arguments: &Arguments, own: &Coefficients, bodies: &[usize]) -> Done<Vec<Hull>> {
     let mut hulls: Vec<Hull> =
         bodies.iter().map(|body| Hull { body: *body, ..Hull::default() }).collect();
-    for flag in ["--mass", "--inertia", "--centre", "--reference"] {
+    for flag in ["--mass", "--inertia", "--centre", "--reference", "--shape"] {
         let mut done = Vec::new();
         for text in arguments.texts(flag)? {
-            let (name, value) = match text.rsplit_once('=') {
+            // A shape has such signs too.
+            let parts = if flag == "--shape" {
+                text.split_once('=').filter(|(name, _)| !name.contains('('))
+            } else {
+                text.rsplit_once('=')
+            };
+            let (name, value) = match parts {
                 Some((name, value)) => (Some(name.trim()), value),
                 None => (None, text),
             };
@@ -625,6 +637,10 @@ fn hulls(arguments: &Arguments, own: &Coefficients, bodies: &[usize]) -> Done<Ve
                     Ok(mass) if mass > 0.0 && mass.is_finite() => hull.mass = Some(mass),
                     _ => return refuse(format!("`--mass` needs a number of kg, not `{value}`")),
                 }
+                continue;
+            }
+            if flag == "--shape" {
+                hull.shape = Some(value.trim().to_owned());
                 continue;
             }
             let parts = value.split([' ', ',']).filter(|own| !own.is_empty());

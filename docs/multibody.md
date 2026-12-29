@@ -315,7 +315,7 @@ In Rust each matrix is one table: for each body the rows surge, sway, heave, rol
 - A matrix that is not symmetric is an error that names the two motions. `symmetric = true`, or `made_symmetric`, takes the mean instead.
 - Entries may be below zero, but the sum with the masses of the bodies may not be for any motion. The error `negative-mass` names the bodies. This does not look at joints, so it also refuses a sum that is below zero only for a motion that a joint prevents.
 
-**The matrices turn with the body.** They are constant along axes on the body, which `at` and `turn` can place, and not along those of the ground. A ship that turns by 90 degrees therefore still has little added mass ahead and much to the side. For small motions both are the same. With large ones the momentum of the water turns along, and the equations have the terms with products of velocities that Kirchhoff found for a body in an ideal fluid, for a pair of bodies as well. They keep the energy and the momentum of the whole. For a pair this assumes that the bodies keep about the place and the direction to each other for which the matrix was computed.
+**The matrices turn with the body.** Those of the memory do so only about the vertical, and not in waves, see below. They are constant along axes on the body, which `at` and `turn` can place, and not along those of the ground. A ship that turns by 90 degrees therefore still has little added mass ahead and much to the side. For small motions both are the same. With large ones the momentum of the water turns along, and the equations have the terms with products of velocities that Kirchhoff found for a body in an ideal fluid, for a pair of bodies as well. They keep the energy and the momentum of the whole. For a pair this assumes that the bodies keep about the place and the direction to each other for which the matrix was computed.
 
 WEC-Sim, whose files have the same matrices, multiplies the added mass by the acceleration, and its [theory](https://wec-sim.github.io/WEC-Sim/main/theory/theory.html) names no terms with products of velocities. It [adds a part of the matrix](https://wec-sim.github.io/WEC-Sim/main/developer/advanced_features.html) to the mass and the inertia of the body and applies the rest as a force from the acceleration a very short time before. The results are the same for small motions and differ for fast turns.
 
@@ -323,7 +323,7 @@ WEC-Sim, whose files have the same matrices, multiplies the added mass by the ac
 
 **Place `at` at the centre of mass** if the stiffness comes from a program for potential flow. These programs take the moment of the weight off the stiffness against roll and pitch, while here gravity pulls at the body by itself. For any other point, add the weight times the height of the centre of mass above that point to both, or the weight counts twice.
 
-**Memory** begins with water at rest. Its matrices must be passive, or the water adds energy without end; nothing checks this, but `wake.power` shows it. For questions about a single moment, `remember` sets the states.
+**Memory** has level axes. They do not tilt with the body, just as the lift and the forces of the waves do not. In calm water they turn with the heading of the body. If `waves` push one of its bodies, they keep the heading of rest, because the forces of the waves are given for that. Otherwise a body that heaves and pitches at the same time, or sways and yaws, would be pushed to one side [without end](water.md#drift). A ship that turns far from its rest in waves therefore has neither the right forces of the waves nor the right memory. So the axis z of its frame, which `at` and `turn` place, has to point upwards when the body rests; this is checked where a `buoyancy` says how it rests, and otherwise at the start, where the body may have a tilt below 90 degrees. The memory begins with water at rest. Its matrices must be passive, or the water adds energy without end; nothing checks this, but `wake.power` shows it. For questions about a single moment, `remember` sets the states.
 
 A mechanism with water and ports tells an [account of energy](language/reference.md#energy) what it stores and loses. All that contacts, stops, beams, given motions and the memory take counts as lost, and as a gain when they give it back.
 
@@ -376,6 +376,36 @@ end
 - The lift from eddies that leave the part to its sides.
 
 A body rests where its `buoyancy` says, or where it starts if it has none.
+
+### Pressure on the real shape
+
+`pressure`, in Rust `Pressure`, sums the pressure of the undisturbed sea over the closed surface of a body, up to the surface of the waves. It is the buoyancy of any motion, not only of a small one:
+
+```scape
+mechanism bobber
+% A ball that is dropped into water
+  bodies
+    ball = sphere({261.8, 't'}, {5, 'm'});
+  end
+  joints
+    heave = prismatic(ground, ball, [0 0 1], start = {5, 'm'});
+  end
+  contacts
+    water = pressure(ball, {1000, 'kg/m^3'});
+  end
+end
+```
+
+- The shape is that of the body, or `shape`. A `mesh` counts with its hollows, and its surface must be closed. Where two shapes of a body overlap, the water counts twice.
+- At most `panels` flat triangles stand for the surface, 200 if nothing is said. A mesh with more is made simpler and keeps its volume and the centre of it. If a part would get lost, that is an error. Where waves are short against the triangles, these are divided as long as the number allows it. For a cylinder with the radius of 5 m and 200 triangles, the force of the undisturbed waves is wrong by 1 % in waves of 6.3 s, 5 % at 4.5 s and 14 % at 3.5 s. In small motions this does not matter, because the same force is taken off that of the table.
+- Of a triangle that is partly wet, exactly the wet part counts, so the force has no jumps and an even slope.
+- The surface at rest is at `z = 0`, and gravity has to be along `-z`.
+- A `buoyancy` of the same body may only say where it rests and how large it is. A lift, or a stiffness against heave, roll or pitch, is an error, because it would count twice.
+- The forces of `waves` on the body are taken as whole, and the part of the undisturbed waves is taken off them. What `sea.ball.fz` records is the rest. With `scattered = true` they are used as they are.
+- The shortest waves, with 2 % of the energy of the sea, keep the linear force of `waves`, if that has any for the body.
+- A `morison` piece with `displaced` on the same volume counts the undisturbed waves twice. Nothing checks this.
+- The [account of energy](language/reference.md#energy) counts the work of this pressure as lost, and as a gain when it comes back.
+- `floating_energy` does not have it.
 
 ## Moments without a run
 

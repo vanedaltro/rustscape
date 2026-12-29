@@ -22,6 +22,7 @@ use crate::mass::MassProperties;
 use crate::math::{Frame, Vector};
 use crate::mechanism::{BodyId, JointId, Mechanism, Solid, invalid};
 use crate::mesh::{Files, Mesh, within};
+use crate::pressure::Pressure;
 use crate::sea::{Drag, Morison, Waves};
 use crate::water::{AddedMass, Buoyancy, Memory};
 use crate::words::WORDS;
@@ -1078,6 +1079,39 @@ impl Reader<'_> {
         self.own.morison(&item.name, made);
     }
 
+    fn pressure(&mut self, item: &Item) {
+        let own = Settings(item);
+        let body = self.body_named(own.names("body").first().map_or("", String::as_str));
+        let given = match own.get("shape") {
+            Some(Given::Shape(shape)) => match Settings(shape).loaded(self.files) {
+                Ok(solid) => solid,
+                Err(error) => {
+                    self.found.push(error);
+                    return;
+                }
+            },
+            _ => self.solids.get(&body.0).cloned(),
+        };
+        let Some(solid) = given else {
+            let text = format!("the body of `{}` has no shape", item.name);
+            self.found.push(invalid(&text, &item.origin).help("give `shape`"));
+            return;
+        };
+        let mut made = Pressure::new(body, solid, own.number("density").unwrap_or(f64::NAN));
+        if let Some(panels) = own.number("panels") {
+            let Some(most) = (0..=100_000).find(|k| crate::float(*k).total_cmp(&panels).is_eq())
+            else {
+                self.wrong(item, "panels", "`panels` is a whole number from 32 to 5000");
+                return;
+            };
+            made = made.with_panels(most);
+        }
+        if own.truth("scattered") {
+            made = made.with_scattered_waves();
+        }
+        self.own.pressure(&item.name, made);
+    }
+
     fn contact(&mut self, item: &Item) {
         match item.kind.as_str() {
             "added_mass" => return self.added_mass(item),
@@ -1086,6 +1120,7 @@ impl Reader<'_> {
             "waves" => return self.waves(item),
             "drag" => return self.drag(item),
             "morison" => return self.morison(item),
+            "pressure" => return self.pressure(item),
             _ => {}
         }
         let own = Settings(item);

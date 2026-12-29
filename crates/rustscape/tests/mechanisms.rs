@@ -382,6 +382,9 @@ fn listed_results_are_the_real_ones() {
             (ItemClass::Contact, "waves") => ("contacts", "waves()".into()),
             (ItemClass::Contact, "drag") => ("contacts", "drag(d)".into()),
             (ItemClass::Contact, "morison") => ("contacts", "morison(d, [0 0 1])".into()),
+            (ItemClass::Contact, "pressure") => {
+                ("contacts", "pressure(d, {1000, 'kg/m^3'}, shape = sphere({1, 'm'}))".into())
+            }
             (ItemClass::Contact, name) => ("contacts", format!("{name}(ground, d)")),
             (ItemClass::Constraint, "rod") => ("constraints", "rod(c, d, {1, 'm'})".into()),
             (ItemClass::Constraint, "gear") => ("constraints", "gear(jb, ja, 2)".into()),
@@ -1175,7 +1178,7 @@ fn examples_in_the_guide_run() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/multibody.md");
     let page = std::fs::read_to_string(path).unwrap().replace("\r\n", "\n");
     let blocks: Vec<&str> = page.split("```scape\n").skip(1).collect();
-    let [arm, board, wiper, buoy, pile, lever] = blocks[..] else {
+    let [arm, board, wiper, buoy, pile, bobber, lever] = blocks[..] else {
         panic!("{} examples", blocks.len())
     };
     let run = done(arm.split("```").next().unwrap(), "arm", 0.0);
@@ -1198,6 +1201,14 @@ fn examples_in_the_guide_run() {
     assert!(height.abs() < 0.9);
     let run = done(pile.split("```").next().unwrap(), "pile", 12.0);
     near(run.value("water.fx", None).unwrap(), pushed(12.0), 1e-3);
+    let run = done(bobber.split("```").next().unwrap(), "bobber", 3.0);
+    // The energy of a ball of 5 m that fell from 5 m, less the work of its lift.
+    let [z, v] = ["heave.q", "heave.v"].map(|name| run.value(name, None).unwrap());
+    let deep = 5.0 - z;
+    let work = 1000.0 * G * TAU / 2.0 * (5.0 * deep.powi(3) / 3.0 - deep.powi(4) / 12.0);
+    let whole = 261_800.0 * G * 5.0;
+    assert!(deep > 0.0 && deep < 10.0, "{deep}");
+    near((261_800.0 * (0.5 * v * v + G * z) + work) / whole, 1.0, 5e-3);
     // The corner of a cube with edges of 1 m, cut off: its middle is at a
     // quarter of each edge, and about each edge the square of its radius of
     // gyration is 0.2 m^2.

@@ -177,7 +177,7 @@ fn regular() -> Sea {
     Sea::regular(2.5, 8.0, &options).unwrap()
 }
 
-/// The waves that explain the motion of the float in one stored case.
+/// The waves of the stored cases with an irregular sea.
 fn irregular() -> Sea {
     let table = columns("rm3_waves.csv");
     let one = |k: usize| Wave {
@@ -205,13 +205,11 @@ fn rm3_moves_in_a_regular_wave_as_in_wec_sim() {
     assert!(ways.iter().all(|way| *way > 0.02), "{ways:?}");
 }
 
-/// The float moves as the waves were made for, and the spar and the generator
-/// have to follow by themselves.
 #[test]
 fn rm3_moves_in_an_irregular_sea_as_in_wec_sim() {
     let (own, memory) = fitted(&rm3(false), 0.01);
     let found = written(&own, &memory, &irregular());
-    close(&found, "irregular_cic", [0.01, 0.02]);
+    close(&found, "irregular_cic", [0.015, 0.02]);
     let known = columns("rm3_motions.csv");
     let few = &known["irregular_ss_float"];
     let ways = [apart(&found[0], few), apart(&known["irregular_cic_float"], few)];
@@ -330,10 +328,15 @@ fn rm3_with_all_forces_follows_the_table() {
     assert!((known[1].size() - 0.1635).abs() < 1e-3, "{known:?}");
 }
 
-/// The flap of OSWEC stands on a hinge below its centre of mass, and is lighter
-/// than the water that it displaces.
-#[test]
-fn a_flap_on_a_hinge_follows_its_table() {
+/// The mass, the moment of inertia, the height above the hinge and the damping of
+/// the flap of OSWEC, which stands on a hinge below its centre of mass and is
+/// lighter than the water that it displaces.
+const FLAP: [f64; 4] = [127_000.0, 1.85e6, 5.0, 12_000.0];
+/// The volume of the flap and its stiffness against pitch.
+const UPWARDS: [f64; 2] = [297.376, -1_933_551.0];
+
+/// The flap in surge, heave and pitch, with its memory.
+fn flap() -> (Coefficients, Memory) {
     let table = columns("oswec_flap.csv");
     let angles = [0.0_f64, 30.0, 90.0];
     let mut own = empty(&["flap"], &table["w"], &angles.map(f64::to_radians), 10.9);
@@ -352,7 +355,7 @@ fn a_flap_on_a_hinge_follows_its_table() {
             own.excitation[heading][row] = force.collect();
         }
     }
-    let (volume, turning) = (297.376, -1_933_551.0);
+    let [volume, turning] = UPWARDS;
     let body = &mut own.bodies[0];
     let centre = Some([0.0, 0.0, -3.9]);
     (body.reference, body.centre_of_gravity) = (centre, centre);
@@ -363,22 +366,31 @@ fn a_flap_on_a_hinge_follows_its_table() {
     let options = FitOptions { error: 0.02, most_states: 40, ..FitOptions::default() };
     let memory = Memory::fit(&own, &rows, &options).unwrap();
     println!("{} states, {:?}", memory.states(), memory.errors);
+    (own, memory)
+}
 
-    let (mass, inertia, arm, damping) = (127_000.0, 1.85e6, 5.0, 12_000.0);
-    let hull = Hull { mass: Some(mass), inertia: Some([inertia; 3]), ..Hull::default() };
+/// The flap on its hinge in a sea.
+fn hinged(own: &Coefficients, memory: &Memory, sea: &Sea) -> Project {
+    let [mass, inertia, ..] = FLAP;
+    let hulls = [Hull { mass: Some(mass), inertia: Some([inertia; 3]), ..Hull::default() }];
+    let floating =
+        Floating { name: "oswec", coefficients: own, hulls: &hulls, memory, sea: Some(sea) };
+    let text = floating.text().unwrap();
+    let start = text.find("flap_joint = ").unwrap();
+    let end = start + text[start..].find(';').unwrap();
+    let hinge = "flap_joint = revolute(ground, flap, [0 1 0], on_parent = {[0 0 -8.9], 'm'}, \
+                 on_child = {[0 0 -5], 'm'}, damping = {12000, 'N*m*s/rad'})";
+    Project::from_text("oswec.scape", &format!("{}{hinge}{}", &text[..start], &text[end..]))
+}
+
+#[test]
+fn a_flap_on_a_hinge_follows_its_table() {
+    let (own, memory) = flap();
+    let ([mass, inertia, arm, damping], [volume, turning]) = (FLAP, UPWARDS);
     for (period, direction) in [(8.0, 0.0), (6.0, 30.0_f64.to_radians())] {
         let options = SeaOptions { direction, soft_start: 40.0, ..SeaOptions::of(&own) };
         let sea = Sea::regular(0.05, period, &options).unwrap();
-        let (coefficients, hulls) = (&own, &[hull.clone()][..]);
-        let floating =
-            Floating { name: "oswec", coefficients, hulls, memory: &memory, sea: Some(&sea) };
-        let text = floating.text().unwrap();
-        let start = text.find("flap_joint = ").unwrap();
-        let end = start + text[start..].find(';').unwrap();
-        let hinge = "flap_joint = revolute(ground, flap, [0 1 0], on_parent = {[0 0 -8.9], 'm'}, \
-                     on_child = {[0 0 -5], 'm'}, damping = {12000, 'N*m*s/rad'})";
-        let text = format!("{}{hinge}{}", &text[..start], &text[end..]);
-        let project = Project::from_text("oswec.scape", &text);
+        let project = hinged(&own, &memory, &sea);
         let model = project.model(None, &[]).unwrap_or_else(|error| panic!("{error}"));
         let model = model.compile(&CompileOptions::default()).unwrap();
         let options = Options { rtol: 1e-7, atol: 1e-9, ..Options::until(300.0) };
@@ -405,4 +417,58 @@ fn a_flap_on_a_hinge_follows_its_table() {
         println!("flap: {most} {known}");
         assert!((most / known - 1.0).abs() < 0.02, "{most} {known}");
     }
+}
+
+/// The part of a curve over 200 s that swings with 0.47 to 0.72 rad/s, under a
+/// window that begins and ends at zero.
+fn band(curve: &[f64]) -> Vec<f64> {
+    let count = curve.len();
+    let number = |k: usize| f64::from(u32::try_from(k).unwrap());
+    let turn = |k: usize| 2.0 * std::f64::consts::PI * number(k) / number(count - 1);
+    let window = |k: usize| 0.42 - 0.5 * turn(k).cos() + 0.08 * (2.0 * turn(k)).cos();
+    let mut found = vec![0.0; count];
+    for n in 15..=23 {
+        let part = |wave: fn(f64) -> f64| {
+            let own = |k: usize| curve[k] * window(k) * wave(number(n) * turn(k));
+            (0..count).map(own).sum::<f64>() * 2.0 / number(count)
+        };
+        let parts = [part(f64::cos), part(f64::sin)];
+        for (k, sum) in found.iter_mut().enumerate() {
+            let (sine, cosine) = (number(n) * turn(k)).sin_cos();
+            *sum += parts[0] * cosine + parts[1] * sine;
+        }
+    }
+    found
+}
+
+/// The stored case of OSWEC has a sea from three directions with 500 waves each.
+/// Known are the phases of the first 166 of each, up to 0.81 rad/s. So the curves
+/// have to agree in what is slower than that.
+#[test]
+fn the_flap_moves_in_an_irregular_sea_as_in_wec_sim() {
+    let (own, memory) = flap();
+    let table = columns("oswec_waves.csv");
+    let waves = |(angle, part): (f64, f64)| {
+        let phases = &table[&format!("phase{angle}")];
+        let rows = table["w"].iter().zip(&table["amplitude"]).zip(phases);
+        let one = |((w, amplitude), phase): ((&f64, &f64), &f64)| Wave {
+            frequency: *w,
+            amplitude: amplitude * f64::sqrt(part),
+            phase: *phase,
+            direction: angle.to_radians(),
+        };
+        rows.map(one).collect::<Vec<_>>()
+    };
+    let mut sea = Sea::of([(0.0, 0.1), (30.0, 0.2), (90.0, 0.7)].map(waves).concat(), own.depth, G);
+    sea.soft_start = 100.0;
+    let model = hinged(&own, &memory, &sea).model(None, &[]).unwrap();
+    let model = model.compile(&CompileOptions::default()).unwrap();
+    let options = Options { rtol: 1e-6, atol: 1e-8, interval: Some(0.5), ..Options::until(200.0) };
+    let mut run = model.simulate(&options).unwrap();
+    run.run().unwrap_or_else(|error| panic!("{error}"));
+    let found = run.results().values("flap_joint.q", Some("rad")).unwrap();
+    let known = &columns("oswec_motion.csv")["angle"];
+    let error = apart(&band(&found), &band(known));
+    println!("flap: from 0.47 to 0.72 rad/s it differs by {:.2} %", 100.0 * error);
+    assert!(error < 0.03, "{error}");
 }

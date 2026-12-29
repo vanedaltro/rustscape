@@ -1,7 +1,7 @@
 //! Nonlinear equations with wishes: values that satisfy equations exactly and
 //! come as close as possible to wanted ones.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use rustscape_compile::native::{Acceleration, Accelerator};
@@ -141,20 +141,32 @@ impl Constrained {
         for (column, symbol) in columns.iter().enumerate() {
             position[*symbol] = column;
         }
-        let (mut slopes, mut places) = (Vec::new(), Vec::new());
+        let mut wanted = Vec::new();
         for (row, &residual) in residuals.iter().enumerate() {
-            for (symbol, term) in terms_with_symbols(graph, residual) {
-                if position[symbol] == usize::MAX {
-                    continue;
-                }
-                let atom = variable(graph, symbol);
-                let slope = graph.differentiate(term, atom, hosts, DEFAULT_SIZE_LIMIT)?;
-                if let Some(slope) = slope.expression {
-                    slopes.push(slope);
-                    places.push((row, position[symbol]));
-                }
-            }
+            let terms = terms_with_symbols(graph, residual).into_iter();
+            wanted.extend(terms.map(|(symbol, term)| (row, position[symbol], symbol, term)));
         }
+        wanted.retain(|(_, column, ..)| *column != usize::MAX);
+        // Residuals can share large parts, whose derivatives by one variable are the
+        // same for all of them.
+        let mut found: Vec<Option<ExprId>> = vec![None; wanted.len()];
+        let mut order: Vec<usize> = (0..wanted.len()).collect();
+        order.sort_by_key(|k| wanted[*k].1);
+        let mut known = HashMap::new();
+        for (n, &k) in order.iter().enumerate() {
+            let (_, column, symbol, term) = wanted[k];
+            if n > 0 && wanted[order[n - 1]].1 != column {
+                known.clear();
+            }
+            let atom = variable(graph, symbol);
+            let slope =
+                graph.differentiate_again(term, atom, hosts, DEFAULT_SIZE_LIMIT, &mut known)?;
+            found[k] = slope.expression;
+        }
+        let given = wanted.iter().zip(&found);
+        let given =
+            given.filter_map(|((row, column, ..), slope)| Some(((*row, *column), (*slope)?)));
+        let (places, slopes): (Vec<(usize, usize)>, Vec<ExprId>) = given.unzip();
         // The matrix is [W, J'; J, -slack].
         let (count, rows) = (columns.len(), residuals.len());
         let mut lists: Vec<Vec<(usize, Entry)>> = Vec::new();

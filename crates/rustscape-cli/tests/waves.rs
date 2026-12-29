@@ -156,6 +156,15 @@ fn a_mechanism_asks_for_what_the_file_lacks() {
     assert!(text.contains("an estimate"), "{text}");
     here.run(&["run", "free.scape", "--stop", "1 s"]).with(0);
 
+    // The pressure on the real shape takes the place of the stiffness.
+    let shape = ["--shape", "buoy=cylinder({3, 'm'}, {4, 'm'})", "--name", "real"];
+    let given = ["--inertia", "2e5 2e5 2e5", "-o", "real.scape"];
+    here.run(&[&base[..], &shape, &given].concat()).with(0);
+    let text = here.read("real.scape");
+    assert!(text.contains("buoy_hull = pressure(buoy, "), "{text}");
+    assert!(!text.contains("stiffness") && !text.contains("lift = {"), "{text}");
+    here.run(&["run", "real.scape", "--stop", "1 s"]).with(0);
+
     let base = ["waves", "write", &two, "--mechanism"];
     let done = here.run(&base).with(1);
     assert!(done.errors.contains("the volume of `large`"), "{done:?}");

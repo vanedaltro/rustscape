@@ -138,6 +138,9 @@ impl Scalar for Symbol {
     fn cos(self) -> Self {
         self.unary(UnaryOp::Cos, |x| x.unary(UnaryOp::Cos))
     }
+    fn exp(self) -> Self {
+        self.unary(UnaryOp::Exp, |x| x.unary(UnaryOp::Exp))
+    }
     fn sqrt(self) -> Self {
         self.unary(UnaryOp::Sqrt, f64::sqrt)
     }

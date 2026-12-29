@@ -7,7 +7,8 @@
 //! forces along x, y and z and then the moments, and six columns for the
 //! motions in the same order.
 //!
-//! The matrices are constant in a frame on the body and turn with it. The added
+//! The matrices are constant in a frame on the body and turn with it, but only
+//! the added mass and the stiffness also tilt with it; see [`Memory`]. The added
 //! mass is a part of the inertia. With `T = 1/2 sum V_i' A_ik V_k` for the
 //! velocities `V` that the bodies see themselves, the equations of Kirchhoff
 //! follow, `d/dt p_i + V_i x p_i = f_i` with `p_i = sum A_ik V_k`, which keep the
@@ -20,9 +21,11 @@ use rustscape_ir::{Diagnostic, Origin};
 
 use crate::layout::{Layout, Seat};
 use crate::math::{
-    Frame, Scalar, Spatial, Vector, add, constant, cross, dot, scale, sub, times, times_transposed,
+    Frame, Matrix, Scalar, Spatial, Vector, add, column, constant, cross, dot, identity, product,
+    scale, sub, times, times_transposed, transposed, unit,
 };
 use crate::mechanism::{BodyId, Mechanism, invalid};
+use crate::pressure::{Pressure, pushed};
 use crate::sea::{Drag, Morison, Waves};
 use crate::world::{Loads, Moving};
 
@@ -157,6 +160,12 @@ impl Buoyancy {
         self
     }
 
+    /// Whether it carries the body, and does not only say where that rests.
+    pub(crate) fn floats(&self) -> bool {
+        let rows = self.matrix.iter().skip(2).take(3);
+        self.lift != 0.0 || rows.flat_map(|row| row.iter().skip(2).take(3)).any(|x| *x != 0.0)
+    }
+
     /// The size that its motions are compared with.
     fn extent(&self, mechanism: &Mechanism) -> Option<f64> {
         let looks = mechanism.bodies[self.seat.0.0].looks.iter();
@@ -260,9 +269,19 @@ impl Buoyancy {
 /// linear system with states of its own.
 ///
 /// With the velocities `v` of all its bodies, six for each, the states follow
-/// `x' = a x + b v`, and the force on the bodies is `-(c x + d v)`. Velocities
-/// and forces are along the axes of a frame on each body. The states begin at
-/// zero, for water at rest.
+/// `x' = a x + b v`, and the force on the bodies is `-(c x + d v)`. The states
+/// begin at zero, for water at rest.
+///
+/// Velocities and forces are those at the origin of a frame on each body, whose
+/// axis z points upwards when the body rests. Their axes are those of this frame
+/// put upright, so they do not tilt with the body. The waves that a body made do
+/// not tilt with it either, and neither do the forces of [`Waves`] and the lift.
+///
+/// If [`Waves`] push one of the bodies, the axes keep the heading of rest, for
+/// which the forces of the waves are given. Otherwise they turn with the heading of
+/// the body. If they turned or tilted while the forces of the waves do not, a body
+/// that heaves and pitches in waves, or that sways and yaws, would be pushed to one
+/// side without end, by a force that is no part of the linear theory.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Memory {
     seats: Vec<(BodyId, Frame)>,
@@ -296,20 +315,55 @@ impl Memory {
         self.a.len()
     }
 
-    /// What it does at a moment.
+    /// The axes of its bodies at rest, seen from the ground, if they are kept
+    /// because waves push one of the bodies. `resting` is where a segment rests.
+    pub(crate) fn kept(
+        &self,
+        (mechanism, layout): (&Mechanism, &Layout),
+        resting: &dyn Fn(usize) -> Frame,
+    ) -> Vec<Matrix> {
+        let is_pushed = |seat: &(BodyId, Frame)| {
+            mechanism.sea().is_some_and(|(_, waves)| pushed(layout, waves, seat.0).is_some())
+        };
+        if !self.seats.iter().any(is_pushed) {
+            return Vec::new();
+        }
+        let level = level(&mechanism.gravity);
+        let one = |own: &(BodyId, Frame)| {
+            let Seat { segment, frame } = seat_of(layout, own);
+            let pose = segment.map_or_else(Frame::identity, resting).rotation;
+            product(&pose, &untilted(&level, &pose, &frame.rotation, &mut |x| x))
+        };
+        self.seats.iter().map(one).collect()
+    }
+
+    /// What it does at a moment. `kept` are its axes if they do not turn.
     #[inline(never)]
     pub(crate) fn act<T: Scalar>(
         &self,
-        layout: &Layout,
-        speeds: &[Spatial<T>],
+        (mechanism, layout, kept): (&Mechanism, &Layout, &[Matrix]),
+        (speeds, moving): (&[Spatial<T>], &[Option<Moving<T>>]),
         states: &[T],
         keep: &mut dyn FnMut(T) -> T,
     ) -> Remembered<T> {
-        let seats: Vec<Seat> = self.seats.iter().map(|own| seat_of(layout, own)).collect();
+        let level = level(&mechanism.gravity);
+        let mut upright = |(n, own): (usize, &(BodyId, Frame))| {
+            let Seat { segment, frame } = seat_of(layout, own);
+            let pose = segment.and_then(|k| moving[k].as_ref()).map(|own| &own.pose.rotation);
+            let rotation = match (pose, kept.get(n)) {
+                (Some(pose), Some(axes)) => {
+                    let axes = axes.map(|row| row.map(T::from));
+                    product(&transposed(pose), &axes).map(|row| row.map(&mut *keep))
+                }
+                (Some(pose), None) => untilted(&level, pose, &frame.rotation, keep),
+                (None, _) => frame.lift().rotation,
+            };
+            (segment, Frame { rotation, ..frame.lift() })
+        };
+        let seats: Vec<_> = self.seats.iter().enumerate().map(&mut upright).collect();
         let mut rates: Vec<T> = Vec::new();
-        for Seat { segment, frame } in &seats {
-            let own =
-                segment.map_or_else(Spatial::zero, |k| frame.lift().motion_inward(&speeds[k]));
+        for (segment, frame) in &seats {
+            let own = segment.map_or_else(Spatial::zero, |k| frame.motion_inward(&speeds[k]));
             rates.extend(own.linear.into_iter().chain(own.angular).map(&mut *keep));
         }
         let sum = |(states_by, rates_by): (&Vec<f64>, &Vec<f64>)| {
@@ -320,14 +374,103 @@ impl Memory {
         let pairs = forces.iter().zip(&rates);
         let power = pairs.fold(T::from(0.0), |sum, (f, v)| sum + f.clone() * v.clone());
         let mut loads = Vec::new();
-        for (Seat { segment, frame }, own) in seats.iter().zip(forces.as_chunks::<6>().0) {
+        for ((segment, frame), own) in seats.iter().zip(forces.as_chunks::<6>().0) {
             let Some(segment) = segment else { continue };
             let [x, y, z, roll, pitch, yaw] = own.clone().map(|own| -own);
             let load = Spatial { angular: [roll, pitch, yaw], linear: [x, y, z] };
-            loads.push((*segment, frame.lift().force_outward(&load)));
+            loads.push((*segment, frame.force_outward(&load)));
         }
         Remembered { loads, changes, power }
     }
+}
+
+/// Axes of which the third one points upwards, against gravity. They are those of
+/// the ground where gravity is along `-z`, and where there is none.
+fn level(gravity: &Vector) -> Matrix {
+    let Some(up) = unit(&gravity.map(|x| -x)) else { return identity() };
+    if up == [0.0, 0.0, 1.0] {
+        return identity();
+    }
+    // Any level direction will do.
+    let least = (0..3).fold(0, |best, k| if up[k].abs() < up[best].abs() { k } else { best });
+    let aside = cross(&up, &from_fn(|k| f64::from(u8::from(k == least))));
+    let x = unit(&aside).unwrap_or([1.0, 0.0, 0.0]);
+    let y = cross(&up, &x);
+    from_fn(|i| [x[i], y[i], up[i]])
+}
+
+/// Below this, a body has turned over, and its heading is lost.
+const OVER: f64 = 1e-6;
+
+/// The axes of a frame on a segment without its tilt, as the segment sees them:
+/// of the turn from level axes to the frame only the part about the vertical is
+/// left. `pose` turns the segment, and `own` the frame on it.
+#[inline(never)]
+fn untilted<T: Scalar>(
+    level: &Matrix,
+    pose: &Matrix<T>,
+    own: &Matrix,
+    keep: &mut dyn FnMut(T) -> T,
+) -> Matrix<T> {
+    // The rotation of the segment as the level axes see it.
+    let level = level.map(|row| row.map(T::from));
+    let seen = product(&transposed(&level), pose);
+    let frame = product(&seen, &own.map(|row| row.map(T::from)));
+    // A tilt about a level axis does not change the direction of these two.
+    let cosine = frame[0][0].clone() + frame[1][1].clone();
+    let sine = frame[1][0].clone() - frame[0][1].clone();
+    let whole = keep(T::from(1.0) + frame[2][2].clone());
+    let over = T::from(OVER);
+    let whole = keep((whole.clone() - over.clone()).if_positive_quietly(whole, over));
+    let (cosine, sine) = (keep(cosine / whole.clone()), keep(sine / whole));
+    let (zero, one) = (T::from(0.0), T::from(1.0));
+    let heading = [
+        [cosine.clone(), -sine.clone(), zero.clone()],
+        [sine, cosine, zero.clone()],
+        [zero.clone(), zero, one],
+    ];
+    product(&transposed(&seen), &heading).map(|row| row.map(&mut *keep))
+}
+
+/// A memory whose frame does not point upwards where its body rests.
+pub(crate) fn tilted(
+    mechanism: &Mechanism,
+    layout: &Layout,
+    poses: &[Frame],
+) -> Option<Diagnostic> {
+    let up = level(&mechanism.gravity);
+    mechanism.memories().find_map(|(wet, own)| {
+        let (body, _) = own.seats.iter().find(|seat| {
+            let Seat { segment: Some(segment), frame } = seat_of(layout, seat) else {
+                return false;
+            };
+            let (pose, least) = match resting(mechanism, layout, segment) {
+                Some(rest) => (rest, 1.0 - 1e-6),
+                // It may start with a tilt.
+                None => (poses[segment], 0.0),
+            };
+            let axis = pose.then(&frame).rotation;
+            dot(&column(&axis, 2), &column(&up, 2)) <= least
+        })?;
+        let text = format!(
+            "the axis z of `{}` does not point upwards when `{}` is at rest",
+            wet.name, mechanism.bodies[body.0].name
+        );
+        let help = "its axes stay level while the body tilts; if the body has other axes, turn the \
+            frame on the body";
+        Some(invalid(&text, &wet.origin).help(help))
+    })
+}
+
+/// Where a segment rests, if the buoyancy of a body says it.
+pub(crate) fn resting(mechanism: &Mechanism, layout: &Layout, segment: usize) -> Option<Frame> {
+    mechanism.waters.iter().find_map(|own| match &own.water {
+        Water::Buoyancy(own) => {
+            let seat = seat_of(layout, &own.seat);
+            (seat.segment == Some(segment)).then(|| own.rest.then(&seat.frame.inverse()))
+        }
+        _ => None,
+    })
 }
 
 /// What a memory does at a moment.
@@ -347,6 +490,7 @@ pub(crate) enum Water {
     Waves(Waves),
     Drag(Drag),
     Morison(Box<Morison>),
+    Pressure(Box<Pressure>),
 }
 
 impl Water {
@@ -616,11 +760,15 @@ pub(crate) fn wet_segments(mechanism: &Mechanism, layout: &Layout) -> Vec<usize>
             layout.seats[seat.0.0].segment
         }
         Water::Morison(own) => layout.seats[own.seat.0.0].segment,
+        Water::Pressure(own) => layout.seats[own.seat.0.0].segment,
         _ => None,
     });
     let pushed = mechanism.sea().into_iter().flat_map(|(_, own)| &own.seats);
     let pushed = pushed.filter_map(|(body, _)| layout.seats[body.0].segment);
-    layout.carried.iter().map(|own| own.row).chain(floating).chain(pushed).collect()
+    let felt = mechanism.memories().flat_map(|(_, own)| &own.seats);
+    let felt = felt.filter_map(|(body, _)| layout.seats[body.0].segment);
+    let carried = layout.carried.iter().map(|own| own.row);
+    carried.chain(floating).chain(pushed).chain(felt).collect()
 }
 
 /// The place of the frame of a buoyancy, seen from the ground.
@@ -719,6 +867,7 @@ impl Mechanism {
                 Water::Waves(own) => &own.seats[..],
                 Water::Drag(Drag { seat, .. }) => std::slice::from_ref(seat),
                 Water::Morison(own) => std::slice::from_ref(&own.seat),
+                Water::Pressure(own) => std::slice::from_ref(&own.seat),
             };
             let before = found.len();
             // A sea can be there for slender pieces alone.
@@ -744,6 +893,10 @@ impl Mechanism {
                 }
                 Water::Drag(_) | Water::Morison(_) => {
                     Self::check_drag(wet, found);
+                    None
+                }
+                Water::Pressure(own) => {
+                    self.check_pressure(own, wet, found);
                     None
                 }
                 Water::Mass(own) => {

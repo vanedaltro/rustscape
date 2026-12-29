@@ -902,7 +902,7 @@ The forces on a floating body near its position of rest, against its motion from
 
 ### `memory`
 
-The forces of water that earlier motions still move, against the motion. With states `x` in N and the velocities `v` and `w` along the axes of each body, `x` changes by `rates*x + from_v*v + from_w*w`, the force is `force*x + force_v*v + force_w*w` and the moment `moment*x + moment_v*v + moment_w*w`. The four last matrices have three rows for each pair of bodies, as those of `added_mass`.
+The forces of water that earlier motions still move, against the motion. With states `x` in N and the velocities `v` and `w` of each body, `x` changes by `rates*x + from_v*v + from_w*w`, the force is `force*x + force_v*v + force_w*w` and the moment `moment*x + moment_v*v + moment_w*w`. The axes stay level when the body tilts. They turn with its heading, but keep that of rest if `waves` push one of the bodies. The four last matrices have three rows for each pair of bodies, as those of `added_mass`.
 
 | Setting | Takes | Meaning |
 |---|---|---|
@@ -985,6 +985,25 @@ The force on a short piece of a slender body, from the speed and the acceleratio
 | `displaced` | A number in `kg` | The mass of the water that the piece displaces. It counts for the waves only; the lift of water at rest belongs into `buoyancy`. |
 | `added` | 2 numbers in `kg` | Along the axis and across it: the mass of water that the piece takes along, which is the coefficient of added mass times `displaced`. |
 | `at` | 3 numbers in `m` | The point on the body about which this holds; its origin if left out. |
+
+| Result | Meaning |
+|---|---|
+| `fx` | Force along x |
+| `fy` | Force along y |
+| `fz` | Force along z |
+| `power` | What it takes from the body |
+
+### `pressure`
+
+The pressure of the undisturbed sea on the real surface of a body, up to the surface of the waves: its buoyancy and the force of Froude and Krylov, also for large motions. The surface at rest is at z = 0. A `buoyancy` of the same body may then only say where the body rests, and how large it is.
+
+| Setting | Takes | Meaning |
+|---|---|---|
+| `body`, needed | A body | The body. |
+| `density`, needed | A number in `kg/m^3` | The density of the water. |
+| `shape` | A shape | Its closed surface. That of the body itself if left out. A `mesh` counts as it is, with its hollows. |
+| `panels` | A number | The largest number of flat triangles that stand for the surface; 200 if left out. More are more exact and take more time. |
+| `scattered` | `true` or `false` | Whether the forces of `waves` on this body are those of the scattered waves alone. If not, the part of the undisturbed waves is taken off them. |
 
 | Result | Meaning |
 |---|---|

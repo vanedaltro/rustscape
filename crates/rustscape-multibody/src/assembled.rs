@@ -13,8 +13,8 @@ use crate::layout::Layout;
 use crate::loops::{Condition, Loop, slopes};
 use crate::math::{Frame, Spatial, Vector, is_turn, length};
 use crate::mechanism::{BodyId, Closing, JointId, Mechanism, PortKind, invalid};
-use crate::sea::{Stream, flows, streams};
-use crate::water::{floating_energy, negative, still};
+use crate::sea::{Stream, flows, remembering, streams};
+use crate::water::{floating_energy, negative, still, tilted};
 use crate::world;
 
 /// The positions and velocities of all motions of a mechanism, in the order in
@@ -220,6 +220,9 @@ impl Mechanism {
             return Err(vec![invalid(&text, &own.origin).help(help)]);
         }
         let places = poses(&layout, &frames(&layout, &positions));
+        if let Some(error) = tilted(&self, &layout, &places) {
+            return Err(vec![error]);
+        }
         let streams = streams(&self, &layout, &places).map_err(|error| vec![error])?;
         let mut assembled = Assembled {
             mechanism: self,
@@ -490,9 +493,10 @@ impl Assembled {
             }
             let mut loads = still(&self.mechanism, layout, &moving, &mut |x| x);
             let mut states = &self.remembered[..];
-            for (_, memory) in self.mechanism.memories() {
+            for (_, memory, kept) in remembering(self) {
                 let (own, rest) = states.split_at(memory.states());
-                loads.extend(memory.act(layout, &speeds, own, &mut |x| x).loads);
+                let place = (&self.mechanism, layout, kept);
+                loads.extend(memory.act(place, (&speeds, &moving), own, &mut |x| x).loads);
                 states = rest;
             }
             for felt in flows(self, &moving, &self.time, &mut |x| x) {

@@ -76,6 +76,10 @@ impl Scalar for Jet {
         let (sin, cos) = (Scalar::sin(self.0), Scalar::cos(self.0));
         self.through(cos, -sin, -cos)
     }
+    fn exp(self) -> Self {
+        let own = Scalar::exp(self.0);
+        self.through(own, own, own)
+    }
     fn sqrt(self) -> Self {
         let root = self.0.sqrt();
         self.through(root, 0.5 / root, -0.25 / (root * self.0))
@@ -112,7 +116,8 @@ mod tests {
             let a = t.clone().sin() * t.clone() + T::from(2.0);
             let b = (t.clone() * t.clone() + T::from(1.0)).sqrt();
             let angle = a.clone().atan2(b.clone().cos() - T::from(1.5));
-            (a / b) * angle - t.clone().max(T::from(0.0)) * t.min(T::from(5.0))
+            (a / b) * angle * (T::from(-0.3) * t.clone()).exp()
+                - t.clone().max(T::from(0.0)) * t.min(T::from(5.0))
         }
         for t in [0.3, 0.9, 2.2] {
             let jet = formula(Jet(t, 1.0, 0.0));

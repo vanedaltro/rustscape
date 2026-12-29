@@ -31,6 +31,9 @@ pub trait Scalar:
     /// The cosine.
     #[must_use]
     fn cos(self) -> Self;
+    /// The power of e.
+    #[must_use]
+    fn exp(self) -> Self;
     /// The square root.
     #[must_use]
     fn sqrt(self) -> Self;
@@ -72,6 +75,9 @@ impl Scalar for f64 {
     }
     fn cos(self) -> Self {
         self.unary(UnaryOp::Cos)
+    }
+    fn exp(self) -> Self {
+        self.unary(UnaryOp::Exp)
     }
     fn sqrt(self) -> Self {
         self.sqrt()

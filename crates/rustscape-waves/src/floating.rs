@@ -29,6 +29,12 @@ pub struct Hull {
     /// The point at rest about which the coefficients take moments. Only for
     /// files that do not say it.
     pub reference: Option<[f64; 3]>,
+    /// The closed surface of the body, with its origin in the centre of mass, as
+    /// the text of a shape of a mechanism, such as
+    /// `cylinder({10, 'm'}, {5, 'm'})`. Then the pressure of the sea acts on
+    /// this surface, up to the surface of the waves, instead of the stiffness and
+    /// the lift from the file.
+    pub shape: Option<String>,
 }
 
 /// One or several bodies, with all that the water does to them: added mass,
@@ -163,22 +169,33 @@ impl Floating<'_> {
             table(text, "at", &arms, "m")?;
         }
         writeln!(text, ");")?;
-        for own in bodies {
+        for (own, hull) in bodies.iter().zip(self.hulls) {
             write!(text, "{0}_lift = buoyancy({0}", own.name)?;
-            let part = |row, column| own.stiffness.block(row, column, 3, 3);
-            table(text, "stiffness", part(0, 0).values(), "N/m")?;
-            table(text, "coupling", part(0, 3).values(), "N/rad")?;
-            table(text, "turning", part(3, 3).values(), "N*m/rad")?;
+            if hull.shape.is_none() {
+                let part = |row, column| own.stiffness.block(row, column, 3, 3);
+                table(text, "stiffness", part(0, 0).values(), "N/m")?;
+                table(text, "coupling", part(0, 3).values(), "N/rad")?;
+                table(text, "turning", part(3, 3).values(), "N*m/rad")?;
+            }
             table(text, "at", &[0.0, 0.0, own.above], "m")?;
             let rest = [own.centre[0], own.centre[1], own.centre[2] + own.above];
             let all = self.coefficients;
             let force = own.volume * all.density * all.gravity;
-            write!(text, ", ...\nlift = {{{force:?}, 'N'}}")?;
+            if hull.shape.is_none() {
+                write!(text, ", ...\nlift = {{{force:?}, 'N'}}")?;
+            }
             table(text, "rest", &rest, "m")?;
             if own.size.is_some() {
                 write!(text, ", ...\nsize = {}_size", own.name)?;
             }
             writeln!(text, ");")?;
+            if let Some(shape) = &hull.shape {
+                writeln!(
+                    text,
+                    "{0}_hull = pressure({0}, {{{1:?}, 'kg/m^3'}}, ...\nshape = {shape});",
+                    own.name, all.density
+                )?;
+            }
         }
         if self.memory.states() > 0 {
             self.wake(text, &list)?;
@@ -369,6 +386,9 @@ fn whole(all: &Coefficients, hull: &Hull, way: Way) -> Result<Whole, Diagnostic>
     if let Some(motion) = way.motions().iter().find(|motion| !own.motions[motion.index()]) {
         return Err(unusable(lacks(&format!("the {motion}"))));
     }
+    if hull.shape.as_ref().is_some_and(|own| own.chars().any(char::is_control)) {
+        return Err(unusable(format!("the text for the shape of `{title}` must be one line")));
+    }
     let volume = own.volume.ok_or_else(|| unusable(lacks("the volume")))?;
     let mass = hull.mass.unwrap_or(volume * all.density);
     if !(volume > 0.0 && volume.is_finite() && mass > 0.0 && mass.is_finite()) {
@@ -481,7 +501,7 @@ fn named(own: &str, index: usize) -> String {
         let mechanism nodes otherwise outputs parameters parfor persistent pi ports return sea \
         setup spmd switch time try variables wake when while ";
     /// What the text puts behind the name of a body.
-    const ENDINGS: [&str; 4] = ["_mass", "_size", "_joint", "_lift"];
+    const ENDINGS: [&str; 5] = ["_mass", "_size", "_joint", "_lift", "_hull"];
     let taken = TAKEN.contains(&format!(" {own} ")) || ENDINGS.iter().any(|end| own.ends_with(end));
     if is_name(own) && !taken { own.to_owned() } else { format!("body{}", index + 1) }
 }
