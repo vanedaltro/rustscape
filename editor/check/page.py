@@ -16,6 +16,7 @@ import json
 import math
 import os
 import random
+import struct
 import subprocess
 import sys
 import tempfile
@@ -48,8 +49,9 @@ FIXED_STEP = (890, 59)
 WINDING, FIRST_FAULT, BEGINS = (920, 135), (1218, 313), (1364, 376)
 # The motor of the drive that loses a phase. That fault is this far down the panel.
 DRIVE, LOST_PHASE, FAR = (1044, 335), (1218, 470), 700
-# The curves, and the stage and the buttons for moving bodies.
+# The curves, the stage, and the buttons to play and to hide the water.
 CURVE, STAGE, PLAY = (700, 780), {"x": 10, "y": 620, "width": 700, "height": 240}, (22, 885)
+SEA = (538, 885)
 LIST = {"x": 425, "y": 90, "width": 215, "height": 490}
 DIAGRAM = {"x": 645, "y": 85, "width": 550, "height": 440}
 REPLACEMENT, REPLACE_ALL = (100, 90), (325, 90)
@@ -1112,6 +1114,158 @@ def water(visit):
     print(f"  the buoy ran in {results['took']:.2f} s, and again after a failure to load")
 
 
+# A buoy at a chain in two waves, which is computed quickly.
+FLOAT = """mechanism float
+  bodies
+    buoy = sphere({10, 't'}, {2, 'm'});
+  end
+  joints
+    heave = prismatic(ground, buoy, [0 0 1], start = {0.3, 'm'});
+  end
+  contacts
+    sea = waves(frequencies = {[0.8 1.3], 'rad/s'}, amplitudes = {[0.6 0.3], 'm'}, ...
+      phases = {[1 2], 'rad'}, directions = {[0.5 -1], 'rad'}, depth = {30, 'm'}, ...
+      soft_start = {2, 's'});
+    water = pressure(buoy, {1025, 'kg/m^3'});
+    line = mooring_line(ground, buoy, {75, 'm'}, {20, 'kg/m'}, {50, 'mm'}, {5e7, 'N'}, ...
+      on_first = {[60 5 -30], 'm'}, on_second = {[1.5 0 -1], 'm'});
+  end
+end
+"""
+
+
+def numbers(text, kind):
+    """Numbers from base 64: `d` with 64 bits, `f` with 32."""
+    return [own for own, in struct.iter_unpack("<" + kind, base64.b64decode(text))]
+
+
+def height(sea, time, x, y):
+    """How high the water is, by the waves that the engine gave."""
+    waves, soft = numbers(sea["waves"], "d"), sea["soft_start"]
+    grown = 1 if time >= soft else (1 - math.cos(math.pi * time / soft)) / 2
+    each = zip(*[iter(waves)] * 5)
+    return grown * sum(a * math.cos(w * time - kx * x - ky * y + phase) for w, a, phase, kx, ky in each)
+
+
+def sea(visit):
+    """The surface of the water and a chain, during a run and after it."""
+    page, mouse = visit.page, visit.page.mouse
+    enter(visit)
+    visit.give({"float.scape": FLOAT.encode()})
+    visit.reads(FLOAT.__eq__)
+    stop_after(visit, "4 s")
+    results = visit.run("results", seconds=240)
+    assert not results["failed"], results["messages"]
+    page.wait_for_timeout(300)
+    mouse.click(*MOTION)
+    visit.until("seen.heard.some((own) => own.kind === 'scene')")
+    scene = json.loads(visit.last("scene")[0]["motion"])
+    surface = next(own["last"] for own in results["columns"] if own["name"] == "sea.surface")
+    found = height(scene["sea"], numbers(scene["times"], "d")[-1], 0, 0)
+    assert abs(found - surface) < 1e-9 and abs(surface) > 0.05, (found, surface)
+    assert len(scene["strands"]) == 1 and numbers(scene["bends"], "f"), "the chain is there"
+
+    def shot(name):
+        visit.picture(name)
+        return visit.shot(clip=STAGE)
+
+    def bluer(picture):
+        """How much of the lower half of the picture has the colour of water."""
+        half = STAGE["height"] // 2
+        dots = page.evaluate(*pixels(picture, {"x": 0, "y": half, "width": STAGE["width"], "height": half}))
+        colours = {tuple(map(int, own.split(","))): count for own, count in dots.items()}
+        return sum(count for own, count in colours.items() if own[2] > own[0] + 25) / sum(colours.values())
+
+    # A click on the curves shows the water at that time.
+    seen = []
+    for k, at in enumerate((900, 1100, 1300)):
+        mouse.click(at, CURVE[1])
+        seen.append(shot(f"s{k + 1}-sea"))
+    assert len(set(seen)) == 3 and all(bluer(own) > 0.8 for own in seen), [bluer(own) for own in seen]
+    mouse.click(*SEA)
+    # The pointer must not stay on the button, which looks different then.
+    mouse.move(1000, 300)
+    dry = shot("s4-off")
+    assert bluer(dry) < 0.2, bluer(dry)
+    mouse.click(*SEA)
+    mouse.move(1000, 300)
+    assert shot("s5-on") == seen[-1], "the same water comes back"
+    mouse.click(*THEME)
+    dark = shot("s6-dark")
+    assert bluer(dark) > 0.8, bluer(dark)
+    drag(visit, (300, 800), (380, 700))
+    below = shot("s7-below-dark")
+    assert below != dark
+
+    # The water goes with a run that is slow enough to be seen.
+    visit.menu(SPEED, QUARTER)
+    count = visit.last("begun")[1]
+    mouse.click(*RUN)
+    visit.until("(count) => seen.heard.filter((own) => own.kind === 'begun').length > count", count, 120)
+    pictures = "seen.heard.slice(seen.heard.findLastIndex((own) => own.kind === 'begun')).filter((own) => own.kind === 'picture' && own.picture).map((own) => JSON.parse(own.picture))"
+    visit.until(f"{pictures}.at(-1)?.time > 0.5", seconds=120)
+    first = shot("s8-goes-on")
+    visit.until(f"{pictures}.at(-1).time > 1", seconds=120)
+    assert shot("s9-goes-on") != first and bluer(first) > 0.5, bluer(first)
+    assert numbers(page.evaluate(f"{pictures}.at(-1).bends"), "f"), "the chain goes with the run"
+    visit.menu(SPEED, FULL)
+    visit.until("(count) => seen.heard.filter((own) => own.kind === 'results').length > count", 1, 240)
+    print(f"  the water is {surface:.3f} m high at the origin at the end, as the run says")
+
+
+# The corners of the surface that the page has drawn, in m. The sea is drawn last, so they are still bound.
+CORNERS = """() => {
+  const gl = document.getElementById('scene').getContext('webgl2');
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.getVertexAttrib(0, gl.VERTEX_ATTRIB_ARRAY_BUFFER_BINDING));
+  const all = new Float32Array(gl.getBufferParameter(gl.ARRAY_BUFFER, gl.BUFFER_SIZE) / 4);
+  gl.getBufferSubData(gl.ARRAY_BUFFER, 0, all);
+  return Array.from(all);
+}"""
+
+
+def sea_page(visit):
+    """The page of the site with a buoy in waves, whose surface is compared with the heights that the engine wrote."""
+    file = SITE / "mechanisms/moored-buoy/motion.html"
+    if not file.exists():
+        print("  left out: only the whole site has this page")
+        return
+    page = visit.page
+    page.goto(visit.address + "mechanisms/moored-buoy/motion.html")
+    data = json.loads(page.evaluate("document.getElementById('data').textContent"))
+    plot = next(own for own in data["plots"] if own["name"] == "sea.surface")
+    known = list(zip(numbers(plot["times"], "d"), numbers(plot["values"], "d")))
+    drawn = "() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))"
+    go = lambda time: page.evaluate("(time) => { const own = document.getElementById('time'); own.step = 'any'; own.value = time; own.dispatchEvent(new Event('input')); }", time)
+    seen, most, wrong = set(), 0, 0
+    for time_, surface in known[:: len(known) // 9]:
+        go(time_)
+        page.evaluate(drawn)
+        seen.add(visit.shot())
+        corners = page.evaluate(CORNERS)
+        corners = list(zip(*[iter(corners)] * 3))
+        assert len(corners) == 65 * 65, len(corners)
+        # One corner is at the origin, where the run itself says the height.
+        middle = min(corners, key=lambda own: math.hypot(own[0], own[1]))
+        assert math.hypot(*middle[:2]) < 1e-4, middle
+        wrong = max(wrong, abs(middle[2] - surface), *(abs(z - height(data["sea"], time_, x, y)) for x, y, z in corners))
+        most = max(most, abs(surface))
+    assert wrong < 1e-4 and most > 0.5 and len(seen) > 8, (wrong, most, len(seen))
+    page.click("#sea")
+    page.evaluate(drawn)
+    dry = visit.shot()
+    page.click("#sea")
+    page.evaluate(drawn)
+    assert dry not in seen and visit.shot() != dry, "the sea can be switched off"
+    for scheme in ("light", "dark"):
+        page.emulate_media(color_scheme=scheme)
+        for name, size in (("wide", SIZE), ("phone", {"width": 390, "height": 800})):
+            page.set_viewport_size(size)
+            page.evaluate(drawn)
+            assert page.evaluate("document.documentElement.scrollWidth") <= size["width"], "it fits"
+            visit.picture(f"t-{name}-{scheme}")
+    print(f"  {len(seen)} surfaces of the page are right within {wrong:.1e} m, with waves of {most:.2f} m at the origin")
+
+
 def live(visit):
     """A run that is seen while it goes on, waits, gets another input, and is the same as before without all that."""
     page, mouse, keys = visit.page, visit.page.mouse, visit.page.keyboard
@@ -1784,7 +1938,7 @@ def main():
         for name in sys.argv[2:] or ["chromium", "webgpu", "firefox", "webkit"]:
             browser = launch(playwright, name)
             print(f"{name} {browser.version}")
-            works = (loading, replaced, parts, files, storage, link, cad, robot, design, runs, motion, water, live, build, fields, lambda own: help_with_text(own, first), lambda own: check(own, first), without_graphics, with_failures)
+            works = (loading, replaced, parts, files, storage, link, cad, robot, design, runs, motion, water, sea, sea_page, live, build, fields, lambda own: help_with_text(own, first), lambda own: check(own, first), without_graphics, with_failures)
             wanted = os.environ.get("CHECKS", "").split()
             for work in works:
                 if wanted and work.__name__ not in wanted:

@@ -102,5 +102,5 @@ fn lines_are_between_their_ends() {
             }
         }
     }
-    assert!(assembled(&Mechanism::new("nothing")).strands().is_empty());
+    assert_eq!(assembled(&Mechanism::new("nothing")).strands(), []);
 }

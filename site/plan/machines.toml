@@ -374,3 +374,27 @@ from = [0, -1, 0]
 moments = 7
 until = 1
 alt = "One weight sinks while the other rises by the same way"
+
+[[machine]]
+name = "moored-buoy"
+field = "The sea"
+title = "A buoy in waves, held by three chains"
+about = [
+    "The surface is that of the run: the same three waves push the buoy, and they grow over the first 20 seconds. Turn the scene to see the chains below, or switch the sea off.",
+    "A current carries the buoy away until the chains against it are tight. Each chain has its own mass and drag, lies on the ground where it is slack, and follows the buoy.",
+]
+model = "docs/examples/water/moored.scape"
+options = ["--stop", "40 s", "--interval", "100 ms"]
+browser = { not = "Chains are stiff, so this run takes some minutes in a browser. The model editor can run it, and shows the sea and the chains too." }
+motion = ["sea.surface", "free_buoy.q3"]
+fact = [
+    { text = "Farthest that the buoy went with the current", how = "most", of = "free_buoy.q1", unit = "m", digits = 1, within = [3, 5] },
+    { text = "Strongest pull of a chain against the current", how = "most", of = "north.tension2", unit = "kN", times = 0.001, digits = 0, within = [25, 50] },
+]
+[machine.picture]
+kind = "curves"
+time = { unit = "s", times = 1 }
+alt = "The water rises and falls more and more, and the buoy follows it a little later and a little farther"
+panel = [
+    { unit = "m", curve = [{ of = "sea.surface", name = "Height of the water at the origin", colour = 1 }, { of = "free_buoy.q3", name = "Height of the buoy", colour = 2 }] },
+]
