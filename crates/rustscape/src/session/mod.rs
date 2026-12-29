@@ -206,6 +206,8 @@ mod options;
 mod outside;
 mod packages;
 mod parts;
+#[cfg(feature = "periodic")]
+mod periodic;
 mod picture;
 mod places;
 mod project;
