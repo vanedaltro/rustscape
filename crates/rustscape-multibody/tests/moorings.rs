@@ -401,7 +401,7 @@ fn a_moved_line_does_what_it_does_in_moordyn() {
             worst[1] = worst[1].max((value(&run, name) / 1e3 - known).abs());
         }
     }
-    assert!(worst[0] < 0.05 && worst[1] < 40.0, "{worst:?}");
+    assert!(worst[0] < 0.05 && worst[1] < 20.0, "{worst:?}");
 }
 
 type Change<'c> = &'c dyn Fn(&mut Mechanism);

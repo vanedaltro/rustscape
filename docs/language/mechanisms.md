@@ -194,7 +194,7 @@ A body without mass, for a joint made of several.
 
 ### `knot`
 
-A place where mooring lines meet, a weight or a float: a body that moves freely without turning. It needs no joint; its place is recorded as the positions `q1`, `q2` and `q3` of `<name>_joint`.
+A place where mooring lines meet, a weight or a float: a body that moves freely without turning. It needs no joint, and lies on the seabed of the first line that ends at it; its place is recorded as the positions `q1`, `q2` and `q3` of `<name>_joint`.
 
 | Setting | Takes | Meaning |
 |---|---|---|

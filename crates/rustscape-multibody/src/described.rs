@@ -1169,6 +1169,13 @@ impl Reader<'_> {
     /// one counts for all.
     fn each(&mut self, item: &Item, setting: &str, count: usize) -> Option<Vec<f64>> {
         let own = Settings(item).list(setting)?;
+        if count == 0 {
+            let text = format!(
+                "`{setting}` are for places where two sections meet, and this line has only one"
+            );
+            self.wrong(item, setting, &text);
+            return Some(Vec::new());
+        }
         if let [only] = own {
             return Some(vec![*only; count]);
         }

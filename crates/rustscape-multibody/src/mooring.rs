@@ -19,7 +19,7 @@ use crate::world::{Moving, carrier};
 ///
 /// All matrices are along the axes of the position of rest, which stay where they
 /// are, and hold for a point on the body. With the shift `d` of that point, the
-/// force is `force - k_dd*d - k_dt*t` and the moment about the point at rest
+/// force on it is `force - k_dd*d - k_dt*t` and the moment about it, where it is now,
 /// `moment - k_td*d - k_tt*t`. The three numbers `t` are the sine of the angle by
 /// which the body has turned times the axis of that turn; for small turns these are
 /// the usual angles. All these forces come from an energy, for motions of any size.

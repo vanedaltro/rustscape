@@ -135,6 +135,37 @@ fn growths_are_differences_of_forces() {
     }
 }
 
+/// With friction, the tension on the seabed falls towards the anchor, and the shape
+/// still ends at the point that was asked for.
+#[test]
+fn the_shape_ends_at_its_point_with_friction() {
+    // A soft line, so that its stretching counts.
+    for (friction, away) in [(0.3, 950.0), (1.0, 800.0), (1.0, 700.0)] {
+        let line = Catenary::new(902.2, 698.094, 5e6).rubbing(friction);
+        let own = line.hang(away, 250.0, true).unwrap();
+        assert!(own.lying > 100.0, "{own:?}");
+        let end = own.at(902.2);
+        assert!((end[0] - away).abs() < 1e-6 && (end[1] - 250.0).abs() < 1e-6, "{end:?} {own:?}");
+        // At the anchor it is stretched by the tension there.
+        near(own.at(0.1)[0], 0.1 * (1.0 + own.anchor_tension() / 5e6), 1e-5);
+    }
+}
+
+/// A line that is drawn out along the seabed, and one that ends a little above it.
+#[test]
+fn a_line_along_the_seabed_has_finite_forces() {
+    let line = Catenary::new(100.0, 50.0, 1e7);
+    for up in [0.0, 1e-9, 1e-3] {
+        for away in [0.0, 50.0, 99.9, 100.0, 100.5] {
+            let own = line.hang(away, up, true).unwrap();
+            let numbers = own.growth.iter().flatten().chain([&own.horizontal, &own.vertical]);
+            assert!(numbers.into_iter().all(|x| x.is_finite()), "{away} {up} {own:?}");
+            let wanted = 1e7 * (away / 100.0 - 1.0).max(0.0);
+            assert!((own.horizontal - wanted).abs() < 60.0, "{away} {up} {own:?}");
+        }
+    }
+}
+
 #[test]
 fn loose_and_light_lines_have_limits() {
     // It hangs straight down, and the rest lies on the seabed.

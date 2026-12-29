@@ -337,6 +337,20 @@ impl Hanging {
         libm::hypot(self.horizontal, self.vertical - weight * length)
     }
 
+    /// How far from the anchor a point of the part on the seabed is, where friction
+    /// lowers the tension towards the anchor.
+    fn grounded(&self, along: f64) -> f64 {
+        let Catenary { weight, stiffness, friction, .. } = self.line;
+        let tension = |along: f64| self.horizontal - friction * weight * (self.lying - along);
+        // Next to the anchor there may be no tension.
+        let tight = if tension(0.0) >= 0.0 {
+            along
+        } else {
+            (along - self.lying + self.horizontal / (friction * weight)).max(0.0)
+        };
+        along + 0.5 * tight * (tension(along) + tension(along - tight)) / stiffness
+    }
+
     /// Where a point of the line is, seen from the anchor: its level distance and
     /// its height. `along` is the length of the line without tension from the
     /// anchor to this point.
@@ -359,8 +373,8 @@ impl Hanging {
             let more = along - self.lying;
             if more <= 0.0 {
                 let end =
-                    if level > 0.0 { self.lying * (1.0 + level / stiffness) } else { self.away };
-                return [end * along / self.lying, 0.0];
+                    if level > 0.0 { self.grounded(along) } else { self.away * along / self.lying };
+                return [end, 0.0];
             }
             let up = 0.5 * weight * more * more / stiffness;
             if level == 0.0 {
@@ -369,7 +383,7 @@ impl Hanging {
             let slope = weight * more / level;
             let turned = libm::asinh(slope) / weight + more / stiffness;
             let risen = (1.0 + slope * slope).sqrt() - 1.0;
-            let first = self.lying * (1.0 + level / stiffness);
+            let first = self.grounded(self.lying);
             return [first + level * turned, level / weight * risen + up];
         }
         let above = self.vertical - weight * length;

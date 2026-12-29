@@ -57,6 +57,33 @@ fn the_moored_buoy_of_the_guide_stays_at_its_place() {
     assert!(mean("north.tension2") > 1.1 * mean("lee.tension2"));
 }
 
+/// Weights hang between two sections, so a line with a single one has no place for
+/// them, and says so instead of leaving them out.
+#[test]
+fn a_weight_needs_two_sections() {
+    let text = |length: &str| {
+        format!(
+            "mechanism m
+    bodies
+        ball = knot({{100, 'kg'}});
+    end
+    contacts
+        line = mooring_line(ground, ball, {length}, {{5, 'kg/m'}}, {{3, 'cm'}}, {{1e6, 'N'}},
+            weights = {{200, 'kg'}});
+    end
+end"
+        )
+    };
+    let made = |length: &str| {
+        let project = Project::from_text("m.scape", &text(length));
+        let model = project.model(None, &[]).map_err(|error| error.to_string())?;
+        model.compile(&CompileOptions::default()).map(|_| ()).map_err(|error| error.to_string())
+    };
+    made("{[10 5], 'm'}").unwrap();
+    let error = made("{10, 'm'}").unwrap_err();
+    assert!(error.contains("`weights` are for places where two sections meet"), "{error}");
+}
+
 /// Holds a body, whose origin rests at the origin, with three chains, 40 m deep.
 fn moor(m: &mut Mechanism, buoy: BodyId) -> Result<(), rustscape::Diagnostic> {
     // The length, the weight of a metre in water, and the stiffness.

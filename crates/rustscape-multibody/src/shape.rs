@@ -14,10 +14,10 @@ pub(crate) struct Hook {
     pub fixed: bool,
     /// A force that does not change: the weight and that of a current.
     pub force: Vector,
-    /// The lift in N under water, and half the height over which it is lost at the
-    /// surface.
-    pub lift: (f64, f64),
-    pub floor: Option<Ground>,
+    /// Each lift in N under water, and half the height over which it is lost at the
+    /// surface. Where a knot is, there are several, and so with the seabed.
+    pub lifts: Vec<(f64, f64)>,
+    pub floors: Vec<Ground>,
 }
 
 /// The seabed under a place. Its force grows with the square of the depth until
@@ -102,13 +102,12 @@ fn state(hooks: &[Hook], struts: &[Strut], places: &[Vector]) -> (f64, Vec<Vecto
     let mut forces: Vec<Vector> = hooks.iter().map(|own| own.force).collect();
     for (own, (place, force)) in hooks.iter().zip(places.iter().zip(&mut forces)) {
         energy -= dot(&own.force, place);
-        let (lift, half) = own.lift;
-        if lift != 0.0 {
+        for (lift, half) in own.lifts.iter().filter(|own| own.0 != 0.0) {
             let part = ((half - place[2]) / (2.0 * half)).clamp(0.0, 1.0);
             energy += lift * (half * part * part + (-half - place[2]).max(0.0));
             force[2] += lift * part;
         }
-        if let Some(Ground { stiffness, height, soft }) = own.floor {
+        for Ground { stiffness, height, soft } in &own.floors {
             let deep = (height - place[2]).max(0.0);
             let over = (deep - soft).max(0.0);
             energy += stiffness / (6.0 * soft) * (deep * deep * deep - over * over * over);
@@ -150,7 +149,10 @@ pub(crate) fn settle(hooks: &mut [Hook], struts: &[Strut]) -> f64 {
     }
     let first: Vec<usize> = (0..3 * free.len()).map(|k| 3 * first[k / 3]).collect();
     let mut places: Vec<Vector> = hooks.iter().map(|own| own.place).collect();
-    let size: f64 = hooks.iter().map(|own| length(&own.force) + own.lift.0.abs()).sum();
+    let size: f64 = hooks
+        .iter()
+        .map(|own| length(&own.force) + own.lifts.iter().map(|own| own.0.abs()).sum::<f64>())
+        .sum();
     let longest = struts.iter().fold(0.0_f64, |most, own| most.max(own.length));
     let largest = |forces: &[Vector]| {
         let own = free.iter().map(|k| length(&forces[*k]));
@@ -192,11 +194,11 @@ pub(crate) fn settle(hooks: &mut [Hook], struts: &[Strut]) -> f64 {
         for (number, k) in free.iter().enumerate() {
             let (own, height) = (&hooks[*k], places[*k][2]);
             let place = 3 * number + 2;
-            let (rise, half) = own.lift;
-            if rise != 0.0 && height.abs() < half {
+            for (rise, half) in own.lifts.iter().filter(|own| own.0 != 0.0 && height.abs() < own.1)
+            {
                 matrix.add(place, place, rise / (2.0 * half));
             }
-            if let Some(own) = own.floor.filter(|own| height < own.height) {
+            for own in own.floors.iter().filter(|own| height < own.height) {
                 let part = ((own.height - height) / own.soft).min(1.0);
                 matrix.add(place, place, own.stiffness * part);
             }
@@ -243,8 +245,8 @@ mod tests {
             place,
             fixed,
             force: [0.0, 0.0, if fixed { 0.0 } else { -200.0 }],
-            lift: (0.0, 1.0),
-            floor: None,
+            lifts: Vec::new(),
+            floors: Vec::new(),
         };
         let mut own = [
             hook([-3.0, 0.0, 0.0], true),

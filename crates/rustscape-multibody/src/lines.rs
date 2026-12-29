@@ -330,7 +330,7 @@ impl MooringLine {
                 masses.push(half);
             }
             if let (Some(clump), Some(last)) = (self.clumps.get(number), masses.last_mut()) {
-                last.join(&Lump::clump(clump, (self.density, gravity)));
+                last.join(&Lump::clump(clump, (self.density, gravity), self.bed.stiffness));
             }
         }
         (masses, pieces)
@@ -366,6 +366,8 @@ struct Lump {
     added: [f64; 2],
     /// The weight outside of the water and the lift in it, in N.
     weight: f64,
+    /// The weight that the body of a knot has already.
+    borne: f64,
     lift: f64,
     /// Half of the height over which the lift is lost at the surface.
     half: f64,
@@ -392,20 +394,24 @@ impl Lump {
             half: length.max(0.5 * rope.diameter),
             drag: [skin * std::f64::consts::PI * rope.drag[0], skin * rope.drag[1]],
             round: 0.0,
+            borne: 0.0,
             ground: bed * rope.diameter * length,
         }
     }
 
-    fn clump(own: &Clump, (density, gravity): (f64, f64)) -> Self {
+    fn clump(own: &Clump, (density, gravity): (f64, f64), bed: f64) -> Self {
         let water = density * own.volume;
+        // The seabed carries it on the side of a cube; without a volume it is of steel.
+        let volume = own.volume.max(own.mass / 7850.0);
         Self {
             mass: own.mass,
             displaced: water,
             added: [0.5 * water; 2],
             weight: own.mass * gravity,
             lift: water * gravity,
-            half: 0.5 * libm::cbrt(own.volume),
+            half: 0.5 * libm::cbrt(volume),
             round: 0.5 * density * own.area,
+            ground: bed * libm::pow(volume, 2.0 / 3.0),
             ..Self::default()
         }
     }
@@ -425,7 +431,26 @@ impl Lump {
     /// The way in m over which the seabed becomes stiff: about that by which this mass
     /// sinks in at rest. A sudden contact would cost a run many small steps.
     fn sink(&self) -> f64 {
-        ((self.weight - self.lift) / self.ground.max(f64::MIN_POSITIVE)).max(1e-4)
+        ((self.weight + self.borne - self.lift) / self.ground.max(f64::MIN_POSITIVE)).max(1e-4)
+    }
+
+    /// The part of it that is under water in a sea at rest.
+    fn part_below(&self, height: f64) -> f64 {
+        if self.half > 0.0 {
+            ((self.half - height) / (2.0 * self.half)).clamp(0.0, 1.0)
+        } else {
+            f64::from(u8::from(height < 0.0))
+        }
+    }
+
+    /// The sum of its weight and its lift.
+    fn size(&self) -> f64 {
+        self.weight + self.borne + self.lift
+    }
+
+    /// Whether the water does anything here. A weight without a volume can have drag.
+    fn feels_water(&self) -> bool {
+        self.displaced > 0.0 || self.round > 0.0
     }
 
     /// Whether the direction of the line matters.
@@ -458,7 +483,7 @@ impl Lump {
             energy: number(self.weight) * height.clone(),
             taken: number(0.0),
         };
-        if self.displaced > 0.0 {
+        if self.feels_water() {
             self.wetted((place, speed), along, (stream, swell), &mut own, keep);
         }
         if let Some(floor) = floor.filter(|_| self.ground > 0.0) {
@@ -571,7 +596,8 @@ struct Floor {
 
 /// A place where lines meet, or something that hangs from one.
 ///
-/// It is a body that moves freely and does not turn. See
+/// It is a body that moves freely and does not turn. The seabed holds it as it does
+/// the first line that ends here, on the side of a cube with its volume. See
 /// [`Mechanism::knot`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct Knot {
@@ -628,11 +654,9 @@ pub(crate) struct Tied {
 }
 
 impl Tied {
-    fn mass_in(&self, gravity: f64) -> Lump {
-        let mut own = Lump::clump(&self.knot.clump(), (self.knot.density, gravity));
-        // The body has its weight already.
-        own.weight = 0.0;
-        own
+    fn mass_in(&self, gravity: f64, bed: &Bed) -> Lump {
+        let own = Lump::clump(&self.knot.clump(), (self.knot.density, gravity), bed.stiffness);
+        Lump { weight: 0.0, borne: own.weight, ..own }
     }
 }
 
@@ -888,12 +912,16 @@ pub(crate) fn hang(
         let own = match &wet.water {
             Water::Line(own) => own,
             Water::Knot(own) => {
-                let floor = depth.map(|height| Floor { height, bed: Bed::USUAL });
-                let mut mass = own.mass_in(gravity);
-                mass.ground = Bed::USUAL.stiffness
-                    * libm::pow(own.knot.volume.max(own.knot.mass / 7850.0), 2.0 / 3.0);
+                // It lies on the same seabed as the first line that ends here.
+                let mut lines = mechanism.waters.iter().filter_map(|wet| match &wet.water {
+                    Water::Line(line) => Some(line),
+                    _ => None,
+                });
+                let line = lines.find(|line| line.ends.iter().any(|(body, _)| *body == own.seat.0));
+                let bed = line.map_or(Bed::USUAL, |line| line.bed);
+                let floor = depth.map(|height| Floor { height, bed });
                 found.push(Some(Hung {
-                    masses: vec![mass],
+                    masses: vec![own.mass_in(gravity, &bed)],
                     pieces: Vec::new(),
                     floor,
                     places: Vec::new(),
@@ -936,7 +964,8 @@ pub(crate) fn hang(
         for (end, _) in ties.iter().filter(|(_, own)| *own == number) {
             let other = hooks[*end].clone();
             new.force = add(&new.force, &other.force);
-            new.lift = (new.lift.0 + other.lift.0, new.lift.1.max(other.lift.1));
+            new.lifts.extend(other.lifts);
+            new.floors.extend(other.floors);
             for own in &mut struts {
                 own.ends = own.ends.map(|own| if own == *end { k } else { own });
             }
@@ -974,12 +1003,12 @@ fn hook(mass: &Lump, place: Vector, fixed: bool, floor: Option<&Floor>) -> Hook 
         place,
         fixed,
         force: [0.0, 0.0, -mass.weight],
-        lift: (mass.lift, mass.half),
-        floor: floor.filter(|_| mass.ground > 0.0).map(|own| Ground {
-            stiffness: mass.ground,
-            height: own.height,
-            soft: mass.sink(),
-        }),
+        lifts: vec![(mass.lift, mass.half)],
+        floors: floor
+            .filter(|_| mass.ground > 0.0)
+            .map(|own| Ground { stiffness: mass.ground, height: own.height, soft: mass.sink() })
+            .into_iter()
+            .collect(),
     }
 }
 
@@ -1071,7 +1100,7 @@ fn rest(
             let calm = matches!(&wet.water, Water::Line(own) if own.calm);
             let Some(own) = own else { return Vec::new() };
             let stream = |(k, mass): (&usize, &Lump)| match sea {
-                Some(waves) if mass.displaced > 0.0 => waves.passing(hooks[*k].place, calm),
+                Some(waves) if mass.feels_water() => waves.passing(hooks[*k].place, calm),
                 _ => Stream::default(),
             };
             places.iter().zip(&own.masses).map(stream).collect()
@@ -1085,7 +1114,9 @@ fn rest(
     let mut left = settle(hooks, struts);
     if sea.is_some_and(crate::sea::Waves::flows) {
         // Drag changes little when the line moves on by a little.
-        for _ in 0..6 {
+        let size: f64 = found.iter().flatten().flat_map(|own| &own.masses).map(Lump::size).sum();
+        let (mut before, mut step): (Option<Vec<Vector>>, f64) = (None, 1.0);
+        for _ in 0..60 {
             let all = streams(hooks);
             let mut forces = weights.clone();
             for ((own, places), streams) in found.iter().zip(members).zip(&all) {
@@ -1095,14 +1126,36 @@ fn rest(
                     let after = places[(n + 1).min(places.len() - 1)];
                     let way = sub(&hooks[after].place, &hooks[before].place);
                     let along = unit(&way).unwrap_or([0.0, 0.0, 1.0]);
-                    if hooks[*k].place[2] < 0.0 {
-                        let push = mass.dragged(&along, &streams[n].current());
-                        forces[*k] = add(&forces[*k], &push);
-                    }
+                    let push = mass.dragged(&along, &streams[n].current());
+                    let part = mass.part_below(hooks[*k].place[2]);
+                    forces[*k] = add(&forces[*k], &scale(&push, &part));
                 }
             }
-            hooks.iter_mut().zip(forces).for_each(|(own, force)| own.force = force);
+            let missing: Vec<Vector> =
+                hooks.iter().zip(&forces).map(|(own, force)| sub(force, &own.force)).collect();
+            let change = missing.iter().map(length).fold(0.0, f64::max);
+            let change = change / size.max(f64::MIN_POSITIVE);
+            // Drag that turns a light line can swing between two shapes. The step that
+            // would have been best the last time ends this.
+            if let Some(before) = before {
+                let sums = before.iter().zip(&missing).fold([0.0; 2], |[up, down], (old, new)| {
+                    let turned = sub(new, old);
+                    [up + dot(old, &turned), down + dot(&turned, &turned)]
+                });
+                if sums[1] > 0.0 {
+                    step = (-step * sums[0] / sums[1]).clamp(0.05, 1.5);
+                }
+            }
+            for (own, missing) in hooks.iter_mut().zip(&missing) {
+                own.force = add(&own.force, &scale(missing, &step));
+            }
+            before = Some(missing);
             left = settle(hooks, struts);
+            if change < 1e-9 {
+                break;
+            }
+            // If it never ends, that is no position of rest.
+            left = left.max(change);
         }
     }
     (left, streams(hooks))
@@ -1156,7 +1209,7 @@ impl Mechanism {
             return body;
         }
         let seat = (body, Frame::identity());
-        let added = Lump::clump(&knot.clump(), (knot.density, 1.0)).added[1];
+        let added = Lump::clump(&knot.clump(), (knot.density, 1.0), 0.0).added[1];
         let entry = |i: usize, k: usize| if i == k && i < 3 { added } else { 0.0 };
         let matrix = (0..6).map(|i| (0..6).map(|k| entry(i, k)).collect()).collect();
         let mass = AddedMass::new(&[seat], matrix);
