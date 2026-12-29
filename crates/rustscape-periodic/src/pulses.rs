@@ -130,9 +130,9 @@ pub(crate) fn pulse(
     }
     let fits = |found: f64, wanted: f64| (found - wanted).abs() <= EXACT * period;
     let follows = [first, first + period, first + 7.0 * period].into_iter().all(|begin| {
-        let fires = [0.0, 0.3, 1.0, 2.7].into_iter().all(|turns| {
-            fits(ahead(begin + turns * period, begin), (turns - 1.0) * period)
-        });
+        let fires = [0.0, 0.3, 1.0, 2.7]
+            .into_iter()
+            .all(|turns| fits(ahead(begin + turns * period, begin), (turns - 1.0) * period));
         // At the end of a period, and if an event came late.
         let advances = [(1.0, 1.0), (1.4, 1.0), (2.5, 2.0), (6.3, 6.0)].into_iter();
         fires

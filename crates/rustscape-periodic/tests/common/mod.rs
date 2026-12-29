@@ -3,7 +3,7 @@
 
 use std::f64::consts::TAU;
 
-use rustscape_analysis::{Complex, Experiment};
+use rustscape_analysis::{Complex, Experiment, Outcome};
 use rustscape_compile::{Options, compile};
 use rustscape_ir::{Diagnostic, Library, Model};
 use rustscape_periodic::{PeriodicState, Request, periodic_state};
@@ -79,7 +79,7 @@ pub fn netlist(text: &str) -> Circuit {
 pub fn scape(texts: &[&str]) -> Experiment {
     let mut project = rustscape_lang::model::Project::new();
     let mut last = String::new();
-    for text in texts.iter().copied() {
+    for text in texts {
         let text = text.trim_start();
         let word = text.split_whitespace().nth(1).expect("a name");
         word.clone_into(&mut last);
@@ -103,17 +103,29 @@ pub fn settled(
     settle: f64,
     harmonics: &[i32],
 ) -> Vec<Vec<Complex>> {
+    good(over_time(experiment, names, frequency, settle, harmonics))
+}
+
+/// The same for a model that may have no run.
+pub fn over_time(
+    experiment: &Experiment,
+    names: &[&str],
+    frequency: f64,
+    settle: f64,
+    harmonics: &[i32],
+) -> Outcome<Vec<Vec<Complex>>> {
     const POINTS: u32 = 1024;
-    let mut run = good(experiment.simulator());
-    good(run.start(&Start::Steady));
+    let mut run = experiment.simulator()?;
+    run.start(&Start::Steady)?;
     let mut samples = vec![Vec::new(); names.len()];
     for k in 0..POINTS {
-        good(run.advance((settle + f64::from(k) / f64::from(POINTS)) / frequency));
+        run.advance((settle + f64::from(k) / f64::from(POINTS)) / frequency)?;
         for (list, name) in samples.iter_mut().zip(names) {
-            list.push(run.value(name).unwrap_or_else(|| panic!("no `{name}`")));
+            list.push(value(&run, name));
         }
     }
-    samples.iter().map(|list| harmonics.iter().map(|k| harmonic(list, *k)).collect()).collect()
+    let of = |list: &Vec<f64>| harmonics.iter().map(|k| harmonic(list, *k)).collect();
+    Ok(samples.iter().map(of).collect())
 }
 
 /// The amplitude of a harmonic in evenly spaced samples of one period.

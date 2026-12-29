@@ -74,6 +74,7 @@ impl Clockwork {
         new
     }
 
+    #[expect(clippy::unnecessary_wraps, reason = "it ends functions that return an option")]
     fn refuse(&mut self, graph: &mut Graph, reason: &'static str) -> Option<ExprId> {
         let number = u32::try_from(self.refused.len()).expect("fewer than 2^31 expressions");
         self.refused.push(reason);
@@ -129,7 +130,10 @@ impl Clockwork {
                 let mut grows = false;
                 op.each_operand(|operand| grows |= self.growing.contains_key(&operand));
                 if grows {
-                    return self.refuse(graph, "a table or a function follows a value that grows with the time");
+                    return self.refuse(
+                        graph,
+                        "a table or a function follows a value that grows with the time",
+                    );
                 }
                 simplify(graph, op)
             }
@@ -259,8 +263,11 @@ impl Clockwork {
                 let Some(factor) = factor else {
                     return self.refuse(graph, "a value that changes is multiplied by the time");
                 };
-                let slope =
-                    if op == BinaryOp::Multiply { growth.slope * factor } else { growth.slope / factor };
+                let slope = if op == BinaryOp::Multiply {
+                    growth.slope * factor
+                } else {
+                    growth.slope / factor
+                };
                 if !slope.is_finite() {
                     return self.refuse(graph, "the time is divided by zero");
                 }

@@ -5,7 +5,7 @@ mod common;
 
 use std::f64::consts::TAU;
 
-use common::{close, found, near, netlist, settled, Circuit};
+use common::{Circuit, close, found, near, netlist, settled};
 use rustscape_periodic::Request;
 
 /// Slopes of the amplifier in S and A/V^3.
@@ -58,7 +58,8 @@ fn the_intercept_follows_the_formula() {
     ));
     let state = found(&circuit.experiment, &Request::two_tones(first, second));
     let part = |product| state.amplitude(circuit.node("out"), product).unwrap().abs();
-    let (wanted, unwanted) = (part([1, 0]) / load(first), part([2, -1]) / load(2.0 * first - second));
+    let (wanted, unwanted) =
+        (part([1, 0]) / load(first), part([2, -1]) / load(2.0 * first - second));
     near(wanted, (FIRST + 9.0 / 4.0 * THIRD * size * size) * size, 1e-8);
     near(unwanted, 0.75 * THIRD.abs() * size.powi(3), 1e-8);
     // Where the straight lines of both meet.

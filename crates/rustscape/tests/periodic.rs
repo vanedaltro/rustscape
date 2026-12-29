@@ -2,9 +2,7 @@
 #![allow(clippy::unwrap_used)]
 
 use rustscape::periodic::{Drive, Request};
-use rustscape::session::{
-    CompileOptions, MixedOptions, Netlist, NetlistOptions, Options, Project,
-};
+use rustscape::session::{CompileOptions, MixedOptions, Netlist, NetlistOptions, Options, Project};
 
 fn rectifier() -> rustscape::session::Simulation {
     let text = "rectifier

@@ -12,9 +12,9 @@ use ohmic_rf::balance::{self, Balanced};
 use ohmic_rf::{Grid, Product};
 use rustscape_analysis::{Experiment, Outcome, operating_point};
 use rustscape_compile::{CompiledModel, Subject};
-use rustscape_ir::{Action, Diagnostic, Op};
+use rustscape_ir::{Action, Diagnostic, ExprId, Op};
 
-use crate::device::circuit;
+use crate::device::{Made, circuit};
 use crate::form::{Combination, Form, form, symbols_in, terms};
 use crate::prepare::{Prepared, Values, prepare, refused};
 use crate::request::Request;
@@ -27,6 +27,8 @@ const ALLOWED_TOLERANCES: f64 = 1e3;
 /// How many attempts with all their iterations the solver may use up. It also tries
 /// weaker sources and follows an oscillation over time, which counts.
 const ATTEMPTS: u64 = 200;
+/// How far voltages swing, in volts, for the sizes of a second attempt.
+const SWING: f64 = 0.5;
 /// What is left in the highest harmonics that deserves a warning.
 const MUCH_LEFT: f64 = 0.01;
 /// A swing below this many units of the solver is nothing but rounding.
@@ -66,7 +68,7 @@ pub fn periodic_state(experiment: &Experiment, request: &Request) -> Outcome<Per
     let prepared = prepare(experiment, request, &point)?;
     let observed = observed(&point.run, &prepared, request).map_err(|error| vec![error])?;
     let omega = TAU * request.tones[0].frequency;
-    let form = Arc::new(form(model, &prepared, omega, observed.as_slice())?);
+    let form = |swing| form(model, &prepared, omega, observed.as_slice(), swing).map(Arc::new);
     let points = Grid::new(
         &request.tones.iter().map(tone).collect::<Vec<_>>(),
         request.order,
@@ -77,46 +79,66 @@ pub fn periodic_state(experiment: &Experiment, request: &Request) -> Outcome<Per
     .map_err(|error| vec![Diagnostic::error("invalid-setting", error.to_string())])?
     .len();
     let most = ATTEMPTS * points as u64 * u64::from(request.iterations.max(1));
-    let made = circuit(&form, &prepared, request.tolerance, &[], most);
-    let probe = match observed {
-        Some(symbol) => match form.unknowns.iter().position(|own| *own == symbol) {
-            Some(k) => Some(Probe::Voltage([made.places[k], Unknown::GROUND])),
-            None => {
-                let text = format!(
-                    "`{}` is not in the equations, so it cannot show the oscillation",
-                    model.name(model.symbol_at(symbol))
-                );
-                return Err(vec![refused(text)]);
-            }
-        },
-        None => None,
+    let attempt = |form| Attempt::new(form, &prepared, request, observed, most);
+    let state = |swing| {
+        let own = attempt(form(swing)?).map_err(|symbol| vec![explain_unseen(model, symbol)])?;
+        let found = own.solve().map_err(|error| Failure::of(&error, request))?;
+        conclude(experiment, &prepared, request, &own, &found)
     };
-    let balance = BalanceRequest {
-        tones: request.tones.iter().map(tone).collect(),
-        order: request.order,
-        points: request.points,
-        iterations: request.iterations,
-        oscillator: probe,
-    };
-    let (mut sink, mut notes) = (MemorySink::default(), Notes::default());
-    let mut run = Run { sink: &mut sink, observer: &mut notes, cancel: &made.budget.cancel };
-    let found = balance::solve(&made.circuit, &balance, &mut run);
-    let mut found = found.map_err(|error| vec![explain(&error, request)])?;
-    if let Some(probe) = probe {
-        found.spectrum.align(probe);
+    match state(0.0) {
+        // A junction that is shut at the operating point carries much more current when it
+        // opens, and beside a size for the first the second is nothing but rounding.
+        Err(Failure { errors, is_lost: true }) => state(SWING).map_err(|_| errors),
+        Err(Failure { errors, .. }) => Err(errors),
+        Ok(state) => Ok(state),
     }
-    let solution = Solution::new(model, &prepared, &form, &made.places, &found);
+}
+
+/// Why an attempt has no result, and whether other sizes of the unknowns may help.
+struct Failure {
+    errors: Vec<Diagnostic>,
+    is_lost: bool,
+}
+
+impl Failure {
+    fn of(error: &SimError, request: &Request) -> Self {
+        let is_lost = matches!(
+            error,
+            SimError::NoConvergence { .. } | SimError::Singular { .. } | SimError::Cancelled
+        );
+        Self { errors: vec![explain(error, request)], is_lost }
+    }
+}
+
+impl From<Vec<Diagnostic>> for Failure {
+    fn from(errors: Vec<Diagnostic>) -> Self {
+        Self { errors, is_lost: false }
+    }
+}
+
+/// Checks what the solver found against the equations of the model.
+fn conclude(
+    experiment: &Experiment,
+    prepared: &Prepared,
+    request: &Request,
+    attempt: &Attempt,
+    (found, notes): &(Balanced, Notes),
+) -> Result<PeriodicState, Failure> {
+    let model = &experiment.model;
+    let Attempt { form, made, balance } = attempt;
+    let solution = Solution::new(model, prepared, form, &made.places, found);
     let mut tones = balance.tones.clone();
-    if probe.is_some() {
+    if balance.oscillator.is_some() {
         tones[0].frequency = solution.fundamental();
     }
     let start = tones.iter().map(|tone| 1.0 / tone.frequency).fold(0.0, f64::max);
     let grid = Grid::new(&tones, request.order, request.points, start);
-    let grid = grid.map_err(|error| vec![explain(&error, request)])?;
+    let grid = grid.map_err(|error| Failure::of(&error, request))?;
     let values = solution.values(&grid);
-    check_waves(&prepared, &solution, &grid)?;
-    let residual = check_equations(model, &prepared, &form, &grid, &values, request.tolerance)?;
-    let mut warnings = check_conditions(model, &prepared, &values)?;
+    check_waves(prepared, &solution, &grid)?;
+    let residual = check_equations(model, prepared, form, &grid, &values, request.tolerance);
+    let residual = residual.map_err(|errors| Failure { errors, is_lost: true })?;
+    let mut warnings = check_conditions(model, prepared, &values)?;
     warnings.extend(notes.0.iter().filter_map(warning));
     if prepared.unchecked > 0 {
         let text = format!(
@@ -125,7 +147,7 @@ pub fn periodic_state(experiment: &Experiment, request: &Request) -> Outcome<Per
         );
         warnings.push(Diagnostic::warning("unchecked-condition", text));
     }
-    let highest = solution.highest(&form, request);
+    let highest = solution.highest(form, request);
     if highest.value > MUCH_LEFT {
         let text = format!(
             "the highest harmonics of `{}` still have {:.1} % of its amplitude",
@@ -134,7 +156,8 @@ pub fn periodic_state(experiment: &Experiment, request: &Request) -> Outcome<Per
         );
         warnings.push(Diagnostic::warning("few-harmonics", text).help("ask for more harmonics"));
     }
-    let share = |own: &ohmic_rf::balance::Share| Share { value: own.value, variable: own.unknown.clone() };
+    let share =
+        |own: &ohmic_rf::balance::Share| Share { value: own.value, variable: own.unknown.clone() };
     let accuracy = Accuracy {
         omitted: found.accuracy.as_ref().map(|own| share(&own.omitted)),
         truncation: found.accuracy.as_ref().map(|own| share(&own.truncation)),
@@ -145,6 +168,56 @@ pub fn periodic_state(experiment: &Experiment, request: &Request) -> Outcome<Per
     let begins = prepared.settled.max(0.0);
     let drives = request.drives.clone();
     Ok(PeriodicState::new(Arc::clone(model), solution, tones, begins, drives, accuracy, warnings))
+}
+
+/// The equations with one choice of sizes.
+struct Attempt {
+    form: Arc<Form>,
+    made: Made,
+    balance: BalanceRequest,
+}
+
+impl Attempt {
+    /// Fails with the symbol that shall show an oscillation if it is not in the equations.
+    fn new(
+        form: Arc<Form>,
+        prepared: &Prepared,
+        request: &Request,
+        observed: Option<usize>,
+        most: u64,
+    ) -> Result<Self, usize> {
+        let made = circuit(&form, prepared, request.tolerance, &[], most);
+        let place = |symbol: usize| {
+            let k = form.unknowns.iter().position(|own| *own == symbol);
+            k.map(|k| Probe::Voltage([made.places[k], Unknown::GROUND])).ok_or(symbol)
+        };
+        let balance = BalanceRequest {
+            tones: request.tones.iter().map(tone).collect(),
+            order: request.order,
+            points: request.points,
+            iterations: request.iterations,
+            oscillator: observed.map(place).transpose()?,
+        };
+        Ok(Self { form, made, balance })
+    }
+
+    fn solve(&self) -> Result<(Balanced, Notes), SimError> {
+        let (mut sink, mut notes) = (MemorySink::default(), Notes::default());
+        let cancel = &self.made.budget.cancel;
+        let mut run = Run { sink: &mut sink, observer: &mut notes, cancel };
+        let mut found = balance::solve(&self.made.circuit, &self.balance, &mut run)?;
+        if let Some(probe) = self.balance.oscillator {
+            found.spectrum.align(probe);
+        }
+        Ok((found, notes))
+    }
+}
+
+fn explain_unseen(model: &CompiledModel, symbol: usize) -> Diagnostic {
+    refused(format!(
+        "`{}` is not in the equations, so it cannot show the oscillation",
+        model.name(model.symbol_at(symbol))
+    ))
 }
 
 fn tone(tone: &crate::Tone) -> Tone {
@@ -198,8 +271,10 @@ fn explain_other(error: &SimError) -> Diagnostic {
             .help("there may be one all the same: try other harmonics, or a run over time"),
         SimError::Singular { unknown } => {
             failed(format!("no periodic state was found, because nothing decides `{unknown}`"))
-                .help("a part without a path for direct current, or a value that only grows, has \
-                       no steady state")
+                .help(
+                    "a part without a path for direct current, or a value that only grows, has \
+                       no steady state",
+                )
         }
         SimError::NoConvergence { iterations, worst } => failed(format!(
             "no periodic state was found after {iterations} iterations; `{worst}` was furthest \
@@ -209,15 +284,26 @@ fn explain_other(error: &SimError) -> Diagnostic {
             "there may be one all the same: try more harmonics, a smaller amplitude first, or a \
              run over time",
         ),
-        error => failed(format!("no periodic state was found: {error}")),
+        SimError::Request(text) if text.contains("no source changes") => {
+            // That one does is known, so it is too small to be seen.
+            failed("no periodic state was found: the sources vanish beside other values".to_owned())
+                .help(
+                    "a current may be enormous, as with volts across a junction without resistance",
+                )
+        }
+        error => {
+            // The solver names its own command here.
+            let text = error.to_string();
+            let text = text.strip_prefix("`.hb`: ").unwrap_or(&text);
+            failed(format!("no periodic state was found: {text}"))
+        }
     }
 }
 
 /// What the solver says in terms of the model.
 fn warning(warning: &SimWarning) -> Option<Diagnostic> {
-    let few = |text: String, help: &str| {
-        Some(Diagnostic::warning("few-harmonics", text).help(help))
-    };
+    let few =
+        |text: String, help: &str| Some(Diagnostic::warning("few-harmonics", text).help(help));
     match warning {
         // Nothing in these equations is a ground, so this means nothing here.
         SimWarning::Floating { .. } => None,
@@ -231,19 +317,25 @@ fn warning(warning: &SimWarning) -> Option<Diagnostic> {
                 "ask for more points",
             ),
             Lack::Waveform => few(
-                format!("the waveform of `{unknown}` lacks a harmonic with more than 10 % of its \
-                         amplitude"),
+                format!(
+                    "the waveform of `{unknown}` lacks a harmonic with more than 10 % of its \
+                         amplitude"
+                ),
                 "ask for more harmonics",
             ),
             Lack::Source => few(
                 format!("`{unknown}` has harmonics beyond the last one that is kept"),
                 "ask for more harmonics",
             ),
-            Lack::Motion => Some(Diagnostic::warning(
-                "doubtful-oscillation",
-                format!("over time, `{unknown}` oscillates in another way than this state says"),
-            )
-            .help("ask for more harmonics, or compare with a run over time")),
+            Lack::Motion => Some(
+                Diagnostic::warning(
+                    "doubtful-oscillation",
+                    format!(
+                        "over time, `{unknown}` oscillates in another way than this state says"
+                    ),
+                )
+                .help("ask for more harmonics, or compare with a run over time"),
+            ),
             _ => Some(Diagnostic::warning("few-harmonics", format!("{warning}"))),
         },
         other => Some(Diagnostic::warning("periodic-state", format!("{other}"))),
@@ -300,10 +392,11 @@ impl Solution {
                 let pairs = base.iter().zip(&spectrum.frequencies);
                 pairs.map(|(own, f)| own * Complex64::new(0.0, TAU * f)).collect()
             });
-            let driven = prepared.driven.get(&symbol).and_then(|own| match prepared.graph.op(*own) {
-                Op::Variable(wave) => symbols[wave.index()].clone(),
-                _ => None,
-            });
+            let driven =
+                prepared.driven.get(&symbol).and_then(|own| match prepared.graph.op(*own) {
+                    Op::Variable(wave) => symbols[wave.index()].clone(),
+                    _ => None,
+                });
             symbols[symbol] = driven.or(rate);
         }
         Self {
@@ -400,12 +493,12 @@ fn check_equations(
     tolerance: f64,
 ) -> Outcome<f64> {
     let allowed = (ALLOWED_TOLERANCES * tolerance).max(ALLOWED);
-    let weights: HashMap<usize, f64> = (form.rows.iter())
-        .filter_map(|row| Some((row.equation?, row.weight.abs())))
-        .collect();
+    let weights: HashMap<usize, f64> =
+        (form.rows.iter()).filter_map(|row| Some((row.equation?, row.weight.abs()))).collect();
     let mut worst = 0.0_f64;
     for (equation, root) in prepared.rows.iter().enumerate() {
-        let (roots, factors): (Vec<_>, Vec<f64>) = terms(&prepared.graph, *root).into_iter().unzip();
+        let (roots, factors): (Vec<_>, Vec<f64>) =
+            terms(&prepared.graph, *root).into_iter().unzip();
         let (mut sums, mut size) = (Vec::with_capacity(moments.len()), 0.0_f64);
         for symbols in moments {
             let at = Values { time: f64::NAN, symbols, parameters: &[] };
@@ -415,12 +508,19 @@ fn check_equations(
             size = size.max(own.map(f64::abs).sum());
         }
         let left = grid.analyse(|at| sums[at]);
-        let left = left.iter().map(|amplitude| amplitude.norm()).fold(0.0, |a, b| {
-            if b.is_nan() { f64::NAN } else { f64::max(a, b) }
-        });
+        let left = left
+            .iter()
+            .map(|amplitude| amplitude.norm())
+            .fold(0.0, |a, b| if b.is_nan() { f64::NAN } else { f64::max(a, b) });
         // An equation in which everything is nearly zero is judged by the size that
         // its variables usually have.
-        let nothing = weights.get(&equation).map_or(0.0, |weight| tolerance / weight);
+        let size_of = |(id, factor): (&ExprId, &f64)| match prepared.graph.op(*id) {
+            Op::Variable(symbol) => factor.abs() * form.size(symbol.index()),
+            _ => 0.0,
+        };
+        // Those that only replaced a variable have no weight of their own.
+        let usual = || roots.iter().zip(&factors).map(size_of).fold(0.0, f64::max);
+        let nothing = tolerance * weights.get(&equation).map_or_else(usual, |weight| 1.0 / weight);
         let share = if left <= nothing { 0.0 } else { left / size.max(f64::MIN_POSITIVE) };
         if share.is_nan() || share > allowed {
             let text = format!(

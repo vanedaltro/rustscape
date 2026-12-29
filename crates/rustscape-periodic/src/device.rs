@@ -145,9 +145,11 @@ struct Curve {
     row: Unknown,
     weight: f64,
     root: usize,
-    /// The matrix entry, the unknown, and the factor for each root.
-    slopes: Vec<(MatrixSlot, usize, Vec<(usize, f64)>)>,
+    slopes: Vec<Slope>,
 }
+
+/// The matrix entry, the unknown, and the factor for each root.
+type Slope = (MatrixSlot, usize, Vec<(usize, f64)>);
 
 /// Holds the argument of an exponential back, with the well-known rule for the voltage
 /// of a junction in units of its thermal voltage.
@@ -170,9 +172,11 @@ impl Curves {
         }
         let wanted: Vec<f64> = self.steep.iter().map(|(k, _)| unknowns[*k]).collect();
         let before: Vec<f64> = (self.steep.iter())
-            .map(|(k, slot)| {
-                if cx.first_iteration { self.form.rest[*k] } else { cx.state[slot.index()] }
-            })
+            .map(
+                |(k, slot)| {
+                    if cx.first_iteration { self.form.rest[*k] } else { cx.state[slot.index()] }
+                },
+            )
             .collect();
         let arguments: Vec<ExprId> = self.form.steep.iter().map(|(id, _)| *id).collect();
         let at = |unknowns: &[f64]| {
@@ -353,7 +357,9 @@ fn linear_terms(
 fn curves(
     form: &Arc<Form>,
     budget: &Arc<Budget>,
-    places: &[Unknown], layout: &mut CircuitLayout) -> Curves {
+    places: &[Unknown],
+    layout: &mut CircuitLayout,
+) -> Curves {
     let mut steep: Vec<usize> = form.steep.iter().flat_map(|(_, on)| on.clone()).collect();
     steep.sort_unstable();
     steep.dedup();
@@ -371,9 +377,17 @@ fn curves(
         }
         let own = places[row.unknown];
         let slopes = slopes.into_iter();
-        let slopes = slopes.map(|(k, factors)| (layout.entry(own, places[k]), k, factors)).collect();
+        let slopes =
+            slopes.map(|(k, factors)| (layout.entry(own, places[k]), k, factors)).collect();
         rows.push(Curve { row: own, weight: row.weight, root, slopes });
     }
     let steep = steep.iter().map(|k| (*k, layout.state())).collect();
-    Curves { form: Arc::clone(form), budget: Arc::clone(budget), places: places.to_vec(), rows, steep, groups }
+    Curves {
+        form: Arc::clone(form),
+        budget: Arc::clone(budget),
+        places: places.to_vec(),
+        rows,
+        steep,
+        groups,
+    }
 }

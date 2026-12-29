@@ -12,7 +12,9 @@ use ohmic_base::SimError;
 use ohmic_device::{AnalysisSpec, FrequencySweep, SweepScale};
 use ohmic_engine::toolkit;
 use ohmic_results::{MemorySink, Run, Silent};
-use rustscape_analysis::{Analysis, Complex, Experiment, Outcome, operating_point, small_signal_point};
+use rustscape_analysis::{
+    Analysis, Complex, Experiment, Outcome, operating_point, small_signal_point,
+};
 use rustscape_compile::SymbolKind;
 use rustscape_ir::Diagnostic;
 
@@ -58,7 +60,7 @@ pub fn second_opinion(experiment: &Experiment, start: &[(&str, f64)]) -> Outcome
     let point = operating_point(experiment)?;
     let request = Request::one_tone(1.0);
     let prepared = prepare_rest(experiment, &request, &point, None)?;
-    let mut form = form(model, &prepared, 1.0, &[])?;
+    let mut form = form(model, &prepared, 1.0, &[], 0.0)?;
     for (rest, symbol) in form.rest.iter_mut().zip(&form.unknowns) {
         let name = model.name(model.symbol_at(*symbol));
         *rest = start.iter().find(|(own, _)| *own == name).map_or(0.0, |(_, value)| *value);
@@ -101,7 +103,7 @@ pub fn second_response(
     let mut list = Vec::with_capacity(frequencies.len());
     for frequency in frequencies {
         // The sizes of rates depend on the frequency.
-        let form = Arc::new(form(model, &prepared, TAU * frequency, &[])?);
+        let form = Arc::new(form(model, &prepared, TAU * frequency, &[], 0.0)?);
         let symbol = point.run.symbol(output).filter(|symbol| *symbol < prepared.symbols);
         let Some(terms) = symbol.and_then(|symbol| form.symbols[symbol].as_ref()) else {
             return Err(failed(format!("there is no variable `{output}`")));
@@ -114,8 +116,9 @@ pub fn second_response(
             stop: *frequency,
         };
         let (mut sink, mut silent) = (MemorySink::default(), Silent);
-            let mut run = Run { sink: &mut sink, observer: &mut silent, cancel: &made.budget.cancel };
-        ohmic_engine::run(&mut made.circuit, &AnalysisSpec::Ac(sweep), &mut run).map_err(gave_up)?;
+        let mut run = Run { sink: &mut sink, observer: &mut silent, cancel: &made.budget.cancel };
+        ohmic_engine::run(&mut made.circuit, &AnalysisSpec::Ac(sweep), &mut run)
+            .map_err(gave_up)?;
         let tables = sink.into_tables();
         let Some(table) = tables.last() else { return Err(failed("no result")) };
         let mut sum = Complex64::ZERO;

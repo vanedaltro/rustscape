@@ -154,7 +154,10 @@ impl Request {
             return wrong(text.to_owned());
         }
         if !(1e-13..=1e-2).contains(&self.tolerance) {
-            return wrong(format!("the tolerance must be from 1e-13 to 0.01, not {}", self.tolerance));
+            return wrong(format!(
+                "the tolerance must be from 1e-13 to 0.01, not {}",
+                self.tolerance
+            ));
         }
         if self.iterations == 0 {
             return wrong("at least one iteration is necessary".to_owned());

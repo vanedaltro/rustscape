@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{close, found, near, netlist, scape, settled};
+use common::{close, found, near, netlist, refusal, scape, settled};
 use rustscape_periodic::{Drive, Request};
 
 #[test]
@@ -67,4 +67,32 @@ fn an_input_follows_a_wave() {
     let x = std::f64::consts::TAU * 50.0 * 1e-3;
     near(state.amplitude("v", [1, 0]).unwrap().abs(), 1.0 / (1.0 + x * x).sqrt(), 1e-9);
     near(state.amplitude("u", [1, 0]).unwrap().re, 1.0, 1e-9);
+}
+
+#[test]
+fn a_junction_that_opens_far_from_the_operating_point_is_no_obstacle() {
+    // At rest, the transistor takes a billionth of what flows when it holds the voltage.
+    let circuit = netlist(
+        "clamp\nv1 a 0 sin(0 1 1k)\nr1 a b 1k\nr2 b 0 3k\nq0 0 b 0 npn\n\
+         .model npn npn(is=1e-15 bf=100)\n.tran 1u 1m\n.end",
+    );
+    let state = found(&circuit.experiment, &Request::one_tone(1e3).with_harmonics(60));
+    let node = circuit.node("b");
+    let run = settled(&circuit.experiment, &[node], 1e3, 3.0, &[0, 1, 2, 3]);
+    for (k, value) in (0..).zip(&run[0]) {
+        close((state.amplitude(node, [k, 0]).unwrap() - *value).abs(), 0.0, 1e-5);
+    }
+}
+
+#[test]
+fn a_run_cannot_follow_a_source_before_it_has_begun() {
+    for source in ["pulse(0 1 1.7m 0.2m 0.2m 0.25m 1m)", "sin(0 1 1k 1.7m)"] {
+        let circuit = netlist(&format!("late\nv1 a 0 {source}\nr1 a 0 1k\n.tran 1u 1m\n.end"));
+        let state = found(&circuit.experiment, &Request::one_tone(1e3).with_harmonics(100));
+        let (_, text) = refusal(state.follow(&circuit.experiment, 1));
+        assert!(text.contains("only after 0.0017 s"), "{text}");
+        let node = circuit.node("a");
+        let run = settled(&circuit.experiment, &[node], 1e3, 3.0, &[1]);
+        close((state.amplitude(node, [1, 0]).unwrap() - run[0][0]).abs(), 0.0, 1e-5);
+    }
 }

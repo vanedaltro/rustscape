@@ -59,7 +59,7 @@ fn an_angle_that_only_the_past_decides_is_free() {
     // Ohmic lets the torque grow from nothing, so that its shaft has been twisted.
     close(both(&list, "angle.A").1.to_degrees(), 4.50, 0.005);
     // Where it begins with our values, it keeps them.
-    assert!(apart(&good(second_opinion(&model, &ours(&list)))).is_empty());
+    assert_eq!(apart(&good(second_opinion(&model, &ours(&list)))), [""; 0]);
 }
 
 #[test]
@@ -70,7 +70,7 @@ fn an_engine_can_also_stand_still() {
     // The engine of the example runs with 216 rad/s; without speed it has no torque.
     close(ours_w, 216.0, 1.0);
     assert_eq!(theirs_w, 0.0);
-    assert!(apart(&good(second_opinion(&model, &ours(&list)))).is_empty());
+    assert_eq!(apart(&good(second_opinion(&model, &ours(&list)))), [""; 0]);
 }
 
 #[test]
@@ -116,7 +116,7 @@ fn a_source_that_starts_to_move_has_a_rate() {
     // Without the slope, nothing differs.
     let still = ["slope = {1, 'm/s^2'}", "slope = {0, 'm/s^2'}"];
     let model = example("mechanics", "lift_with_counterweight", still);
-    assert!(apart(&good(second_opinion(&model, &[]))).is_empty());
+    assert_eq!(apart(&good(second_opinion(&model, &[]))), [""; 0]);
 }
 
 #[test]

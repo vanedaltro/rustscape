@@ -129,9 +129,8 @@ pub(crate) fn prepare_rest(
         }
         None => None,
     };
-    let is_unknown = |symbol: usize| {
-        model.symbol_info(model.symbol_at(symbol)).kind == SymbolKind::Unknown
-    };
+    let is_unknown =
+        |symbol: usize| model.symbol_info(model.symbol_at(symbol)).kind == SymbolKind::Unknown;
     let first = u32::try_from(count).expect("fewer than 2^32 symbols");
     let mut graph = Graph::default();
     let rows = graph.rewrite_from(model.graph(), &model.residuals(), |graph, op, _| match op {
@@ -357,7 +356,8 @@ impl<'a> Survey<'a> {
             SymbolKind::External => Some(self.past(id, &name, declared)),
             SymbolKind::Discrete if self.pulses.contains_key(&symbol) => None,
             SymbolKind::Discrete => {
-                let text = format!("`{name}` changes at events, which harmonic balance cannot follow");
+                let text =
+                    format!("`{name}` changes at events, which harmonic balance cannot follow");
                 let origin = self.changed.get(&symbol).unwrap_or(declared);
                 Some(refused(text).at(origin, "it is changed here").help("use a run over time"))
             }
@@ -464,7 +464,7 @@ impl<'a> Survey<'a> {
             driven: driven.keys().copied().zip(inputs.iter().copied()).collect(),
             rest: self.rest.clone(),
             fixed: (0..symbols).filter(|k| self.is_fixed(*k)).collect(),
-            settled: clockwork.settled,
+            settled: self.pulses.values().map(|own| own.first).fold(clockwork.settled, f64::max),
             graph,
         };
         self.compare(&prepared)?;
@@ -492,7 +492,8 @@ impl<'a> Survey<'a> {
                 |id| matches!(graph.op(id), Op::Select(condition, ..) if deciding.contains(condition)),
             );
             if changes {
-                let text = "an event changes which equations hold, as an ideal switch or diode does";
+                let text =
+                    "an event changes which equations hold, as an ideal switch or diode does";
                 let help = "give the part a resistance in both states, or use a run over time";
                 return Err(vec![self.at_row(refused(text).help(help), row)]);
             }
@@ -612,7 +613,7 @@ impl<'a> Survey<'a> {
                 continue;
             }
             let (own, has_symbols) = content[&id];
-            if own.count_ones() == 1 && !has_symbols {
+            if own.is_power_of_two() && !has_symbols {
                 let number = u32::try_from(count + waves.len()).expect("fewer than 2^32 symbols");
                 let symbol = graph.variable(VariableId::from_index(number), Shape::SCALAR);
                 known.insert(id, symbol);
@@ -623,9 +624,8 @@ impl<'a> Survey<'a> {
                 source.op(id).each_operand(|operand| pending.push(operand));
             }
         }
-        let new: Vec<ExprId> = (roots.iter())
-            .map(|root| graph.rewrite_again(*root, &mut known, |graph, op| simplify(graph, op)))
-            .collect();
+        let new: Vec<ExprId> =
+            (roots.iter()).map(|root| graph.rewrite_again(*root, &mut known, simplify)).collect();
         // Only what is needed, so that evaluating it takes no longer than it must.
         let all: Vec<ExprId> =
             new.iter().copied().chain(waves.iter().map(|wave| wave.expression)).collect();
@@ -665,10 +665,9 @@ impl<'a> Survey<'a> {
                 }
             }
             let parameters = &self.parameters;
-            let old = model.graph().evaluate_all(
-                &model.residuals(),
-                &Values { time, symbols: &symbols, parameters },
-            );
+            let old = model
+                .graph()
+                .evaluate_all(&model.residuals(), &Values { time, symbols: &symbols, parameters });
             let waves: Vec<ExprId> = prepared.waves.iter().map(|wave| wave.expression).collect();
             let at = Values { time, symbols: &[], parameters: &[] };
             symbols.extend(prepared.graph.evaluate_all(&waves, &at));
@@ -681,7 +680,7 @@ impl<'a> Survey<'a> {
                 compared[row] = true;
                 let apart = (old - new).abs();
                 let is_same = apart <= SAME_VALUE * (old.abs() + new.abs());
-                if !is_same && !(apart <= f64::MIN_POSITIVE) {
+                if !is_same && (apart.is_nan() || apart > f64::MIN_POSITIVE) {
                     let text = "an equation depends on the time in a way that was not understood";
                     return Err(vec![self.at_row(refused(text), row)]);
                 }

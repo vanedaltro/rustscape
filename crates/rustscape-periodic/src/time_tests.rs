@@ -83,7 +83,9 @@ fn a_phase_that_depends_on_something_else_is_taken_out() {
         let found = frequencies(|t| {
             let (time, speed) = (t.graph.time(), t.c(-3.0 * TURN));
             let angle = t.two(BinaryOp::Multiply, time, speed);
-            let own = t.graph.variable(rustscape_ir::VariableId::from_index(4), rustscape_ir::Shape::SCALAR);
+            let own = t
+                .graph
+                .variable(rustscape_ir::VariableId::from_index(4), rustscape_ir::Shape::SCALAR);
             let angle = t.two(BinaryOp::Add, own, angle);
             t.one(op, angle)
         });

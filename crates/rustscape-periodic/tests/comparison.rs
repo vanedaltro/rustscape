@@ -7,7 +7,9 @@ mod common;
 use std::collections::BTreeMap;
 
 use common::{found, good, precise, settled};
-use rustscape_analysis::{Complex, Experiment, linearise, operating_point, small_signal_point, stimulated};
+use rustscape_analysis::{
+    Complex, Experiment, linearise, operating_point, small_signal_point, stimulated,
+};
 use rustscape_compile::{InputDerivative, Options, compile};
 use rustscape_ir::Library;
 use rustscape_periodic::Request;
@@ -78,7 +80,7 @@ fn share(pairs: &[(Complex, Complex)]) -> f64 {
 /// Where a circuit comes from: the netlist that Ohmic read too, or for models in
 /// Verilog-A a module that has the same sources and parts.
 enum Source {
-    Netlist(Netlist),
+    Netlist(Box<Netlist>),
     Module(String),
 }
 
@@ -90,7 +92,8 @@ impl Source {
                 prepared(netlist, own.unwrap_or_else(|| panic!("no {analysis}")))
             }
             Self::Module(text) => {
-                let nodes = ["in", "out", "a", "g1", "vdd"].map(|own| (own.into(), format!("{own}.V")));
+                let nodes =
+                    ["in", "out", "a", "g1", "vdd"].map(|own| (own.into(), format!("{own}.V")));
                 Prepared { experiment: common::verilog(text), nodes: nodes.into(), signal: None }
             }
         }
@@ -115,8 +118,7 @@ fn compare(name: &str, source: &Source, tone: f64, harmonics: u32, settle: f64) 
     }
 
     let own = source.prepare("ac");
-    let point =
-        good(small_signal_point(&own.experiment, rustscape_analysis::Analysis::Frequency));
+    let point = good(small_signal_point(&own.experiment, rustscape_analysis::Analysis::Frequency));
     let nodes = of("ac");
     let outputs: Vec<&str> = nodes.iter().map(|(node, _)| own.nodes[*node].as_str()).collect();
     let frequencies: Vec<f64> = nodes[0].1.iter().map(|own| own.0).collect();
@@ -158,13 +160,13 @@ fn compare(name: &str, source: &Source, tone: f64, harmonics: u32, settle: f64) 
 fn check(name: &str, text: &str, module: Option<String>, settle: f64, limits: [f64; 4]) {
     let words: Vec<&str> = text.lines().nth(1).unwrap().split_whitespace().collect();
     let (tone, harmonics) = (words[2].parse().unwrap(), words[4].parse().unwrap());
-    let source = match module {
-        Some(module) => Source::Module(module),
-        None => {
+    let source = module.map_or_else(
+        || {
             let options = rustscape_spice::Options::default();
-            Source::Netlist(good(Netlist::parse("t.cir", text, &options)))
-        }
-    };
+            Source::Netlist(good(Netlist::parse("t.cir", text, &options)).into())
+        },
+        Source::Module,
+    );
     let own = compare(name, &source, tone, harmonics, settle);
     println!("{name} {:.1e} {:.1e} {:.1e} {:.1e}", own.op, own.ac, own.states, own.time);
     for (value, limit) in [own.op, own.ac, own.states, own.time].into_iter().zip(limits) {

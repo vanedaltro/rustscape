@@ -101,14 +101,18 @@ fn power_at_a_port_adds_up() {
         let list = state.power(&format!("{part}.v"), &format!("{part}.i")).unwrap();
         list.iter().map(|line| line.power).sum()
     };
-    let total: f64 = ["bias", "one", "two", "rs", "d", "rl", "cl"].iter().map(|part| sum(part)).sum();
+    let total: f64 =
+        ["bias", "one", "two", "rs", "d", "rl", "cl"].iter().map(|part| sum(part)).sum();
     close(total, 0.0, 1e-9 * sum("rl"));
     assert!(sum("rl") > 0.0 && sum("one") < 0.0 && sum("cl").abs() < 1e-9 * sum("rl"));
     assert_eq!(state.unit("rl.v").unwrap().to_string(), "V");
 
     // The wave can also come from the request.
     let driven = MIXER
-        .replace("    components\n", "    inputs\n        lo = {0, 'V'};\n    end\n    components\n")
+        .replace(
+            "    components\n",
+            "    inputs\n        lo = {0, 'V'};\n    end\n    components\n",
+        )
         .replace("ac_voltage(amp = {0.8, 'V'}, frequency = {100, 'MHz'})", "controlled_voltage")
         .replace("    connections\n", "    connections\n        connect(lo, one.vT);\n");
     let driven = scape(&[&DIODE.replace("CHARGE", "der(q)"), &driven]);
@@ -120,6 +124,7 @@ fn power_at_a_port_adds_up() {
         phase: -std::f64::consts::FRAC_PI_2,
     };
     let other = found(&driven, &request.with_drive(wave));
-    let part = |state: &rustscape_periodic::PeriodicState| state.amplitude("rl.v", [1, -1]).unwrap();
+    let part =
+        |state: &rustscape_periodic::PeriodicState| state.amplitude("rl.v", [1, -1]).unwrap();
     close((part(&state) - part(&other)).abs(), 0.0, 1e-7 * part(&state).abs());
 }

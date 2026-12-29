@@ -431,8 +431,9 @@ impl Index {
                         }
                     }
                     let (pivot, size) = best?;
-                    let is_left =
-                        origin.get(&pivot).is_some_and(|origin| size > SMALL_BUT_LEFT * origin.abs());
+                    let is_left = origin
+                        .get(&pivot)
+                        .is_some_and(|origin| size > SMALL_BUT_LEFT * origin.abs());
                     if size <= tolerance && !is_left {
                         return None;
                     }

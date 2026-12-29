@@ -163,7 +163,8 @@ fn an_input_that_nobody_describes_is_refused() {
             der(v) == (u*sin({2*pi*1000, '1/s'}*time) - v)/{1, 'ms'};
         end
     end"]);
-    let model = model.with_input("u", InputFunction::continuous(Arc::new(|time| Ok((1e4 * time).sin()))));
+    let model =
+        model.with_input("u", InputFunction::continuous(Arc::new(|time| Ok((1e4 * time).sin()))));
     refuses(&model, &["`u`", "function of the program"]);
     let wave = |input: &str, frequency| Drive {
         input: input.into(),

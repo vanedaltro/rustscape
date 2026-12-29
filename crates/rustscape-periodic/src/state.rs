@@ -201,7 +201,8 @@ impl PeriodicState {
         let part = |(amplitude, product): (&Complex64, &Product)| {
             // Whole turns are taken off tone by tone, to keep the digits.
             let turns = frequencies.iter().zip(product);
-            let turns: f64 = turns.map(|(f, factor)| ((f * time).fract() * f64::from(*factor)).fract()).sum();
+            let turns: f64 =
+                turns.map(|(f, factor)| ((f * time).fract() * f64::from(*factor)).fract()).sum();
             let angle = TAU * turns;
             amplitude.re * libm::cos(angle) - amplitude.im * libm::sin(angle)
         };
@@ -237,7 +238,8 @@ impl PeriodicState {
     /// variable or product is missing, or if the second amplitude is zero.
     #[must_use]
     pub fn gain(&self, output: (&str, Product), input: (&str, Product)) -> Option<Complex> {
-        let (top, bottom) = (self.amplitude(output.0, output.1)?, self.amplitude(input.0, input.1)?);
+        let (top, bottom) =
+            (self.amplitude(output.0, output.1)?, self.amplitude(input.0, input.1)?);
         (bottom.abs() > 0.0).then(|| top / bottom)
     }
 

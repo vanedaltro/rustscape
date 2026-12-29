@@ -162,26 +162,24 @@ struct Builder<'a> {
 }
 
 /// Builds the equations. `omega` is the angular frequency that rates are compared at, and
-/// `kept` lists symbols that must stay unknowns.
+/// `kept` lists symbols that must stay unknowns. The sizes of currents and the like come
+/// from slopes at the operating point, and also from those with all voltages `swing`
+/// volts away.
 pub(crate) fn form(
     model: &CompiledModel,
     prepared: &Prepared,
     omega: f64,
     kept: &[usize],
+    swing: f64,
 ) -> Outcome<Form> {
     let mut builder = Builder::new(model, prepared, omega, kept);
     builder.link_rates();
     builder.replace().map_err(|error| vec![error])?;
-    builder.finish(omega)
+    builder.finish(omega, swing)
 }
 
 impl<'a> Builder<'a> {
-    fn new(
-        model: &'a CompiledModel,
-        prepared: &'a Prepared,
-        omega: f64,
-        kept: &[usize],
-    ) -> Self {
+    fn new(model: &'a CompiledModel, prepared: &'a Prepared, omega: f64, kept: &[usize]) -> Self {
         let count = prepared.symbols;
         let info = |k: usize| model.symbol_info(model.symbol_at(k));
         let numbers: HashMap<_, usize> =
@@ -256,9 +254,9 @@ impl<'a> Builder<'a> {
                 .filter(|(symbol, _)| !self.free.contains(symbol))
                 .filter_map(|(symbol, factor)| Some((self.rate_of[*symbol]?, *factor)))
                 .collect();
-            draft.linear.retain(|symbol, _| {
-                self.rate_of[*symbol].is_none() || self.free.contains(symbol)
-            });
+            draft
+                .linear
+                .retain(|symbol, _| self.rate_of[*symbol].is_none() || self.free.contains(symbol));
             for (base, factor) in rates {
                 add(&mut draft.charges, base, factor);
             }
@@ -295,7 +293,9 @@ impl<'a> Builder<'a> {
             for other in linear.keys() {
                 places.entry(*other).or_default().remove(&row);
             }
-            linear.values_mut().for_each(|factor| *factor /= -own);
+            for factor in linear.values_mut() {
+                *factor /= -own;
+            }
             let constant = -constant / own;
             for other in places.remove(&symbol).unwrap_or_default() {
                 if other == row {
@@ -317,7 +317,11 @@ impl<'a> Builder<'a> {
                 for term in linear.keys() {
                     let has = draft.linear.contains_key(term) || draft.charges.contains_key(term);
                     let list = places.entry(*term).or_default();
-                    if has { list.insert(other) } else { list.remove(&other) };
+                    if has {
+                        list.insert(other)
+                    } else {
+                        list.remove(&other)
+                    };
                 }
                 if is_linear[other] && waiting.remove(&(before, other)) {
                     waiting.insert((draft.linear.len(), other));
@@ -373,7 +377,7 @@ impl<'a> Builder<'a> {
             .map(|(symbol, _)| *symbol)
     }
 
-    fn finish(mut self, omega: f64) -> Outcome<Form> {
+    fn finish(mut self, omega: f64, swing: f64) -> Outcome<Form> {
         let count = self.sizes.len();
         // Unknowns are what is left.
         let mut left: BTreeSet<usize> = (self.prepared.symbols..count).collect();
@@ -401,7 +405,8 @@ impl<'a> Builder<'a> {
                 whole += factor * own.constant;
                 own.terms.iter().for_each(|(k, value)| add(&mut sum, *k, factor * value));
             }
-            symbols[*symbol] = Some(Combination { terms: sum.into_iter().collect(), constant: whole });
+            symbols[*symbol] =
+                Some(Combination { terms: sum.into_iter().collect(), constant: whole });
         }
         for symbol in &self.prepared.fixed {
             let constant = self.prepared.rest[*symbol];
@@ -433,7 +438,7 @@ impl<'a> Builder<'a> {
         let (own, arguments) = all.split_at(roots.len());
         form.roots = own.to_vec();
         form.steep = arguments.iter().copied().zip(steep.into_iter().map(|(_, on)| on)).collect();
-        self.pair(&mut form, omega)?;
+        self.pair(&mut form, omega, swing)?;
         Ok(form)
     }
 
@@ -525,28 +530,23 @@ impl<'a> Builder<'a> {
     }
 
     /// Pairs each equation with an unknown, and finds sizes for both.
-    fn pair(&self, form: &mut Form, omega: f64) -> Outcome<()> {
-        let values = form.evaluate(&form.rest);
+    fn pair(&self, form: &mut Form, omega: f64, swing: f64) -> Outcome<()> {
         let count = form.unknowns.len();
-        // Slopes at the operating point: of the equation itself and of its rates.
-        let mut slopes: Vec<BTreeMap<usize, (f64, f64)>> = Vec::with_capacity(form.rows.len());
-        for row in &form.rows {
-            let mut own: BTreeMap<usize, (f64, f64)> = BTreeMap::new();
-            for (k, factor) in &row.linear {
-                own.entry(*k).or_default().0 += factor;
+        let slopes = slopes(form, &form.rest, omega);
+        let mut steepest = slopes.clone();
+        for swing in [swing, -swing].into_iter().filter(|swing| *swing != 0.0) {
+            let mut away = form.rest.clone();
+            for (value, symbol) in away.iter_mut().zip(&form.unknowns) {
+                *value += if self.is_volt(*symbol) { swing } else { 0.0 };
             }
-            for (root, meaning) in &row.slopes {
-                for (k, factor) in meaning {
-                    let slope = values[*root] * factor;
-                    own.entry(*k).or_default().0 += if slope.is_finite() { slope } else { 0.0 };
+            for (own, other) in steepest.iter_mut().zip(self::slopes(form, &away, omega)) {
+                for (k, (slope, rate)) in other {
+                    let own = own.entry(k).or_default();
+                    *own = (own.0.abs().max(slope.abs()), own.1.abs().max(rate.abs()));
                 }
             }
-            for (k, factor) in &row.charges {
-                own.entry(*k).or_default().1 += omega * factor;
-            }
-            slopes.push(own);
         }
-        self.equalise(form, &slopes);
+        self.equalise(form, &steepest);
         let weight = |k: usize, (g, c): (f64, f64)| g.abs().max(c.abs()) * form.sizes[k];
         let waves: BTreeSet<usize> = form.waves.iter().copied().collect();
         let wanted: Vec<Vec<(usize, f64)>> = (slopes.iter())
@@ -566,9 +566,7 @@ impl<'a> Builder<'a> {
         }
         for ((row, own), unknown) in form.rows.iter_mut().zip(&slopes).zip(of_rows) {
             row.unknown = unknown.unwrap_or_default();
-            let largest = own.iter().map(|(k, own)| {
-                own.0.abs().max(own.1.abs()) * form.sizes[*k]
-            });
+            let largest = own.iter().map(|(k, own)| own.0.abs().max(own.1.abs()) * form.sizes[*k]);
             let largest = largest.fold(0.0, f64::max);
             let (slope, rate) = own.get(&row.unknown).copied().unwrap_or_default();
             // Where the solver adds something to the diagonal, it has to act like a loss.
@@ -579,9 +577,18 @@ impl<'a> Builder<'a> {
         Ok(())
     }
 
+    fn is_volt(&self, symbol: usize) -> bool {
+        if symbol >= self.prepared.symbols {
+            return false;
+        }
+        let info = self.model.symbol_info(self.model.symbol_at(symbol));
+        let unit: &Unit = &self.model.model().variables[info.variable.index()].unit;
+        info.order == 0 && is_voltage(unit)
+    }
+
     /// Finds a size for each unknown whose variable declares none and is no voltage, from
     /// what the equations make of the others.
-    fn equalise(&self, form: &mut Form, slopes: &[BTreeMap<usize, (f64, f64)>]) {
+    fn equalise(&self, form: &mut Form, slopes: &[Slopes]) {
         let mut is_open = vec![false; form.unknowns.len()];
         let mut has_volts = false;
         for (k, symbol) in form.unknowns.iter().enumerate() {
@@ -593,9 +600,7 @@ impl<'a> Builder<'a> {
             }
             let id = self.model.symbol_at(*symbol);
             let info = self.model.symbol_info(id);
-            let unit: &Unit = &self.model.model().variables[info.variable.index()].unit;
-            let is_volt = info.order == 0 && is_voltage(unit);
-            if is_volt {
+            if self.is_volt(*symbol) {
                 form.sizes[k] = 1.0;
                 has_volts = true;
             } else {
@@ -640,17 +645,50 @@ impl Form {
     pub fn expand(&self, unknowns: &[f64]) -> Vec<f64> {
         let value = |own: &Option<Combination>| {
             own.as_ref().map_or(f64::NAN, |own| {
-                own.constant + own.terms.iter().map(|(k, factor)| factor * unknowns[*k]).sum::<f64>()
+                own.constant
+                    + own.terms.iter().map(|(k, factor)| factor * unknowns[*k]).sum::<f64>()
             })
         };
         self.symbols.iter().map(value).collect()
     }
 
+    /// How large a symbol usually is, or zero if it follows from no unknown.
+    pub fn size(&self, symbol: usize) -> f64 {
+        let terms = self.symbols.get(symbol).and_then(Option::as_ref).map(|own| &own.terms);
+        let sizes = terms.into_iter().flatten().map(|(k, factor)| (factor * self.sizes[*k]).abs());
+        sizes.fold(0.0, f64::max)
+    }
+
     /// The values of the roots for given unknowns.
     pub fn evaluate(&self, unknowns: &[f64]) -> Vec<f64> {
         let symbols = self.expand(unknowns);
-        self.graph.evaluate_all(&self.roots, &Values { time: 0.0, symbols: &symbols, parameters: &[] })
+        self.graph
+            .evaluate_all(&self.roots, &Values { time: 0.0, symbols: &symbols, parameters: &[] })
     }
+}
+
+/// The slopes of an equation for each unknown: of the equation itself, and of its rates.
+type Slopes = BTreeMap<usize, (f64, f64)>;
+
+fn slopes(form: &Form, unknowns: &[f64], omega: f64) -> Vec<Slopes> {
+    let values = form.evaluate(unknowns);
+    let of_row = |row: &Row| {
+        let mut own = Slopes::new();
+        for (k, factor) in &row.linear {
+            own.entry(*k).or_default().0 += factor;
+        }
+        for (root, meaning) in &row.slopes {
+            for (k, factor) in meaning {
+                let slope = values[*root] * factor;
+                own.entry(*k).or_default().0 += if slope.is_finite() { slope } else { 0.0 };
+            }
+        }
+        for (k, factor) in &row.charges {
+            own.entry(*k).or_default().1 += omega * factor;
+        }
+        own
+    };
+    form.rows.iter().map(of_row).collect()
 }
 
 /// Takes an equation apart.
