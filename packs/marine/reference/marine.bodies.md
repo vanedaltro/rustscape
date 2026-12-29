@@ -29,7 +29,8 @@ marine.bodies.radiation has the formula. marine.waves.force has the force of eac
 Energy: stores that of the motion, of the lift and of the memory. What the waves give counts as a gain, and what goes
 away with the waves of the body as a loss.
 Limits: the default values are round numbers that belong to no real shape. For a real body, compute coefficients and
-let `rustscape waves write` make the component; it has the same port. Below 0.4 rad/s the force is too large.
+let `rustscape waves write` make the component; it has the same port. With them, the force of waves below 0.2 rad/s
+is larger than the buoyancy of such a wave, which is not possible, so do not use these waves.
 The run warns when the body moves by more than a fifth of size.
 marine.waves.sea gives the numbers of an irregular sea.
 

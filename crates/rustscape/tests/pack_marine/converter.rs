@@ -34,6 +34,26 @@ fn the_generator_gets_the_force_and_the_line_the_rest() {
     }
 }
 
+/// With a rotary generator, the numbers count for the angle, as the component says.
+#[test]
+fn a_rotary_generator_gets_a_torque() {
+    let own = run(
+        "components
+           hand = MS.constant_angular_velocity(w0 = {0.2, 'rad/s'}); want = SS.constant(c = {300, 'kN'});
+           x = M.generators.rotary_generator(R_iron = {1e9, 'Ohm'});
+           y = M.converters.force_converter(K = {5000, 'N/A'}); line = ES.dc_voltage(v0 = {2000, 'V'});
+         end
+         connections
+           connect(hand.R, x.R); connect(hand.C, x.C, *); connect(want.y, y.F);
+           connect(x.p, y.p); connect(x.n, y.n, y.N, line.n, *); connect(y.P, line.p);
+         end",
+        &fine(1.0),
+    );
+    near(value(&own, "y.i"), 60.0, 1e-6);
+    near(value(&own, "x.absorbed"), 300e3 * 0.2, 1e-6);
+    audit(&own, &["hand"]);
+}
+
 #[test]
 fn the_current_has_a_limit_and_the_line_a_voltage() {
     let own = run(&steady("{900, 'kN'}", "{2000, 'V'}", "i_max = {200, 'A'}"), &fine(1.0));

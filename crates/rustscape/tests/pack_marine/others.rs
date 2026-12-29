@@ -6,7 +6,7 @@ use rustscape::waves::{
     Coefficients, FitOptions, Heave, Memory, Motion, ReadOptions, Sea, SeaOptions, Spectrum, open,
 };
 
-use crate::{W, audit, near, root, run_with, value, with_packages};
+use crate::{W, audit, near, root, run_with, stored, value, with_packages};
 
 /// The sphere of `docs/examples/water`, and its memory.
 fn sphere() -> (Coefficients, Memory) {
@@ -106,9 +106,9 @@ fn the_written_sphere_in_an_irregular_sea_accounts_for_its_energy() {
     let options = SeaOptions { seed: 3, soft_start: 16.0, ..SeaOptions::of(&own) };
     let sea = Sea::irregular(&spectrum, &options).unwrap();
     let ball = written(&own, &memory, &sea);
-    for (part, givers) in [
-        ("generators.linear_generator", &[][..]),
-        ("hydraulics.take_off", &["x.low", "x.high"][..]),
+    for (part, delivered, givers) in [
+        ("generators.linear_generator", "load.v*load.i", &[][..]),
+        ("hydraulics.take_off", "x.delivered", &["x.low", "x.high"][..]),
     ] {
         let text = format!(
             "components
@@ -117,11 +117,19 @@ fn the_written_sphere_in_an_irregular_sea_accounts_for_its_energy() {
              end
              connections
                connect(body.R, x.R); connect(x.C, *); connect(x.p, load.p); connect(x.n, load.n, *);
+             end
+             variables
+               in = {{0, 'J'}}; out = {{0, 'J'}}; warm = {{0, 'J'}};
+             end
+             equations
+               in == integ(x.absorbed); out == integ({delivered}); warm == integ(x.heat);
              end"
         );
         let run = run_with(&beside(&text, "ball", &ball), "trial", &usual(100.0));
         audit(&run, &[&["body"], givers].concat());
-        assert!(value(&run, "x.absorbed").is_finite());
+        let [taken, given, warm] = ["in", "out", "warm"].map(|name| value(&run, name));
+        let left = taken - given - warm - stored(&run, "x.");
+        assert!(given > 0.0 && left.abs() < 1e-3 * taken, "{part}: {left} of {taken}");
         let report = run.energy().unwrap();
         assert!(report.account("load").unwrap().dissipated > 1e5, "{report}");
     }

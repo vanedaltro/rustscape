@@ -136,7 +136,9 @@ fn latching_gains_in_an_irregular_sea() {
                taken == integ(load.v*load.i, {{160, 's'}})/{{160, 's'}};
              end"
         );
-        value(&run(&text, &Options { rtol: 1e-6, atol: 1e-8, ..accurate(200.0) }), "taken")
+        let own = run(&text, &Options { rtol: 1e-6, atol: 1e-8, ..accurate(200.0) });
+        audit(&own, &["float"]);
+        value(&own, "taken")
     };
     let alone = [6.0, 8.0, 10.0].map(|load| taken(load, "", "")).into_iter().fold(0.0, f64::max);
     let brake = "brake = M.brakes.latch(hold_time = {1.2, 's'});";

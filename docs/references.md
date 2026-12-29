@@ -284,7 +284,8 @@ The default values of parts are round numbers of our own, typical of such parts,
 Used by the package `packs/marine`. All of it is general knowledge in our own words and code. These works describe the methods and were not read for this:
 
 - The most power that a body can take from a wave, the best damping, and resonance by control: J. Falnes, *Ocean Waves and Oscillating Systems*, Cambridge University Press (2002).
-- Holding a body for a part of each wave: K. Budal and J. Falnes, *A resonant point absorber of ocean-wave power*, Nature 256, 478 (1975).
+- A small body in resonance with the waves: K. Budal and J. Falnes, *A resonant point absorber of ocean-wave power*, Nature 256, 478 (1975).
+- Holding a body for a part of each wave: K. Budal and J. Falnes, *Interacting point absorbers with controlled motion*, in *Power from Sea Waves*, edited by B. Count, Academic Press (1980).
 - Force of the waves on a round body from its damping: M. D. Haskind (1957), and J. N. Newman, Journal of Ship Research 6, 10 (1962).
 - Spectrum of the sea: W. J. Pierson and L. Moskowitz, Journal of Geophysical Research 69, 5181 (1964).
 

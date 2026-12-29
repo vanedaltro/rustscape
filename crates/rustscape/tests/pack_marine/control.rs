@@ -173,7 +173,22 @@ fn reactive_power_is_accounted_for() {
     audit(&own, &["float"]);
 }
 
-/// The force has a limit, and a body with less than no buoyancy leaves its place.
+/// A stiffness below minus that of the buoyancy drives a body away from its rest, and one
+/// just above does not.
+#[test]
+fn too_much_negative_stiffness_is_unstable() {
+    let place = |stiffness: f64| {
+        let text = float(0.0, 8.0, IDEAL)
+            .replace("size =", "z_start = {0.01, 'm'}, size =")
+            .replace("travel =", "x_start = {0.01, 'm'}, travel =")
+            .replace("stiffness = {0, 'kN/m'}", &format!("stiffness = {{{stiffness}, 'kN/m'}}"));
+        value(&run(&text, &fine(20.0)), "float.z").abs()
+    };
+    let (stays, leaves) = (place(-700.0), place(-900.0));
+    assert!(stays < 0.01 && leaves > 0.1, "{stays} {leaves}");
+}
+
+/// The force has a limit.
 #[test]
 fn the_law_is_limited() {
     let own = run(

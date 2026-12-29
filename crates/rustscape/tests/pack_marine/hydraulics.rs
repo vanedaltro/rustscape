@@ -4,7 +4,8 @@ use std::f64::consts::PI;
 
 use rustscape::session::{Options, Simulation};
 
-use crate::{audit, fine, near, run, stored, value};
+use crate::by_hand::{impedance, power, pumping};
+use crate::{W, audit, fine, near, run, stored, value};
 
 const BAR: f64 = 1e5;
 
@@ -98,6 +99,60 @@ fn pressure_and_flow_of_a_steady_cycle_follow_from_the_balance_of_the_motor() {
     audit(&own, &["hand", "x.low", "x.high"]);
 }
 
+/// On the float, the take-off gets what a separate model of cylinder, valves and gas gets. That is
+/// more than the best damper, because the float waits at each end of its way.
+#[test]
+fn the_float_gives_the_power_of_a_separate_model() {
+    let mean = |name: &str| format!("integ({name}, {{8, 's'}})/{{8, 's'}}");
+    let text = format!(
+        "components
+           float = M.bodies.round_float(soft_start = {{8, 's'}});
+           x = M.hydraulics.take_off; load = EE.resistor(R = {{2, 'Ohm'}});
+         end
+         connections
+           connect(float.R, x.R); connect(x.C, *); connect(x.p, load.p); connect(x.n, load.n, *);
+         end
+         variables
+           taken = {{0, 'W'}}; high = {{0, 'Pa'}}; low = {{0, 'Pa'}}; speed = {{0, 'rad/s'}};
+         end
+         equations
+           taken == {}; high == {}; low == {}; speed == {};
+         end",
+        mean("x.absorbed"),
+        mean("x.p_high"),
+        mean("x.p_low"),
+        mean("x.w"),
+    );
+    let own = run(&text, &usual(200.0));
+    let [taken, high, low, speed] = ["taken", "high", "low", "speed"].map(|name| value(&own, name));
+    let flow = speed * 400e-6 / (2.0 * PI);
+    let expected = pumping(W, high, low, flow);
+    let (r, x) = impedance(W);
+    let damper = power(W, 1.0, r.hypot(x), 0.0);
+    println!("{taken} instead of {expected}, and {damper} with the best damper");
+    near(taken, expected, 1e-2);
+    assert!(taken > 1.2 * damper, "{taken} {damper}");
+}
+
+/// A low accumulator with little oil cannot fill the high one, and the run says so. With more
+/// of the same oil, nothing is said.
+#[test]
+fn an_empty_low_accumulator_gives_a_warning() {
+    for (volume, empty) in [(300, true), (1200, false)] {
+        let parameters = format!(
+            "p_low_start = {{5.5, 'bar'}}, V_high = {{1000, 'l'}}, V_low = {{{volume}, 'l'}}"
+        );
+        let text = driven(&parameters, 0.45, 8.0, 2.0)
+            .replace("components", "components\n off = SS.constant(c = 0);")
+            .replace("connections", "connections\n connect(off.y, x.u);");
+        let own = run(&text, &usual(8.0));
+        let warnings = own.warnings();
+        let said = warnings.iter().any(|own| own.message.contains("low accumulator is empty"));
+        assert_eq!(said, empty, "{warnings:?}");
+        assert_eq!(value(&own, "x.low.V_liquid") <= 0.0, empty);
+    }
+}
+
 /// The oil that flows in unevenly makes the pressure swing as the gas demands.
 #[test]
 fn the_accumulator_evens_out_the_strokes() {
@@ -162,5 +217,6 @@ fn it_starts_anywhere_and_ends_at_the_stop() {
     );
     let place = value(&own, "x.x");
     assert!(place > 2.0 && place < 2.03, "{place}");
+    assert!(own.warnings().iter().any(|own| own.message.contains("meets an end")));
     audit(&own, &["push", "x.low", "x.high"]);
 }

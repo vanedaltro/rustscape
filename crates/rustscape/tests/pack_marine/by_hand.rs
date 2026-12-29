@@ -124,6 +124,48 @@ pub fn latched(w: f64, height: f64, damping: f64, hold: f64, periods: usize) -> 
     ((x[4] - before.unwrap()) / period, x[0])
 }
 
+/// The float with a cylinder of 200 mm, a rod of 90 mm, four check valves and an accumulator,
+/// in a wave `cos(w t)` that grows for 8 s, in small steps. `high` and `low` are the mean pressures
+/// and `flow` what the motor takes. Returns the mean power into the cylinder over the last 8 s.
+pub fn pumping(w: f64, high: f64, low: f64, flow: f64) -> f64 {
+    const AIR: f64 = 101_325.0;
+    let (step, push) = (2e-5, force(w));
+    let below = PI / 4.0 * 0.04;
+    let above = below - PI / 4.0 * 0.0081;
+    // The oil of the package: its bulk modulus, and 0.5 % of air.
+    let yields = |p: f64| 1.0 / 1.5e9 + 0.005 / 1.4 / p * (AIR / p).powf(1.0 / 1.4);
+    let valve = |dp: f64| {
+        let share = ((dp - 0.2e5) / 0.8e5).clamp(0.0, 1.0);
+        0.64 * 2e-3 * share * (2.0 * dp.max(0.0) / 860.0).sqrt()
+    };
+    // Gas of 300 l at 50 bar.
+    let gas = 0.3 * 50e5 / high;
+    let (mut z, mut v, mut q, mut s) = (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64);
+    let (mut pull, mut thrust, mut more, mut energy) = (low, low, 0.0_f64, 0.0);
+    let steps = 3_200_000;
+    for k in 0..steps {
+        let t = step * f64::from(k);
+        let p = high * (gas / (gas - more)).powf(1.4);
+        let (first, second) = (valve(pull - p), valve(thrust - p));
+        more += step * (first + second - flow - 0.05 * more);
+        let f = pull * above - thrust * below + AIR * (below - above) + 3e3 * (v / 0.02).tanh();
+        let wave = (t / 8.0).min(1.0) * push * (w * t).cos();
+        v += step * (wave - STIFFNESS * z - q - f) / INERTIA;
+        z += step * v;
+        let leak = 0.5e-11 * (pull - thrust);
+        let rate = above * v - first + valve(low - pull) - leak;
+        pull += step * rate / (0.01 + above * (2.0 - z)) / yields(pull);
+        let rate = -below * v - second + valve(low - thrust) + leak;
+        thrust += step * rate / (0.01 + below * (2.0 + z)) / yields(thrust);
+        q += step * (WIDTH * (PEAK * v - q) - W_PEAK * W_PEAK * s);
+        s += step * q;
+        if k >= steps - 400_000 {
+            energy += step * f * v;
+        }
+    }
+    energy / 8.0
+}
+
 /// The place at which a function with one maximum is largest.
 pub fn largest(mut low: f64, mut high: f64, f: impl Fn(f64) -> f64) -> f64 {
     for _ in 0..200 {

@@ -18,6 +18,9 @@ Energy: the body gives absorbed. The accumulators, the shaft and the oil store s
 power of all losses, without those of the stops of the cylinder and with the heat that the gas gives to its surroundings.
 Limits: the check valves open little by little and make no events. If the sea becomes too strong, the relief valve opens
 and its flow is lost. A small sea does not overcome the pressure, and the body then hardly moves the cylinder.
+The run warns when the piston meets an end of the cylinder.
+The low accumulator needs enough oil at the start to fill the high one. The run warns when it is empty. If the pressure then falls
+further, or if the cylinder moves faster than the check valves can fill it, the run stops because the pressure is below the range of the oil.
 The pressures at the start follow from p\_high\_start and p\_low\_start, and nothing else has to be guessed. x\_start must be the position
 of the body.
 The default values are round numbers for marine.bodies.round\_float in waves with a height of 2 m, not those of a product.
@@ -111,6 +114,8 @@ equations
     assert(p_low_start > p_gas_low && p_gas_low > {0, 'Pa'}, 'p_low_start must be greater than p_gas_low, and this greater than 0 Pa');
     assert(p_high_start >= p_low_start, 'p_high_start must not be less than p_low_start');
     assert(friction >= {0, 'N'}, 'friction must be 0 N or more');
+    assert(abs(way.P) <= stroke / 2, 'the piston meets an end of the cylinder', Action = simscape.enum.assert.action.warn);
+    assert(low.V_liquid > {0, 'l'}, 'the low accumulator is empty, so the cylinder fills with bubbles; begin with more oil', Action = simscape.enum.assert.action.warn);
     x == way.P;
     p_high == high.p;
     p_low == low.p;

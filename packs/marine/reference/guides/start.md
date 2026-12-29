@@ -28,7 +28,7 @@ All examples end in a `meter` with the mean of the power, and all run in a few s
 | `latched_buoy` | A brake that holds the float at each end of its way, in a wave 1 m high | 52 kW |
 | `flap_with_generator`, `flap_with_hydraulics` | A flap on a hinge | 87 kW, 78 kW |
 
-Do not compare the rows with each other: the waves differ, and power grows with the square of their height.
+Do not compare the rows with each other: most waves differ, and power grows with the square of their height. The first two have the same wave, and there the hydraulics deliver more than the best resistor. That is no mistake: the pressure pushes back with an almost constant force, so the float stops at each end of its way until the wave is strong enough. This works a little like latching, below.
 
 ## The parts
 
@@ -91,6 +91,7 @@ In one irregular sea of 1.2 m and 8 s, one fixed `hold_time` of 1.2 s gave 1.6 t
 ## Traps
 
 - The hydraulics hold the body like dry friction. In small waves the cylinder does not move at all, and no power comes out. Lower `p_high_start` and `p_gas_high` for these, or raise `load`.
+- The low accumulator has to hold the oil that the high one takes up. With a `p_low_start` close to `p_gas_low` it runs empty. The run warns then, and what comes after is wrong.
 - The accumulators need a minute or more to find their pressure. A shorter run still shows some of `p_high_start`.
 - With the rule `at_force`, a `release_force` above the largest force of the waves holds the body for ever.
 - The end stops protect the machine. A run warns when they are met, and what comes after is only roughly right.
@@ -118,7 +119,8 @@ The tests are in `crates/rustscape/tests/pack_marine`.
 - Reactive control without losses reaches `F^2/(8 R)` within 0.1 %, and other numbers get less.
 - Latching agrees with a separate program that integrates the same equations from event to event, within 0.01 % of the power.
 - Speed and pressure of the hydraulic motor in a steady cycle follow from the balance of flow and torque within 0.5 %, and the ripple of the pressure from the volume of the gas within 3 %.
-- The hydraulics start at any position and pressure without help. The check valves open gradually and make no events.
+- The power that the hydraulics take from the float agrees within 1 % with a separate program for cylinder, valves and gas. It is more than the best damper gets.
+- The hydraulics start without help from all positions and pressures that were tried. The check valves open gradually and make no events.
 - A mechanism with a port and the component move alike.
 
 This compares calculations with each other. No real converter was measured, and the defaults are round numbers and not those of a product.
