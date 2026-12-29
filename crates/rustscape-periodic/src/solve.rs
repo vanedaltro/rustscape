@@ -12,11 +12,12 @@ use ohmic_rf::balance::{self, Balanced};
 use ohmic_rf::{Grid, Product};
 use rustscape_analysis::{Experiment, Outcome, operating_point};
 use rustscape_compile::{CompiledModel, Subject};
-use rustscape_ir::{Action, Diagnostic, ExprId, Op};
+use rustscape_ir::{Action, Diagnostic, ExprId, Level, Op, Stop};
 
 use crate::device::{Made, circuit};
 use crate::form::{Combination, Form, form, symbols_in, terms};
 use crate::prepare::{Prepared, Values, prepare, refused};
+use crate::pulses::only_at_ends;
 use crate::request::Request;
 use crate::state::{Accuracy, PeriodicState, Share};
 
@@ -147,6 +148,17 @@ fn conclude(
         );
         warnings.push(Diagnostic::warning("unchecked-condition", text));
     }
+    let stops = model.runtime().events.iter();
+    let stops = stops.filter(|own| {
+        let mut said = own.messages.iter();
+        let is_last = own.stop == Some(Stop::Finish)
+            || said.any(|own| own.stop == Some(Stop::Finish) || own.level == Level::Fatal);
+        is_last && !only_at_ends(&own.trigger)
+    });
+    warnings.extend(stops.map(|own| {
+        let text = "the model can end a run over time, which this state does not know of";
+        Diagnostic::warning("unchecked-condition", text).at(&own.origin, "it ends here")
+    }));
     let highest = solution.highest(form, request);
     if highest.value > MUCH_LEFT {
         let text = format!(
@@ -432,10 +444,16 @@ impl Solution {
     /// The largest share that the highest products have in an unknown.
     fn highest(&self, form: &Form, request: &Request) -> Share {
         let is_highest = |product: &Product| {
-            let order = product[0].unsigned_abs() + product[1].unsigned_abs();
+            let own = product.map(i32::unsigned_abs);
             match &request.tones[..] {
-                [only] => order == only.harmonics,
-                _ => order == request.order,
+                [only] => own[0] == only.harmonics,
+                // Only the first harmonic of a tone is kept if it is a weak signal, whose
+                // others do not matter.
+                tones => {
+                    let mut pairs = tones.iter().zip(own);
+                    own[0] + own[1] == request.order
+                        || pairs.any(|(tone, own)| own > 1 && own == tone.harmonics)
+                }
             }
         };
         let mut worst = Share { value: 0.0, variable: String::new() };

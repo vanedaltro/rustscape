@@ -586,56 +586,62 @@ impl<'a> Builder<'a> {
         info.order == 0 && is_voltage(unit)
     }
 
-    /// Finds a size for each unknown whose variable declares none and is no voltage, from
-    /// what the equations make of the others.
+    /// Finds a size for each unknown that is no voltage, from what the equations make of
+    /// the others. A declared size is a lower limit: in Verilog-A it comes from the
+    /// tolerance of a nature, which says little about the currents of a circuit.
     fn equalise(&self, form: &mut Form, slopes: &[Slopes]) {
-        let mut is_open = vec![false; form.unknowns.len()];
-        let mut has_volts = false;
+        let first = self.prepared.symbols;
+        let has_volts = form.unknowns.iter().any(|symbol| self.is_volt(*symbol));
+        let mut is_open = vec![true; form.unknowns.len()];
+        let mut declared = vec![None; form.unknowns.len()];
         for (k, symbol) in form.unknowns.iter().enumerate() {
-            if *symbol >= self.prepared.symbols {
-                // A wave is as large as it is.
-                form.sizes[k] = form.rest[k].abs().max(1e-3);
-                is_open[k] = true;
-                continue;
-            }
-            let id = self.model.symbol_at(*symbol);
-            let info = self.model.symbol_info(id);
-            if self.is_volt(*symbol) {
-                form.sizes[k] = 1.0;
-                has_volts = true;
+            if let Some(wave) = symbol.checked_sub(first) {
+                // Without a voltage, the sizes of the sources are what there is to begin with.
+                let size = self.prepared.waves[wave].size;
+                form.sizes[k] = if size > 0.0 { size } else { 1.0 };
+                is_open[k] = has_volts || size == 0.0;
+            } else if self.is_volt(*symbol) {
+                (form.sizes[k], is_open[k]) = (1.0, false);
             } else {
                 // One SI unit is what a declaration without a size amounts to.
+                let id = self.model.symbol_at(*symbol);
                 let (size, source) = self.model.scaling(id);
-                let declared = source != NominalSource::Unit && size != 1.0;
-                is_open[k] = !(declared && info.order == 0);
+                let is_declared = source != NominalSource::Unit && size != 1.0;
+                let has_own = is_declared && self.model.symbol_info(id).order == 0;
+                declared[k] = has_own.then_some(form.sizes[k]);
             }
         }
-        if !has_volts {
-            return;
+        spread(slopes, &mut form.sizes, &mut is_open, &declared);
+        for (is_open, declared) in is_open.iter_mut().zip(&declared) {
+            *is_open &= declared.is_none();
         }
-        // An unknown is as large as what stands beside it in an equation, beginning
-        // with the voltages. Of several equations the one with the most counts.
-        loop {
-            let mut found = vec![0.0_f64; form.unknowns.len()];
-            for own in slopes {
-                let slope = |(g, c): &(f64, f64)| g.abs().max(c.abs());
-                let known = own.iter().filter(|(k, _)| !is_open[**k]);
-                let beside = known.map(|(k, own)| slope(own) * form.sizes[*k]).fold(0.0, f64::max);
-                for (k, own) in own.iter().filter(|(k, _)| is_open[**k]) {
-                    let size = beside / slope(own);
-                    if size > 0.0 && size.is_finite() {
-                        found[*k] = found[*k].max(size);
-                    }
+        spread(slopes, &mut form.sizes, &mut is_open, &declared);
+    }
+}
+
+/// Makes each open unknown as large as what stands beside it in an equation, beginning with
+/// those that are not open. Of several equations the one with the most counts.
+fn spread(slopes: &[Slopes], sizes: &mut [f64], is_open: &mut [bool], least: &[Option<f64>]) {
+    loop {
+        let mut found = vec![0.0_f64; sizes.len()];
+        for own in slopes {
+            let slope = |(g, c): &(f64, f64)| g.abs().max(c.abs());
+            let known = own.iter().filter(|(k, _)| !is_open[**k]);
+            let beside = known.map(|(k, own)| slope(own) * sizes[*k]).fold(0.0, f64::max);
+            for (k, own) in own.iter().filter(|(k, _)| is_open[**k]) {
+                let size = beside / slope(own);
+                if size > 0.0 && size.is_finite() {
+                    found[*k] = found[*k].max(size);
                 }
             }
-            let mut is_done = true;
-            for (k, size) in found.into_iter().enumerate().filter(|(_, size)| *size > 0.0) {
-                form.sizes[k] = size.clamp(1e-30, 1e30);
-                (is_open[k], is_done) = (false, false);
-            }
-            if is_done {
-                return;
-            }
+        }
+        let mut is_done = true;
+        for (k, size) in found.into_iter().enumerate().filter(|(_, size)| *size > 0.0) {
+            sizes[k] = size.max(least[k].unwrap_or(0.0)).clamp(1e-30, 1e30);
+            (is_open[k], is_done) = (false, false);
+        }
+        if is_done {
+            return;
         }
     }
 }

@@ -153,7 +153,10 @@ impl Clockwork {
                 let rest = unary(graph, UnaryOp::Negate, rest);
                 Some(self.grow(graph, -slope, rest))
             }
-            UnaryOp::Abs if slope > 0.0 => Some(a),
+            UnaryOp::Abs if slope > 0.0 => {
+                self.settle(graph, slope, rest);
+                Some(a)
+            }
             UnaryOp::Abs => self.unary(graph, UnaryOp::Negate, a, Growth { slope, rest }),
             UnaryOp::Sign => {
                 self.settle(graph, slope, rest);

@@ -181,7 +181,7 @@ A search for a [state that repeats](../periodic.md) gives these.
 | `no-periodic-state` | No state was found. There may be one all the same |
 | `no-second-opinion` | Ohmic found no operating point or response of this model |
 | `periodic-state` | Something else that the solver warns of |
-| `unchecked-condition` | A condition such as an `assert` was not checked, because it depends on events; a warning |
+| `unchecked-condition` | A condition such as an `assert` was not checked, because it depends on events, or the model can end a run at one; a warning |
 
 ## Runs
 

@@ -55,6 +55,8 @@ The solution is put into the equations of the model once more before it is retur
 
 Beside a jump, such as the current of a capacitor at a steep edge, a sum of waves is off by 9 % of the jump, however many there are. Its amplitudes are right all the same.
 
+Very small products, such as those of third order for a signal of microvolts, drown in the rounding of the values beside them, at about 1e-16 of these. No warning tells of it.
+
 The solver of Ohmic uses the sine and cosine of the system, so the last digits can differ between systems, unlike those of runs over time.
 
 ## What it refuses
@@ -67,7 +69,9 @@ The method needs equations that are the same at all times. The search ends with 
 - a source whose frequency is no harmonic of the tones, one that dies out slowly, or a value that grows with the time;
 - integrals that begin anew, or tables that follow the time, also if they repeat.
 
-A source that changes only once, such as a step, a ramp with an end or a sine with a delay, counts with what it does in the end.
+A source that changes only once, such as a step, a ramp with an end or a sine with a delay, counts with what it does in the end. What a model sets at the start of a run keeps that value.
+
+A model that ends a run at an event, such as with `$finish`, has a state all the same, with the warning `unchecked-condition`.
 
 The code `no-periodic-state` says that the solver found none. There may be one all the same.
 

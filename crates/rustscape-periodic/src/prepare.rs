@@ -9,6 +9,7 @@ use rustscape_ir::{
     BinaryOp, Diagnostic, Environment, ExprId, Graph, HostId, Op, Origin, Phase, Shape, UnaryOp,
     VariableId,
 };
+use rustscape_solve::Start;
 
 use crate::pulses::{Pulse, only_at_ends, pulse};
 use crate::request::{Drive, Request};
@@ -25,6 +26,8 @@ pub(crate) struct Wave {
     pub expression: ExprId,
     pub tone: usize,
     pub name: String,
+    /// The largest value in a period.
+    pub size: f64,
 }
 
 /// Equations in which only waves depend on the time.
@@ -49,6 +52,10 @@ pub(crate) struct Prepared {
     pub fixed: BTreeSet<usize>,
     /// The time after which conditions that change only once have changed.
     pub settled: f64,
+}
+
+fn first_of(mut errors: Vec<Diagnostic>) -> Diagnostic {
+    errors.swap_remove(0)
 }
 
 pub(crate) fn refused(text: impl Into<String>) -> Diagnostic {
@@ -149,6 +156,7 @@ pub(crate) fn prepare_rest(
         expression: graph.constant(survey.rest[symbol]),
         tone: 0,
         name: "source 1".to_owned(),
+        size: survey.rest[symbol].abs(),
     });
     Ok(Prepared {
         rows,
@@ -178,6 +186,18 @@ impl<'a> Survey<'a> {
         let mut rest = moment.values()[..count].to_vec();
         for phase in &model.runtime().phases {
             rest[phase.index()] = Phase::Transient.code();
+        }
+        // What a model sets at the start can depend on the kind of analysis.
+        if !model.runtime().phases.is_empty() {
+            let mut run = experiment.simulator().map_err(first_of)?;
+            run.start(&Start::Steady).map_err(first_of)?;
+            for (symbol, value) in rest.iter_mut().enumerate() {
+                let id = model.symbol_at(symbol);
+                let is_phase = model.runtime().phases.contains(&id);
+                if model.symbol_info(id).kind == SymbolKind::Discrete && !is_phase {
+                    *value = run.value_at(id);
+                }
+            }
         }
         let inputs = &model.runtime().inputs;
         let mut drives = HashMap::new();
@@ -619,7 +639,12 @@ impl<'a> Survey<'a> {
                 known.insert(id, symbol);
                 let tone = own.trailing_zeros() as usize;
                 let name = format!("source {}", waves.len() + 1);
-                waves.push(Wave { expression: id, tone, name });
+                waves.push(Wave {
+                    expression: id,
+                    tone,
+                    name,
+                    size: self.largest(source, id, tone),
+                });
             } else {
                 source.op(id).each_operand(|operand| pending.push(operand));
             }
@@ -635,6 +660,16 @@ impl<'a> Survey<'a> {
             wave.expression = *expression;
         }
         (small, all[..new.len()].to_vec(), waves)
+    }
+
+    /// The largest value of a wave at some moments of a period.
+    fn largest(&self, graph: &Graph, wave: ExprId, tone: usize) -> f64 {
+        const MOMENTS: u32 = 64;
+        let value = |k: u32| {
+            let time = f64::from(k) / f64::from(MOMENTS) / self.request.tones[tone].frequency;
+            graph.evaluate(wave, &Values { time, symbols: &[], parameters: &[] }).abs()
+        };
+        (0..MOMENTS).map(value).filter(|size| size.is_finite()).fold(0.0, f64::max)
     }
 
     /// Compares the rewritten equations with those of the model at late times and with

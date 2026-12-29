@@ -10,7 +10,7 @@ use ohmic_device::Tone;
 use rustscape_analysis::{Complex, Experiment, Outcome, si_unit};
 use rustscape_compile::{CompiledModel, SymbolKind};
 use rustscape_ir::Diagnostic;
-use rustscape_solve::{InputFunction, Start};
+use rustscape_solve::{InputFunction, Progress, Start};
 use rustscape_units::{Dimension, Unit};
 
 use crate::prepare::refused;
@@ -70,7 +70,8 @@ pub struct Accuracy {
     /// By how much more moments in a period would change an amplitude.
     pub aliasing: Option<Share>,
     /// The amplitude of the highest harmonics that were kept, as a share of the largest
-    /// harmonic of the same variable.
+    /// harmonic of the same variable. With two tones, those at the end of either tone or
+    /// of the highest order count, unless only the first harmonic of a tone is kept.
     pub highest: Share,
     /// The largest error of an equation of the model, relative to its terms, when the
     /// state is put into it.
@@ -254,7 +255,7 @@ impl PeriodicState {
     /// # Errors
     ///
     /// Fails if a source begins only after a delay, because the run would then have to
-    /// begin elsewhere, or if the run fails.
+    /// begin elsewhere, if the model ends the run, or if the run fails.
     pub fn follow(&self, experiment: &Experiment, periods: u32) -> Outcome<Followed> {
         if self.begins > 0.0 {
             let text = format!(
@@ -267,7 +268,11 @@ impl PeriodicState {
         let mut start: BTreeMap<String, Vec<f64>> = BTreeMap::new();
         for symbol in 0..self.model.symbol_count() {
             let info = self.model.symbol_info(self.model.symbol_at(symbol));
-            if info.order > 0 || info.kind != SymbolKind::Unknown {
+            // What the model sets at the start belongs to it, because nothing sets it again.
+            if info.order > 0
+                || !matches!(info.kind, SymbolKind::Unknown | SymbolKind::Discrete)
+                || self.model.runtime().phases.contains(&self.model.symbol_at(symbol))
+            {
                 continue;
             }
             let Some(value) = self.value_of(symbol, 0.0) else { continue };
@@ -292,7 +297,11 @@ impl PeriodicState {
             let is_last = period + 1 == periods.max(1);
             for moment in 1..=MOMENTS {
                 let time = f64::from(period * MOMENTS + moment) / f64::from(MOMENTS) / slowest;
-                run.advance(time)?;
+                while run.advance(time)? == Progress::Paused {}
+                if run.is_finished() {
+                    let text = format!("the model ended the run at {} s", run.time());
+                    return Err(vec![Diagnostic::error("stopped-by-model", text)]);
+                }
                 if period > 0 && !is_last {
                     continue;
                 }
