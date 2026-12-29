@@ -18,6 +18,7 @@ pub(crate) static WORDS: LazyLock<Vec<Word>> = LazyLock::new(|| {
     words.extend(others());
     words.extend(waters());
     words.extend(seas());
+    words.extend(moorings());
     words.extend(shapes());
     for word in &mut words {
         word.results = results(word.class, &word.name);
@@ -218,6 +219,7 @@ fn bodies() -> Vec<Word> {
             "A body without mass, for a joint made of several.",
             Vec::new(),
         ),
+        knot(),
         word(
             ItemClass::Body,
             "world",
@@ -229,6 +231,28 @@ fn bodies() -> Vec<Word> {
             )],
         ),
     ]
+}
+
+fn knot() -> Word {
+    word(
+        ItemClass::Body,
+        "knot",
+        "A place where mooring lines meet, a weight or a float: a body that moves freely without \
+         turning. It needs no joint; its place is recorded as the positions `q1`, `q2` and `q3` of \
+         `<name>_joint`.",
+        vec![
+            must("mass", one(MASS), "Its mass."),
+            may("volume", one(&["m^3"]), "The water that it displaces, which lifts it."),
+            may("area", one(&["m^2"]), "Its area times its coefficient of drag."),
+            may("density", one(&["kg/m^3"]), "The density of the water; 1025 kg/m^3 if left out."),
+            may(
+                "start",
+                three(LENGTH),
+                "Where it starts. If left out, where all lines are at rest while the other bodies \
+                 are held.",
+            ),
+        ],
+    )
 }
 
 /// The two bodies of a joint and where it is on them.
@@ -707,6 +731,170 @@ fn waters() -> Vec<Word> {
     ]
 }
 
+/// What holds floating bodies.
+#[expect(clippy::too_many_lines, reason = "it is a list")]
+fn moorings() -> Vec<Word> {
+    let each = |unit| Wants::Numbers(unit, Count::Any);
+    let table =
+        |name: &str, unit, text: &str| may(name, Wants::Numbers(unit, Count::Rows(3)), text);
+    let mooring = vec![
+        must("body", Wants::Body, "The body."),
+        table("stiffness", SHIFTING.stiffness, "The force for a shift."),
+        table(
+            "coupling",
+            &["N/rad"],
+            "The force for a turn. The moment for a shift follows from it.",
+        ),
+        table("turning", TURNING.stiffness, "The moment for a turn."),
+        may("force", three(SHIFTING.effort), "The force on the body at rest."),
+        may("moment", three(TURNING.effort), "The moment on the body at rest."),
+        table("force_v", SHIFTING.damping, "The force for a velocity."),
+        table("force_w", &["N*s/rad"], "The force for an angular velocity."),
+        table("moment_v", &["N*s"], "The moment for a velocity."),
+        table("moment_w", TURNING.damping, "The moment for an angular velocity."),
+        may("at", three(LENGTH), "The point on the body for which this holds."),
+        may("turn", three(ANGLE), &angles("the axes of rest on the body")),
+        may("rest", three(LENGTH), "Where that point is at rest, seen from the ground."),
+        may(
+            "rest_turn",
+            three(ANGLE),
+            &(angles("these axes at rest") + " All numbers are along them."),
+        ),
+        may(
+            "symmetric",
+            Wants::Truth,
+            "Whether to take the mean of both sides of the diagonal of the stiffness; if not, one \
+             that is not symmetric is a mistake.",
+        ),
+    ];
+    let over = vec![
+        must("body", Wants::Body, "The body."),
+        must("anchor", three(LENGTH), "Where the anchor is on the ground."),
+        must("distances", each(LENGTH), "Level distances from the anchor, rising."),
+        must(
+            "level",
+            each(SHIFTING.effort),
+            "The force towards the anchor at each distance. With `heights`, the values for the \
+             first height, then those for the second one, and so on, in a single row.",
+        ),
+        may("heights", each(LENGTH), "Heights above the anchor, rising."),
+        may(
+            "down",
+            each(SHIFTING.effort),
+            "The force downwards, in the same order. It needs `heights`.",
+        ),
+        may("at", three(LENGTH), "Where the line is on the body; its origin if left out."),
+    ];
+    let several = " One number for the whole line, or one for each section.";
+    let sides = Wants::Numbers(NUMBER, Count::Rows(2));
+    let mut line = vec![
+        must("first", Wants::Body, "Where it begins: a body, a `knot`, or `ground` for an anchor."),
+        must("second", Wants::Body, "Where it ends."),
+        must("length", each(LENGTH), "Its length without tension, or that of each section."),
+        must(
+            "mass",
+            each(&["kg/m"]),
+            &format!("The mass of a metre outside of the water.{several}"),
+        ),
+        must(
+            "diameter",
+            each(LENGTH),
+            &format!("The diameter of a round rope with the same volume.{several}"),
+        ),
+        must(
+            "stiffness",
+            each(SHIFTING.effort),
+            &format!(
+                "The tension that would double its length: Young's modulus times area.{several}"
+            ),
+        ),
+    ];
+    line.extend(ends());
+    line.extend([
+        may(
+            "damping",
+            each(&["N*s"]),
+            &format!(
+                "The tension for a stretching of one per second. If left out, 80 % of that at which \
+                 a piece just does not swing by itself.{several}"
+            ),
+        ),
+        may(
+            "drag",
+            sides.clone(),
+            "The coefficients of drag along the line, for its skin, and across it, for its \
+             diameter: one row, or one for each section; `[0.01 1.2]` if left out.",
+        ),
+        may(
+            "added",
+            sides,
+            "The coefficients of added mass along the line and across it, in the same way; `[0 1]` \
+             if left out.",
+        ),
+        may(
+            "pieces",
+            each(NUMBER),
+            "Into how many pieces it is divided, or each of its sections; 20 for all if left out.",
+        ),
+        may(
+            "weights",
+            each(MASS),
+            "The masses that hang where a section ends and the next one begins.",
+        ),
+        may("volumes", each(&["m^3"]), "Their volumes. With much volume they are floats."),
+        may("areas", each(&["m^2"]), "Their areas times their coefficients of drag."),
+        may("density", one(&["kg/m^3"]), "The density of the water; 1025 kg/m^3 if left out."),
+        may("depth", one(LENGTH), "How deep the seabed is; that of `waves` if left out."),
+        may(
+            "ground_stiffness",
+            one(&["N/m^3"]),
+            "The pressure of the seabed for each metre that the line sinks in; 3e5 N/m^3 if left \
+             out.",
+        ),
+        may("ground_braking", one(&["s/m"]), "How much the seabed brakes; 10 s/m if left out."),
+        may("friction", one(NUMBER), "The coefficient of friction on the seabed; zero if left out."),
+        may(
+            "calm",
+            Wants::Truth,
+            "Whether to leave out the motion of the water in the waves, which saves much time in a \
+             sea of many waves. The current stays.",
+        ),
+        may(
+            "energy",
+            Wants::Truth,
+            "Whether to record `energy` and `power`, which can double the time of a run. The \
+             account of energy of the mechanism has both in any case.",
+        ),
+    ]);
+    vec![
+        word(
+            ItemClass::Contact,
+            "mooring",
+            "Holds a body near a position of rest, by matrices with three rows each. All forces are \
+             along the axes of rest and against the motion, and come on top of `force` and \
+             `moment`. A turn counts as the sine of its angle times its axis. What is left out is \
+             zero.",
+            mooring,
+        ),
+        word(
+            ItemClass::Contact,
+            "mooring_table",
+            "Holds a body with a line whose force follows from the distance to its anchor. Between \
+             the points of the table the force is smooth and gives back all that it takes. The \
+             line has no mass and no drag.",
+            over,
+        ),
+        word(
+            ItemClass::Contact,
+            "mooring_line",
+            "A chain, a rope or a wire that moves by itself in the water: masses joined by elastic \
+             pieces, with weight, lift, drag, the water that they take along, and the seabed. It \
+             starts at rest. The surface of the water is at z = 0.",
+            line,
+        ),
+    ]
+}
+
 /// What waves, currents and drag do to bodies.
 #[expect(clippy::too_many_lines, reason = "it is a list")]
 fn seas() -> Vec<Word> {
@@ -953,6 +1141,26 @@ fn results(class: ItemClass, name: &str) -> Vec<(String, String)> {
         (ItemClass::Contact, "morison" | "pressure") => {
             along(&mut add, "f", force);
             add("power", "What it takes from the body");
+        }
+        (ItemClass::Contact, "mooring" | "mooring_table") => {
+            add("energy", "What it stores");
+            add("power", "What its damping takes from the body");
+        }
+        (ItemClass::Contact, "mooring_line") => {
+            for axis in AXES_NAMED {
+                let text = format!(
+                    "Place of its first point behind the first end along {axis}; the others \
+                     follow as `{axis}2` and so on"
+                );
+                add(&format!("{axis}1"), &text);
+            }
+            add("tension1", "Size of the force at its first end");
+            add("tension2", "Size of the force at its second end");
+            add(
+                "energy",
+                "What it stores in its motion, its stretching and its height, with `energy = true`",
+            );
+            add("power", "What it loses, less what the water gives to it, with `energy = true`");
         }
         (ItemClass::Contact, "touch") => {
             add("gap", "Distance, below zero where the shapes overlap");

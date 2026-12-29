@@ -17,6 +17,7 @@ use rustscape_waves::{Harmonic, Sea, wave_number};
 
 use crate::assembled::Assembled;
 use crate::layout::Layout;
+use crate::lines::Hung;
 use crate::math::{
     Frame, Matrix, Scalar, Spatial, Vector, add, constant, cross, dot, length, scale, sub, times,
     times_transposed, unit, zero,
@@ -29,6 +30,10 @@ use crate::world::{Loads, Moving, carrier};
 /// Below this speed in m/s, quadratic drag along a line passes smoothly through
 /// zero.
 const SLOW: f64 = 1e-6;
+
+/// A wave whose speed at a place is less than this part of that of the whole sea at
+/// the surface has no influence on a line there.
+const LOST: f64 = 1e-4;
 
 /// A sea with its current, and the forces of its waves on bodies.
 ///
@@ -107,6 +112,27 @@ impl Waves {
         self
     }
 
+    /// Whether there is a current.
+    pub(crate) fn flows(&self) -> bool {
+        self.current != [0.0; 3]
+    }
+
+    /// How the water moves at a place that may be above the surface. Waves of which
+    /// hardly anything arrives there are left out, or all of them for `calm` water.
+    pub(crate) fn passing(&self, [x, y, z]: Vector, calm: bool) -> Stream {
+        let mut own = self.stream([x, y, z.clamp(-self.sea.depth, 0.0)]);
+        let above: f64 = self.sea.waves.iter().map(|own| own.amplitude * own.frequency).sum();
+        for k in 0..self.sea.waves.len() {
+            let parts = own.speeds.iter().flatten();
+            let most = parts.fold(0.0_f64, |most, own| most.max(own[k].abs()));
+            if calm || most < LOST * above {
+                let all = own.speeds.iter_mut().chain(&mut own.changes);
+                all.flatten().for_each(|own| own[k] = 0.0);
+            }
+        }
+        own
+    }
+
     /// How the water moves at a place.
     fn stream(&self, [x, y, z]: Vector) -> Stream {
         let Sea { depth, gravity, .. } = self.sea;
@@ -160,6 +186,31 @@ pub(crate) struct Stream {
     pressing: Option<Box<Pressing>>,
     /// The axes of a [`Memory`] if they stay as they are at rest.
     kept: Vec<Matrix>,
+    /// What is known of a mooring line.
+    pub(crate) hung: Option<Box<Hung>>,
+}
+
+impl Stream {
+    /// The speed of the water, and its acceleration if there are waves.
+    pub(crate) fn water<T: Scalar>(
+        &self,
+        swell: Option<&Swell<T>>,
+        keep: &mut dyn FnMut(T) -> T,
+    ) -> (Vector<T>, Option<Vector<T>>) {
+        let current = constant(self.current);
+        let moves = self.speeds.iter().flatten().flatten().any(|own| *own != 0.0);
+        match swell.filter(|_| moves) {
+            Some(swell) => {
+                let speed = add(&current, &swell.vector(&self.speeds, keep));
+                (speed, Some(swell.vector(&self.changes, keep)))
+            }
+            None => (current, None),
+        }
+    }
+
+    pub(crate) fn current(&self) -> Vector {
+        self.current
+    }
 }
 
 /// Damping of a body by the water that its speed causes, with one part that
@@ -519,6 +570,7 @@ pub(crate) fn streams(
     mechanism: &Mechanism,
     layout: &Layout,
     poses: &[Frame],
+    hung: Vec<Option<Hung>>,
 ) -> Result<Vec<Stream>, Diagnostic> {
     let resting = |segment: usize| resting(mechanism, layout, segment).unwrap_or(poses[segment]);
     let sea = mechanism.sea();
@@ -574,7 +626,9 @@ pub(crate) fn streams(
         }
         Ok(waves.stream([place[0], place[1], place[2].min(0.0)]))
     };
-    mechanism.waters.iter().map(&mut one).collect()
+    let hung = hung.into_iter().map(|own| own.map(Box::new));
+    let all = mechanism.waters.iter().zip(hung);
+    all.map(|(wet, hung)| Ok(Stream { hung, ..one(wet)? })).collect()
 }
 
 impl Mechanism {

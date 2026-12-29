@@ -20,11 +20,13 @@ use std::array::from_fn;
 use rustscape_ir::{Diagnostic, Origin};
 
 use crate::layout::{Layout, Seat};
+use crate::lines::{MooringLine, Tied};
 use crate::math::{
     Frame, Matrix, Scalar, Spatial, Vector, add, column, constant, cross, dot, identity, product,
     scale, sub, times, times_transposed, transposed, unit,
 };
 use crate::mechanism::{BodyId, Mechanism, invalid};
+use crate::mooring::{Corner, Mooring, MooringTable, held};
 use crate::pressure::{Pressure, pushed};
 use crate::sea::{Drag, Morison, Waves};
 use crate::world::{Loads, Moving};
@@ -491,6 +493,11 @@ pub(crate) enum Water {
     Drag(Drag),
     Morison(Box<Morison>),
     Pressure(Box<Pressure>),
+    Mooring(Box<Mooring>),
+    /// A table with its energy.
+    Table(Box<(MooringTable, Vec<Corner>)>),
+    Line(Box<MooringLine>),
+    Knot(Box<Tied>),
 }
 
 impl Water {
@@ -499,6 +506,8 @@ impl Water {
         match self {
             Self::Mass(own) => Some(own),
             Self::Morison(own) => Some(&own.mass),
+            Self::Line(own) => Some(&own.mass),
+            Self::Knot(own) => Some(&own.mass),
             _ => None,
         }
     }
@@ -709,7 +718,7 @@ pub(crate) fn negative(mechanism: &Mechanism, layout: &Layout) -> Option<Diagnos
 /// Whether a symmetric matrix has no motion with an energy below zero. `parts`
 /// has the sizes of what was added up in its diagonal.
 #[inline(never)]
-fn is_mass(mut m: Vec<Vec<f64>>, parts: &[f64]) -> bool {
+pub(crate) fn is_mass(mut m: Vec<Vec<f64>>, parts: &[f64]) -> bool {
     const ROUNDING: f64 = 1e-11;
     // Relative to the diagonal, all motions have the same size.
     let sizes: Vec<f64> = parts.iter().map(|own| own.sqrt()).collect();
@@ -755,14 +764,20 @@ fn is_mass(mut m: Vec<Vec<f64>>, parts: &[f64]) -> bool {
 /// The segments whose places the water needs.
 #[inline(never)]
 pub(crate) fn wet_segments(mechanism: &Mechanism, layout: &Layout) -> Vec<usize> {
-    let floating = mechanism.waters.iter().filter_map(|own| match &own.water {
+    let own = |body: BodyId| layout.seats[body.0].segment;
+    let floating = mechanism.waters.iter().flat_map(|wet| match &wet.water {
         Water::Buoyancy(Buoyancy { seat, .. }) | Water::Drag(Drag { seat, .. }) => {
-            layout.seats[seat.0.0].segment
+            [own(seat.0), None]
         }
-        Water::Morison(own) => layout.seats[own.seat.0.0].segment,
-        Water::Pressure(own) => layout.seats[own.seat.0.0].segment,
-        _ => None,
+        Water::Morison(piece) => [own(piece.seat.0), None],
+        Water::Pressure(surface) => [own(surface.seat.0), None],
+        Water::Mooring(mooring) => [own(mooring.seat.0), None],
+        Water::Table(table) => [own(table.0.seat.0), None],
+        Water::Line(line) => line.ends.map(|(body, _)| own(body)),
+        Water::Knot(knot) => [own(knot.seat.0), None],
+        _ => [None, None],
     });
+    let floating = floating.flatten();
     let pushed = mechanism.sea().into_iter().flat_map(|(_, own)| &own.seats);
     let pushed = pushed.filter_map(|(body, _)| layout.seats[body.0].segment);
     let felt = mechanism.memories().flat_map(|(_, own)| &own.seats);
@@ -782,7 +797,8 @@ pub(crate) fn afloat<T: Scalar>(
     segment.and_then(pose).map_or_else(|| frame.clone(), |outer| outer.then(&frame))
 }
 
-/// The forces of buoyancy. The accelerations of segments leave out that of free
+/// The forces of buoyancy, and those of moorings that follow from the place and the
+/// speed of a body. The accelerations of segments leave out that of free
 /// fall, by which gravity would also pull at the added mass; that is taken back
 /// here.
 #[inline(never)]
@@ -809,6 +825,9 @@ pub(crate) fn still<T: Scalar>(
         loads.extend((0..layout.segments.len()).filter_map(own));
     }
     for wet in &mechanism.waters {
+        if let Some((segment, held)) = held(wet, layout, moving, keep) {
+            loads.push((segment, held.load));
+        }
         let Water::Buoyancy(own) = &wet.water else { continue };
         let Seat { segment: Some(segment), frame } = seat_of(layout, &own.seat) else { continue };
         let load = own.load(&afloat(own, layout, &pose), keep);
@@ -868,6 +887,14 @@ impl Mechanism {
                 Water::Drag(Drag { seat, .. }) => std::slice::from_ref(seat),
                 Water::Morison(own) => std::slice::from_ref(&own.seat),
                 Water::Pressure(own) => std::slice::from_ref(&own.seat),
+                Water::Mooring(own) => std::slice::from_ref(&own.seat),
+                Water::Table(own) => std::slice::from_ref(&own.0.seat),
+                Water::Knot(own) => std::slice::from_ref(&own.seat),
+                Water::Line(own) => {
+                    self.check_line_ends(own, wet, found);
+                    self.check_line(wet, found);
+                    continue;
+                }
             };
             let before = found.len();
             // A sea can be there for slender pieces alone.
@@ -897,6 +924,14 @@ impl Mechanism {
                 }
                 Water::Pressure(own) => {
                     self.check_pressure(own, wet, found);
+                    None
+                }
+                Water::Mooring(_) | Water::Table(_) => {
+                    self.check_mooring(wet, found);
+                    None
+                }
+                Water::Knot(_) | Water::Line(_) => {
+                    self.check_line(wet, found);
                     None
                 }
                 Water::Mass(own) => {
@@ -939,6 +974,13 @@ impl Mechanism {
         }
     }
 
+    /// The ends of a line may be at the ground, and both at one body.
+    fn check_line_ends(&self, own: &MooringLine, wet: &Wet, found: &mut Vec<Diagnostic>) {
+        for (body, point) in own.ends.iter().filter(|(body, _)| *body != BodyId::GROUND) {
+            self.check_seats(wet, &[(*body, Frame::at(*point))], found);
+        }
+    }
+
     /// Whether the axis z of a frame points against gravity, if there is any.
     pub(crate) fn is_upright(&self, frame: &Frame) -> bool {
         let up = times_transposed(&frame.rotation, &self.gravity.map(|x| -x));
@@ -977,7 +1019,7 @@ impl Mechanism {
 
     /// The pair of entries that differs most from a symmetric matrix.
     #[inline(never)]
-    fn uneven(
+    pub(crate) fn uneven(
         &self,
         wet: &Wet,
         seats: &[(BodyId, Frame)],

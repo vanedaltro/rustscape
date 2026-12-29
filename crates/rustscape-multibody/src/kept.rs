@@ -8,7 +8,11 @@
 //! which can load an engine that has all parts.
 
 #[cfg(feature = "water")]
+pub(crate) use whole::lacks_room;
+#[cfg(feature = "water")]
 pub use whole::{Kept, lacks_water};
+#[cfg(not(feature = "water"))]
+pub(crate) use without::lacks_room;
 #[cfg(not(feature = "water"))]
 pub use without::{Kept, lacks_water};
 
@@ -32,6 +36,12 @@ mod whole {
         pub const fn is_missing(&self) -> bool {
             false
         }
+    }
+
+    /// Whether nothing can be put in the list. Without room, it remembers that
+    /// something was to be there.
+    pub(crate) const fn lacks_room<T>(_: &mut Kept<T>) -> bool {
+        false
     }
 
     impl<T> From<Vec<T>> for Kept<T> {
@@ -85,6 +95,14 @@ mod without {
         pub const fn is_missing(&self) -> bool {
             self.missing
         }
+    }
+
+    /// Whether nothing can be put in the list. Without room, it remembers that
+    /// something was to be there.
+    pub(crate) fn lacks_room<T>(own: &mut Kept<T>) -> bool {
+        own.missing = true;
+        LACKS.store(true, Ordering::Relaxed);
+        true
     }
 
     impl<T> From<Vec<T>> for Kept<T> {

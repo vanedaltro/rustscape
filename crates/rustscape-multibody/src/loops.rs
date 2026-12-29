@@ -121,6 +121,7 @@ fn rule(kind: JointKind) -> Rule {
         JointKind::Cylindrical(_) => joint(&[0, 1], About::Tilt),
         JointKind::Planar(_) => joint(&[2], About::Tilt),
         JointKind::Spherical => joint(&[0, 1, 2], About::Nothing),
+        JointKind::Shifts => joint(&[], About::Everything),
         JointKind::Free | JointKind::Curve => joint(&[], About::Nothing),
         JointKind::Universal(a, b) => {
             let [first, second] = [a, b].map(|axis| unit(&axis).unwrap_or_default());

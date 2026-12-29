@@ -385,6 +385,16 @@ fn listed_results_are_the_real_ones() {
             (ItemClass::Contact, "pressure") => {
                 ("contacts", "pressure(d, {1000, 'kg/m^3'}, shape = sphere({1, 'm'}))".into())
             }
+            (ItemClass::Contact, "mooring") => ("contacts", "mooring(d)".into()),
+            (ItemClass::Contact, "mooring_table") => {
+                let numbers = "{[0 0 -1], 'm'}, {[1 2], 'm'}, {[0 1], 'N'}";
+                ("contacts", format!("mooring_table(d, {numbers})"))
+            }
+            (ItemClass::Contact, "mooring_line") => {
+                let numbers =
+                    "{1, 'm'}, {1, 'kg/m'}, {1, 'cm'}, {1, 'kN'}, pieces = 2, energy = true";
+                ("contacts", format!("mooring_line(ground, d, {numbers})"))
+            }
             (ItemClass::Contact, name) => ("contacts", format!("{name}(ground, d)")),
             (ItemClass::Constraint, "rod") => ("constraints", "rod(c, d, {1, 'm'})".into()),
             (ItemClass::Constraint, "gear") => ("constraints", "gear(jb, ja, 2)".into()),

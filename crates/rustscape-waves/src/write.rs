@@ -16,7 +16,9 @@ const LINE: usize = 5;
 /// `surface`, which has the same bits as [`Sea::height`].
 ///
 /// [`Self::text`] makes a component with a mechanical port on the body, from
-/// which a spring, a damper or a generator can go to the seabed.
+/// which a spring, a damper or a generator can go to the seabed. The component
+/// says what it stores and what it loses, so an account of energy closes: what the
+/// waves give is a gain, and what the waves of the body carry away a loss.
 #[derive(Debug, Clone, Copy)]
 pub struct Heave<'a> {
     /// The name of the component.
@@ -115,7 +117,9 @@ impl Heave<'_> {
     % Equations: (mass + added)*der(v) = force of the waves - stiffness*z - force
     % of the memory + force at the port. The memory gives out no more energy than
     % it got. Its damping differs from that of the table by at most {:.2} % of
-    % the largest one.{estimate}
+    % the largest one.
+    % Energy: stores that of the motion, of the buoyancy and of the memory. What
+    % the waves give is a gain, and what the memory takes a loss.{estimate}
 
     nodes
         R = foundation.mechanical.translational.translational;   % R:top
@@ -142,6 +146,11 @@ impl Heave<'_> {
             list(text, "change", memory.state.values(), states, "1/s")?;
             list(text, "feel", &feel, 1, "1/s")?;
             list(text, "give", &give, states, "kg/s")?;
+            writeln!(
+                text,
+                "        share = {{{:?}, 'kg'}};   % Mass that has the energy of x",
+                scale * scale
+            )?;
         }
         if let Some((sea, forces)) = waves {
             let count = forces.len();
@@ -190,6 +199,28 @@ impl Heave<'_> {
         when edge(abs(z) > size/5)
             far = 1;
         end
+    end"
+            )?;
+        }
+        let (stored, lost) = if states > 0 {
+            (" + share*(x'*x)/2", "-share*(x'*change*x)")
+        } else {
+            ("", "{0, 'W'}")
+        };
+        let gain = if waves.is_some() { " - wave*v" } else { "" };
+        writeln!(
+            text,
+            "
+    intermediates(Access = private, Energy = stored)
+        moving = (mass + added)*v^2/2 + stiffness*z^2/2{stored};
+    end"
+        )?;
+        if states > 0 || waves.is_some() {
+            writeln!(
+                text,
+                "
+    intermediates(Access = private, Energy = lost)
+        sent = {lost}{gain};
     end"
             )?;
         }

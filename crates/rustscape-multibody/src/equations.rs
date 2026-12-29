@@ -21,11 +21,13 @@ use crate::assembled::{Assembled, State};
 use crate::balance::Balance;
 use crate::dynamics::{Naming, Quantity, accelerations, frames, loads, velocities};
 use crate::joint::Motion;
+use crate::lines::{Hung, hanging, hanging_at_start};
 use crate::math::{Frame, Spatial, quaternion_product};
 use crate::mechanism::PortKind;
+use crate::mooring::{held, left};
 use crate::sea::{Seen, flows, remembering};
 use crate::symbol::Symbol;
-use crate::water::{Water, afloat, still};
+use crate::water::{Water, Wet, afloat, still};
 use crate::world::{self, Access};
 
 /// How fast the length of a quaternion returns to one, in 1/s. It has no
@@ -306,6 +308,44 @@ impl Writer<'_, '_> {
         }
     }
 
+    /// Warns the first time that a number is above zero.
+    fn warn_once(&mut self, wet: &Wet, name: &str, beyond: &Symbol, text: &str) -> Built<()> {
+        if matches!(beyond, Symbol::Number(_)) {
+            return Ok(());
+        }
+        // Waves move a body there again and again, but one warning is enough.
+        self.c.locate(&wet.origin);
+        let far = self.c.discrete(&format!("{}.#{name}", wet.name), "1", 0.0)?;
+        let beyond = self.c.keep(&beyond.expr().combine(BinaryOp::Greater, 0.0))?;
+        let at_start = beyond.clone().select(1.0, 0.0);
+        self.c.clause_from_start(&[
+            (Trigger::Start, &[(&far, at_start)]),
+            (Trigger::BecomesTrue(beyond), &[(&far, Expr::from(1.0))]),
+        ])?;
+        let near = far.combine(BinaryOp::Less, 0.5).quiet();
+        let near = Expr::new(near.kind().clone(), wet.origin.clone());
+        self.c.assert(near, text, Action::Warn)
+    }
+
+    /// Makes the states of the masses of a line. Returns them and their
+    /// derivatives.
+    fn strung(&mut self, wet: &Wet, start: &[f64]) -> Built<(Vec<Symbol>, Vec<Symbol>)> {
+        let (mut states, mut slopes) = (Vec::new(), Vec::new());
+        for (k, value) in start.iter().enumerate() {
+            let (axis, number) = (AXES[k % 3], k / 6 + 1);
+            let (name, kind) = if k % 6 < 3 {
+                (format!("{}.{axis}{number}", wet.name), LENGTH)
+            } else {
+                (format!("{}.#v{axis}{number}", wet.name), SPEED[1])
+            };
+            let (own, symbol) = self.variable(&name, kind, &wet.origin)?;
+            self.c.initial(&own, Expr::quantity(*value, kind.unit), Priority::High)?;
+            slopes.push(self.atom(&own.der(), &wet.origin)?);
+            states.push(symbol);
+        }
+        Ok((states, slopes))
+    }
+
     fn done(&mut self) -> Built<()> {
         self.failure.take().map_or(Ok(()), Err)
     }
@@ -450,6 +490,16 @@ impl Assembled {
             };
             naming.values.extend(felt.seen.into_iter().map(result));
         }
+        for (name, own) in hanging_at_start(self, &moving, 0.0) {
+            for (segment, load) in own.loads {
+                outside[segment] = outside[segment].plus(&load);
+            }
+            let sizes = [("energy", own.energy), ("power", own.taken)];
+            naming.values.extend(sizes.map(|(what, value)| (format!("{name}.{what}"), value)));
+            for (k, value) in (1..).zip(own.tensions) {
+                naming.values.insert(format!("{name}.tension{k}"), value);
+            }
+        }
         world::efforts(&self.mechanism, layout, (&positions, &rates), &mut naming);
         let states = (&positions[..], &rates[..], &changes[..]);
         let moved = accelerations(layout, &frames, &speeds, states, gravity, &mut naming);
@@ -565,9 +615,13 @@ impl Assembled {
             let (loads, power) = self.streams(&mut w, &moving)?;
             push(loads);
             taken = taken + power;
-            let stored = self.floats(&mut w, &moving)?;
+            let (stored, power) = self.floats(&mut w, &moving)?;
+            taken = taken + power;
+            let (loads, lines) = self.lines(&mut w, &moving)?;
+            push(loads);
+            taken = taken + lines.lost;
             if let Some(own) = &mut balance {
-                own.stored = own.stored.clone() + stored;
+                own.stored = own.stored.clone() + stored + lines.stored;
             }
         }
         for (index, port) in mechanism.ports.iter().enumerate() {
@@ -886,31 +940,94 @@ impl Assembled {
         Ok((loads, taken))
     }
 
-    /// Adds the energy that each buoyancy stores, and returns their sum.
+    /// Adds the masses of all mooring lines with their states. Returns the forces on
+    /// bodies, and what the lines store and lose.
     #[inline(never)]
-    fn floats(&self, w: &mut Writer, moving: &[Option<world::Moving<Symbol>>]) -> Built<Symbol> {
-        let mut sum = Symbol::from(0.0);
+    fn lines(
+        &self,
+        w: &mut Writer,
+        moving: &[Option<world::Moving<Symbol>>],
+    ) -> Built<(world::Loads<Symbol>, Balance<Symbol>)> {
+        let mut sum = Balance { stored: Symbol::from(0.0), lost: Symbol::from(0.0) };
+        let mut loads = Vec::new();
+        let mut slopes: Vec<Vec<Symbol>> = Vec::new();
+        let time = Expr::time() / Expr::quantity(1.0, "s");
+        let time = w.atom(&time, &self.mechanism.origin)?;
+        // Both what makes the states and what keeps values writes to the component.
+        let shared = std::cell::RefCell::new(&mut *w);
+        let mut states = |wet: &Wet, hung: &Hung| {
+            let mut w = shared.borrow_mut();
+            let start = hung.start();
+            let made = w.strung(wet, &start).unwrap_or_else(|error| {
+                w.failure.get_or_insert(error);
+                (start.into_iter().map(Symbol::from).collect(), Vec::new())
+            });
+            slopes.push(made.1);
+            made.0
+        };
+        let found = hanging(self, moving, &time, &mut states, &mut |x| shared.borrow_mut().keep(x));
+        w.done()?;
+        for ((wet, own), slopes) in found.into_iter().zip(slopes) {
+            for (slope, value) in slopes.iter().zip(&own.changes) {
+                w.equation(slope, value, &wet.origin)?;
+            }
+            let [moment, force] = w.load();
+            let watt = Kind { unit: "W", nominal: w.sizes.force };
+            let joule = Kind { unit: "J", nominal: moment.nominal };
+            let mut result = |name: &str, kind: Kind, value: &Symbol| {
+                let (_, own) = w.variable(&format!("{}.{name}", wet.name), kind, &wet.origin)?;
+                w.equation(&own, value, &wet.origin)?;
+                Ok::<_, Diagnostic>(own)
+            };
+            // An account does not trouble the solver, but variables with equations do:
+            // these two depend on the whole line.
+            if matches!(&wet.water, Water::Line(own) if !own.accounted) {
+                sum.stored = sum.stored + own.energy;
+                sum.lost = sum.lost + own.taken;
+            } else {
+                sum.stored = sum.stored + result("energy", joule, &own.energy)?;
+                sum.lost = sum.lost + result("power", watt, &own.taken)?;
+            }
+            if matches!(wet.water, Water::Line(_)) {
+                for (name, tension) in ["tension1", "tension2"].iter().zip(&own.tensions) {
+                    result(name, force, tension)?;
+                }
+            }
+            loads.extend(own.loads);
+        }
+        Ok((loads, sum))
+    }
+
+    /// Adds the energy that each buoyancy and each mooring without a motion of its
+    /// own stores. Returns their sum, and the power that the damping of moorings
+    /// takes.
+    #[inline(never)]
+    fn floats(
+        &self,
+        w: &mut Writer,
+        moving: &[Option<world::Moving<Symbol>>],
+    ) -> Built<(Symbol, Symbol)> {
+        let (mut sum, mut taken) = (Symbol::from(0.0), Symbol::from(0.0));
         let pose = |segment: usize| Some(moving[segment].as_ref()?.pose.clone());
         for wet in &self.mechanism.waters {
+            if let Some((_, own)) = held(wet, &self.layout, moving, &mut |x| w.keep(x)) {
+                w.done()?;
+                let kind = Kind { unit: "J", nominal: w.load()[0].nominal };
+                let name = format!("{}.energy", wet.name);
+                let (_, energy) = w.variable(&name, kind, &wet.origin)?;
+                w.equation(&energy, &own.energy, &wet.origin)?;
+                let kind = Kind { unit: "W", nominal: w.sizes.force };
+                let (_, power) = w.variable(&format!("{}.power", wet.name), kind, &wet.origin)?;
+                w.equation(&power, &own.taken, &wet.origin)?;
+                (sum, taken) = (sum + energy, taken + power);
+                if let (Some(beyond), Some(text)) = (own.beyond, left(&self.mechanism, wet)) {
+                    w.warn_once(wet, "far", &beyond, &text)?;
+                }
+            }
             let Water::Buoyancy(own) = &wet.water else { continue };
             let place = afloat(own, &self.layout, &pose);
             for (k, (beyond, text)) in own.limits(&self.mechanism, &place).into_iter().enumerate() {
-                if matches!(beyond, Symbol::Number(_)) {
-                    continue;
-                }
-                // Waves move a body there again and again, but one warning is
-                // enough.
-                w.c.locate(&wet.origin);
-                let far = w.c.discrete(&format!("{}.#far{k}", wet.name), "1", 0.0)?;
-                let beyond = w.c.keep(&beyond.expr().combine(BinaryOp::Greater, 0.0))?;
-                let at_start = beyond.clone().select(1.0, 0.0);
-                w.c.clause_from_start(&[
-                    (Trigger::Start, &[(&far, at_start)]),
-                    (Trigger::BecomesTrue(beyond), &[(&far, Expr::from(1.0))]),
-                ])?;
-                let near = far.combine(BinaryOp::Less, 0.5).quiet();
-                let near = Expr::new(near.kind().clone(), wet.origin.clone());
-                w.c.assert(near, &text, Action::Warn)?;
+                w.warn_once(wet, &format!("far{k}"), &beyond, &text)?;
             }
             let energy = own.energy(&place);
             let kind = Kind { unit: "J", nominal: w.load()[0].nominal };
@@ -918,7 +1035,7 @@ impl Assembled {
             w.equation(&symbol, &energy, &wet.origin)?;
             sum = sum + symbol;
         }
-        Ok(sum)
+        Ok((sum, taken))
     }
 
     /// Warns when the pulleys of a cable leave their common plane, since its

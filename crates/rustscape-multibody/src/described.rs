@@ -18,10 +18,12 @@ use crate::contact::{Contact, Shape};
 use crate::curve::Curve;
 use crate::equations::{Domains, Nodes};
 use crate::joint::{Joint, Law, Limits};
+use crate::lines::{Knot, MooringLine, Rope};
 use crate::mass::MassProperties;
 use crate::math::{Frame, Vector};
 use crate::mechanism::{BodyId, JointId, Mechanism, Solid, invalid};
 use crate::mesh::{Files, Mesh, within};
+use crate::mooring::{Mooring, MooringTable};
 use crate::pressure::Pressure;
 use crate::sea::{Drag, Morison, Waves};
 use crate::water::{AddedMass, Buoyancy, Memory};
@@ -622,6 +624,10 @@ impl Reader<'_> {
             self.beam(item);
             return;
         }
+        if item.kind == "knot" {
+            self.knot(item);
+            return;
+        }
         if item.kind == "copy" {
             self.copy(item);
             return;
@@ -1112,8 +1118,140 @@ impl Reader<'_> {
         self.own.pressure(&item.name, made);
     }
 
+    fn knot(&mut self, item: &Item) {
+        let own = Settings(item);
+        let mut made = Knot::new(own.needed("mass"))
+            .with_volume(own.number("volume").unwrap_or(0.0), own.number("area").unwrap_or(0.0));
+        if let Some(density) = own.number("density") {
+            made = made.in_water(density);
+        }
+        if let Some(start) = own.vector("start") {
+            made = made.starting_at(start);
+        }
+        self.own.knot(&item.name, made);
+    }
+
+    fn mooring(&mut self, item: &Item) {
+        let parts = [Some("stiffness"), Some("coupling"), None, Some("turning")];
+        let stiffness = self.joined(item, 1, parts);
+        let parts = ["force_v", "force_w", "moment_v", "moment_w"].map(Some);
+        let damping = self.joined(item, 1, parts);
+        let own = Settings(item);
+        let body = self.body_named(own.names("body").first().map_or("", String::as_str));
+        let made = Mooring::new(body, own.frame("at", "turn"), stiffness)
+            .damped(damping)
+            .resting_at(own.frame("rest", "rest_turn"))
+            .pulling(own.vector_or("force", 0.0), own.vector_or("moment", 0.0));
+        let is_even = !own.truth("symmetric");
+        self.own.mooring(&item.name, if is_even { made } else { made.made_symmetric() });
+    }
+
+    fn mooring_table(&mut self, item: &Item) {
+        let own = Settings(item);
+        let body = self.body_named(own.names("body").first().map_or("", String::as_str));
+        let list = |name: &str| own.list(name).unwrap_or_default();
+        let made = MooringTable::new(
+            (body, own.vector_or("at", 0.0)),
+            own.vector_or("anchor", f64::NAN),
+            list("distances"),
+            list("level"),
+        );
+        self.own.mooring_table(&item.name, made.over_heights(list("heights"), list("down")));
+    }
+
+    /// Numbers for the sections of a line, or for what is between them. A single
+    /// one counts for all.
+    fn each(&mut self, item: &Item, setting: &str, count: usize) -> Option<Vec<f64>> {
+        let own = Settings(item).list(setting)?;
+        if let [only] = own {
+            return Some(vec![*only; count]);
+        }
+        if own.len() != count {
+            let text = format!("`{setting}` has {} numbers, and {count} are needed", own.len());
+            self.wrong(item, setting, &text);
+            return Some(vec![1.0; count]);
+        }
+        Some(own.to_vec())
+    }
+
+    fn mooring_line(&mut self, item: &Item) {
+        let own = Settings(item);
+        let lengths = own.list("length").unwrap_or_default();
+        let count = lengths.len();
+        let [masses, diameters, stiffnesses, damping, pieces] =
+            ["mass", "diameter", "stiffness", "damping", "pieces"]
+                .map(|setting| self.each(item, setting, count));
+        let [weights, volumes, areas] = ["weights", "volumes", "areas"]
+            .map(|setting| self.each(item, setting, count.saturating_sub(1)));
+        let [drag, added] = ["drag", "added"].map(|setting| {
+            let rows = own.list(setting)?.as_chunks::<2>().0;
+            if rows.len() != 1 && rows.len() != count {
+                let text =
+                    format!("`{setting}` needs one row, or one for each of {count} sections");
+                self.wrong(item, setting, &text);
+            }
+            Some(move |k: usize| rows.get(k).or(rows.first()).copied().unwrap_or_default())
+        });
+        let first = self.seat_of(item, "first", own.vector_or("on_first", 0.0));
+        let second = self.seat_of(item, "second", own.vector_or("on_second", 0.0));
+        let mut line = MooringLine::new(first, second);
+        let at = |list: &Option<Vec<f64>>, k: usize| list.as_ref().map(|own| own[k]);
+        for (k, length) in lengths.iter().enumerate() {
+            let number = |list| at(list, k).unwrap_or(f64::NAN);
+            let mut rope = Rope::new(number(&masses), number(&diameters), number(&stiffnesses));
+            rope.damping = at(&damping, k);
+            rope.drag = drag.map_or(rope.drag, |own| own(k));
+            rope.added = added.map_or(rope.added, |own| own(k));
+            line = line.section(*length, rope);
+            if let Some(asked) = at(&pieces, k) {
+                let Some(count) =
+                    (1..=crate::lines::MOST).find(|k| crate::float(*k).total_cmp(&asked).is_eq())
+                else {
+                    let text = format!(
+                        "a section has a whole number of pieces from 1 to {}",
+                        crate::lines::MOST
+                    );
+                    self.wrong(item, "pieces", &text);
+                    return;
+                };
+                line = line.in_pieces(count);
+            }
+            if k + 1 < count {
+                let hung = [&weights, &volumes, &areas].map(|own| at(own, k).unwrap_or(0.0));
+                line = line.carrying(hung[0], hung[1], hung[2]);
+            }
+        }
+        if let Some(density) = own.number("density") {
+            line = line.in_water(density);
+        }
+        if let Some(depth) = own.number("depth") {
+            line = line.on_seabed(depth);
+        }
+        line = line.with_ground(
+            own.number("ground_stiffness").unwrap_or(3e5),
+            own.number("ground_braking").unwrap_or(10.0),
+            own.number("friction").unwrap_or(0.0),
+        );
+        if own.truth("calm") {
+            line = line.in_calm_water();
+        }
+        if own.truth("energy") {
+            line = line.with_energy();
+        }
+        self.own.mooring_line(&item.name, line);
+    }
+
     fn contact(&mut self, item: &Item) {
+        if item.kind != "touch" {
+            // Without room for them, the compiler leaves out what reads them.
+            if crate::kept::lacks_room(&mut self.own.waters) {
+                return;
+            }
+        }
         match item.kind.as_str() {
+            "mooring" => return self.mooring(item),
+            "mooring_table" => return self.mooring_table(item),
+            "mooring_line" => return self.mooring_line(item),
             "added_mass" => return self.added_mass(item),
             "buoyancy" => return self.buoyancy(item),
             "memory" => return self.memory(item),
