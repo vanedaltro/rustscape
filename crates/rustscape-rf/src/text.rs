@@ -26,8 +26,7 @@ impl Rational {
             return Err(unusable(format!("`{name}` cannot be the name of a component")));
         }
         let mut text = String::new();
-        self.write(&mut text, name, source)
-            .map_err(|_| unusable("the text cannot be written"))?;
+        self.write(&mut text, name, source).map_err(|_| unusable("the text cannot be written"))?;
         Ok(text)
     }
 
@@ -111,7 +110,12 @@ impl Rational {
         writeln!(text, ";")?;
         if states > 0 {
             for k in 0..ports {
-                writeln!(text, "        der(x{0}) == change*x{0} + feel*({1});", k + 1, wave(k, '+'))?;
+                writeln!(
+                    text,
+                    "        der(x{0}) == change*x{0} + feel*({1});",
+                    k + 1,
+                    wave(k, '+')
+                )?;
             }
         }
         writeln!(text, "    end\nend")

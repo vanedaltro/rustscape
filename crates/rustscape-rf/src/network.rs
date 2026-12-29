@@ -103,8 +103,9 @@ impl Network {
         if let Some(wrong) = frequencies.iter().find(|own| !(own.is_finite() && **own >= 0.0)) {
             return Err(unusable(format!("{wrong} Hz is not a frequency")));
         }
-        if let Some(pair) = frequencies.windows(2).find(|pair| pair[0] >= pair[1]) {
-            let text = format!("frequencies must rise, but {} Hz follows {} Hz", pair[1], pair[0]);
+        let pairs = frequencies.iter().zip(frequencies.iter().skip(1));
+        if let Some((low, high)) = pairs.clone().find(|(low, high)| low >= high) {
+            let text = format!("frequencies must rise, but {high} Hz follows {low} Hz");
             return Err(unusable(text));
         }
         if let Some(wrong) = s.iter().position(|own| !own.is_finite()) {
@@ -219,10 +220,11 @@ impl Network {
     fn from_ends(
         frequencies: Vec<f64>,
         references: Vec<Complex>,
-        list: Vec<Ends>,
+        list: &[Ends],
     ) -> Result<Self, Diagnostic> {
         check_references(&references)?;
-        let fits = |own: &Matrix| (own.rows(), own.columns()) == (references.len(), references.len());
+        let fits =
+            |own: &Matrix| (own.rows(), own.columns()) == (references.len(), references.len());
         if !list.iter().all(|own| fits(&own.v) && fits(&own.i)) {
             return Err(unusable(format!("a matrix does not fit {} ports", references.len())));
         }
@@ -249,8 +251,8 @@ impl Network {
         z: Vec<Matrix>,
     ) -> Result<Self, Diagnostic> {
         let one = Matrix::diagonal(&vec![ONE; references.len()]);
-        let list = z.into_iter().map(|v| Ends { v, i: one.clone() }).collect();
-        Self::from_ends(frequencies, references, list)
+        let list: Vec<Ends> = z.into_iter().map(|v| Ends { v, i: one.clone() }).collect();
+        Self::from_ends(frequencies, references, &list)
     }
 
     /// A network from its admittances in 1/ohm.
@@ -264,8 +266,8 @@ impl Network {
         y: Vec<Matrix>,
     ) -> Result<Self, Diagnostic> {
         let one = Matrix::diagonal(&vec![ONE; references.len()]);
-        let list = y.into_iter().map(|i| Ends { v: one.clone(), i }).collect();
-        Self::from_ends(frequencies, references, list)
+        let list: Vec<Ends> = y.into_iter().map(|i| Ends { v: one.clone(), i }).collect();
+        Self::from_ends(frequencies, references, &list)
     }
 
     /// A two-port from its matrices `[A, B; C, D]`, as [`chains`](Self::chains)
@@ -288,8 +290,8 @@ impl Network {
             let i = vec![own[(1, 0)], own[(1, 1)], ZERO, -ONE];
             Some(Ends { v: Matrix::from_rows(2, 2, v)?, i: Matrix::from_rows(2, 2, i)? })
         };
-        let list = chains.iter().filter_map(ends).collect();
-        Self::from_ends(frequencies, references.to_vec(), list)
+        let list: Vec<Ends> = chains.iter().filter_map(ends).collect();
+        Self::from_ends(frequencies, references.to_vec(), &list)
     }
 
     /// A two-port from its hybrid parameters: `v1 = h11 i1 + h12 v2` and
@@ -304,14 +306,10 @@ impl Network {
             let first = Matrix::from_rows(2, 2, vec![own[(0, 0)], own[(0, 1)], ZERO, ONE])?;
             let second = Matrix::from_rows(2, 2, vec![ONE, ZERO, own[(1, 0)], own[(1, 1)]])?;
             // The parameters G exchange voltage and current everywhere.
-            Some(if inverse {
-                Ends { v: second, i: first }
-            } else {
-                Ends { v: first, i: second }
-            })
+            Some(if inverse { Ends { v: second, i: first } } else { Ends { v: first, i: second } })
         };
-        let list = hybrids.iter().filter_map(ends).collect();
-        Self::from_ends(frequencies, references, list)
+        let list: Vec<Ends> = hybrids.iter().filter_map(ends).collect();
+        Self::from_ends(frequencies, references, &list)
     }
 
     /// The same network for other reference impedances.
@@ -327,8 +325,8 @@ impl Network {
         if references == self.references {
             return Ok(self.clone());
         }
-        let list = self.s.iter().map(|s| ends(s, &self.references)).collect();
-        Self::from_ends(self.frequencies.clone(), references.to_vec(), list)
+        let list: Vec<Ends> = self.s.iter().map(|s| ends(s, &self.references)).collect();
+        Self::from_ends(self.frequencies.clone(), references.to_vec(), &list)
     }
 
     /// Two two-ports one after the other: port 2 of the first is connected with
@@ -369,7 +367,8 @@ impl Network {
             return Ok((own.plus(&self.s[above].clone().scaled(part)), Place::Between));
         }
         if beyond == Beyond::Refuse || !frequency.is_finite() {
-            let text = format!("there is no data for {frequency} Hz, only from {first} to {last} Hz");
+            let text =
+                format!("there is no data for {frequency} Hz, only from {first} to {last} Hz");
             return Err(Diagnostic::error("outside-data", text)
                 .help("choose other frequencies, or allow the values at the nearest end"));
         }

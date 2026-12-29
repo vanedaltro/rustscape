@@ -3,7 +3,7 @@
 use rustscape_ir::Diagnostic;
 use rustscape_solve::Complex;
 
-use crate::matrix::{Matrix, ZERO, power};
+use crate::matrix::{Matrix, ZERO, power, size};
 use crate::unusable;
 
 /// The temperature in K for which noise figures are defined.
@@ -14,22 +14,54 @@ const BOLTZMANN: f64 = 1.380_649e-23;
 
 /// The noise of a two-port at one frequency, for any source at its input.
 ///
-/// With a source of the admittance `Ys` at 290 K, the noise factor is
-/// `minimum + resistance / Re(Ys) * |Ys - best_source|^2`.
+/// A source is described by the wave `g` that it sends back for one of size one
+/// from the input. At 290 K, the noise factor with it is
+/// `minimum + growth * |g - best_source|^2 / (1 - |g|^2)`. This is the same as the
+/// usual `minimum + resistance / Re(Y) * |Y - best_admittance|^2` with admittances,
+/// but it also exists for a two-port that only adds a current, whose resistance is
+/// zero and whose best source is a short circuit.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct NoiseParameters {
     /// The least noise factor, as a ratio.
     pub minimum: f64,
-    /// The source that gives it, as the wave that it sends back for one of size
-    /// one from the input, for the reference `reference`.
+    /// The wave that the source with the least noise sends back, for `reference`.
     pub best_source: Complex,
-    /// The equivalent noise resistance in ohms.
-    pub resistance: f64,
+    /// How fast the noise factor grows away from the best source.
+    pub growth: f64,
     /// The reference impedance of the input in ohms.
     pub reference: Complex,
 }
 
 impl NoiseParameters {
+    /// The parameters with the equivalent noise resistance in ohms, as files and
+    /// data sheets have them.
+    ///
+    /// # Errors
+    ///
+    /// Fails if a number is not possible, or if the best source is a short circuit,
+    /// for which a resistance says nothing.
+    pub fn new(
+        minimum: f64,
+        best_source: Complex,
+        resistance: f64,
+        reference: Complex,
+    ) -> Result<Self, Diagnostic> {
+        let below = power(reference + reference.conj() * best_source);
+        let growth = 4.0 * reference.re * resistance / below;
+        let good = minimum >= 1.0
+            && resistance >= 0.0
+            && reference.re > 0.0
+            && power(best_source) <= 1.0 + 1e-12
+            && [minimum, growth, reference.im, best_source.im].iter().all(|own| own.is_finite());
+        if !good {
+            return Err(unusable("these noise parameters are not possible").help(
+                "the least factor is at least 1, the resistance at least 0, and the best source \
+                 passive and no short circuit",
+            ));
+        }
+        Ok(Self { minimum, best_source, growth, reference })
+    }
+
     /// Finds the parameters from the S-parameters of a two-port and the noise
     /// waves that leave its ports while none come in. `waves` has the mean of
     /// `c(i) conj(c(j))` for positive frequencies in W/Hz.
@@ -37,11 +69,7 @@ impl NoiseParameters {
     /// # Errors
     ///
     /// Fails if nothing passes from port 1 to port 2, or if sizes do not fit.
-    pub fn from_waves(
-        s: &Matrix,
-        waves: &Matrix,
-        reference: Complex,
-    ) -> Result<Self, Diagnostic> {
+    pub fn from_waves(s: &Matrix, waves: &Matrix, reference: Complex) -> Result<Self, Diagnostic> {
         let fits = |own: &Matrix| (own.rows(), own.columns()) == (2, 2) && own.is_finite();
         if !(fits(s) && fits(waves) && reference.re > 0.0 && reference.is_finite()) {
             return Err(unusable("noise parameters need two ports with finite numbers"));
@@ -50,16 +78,10 @@ impl NoiseParameters {
         if through == ZERO {
             return Err(Diagnostic::error("no-noise-figure", "nothing passes the two-port"));
         }
-        // A voltage u in series with port 1 and a current j across it cause the
-        // same waves, as linear terms of c(1) and c(2).
-        let part = reference.re.sqrt();
-        let alpha = [ZERO, -(Complex::from(1.0) / through)];
-        let beta = [Complex::from(1.0), -(s[(0, 0)] / through)];
-        let term = |a: Complex, b: Complex| {
-            [0, 1].map(|k| (a * alpha[k] + b * beta[k]) * (1.0 / part))
-        };
-        let u = term(reference.conj(), reference);
-        let j = term(Complex::from(1.0), Complex::from(-1.0));
+        // The same two-port without noise needs a wave `x` into port 1 and one `y`
+        // out of it: c2 = -S21 x and c1 = y - S11 x.
+        let x = [ZERO, -(Complex::from(1.0) / through)];
+        let y = [Complex::from(1.0), -(s[(0, 0)] / through)];
         let mean = |x: &[Complex; 2], y: &[Complex; 2]| {
             let mut sum = ZERO;
             for (a, x) in x.iter().enumerate() {
@@ -67,49 +89,50 @@ impl NoiseParameters {
                     sum += *x * waves[(a, b)] * y.conj();
                 }
             }
-            sum
+            sum * (1.0 / thermal(T0))
         };
-        let unit = 4.0 * BOLTZMANN * T0;
-        let (uu, jj) = (mean(&u, &u).re.max(0.0) / unit, mean(&j, &j).re.max(0.0) / unit);
-        let uj = mean(&u, &j) * (1.0 / unit);
-        if uu <= 1e-15 * reference.re {
-            // Only a current: a source without resistance hides it.
-            let best_source = Complex::from(-1.0) * (reference / reference.conj());
-            return Ok(Self { minimum: 1.0, best_source, resistance: uu, reference });
+        // F - 1 = <|x - g y|^2> / (1 - |g|^2), whose least value is a root.
+        let (xx, yy, xy) = (mean(&x, &x).re, mean(&y, &y).re, mean(&x, &y));
+        let (both, cross) = (xx + yy, 2.0 * size(xy));
+        let root = ((both - cross) * (both + cross)).max(0.0).sqrt();
+        let growth = f64::midpoint(both, root);
+        let best_source = if growth > 0.0 { xy * (1.0 / growth) } else { ZERO };
+        let minimum = 1.0 + f64::midpoint(xx - yy, root).max(0.0);
+        let own = Self { minimum, best_source, growth, reference };
+        if own.minimum.is_finite() && own.growth.is_finite() && best_source.is_finite() {
+            return Ok(own);
         }
-        let b = uj.im / uu;
-        let g = (jj / uu - b * b).max(0.0).sqrt();
-        let minimum = 1.0 + 2.0 * (uu * g + uj.re);
-        let best = Complex::new(g, b);
-        let one = Complex::from(1.0);
-        let best_source = (one - best * reference) / (one + best * reference.conj());
-        Ok(Self { minimum: minimum.max(1.0), best_source, resistance: uu, reference })
+        Err(Diagnostic::error("no-noise-figure", "almost nothing passes the two-port"))
+    }
+
+    /// The equivalent noise resistance in ohms.
+    #[must_use]
+    pub fn resistance(&self) -> f64 {
+        let z = self.reference;
+        self.growth * power(z + z.conj() * self.best_source) / (4.0 * z.re)
     }
 
     /// The admittance in 1/ohm of the source that gives the least noise. It is
-    /// not finite for a source without resistance.
+    /// not finite for a short circuit.
     #[must_use]
     pub fn best_admittance(&self) -> Complex {
-        let one = Complex::from(1.0);
-        (one - self.best_source)
-            / (self.reference + self.reference.conj() * self.best_source)
+        let z = self.reference;
+        (Complex::from(1.0) - self.best_source) / (z + z.conj() * self.best_source)
     }
 
     /// The noise factor for a source that sends back this part of a wave, as a
     /// ratio. It is infinite for a source without resistance.
     #[must_use]
     pub fn factor(&self, source: Complex) -> f64 {
-        // |Ys - Yopt|^2 / Re(Ys) in terms of the waves.
-        let z = self.reference;
-        let below = power(z + z.conj() * self.best_source) * (1.0 - power(source));
-        let above = 4.0 * z.re * power(source - self.best_source);
-        if above == 0.0 || self.resistance == 0.0 {
-            return self.minimum;
+        let above = self.growth * power(source - self.best_source);
+        let below = 1.0 - power(source);
+        if above == 0.0 {
+            self.minimum
+        } else if below > 0.0 {
+            self.minimum + above / below
+        } else {
+            f64::INFINITY
         }
-        if below <= 0.0 {
-            return f64::INFINITY;
-        }
-        self.minimum + self.resistance * above / below
     }
 
     /// The noise figure in decibels for a source with the reference impedance.
@@ -125,62 +148,56 @@ impl NoiseParameters {
     }
 
     /// Whether a circuit can have these parameters: the least noise factor less one
-    /// is at most four times `resistance` times the conductance of the best source,
-    /// or the noise of some sources would be below zero.
+    /// is at most four times the resistance times the conductance of the best
+    /// source, or the noise with some sources would be below zero.
     #[must_use]
     pub fn is_possible(&self) -> bool {
-        let best = self.best_admittance();
-        let most = 4.0 * self.resistance * best.re;
-        let good = self.minimum >= 1.0 && self.resistance >= 0.0;
-        good && (!best.is_finite() || self.minimum - 1.0 <= most * (1.0 + 1e-6) + 1e-9)
+        let most = self.growth * (1.0 - power(self.best_source));
+        self.minimum >= 1.0 && self.minimum - 1.0 <= most + 1e-6 * (1.0 + self.growth)
     }
 
     /// The same two-port for another reference impedance of its input.
     #[must_use]
     pub fn renormalised(&self, reference: Complex) -> Self {
-        let best = self.best_admittance();
-        let one = Complex::from(1.0);
-        let best_source = if best.is_finite() {
-            (one - best * reference) / (one + best * reference.conj())
-        } else {
-            Complex::from(-1.0) * (reference / reference.conj())
-        };
-        Self { best_source, reference, ..*self }
+        let z = self.reference;
+        if z == reference {
+            return *self;
+        }
+        let above = Complex::from(1.0) - self.best_source;
+        let below = z + z.conj() * self.best_source;
+        let far = below + above * reference.conj();
+        Self {
+            best_source: (below - above * reference) / far,
+            growth: self.growth * power(far) / (4.0 * z.re * reference.re),
+            reference,
+            ..*self
+        }
     }
 
     /// The noise waves that leave a two-port with these S-parameters, for the
     /// reference of its input: the opposite of [`from_waves`](Self::from_waves).
     #[must_use]
     pub fn waves(&self, s: &Matrix) -> Matrix {
-        let unit = 4.0 * BOLTZMANN * T0;
-        let best = self.best_admittance();
-        let uu = self.resistance;
-        let (jj, uj) = if best.is_finite() && uu > 0.0 {
-            let real = 0.5 * (self.minimum - 1.0) - uu * best.re;
-            (uu * power(best), Complex::new(real, uu * best.im))
-        } else {
-            (0.0, ZERO)
-        };
-        let part = 0.5 / self.reference.re.sqrt();
-        // alpha = (u + Z j)/(2 sqrt(R)) and beta = (u - conj(Z) j)/(2 sqrt(R)).
-        let z = self.reference;
-        let one = Complex::from(1.0);
-        let alpha = [one * part, z * part];
-        let beta = [one * part, z.conj() * -part];
-        let first = [0, 1].map(|k| beta[k] - s[(0, 0)] * alpha[k]);
-        let second = [0, 1].map(|k| -(s[(1, 0)] * alpha[k]));
-        let own = [[Complex::from(uu), uj], [uj.conj(), Complex::from(jj)]];
-        let mut waves = Matrix::zeros(2, 2);
-        for (row, x) in [first, second].iter().enumerate() {
-            for (column, y) in [first, second].iter().enumerate() {
+        let least = self.minimum - 1.0;
+        let xx = Complex::from(self.growth * power(self.best_source) + least);
+        let yy = Complex::from(self.growth - least);
+        let xy = self.best_source * self.growth;
+        let (s11, s21) = (s[(0, 0)], s[(1, 0)]);
+        let (one, zero) = (Complex::from(1.0), ZERO);
+        // Both waves as sums of x and y.
+        let waves = [[-s11, one], [-s21, zero]];
+        let own = [[xx, xy], [xy.conj(), yy]];
+        let mut found = Matrix::zeros(2, 2);
+        for (row, p) in waves.iter().enumerate() {
+            for (column, q) in waves.iter().enumerate() {
                 for a in 0..2 {
                     for b in 0..2 {
-                        waves[(row, column)] += x[a] * own[a][b] * y[b].conj() * unit;
+                        found[(row, column)] += p[a] * own[a][b] * q[b].conj() * thermal(T0);
                     }
                 }
             }
         }
-        waves
+        found
     }
 }
 
@@ -224,16 +241,13 @@ mod tests {
         let s = [c(0.3, -0.4), c(0.02, 0.05), c(-2.5, 1.5), c(0.4, 0.1)];
         let s = Matrix::from_rows(2, 2, s.to_vec()).unwrap();
         for reference in [c(50.0, 0.0), c(30.0, -25.0)] {
-            let own = NoiseParameters {
-                minimum: 1.4,
-                best_source: c(0.3, 0.35),
-                resistance: 12.0,
-                reference,
-            };
+            let best = c(0.3, 0.35);
+            let own = NoiseParameters::new(1.4, best, 12.0, reference).unwrap();
+            assert!(own.is_possible() && (own.resistance() - 12.0).abs() < 1e-13);
             let back = NoiseParameters::from_waves(&s, &own.waves(&s), reference).unwrap();
             assert!((back.minimum - 1.4).abs() < 1e-13, "{back:?}");
-            assert!((back.resistance - 12.0).abs() < 1e-12, "{back:?}");
-            assert!((back.best_source - own.best_source).abs() < 1e-13, "{back:?}");
+            assert!((back.resistance() - 12.0).abs() < 1e-12, "{back:?}");
+            assert!((back.best_source - best).abs() < 1e-13, "{back:?}");
             // The definition with admittances.
             let source = c(-0.2, 0.5);
             let ys = (c(1.0, 0.0) - source) / (reference + reference.conj() * source);
@@ -245,6 +259,7 @@ mod tests {
             assert!((own.factor(ZERO) - 1.0 - more).abs() < 1e-12);
             let moved = own.renormalised(c(75.0, 10.0));
             assert!((moved.best_admittance() - own.best_admittance()).abs() < 1e-15);
+            assert!((moved.resistance() - 12.0).abs() < 1e-12);
         }
     }
 

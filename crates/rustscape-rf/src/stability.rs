@@ -46,7 +46,7 @@ impl Stability {
         let k = ratio(above, 2.0 * loop_gain);
         // This is |S21/S12| (K - sqrt(K^2 - 1)) without a division by S12.
         let root = (above * above - 4.0 * loop_gain * loop_gain).max(0.0).sqrt();
-        let available_gain = (mu > 1.0).then(|| 2.0 * forth * forth / (above + root));
+        let available_gain = (mu > 1.0).then_some(2.0 * forth * forth / (above + root));
         Self {
             k,
             delta: size(determinant),

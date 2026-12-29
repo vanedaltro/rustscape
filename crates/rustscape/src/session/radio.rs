@@ -32,12 +32,7 @@ impl RadioFile {
     /// A network with the settings that are usual.
     #[must_use]
     pub fn new(component: impl Into<String>, touchstone: Touchstone) -> Self {
-        Self {
-            component: component.into(),
-            touchstone,
-            beyond: Beyond::Refuse,
-            temperature: None,
-        }
+        Self { component: component.into(), touchstone, beyond: Beyond::Refuse, temperature: None }
     }
 }
 
@@ -212,13 +207,13 @@ fn noise_at(
         (Some((low, a)), Some((high, b))) => {
             let part = (frequency - low) / (high - low);
             let mix = |a: f64, b: f64| a + (b - a) * part;
-            let best_source = a.best_source + (b.best_source - a.best_source) * part;
-            let own = NoiseParameters {
-                minimum: mix(a.minimum, b.minimum),
-                resistance: mix(a.resistance, b.resistance),
-                best_source,
-                reference: a.reference,
-            };
+            // A line between numbers of files, which have the resistance.
+            let own = NoiseParameters::new(
+                mix(a.minimum, b.minimum),
+                a.best_source + (b.best_source - a.best_source) * part,
+                mix(a.resistance(), b.resistance()),
+                a.reference,
+            )?;
             Ok((own, Place::Between))
         }
         (Some((_, own)), None) | (None, Some((_, own))) if beyond == Beyond::Hold => {
@@ -333,11 +328,7 @@ impl Simulation {
             main.ports.iter().map(|own| own.reference).collect(),
             main.s.into_iter().map(matrix).collect(),
         )?;
-        let delays = if options.group_delay {
-            self.delays(&network, options)?
-        } else {
-            Vec::new()
-        };
+        let delays = if options.group_delay { self.delays(&network, options)? } else { Vec::new() };
         Ok(RadioResult {
             ports: main.ports.into_iter().map(|own| own.name).collect(),
             network,

@@ -11,7 +11,7 @@ use rustscape_ir::Diagnostic;
 use rustscape_solve::Complex;
 
 use crate::least::{Columns, Triangle, level};
-use crate::matrix::{Matrix, ZERO, size};
+use crate::matrix::{Matrix, ZERO, number, size};
 use crate::network::Network;
 use crate::{passive, unusable};
 
@@ -38,7 +38,7 @@ pub struct Pole {
 /// How closely a [`Rational`] follows a network.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RationalOptions {
-    /// The largest difference that an S-parameter may have.
+    /// The largest difference that an S-parameter may have, at least 1e-6.
     pub error: f64,
     /// The most poles. Each needs one state for each port.
     pub poles: usize,
@@ -110,9 +110,12 @@ impl Fractions {
             let left = self.at(*place).minus(s);
             (left.values().iter().map(|own| size(*own)).fold(0.0, f64::max), k)
         };
-        places.iter().zip(wanted).enumerate().map(one).fold((0.0, 0), |a, b| {
-            if b.0 > a.0 || !b.0.is_finite() { b } else { a }
-        })
+        places
+            .iter()
+            .zip(wanted)
+            .enumerate()
+            .map(one)
+            .fold((0.0, 0), |a, b| if b.0 > a.0 || !b.0.is_finite() { b } else { a })
     }
 }
 
@@ -204,7 +207,7 @@ impl Samples {
             }
         }
         // The denominator has a mean of one, which excludes zero.
-        let samples = self.places.len() as f64;
+        let samples = number(self.places.len());
         let all = self.entries.iter().flat_map(|own| &own.1);
         let weight = all.map(|own| crate::matrix::power(*own)).sum::<f64>().sqrt() / samples;
         let weight = if weight > 0.0 { weight } else { 1.0 };
@@ -286,7 +289,7 @@ impl Samples {
         let low = self.places.iter().copied().find(|own| *own > 0.0).unwrap_or(1.0);
         let (pairs, wide) = (count / 2, low < 0.01);
         let place = |k: usize| {
-            let part = (k as f64 + 0.5) / pairs as f64;
+            let part = (number(k) + 0.5) / number(pairs);
             let own = if wide { libm::pow(low, 1.0 - part) } else { low + (1.0 - low) * part };
             Complex::new(-0.01 * own, own)
         };
@@ -310,10 +313,13 @@ impl Rational {
     /// that change faster than their frequencies show; then it names the
     /// frequency where the best one is worst.
     pub fn new(network: &Network, options: &RationalOptions) -> Result<Self, Diagnostic> {
-        let valid = options.error > 0.0 && options.error.is_finite();
-        if !valid || !(options.gain >= 0.0 && options.gain < 0.1) || options.poles > 200 {
+        let valid = options.error >= 1e-6
+            && options.error.is_finite()
+            && (0.0..0.1).contains(&options.gain)
+            && options.poles <= 200;
+        if !valid {
             return Err(unusable(
-                "the error must be above zero, the gain below 0.1, and there are at most 200 poles",
+                "the error must be at least 1e-6, the gain below 0.1, and there are at most 200 poles",
             ));
         }
         let references: Vec<f64> = network.references().iter().map(|own| own.re).collect();
@@ -343,7 +349,8 @@ impl Rational {
                 }
                 continue;
             }
-            let Some(own) = passive::enforce(found, samples.symmetric) else { continue };
+            let good = |own: &Fractions| samples.error(own) <= options.error;
+            let Some(own) = passive::enforce(found, samples.symmetric, good) else { continue };
             let (error, worst) = own.error(&places, network.matrices());
             if error <= options.error {
                 return Ok(Self::from_fractions(
@@ -364,7 +371,8 @@ impl Rational {
             options.error
         );
         if let Some((_, error, worst)) = best {
-            let _ = write!(text, "; the best one differs by {error:.2e} at {} Hz", frequencies[worst]);
+            let _ =
+                write!(text, "; the best one differs by {error:.2e} at {} Hz", frequencies[worst]);
         }
         Err(Diagnostic::error("no-passive-model", text).help(
             "allow a larger error or more poles, or use the file over frequency only; data with \
@@ -403,7 +411,8 @@ impl Rational {
     /// The number of states that the model has in time.
     #[must_use]
     pub fn states(&self) -> usize {
-        self.ports() * self.poles.iter().map(|own| if own.place.im > 0.0 { 2 } else { 1 }).sum::<usize>()
+        self.ports()
+            * self.poles.iter().map(|own| if own.place.im > 0.0 { 2 } else { 1 }).sum::<usize>()
     }
 
     /// The S-parameters of the model at frequencies in Hz.
@@ -466,28 +475,30 @@ impl Samples {
         Self { places: chosen.iter().map(|k| places[*k]).collect(), entries, ports, symmetric }
     }
 
+    /// The largest difference from the samples.
+    fn error(&self, own: &Fractions) -> f64 {
+        let mut worst = 0.0_f64;
+        for (k, place) in self.places.iter().enumerate() {
+            let now = own.at(*place);
+            for ((i, j), values) in &self.entries {
+                let left = size(now[(*i, *j)] - values[k]);
+                worst = if left.is_finite() { worst.max(left) } else { f64::INFINITY };
+            }
+        }
+        worst
+    }
+
     /// The best fractions of an order, as far as the steps lead to them.
     fn search(&self, count: usize, wanted: f64) -> Option<Fractions> {
         let settle = |own: Fractions| {
             // At infinite frequency only the constant part is left.
             let gain = own.direct.largest_gain();
-            let most = 1.0 - (0.02 * wanted).min(1e-4);
+            let most = 1.0 - (0.02 * wanted).clamp(4e-7, 1e-4);
             if gain <= most {
                 return own;
             }
             let direct = own.direct.clone().scaled(most / gain);
             self.fractions(&own.poles, Some(&direct))
-        };
-        let error = |own: &Fractions| {
-            let mut worst = 0.0_f64;
-            for (k, place) in self.places.iter().enumerate() {
-                let now = own.at(*place);
-                for ((i, j), values) in &self.entries {
-                    let left = size(now[(*i, *j)] - values[k]);
-                    worst = if left.is_finite() { worst.max(left) } else { f64::INFINITY };
-                }
-            }
-            worst
         };
         let mut poles = self.first_poles(count);
         let mut best: Option<(Fractions, f64)> = None;
@@ -497,7 +508,7 @@ impl Samples {
                 poles = self.relocate(&poles)?;
             }
             let own = settle(self.fractions(&poles, None));
-            let now = error(&own);
+            let now = self.error(&own);
             if best.as_ref().is_none_or(|own| now < 0.9 * own.1) {
                 idle = 0;
                 best = Some((own, now));

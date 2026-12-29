@@ -10,30 +10,38 @@ use rustscape_solve::Complex;
 
 use crate::fit::{Fractions, basis, residue};
 use crate::least::Triangle;
-use crate::matrix::{Gain, Matrix, ZERO};
+use crate::matrix::{Gain, Matrix, ZERO, number};
 
-/// How closely the largest gain is known.
-const CLOSE: f64 = 1e-7;
+/// The largest gain that is allowed. Its distance from one is far more than the
+/// rounding of a gain, so nothing that is above one can pass.
+const LEVEL: f64 = 1.0 - 1e-7;
 
-/// Changes residues until no gain is above one, or gives up.
-pub(crate) fn enforce(mut own: Fractions, symmetric: bool) -> Option<Fractions> {
+/// Changes residues until no gain is above one. Gives up if that takes long, or as
+/// soon as they are not `good` any more.
+pub(crate) fn enforce(
+    mut own: Fractions,
+    symmetric: bool,
+    good: impl Fn(&Fractions) -> bool,
+) -> Option<Fractions> {
     for _ in 0..60 {
         let peaks = violations(&own)?;
         let worst = peaks.iter().map(|peak| peak.1.size).fold(0.0, f64::max);
         // A last step by a common factor costs no more than this.
         if worst < 1.0 + 1e-5 {
-            let factor = if worst > 1.0 - CLOSE { 1.0 / (worst + 3.0 * CLOSE) } else { 1.0 };
+            let factor = if worst > LEVEL { (LEVEL - 2e-7) / worst } else { 1.0 };
             own.direct = own.direct.scaled(factor);
             own.residues = own.residues.into_iter().map(|own| own.scaled(factor)).collect();
             if symmetric {
                 // The mean with the exchanged matrix has no larger gain.
-                let even = |own: Matrix| own.plus(&own.transpose()).scaled(0.5);
-                own.direct = even(own.direct);
-                own.residues = own.residues.into_iter().map(even).collect();
+                own.direct = own.direct.symmetric();
+                own.residues = own.residues.iter().map(Matrix::symmetric).collect();
             }
             return violations(&own)?.is_empty().then_some(own);
         }
         change(&mut own, &peaks);
+        if !good(&own) {
+            return None;
+        }
     }
     None
 }
@@ -43,14 +51,13 @@ pub(crate) fn enforce(mut own: Fractions, symmetric: bool) -> Option<Fractions> 
 fn crossings(own: &Fractions, level: f64) -> Option<Vec<f64>> {
     let (count, ports) = (own.order(), own.direct.rows());
     let states = count * ports;
-    let real = |matrix: Matrix| matrix;
     // With R = D'D - g^2 and S = DD' - g^2, the matrix is
     // [A - B R^-1 D' C, -g B R^-1 B'; g C' S^-1 C, -A' + C' D R^-1 B'].
-    let d = real(own.direct.clone());
+    let direct = &own.direct;
     let square = Matrix::diagonal(&vec![Complex::from(level * level); ports]);
     let one = Matrix::diagonal(&vec![Complex::from(1.0); ports]);
-    let r = d.transpose().times(&d).minus(&square).solve(&one)?;
-    let s = d.times(&d.transpose()).minus(&square).solve(&one)?;
+    let inner = direct.transpose().times(direct).minus(&square).solve(&one)?;
+    let outer = direct.times(&direct.transpose()).minus(&square).solve(&one)?;
     let mut a = Matrix::zeros(states, states);
     let mut b = Matrix::zeros(states, ports);
     let mut c = Matrix::zeros(ports, states);
@@ -74,10 +81,10 @@ fn crossings(own: &Fractions, level: f64) -> Option<Vec<f64>> {
             at += if pair { 2 } else { 1 };
         }
     }
-    let br = b.times(&r);
-    let corner = a.minus(&br.times(&d.transpose()).times(&c));
-    let right = br.times(&b.transpose()).scaled(-level);
-    let below = c.transpose().times(&s).times(&c).scaled(level);
+    let scaled = b.times(&inner);
+    let corner = a.minus(&scaled.times(&direct.transpose()).times(&c));
+    let right = scaled.times(&b.transpose()).scaled(-level);
+    let below = c.transpose().times(&outer).times(&c).scaled(level);
     let mut all = rustscape_analysis::Matrix::zeros(2 * states, 2 * states);
     for i in 0..states {
         for j in 0..states {
@@ -96,35 +103,35 @@ fn crossings(own: &Fractions, level: f64) -> Option<Vec<f64>> {
     Some(found)
 }
 
-/// The places where the gain is above one, with the highest in each part of the
+/// The places where the gain is above [`LEVEL`], with the highest in each part of the
 /// frequencies. Between two crossings, the gain is on one side of the level.
 fn violations(own: &Fractions) -> Option<Vec<(f64, Gain)>> {
     let gain = |place: f64| own.at(place).gain();
     if own.poles.is_empty() {
         let gain = own.direct.gain();
-        return Some(if gain.size > 1.0 { vec![(0.0, gain)] } else { Vec::new() });
+        return Some(if gain.size > LEVEL { vec![(0.0, gain)] } else { Vec::new() });
     }
     let mut edges = vec![0.0];
-    edges.extend(crossings(own, 1.0)?);
+    edges.extend(crossings(own, LEVEL)?);
     let last = edges[edges.len() - 1];
     // Behind the last crossing the gain goes to that of the constant part.
     edges.push(2.0 * last + 1.0);
     let mut peaks = Vec::new();
     for pair in edges.windows(2) {
         let (low, high) = (pair[0], pair[1]);
-        let middle = 0.5 * (low + high);
-        if gain(middle).size <= 1.0 && gain(low).size <= 1.0 {
+        let middle = f64::midpoint(low, high);
+        if gain(middle).size <= LEVEL && gain(low).size <= LEVEL {
             continue;
         }
         peaks.push(highest(&gain, low, high));
     }
-    Some(peaks.into_iter().filter(|peak| peak.1.size > 1.0).collect())
+    Some(peaks.into_iter().filter(|peak| peak.1.size > LEVEL).collect())
 }
 
 /// The highest gain between two frequencies, from points and then by thirds.
 fn highest(gain: &impl Fn(f64) -> Gain, low: f64, high: f64) -> (f64, Gain) {
     const POINTS: usize = 24;
-    let at = |k: usize| low + (high - low) * k as f64 / POINTS as f64;
+    let at = |k: usize| low + (high - low) * number(k) / number(POINTS);
     let mut best = (low, gain(low));
     let mut place = 0;
     for k in 1..=POINTS {

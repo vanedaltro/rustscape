@@ -8,6 +8,7 @@ use rustscape_solve::Complex;
 
 use super::{Format, FrequencyUnit, Parameter, Touchstone, Version};
 use crate::matrix::Matrix;
+use crate::noise::NoiseParameters;
 use crate::unusable;
 
 /// How a file is written.
@@ -123,13 +124,20 @@ impl Touchstone {
         let rises = self.noise.windows(2).all(|pair| pair[0].0 < pair[1].0);
         let highest = self.network.frequencies().last().copied().unwrap_or(0.0);
         if !rises || self.noise[0].0 > highest {
-            let text = "the frequencies of the noise must rise and begin within those of the network";
+            let text =
+                "the frequencies of the noise must rise and begin within those of the network";
             return Err(unusable(text));
         }
         let finite = self.noise.iter().all(|(_, own)| {
-            own.minimum.is_finite() && own.resistance.is_finite() && own.best_source.is_finite()
+            // The resistance of a file says nothing about a short circuit.
+            NoiseParameters::new(own.minimum, own.best_source, own.resistance(), own.reference)
+                .is_ok_and(|back| (back.growth - own.growth).abs() <= 1e-3 * own.growth)
         });
-        if finite { Ok(()) } else { Err(unusable("a noise parameter is not finite")) }
+        if finite {
+            return Ok(());
+        }
+        Err(unusable("a file cannot have the noise of this two-port")
+            .help("its best source is a short circuit, for which files have no number; leave out the noise"))
     }
 
     fn head(&self, text: &mut String, options: &WriteOptions, references: &[f64]) {
@@ -171,7 +179,7 @@ impl Touchstone {
             let own = own.renormalised(Complex::from(resistance));
             let (size, angle) = Format::MagnitudeAngle.write(own.best_source);
             let unit = if two { 1.0 } else { resistance };
-            let list = [own.minimum_figure(), size.min(1.0), angle, own.resistance / unit];
+            let list = [own.minimum_figure(), size.min(1.0), angle, own.resistance() / unit];
             let list = list.map(|value| options.number(value));
             let _ = writeln!(text, "{} {}", options.frequency(*frequency), list.join(" "));
         }

@@ -1,5 +1,5 @@
 //! Touchstone files of all kinds, whole and damaged.
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::unwrap_used, clippy::cast_precision_loss, clippy::cast_possible_truncation)]
 
 use rustscape_rf::{
     Complex, Format, FrequencyUnit, Matrix, Network, NoiseParameters, Parameter, Touchstone,
@@ -22,7 +22,7 @@ fn c(re: f64, im: f64) -> Complex {
 
 /// A network without symmetry whose numbers all differ.
 fn sample(ports: usize, references: &[f64]) -> Network {
-    let frequencies = vec![0.0, 1e6, 1.23456789e9, 2.4e9];
+    let frequencies = vec![0.0, 1e6, 1.234_567_89e9, 2.4e9];
     let one = |k: usize| {
         let entry = |n: usize| {
             let (a, b) = (n as f64, k as f64);
@@ -42,7 +42,8 @@ fn far(a: &Network, b: &Network) -> f64 {
 
 #[track_caller]
 fn read(text: &str, ports: usize) -> Touchstone {
-    Touchstone::parse("own.snp", text, Some(ports)).unwrap_or_else(|error| panic!("{error}\n{text}"))
+    Touchstone::parse("own.snp", text, Some(ports))
+        .unwrap_or_else(|error| panic!("{error}\n{text}"))
 }
 
 #[test]
@@ -56,7 +57,8 @@ fn every_kind_of_file_comes_back() {
                 }
                 for format in FORMATS {
                     for unit in UNITS {
-                        let options = WriteOptions { version, parameter, format, unit, digits: None };
+                        let options =
+                            WriteOptions { version, parameter, format, unit, digits: None };
                         let text = Touchstone::new(network.clone()).text(&options).unwrap();
                         let back = read(&text, ports);
                         assert_eq!(back.network.frequencies(), network.frequencies(), "{text}");
@@ -64,11 +66,12 @@ fn every_kind_of_file_comes_back() {
                         assert_eq!((back.version, back.parameter), (version, parameter));
                         let left = far(&network, &back.network);
                         assert!(left < 1e-12, "{options:?}: {left}\n{text}");
-                        assert!(back.warnings.is_empty());
+                        assert_eq!(back.warnings, []);
                         if (parameter, format) == (Parameter::S, Format::RealImaginary) {
                             assert_eq!(back.network, network, "not the same bits");
                         }
-                        let short = |own: &str| own.starts_with('[') || own.split_whitespace().count() <= 9;
+                        let short =
+                            |own: &str| own.starts_with('[') || own.split_whitespace().count() <= 9;
                         assert!(text.lines().all(short));
                     }
                 }
@@ -148,12 +151,7 @@ fn version_two_has_orders_shapes_and_free_lines() {
 #[test]
 fn noise_comes_back() {
     let mut own = Touchstone::new(sample(2, &[50.0, 50.0]));
-    let one = NoiseParameters {
-        minimum: 1.3,
-        best_source: c(0.2, 0.4),
-        resistance: 9.0,
-        reference: c(50.0, 0.0),
-    };
+    let one = NoiseParameters::new(1.3, c(0.2, 0.4), 9.0, c(50.0, 0.0)).unwrap();
     own.noise = vec![(1e6, one), (2e9, NoiseParameters { minimum: 1.6, ..one })];
     for version in [Version::One, Version::Two] {
         for unit in UNITS {
@@ -165,15 +163,20 @@ fn noise_comes_back() {
             for ((f, a), (g, b)) in own.noise.iter().zip(&back.noise) {
                 assert_eq!(f, g);
                 assert!((a.minimum - b.minimum).abs() < 1e-12);
-                assert!((a.resistance - b.resistance).abs() < 1e-12);
+                assert!((a.resistance() - b.resistance()).abs() < 1e-12);
                 assert!((a.best_source - b.best_source).abs() < 1e-12);
             }
         }
     }
+    // A resistance across the way has a short circuit as its best source.
+    let mut short = own.clone();
+    short.noise = vec![(1e6, NoiseParameters { best_source: c(-1.0, 0.0), ..one })];
+    let error = short.text(&WriteOptions::default()).unwrap_err().to_string();
+    assert!(error.contains("cannot have the noise"), "{error}");
     // Resistances are multiples of the reference in the older files only.
     let data = "2 0 0 1 0 0 0 0 0\n1 3 0.5 90 0.2\n";
     let old = read(&format!("# GHz S MA R 50\n{data}"), 2);
-    assert!((old.noise[0].1.resistance - 10.0).abs() < 1e-12);
+    assert!((old.noise[0].1.resistance() - 10.0).abs() < 1e-12);
     assert!((old.noise[0].1.minimum_figure() - 3.0).abs() < 1e-12);
     assert_eq!(old.noise[0].1.best_source, c(0.0, 0.5));
     // The noise of a new file belongs to the reference of its options.
@@ -181,7 +184,7 @@ fn noise_comes_back() {
                [Number of Frequencies] 1\n[Number of Noise Frequencies] 1\n[Reference] 100 50\n\
                [Network Data]\n2 0 0 0 0 1 0 0 0\n[Noise Data]\n1 3 0 0 10\n[End]\n";
     let own = read(new, 2).noise[0].1;
-    assert_eq!((own.reference, own.resistance), (c(100.0, 0.0), 10.0));
+    assert!(own.reference == c(100.0, 0.0) && (own.resistance() - 10.0).abs() < 1e-13);
     assert!((own.best_admittance() - c(0.02, 0.0)).abs() < 1e-15);
 }
 
@@ -218,14 +221,39 @@ fn mistakes_name_their_line() {
         (format!("{two}[Matrix Format] Half\n"), 2, 4, "form of the matrix"),
         (format!("{two}[Reference] 50 0\n"), 2, 4, "not possible"),
         (format!("{two}5 5\n"), 2, 4, "before `[Network Data]`"),
-        (format!("{two}[Number of Frequencies] 1\n[Network Data]\n1 0 0 0 0 0 0 0 0\n[End]"), 2, 6,
-            "`[Two-Port Data Order]` is missing"),
-        (format!("{two}[Two-Port Data Order] 12_21\n[Number of Frequencies] 2\n[Network Data]\n\
-                  1 0 0 0 0 0 0 0 0\n[End]"), 2, 7, "were announced"),
-        (format!("{two}[Two-Port Data Order] 12_21\n[Number of Frequencies] 1\n[Network Data]\n\
-                  1 0 0 0 0 0 0 0 0\n"), 2, 7, "`[End]` is missing"),
-        (format!("{two}[Two-Port Data Order] 12_21\n[Number of Frequencies] 1\n[Reference] 50\n\
-                  [Network Data]\n1 0 0 0 0 0 0 0 0\n[End]"), 2, 6, "1 references"),
+        (
+            format!("{two}[Number of Frequencies] 1\n[Network Data]\n1 0 0 0 0 0 0 0 0\n[End]"),
+            2,
+            6,
+            "`[Two-Port Data Order]` is missing",
+        ),
+        (
+            format!(
+                "{two}[Two-Port Data Order] 12_21\n[Number of Frequencies] 2\n[Network Data]\n\
+                  1 0 0 0 0 0 0 0 0\n[End]"
+            ),
+            2,
+            7,
+            "were announced",
+        ),
+        (
+            format!(
+                "{two}[Two-Port Data Order] 12_21\n[Number of Frequencies] 1\n[Network Data]\n\
+                  1 0 0 0 0 0 0 0 0\n[End]\n! more\n1"
+            ),
+            2,
+            10,
+            "text behind `[End]`",
+        ),
+        (
+            format!(
+                "{two}[Two-Port Data Order] 12_21\n[Number of Frequencies] 1\n[Reference] 50\n\
+                  [Network Data]\n1 0 0 0 0 0 0 0 0\n[End]"
+            ),
+            2,
+            6,
+            "1 references",
+        ),
     ];
     for (text, ports, line, words) in cases {
         let error = match Touchstone::parse("bad.snp", &text, Some(ports)) {
@@ -244,9 +272,9 @@ fn what_was_passed_over_is_said() {
     assert_eq!(own.network.frequencies(), [1.0]);
     // A name that says something else than a new file.
     let text = "[Version] 2.0\n# Hz S RI\n[Number of Ports] 1\n[Number of Frequencies] 1\n\
-                [Network Data]\n1 0 0\n[End]\nmore\n";
+                [Network Data]\n1 0 0\n! Port Impedance 50 1\n";
     let own = read(text, 2);
-    assert_eq!((own.network.ports(), own.warnings.len()), (1, 2));
+    assert_eq!((own.network.ports(), own.warnings.len()), (1, 3));
 }
 
 #[test]
@@ -269,12 +297,7 @@ fn any_text_gives_an_answer() {
         (state % limit as u64) as usize
     };
     let mut own = Touchstone::new(sample(2, &[50.0, 50.0]));
-    let one = NoiseParameters {
-        minimum: 1.3,
-        best_source: c(0.2, 0.4),
-        resistance: 9.0,
-        reference: c(50.0, 0.0),
-    };
+    let one = NoiseParameters::new(1.3, c(0.2, 0.4), 9.0, c(50.0, 0.0)).unwrap();
     own.noise = vec![(1e6, one)];
     let mut good = Vec::new();
     for version in [Version::One, Version::Two] {
@@ -283,7 +306,8 @@ fn any_text_gives_an_answer() {
             good.push(own.text(&options).unwrap());
         }
     }
-    let pieces = ["[", "]", "#", "!", "\n", "\r", " ", "-", "1e308", "0", "nan", "é", "[End]", "R", "9"];
+    let pieces =
+        ["[", "]", "#", "!", "\n", "\r", " ", "-", "1e308", "0", "nan", "é", "[End]", "R", "9"];
     let runs = std::env::var("RADIO_FUZZ").ok().and_then(|own| own.parse().ok()).unwrap_or(20_000);
     let mut read = 0;
     for _ in 0..runs {
@@ -309,4 +333,18 @@ fn any_text_gives_an_answer() {
         }
     }
     assert!(read > runs / 100, "{read}");
+}
+
+/// Examples of the standard itself come without `[End]` in many copies.
+#[test]
+fn a_file_that_stops_after_all_its_data_is_read_with_a_warning() {
+    let text = "[Version] 2.0\n# MHz Z RI\n[Number of Ports] 1\n[Number of Frequencies] 1\n\
+                [Reference] 20\n[Network Data]\n100 40 0";
+    let own = Touchstone::parse("a.ts", text, None).unwrap();
+    assert_eq!(own.warnings.len(), 1);
+    assert!(own.warnings[0].to_string().contains("`[End]` is missing"), "{}", own.warnings[0]);
+    assert!(
+        (own.network.at(1e8, rustscape_rf::Beyond::Refuse).unwrap().0[(0, 0)].re - 1.0 / 3.0).abs()
+            < 1e-12
+    );
 }

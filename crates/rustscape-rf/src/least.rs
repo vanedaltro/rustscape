@@ -77,7 +77,9 @@ pub(crate) fn level(columns: &mut Columns) -> Vec<f64> {
     let one = |column: &mut Vec<f64>| {
         let length = column.iter().map(|x| x * x).sum::<f64>().sqrt();
         let length = if length > 0.0 { length } else { 1.0 };
-        column.iter_mut().for_each(|x| *x /= length);
+        for x in column.iter_mut() {
+            *x /= length;
+        }
         length
     };
     columns.iter_mut().map(one).collect()

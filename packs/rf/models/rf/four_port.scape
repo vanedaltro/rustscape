@@ -17,7 +17,7 @@ component four_port
     end
 
     parameters
-        R_rest = {1, 'GOhm'};   % Resistance of each port at the operating point
+        R_rest = {1e9, 'Ohm'};   % Resistance of each port at the operating point
     end
 
     parameters (Access = private)

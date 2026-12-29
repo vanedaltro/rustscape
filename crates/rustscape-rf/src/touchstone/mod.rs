@@ -185,12 +185,12 @@ impl Parameter {
                 }
                 let determinant = (a * d - b * c) / below;
                 let across = ONE / below;
-                let list = if inverse {
+                let numbers = if inverse {
                     vec![first / below, -determinant, across, last / below]
                 } else {
                     vec![first / below, determinant, -across, last / below]
                 };
-                Ok(Matrix::from_rows(2, 2, list).unwrap_or_default())
+                Ok(Matrix::from_rows(2, 2, numbers).unwrap_or_default())
             };
             network.chains()?.iter().zip(network.frequencies()).map(one).collect()
         };

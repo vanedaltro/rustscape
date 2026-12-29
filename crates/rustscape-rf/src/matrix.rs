@@ -14,6 +14,11 @@ pub(crate) fn power(value: Complex) -> f64 {
     value.re * value.re + value.im * value.im
 }
 
+/// A small count as a number.
+pub(crate) fn number(count: usize) -> f64 {
+    u32::try_from(count).map_or(f64::INFINITY, f64::from)
+}
+
 pub(crate) const ZERO: Complex = Complex::new(0.0, 0.0);
 pub(crate) const ONE: Complex = Complex::new(1.0, 0.0);
 
@@ -172,6 +177,11 @@ impl Matrix {
     pub fn scaled(mut self, factor: f64) -> Self {
         self.values.iter_mut().for_each(|value| *value = *value * factor);
         self
+    }
+
+    /// The mean of a square matrix and its transpose.
+    pub(crate) fn symmetric(&self) -> Self {
+        self.plus(&self.transpose()).scaled(0.5)
     }
 
     /// The matrix `X` with `self X = right`, or nothing if there is none or it

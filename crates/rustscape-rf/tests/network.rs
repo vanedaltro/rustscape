@@ -1,7 +1,7 @@
 //! Networks against closed forms.
 #![allow(clippy::unwrap_used)]
 
-use std::f64::consts::{PI, TAU};
+use std::f64::consts::TAU;
 
 use rustscape_rf::{Beyond, Complex, Matrix, Network, NoiseParameters, Place, T0, thermal_waves};
 
@@ -112,7 +112,8 @@ fn stability_of_a_published_kind_of_transistor() {
             for b in 0..60 {
                 let source = polar(f64::from(a) / 40.0, f64::from(b) * 6.0);
                 let out = s[3] + s[1] * s[2] * source / (c(1.0, 0.0) - s[0] * source);
-                let first = (1.0 - source.abs().powi(2)) / (c(1.0, 0.0) - s[0] * source).abs().powi(2);
+                let first =
+                    (1.0 - source.abs().powi(2)) / (c(1.0, 0.0) - s[0] * source).abs().powi(2);
                 most = most.max(first * s[2].abs().powi(2) / (1.0 - out.abs().powi(2)));
             }
         }
@@ -181,5 +182,4 @@ fn wrong_numbers_are_refused() {
     assert!(Network::new(vec![-1.0], r.clone(), vec![s()]).is_err());
     assert!(Network::new(vec![1.0], r.clone(), vec![matrix(1, &[c(f64::NAN, 0.0)])]).is_err());
     assert!(Network::new(vec![1.0], r, vec![Matrix::zeros(2, 2)]).is_err());
-    let _ = PI;
 }

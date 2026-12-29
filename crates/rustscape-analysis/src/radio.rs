@@ -27,6 +27,9 @@ const ZERO: Complex = Complex::new(0.0, 0.0);
 /// The constant of Boltzmann in J/K, which is exact.
 const BOLTZMANN: f64 = 1.380_649e-23;
 
+/// The most ports of a circuit.
+const MOST_PORTS: u16 = 1000;
+
 /// Parts of the library whose losses are resistances with one temperature.
 const PASSIVE: [&str; 9] = [
     "foundation/electrical/couplers/wave_line.scape",
@@ -261,17 +264,17 @@ impl<'a> Circuit<'a> {
             let Some((v, i)) = own else { continue };
             let row = self.rows_of(component).iter().find(|row| self.has(**row, i));
             let Some(row) = row else { continue };
-            let part = |name: &str| parameter(self.run, component, name).unwrap_or(0.0);
-            let reference = Complex::new(part("R"), part("X"));
+            let value = |name: &str| parameter(self.run, component, name).unwrap_or(0.0);
+            let reference = Complex::new(value("R"), value("X"));
             if !(reference.re > 0.0 && reference.is_finite()) {
                 let text = format!("port `{component}` has the reference {reference} ohms");
                 return Err(vec![error(text).help("its real part must be above zero")]);
             }
-            if !(number >= 1.0 && number <= 1e6 && number.fract() == 0.0) {
+            let Some(number) = (1..=MOST_PORTS).find(|own| f64::from(*own) == number) else {
                 let text = format!("port `{component}` has the number {number}");
                 return Err(vec![error(text).help("the numbers are 1, 2 and so on")]);
-            }
-            let port = RadioPort { name: component.clone(), number: number as usize, reference };
+            };
+            let port = RadioPort { name: component.clone(), number: number.into(), reference };
             found.push((port, Place { row: *row, v, i }));
         }
         found.sort_by_key(|(own, _)| own.number);
@@ -382,9 +385,7 @@ impl<'a> Circuit<'a> {
         };
         let y = match extra {
             0 => choose(&[])?,
-            _ if extra <= supplied.len() => {
-                supplied.windows(extra).find_map(|held| choose(held))?
-            }
+            _ if extra <= supplied.len() => supplied.windows(extra).find_map(&choose)?,
             _ => return None,
         };
         let rows = nodes.iter().map(|node| self.points[node]).collect();
@@ -394,12 +395,12 @@ impl<'a> Circuit<'a> {
     fn solver<'b>(
         &'b self,
         ports: &'b [(RadioPort, Place)],
-        parts: &'b [(&'b RadioPart<'b>, Replaced)],
+        networks: &'b [(&'b RadioPart<'b>, Replaced)],
     ) -> Outcome<Solver<'b>> {
         let mut dropped: BTreeSet<usize> = ports.iter().map(|own| own.1.row).collect();
-        dropped.extend(parts.iter().flat_map(|own| own.1.rows.iter().copied()));
-        let mut own = Solver { circuit: self, ports, parts, dropped, factored: None };
-        let waves: Vec<RadioWaves> = parts
+        dropped.extend(networks.iter().flat_map(|own| own.1.rows.iter().copied()));
+        let mut own = Solver { circuit: self, ports, networks, dropped, factored: None };
+        let waves: Vec<RadioWaves> = networks
             .iter()
             .map(|(own, _)| RadioWaves {
                 s: vec![Complex::from(1.0); own.references.len().pow(2)],
@@ -485,12 +486,13 @@ fn eliminate(mut table: Vec<Vec<Complex>>, count: usize) -> Option<Vec<Vec<Compl
         if most == 0.0 || !most.is_finite() {
             return None;
         }
-        row.iter_mut().for_each(|own| *own = *own * (1.0 / most));
+        for own in row.iter_mut() {
+            *own = *own * (1.0 / most);
+        }
     }
     for k in 0..count {
-        let best = (k..count).max_by(|a, b| {
-            length(table[*a][k]).total_cmp(&length(table[*b][k])).then(b.cmp(a))
-        })?;
+        let best = (k..count)
+            .max_by(|a, b| length(table[*a][k]).total_cmp(&length(table[*b][k])).then(b.cmp(a)))?;
         if length(table[best][k]) <= 1e-14 {
             return None;
         }
@@ -514,7 +516,7 @@ fn eliminate(mut table: Vec<Vec<Complex>>, count: usize) -> Option<Vec<Vec<Compl
 struct Solver<'a> {
     circuit: &'a Circuit<'a>,
     ports: &'a [(RadioPort, Place)],
-    parts: &'a [(&'a RadioPart<'a>, Replaced)],
+    networks: &'a [(&'a RadioPart<'a>, Replaced)],
     /// Rows of the model that waves replace.
     dropped: BTreeSet<usize>,
     factored: Option<Factored<Complex>>,
@@ -531,7 +533,7 @@ impl Solver<'_> {
             // circuit goes its opposite.
             own.extend([(place.row, place.v, one), (place.row, place.i, -port.reference)]);
         }
-        for ((part, place), waves) in self.parts.iter().zip(waves) {
+        for ((part, place), waves) in self.networks.iter().zip(waves) {
             let ports = place.places.len();
             let scale: Vec<f64> = part.references.iter().map(|z| 0.5 / z.re.sqrt()).collect();
             for m in 0..ports {
@@ -636,9 +638,8 @@ impl Warm {
             }
             let given = noise.parts.get(name).copied();
             let own = given.or_else(|| parameter(circuit.run, name, "noise_temperature"));
-            let library = || {
-                (passive.contains(name) && !stated.contains(name)).then_some(noise.temperature)
-            };
+            let library =
+                || (passive.contains(name) && !stated.contains(name)).then_some(noise.temperature);
             match own.or_else(library) {
                 Some(own) if own >= 0.0 && own.is_finite() => parts.push((component.clone(), own)),
                 Some(own) => {
@@ -661,7 +662,11 @@ impl Warm {
         };
         let found: Vec<&String> = self.others.iter().filter(lossy).collect();
         let first = found.first()?;
-        let rest = if found.len() > 1 { format!(" and {} others", found.len() - 1) } else { String::new() };
+        let rest = if found.len() > 1 {
+            format!(" and {} others", found.len() - 1)
+        } else {
+            String::new()
+        };
         let text = format!("`{first}`{rest} takes up power, but its model has no noise");
         Some(warning(text).help(
             "if it is a warm passive part, give it a temperature; otherwise the true noise is higher",
@@ -709,7 +714,8 @@ pub fn radio_ports(run: &Simulator) -> Outcome<Vec<RadioPort>> {
 ///
 /// Noise comes from the sources that models state, with all their correlations,
 /// from the losses of passive parts of the library at `noise.temperature`, from
-/// parts with a parameter `noise_temperature`, and from `parts`.
+/// parts with a parameter `noise_temperature`, and from `networks`, which take the
+/// places of components.
 ///
 /// # Errors
 ///
@@ -718,7 +724,7 @@ pub fn radio_ports(run: &Simulator) -> Outcome<Vec<RadioPort>> {
 pub fn radio(
     run: &Simulator,
     frequencies: &[f64],
-    parts: &[RadioPart],
+    networks: &[RadioPart],
     noise: Option<&RadioNoise>,
 ) -> Outcome<RadioResponse> {
     if let Some(wrong) = frequencies.iter().find(|own| !(own.is_finite() && **own >= 0.0)) {
@@ -727,15 +733,15 @@ pub fn radio(
     let circuit = Circuit::new(run, noise.is_some())?;
     let ports = circuit.ports()?;
     let mut replaced = Vec::new();
-    for part in parts {
-        if parts.iter().filter(|own| own.component == part.component).count() > 1 {
-            let text = format!("`{}` has S-parameters twice", part.component);
+    for network in networks {
+        if networks.iter().filter(|own| own.component == network.component).count() > 1 {
+            let text = format!("`{}` has S-parameters twice", network.component);
             return Err(vec![error(text)]);
         }
-        replaced.push((part, circuit.replaced(&part.component, part.references.len())?));
+        replaced.push((network, circuit.replaced(&network.component, network.references.len())?));
     }
     let mut silent: Vec<&str> = ports.iter().map(|own| own.0.name.as_str()).collect();
-    silent.extend(parts.iter().map(|own| own.component.as_str()));
+    silent.extend(networks.iter().map(|own| own.component.as_str()));
     for component in circuit.columns.keys() {
         let empty = parameter(run, component, "needs_file").is_some();
         if empty && !silent.contains(&component.as_str()) {
@@ -751,11 +757,12 @@ pub fn radio(
         let s = Complex::new(0.0, TAU * frequency);
         let entries = circuit.entries(s);
         let mut waves = Vec::new();
-        for part in parts {
-            let own = (part.waves)(*frequency).map_err(|error| vec![error])?;
-            let wanted = part.references.len().pow(2);
+        for network in networks {
+            let own = (network.waves)(*frequency).map_err(|error| vec![error])?;
+            let wanted = network.references.len().pow(2);
             if own.s.len() != wanted || !matches!(own.noise.len(), 0) && own.noise.len() != wanted {
-                let text = format!("the S-parameters of `{}` have the wrong size", part.component);
+                let text =
+                    format!("the S-parameters of `{}` have the wrong size", network.component);
                 return Err(vec![error(text)]);
             }
             waves.push(own);
@@ -814,8 +821,8 @@ fn noise_waves(
         add(&mut sum, &[answer], |_, _| Complex::from(own));
     }
     let mut units: BTreeMap<usize, Vec<Complex>> = BTreeMap::new();
-    let parts = solver.parts;
-    for ((_, place), waves) in parts.iter().zip(waves) {
+    let networks = solver.networks;
+    for ((_, place), waves) in networks.iter().zip(waves) {
         if waves.noise.is_empty() {
             continue;
         }
@@ -851,5 +858,8 @@ fn noise_waves(
     if sum.iter().all(|own| own.is_finite()) {
         return Ok(sum);
     }
-    Err(vec![Diagnostic::error("invalid-noise", format!("the noise at {frequency} Hz has no limit"))])
+    Err(vec![Diagnostic::error(
+        "invalid-noise",
+        format!("the noise at {frequency} Hz has no limit"),
+    )])
 }

@@ -1,5 +1,11 @@
 //! Passive models of data.
-#![allow(clippy::unwrap_used)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::many_single_char_names,
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss
+)]
 
 use std::f64::consts::TAU;
 
@@ -28,7 +34,11 @@ fn even(from: f64, to: f64, count: usize) -> Vec<f64> {
 fn largest(own: &Rational, last: f64) -> f64 {
     let mut f = even(0.0, 3.0 * last, 20_000);
     f.extend([10.0 * last, 100.0 * last, 1e6 * last]);
-    own.network(&f).unwrap().largest_gains().into_iter().fold(0.0, f64::max)
+    let gains = own.network(&f).unwrap().largest_gains();
+    let best =
+        gains.iter().enumerate().fold((0, 0.0), |a, b| if *b.1 > a.1 { (b.0, *b.1) } else { a });
+    println!("largest gain is 1 + {:e} at {:e} Hz", best.1 - 1.0, f[best.0]);
+    best.1
 }
 
 #[test]
@@ -153,4 +163,57 @@ fn the_text_has_its_name_and_no_strange_letters() {
     assert!(own.text("2nd", "x").is_err());
     let text = own.text("filter", "a\nb").unwrap();
     assert!(text.starts_with("component filter\n") && text.contains("from ab\n"), "{text}");
+}
+
+#[test]
+fn whatever_comes_out_is_passive() {
+    // Ladders with random parts, lines and references, some with noise.
+    let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+    let mut dice = || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state >> 11) as f64 / (1_u64 << 53) as f64
+    };
+    let (mut models, mut refusals) = (0, 0);
+    for _ in 0..40 {
+        let f = even(if dice() < 0.5 { 0.0 } else { 2e8 }, 4e9, 121);
+        let mut chains = vec![Matrix::diagonal(&[c(1.0, 0.0); 2]); f.len()];
+        for k in 0..2 + (dice() * 4.0) as usize {
+            let (r, l, g, own) = (10.0 * dice(), 5e-9 * dice(), 2e-3 * dice(), 3e-12 * dice());
+            let (z, t, line) = (20.0 + 100.0 * dice(), 2e-10 * dice(), dice() < 0.3);
+            for (chain, f) in chains.iter_mut().zip(&f) {
+                let w = TAU * f;
+                let next = if line {
+                    let (sin, cos) = (w * t).sin_cos();
+                    vec![c(cos, 0.0), c(0.0, z * sin), c(0.0, sin / z), c(cos, 0.0)]
+                } else if k % 2 == 0 {
+                    vec![c(1.0, 0.0), c(r, w * l), c(0.0, 0.0), c(1.0, 0.0)]
+                } else {
+                    vec![c(1.0, 0.0), c(0.0, 0.0), c(g, w * own), c(1.0, 0.0)]
+                };
+                *chain = chain.times(&Matrix::from_rows(2, 2, next).unwrap());
+            }
+        }
+        let references = [c(20.0 + 80.0 * dice(), 0.0), c(20.0 + 80.0 * dice(), 0.0)];
+        let mut data = Network::from_chains(f.clone(), references, &chains).unwrap();
+        if dice() < 0.5 {
+            let mut noisy = |own: &Matrix| {
+                let list = own.values().iter().map(|x| *x + c(dice() - 0.5, dice() - 0.5) * 2e-4);
+                Matrix::from_rows(2, 2, list.collect()).unwrap()
+            };
+            let list = data.matrices().iter().map(&mut noisy).collect();
+            data = Network::new(f, references.to_vec(), list).unwrap();
+        }
+        match Rational::new(&data, &RationalOptions { error: 2e-3, ..Default::default() }) {
+            Ok(own) => {
+                models += 1;
+                assert!(own.error <= 2e-3);
+                assert!(largest(&own, 4e9) < 1.0);
+            }
+            Err(_) => refusals += 1,
+        }
+    }
+    println!("{models} models, {refusals} refusals");
+    assert!(models >= 36, "{models} models, {refusals} refusals");
 }

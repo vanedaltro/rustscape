@@ -144,16 +144,13 @@ pub(super) fn read(name: &str, text: &str, ports: Option<usize>) -> Read<Touchst
     };
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     // Old programs also end lines with a single return.
-    let lines = text.split('\n').flat_map(|line| {
-        line.strip_suffix('\r').unwrap_or(line).split('\r').collect::<Vec<_>>()
-    });
+    let lines = text
+        .split('\n')
+        .flat_map(|line| line.strip_suffix('\r').unwrap_or(line).split('\r').collect::<Vec<_>>());
     for (number, line) in (1..=u32::MAX).zip(lines) {
         if own.section == Section::End {
             if !line.split('!').next().unwrap_or_default().trim().is_empty() {
-                let place = own.place(number, 1);
-                let text = "text after `[End]` was passed over";
-                own.warnings.push(Diagnostic::warning("ignored-line", text).at(&place, "from here"));
-                break;
+                return Err(own.wrong_line(number, "there is text behind `[End]`", "from here"));
             }
             continue;
         }
@@ -331,7 +328,8 @@ impl<'a> Reader<'a> {
             let value = values.first().map_or("", |own| own.text);
             if value != "2.0" {
                 let text = format!("version `{value}` is not known");
-                return Err(self.wrong(values.first().copied().unwrap_or(first), text, "not `2.0`")
+                return Err(self
+                    .wrong(values.first().copied().unwrap_or(first), text, "not `2.0`")
                     .help("files of version 1 have no such line"));
             }
             self.version = Version::Two;
@@ -347,7 +345,11 @@ impl<'a> Reader<'a> {
         }
         let is_data = matches!(self.section, Section::Network | Section::Noise);
         if is_data && !matches!(name.as_str(), "noise data" | "end") {
-            return Err(self.wrong(first, format!("`[{name}]` stands behind the data"), "too late"));
+            return Err(self.wrong(
+                first,
+                format!("`[{name}]` stands behind the data"),
+                "too late",
+            ));
         }
         if self.ports.is_none() && name != "number of ports" {
             let text = "`[Number of Ports]` must come first";
@@ -502,6 +504,14 @@ impl<'a> Reader<'a> {
         let mut references = vec![options.resistance; ports];
         if self.version == Version::Two {
             self.check_head(ports)?;
+            if self.section != Section::End {
+                // All announced numbers are there, or an error follows.
+                let place = self.place(line, 1);
+                self.warnings.push(
+                    Diagnostic::warning("unfinished-file", "`[End]` is missing")
+                        .at(&place, "the file ends here"),
+                );
+            }
             if self.referenced {
                 references = self.references.iter().map(|own| own.0).collect();
             }
@@ -514,7 +524,15 @@ impl<'a> Reader<'a> {
                 (frequencies, matrices, std::mem::take(&mut self.noise))
             }
         };
-        let noise = self.noise_data(&rest, options, references[0], *frequencies.last().unwrap_or(&0.0))?;
+        let noise =
+            self.noise_data(&rest, options, references[0], *frequencies.last().unwrap_or(&0.0))?;
+        if self.comments.iter().any(|own| own.to_ascii_lowercase().starts_with("port impedance")) {
+            let text = "the file has port impedances in comments, which belong to no standard";
+            self.warnings.push(Diagnostic::warning("impedances-in-comments", text).help(
+                "its parameters are taken for the reference in its options; if the program that \
+                 wrote it did not convert them, let it do that",
+            ));
+        }
         let references = references.into_iter().map(Complex::from).collect();
         let network = options
             .parameter
@@ -570,9 +588,6 @@ impl<'a> Reader<'a> {
             let text = format!("{ports} ports have {} references", self.references.len());
             return Err(self.wrong_line(line, text, "the last reference"));
         }
-        if self.section != Section::End {
-            return Err(self.wrong_line(self.last_line, "`[End]` is missing", "the file ends here"));
-        }
         match (self.noise_count, self.noise.first()) {
             (Some(_), _) if ports != 2 => {
                 let text = "only a network with two ports has noise parameters";
@@ -622,7 +637,7 @@ impl<'a> Reader<'a> {
         across_first: bool,
     ) -> Read<Matrix> {
         let mut own = Matrix::zeros(ports, ports);
-        let mut pairs = list.chunks_exact(2);
+        let mut pairs = list.as_chunks::<2>().0.iter();
         for i in 0..ports {
             let columns = match self.shape {
                 Shape::Full => 0..ports,
@@ -631,8 +646,7 @@ impl<'a> Reader<'a> {
             };
             for j in columns {
                 let Some(pair) = pairs.next() else { continue };
-                let value =
-                    options.format.read(self.number(pair[0])?, self.number(pair[1])?);
+                let value = options.format.read(self.number(pair[0])?, self.number(pair[1])?);
                 let turned = ports == 2 && self.shape == Shape::Full && !across_first;
                 let (row, column) = if turned { (j, i) } else { (i, j) };
                 let unit = match self.version {
@@ -683,8 +697,8 @@ impl<'a> Reader<'a> {
                         "{} numbers follow the frequency, but {ports} ports need {wanted}",
                         list.len()
                     );
-                    let last = list.last().copied().unwrap_or(first[0]);
-                    return Err(self.wrong(last, text, "the last of them"));
+                    let end = list.last().copied().unwrap_or(first[0]);
+                    return Err(self.wrong(end, text, "the last of them"));
                 };
                 list.extend(next);
                 at += 1;
@@ -761,19 +775,21 @@ impl<'a> Reader<'a> {
                 return Err(self.wrong(line[2], text, "must lie from 0 to 1"));
             }
             if resistance < 0.0 {
-                return Err(self.wrong(line[4], "a noise resistance is not below zero", "is below"));
+                return Err(self.wrong(
+                    line[4],
+                    "a noise resistance is not below zero",
+                    "is below",
+                ));
             }
             let unit = if self.version == Version::One { options.resistance } else { 1.0 };
             let minimum = libm::pow(10.0, figure / 10.0);
             if !(minimum.is_finite() && (resistance * unit).is_finite()) {
                 return Err(self.wrong(line[1], "a number of the noise is too large", "this line"));
             }
-            let parameters = NoiseParameters {
-                minimum,
-                best_source: if size == 0.0 { ZERO } else { polar(size, angle) },
-                resistance: resistance * unit,
-                reference: Complex::from(options.resistance),
-            };
+            let best = if size == 0.0 { ZERO } else { polar(size, angle) };
+            let reference = Complex::from(options.resistance);
+            let parameters = NoiseParameters::new(minimum, best, resistance * unit, reference)
+                .map_err(|error| error.at(&self.place(line[1].line, line[1].column), "here"))?;
             // The file knows no other reference than that of its options.
             own.push((frequency, parameters.renormalised(Complex::from(input))));
         }
