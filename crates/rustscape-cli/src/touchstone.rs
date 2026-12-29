@@ -56,7 +56,7 @@ docs/radio.md explains all of it.
 
 examples:
   rustscape touchstone show amplifier.s2p
-  rustscape touchstone convert old.s2p --numbers DB --unit GHz -o new.s2p
+  rustscape touchstone convert old.s2p --numbers DB --frequency-unit GHz -o new.s2p
   rustscape touchstone model filter.s2p --name filter -o models/filter.scape
 ",
     work,

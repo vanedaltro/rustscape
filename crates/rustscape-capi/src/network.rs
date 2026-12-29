@@ -46,8 +46,8 @@ impl Opaque for rustscape_network {
 
 /// Complex numbers from their parts. Without imaginary parts, all are real.
 pub fn complex(
-    real: &Numbers,
-    imaginary: &Numbers,
+    real: Numbers,
+    imaginary: Numbers,
     count: usize,
     what: &str,
 ) -> Outcome<Vec<Complex>> {
@@ -120,13 +120,13 @@ pub extern "C" fn rustscape_network_from_matrices(
     call(|| {
         network.clear("network")?;
         let frequencies = frequencies.get(frequency_count, "frequencies")?;
-        let references = complex(&reference_real, &reference_imaginary, port_count, "references")?;
+        let references = complex(reference_real, reference_imaginary, port_count, "references")?;
         let each = port_count.checked_mul(port_count).filter(|own| *own > 0);
         let all = each.and_then(|own| own.checked_mul(frequency_count));
         let (Some(each), Some(all)) = (each, all) else {
             return Err(invalid("a network needs from one to a sensible number of ports"));
         };
-        let values = complex(&real, &imaginary, all, "matrices")?;
+        let values = complex(real, imaginary, all, "matrices")?;
         let matrix = |own: &[Complex]| Matrix::from_rows(port_count, port_count, own.to_vec());
         let matrices = values.chunks_exact(each).filter_map(matrix).collect();
         let kind = parameter.get("parameter")?;
@@ -447,7 +447,7 @@ pub extern "C" fn rustscape_network_renormalised(
     call(|| {
         result.clear("result")?;
         let references =
-            complex(&reference_real, &reference_imaginary, reference_count, "references")?;
+            complex(reference_real, reference_imaginary, reference_count, "references")?;
         result.put(Held::new(network.get()?.own.renormalised(&references)?));
         Ok(())
     })

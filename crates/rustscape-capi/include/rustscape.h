@@ -5970,7 +5970,7 @@ struct rustscape_periodic_request {
   const uint32_t *harmonics;
   /** How many numbers of harmonics there are. */
   size_t harmonic_count;
-  /** Waves for inputs of the model. */
+  /** Waves for inputs of the model. Several for one input are added. */
   const rustscape_drive *drives;
   /** How many there are. */
   size_t drive_count;
@@ -6021,7 +6021,10 @@ struct rustscape_periodic_accuracy {
   double highest;
   /** Its variable. */
   const char *highest_variable;
-  /** The largest error of an equation of the model, relative to its terms. */
+  /**
+   * The largest error of an equation of the model, relative to its terms. 0 if all
+   * hold within the tolerance.
+   */
   double residual;
 };
 

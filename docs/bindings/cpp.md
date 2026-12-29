@@ -295,6 +295,33 @@ term G * (T - room)
 
 `explain_change` and `explain_slow` answer the other questions. `text` in each answer is for people. [bindings.md](../bindings.md#why-a-run-did-what-it-did) describes the rest.
 
+## Radio circuits
+
+`Simulation::s_parameters` gives the `Network` between the ports of a model, and `Network::open` reads one from a Touchstone file. A `Line` is a cable or a strip on a board, here one with 50 ohms:
+
+```cpp
+#include <cstdio>
+
+#include <rustscape.hpp>
+
+int main() {
+  rustscape::Board board;
+  board.permittivity = 4.3;
+  board.height = 1.6e-3;
+  const auto strip = rustscape::Line::with_impedances("microstrip", board, {50.0}, 2.4e9);
+  std::printf("%.2f mm wide\n", 1e3 * strip.width().value());
+  const rustscape::Network piece = strip.network(0.03, {1e9, 2.4e9});
+  std::printf("matched: %s\n", piece.decibels(1, 1)[1] < -40.0 ? "yes" : "no");
+}
+```
+
+```text
+3.12 mm wide
+matched: yes
+```
+
+`Simulation::periodic_state` finds [states that repeat](../periodic.md) as a `PeriodicState`. [bindings.md](../bindings.md#radio-circuits) lists all operations.
+
 ## The best design
 
 A `DesignProblem` says what can be chosen, what for, and what must hold. This [load](../../bindings/scenario/lift.scape) should come to its place as early as possible, but never more than 5 cm too far:

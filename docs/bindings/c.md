@@ -518,6 +518,54 @@ term G * (T - room)
 
 `rustscape_simulation_explain_change` and `rustscape_simulation_explain_slow` answer the other questions. `rustscape_explanation_get` gives the head of an answer, and `rustscape_explanation_text` all of it for people. [bindings.md](../bindings.md#why-a-run-did-what-it-did) describes the rest.
 
+## Radio circuits
+
+`rustscape_simulation_s_parameters` gives the network between the ports of a model, and `rustscape_network_open` that of a Touchstone file. This strip has 50 ohms on a board 1.6 mm thick:
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+
+#include <rustscape.h>
+
+static void must(rustscape_status status) {
+  if (status != RUSTSCAPE_STATUS_OK) {
+    fprintf(stderr, "%s\n", rustscape_last_error_text());
+    exit(1);
+  }
+}
+
+int main(void) {
+  const double impedance = 50.0, frequency = 2.4e9;
+  rustscape_board board;
+  rustscape_line *line = NULL;
+  rustscape_line_info info = {.size = sizeof info};
+  rustscape_network *piece = NULL;
+  double back = 0.0;
+  size_t count = 0;
+
+  must(rustscape_board_init(&board, sizeof board, 4.3, 1.6e-3));
+  must(rustscape_line_with_impedances("microstrip", &board, &impedance, 1, frequency, &line));
+  must(rustscape_line_get(line, &info));
+  printf("%.2f mm wide\n", 1e3 * info.width);
+
+  must(rustscape_line_network(line, 0.03, &frequency, 1, &impedance, NULL, 1, &piece));
+  must(rustscape_network_decibels(piece, 1, 1, &back, 1, &count));
+  printf("matched: %s\n", back < -40.0 ? "yes" : "no");
+
+  must(rustscape_network_release(piece));
+  must(rustscape_line_release(line));
+  return 0;
+}
+```
+
+```text
+3.12 mm wide
+matched: yes
+```
+
+Complex numbers are two lists, one of real and one of imaginary parts. A `rustscape_periodic_request` asks for [states that repeat](../periodic.md), with `rustscape_simulation_periodic_state`. [bindings.md](../bindings.md#radio-circuits) lists all operations.
+
 ## The best design
 
 A `rustscape_design_problem` says what can be chosen, what for, and what must hold. This [load](../../bindings/scenario/lift.scape) should come to its place as early as possible, but never more than 5 cm too far:

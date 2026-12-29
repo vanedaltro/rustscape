@@ -139,14 +139,13 @@ impl RadioNetwork {
         kind: &str,
         matrices: Vec<Matrix>,
     ) -> Outcome<Self> {
-        let own = match Self::kind(kind)? {
-            Some(kind) => kind.network(frequencies, references, matrices)?,
-            None => {
-                let two = references.try_into().map_err(|_| {
-                    Diagnostic::error("invalid-argument", "ABCD-parameters need two references")
-                })?;
-                Network::from_chains(frequencies, two, &matrices)?
-            }
+        let own = if let Some(kind) = Self::kind(kind)? {
+            kind.network(frequencies, references, matrices)?
+        } else {
+            let two = references.try_into().map_err(|_| {
+                Diagnostic::error("invalid-argument", "ABCD-parameters need two references")
+            })?;
+            Network::from_chains(frequencies, two, &matrices)?
         };
         Ok(own.into())
     }
@@ -286,7 +285,7 @@ impl RadioNetwork {
     /// Fails if there is no such port, or if there is only one frequency.
     pub fn group_delay(&self, to: usize, from: usize) -> Outcome<Vec<f64>> {
         self.way(to, from)?;
-        let exact = self.result.as_ref().map(|own| own.group_delay(to, from)).unwrap_or_default();
+        let exact = self.result.as_ref().map_or_default(|own| own.group_delay(to, from));
         if !exact.is_empty() {
             return Ok(exact);
         }

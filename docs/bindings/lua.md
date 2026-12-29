@@ -343,6 +343,21 @@ end
 
 `explain_change(name, from, to)` and `explain_slow(from, to)` answer the other questions. `text` in each answer is for people. [bindings.md](../bindings.md#why-a-run-did-what-it-did) describes the rest.
 
+## Radio circuits
+
+`s_parameters` gives the network between the ports of a model, and `rustscape.network` that of a Touchstone file. A line needs no model. This strip has 50 ohms on a board 1.6 mm thick, and a piece of it lies between ports:
+
+```lua
+local board = { permittivity = 4.3, height = 1.6e-3 }
+local strip = rustscape.line_with_impedances("microstrip", board, 50, 2.4e9)
+print(string.format("%.2f mm wide", 1e3 * strip:width())) --> 3.12 mm wide
+local piece = strip:network(0.03, { 1e9, 2.4e9 })
+local through = piece:element(2, 1)
+print(#through.real, #piece:text() > 0) --> 2 true
+```
+
+Complex numbers are tables with the lists or numbers `real` and `imaginary`. `simulation:periodic_state(tones, options)` finds [states that repeat](../periodic.md). [bindings.md](../bindings.md#radio-circuits) lists all operations.
+
 ## The best design
 
 `optimise` finds values that make a measure of a run as small or as large as possible while limits hold. This [load](../../bindings/scenario/lift.scape) should come to its place as early as possible, but never more than 5 cm too far:

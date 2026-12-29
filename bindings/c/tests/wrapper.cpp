@@ -1214,6 +1214,43 @@ void best_designs() {
   FAILS("general", run.optimise(negative));
 }
 
+// Radio circuits; `radio.c` and the shared scenario have the numbers.
+void radio() {
+  // A resistor of 100 ohms in series: S11 = S21 = 1/2, and it takes a half of the power.
+  const Network own =
+      Network::from_matrices({1e9, 2e9}, {50.0, 50.0}, {1.0, 100.0, 0.0, 1.0, 1.0, 100.0, 0.0, 1.0},
+                             "ABCD");
+  CHECK(own.ports().size() == 2 && own.frequencies()[1] == 2e9);
+  CLOSE(own.element(2, 1)[1].real(), 0.5, 1e-12);
+  const Network again = Network::from_text("own.s2p", own.text());
+  CLOSE(again.element(1, 1)[0].real(), 0.5, 1e-15);
+  FAILS("invalid-argument", Network::from_matrices({1e9}, {50.0}, {}));
+  FAILS("invalid-argument", static_cast<void>(own.element(1, 1, "Q")));
+
+  const Line air = Line::uniform({100.0}, {1.0});
+  const Network quarter = air.network(0.25, {299792458.0}, {50.0, 200.0});
+  CLOSE(std::abs(quarter.element(2, 1)[0]), 1.0, 1e-9);
+  CHECK(!air.width() && air.warnings(1e6, 1e9).empty());
+}
+
+void repeating() {
+  const Simulation run = Project::from_text("cube.scape",
+                                            "component cube\n"
+                                            "  inputs\n    u = {0, 'V'};\n  end\n"
+                                            "  variables\n    v = {0, 'V'};\n  end\n"
+                                            "  equations\n"
+                                            "    v == u + {0.1, '1/V^2'}*u^3;\n"
+                                            "  end\nend\n")
+                             .model()
+                             .compile()
+                             .simulate();
+  PeriodicOptions options;
+  options.drives = {{"u", 0.5, 50.0}, {"u", 0.2, 63.0}};
+  const PeriodicState state = run.periodic_state({50.0, 63.0}, options);
+  CLOSE(state.amplitude("v", {2, -1}).real(), 0.75 * 0.1 * 0.25 * 0.2, 1e-9);
+  FAILS("unknown-name", static_cast<void>(state.spectrum("nothing")));
+}
+
 }  // namespace
 
 int main() {
@@ -1250,6 +1287,8 @@ int main() {
     watching();
     assemblies();
     best_designs();
+    radio();
+    repeating();
   } catch (const std::exception &error) {
     ++failures;
     std::printf("an exception was not expected: %s\n", error.what());

@@ -324,7 +324,7 @@ pub extern "C" fn rustscape_line_network(
         network.clear("network")?;
         let frequencies = frequencies.get(frequency_count, "frequencies")?;
         let references =
-            complex(&reference_real, &reference_imaginary, reference_count, "references")?;
+            complex(reference_real, reference_imaginary, reference_count, "references")?;
         network.put(Held::new(line.get()?.own.network(length, frequencies, &references)?));
         Ok(())
     })

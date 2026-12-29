@@ -933,7 +933,7 @@ fn over_time(record: &mut Record, own: &TimeModel) {
     lines(record, &own.text);
     record.value("error", own.error);
     record.value("worst", own.worst);
-    record.value("states", own.states as f64);
+    record.value("states", f64::from(u32::try_from(own.states).unwrap()));
     record.column("delays", &own.delays);
 }
 

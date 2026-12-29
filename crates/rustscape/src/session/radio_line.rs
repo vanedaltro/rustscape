@@ -1,5 +1,7 @@
 //! Lines from their impedances or their dimensions, as all languages have them.
 
+use std::fmt::Write as _;
+
 use super::{Outcome, RadioNetwork, TimeModel};
 use crate::Diagnostic;
 use crate::rf::{
@@ -31,7 +33,7 @@ const KINDS: [&str; 6] = [
 /// let line = RadioLine::with_impedances("microstrip", &board, &[50.0], 2.4e9)?;
 /// let wave = &line.waves(2.4e9)?[0];
 /// assert!((wave.impedance - 50.0).abs() < 1e-6);
-/// assert!((line.width().unwrap() - 2.85e-3).abs() < 0.1e-3);
+/// assert!((line.width().unwrap() - 2.88e-3).abs() < 0.05e-3);
 /// assert!((wave.wavelength - 0.0686).abs() < 0.001);
 /// # Ok::<(), rustscape::session::Error>(())
 /// ```
@@ -432,7 +434,7 @@ impl RadioLine {
         let model = line.over_time(length, options)?;
         let mut source = self.describe(length);
         if !matches!(self.0, Kind::Uniform { .. }) {
-            source += &format!(", as it is at {at} Hz");
+            let _ = write!(source, ", as it is at {at} Hz");
         }
         Ok(TimeModel {
             text: model.text(name, &source)?,

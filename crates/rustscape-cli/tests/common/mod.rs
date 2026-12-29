@@ -134,7 +134,7 @@ pub fn check_page(name: &str, least: usize, here: &Directory, folder: &Path) {
             here.write(&format!("{name}.va"), text);
         }
         if let Some((name, _)) = part.strip_prefix("spice\n* ").and_then(|own| own.split_once('\n'))
-            && name.ends_with(".cir")
+            && Path::new(name).extension().is_some_and(|own| own == "cir")
         {
             here.write(name, &part["spice\n".len()..]);
         }

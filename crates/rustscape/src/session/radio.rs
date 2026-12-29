@@ -157,6 +157,10 @@ impl RadioResult {
 }
 
 /// Adds a place to a message.
+fn frequencies(count: usize) -> String {
+    if count == 1 { "one frequency".to_owned() } else { format!("{count} frequencies") }
+}
+
 fn also(mut error: Diagnostic, place: &str) -> Diagnostic {
     error.message = format!("{}, {place}", error.message);
     error
@@ -181,12 +185,12 @@ impl Asked {
 
     fn warnings(&self, name: &str) -> impl Iterator<Item = Diagnostic> {
         let between = format!(
-            "at {} frequencies, `{name}` has values on straight lines between those of its file",
-            self.between.get()
+            "at {}, `{name}` has values on straight lines between those of its file",
+            frequencies(self.between.get())
         );
         let beyond = format!(
-            "at {} frequencies beyond its file, `{name}` has the values of the nearest end",
-            self.beyond.get()
+            "at {} beyond its file, `{name}` has the values of the nearest end",
+            frequencies(self.beyond.get())
         );
         [(self.between.get(), between), (self.beyond.get(), beyond)]
             .into_iter()

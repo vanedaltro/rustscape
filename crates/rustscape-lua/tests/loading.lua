@@ -63,7 +63,7 @@ return {
         equal(#all:components(), 0)
         all:add_path("bindings/scenario")
         equal(table.concat(all:components(), " "),
-            "bench boiler faults.bulb faults.circuit feeder lag lift probe reach.reach reach.reacher robot.drive robot.driven sail swing tests.ramp wrong")
+            "bench boiler faults.bulb faults.circuit feeder lag lift probe radio.beat radio.box radio.front radio.gate radio.mixer radio.stage reach.reach reach.reacher robot.drive robot.driven sail swing tests.ramp wrong")
         assert(#all:check() > 0)
         fails("unknown-name", "several components", all.model, all)
         equal(all:model("boiler"):name(), "boiler")
