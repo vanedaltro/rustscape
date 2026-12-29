@@ -1,0 +1,25 @@
+component gate
+    % A place where waves enter and leave, with the number and the resistance of its port.
+    nodes
+        p = foundation.electrical.electrical;
+        n = foundation.electrical.electrical;
+    end
+    inputs
+        e = {0, 'V'};
+    end
+    parameters
+        port_number = 1;
+        R = {50, 'Ohm'};
+    end
+    variables(ExternalAccess = observe)
+        v = {0, 'V'};
+        i = {0, 'A'};
+    end
+    branches
+        i : p.i -> n.i;
+    end
+    equations
+        v == p.v - n.v;
+        v == e + R * i;
+    end
+end

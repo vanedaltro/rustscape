@@ -1,0 +1,16 @@
+component front
+    % A filter from a file and an amplifier between two ports.
+    components(ExternalAccess = observe)
+        input = gate(port_number = 1);
+        filter = box;
+        amplifier = stage;
+        output = gate(port_number = 2, R = {75, 'Ohm'});
+        ground = foundation.electrical.elements.reference;
+    end
+    connections
+        connect(input.p, filter.p1);
+        connect(filter.p2, amplifier.p1);
+        connect(amplifier.p2, output.p);
+        connect(input.n, filter.n, amplifier.n, output.n, ground.V);
+    end
+end

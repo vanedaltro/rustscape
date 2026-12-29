@@ -215,11 +215,16 @@ mod quantity;
 mod question;
 #[cfg(feature = "rf")]
 mod radio;
+#[cfg(feature = "rf")]
+mod radio_line;
+#[cfg(feature = "rf")]
+mod radio_network;
 mod reasons;
 mod results;
 mod signals;
 mod simulation;
 mod split;
+mod steady;
 mod table;
 mod view;
 
@@ -257,17 +262,25 @@ pub use parts::circuits;
 pub use picture::{PartsPicture, mesh_picture};
 pub use places::{SplitPlace, SplitPlaces};
 pub use project::{Model, Project};
-pub use quantity::{density, hertz, seconds};
+pub use quantity::{density, hertz, quantity, seconds};
 pub use question::{
     AnswerFormat, DesignQuestion, DesignTexts, FitError, FitInput, FitPoint, FitQuestion,
     FitSeries, FitTexts, FitTrial, FittedSeries, FoundFit, PointUse, TrialTexts,
 };
 #[cfg(feature = "rf")]
 pub use radio::{RadioFile, RadioOptions, RadioResult};
+#[cfg(feature = "rf")]
+pub use radio_line::{LineLosses, LineWave, RadioLine};
+#[cfg(feature = "rf")]
+pub use radio_network::{NoiseAt, RadioNetwork, TimeModel, write_options};
 pub use reasons::{Explanation, Reason};
 pub use results::{Format, Results};
 pub use simulation::{Simulation, Snapshot};
 pub use split::{CouplerError, SplitModel, SplitReport, SplitSimulation};
+pub use steady::{
+    SteadyAccuracy, SteadyDrive, SteadyFollowed, SteadyLine, SteadyPower, SteadyRequest,
+    SteadyShare, SteadyState,
+};
 pub use table::{
     ClockForm, ColumnKind, DateOrder, MeasuredTable, TableColumn, TableQuestion, TableReading,
 };

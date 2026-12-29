@@ -2424,6 +2424,760 @@ struct Optimum {
   bool kept() const { return best().kept; }
 };
 
+namespace detail {
+
+/// Copies complex numbers whose count is not known before.
+template <typename Function>
+std::vector<std::complex<double>> copy_complex(Function function) {
+  std::size_t count = 0;
+  check(function(nullptr, nullptr, 0, &count));
+  std::vector<double> real(count);
+  std::vector<double> imaginary(count);
+  if (count > 0) {
+    check(function(real.data(), imaginary.data(), count, &count));
+  }
+  std::vector<std::complex<double>> list;
+  list.reserve(count);
+  for (std::size_t index = 0; index < count; ++index) {
+    list.emplace_back(real[index], imaginary[index]);
+  }
+  return list;
+}
+
+/// Complex numbers for the library.
+class Parts {
+ public:
+  explicit Parts(const std::vector<std::complex<double>> &own) {
+    real_.reserve(own.size());
+    imaginary_.reserve(own.size());
+    for (const std::complex<double> &number : own) {
+      real_.push_back(number.real());
+      imaginary_.push_back(number.imag());
+    }
+  }
+
+  const double *real() const noexcept { return real_.data(); }
+  const double *imaginary() const noexcept { return imaginary_.data(); }
+  std::size_t size() const noexcept { return real_.size(); }
+
+ private:
+  std::vector<double> real_;
+  std::vector<double> imaginary_;
+};
+
+/// Copies a text whose length is not known before.
+template <typename Function>
+std::string copy_text(Function function) {
+  std::size_t length = 0;
+  check(function(nullptr, 0, &length));
+  std::string text(length + 1, '\0');
+  check(function(text.data(), text.size(), &length));
+  text.resize(length);
+  return text;
+}
+
+/// A number, or nothing for one that is not known.
+inline std::optional<double> number(double own) {
+  // Only numbers that are not NaN equal themselves.
+  return own == own ? std::optional<double>(own) : std::nullopt;
+}
+
+}  // namespace detail
+
+/// A component for runs over time that was made from a network or a line.
+struct TimeModel {
+  /// Its text in Scape.
+  std::string text;
+  /// The largest difference of an S-parameter from what it stands for, and the frequency
+  /// in Hz where it is.
+  double error = 0.0;
+  double worst = 0.0;
+  /// The number of its states.
+  std::size_t states = 0;
+  /// The delay of each mode of a line in seconds.
+  std::vector<double> delays;
+};
+
+namespace detail {
+
+using TimeModelHandle = Handle<rustscape_time_model, rustscape_time_model_release>;
+
+inline TimeModel read(const TimeModelHandle &handle) {
+  auto own = sized<rustscape_time_model_info>();
+  check(rustscape_time_model_get(handle.get(), &own));
+  const Numbers delays(own.delays, own.delay_count);
+  return {own.text, own.error, own.worst, own.states, {delays.begin(), delays.end()}};
+}
+
+}  // namespace detail
+
+/// The stability and the largest gains of a two-port at one frequency.
+struct Stability {
+  /// The frequency in Hz.
+  double frequency = 0.0;
+  /// The factor K of Rollett.
+  double k = 0.0;
+  /// The size of the determinant of the S-parameters.
+  double delta = 0.0;
+  /// Above 1, no passive parts at the ports can cause oscillation: seen from the load, and
+  /// from the source.
+  double mu = 0.0;
+  double mu_source = 0.0;
+  /// The largest gain with both ports matched as a ratio of powers, or nothing if `mu` is
+  /// not above 1.
+  std::optional<double> available_gain;
+  /// `|S21/S12|`.
+  double stable_gain = 0.0;
+};
+
+/// The noise that a two-port adds at one frequency, for a source with 290 K.
+struct NoiseParameters {
+  /// The frequency in Hz.
+  double frequency = 0.0;
+  /// The noise figure in decibels for a source with the reference of the port, and the
+  /// least of any source.
+  double figure = 0.0;
+  double minimum_figure = 0.0;
+  /// The least noise factor, as a ratio.
+  double minimum = 0.0;
+  /// The reflection of the source that gives it.
+  std::complex<double> best_source;
+  /// The equivalent noise resistance in ohms.
+  double resistance = 0.0;
+};
+
+/// How a Touchstone file is written. What is empty has its default.
+struct TouchstoneOptions {
+  /// `1`, with one reference for all ports, or `2`.
+  std::string version = {};
+  /// `S`, `Y`, `Z`, `H` or `G`.
+  std::string parameter = {};
+  /// `RI`, `MA` or `DB`.
+  std::string format = {};
+  /// The unit of the frequencies: `Hz`, `kHz`, `MHz` or `GHz`.
+  std::string unit = {};
+  /// The number of digits; without it, all that a number needs.
+  std::optional<std::size_t> digits = {};
+};
+
+/// How closely a component for runs over time follows a network. What is empty has its
+/// default.
+struct TimeOptions {
+  /// The largest difference that an S-parameter may have.
+  std::optional<double> error = {};
+  /// The most poles.
+  std::optional<std::size_t> poles = {};
+  /// How far above 1 the largest gain of the network may be.
+  std::optional<double> gain = {};
+};
+
+/// The S-parameters of a circuit over frequency.
+///
+/// Ports count from 1, and a pair of ports names first where a wave goes and then where it
+/// comes from.
+class Network {
+ public:
+  /// Reads a Touchstone file. The number of ports of an older file is the number in the
+  /// ending of its name, as in `filter.s2p`.
+  static Network open(const std::string &path) {
+    Network network;
+    detail::check(rustscape_network_open(detail::text(path), network.handle_.out()));
+    return network;
+  }
+  /// Reads the text of a Touchstone file with a name such as `filter.s2p`.
+  static Network from_text(const std::string &name, const std::string &text) {
+    Network network;
+    detail::check(rustscape_network_from_text(detail::text(name), detail::text(text),
+                                              network.handle_.out()));
+    return network;
+  }
+  /// Makes a network from matrices that follow each other, each row by row, with the
+  /// reference of each port in ohms. `parameter` is `S`, `Y`, `Z`, `H`, `G` or `ABCD`.
+  static Network from_matrices(const std::vector<double> &frequencies,
+                               const std::vector<std::complex<double>> &references,
+                               const std::vector<std::complex<double>> &matrices,
+                               const std::string &parameter = "S") {
+    if (matrices.size() != frequencies.size() * references.size() * references.size()) {
+      throw detail::simple_error("invalid-argument",
+                                 "the matrices do not fit the frequencies and references");
+    }
+    const detail::Parts ports(references);
+    const detail::Parts numbers(matrices);
+    Network network;
+    detail::check(rustscape_network_from_matrices(
+        frequencies.data(), frequencies.size(), ports.real(), ports.imaginary(), ports.size(),
+        detail::text(parameter), numbers.real(), numbers.imaginary(), network.handle_.out()));
+    return network;
+  }
+
+  /// The names of the ports: components of a model, or numbers.
+  std::vector<std::string> ports() const {
+    std::size_t count = 0;
+    detail::check(rustscape_network_port_count(native(), &count));
+    std::vector<std::string> list;
+    for (std::size_t index = 0; index < count; ++index) {
+      const char *name = nullptr;
+      detail::check(rustscape_network_port_name(native(), index, &name));
+      list.emplace_back(name);
+    }
+    return list;
+  }
+  /// The frequencies in Hz. They belong to the network.
+  Numbers frequencies() const {
+    const double *data = nullptr;
+    std::size_t count = 0;
+    detail::check(rustscape_network_frequencies(native(), &data, &count));
+    return Numbers(data, count);
+  }
+  /// The reference impedances of the ports in ohms.
+  std::vector<std::complex<double>> references() const {
+    return detail::copy_complex([&](double *real, double *imaginary, std::size_t capacity,
+                                    std::size_t *count) {
+      return rustscape_network_references(native(), real, imaginary, capacity, count);
+    });
+  }
+  /// What to know, such as frequencies that a file does not have.
+  std::vector<Message> warnings() const {
+    return detail::ask(rustscape_network_warnings, native());
+  }
+
+  /// One element of the matrices at each frequency.
+  std::vector<std::complex<double>> element(std::size_t to, std::size_t from,
+                                            const std::string &parameter = "S") const {
+    const char *kind = detail::text(parameter);
+    return detail::copy_complex([&](double *real, double *imaginary, std::size_t capacity,
+                                    std::size_t *count) {
+      return rustscape_network_element(native(), kind, to, from, real, imaginary, capacity, count);
+    });
+  }
+  /// The size of an S-parameter in decibels at each frequency.
+  std::vector<double> decibels(std::size_t to, std::size_t from) const {
+    return detail::copy([&](double *list, std::size_t capacity, std::size_t *count) {
+      return rustscape_network_decibels(native(), to, from, list, capacity, count);
+    });
+  }
+  /// The delay of a group of waves in seconds at each frequency, NaN where nothing passes.
+  std::vector<double> group_delay(std::size_t to, std::size_t from) const {
+    return detail::copy([&](double *list, std::size_t capacity, std::size_t *count) {
+      return rustscape_network_group_delay(native(), to, from, list, capacity, count);
+    });
+  }
+  /// The largest factor between waves that go out and that come in, at each frequency.
+  /// Above 1, the network gives out power.
+  std::vector<double> largest_gains() const {
+    return detail::copy([&](double *list, std::size_t capacity, std::size_t *count) {
+      return rustscape_network_largest_gains(native(), list, capacity, count);
+    });
+  }
+
+  /// The stability of a two-port at each frequency.
+  std::vector<Stability> stability() const {
+    detail::Handle<rustscape_stability_list, rustscape_stability_list_release> handle;
+    detail::check(rustscape_network_list_stability(native(), handle.out()));
+    std::size_t count = 0;
+    detail::check(rustscape_stability_list_count(handle.get(), &count));
+    std::vector<Stability> list;
+    list.reserve(count);
+    for (std::size_t index = 0; index < count; ++index) {
+      auto own = detail::sized<rustscape_stability>();
+      detail::check(rustscape_stability_list_get(handle.get(), index, &own));
+      list.push_back({own.frequency, own.k, own.delta, own.mu, own.mu_source,
+                      detail::number(own.available_gain), own.stable_gain});
+    }
+    return list;
+  }
+
+  /// The noise from a port to another: at each frequency if a simulation was asked for
+  /// noise, and at those of the noise data of a file.
+  std::vector<NoiseParameters> noise(std::size_t to = 2, std::size_t from = 1) const {
+    detail::Handle<rustscape_noise_list, rustscape_noise_list_release> handle;
+    detail::check(rustscape_network_list_noise(native(), to, from, handle.out()));
+    std::size_t count = 0;
+    detail::check(rustscape_noise_list_count(handle.get(), &count));
+    std::vector<NoiseParameters> list;
+    list.reserve(count);
+    for (std::size_t index = 0; index < count; ++index) {
+      auto own = detail::sized<rustscape_noise_parameters>();
+      detail::check(rustscape_noise_list_get(handle.get(), index, &own));
+      list.push_back({own.frequency, own.figure, own.minimum_figure, own.minimum,
+                      {own.best_source_real, own.best_source_imaginary}, own.resistance});
+    }
+    return list;
+  }
+
+  /// The same circuit for other references in ohms, one for each port or one for all.
+  Network renormalised(const std::vector<std::complex<double>> &references) const {
+    const detail::Parts own(references);
+    Network network;
+    detail::check(rustscape_network_renormalised(native(), own.real(), own.imaginary(),
+                                                 own.size(), network.handle_.out()));
+    return network;
+  }
+  /// Port 2 of this two-port connected with port 1 of the next one, without noise.
+  Network then(const Network &next) const {
+    Network network;
+    detail::check(rustscape_network_then(native(), next.native(), network.handle_.out()));
+    return network;
+  }
+
+  /// The text of a Touchstone file, with the noise of a two-port.
+  std::string text(const TouchstoneOptions &options = TouchstoneOptions()) const {
+    const rustscape_touchstone_options own = choices(options);
+    return detail::copy_text([&](char *text, std::size_t capacity, std::size_t *length) {
+      return rustscape_network_text(native(), &own, text, capacity, length);
+    });
+  }
+  /// Writes a Touchstone file, whose name should end in `.s2p` for two ports.
+  void save(const std::string &path, const TouchstoneOptions &options = TouchstoneOptions()) const {
+    const rustscape_touchstone_options own = choices(options);
+    detail::check(rustscape_network_save(native(), detail::text(path), &own));
+  }
+
+  /// Makes a component with this name for runs over time from a network that gives out no
+  /// power. It is causal and never gives out more energy than it got.
+  TimeModel over_time(const std::string &name, const TimeOptions &options = TimeOptions()) const {
+    rustscape_time_options own;
+    detail::check(rustscape_time_options_init(&own, sizeof own));
+    own.error = options.error.value_or(own.error);
+    own.poles = options.poles.value_or(own.poles);
+    own.gain = options.gain.value_or(own.gain);
+    detail::TimeModelHandle handle;
+    detail::check(
+        rustscape_network_over_time(native(), detail::text(name), &own, handle.out()));
+    return detail::read(handle);
+  }
+
+  const rustscape_network *native() const noexcept { return handle_.get(); }
+
+ private:
+  friend class Line;
+  friend class Simulation;
+  Network() = default;
+
+  /// Choices for the library. The original must stay alive.
+  static rustscape_touchstone_options choices(const TouchstoneOptions &options) {
+    rustscape_touchstone_options own;
+    detail::check(rustscape_touchstone_options_init(&own, sizeof own));
+    own.version = detail::text_or_null(options.version);
+    own.parameter = detail::text_or_null(options.parameter);
+    own.format = detail::text_or_null(options.format);
+    own.unit = detail::text_or_null(options.unit);
+    if (options.digits) {
+      // The library refuses a number that is too large, and 0 would be the default.
+      own.digits = *options.digits == 0 ? std::numeric_limits<std::size_t>::max()
+                                        : *options.digits;
+    }
+    return own;
+  }
+
+  detail::Handle<rustscape_network, rustscape_network_release> handle_;
+};
+
+/// What a part of a model such as `rf.two_port` does.
+struct NetworkFile {
+  /// The name of the part.
+  std::string component;
+  /// The network, which must stay alive.
+  const Network *network = nullptr;
+  /// The values at the ends of the network also count beyond its frequencies.
+  bool hold = false;
+  /// The temperature in K of a passive network without noise data.
+  std::optional<double> temperature = {};
+};
+
+/// How S-parameters are computed.
+struct RadioOptions {
+  /// Parts that do what networks say.
+  std::vector<NetworkFile> files = {};
+  /// Computes noise too.
+  bool noise = false;
+  /// Computes exact group delays too.
+  bool group_delay = false;
+  /// The temperature of parts with losses in K.
+  double temperature = 290.0;
+  /// Temperatures of single parts by their names.
+  std::vector<std::pair<std::string, double>> temperatures = {};
+};
+
+/// A board with strips. Lengths are in metres.
+struct Board {
+  /// The relative permittivity.
+  double permittivity = 1.0;
+  /// The thickness of the board, or the distance of both planes for strip lines.
+  double height = 0.0;
+  /// The thickness of the metal, 0 for a very thin one.
+  double thickness = 0.0;
+  double loss_tangent = 0.0;
+  /// The conductivity of the metal in S/m.
+  double conductivity = std::numeric_limits<double>::infinity();
+  /// The roughness of the metal, as its effective value.
+  double roughness = 0.0;
+};
+
+/// The losses of a line that is given by its impedances.
+struct LineLosses {
+  /// The resistance of each conductor in ohms for each metre.
+  double resistance = 0.0;
+  /// What the skin effect adds, in ohms for each metre and root of a hertz.
+  double skin = 0.0;
+  /// The conductance of each conductor in siemens for each metre.
+  double conductance = 0.0;
+  double loss_tangent = 0.0;
+  /// The frequency in Hz where it has this loss tangent.
+  double frequency = 1e9;
+};
+
+/// What a wave on a line does at one frequency.
+struct LineWave {
+  /// The impedance in ohms, without losses.
+  double impedance = 0.0;
+  /// The effective permittivity.
+  double permittivity = 0.0;
+  /// The attenuation by the metal and by the board in nepers for each metre. One neper is
+  /// 8.686 dB.
+  double conductor = 0.0;
+  double dielectric = 0.0;
+  /// The length of a wave in metres.
+  double wavelength = 0.0;
+};
+
+/// How closely a component for runs over time follows a line.
+struct LineOptions {
+  /// The highest frequency in Hz that matters. It is needed.
+  double highest = 0.0;
+  /// The frequency in Hz whose impedance and speed a line on a board has over time;
+  /// without it, the highest one.
+  std::optional<double> at = {};
+  /// The largest difference that an S-parameter may have.
+  std::optional<double> error = {};
+  /// The most poles of each mode.
+  std::optional<std::size_t> poles = {};
+};
+
+/// A line for radio circuits that is the same everywhere along its length. Lengths are in
+/// metres.
+class Line {
+ public:
+  /// A line on a board from its width. `kind` is `microstrip`, `coupled-microstrip`,
+  /// `stripline`, `coupled-stripline`, `coplanar` or `coplanar-backed`. The gap is that
+  /// between two strips, or on both sides of a coplanar one.
+  static Line on_board(const std::string &kind, const Board &board, double width,
+                       std::optional<double> gap = std::nullopt) {
+    const rustscape_board own = given(board);
+    Line line;
+    detail::check(rustscape_line_on_board(detail::text(kind), &own, width, detail::chosen(gap),
+                                          line.handle_.out()));
+    return line;
+  }
+  /// The line on a board that has an impedance in ohms at a frequency in Hz: a `microstrip`,
+  /// a `stripline`, or a `coupled-microstrip` for those of the even and of the odd mode.
+  static Line with_impedances(const std::string &kind, const Board &board,
+                              const std::vector<double> &impedances, double frequency) {
+    const rustscape_board own = given(board);
+    Line line;
+    detail::check(rustscape_line_with_impedances(detail::text(kind), &own, impedances.data(),
+                                                 impedances.size(), frequency,
+                                                 line.handle_.out()));
+    return line;
+  }
+  /// A line from its impedance in ohms and its effective permittivity, or from both numbers
+  /// of the even and then of the odd mode.
+  static Line uniform(const std::vector<double> &impedances,
+                      const std::vector<double> &permittivities,
+                      const LineLosses &losses = LineLosses()) {
+    if (impedances.size() != permittivities.size()) {
+      throw detail::simple_error("invalid-argument",
+                                 "each impedance needs one effective permittivity");
+    }
+    rustscape_line_losses own;
+    detail::check(rustscape_line_losses_init(&own, sizeof own));
+    own.resistance = losses.resistance;
+    own.skin = losses.skin;
+    own.conductance = losses.conductance;
+    own.loss_tangent = losses.loss_tangent;
+    own.frequency = losses.frequency;
+    Line line;
+    detail::check(rustscape_line_uniform(impedances.data(), permittivities.data(),
+                                         impedances.size(), &own, line.handle_.out()));
+    return line;
+  }
+
+  /// Its kind, or `uniform` if it was given by impedances.
+  std::string kind() const { return info().kind; }
+  /// The width of a strip, if it has one.
+  std::optional<double> width() const { return detail::number(info().width); }
+  /// The gap between two strips, or beside a coplanar one.
+  std::optional<double> gap() const { return detail::number(info().gap); }
+  /// The number of conductors.
+  std::size_t conductors() const { return info().conductor_count; }
+  /// How much longer a microstrip seems that ends open.
+  std::optional<double> open_end() const { return detail::number(info().open_end); }
+
+  /// The waves at a frequency in Hz: one, or the even and the odd mode of two conductors.
+  std::vector<LineWave> waves(double frequency) const {
+    std::vector<LineWave> list;
+    const std::size_t count = conductors();
+    for (std::size_t index = 0; index < count; ++index) {
+      auto own = detail::sized<rustscape_line_wave>();
+      detail::check(rustscape_line_wave_at(native(), frequency, index, &own));
+      list.push_back(
+          {own.impedance, own.permittivity, own.conductor, own.dielectric, own.wavelength});
+    }
+    return list;
+  }
+  /// Where formulas are used outside of their range between two frequencies in Hz.
+  std::vector<Message> warnings(double lowest, double highest) const {
+    detail::MessagesHandle handle;
+    detail::check(rustscape_line_warnings(native(), lowest, highest, handle.out()));
+    return detail::read(handle);
+  }
+
+  /// The S-parameters of a piece. Ports 1 and 2 are the near and the far end of the first
+  /// conductor, 3 and 4 those of the second. There is a reference in ohms for each port, or
+  /// one for all.
+  Network network(double length, const std::vector<double> &frequencies,
+                  const std::vector<std::complex<double>> &references = {50.0}) const {
+    const detail::Parts own(references);
+    Network network;
+    detail::check(rustscape_line_network(native(), length, frequencies.data(), frequencies.size(),
+                                         own.real(), own.imaginary(), own.size(),
+                                         network.handle_.out()));
+    return network;
+  }
+  /// Makes a component with this name for runs over time from a piece.
+  TimeModel over_time(const std::string &name, double length, const LineOptions &options) const {
+    rustscape_line_options own;
+    detail::check(rustscape_line_options_init(&own, sizeof own, options.highest));
+    own.at = detail::chosen(options.at);
+    own.error = options.error.value_or(own.error);
+    own.poles = options.poles.value_or(own.poles);
+    detail::TimeModelHandle handle;
+    detail::check(
+        rustscape_line_over_time(native(), detail::text(name), length, &own, handle.out()));
+    return detail::read(handle);
+  }
+
+  const rustscape_line *native() const noexcept { return handle_.get(); }
+
+ private:
+  Line() = default;
+
+  static rustscape_board given(const Board &board) {
+    rustscape_board own;
+    detail::check(rustscape_board_init(&own, sizeof own, board.permittivity, board.height));
+    own.thickness = board.thickness;
+    own.loss_tangent = board.loss_tangent;
+    own.conductivity = board.conductivity;
+    own.roughness = board.roughness;
+    return own;
+  }
+
+  rustscape_line_info info() const {
+    auto own = detail::sized<rustscape_line_info>();
+    detail::check(rustscape_line_get(native(), &own));
+    return own;
+  }
+
+  detail::Handle<rustscape_line, rustscape_line_release> handle_;
+};
+
+/// A wave for an input: `mean + amplitude cos(2 pi frequency t + phase)`, in the SI unit of
+/// the input and in radians.
+struct Drive {
+  std::string input;
+  double amplitude = 0.0;
+  double frequency = 0.0;
+  double phase = 0.0;
+  double mean = 0.0;
+};
+
+/// Which state that repeats to look for.
+struct PeriodicOptions {
+  /// The highest harmonic to keep, for all tones or for each. Without one, 20 with one tone
+  /// and 7 with two.
+  std::vector<std::uint32_t> harmonics = {};
+  /// Of the products of two tones, keeps those with `|a| + |b|` up to this number.
+  std::optional<std::uint32_t> order = {};
+  /// The variable that shows the oscillation of a model that oscillates by itself.
+  std::string oscillation = {};
+  /// Waves for inputs. Several for one input are added.
+  std::vector<Drive> drives = {};
+  /// How exact the equations are solved.
+  std::optional<double> tolerance = {};
+  /// The most iterations of one attempt.
+  std::optional<std::uint32_t> iterations = {};
+  /// Least number of moments in each period at which the equations are evaluated.
+  std::optional<std::uint32_t> points = {};
+};
+
+/// A product of tones at the frequency `a f1 + b f2`. A single number is a harmonic of one
+/// tone.
+struct Product {
+  Product(std::int32_t harmonic) noexcept : a(harmonic) {}  // NOLINT: meant to convert
+  Product(std::int32_t first, std::int32_t second) noexcept : a(first), b(second) {}
+
+  std::int32_t a = 0;
+  std::int32_t b = 0;
+};
+
+/// An error relative to how far a variable moves, and that variable.
+struct Share {
+  double value = 0.0;
+  std::string variable;
+};
+
+/// How well a periodic state was computed.
+struct PeriodicAccuracy {
+  /// The largest amplitude among the harmonics that were left out.
+  std::optional<Share> omitted;
+  /// By how much they would change an amplitude that was kept.
+  std::optional<Share> truncation;
+  /// By how much more moments in a period would change an amplitude.
+  std::optional<Share> aliasing;
+  /// The amplitude of the highest harmonics that were kept.
+  Share highest;
+  /// The largest error of an equation, relative to its terms. 0 if all
+  /// hold within the tolerance.
+  double residual = 0.0;
+};
+
+/// How far a run moved away from a periodic state in its first and in its last period.
+struct Followed {
+  Share first;
+  Share last;
+};
+
+/// A state that repeats, from `Simulation::periodic_state`.
+///
+/// It is a solution of the equations. There can be others, and it is not known whether a real
+/// system would stay in this one. Amplitudes are peak values: a variable is the sum of the
+/// real parts of `X exp(j 2 pi f t)`, so a cosine has the phase 0.
+class PeriodicState {
+ public:
+  /// The frequencies of the tones in Hz. That of an oscillator was found.
+  Numbers tones() const {
+    const double *data = nullptr;
+    std::size_t count = 0;
+    detail::check(rustscape_periodic_state_tones(native(), &data, &count));
+    return Numbers(data, count);
+  }
+  /// The products that were kept with their frequencies in Hz, which rise. The first is the
+  /// mean.
+  std::vector<std::pair<Product, double>> products() const {
+    std::size_t count = 0;
+    detail::check(rustscape_periodic_state_product_count(native(), &count));
+    std::vector<std::pair<Product, double>> list;
+    list.reserve(count);
+    for (std::size_t index = 0; index < count; ++index) {
+      Product product(0);
+      double frequency = 0.0;
+      detail::check(rustscape_periodic_state_product(native(), index, &product.a, &product.b,
+                                                     &frequency));
+      list.emplace_back(product, frequency);
+    }
+    return list;
+  }
+  /// The names of all variables that have a spectrum.
+  std::vector<std::string> names() const {
+    return detail::ask(rustscape_periodic_state_names, native());
+  }
+  /// The SI unit of a variable.
+  std::string unit(const std::string &name) const {
+    const char *own = detail::text(name);
+    return detail::copy_text([&](char *text, std::size_t capacity, std::size_t *length) {
+      return rustscape_periodic_state_unit(native(), own, text, capacity, length);
+    });
+  }
+
+  /// The amplitudes of a variable for all products.
+  std::vector<std::complex<double>> spectrum(const std::string &name,
+                                             const std::string &unit = {}) const {
+    const char *own = detail::text(name);
+    const char *wanted = detail::text_or_null(unit);
+    return detail::copy_complex([&](double *real, double *imaginary, std::size_t capacity,
+                                    std::size_t *count) {
+      return rustscape_periodic_state_spectrum(native(), own, wanted, real, imaginary, capacity,
+                                               count);
+    });
+  }
+  /// The amplitude of one product in a variable.
+  std::complex<double> amplitude(const std::string &name, Product product,
+                                 const std::string &unit = {}) const {
+    double real = 0.0;
+    double imaginary = 0.0;
+    detail::check(rustscape_periodic_state_amplitude(native(), detail::text(name), product.a,
+                                                     product.b, detail::text_or_null(unit), &real,
+                                                     &imaginary));
+    return {real, imaginary};
+  }
+  /// The value of a variable at a time in seconds.
+  double value(const std::string &name, double time, const std::string &unit = {}) const {
+    double value = 0.0;
+    detail::check(rustscape_periodic_state_value(native(), detail::text(name), time,
+                                                 detail::text_or_null(unit), &value));
+    return value;
+  }
+  /// A variable over one period of the slowest tone: times and values.
+  std::pair<std::vector<double>, std::vector<double>> waveform(const std::string &name,
+                                                               std::uint32_t points = 200,
+                                                               const std::string &unit = {}) const {
+    std::vector<double> times(points);
+    std::vector<double> values(points);
+    detail::check(rustscape_periodic_state_waveform(native(), detail::text(name),
+                                                    detail::text_or_null(unit), points,
+                                                    times.data(), values.data()));
+    return {std::move(times), std::move(values)};
+  }
+  /// The mean power in W of a voltage and a current for all products.
+  std::vector<double> power(const std::string &across, const std::string &through) const {
+    const char *first = detail::text(across);
+    const char *second = detail::text(through);
+    return detail::copy([&](double *list, std::size_t capacity, std::size_t *count) {
+      return rustscape_periodic_state_power(native(), first, second, list, capacity, count);
+    });
+  }
+  /// The amplitude of a product in one variable divided by that of a product in another, in
+  /// SI units: the gain of an amplifier or of a conversion.
+  std::complex<double> gain(const std::string &output, Product to, const std::string &input,
+                            Product from) const {
+    double real = 0.0;
+    double imaginary = 0.0;
+    detail::check(rustscape_periodic_state_gain(native(), detail::text(output), to.a, to.b,
+                                                detail::text(input), from.a, from.b, &real,
+                                                &imaginary));
+    return {real, imaginary};
+  }
+
+  /// How well the state was computed.
+  PeriodicAccuracy accuracy() const {
+    auto own = detail::sized<rustscape_periodic_accuracy>();
+    detail::check(rustscape_periodic_state_accuracy(native(), &own));
+    const auto share = [](double value, const char *variable) -> std::optional<Share> {
+      return value == value ? std::optional<Share>(made(value, variable)) : std::nullopt;
+    };
+    return {share(own.omitted, own.omitted_variable),
+            share(own.truncation, own.truncation_variable),
+            share(own.aliasing, own.aliasing_variable),
+            made(own.highest, own.highest_variable), own.residual};
+  }
+  /// What may be wrong with the state.
+  std::vector<Message> warnings() const {
+    return detail::ask(rustscape_periodic_state_warnings, native());
+  }
+
+  const rustscape_periodic_state *native() const noexcept { return handle_.get(); }
+
+ private:
+  friend class Simulation;
+  PeriodicState() = default;
+
+  static Share made(double value, const char *variable) {
+    return {value, variable == nullptr ? "" : variable};
+  }
+
+  detail::Handle<rustscape_periodic_state, rustscape_periodic_state_release> handle_;
+};
+
 struct OperatingPoint;
 
 namespace detail {
@@ -2577,6 +3331,78 @@ class Simulation {
     std::int32_t started = 0;
     detail::check(rustscape_simulation_is_started(native(), &started));
     return started != 0;
+  }
+
+  /// The network between the ports of the model for small changes around the present
+  /// values, at frequencies in Hz that rise. `operating_point()` gives a point at rest.
+  ///
+  /// A port is a component `rf.port` of the package `rf`, or another one with the
+  /// parameters `port_number` and `R`.
+  Network s_parameters(const std::vector<double> &frequencies,
+                       const RadioOptions &options = RadioOptions()) const {
+    std::vector<rustscape_radio_file> files;
+    for (const NetworkFile &file : options.files) {
+      rustscape_radio_file own{};
+      own.component = detail::text(file.component);
+      own.network = file.network == nullptr ? nullptr : file.network->native();
+      own.hold = file.hold ? 1 : 0;
+      own.temperature = detail::chosen(file.temperature);
+      files.push_back(own);
+    }
+    std::vector<rustscape_part_temperature> temperatures;
+    for (const auto &[component, temperature] : options.temperatures) {
+      temperatures.push_back({detail::text(component), temperature});
+    }
+    rustscape_radio_options own;
+    detail::check(rustscape_radio_options_init(&own, sizeof own));
+    own.files = files.data();
+    own.file_count = files.size();
+    own.noise = options.noise ? 1 : 0;
+    own.group_delay = options.group_delay ? 1 : 0;
+    own.temperature = options.temperature;
+    own.temperatures = temperatures.data();
+    own.temperature_count = temperatures.size();
+    Network network;
+    detail::check(rustscape_simulation_s_parameters(native(), frequencies.data(),
+                                                    frequencies.size(), &own,
+                                                    network.handle_.out()));
+    return network;
+  }
+
+  /// Finds a state that repeats with one frequency in Hz or two, by harmonic balance with
+  /// the present inputs and parameters. For an oscillator, the frequency is a guess.
+  PeriodicState periodic_state(const std::vector<double> &tones,
+                               const PeriodicOptions &options = PeriodicOptions()) const {
+    std::vector<rustscape_drive> drives;
+    for (const Drive &drive : options.drives) {
+      drives.push_back({detail::text(drive.input), drive.amplitude, drive.frequency, drive.phase,
+                        drive.mean});
+    }
+    rustscape_periodic_request own;
+    detail::check(rustscape_periodic_request_init(&own, sizeof own));
+    own.tones = tones.data();
+    own.tone_count = tones.size();
+    own.harmonics = options.harmonics.data();
+    own.harmonic_count = options.harmonics.size();
+    own.drives = drives.data();
+    own.drive_count = drives.size();
+    own.oscillation = detail::text_or_null(options.oscillation);
+    own.order = options.order.value_or(own.order);
+    own.iterations = options.iterations.value_or(own.iterations);
+    own.tolerance = options.tolerance.value_or(own.tolerance);
+    own.points = options.points.value_or(own.points);
+    PeriodicState state;
+    detail::check(rustscape_simulation_periodic_state(native(), &own, state.handle_.out()));
+    return state;
+  }
+
+  /// Runs the model over time from a state for some periods. If the difference grows, a
+  /// real system would leave the state. The simulation stays as it is.
+  Followed follow_periodic(const PeriodicState &state, std::uint32_t periods) const {
+    auto own = detail::sized<rustscape_followed>();
+    detail::check(rustscape_simulation_follow_periodic(native(), state.native(), periods, &own));
+    return {PeriodicState::made(own.first, own.first_variable),
+            PeriodicState::made(own.last, own.last_variable)};
   }
 
   /// The present value of a variable, input or adjustable parameter.

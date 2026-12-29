@@ -70,6 +70,39 @@ fn an_input_follows_a_wave() {
 }
 
 #[test]
+fn waves_for_one_input_are_added() {
+    let model = scape(&["component law
+        inputs
+            u = {0, 'V'};
+        end
+        variables
+            v = {0, 'V'};
+            w = {0, 'V'};
+        end
+        equations
+            v == u + {0.1, '1/V^2'} * u^3;
+            der(w) == (u - w)/{1, 'ms'};
+        end
+    end"]);
+    let wave = |mean, amplitude, frequency| Drive {
+        input: "u".into(),
+        mean,
+        amplitude,
+        frequency,
+        phase: 0.0,
+    };
+    let request = Request::two_tones(50.0, 63.0);
+    let request = request.with_drive(wave(0.25, 0.5, 50.0)).with_drive(wave(-0.25, 0.2, 63.0));
+    let state = found(&model, &request);
+    near(state.amplitude("u", [1, 0]).unwrap().re, 0.5, 1e-9);
+    near(state.amplitude("u", [0, 1]).unwrap().re, 0.2, 1e-9);
+    // 3/4 a3 A^2 B of the product of third order.
+    near(state.amplitude("v", [2, -1]).unwrap().re, 0.75 * 0.1 * 0.25 * 0.2, 1e-9);
+    let followed = common::good(state.follow(&model, 2));
+    assert!(followed.last.value < 1e-3, "{followed:?}");
+}
+
+#[test]
 fn a_junction_that_opens_far_from_the_operating_point_is_no_obstacle() {
     // At rest, the transistor takes a billionth of what flows when it holds the voltage.
     let circuit = netlist(

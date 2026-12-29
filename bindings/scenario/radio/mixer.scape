@@ -1,0 +1,21 @@
+component mixer
+    % An amplifier whose limit two signals reach together.
+    inputs
+        signal = {0, 'V'};
+        carrier = {0, 'V'};
+    end
+    components(ExternalAccess = observe)
+        first = gate(port_number = 1);
+        second = gate(port_number = 2);
+        amplifier = stage;
+        output = gate(port_number = 3);
+        ground = foundation.electrical.elements.reference;
+    end
+    connections
+        connect(signal, first.e);
+        connect(carrier, second.e);
+        connect(first.p, second.p, amplifier.p1);
+        connect(amplifier.p2, output.p);
+        connect(first.n, second.n, amplifier.n, output.n, ground.V);
+    end
+end

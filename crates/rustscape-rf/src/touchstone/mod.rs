@@ -81,7 +81,12 @@ impl FrequencyUnit {
         }
     }
 
-    fn name(self) -> &'static str {
+    /// All units.
+    pub const ALL: [Self; 4] = [Self::Hertz, Self::Kilohertz, Self::Megahertz, Self::Gigahertz];
+
+    /// Its name in files, such as `MHz`.
+    #[must_use]
+    pub fn name(self) -> &'static str {
         match self {
             Self::Hertz => "Hz",
             Self::Kilohertz => "kHz",
@@ -92,7 +97,12 @@ impl FrequencyUnit {
 }
 
 impl Format {
-    fn name(self) -> &'static str {
+    /// All formats.
+    pub const ALL: [Self; 3] = [Self::RealImaginary, Self::MagnitudeAngle, Self::DecibelAngle];
+
+    /// Its name in files: `RI`, `MA` or `DB`.
+    #[must_use]
+    pub fn name(self) -> &'static str {
         match self {
             Self::RealImaginary => "RI",
             Self::MagnitudeAngle => "MA",
@@ -136,7 +146,12 @@ fn polar(size: f64, degrees: f64) -> Complex {
 }
 
 impl Parameter {
-    fn name(self) -> &'static str {
+    /// All kinds.
+    pub const ALL: [Self; 5] = [Self::S, Self::Y, Self::Z, Self::H, Self::G];
+
+    /// Its name in files, which is one letter.
+    #[must_use]
+    pub fn name(self) -> &'static str {
         match self {
             Self::S => "S",
             Self::Y => "Y",
@@ -157,7 +172,11 @@ impl Parameter {
     }
 
     /// The network for matrices with numbers of this kind.
-    fn network(
+    ///
+    /// # Errors
+    ///
+    /// Fails like [`Network::new`], and if there are no S-parameters for them.
+    pub fn network(
         self,
         frequencies: Vec<f64>,
         references: Vec<Complex>,
@@ -173,7 +192,11 @@ impl Parameter {
     }
 
     /// The matrices of this kind that belong to a network.
-    fn matrices(self, network: &Network) -> Result<Vec<Matrix>, Diagnostic> {
+    ///
+    /// # Errors
+    ///
+    /// Fails if the network has none, and for H and G if it has not two ports.
+    pub fn matrices(self, network: &Network) -> Result<Vec<Matrix>, Diagnostic> {
         let hybrids = |inverse: bool| {
             // From A, B, C and D, whose current leaves port 2.
             let one = |(own, frequency): (&Matrix, &f64)| {

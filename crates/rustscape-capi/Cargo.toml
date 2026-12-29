@@ -15,8 +15,13 @@ name = "rustscape_c"
 crate-type = ["cdylib", "staticlib"]
 doctest = false
 
+[features]
+default = ["periodic"]
+# States that repeat, with the solver of Ohmic. Without it, looking for one fails.
+periodic = ["rustscape/periodic"]
+
 [dependencies]
-rustscape = { workspace = true, features = ["arrow", "foreign", "water"] }
+rustscape = { workspace = true, features = ["arrow", "foreign", "rf", "water"] }
 
 [lints]
 workspace = true

@@ -17,16 +17,21 @@ mod files;
 mod fit;
 mod fmt;
 mod generate;
+mod line;
 mod mixed;
 mod netlist;
+mod networks;
 mod optimise;
 mod osdi;
 mod package;
+mod periodic;
 mod quantity;
+mod radio;
 mod realtime;
 mod report;
 mod run;
 mod test;
+mod touchstone;
 mod unit;
 mod watch;
 mod waves;
@@ -72,7 +77,7 @@ impl From<rustscape::session::Error> for Refusal {
 /// Stack for the work, the same on every system.
 const STACK: usize = 64 << 20;
 
-const COMMANDS: [&Command; 20] = [
+const COMMANDS: [&Command; 24] = [
     &check::COMMAND,
     &run::COMMAND,
     &test::COMMAND,
@@ -81,6 +86,10 @@ const COMMANDS: [&Command; 20] = [
     &fit::COMMAND,
     &explain::COMMAND,
     &why::COMMAND,
+    &radio::COMMAND,
+    &periodic::COMMAND,
+    &touchstone::COMMAND,
+    &line::COMMAND,
     &realtime::COMMAND,
     &generate::COMMAND,
     &export::COMMAND,

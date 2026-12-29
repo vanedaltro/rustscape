@@ -74,7 +74,7 @@ pub struct Accuracy {
     /// of the highest order count, unless only the first harmonic of a tone is kept.
     pub highest: Share,
     /// The largest error of an equation of the model, relative to its terms, when the
-    /// state is put into it.
+    /// state is put into it. 0 if all of them hold within the tolerance.
     pub residual: f64,
 }
 
@@ -112,7 +112,7 @@ pub struct PeriodicState {
 impl PeriodicState {
     pub(crate) fn new(
         model: Arc<CompiledModel>,
-        solution: Solution,
+        mut solution: Solution,
         tones: Vec<Tone>,
         begins: f64,
         drives: Vec<Drive>,
@@ -123,6 +123,12 @@ impl PeriodicState {
             (0..model.symbol_count()).map(|k| (model.name(model.symbol_at(k)), k)).collect();
         for (name, symbol) in &model.runtime().inputs {
             names.entry(name.clone()).or_insert(symbol.index());
+        }
+        for drive in &drives {
+            if let Some(symbol) = names.get(&drive.input) {
+                let waves = drives.iter().filter(|own| own.input == drive.input);
+                solution.symbols[*symbol] = Some(solution.waves(waves));
+            }
         }
         Self { model, solution, tones, begins, drives, accuracy, warnings, names }
     }
@@ -282,9 +288,16 @@ impl PeriodicState {
             own[info.element as usize] = value;
         }
         let mut experiment = experiment.clone();
-        for drive in &self.drives {
-            let own = drive.clone();
-            let wave = InputFunction::continuous(Arc::new(move |time| Ok(own.value(time))));
+        for (k, drive) in self.drives.iter().enumerate() {
+            if self.drives[..k].iter().any(|own| own.input == drive.input) {
+                continue;
+            }
+            let of_it = self.drives[k..].iter().filter(|own| own.input == drive.input);
+            let all: Vec<Drive> = of_it.cloned().collect();
+            let sum = move |time| Ok(all.iter().map(|own| own.value(time)).sum());
+            let wave = InputFunction::continuous(Arc::new(sum));
+            // A constant for the same input would take the place of the wave.
+            experiment.values.retain(|(name, _)| *name != drive.input);
             experiment = experiment.with_input(&drive.input, wave);
         }
         let mut run = experiment.simulator()?;

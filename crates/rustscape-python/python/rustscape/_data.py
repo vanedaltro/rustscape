@@ -12,9 +12,10 @@ if TYPE_CHECKING:
     import numpy as np
     from numpy.typing import ArrayLike, NDArray
 
-    from ._native import Results, Simulation
+    from ._native import Network, Results, Simulation
 
     _Floats = NDArray[np.float64]
+    _Complexes = NDArray[np.complex128]
 
 
 @dataclass(frozen=True)
@@ -522,6 +523,153 @@ class FrequencyResponse:
         """The response as complex numbers."""
         result: NDArray[np.complex128] = self.real + 1j * self.imaginary
         return result
+
+
+@dataclass(frozen=True)
+class NetworkFile:
+    """What a part such as `rf.two_port` does.
+
+    With `hold`, the values at the ends of the network also count beyond its frequencies,
+    where the analysis fails otherwise. `temperature` is that of a passive network without
+    noise data in K.
+    """
+
+    network: Network
+    hold: bool = False
+    temperature: float | None = None
+
+
+@dataclass(frozen=True, eq=False)
+class Stability:
+    """The stability of a two-port at frequencies in Hz.
+
+    `k` is the factor of Rollett and `delta` the size of the determinant of the
+    S-parameters. If `mu` is above 1, no passive parts at the ports can cause oscillation
+    at that frequency; `mu_source` says the same from the other side. `available_gain` is
+    the largest gain with both ports matched, NaN if `mu` is not above 1, and
+    `stable_gain` is `|S21/S12|`. Gains are ratios of powers.
+    """
+
+    frequencies: _Floats
+    k: _Floats
+    delta: _Floats
+    mu: _Floats
+    mu_source: _Floats
+    available_gain: _Floats
+    stable_gain: _Floats
+
+
+@dataclass(frozen=True, eq=False)
+class NoiseParameters:
+    """The noise that a two-port adds at frequencies in Hz, for a source with 290 K.
+
+    `figure` is the noise figure in decibels for a source with the reference of the port,
+    and `minimum_figure` that for the best source. `minimum` is the latter as a ratio,
+    `best_source` the reflection of the best source, and `resistance` the equivalent noise
+    resistance in ohms.
+    """
+
+    frequencies: _Floats
+    figure: _Floats
+    minimum_figure: _Floats
+    minimum: _Floats
+    best_source: _Complexes
+    resistance: _Floats
+
+
+@dataclass(frozen=True)
+class TimeModel:
+    """A component for runs over time, as `str` gives it too.
+
+    `error` is the largest difference of an S-parameter from what the component stands
+    for, at the frequency `worst` in Hz. `states` counts its states, and `delays` has the
+    delay of each mode of a line in seconds.
+    """
+
+    text: str
+    error: float
+    worst: float
+    states: int
+    delays: list[float]
+
+    def __str__(self) -> str:
+        return self.text
+
+
+@dataclass(frozen=True)
+class Board:
+    """A board with strips.
+
+    `height` is the thickness of the board in metres, or the distance of both planes for
+    strip lines. `thickness` is that of the metal, 0 for a very thin one, `conductivity`
+    is in S/m, and `roughness` is the effective value in metres.
+    """
+
+    permittivity: float
+    height: float
+    thickness: float = 0.0
+    loss_tangent: float = 0.0
+    conductivity: float = float("inf")
+    roughness: float = 0.0
+
+
+@dataclass(frozen=True)
+class LineWave:
+    """What a wave on a line does at one frequency.
+
+    `impedance` is in ohms and without losses, and `permittivity` the effective one.
+    `conductor` and `dielectric` are the attenuation by the metal and by the board in
+    nepers for each metre; one neper is 8.686 dB. `wavelength` is in metres.
+    """
+
+    impedance: float
+    permittivity: float
+    conductor: float
+    dielectric: float
+    wavelength: float
+
+
+@dataclass(frozen=True)
+class Drive:
+    """A wave for an input: `mean + amplitude cos(2 pi frequency t + phase)`.
+
+    Values are in the SI unit of the input, and `phase` is in radians. Several waves for
+    one input are added.
+    """
+
+    input: str
+    amplitude: float
+    frequency: float
+    phase: float = 0.0
+    mean: float = 0.0
+
+
+@dataclass(frozen=True)
+class PeriodicAccuracy:
+    """How well a periodic state was computed.
+
+    Each error is relative to how far a variable moves, with the name of the variable
+    where it is, or None if it is not known: `omitted` is the largest amplitude among the
+    harmonics that were left out, `truncation` how much they would change those that were
+    kept, `aliasing` how much more moments in a period would change them, and `highest`
+    the amplitude of the highest harmonics that were kept. `residual` is the largest error
+    of an equation, relative to its terms, and 0 if all hold within the tolerance.
+    """
+
+    omitted: tuple[float, str] | None
+    truncation: tuple[float, str] | None
+    aliasing: tuple[float, str] | None
+    highest: tuple[float, str]
+    residual: float
+
+
+@dataclass(frozen=True)
+class Followed:
+    """The largest difference of a run from a periodic state in its `first` and in its
+    `last` period, relative to how far a variable moves, each with that variable."""
+
+    first: tuple[float, str]
+    last: tuple[float, str]
 
 
 @dataclass(frozen=True, eq=False)

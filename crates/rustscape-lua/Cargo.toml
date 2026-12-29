@@ -15,12 +15,15 @@ crate-type = ["cdylib", "rlib"]
 # One feature selects the Lua version. Without one the crate is empty, so that
 # the workspace needs no Lua. `build.lua` chooses the feature.
 [features]
+default = ["periodic"]
 lua54 = ["dep:mlua", "dep:rustscape", "mlua/lua54"]
 luajit = ["dep:mlua", "dep:rustscape", "mlua/luajit"]
+# States that repeat, with the solver of Ohmic. Without it, looking for one fails.
+periodic = ["rustscape?/periodic"]
 
 [dependencies]
 mlua = { version = "0.12.3", default-features = false, features = ["module"], optional = true }
-rustscape = { workspace = true, features = ["arrow", "foreign", "water"], optional = true }
+rustscape = { workspace = true, features = ["arrow", "foreign", "rf", "water"], optional = true }
 
 [lints]
 workspace = true

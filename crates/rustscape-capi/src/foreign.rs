@@ -134,6 +134,9 @@ impl Numbers {
 pub struct Items<T>(*const T);
 
 impl<T: Copy> Items<T> {
+    /// No list.
+    pub const NONE: Self = Self(ptr::null());
+
     /// The entries.
     pub fn get(&self, count: usize, what: &str) -> Outcome<&[T]> {
         array(self.0, count, what)
@@ -441,6 +444,11 @@ records! {
     crate::fit::rustscape_fit_options { .. confidence }
     crate::fit::rustscape_fit_outcome { .. evaluations }
     crate::fit::rustscape_residual { .. computed }
+    crate::line::rustscape_board { .. roughness }
+    crate::line::rustscape_line_info { .. open_end }
+    crate::line::rustscape_line_losses { .. frequency }
+    crate::line::rustscape_line_options { .. poles }
+    crate::line::rustscape_line_wave { .. wavelength }
     crate::list::rustscape_channel { .. si_unit }
     crate::list::rustscape_signature { .. result }
     crate::list::rustscape_matrix { .. values }
@@ -452,6 +460,12 @@ records! {
     crate::unit::rustscape_unit_options { .. time_limit }
     crate::message::rustscape_message { .. place_count }
     crate::message::rustscape_place { .. text }
+    crate::network::rustscape_noise_parameters { .. resistance }
+    crate::network::rustscape_radio_options { .. temperature_count }
+    crate::network::rustscape_stability { .. stable_gain }
+    crate::network::rustscape_time_model_info { .. delay_count }
+    crate::network::rustscape_time_options { .. gain }
+    crate::network::rustscape_touchstone_options { .. digits }
     crate::noise::rustscape_noise_source { .. value_count }
     crate::options::rustscape_compile_options { .. input_derivative_count .. rotating_count }
     crate::options::rustscape_options { .. memory_limit .. threads }
@@ -466,6 +480,9 @@ records! {
     crate::optimise::rustscape_optimum_summary { .. coverage }
     crate::optimise::rustscape_search_progress { .. kept }
     crate::output::rustscape_model_message { .. text }
+    crate::periodic::rustscape_followed { .. last_variable }
+    crate::periodic::rustscape_periodic_accuracy { .. residual }
+    crate::periodic::rustscape_periodic_request { .. reserved }
     crate::point::rustscape_equation { .. relative_error }
     crate::point::rustscape_quantity { .. value }
     crate::point::rustscape_trim_request { .. free }

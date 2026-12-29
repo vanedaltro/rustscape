@@ -76,6 +76,35 @@ pub(super) fn from_si(
     Ok(unit.from_si(value, kind))
 }
 
+/// Like [`from_si`], for a difference or an amplitude, to which no offset applies.
+#[cfg(feature = "periodic")]
+pub(super) fn amplitude_from_si(
+    name: &str,
+    own: &Unit,
+    value: f64,
+    unit: Option<&str>,
+) -> Result<f64, Diagnostic> {
+    let Some(unit) = unit else { return Ok(value) };
+    let (unit, _) = fitting(name, own, unit)?;
+    Ok(unit.from_si(value, Temperature::Difference))
+}
+
+/// A number with a unit like another one, or without one in SI units, as on the command
+/// line: `quantity("1.1 mm", "m")` is 0.0011, and `quantity("20 degC", "K")` is 293.15.
+///
+/// # Errors
+///
+/// Fails if the text is not such a number.
+pub fn quantity(text: &str, like: &str) -> Outcome<f64> {
+    let wrong = || {
+        let message = format!("`{text}` is not a number in `{like}` or a unit like it");
+        Diagnostic::error("invalid-value", message)
+    };
+    let own = read_as(text, parse(like)?.dimension(), Temperature::Absolute).ok_or_else(wrong)?;
+    // The last digit, which conversion spoils, is rounded.
+    Ok(format!("{own:.14e}").parse().map_err(|_| wrong())?)
+}
+
 /// A time such as `2 ms`, or in seconds such as `0.002`, as on the command line.
 ///
 /// # Errors
@@ -130,6 +159,10 @@ fn read_seconds(text: &str) -> Option<f64> {
 
 /// A number with a unit of a dimension, or without one in SI units.
 fn read(text: &str, dimension: Dimension) -> Option<f64> {
+    read_as(text, dimension, Temperature::Difference)
+}
+
+fn read_as(text: &str, dimension: Dimension, kind: Temperature) -> Option<f64> {
     let text = text.trim();
     // The longest number wins: the `e` of `1e3 s` belongs to it.
     let ends = (1..=text.len()).rev().filter(|end| text.is_char_boundary(*end));
@@ -140,7 +173,9 @@ fn read(text: &str, dimension: Dimension) -> Option<f64> {
         return Some(number);
     }
     let unit = registry().parse(unit).ok()?;
-    (unit.dimension() == dimension).then(|| unit.to_si(number, Temperature::Difference))
+    // The names of differences begin with `delta`.
+    let kind = if unit.to_string().starts_with("delta") { Temperature::Difference } else { kind };
+    (unit.dimension() == dimension).then(|| unit.to_si(number, kind))
 }
 
 /// A number with a unit like `like`. The last digit, which conversion spoils, is
@@ -184,6 +219,16 @@ mod tests {
             };
             assert!(close, "`{text}` is {found:?}");
         }
+    }
+
+    #[test]
+    fn quantities_have_units_like_another() {
+        let read = |text: &str, like: &str| super::quantity(text, like).ok();
+        assert_eq!(read("1.1 mm", "m"), Some(0.0011));
+        assert_eq!(read("20 degC", "K"), Some(293.15));
+        assert_eq!(read("58 MS/m", "S/m"), Some(5.8e7));
+        assert_eq!(read("50", "Ohm"), Some(50.0));
+        assert_eq!(read("50 V", "Ohm"), None);
     }
 
     #[test]

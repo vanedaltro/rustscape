@@ -1684,6 +1684,426 @@ static void why(const rustscape_compiled *compiled) {
   must(rustscape_simulation_release(run));
 }
 
+/* Writes complex numbers as two columns. */
+static void write_complex(const char *name, const double *real, const double *imaginary,
+                          size_t count) {
+  char column[64];
+  snprintf(column, sizeof column, "%s.real", name);
+  write_column(column, real, count);
+  snprintf(column, sizeof column, "%s.imaginary", name);
+  write_column(column, imaginary, count);
+}
+
+static void write_element(const rustscape_network *network, const char *name,
+                          const char *parameter, size_t to, size_t from) {
+  double real[16], imaginary[16];
+  size_t count = 0;
+  must(rustscape_network_element(network, parameter, to, from, real, imaginary, 16, &count));
+  write_complex(name, real, imaginary, count);
+}
+
+/* Each line that is not empty. */
+static void write_component_text(const char *text) {
+  while (*text != '\0') {
+    const size_t length = strcspn(text, "\n");
+    if (length > 0) {
+      fprintf(record, "text line %.*s\n", (int)length, text);
+    }
+    text += length + (text[length] == '\n');
+  }
+}
+
+/* Writes the codes of messages and releases them. */
+static void write_codes(rustscape_messages *messages) {
+  size_t count = 0, index;
+  must(rustscape_messages_count(messages, &count));
+  for (index = 0; index < count; ++index) {
+    rustscape_message own;
+    own.size = sizeof own;
+    must(rustscape_messages_get(messages, index, &own));
+    fprintf(record, "text warning %s\n", word(own.code));
+  }
+  must(rustscape_messages_release(messages));
+}
+
+/* Writes the code of the error with which a call failed. */
+static void write_failure(rustscape_status status) {
+  rustscape_error *error = NULL;
+  rustscape_error_info info;
+  if (status == RUSTSCAPE_STATUS_OK) {
+    return;
+  }
+  must(rustscape_last_error(&error));
+  info.size = sizeof info;
+  must(rustscape_error_get(error, &info));
+  fprintf(record, "text error %s\n", info.code);
+  must(rustscape_error_release(error));
+}
+
+/* Writes a component for runs over time and releases it. */
+static void write_component(rustscape_time_model *model) {
+  rustscape_time_model_info info;
+  info.size = sizeof info;
+  must(rustscape_time_model_get(model, &info));
+  write_component_text(info.text);
+  write_value("error", info.error);
+  write_value("worst", info.worst);
+  write_value("states", (double)info.states);
+  write_column("delays", info.delays, info.delay_count);
+  must(rustscape_time_model_release(model));
+}
+
+static rustscape_simulation *load_radio(const char *directory, const char *component) {
+  rustscape_project *project = NULL;
+  rustscape_model *model = NULL;
+  rustscape_compiled *compiled = NULL;
+  rustscape_simulation *run = NULL;
+  rustscape_options options;
+  must(rustscape_project_open(in(directory, "radio"), &project));
+  must(rustscape_project_model(project, component, NULL, NULL, 0, &model));
+  must(rustscape_model_compile(model, NULL, &compiled));
+  must(rustscape_options_init(&options, sizeof options));
+  options.stop = 1.0;
+  must(rustscape_compiled_simulate(compiled, &options, &run));
+  must(rustscape_compiled_release(compiled));
+  must(rustscape_model_release(model));
+  must(rustscape_project_release(project));
+  return run;
+}
+
+static void write_stability(const rustscape_network *network) {
+  rustscape_stability_list *list = NULL;
+  double columns[6][4];
+  size_t count = 0, index;
+  must(rustscape_network_list_stability(network, &list));
+  must(rustscape_stability_list_count(list, &count));
+  for (index = 0; index < count && index < 4; ++index) {
+    rustscape_stability own;
+    own.size = sizeof own;
+    must(rustscape_stability_list_get(list, index, &own));
+    columns[0][index] = own.k;
+    columns[1][index] = own.delta;
+    columns[2][index] = own.mu;
+    columns[3][index] = own.mu_source;
+    columns[4][index] = known(own.available_gain);
+    columns[5][index] = own.stable_gain;
+  }
+  write_column("k", columns[0], count);
+  write_column("delta", columns[1], count);
+  write_column("mu", columns[2], count);
+  write_column("mu_source", columns[3], count);
+  write_column("available", columns[4], count);
+  write_column("stable", columns[5], count);
+  must(rustscape_stability_list_release(list));
+}
+
+static void write_noise(const rustscape_network *network) {
+  rustscape_noise_list *list = NULL;
+  double columns[6][4];
+  size_t count = 0, index;
+  must(rustscape_network_list_noise(network, 2, 1, &list));
+  must(rustscape_noise_list_count(list, &count));
+  for (index = 0; index < count && index < 4; ++index) {
+    rustscape_noise_parameters own;
+    own.size = sizeof own;
+    must(rustscape_noise_list_get(list, index, &own));
+    columns[0][index] = own.figure;
+    columns[1][index] = own.minimum_figure;
+    columns[2][index] = own.minimum;
+    columns[3][index] = own.best_source_real;
+    columns[4][index] = own.best_source_imaginary;
+    columns[5][index] = own.resistance;
+  }
+  write_column("figure", columns[0], count);
+  write_column("minimum_figure", columns[1], count);
+  write_column("minimum", columns[2], count);
+  write_complex("best", columns[3], columns[4], count);
+  write_column("resistance", columns[5], count);
+  must(rustscape_noise_list_release(list));
+}
+
+/* The network of the section `radio`. */
+static rustscape_network *analyse(const char *directory, const rustscape_network *file) {
+  static const double frequencies[] = {0.5e9, 1.25e9, 3e9, 5e9};
+  rustscape_simulation *run = load_radio(directory, "front"), *rest = NULL;
+  rustscape_network *network = NULL;
+  rustscape_radio_options options;
+  rustscape_radio_file part;
+  rustscape_part_temperature cold;
+  must(rustscape_simulation_operating_point(run, &rest, NULL));
+  part.component = "filter";
+  part.network = file;
+  part.hold = 1;
+  part.reserved = 0;
+  part.temperature = 0.0;
+  cold.component = "amplifier.entry";
+  cold.temperature = 77.0;
+  must(rustscape_radio_options_init(&options, sizeof options));
+  options.files = &part;
+  options.file_count = 1;
+  options.noise = 1;
+  options.group_delay = 1;
+  options.temperature = 300.0;
+  options.temperatures = &cold;
+  options.temperature_count = 1;
+  must(rustscape_simulation_s_parameters(rest, frequencies, 4, &options, &network));
+  must(rustscape_simulation_release(rest));
+  must(rustscape_simulation_release(run));
+  return network;
+}
+
+/* Sections `radio` and `network-file`. */
+static void radio(const char *directory) {
+  static const double sixty = 60.0, ten = 10.0;
+  static char text[4096];
+  rustscape_network *file = NULL, *network, *other = NULL;
+  rustscape_messages *messages = NULL;
+  rustscape_touchstone_options writing;
+  rustscape_time_options closeness;
+  rustscape_time_model *model = NULL;
+  double real[4], imaginary[4];
+  const char *name;
+  size_t count = 0, index, to, from;
+  must(rustscape_network_open(in(directory, "radio/filter.s2p"), &file));
+  network = analyse(directory, file);
+  fprintf(record, "section radio\n");
+  must(rustscape_network_port_count(network, &count));
+  for (index = 0; index < count; ++index) {
+    must(rustscape_network_port_name(network, index, &name));
+    fprintf(record, "text port %s\n", name);
+  }
+  must(rustscape_network_references(network, real, imaginary, 4, &count));
+  write_complex("references", real, imaginary, count);
+  for (to = 1; to <= 2; ++to) {
+    for (from = 1; from <= 2; ++from) {
+      write_element(network, "S", "S", to, from);
+    }
+  }
+  must(rustscape_network_decibels(network, 2, 1, real, 4, &count));
+  write_column("decibels", real, count);
+  must(rustscape_network_group_delay(network, 2, 1, real, 4, &count));
+  write_column("delay", real, count);
+  must(rustscape_network_largest_gains(network, real, 4, &count));
+  write_column("gains", real, count);
+  write_stability(network);
+  write_noise(network);
+  must(rustscape_network_warnings(network, &messages));
+  write_codes(messages);
+  write_element(network, "Y", "Y", 1, 2);
+  must(rustscape_touchstone_options_init(&writing, sizeof writing));
+  writing.version = "2";
+  writing.format = "MA";
+  writing.unit = "MHz";
+  writing.digits = 9;
+  must(rustscape_network_text(network, &writing, text, sizeof text, &count));
+  write_component_text(text);
+  must(rustscape_network_renormalised(network, &sixty, &ten, 1, &other));
+  write_element(other, "other", "S", 2, 1);
+  must(rustscape_network_release(other));
+  must(rustscape_network_then(file, file, &other));
+  write_element(other, "chain", "S", 2, 1);
+  must(rustscape_network_release(other));
+  write_failure(rustscape_network_element(network, "S", 3, 1, NULL, NULL, 0, &count));
+  must(rustscape_network_release(network));
+
+  fprintf(record, "section network-file\n");
+  must(rustscape_time_options_init(&closeness, sizeof closeness));
+  closeness.error = 0.001;
+  closeness.poles = 12;
+  must(rustscape_network_over_time(file, "filter", &closeness, &model));
+  write_component(model);
+  must(rustscape_network_release(file));
+}
+
+static void write_waves(const rustscape_line *line, double frequency) {
+  rustscape_line_info info;
+  size_t index;
+  info.size = sizeof info;
+  must(rustscape_line_get(line, &info));
+  for (index = 0; index < info.conductor_count; ++index) {
+    rustscape_line_wave own;
+    double all[5];
+    own.size = sizeof own;
+    must(rustscape_line_wave_at(line, frequency, index, &own));
+    all[0] = own.impedance;
+    all[1] = own.permittivity;
+    all[2] = own.conductor;
+    all[3] = own.dielectric;
+    all[4] = own.wavelength;
+    write_column("wave", all, 5);
+  }
+}
+
+/* Section `line`. */
+static void strips(void) {
+  static const double fifty = 50.0, references[] = {50.0, 75.0};
+  static const double frequencies[] = {1e9, 2e9, 20e9};
+  static const double impedances[] = {60.0, 42.0}, permittivities[] = {3.2, 2.8};
+  rustscape_board board;
+  rustscape_line *line = NULL;
+  rustscape_line_info info;
+  rustscape_network *network = NULL;
+  rustscape_messages *messages = NULL;
+  rustscape_line_options options;
+  rustscape_line_losses losses;
+  rustscape_time_model *model = NULL;
+  fprintf(record, "section line\n");
+  must(rustscape_board_init(&board, sizeof board, 4.3, 0.0016));
+  board.thickness = 35e-6;
+  board.loss_tangent = 0.02;
+  board.conductivity = 5.8e7;
+  board.roughness = 1e-6;
+  must(rustscape_line_with_impedances("microstrip", &board, &fifty, 1, 2e9, &line));
+  info.size = sizeof info;
+  must(rustscape_line_get(line, &info));
+  write_value("width", info.width);
+  write_value("open_end", info.open_end);
+  write_waves(line, 2e9);
+  must(rustscape_line_network(line, 0.03, frequencies, 3, references, NULL, 2, &network));
+  write_element(network, "S", "S", 1, 1);
+  write_element(network, "S", "S", 2, 1);
+  must(rustscape_network_release(network));
+  must(rustscape_line_warnings(line, 0.1e9, 50e9, &messages));
+  write_codes(messages);
+  must(rustscape_line_options_init(&options, sizeof options, 10e9));
+  options.at = 2e9;
+  options.error = 0.002;
+  options.poles = 20;
+  must(rustscape_line_over_time(line, "strip", 0.03, &options, &model));
+  write_component(model);
+  must(rustscape_line_release(line));
+
+  must(rustscape_board_init(&board, sizeof board, 2.2, 0.001));
+  must(rustscape_line_on_board("coupled-stripline", &board, 0.001, 0.0003, &line));
+  write_waves(line, 2e9);
+  must(rustscape_line_release(line));
+
+  must(rustscape_line_losses_init(&losses, sizeof losses));
+  losses.resistance = 5.0;
+  losses.skin = 0.001;
+  losses.conductance = 0.0001;
+  losses.loss_tangent = 0.01;
+  losses.frequency = 2e9;
+  must(rustscape_line_uniform(impedances, permittivities, 2, &losses, &line));
+  write_waves(line, 1e9);
+  must(rustscape_line_network(line, 0.1, frequencies, 1, &fifty, NULL, 1, &network));
+  write_element(network, "S", "S", 4, 1);
+  must(rustscape_network_release(network));
+  must(rustscape_line_release(line));
+}
+
+/* An error with the variable where it is. */
+static void write_share(const char *name, double value, const char *variable) {
+  write_value(name, known(value));
+  fprintf(record, "text %s %s\n", name, variable == NULL ? "-" : word(variable));
+}
+
+static void write_products(const rustscape_periodic_state *state) {
+  static double columns[3][64];
+  size_t count = 0, index;
+  must(rustscape_periodic_state_product_count(state, &count));
+  for (index = 0; index < count && index < 64; ++index) {
+    int32_t a = 0, b = 0;
+    must(rustscape_periodic_state_product(state, index, &a, &b, &columns[2][index]));
+    columns[0][index] = a;
+    columns[1][index] = b;
+  }
+  write_column("a", columns[0], count);
+  write_column("b", columns[1], count);
+  write_column("frequency", columns[2], count);
+}
+
+static void write_accuracy(const rustscape_periodic_state *state) {
+  rustscape_periodic_accuracy own;
+  own.size = sizeof own;
+  must(rustscape_periodic_state_accuracy(state, &own));
+  write_share("omitted", own.omitted, own.omitted_variable);
+  write_share("truncation", own.truncation, own.truncation_variable);
+  write_share("aliasing", own.aliasing, own.aliasing_variable);
+  write_share("highest", own.highest, own.highest_variable);
+  write_value("residual", own.residual);
+}
+
+/* Section `periodic`. */
+static void repeating(const char *directory) {
+  static const double tones[] = {1e9, 1.1e9}, guess = 150e3;
+  static const uint32_t five = 5;
+  static double real[64], imaginary[64];
+  rustscape_drive drives[2];
+  rustscape_simulation *run = load_radio(directory, "mixer");
+  rustscape_periodic_state *state = NULL;
+  rustscape_messages *messages = NULL;
+  rustscape_periodic_request request;
+  rustscape_followed followed;
+  const double *found = NULL;
+  char unit[16];
+  double value = 0.0;
+  size_t count = 0;
+  memset(drives, 0, sizeof drives);
+  drives[0].input = "signal";
+  drives[0].amplitude = 0.01;
+  drives[0].frequency = 1e9;
+  drives[1].input = "carrier";
+  drives[1].amplitude = 0.5;
+  drives[1].frequency = 1.1e9;
+  drives[1].phase = 0.25;
+  drives[1].mean = 0.02;
+  must(rustscape_periodic_request_init(&request, sizeof request));
+  request.tones = tones;
+  request.tone_count = 2;
+  request.harmonics = &five;
+  request.harmonic_count = 1;
+  request.drives = drives;
+  request.drive_count = 2;
+  request.order = 6;
+  request.tolerance = 1e-10;
+  must(rustscape_simulation_periodic_state(run, &request, &state));
+  fprintf(record, "section periodic\n");
+  must(rustscape_periodic_state_tones(state, &found, &count));
+  write_column("tones", found, count);
+  write_products(state);
+  must(rustscape_periodic_state_unit(state, "output.v", unit, sizeof unit, &count));
+  fprintf(record, "text unit %s\n", unit);
+  must(rustscape_periodic_state_spectrum(state, "output.v", "mV", real, imaginary, 64, &count));
+  write_complex("spectrum", real, imaginary, count);
+  must(rustscape_periodic_state_amplitude(state, "output.v", -1, 2, NULL, real, imaginary));
+  write_value("amplitude.real", real[0]);
+  write_value("amplitude.imaginary", imaginary[0]);
+  must(rustscape_periodic_state_value(state, "output.v", 1e-10, NULL, &value));
+  write_value("value", value);
+  must(rustscape_periodic_state_waveform(state, "output.v", NULL, 7, real, imaginary));
+  write_column("times", real, 7);
+  write_column("values", imaginary, 7);
+  must(rustscape_periodic_state_power(state, "output.v", "output.i", real, 64, &count));
+  write_column("power", real, count);
+  must(rustscape_periodic_state_gain(state, "output.v", -1, 2, "signal", 1, 0, real, imaginary));
+  write_value("gain.real", real[0]);
+  write_value("gain.imaginary", imaginary[0]);
+  write_accuracy(state);
+  must(rustscape_periodic_state_warnings(state, &messages));
+  write_codes(messages);
+  followed.size = sizeof followed;
+  must(rustscape_simulation_follow_periodic(run, state, 2, &followed));
+  write_share("first", followed.first, followed.first_variable);
+  write_share("last", followed.last, followed.last_variable);
+  write_failure(rustscape_periodic_state_unit(state, "nothing", NULL, 0, &count));
+  must(rustscape_periodic_state_release(state));
+  must(rustscape_simulation_release(run));
+
+  run = load_radio(directory, "beat");
+  must(rustscape_periodic_request_init(&request, sizeof request));
+  request.tones = &guess;
+  request.tone_count = 1;
+  request.oscillation = "x";
+  must(rustscape_simulation_periodic_state(run, &request, &state));
+  must(rustscape_periodic_state_tones(state, &found, &count));
+  write_column("tones", found, count);
+  must(rustscape_periodic_state_spectrum(state, "x", NULL, real, imaginary, 64, &count));
+  write_complex("spectrum", real, imaginary, count);
+  must(rustscape_periodic_state_release(state));
+  must(rustscape_simulation_release(run));
+}
+
 int main(int count, char **arguments) {
   char path[4096], wrong[4096];
   rustscape_compiled *compiled;
@@ -1733,6 +2153,9 @@ int main(int count, char **arguments) {
   watched(arguments[1]);
   designs(arguments[1]);
   why(compiled);
+  radio(arguments[1]);
+  strips();
+  repeating(arguments[1]);
   must(rustscape_compiled_release(compiled));
   fprintf(record, "end\n");
   return fclose(record) == 0 ? 0 : 1;

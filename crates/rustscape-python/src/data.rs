@@ -4,7 +4,8 @@
 use pyo3::call::PyCallArgs;
 use pyo3::prelude::*;
 use pyo3::sync::PyOnceLock;
-use pyo3::types::{IntoPyDict, PyDict};
+use pyo3::types::{IntoPyDict, PyComplex, PyComplexMethods, PyDict};
+use rustscape::rf::Complex;
 use rustscape::session::{Channel, Matrix};
 
 use crate::results::{Numbers, Source};
@@ -52,7 +53,7 @@ pub fn matrix<'py>(py: Python<'py>, own: &Matrix) -> PyResult<Bound<'py, PyAny>>
 /// Complex numbers as an array.
 pub fn complex<'py>(py: Python<'py>, values: &[(f64, f64)]) -> PyResult<Bound<'py, PyAny>> {
     let values: Vec<_> =
-        values.iter().map(|(re, im)| pyo3::types::PyComplex::from_doubles(py, *re, *im)).collect();
+        values.iter().map(|(re, im)| PyComplex::from_doubles(py, *re, *im)).collect();
     let numpy = py.import("numpy")?;
     let options = PyDict::new(py);
     options.set_item("dtype", numpy.getattr("complex128")?)?;
@@ -74,5 +75,26 @@ impl<'py> FromPyObject<'_, 'py> for Floats {
             return Err(pyo3::exceptions::PyValueError::new_err(text));
         }
         Ok(Self(array.call_method0("tolist")?.extract()?))
+    }
+}
+
+/// Complex numbers from one number, a list, an array or anything else that NumPy
+/// understands.
+pub struct Complexes(pub Vec<Complex>);
+
+impl<'py> FromPyObject<'_, 'py> for Complexes {
+    type Error = PyErr;
+
+    fn extract(object: Borrowed<'_, 'py, PyAny>) -> PyResult<Self> {
+        let numpy = object.py().import("numpy")?;
+        let array = numpy.call_method1("asarray", (object, numpy.getattr("complex128")?))?;
+        let array = numpy.call_method1("atleast_1d", (array,))?;
+        let dimensions: usize = array.getattr("ndim")?.extract()?;
+        if dimensions != 1 {
+            let text = format!("expected a list of numbers, not {dimensions} dimensions");
+            return Err(pyo3::exceptions::PyValueError::new_err(text));
+        }
+        let list: Vec<Bound<'py, PyComplex>> = array.call_method0("tolist")?.extract()?;
+        Ok(Self(list.iter().map(|own| Complex::new(own.real(), own.imag())).collect()))
     }
 }
