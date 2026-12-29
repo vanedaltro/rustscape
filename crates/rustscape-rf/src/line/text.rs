@@ -31,6 +31,8 @@ impl LineModel {
     fn write(&self, text: &mut String, name: &str, source: &str) -> std::fmt::Result {
         let count = self.conductors();
         let losses = self.states() > 0;
+        let conductors =
+            if count == 1 { "one conductor".to_owned() } else { format!("{count} conductors") };
         let quality = if losses {
             format!(
                 "it never gives out more energy than it got. Its\n    % S-parameters differ from the \
@@ -43,7 +45,7 @@ impl LineModel {
         writeln!(
             text,
             "component {name}
-    % Line with {count} conductors from {source}
+    % Line with {conductors} from {source}
     % Made by rustscape.
     %
     % Assumptions: {quality}

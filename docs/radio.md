@@ -184,11 +184,11 @@ fn filter() -> Result<(), Box<dyn std::error::Error>> {
         // The way leads from the near end of one strip to the far end of the other. No
         // current leaves the open ends, so their rows and columns drop out.
         let pair = strips.network(length, &frequencies, [fifty; 4])?;
-        let two = pair.impedances()?.iter().map(|z| {
-            let own = vec![z[(0, 0)], z[(0, 3)], z[(3, 0)], z[(3, 3)]];
-            Matrix::from_rows(2, 2, own).ok_or("not two by two")
-        });
-        let list = two.collect::<Result<Vec<Matrix>, _>>()?;
+        let mut list = Vec::new();
+        for z in pair.impedances()? {
+            let two = vec![z[(0, 0)], z[(0, 3)], z[(3, 0)], z[(3, 3)]];
+            list.push(Matrix::from_rows(2, 2, two).ok_or("not two by two")?);
+        }
         let next = Network::from_impedances(frequencies.clone(), vec![fifty; 2], list)?;
         whole = Some(match whole {
             Some(before) => before.then(&next)?,
@@ -203,7 +203,7 @@ fn filter() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-It loses 1.9 dB at 5 GHz, 39 dB at 4.5 GHz and 36 dB at 5.5 GHz. Its middle is about half a percent too low, because both modes have different speeds, and the design knows only their mean. A test runs the same filter, compares it with an analysis of four parts for files, and reads its file again.
+It loses 2.0 dB at 5 GHz, 39 dB at 4.5 GHz and 37 dB at 5.5 GHz. Its middle is about half a percent too low, because both modes have different speeds, and the design knows only their mean. A test runs the same filter, compares it with an analysis of four parts for files, and reads its file again.
 
 ## Touchstone files
 

@@ -1,5 +1,7 @@
 //! Lines of the package, and components made from lines, over frequency and over time.
 
+use std::fmt::Write as _;
+
 use super::*;
 use rustscape::rf::{CoupledMicrostrip, Line, LineOptions, Microstrip, Network, Substrate};
 
@@ -493,9 +495,8 @@ fn filter() -> Vec<(CoupledMicrostrip, f64)> {
         assert!(strips.warnings(4e9, 6e9).is_empty(), "{:?}", strips.warnings(4e9, 6e9));
         // A quarter of a wave at the mean speed of both modes, less the open end.
         let (even, odd) = strips.at(5e9);
-        let slow = f64::midpoint(even.permittivity.sqrt(), odd.permittivity.sqrt());
         let open = Microstrip::new(board.clone(), strips.width).unwrap().open_end();
-        (strips, 299_792_458.0 / 5e9 / 4.0 / slow - open)
+        (strips, 0.125 * (even.wavelength(5e9) + odd.wavelength(5e9)) - open)
     };
     (0..4).map(one).collect()
 }
@@ -536,11 +537,11 @@ fn a_filter_of_coupled_strips() {
     let mut wires = GROUND.to_owned();
     let mut options = RadioOptions::default();
     for (k, own) in sections.iter().enumerate() {
-        parts += &format!("x{k} = rf.four_port;");
+        let _ = write!(parts, "x{k} = rf.four_port;");
         let before = if k == 0 { "a.p".to_owned() } else { format!("x{}.p4", k - 1) };
-        wires += &format!("connect({before}, x{k}.p1);connect(a.n, x{k}.n);");
+        let _ = write!(wires, "connect({before}, x{k}.p1);connect(a.n, x{k}.n);");
         options.files.push(rustscape::session::RadioFile::new(
-            &format!("x{k}"),
+            format!("x{k}"),
             rustscape::rf::Touchstone::new(own.clone()),
         ));
     }
