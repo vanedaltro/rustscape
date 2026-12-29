@@ -173,6 +173,8 @@ mod normal;
 mod optimise;
 mod point;
 mod precise;
+#[cfg(feature = "rf")]
+mod radio;
 mod random;
 mod reduce;
 mod response;
@@ -204,6 +206,11 @@ pub use optimise::{
 pub use point::{
     EquationReport, OperatingPoint, PointReport, RateReport, operating_point, report,
     small_signal_point, trim,
+};
+#[cfg(feature = "rf")]
+pub use radio::{
+    RadioFunction, RadioNoise, RadioPart, RadioPort, RadioResponse, RadioWaves, eigenvalues, radio,
+    radio_ports,
 };
 pub use random::{Distribution, Draws};
 pub use reduce::{MOST_STATES, StateSpace};

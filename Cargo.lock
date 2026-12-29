@@ -1240,6 +1240,7 @@ dependencies = [
  "rustscape-pkg",
  "rustscape-realtime",
  "rustscape-results",
+ "rustscape-rf",
  "rustscape-solve",
  "rustscape-spice",
  "rustscape-step",
@@ -1253,6 +1254,7 @@ dependencies = [
 name = "rustscape-analysis"
 version = "0.1.0"
 dependencies = [
+ "libm",
  "rustscape-compile",
  "rustscape-ir",
  "rustscape-solve",
@@ -1516,6 +1518,16 @@ dependencies = [
  "rustscape-ir",
  "rustscape-solve",
  "rustscape-units",
+]
+
+[[package]]
+name = "rustscape-rf"
+version = "0.1.0"
+dependencies = [
+ "libm",
+ "rustscape-analysis",
+ "rustscape-ir",
+ "rustscape-solve",
 ]
 
 [[package]]

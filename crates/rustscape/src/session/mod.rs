@@ -211,6 +211,8 @@ mod places;
 mod project;
 mod quantity;
 mod question;
+#[cfg(feature = "rf")]
+mod radio;
 mod reasons;
 mod results;
 mod signals;
@@ -258,6 +260,8 @@ pub use question::{
     AnswerFormat, DesignQuestion, DesignTexts, FitError, FitInput, FitPoint, FitQuestion,
     FitSeries, FitTexts, FitTrial, FittedSeries, FoundFit, PointUse, TrialTexts,
 };
+#[cfg(feature = "rf")]
+pub use radio::{RadioFile, RadioOptions, RadioResult};
 pub use reasons::{Explanation, Reason};
 pub use results::{Format, Results};
 pub use simulation::{Simulation, Snapshot};

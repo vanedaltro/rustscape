@@ -12,13 +12,15 @@ categories.workspace = true
 exclude.workspace = true
 
 [features]
-default = ["arrow", "foreign", "water"]
+default = ["arrow", "foreign", "rf", "water"]
 # Models in Verilog and in the language of SPICE, compiled models of OSDI and
 # simulation units of FMI. Without it, opening one fails. The crates in this
 # repository ask for these two by name; the engine for the pages does not.
 foreign = []
 # Bodies in water within mechanisms.
 water = ["rustscape-multibody/water"]
+# S-parameters, noise figures and Touchstone files.
+rf = ["dep:rustscape-rf", "rustscape-analysis/rf"]
 # Reading and writing results as Parquet and Arrow files.
 arrow = ["rustscape-results/arrow"]
 # Native code at run time.
@@ -40,6 +42,7 @@ rustscape-osdi.workspace = true
 rustscape-pkg.workspace = true
 rustscape-realtime.workspace = true
 rustscape-results.workspace = true
+rustscape-rf = { workspace = true, optional = true }
 rustscape-solve.workspace = true
 rustscape-spice.workspace = true
 rustscape-step.workspace = true
