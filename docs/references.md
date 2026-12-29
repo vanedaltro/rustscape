@@ -279,6 +279,24 @@ These external programs were run for comparison only. None of their code is part
 
 The default values of parts are round numbers of our own, typical of such parts, and belong to no product.
 
+## Radio circuits
+
+Used by the crate `rustscape-rf` and the package `packs/rf`. Methods, in our own words and code; these works describe them and were not read for this unless it is said:
+
+- Waves at ports with complex references, and their change to other references: K. Kurokawa, *Power waves and the scattering matrix*, IEEE Transactions on Microwave Theory and Techniques 13, 194 (1965). Our S-parameters are these.
+- Stability and the largest gain of amplifiers: J. M. Rollett, *Stability and power-gain invariants of linear twoports*, IRE Transactions on Circuit Theory 9, 29 (1962). One number for stability: M. L. Edwards and J. H. Sinsky, *A new criterion for linear 2-port stability using a single geometrically derived parameter*, IEEE Transactions on Microwave Theory and Techniques 40, 2303 (1992).
+- Noise of passive networks from their losses: R. Q. Twiss, *Nyquist's and Thevenin's theorems generalized for nonreciprocal linear networks*, Journal of Applied Physics 26, 599 (1955), and H. Bosma, *On the theory of linear noisy systems*, Philips Research Reports Supplement 10 (1967).
+- Noise figures of a chain of stages: H. T. Friis, *Noise figures of radio receivers*, Proceedings of the IRE 32, 419 (1944). Noise parameters of two-ports with correlated sources: H. Rothe and W. Dahlke, *Theory of noisy fourpoles*, Proceedings of the IRE 44, 811 (1956).
+- Fractions for data over frequency: B. Gustavsen and A. Semlyen, *Rational approximation of frequency domain responses by vector fitting*, IEEE Transactions on Power Delivery 14, 1052 (1999); B. Gustavsen, *Improving the pole relocating properties of vector fitting*, the same 21, 1587 (2006); D. Deschrijver et al., IEEE Microwave and Wireless Components Letters 18, 383 (2008).
+- Where a model gives out power, from the eigenvalues of a matrix: S. Boyd, V. Balakrishnan and P. Kabamba, *A bisection method for computing the H-infinity norm of a transfer matrix and related problems*, Mathematics of Control, Signals and Systems 2, 207 (1989), and N. A. Bruinsma and M. Steinbuch, Systems & Control Letters 14, 287 (1990). Small changes that make it passive: S. Grivet-Talocia, *Passivity enforcement via perturbation of Hamiltonian matrices*, IEEE Transactions on Circuits and Systems I 51, 1755 (2004).
+- Files: *Touchstone File Format Specification*, version 2.0, IBIS Open Forum (2009), read for this. No text of it is in this repository.
+
+Read for comparison only, and not part of rustscape:
+
+| Files | Licence | Use |
+|---|---|---|
+| Test and example data of scikit-rf, from its repository in December 2026 | BSD-3-Clause | 159 Touchstone files of many programs and devices, read by our reader; 148 of them were compared with a second reading in Python |
+
 ## Power from waves
 
 Used by the package `packs/marine`. All of it is general knowledge in our own words and code. These works describe the methods and were not read for this:

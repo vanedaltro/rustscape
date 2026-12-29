@@ -143,3 +143,8 @@ struct LiveView;
 #[cfg(doctest)]
 #[doc = include_str!("../../../docs/water.md")]
 struct Water;
+
+/// Tests the example of the page about radio circuits.
+#[cfg(all(doctest, feature = "rf"))]
+#[doc = include_str!("../../../docs/radio.md")]
+struct Radio;

@@ -1,5 +1,7 @@
 //! S-parameters of circuits without noise.
 
+use std::fmt::Write as _;
+
 use super::*;
 
 #[test]
@@ -128,7 +130,7 @@ fn many_ports_share_a_point() {
         let mut parts = String::new();
         let (mut hot, mut cold) = (Vec::new(), Vec::new());
         for k in 1..=count {
-            parts += &format!("x{k} = rf.port(port_number = {k});\n");
+            writeln!(parts, "x{k} = rf.port(port_number = {k});").unwrap();
             hot.push(format!("x{k}.p"));
             cold.push(format!("x{k}.n"));
         }

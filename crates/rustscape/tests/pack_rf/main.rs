@@ -1,6 +1,11 @@
 //! The package `packs/rf` and the analysis of S-parameters against closed forms.
 #![cfg(feature = "rf")]
-#![allow(clippy::unwrap_used, clippy::many_single_char_names)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::many_single_char_names,
+    clippy::cast_precision_loss,
+    clippy::similar_names
+)]
 
 mod amplifiers;
 mod files;

@@ -541,3 +541,29 @@ Its engine can stop a run with these, some of which have the same name as one ab
 | `too-large` | A design needs more memory, events or processes than it may have |
 | `unknown-value` | A number was asked for, but some of the bits are `x` or `z` |
 | `unreadable-file` | Such a file cannot be read |
+
+## Radio circuits
+
+These come from [S-parameters, Touchstone files and models of them](../radio.md).
+
+| Code | Meaning |
+|---|---|
+| `active-network` | A network gives out more power than it gets, so no passive model of it exists; the message names the worst frequency |
+| `between-data` | A part has values between or beyond the frequencies of its file; a warning that says how many |
+| `ignored-line` | Something in a file was passed over; a warning |
+| `impedances-in-comments` | A file has the impedances of its ports only in comments, which are not used; a warning |
+| `impossible-noise` | No circuit can have the noise parameters of a file; a warning |
+| `invalid-argument` | A number or a size has no meaning here |
+| `invalid-noise` | Noise is needed where it cannot be computed, or a density of noise is no positive number |
+| `invalid-request` | Something was not computed that is asked for now |
+| `invalid-touchstone` | A Touchstone file cannot be read; the message names the line |
+| `no-noise-data` | A part gives out power and its file says nothing about its noise; a warning |
+| `no-noise-figure` | Nothing passes between the two ports, so there is no noise figure |
+| `no-passive-model` | No causal and passive model is close enough to the data; the message names the best one and the frequency where it is worst |
+| `no-such-form` | A network has no such matrix, as an open circuit has no impedances |
+| `not-supported` | A file needs something that rustscape cannot do, such as mixed modes |
+| `outside-data` | A frequency lies beyond those of a file |
+| `unfinished-file` | A file of version 2 has all its numbers but not its last keyword; a warning |
+| `unknown-name` | There is no such port |
+| `unlikely-ports` | The number of ports in the name of a file does not fit its numbers well; a warning |
+| `unreadable`, `unwritable` | A file cannot be opened or written |
