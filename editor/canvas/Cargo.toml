@@ -1,0 +1,19 @@
+# The part of the pictures in space that works on each of their points. It is a
+# crate of its own because it is compiled for speed, and the rest of the page of the
+# editor for its size; see `profile.web.package` in the manifest of the editor.
+[package]
+name = "rustscape-canvas"
+description = "Fills triangles for the pictures in space of the model editor"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+license = "MIT"
+publish = false
+
+[lints.rust]
+missing_docs = "warn"
+unsafe_code = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }

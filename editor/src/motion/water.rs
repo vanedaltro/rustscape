@@ -4,10 +4,11 @@
 //! for the time that is shown. So the surface needs no data for each moment, and it is
 //! right also between two of them.
 
+use rustscape_canvas::{Canvas, Fill};
 use serde::Deserialize;
 
 use super::scene::{Facets, Pose, Scene, Vector, cross, dot, minus, plus};
-use super::solid::{Camera, Canvas, Eye, Fill, unit};
+use super::solid::{Camera, Eye, unit};
 
 /// How many squares the drawn part of the sea has along each side.
 const SQUARES: usize = 64;

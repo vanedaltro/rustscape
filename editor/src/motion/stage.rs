@@ -10,9 +10,10 @@ use gpui::{
     MouseUpEvent, Pixels, Point, Render, RenderImage, ScrollDelta, ScrollEvent, Window, canvas,
     div, prelude::*, px,
 };
+use rustscape_canvas::Canvas;
 
 use super::scene::{Scene, Vector};
-use super::solid::{self, Camera, Canvas, Eye, Lit};
+use super::solid::{self, Camera, Eye, Lit};
 use super::water;
 
 /// The most points that a picture is computed from.

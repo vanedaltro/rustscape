@@ -128,7 +128,7 @@ An engine that lacked something once says so in every later answer, because it k
 
 Both features are on by default. Crates of this repository that need them name them, because the workspace turns default features off. `cargo xtask site compare` runs a model of each kind and fails if the usual engine lacks something for a model without water.
 
-To see what the bytes are, build with `CARGO_PROFILE_WEB_STRIP=debuginfo`, which keeps the names of functions, and add up their sizes, for example with `twiggy`. The model editor in `editor` has a limit of its own. For it, `editor/zones` takes the place of a crate that would put the time zones of the world into the page.
+To see what the bytes are, build with `CARGO_PROFILE_WEB_STRIP=debuginfo`, which keeps the names of functions, and add up their sizes, for example with `twiggy`. The model editor in `editor` has a limit of its own. For it, `editor/zones` takes the place of a crate that would put the time zones of the world into the page, and `editor/canvas`, which fills the pictures of motions point by point, is compiled for speed like the solver.
 
 ## Rules that hold everywhere
 

@@ -5738,6 +5738,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustscape-canvas"
+version = "0.1.0"
+
+[[package]]
 name = "rustscape-codegen-c"
 version = "0.1.0"
 dependencies = [
@@ -5799,6 +5803,7 @@ dependencies = [
  "log",
  "lsp-types",
  "miniz_oxide 0.9.1",
+ "rustscape-canvas",
  "rustscape-web",
  "serde",
  "serde_json",
