@@ -29,6 +29,9 @@ const MOVED: f64 = 0.03;
 /// against the planes of their triangles.
 const HELD: f64 = 1e-3;
 
+/// The thickness of a cell, as the largest part of that of the shape.
+const THIN: f64 = 0.9;
+
 /// A closed surface. Its triangles are anticlockwise as seen from outside.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Panels {
@@ -200,39 +203,57 @@ impl Panels {
         (middle, far.fold(0.0, f64::max))
     }
 
-    /// Stretched evenly about its middle, so that it has this volume.
-    fn with_volume(mut self, volume: f64) -> Self {
+    /// The centre of the volume.
+    fn centre(&self) -> Vector {
+        let (from, _) = self.extent();
+        let mut sum = [0.0; 3];
+        for own in &self.triangles {
+            let [a, b, c] = own.map(|k| sub(&self.corners[k], &from));
+            let part = dot(&a, &cross(&b, &c)) / 24.0;
+            sum = add(&sum, &scale(&add(&a, &add(&b, &c)), &part));
+        }
+        add(&from, &scale(&sum, &self.volume().recip()))
+    }
+
+    /// Stretched evenly and moved, so that it has this volume and its centre.
+    fn with_volume(mut self, volume: f64, centre: &Vector) -> Self {
         let factor = libm::cbrt(volume / self.volume());
-        let (middle, _) = self.extent();
+        let own = self.centre();
         for corner in &mut self.corners {
-            *corner = add(&middle, &scale(&sub(corner, &middle), &factor));
+            *corner = add(centre, &scale(&sub(corner, &own), &factor));
         }
         self
     }
 
-    /// A surface with fewer triangles and the same volume.
+    /// A surface with fewer triangles, the same volume and the same centre: the finest
+    /// one that has all parts of the shape.
     fn simpler(self, most: usize) -> Result<Self, Diagnostic> {
         let volume = self.volume();
-        let (_, radius) = self.extent();
+        let (middle, radius) = self.extent();
+        let centre = self.centre();
+        let own = self.spread(&middle);
+        let all: f64 = own.iter().sum();
         let mut cell = radius / float(most).sqrt();
-        let mut found = self.joined(cell);
-        while found.triangles.len() > most && cell < radius {
+        let mut why = None;
+        while cell < radius {
+            let found = self.joined(cell);
             cell *= 1.1;
-            found = self.joined(cell);
-        }
-        let lost = 1.0 - found.volume() / volume;
-        let why = if found.triangles.is_empty() || lost.abs() > LOST {
-            format!("loses {:.0} % of its volume", 100.0 * lost)
-        } else {
-            let found = found.with_volume(volume);
-            let (middle, _) = self.extent();
-            let (own, new) = (self.spread(&middle), found.spread(&middle));
-            let all: f64 = own.iter().sum();
+            if found.triangles.len() > most {
+                continue;
+            }
+            let lost = 1.0 - found.volume() / volume;
+            if found.triangles.is_empty() || lost.abs() > LOST {
+                why.get_or_insert(format!("loses {:.0} % of its volume", 100.0 * lost));
+                continue;
+            }
+            let found = found.with_volume(volume, &centre);
+            let new = found.spread(&middle);
             if (0..3).all(|k| (own[k] - new[k]).abs() <= MOVED * all) {
                 return Ok(found);
             }
-            "loses a part".to_owned()
-        };
+            why.get_or_insert("loses a part".to_owned());
+        }
+        let why = why.unwrap_or_else(|| "has too many separate parts".to_owned());
         Err(wrong(format!("with {most} panels, the shape {why}"))
             .help("allow more `panels`, or give a shape with fewer triangles"))
     }
@@ -264,11 +285,16 @@ impl Panels {
             count: f64,
             place: usize,
         }
-        // Half a cell aside, so that flat sides do not lie on borders of cells.
+        // Half a cell aside, so that flat sides do not lie on borders of cells. A cell
+        // is not as thick as the whole shape, so both sides of a plate stay apart.
         let (middle, _) = self.extent();
+        let sides: Vector = from_fn(|k| {
+            let far = self.corners.iter().map(|own| (own[k] - middle[k]).abs());
+            cell.min(THIN * 2.0 * far.fold(0.0, f64::max))
+        });
         let key = |own: &Vector| -> [i64; 3] {
             #[expect(clippy::cast_possible_truncation, reason = "it is a small whole number")]
-            from_fn(|k| ((own[k] - middle[k]) / cell + 0.5).floor() as i64)
+            from_fn(|k| ((own[k] - middle[k]) / sides[k] + 0.5).floor() as i64)
         };
         let keys: Vec<[i64; 3]> = self.corners.iter().map(key).collect();
         let mut cells: BTreeMap<[i64; 3], Cell> = BTreeMap::new();

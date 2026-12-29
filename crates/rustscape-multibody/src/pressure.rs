@@ -47,7 +47,7 @@ const CLOSE: f64 = 0.002;
 /// force that they have on a body at rest. The triangles are too large for them.
 const SHORT: f64 = 0.02;
 
-/// Where less than this is left of a wave, it does not count.
+/// Where less than this is left of a wave, it does not matter how it is made up.
 const FADED: f64 = 1e-3;
 
 /// So little in m keeps a ratio of heights a number.
@@ -145,9 +145,8 @@ pub(crate) struct Pressing {
     depth: f64,
     /// The weight of the water in N/m^3.
     weight: f64,
-    /// Where the segment rests, and how far it may rise from there.
+    /// Where the segment rests.
     rest: Frame,
-    room: f64,
     /// Which waves of the sea are too short to count here.
     short: Vec<bool>,
 }
@@ -265,7 +264,6 @@ impl Pressing {
             depth,
             weight: own.density * gravity,
             rest: *rest,
-            room: 0.5 * radius,
             short,
         })
     }
@@ -327,12 +325,8 @@ impl Pressing {
             let [x, y] = [(x, 0), (y, 1)]
                 .map(|(own, k)| own - pose.position[k].clone() + T::from(self.rest.position[k]));
             let below = keep(-size(&z));
-            let rest = self.rest.point(corner)[2] + self.room;
             let mut parts = vec![-z.clone()];
             for (own, [cosine, sine]) in self.carriers.iter().zip(&sizes) {
-                if fading(own.number, self.depth, &rest.min(0.0)) < FADED {
-                    continue;
-                }
                 let [along, aside] = own.way.map(|way| T::from(own.number * way));
                 let turn = along * (x.clone() - T::from(self.centre[0]))
                     + aside * (y.clone() - T::from(self.centre[1]));
@@ -434,7 +428,8 @@ fn short(sea: &Sea, part: f64) -> Vec<bool> {
 /// `exp(k z - i k s)`. Between the smallest and the largest number of a sea, a
 /// polynomial that is right at a few numbers is right everywhere, as long as the
 /// distance `s` stays small. So each wave is a sum of waves with these few numbers,
-/// and only their sizes depend on the time. Farther away, the waves are still as
+/// and only their sizes depend on the time. This holds at all depths, because a
+/// body can rise or dive far from its rest. Farther aside, the waves are still as
 /// high, but not the same.
 fn carriers(sea: &Sea, short: &[bool], centre: &Vector, radius: f64) -> Vec<Carrier> {
     let mut groups: Vec<(f64, Vec<usize>)> = Vec::new();
@@ -452,7 +447,7 @@ fn carriers(sea: &Sea, short: &[bool], centre: &Vector, radius: f64) -> Vec<Carr
         let (sine, cosine) = libm::sincos(direction);
         let numbers: Vec<f64> = members.iter().map(|k| all[*k]).collect();
         let heights: Vec<f64> = members.iter().map(|k| sea.waves[*k].amplitude).collect();
-        let (nodes, weights) = few(&numbers, &heights, (centre[2], radius, sea.depth));
+        let (nodes, weights) = few(&numbers, &heights, (radius, sea.depth));
         for (number, weights) in nodes.into_iter().zip(weights) {
             let mut sizes = [(); 2].map(|()| [vec![0.0; count], vec![0.0; count]]);
             for (weight, k) in weights.into_iter().zip(&members) {
@@ -471,17 +466,19 @@ fn carriers(sea: &Sea, short: &[bool], centre: &Vector, radius: f64) -> Vec<Carr
 }
 
 /// The numbers of a few waves, and for each of them its part in all others.
-fn few(
-    numbers: &[f64],
-    heights: &[f64],
-    (z, radius, depth): (f64, f64, f64),
-) -> (Vec<f64>, Vec<Vec<f64>>) {
+fn few(numbers: &[f64], heights: &[f64], (radius, depth): (f64, f64)) -> (Vec<f64>, Vec<Vec<f64>>) {
     let low = numbers.iter().copied().fold(f64::INFINITY, f64::min);
     let high = numbers.iter().copied().fold(0.0, f64::max);
     let square: f64 = heights.iter().map(|own| own * own).sum();
     // The body may move by half its radius.
     let sides = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5].map(|own| own * radius);
-    let deep = [z + radius, z, z - radius].map(|own| own.clamp(-depth, 0.0));
+    // From the surface down to where the longest wave has faded.
+    let mut deep = vec![0.0];
+    let mut down = 0.25 / high;
+    while down < depth && libm::exp(-low * down) > FADED {
+        deep.push(-down);
+        down *= 1.5;
+    }
     let at = |number: f64, s: f64, z: f64| {
         let (sine, cosine) = libm::sincos(number * s);
         let part = fading(number, depth, &z);

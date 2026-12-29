@@ -180,6 +180,64 @@ fn the_number_of_triangles_hardly_matters() {
     }
 }
 
+/// A round body from the radii at some heights, with a given number of sides.
+fn round(line: &[[f64; 2]], sides: usize) -> Mesh {
+    let mut corners = Vec::new();
+    for [r, z] in line {
+        for k in 0..sides {
+            let (sine, cosine) = (2.0 * PI * common_float(k) / common_float(sides)).sin_cos();
+            corners.push([r * cosine, r * sine, *z]);
+        }
+    }
+    let mut triangles = Vec::new();
+    for row in 0..line.len() - 1 {
+        for k in 0..sides {
+            let at = |row: usize, k: usize| sides * row + k % sides;
+            triangles.push([at(row, k), at(row, k + 1), at(row + 1, k + 1)]);
+            triangles.push([at(row, k), at(row + 1, k + 1), at(row + 1, k)]);
+        }
+    }
+    let last = sides * (line.len() - 1);
+    for (z, first, turned) in [(line[0][1], 0, true), (line[line.len() - 1][1], last, false)] {
+        corners.push([0.0, 0.0, z]);
+        for k in 0..sides {
+            let (a, b) = (first + k, first + (k + 1) % sides);
+            let middle = corners.len() - 1;
+            triangles.push(if turned { [b, a, middle] } else { [a, b, middle] });
+        }
+    }
+    Mesh::new("round.stl", corners, triangles).unwrap()
+}
+
+/// A plate, a slender tube, and a spar with a plate at its lower end, all with
+/// more triangles than allowed.
+#[test]
+fn a_simpler_surface_keeps_thin_parts_and_its_centre() {
+    let tube: Vec<[f64; 2]> = (0..=30).map(|k| [2.0, f64::from(k) - 15.0]).collect();
+    let mut spar = vec![[15.0, -9.0], [15.0, -8.0]];
+    spar.extend((0..=14).map(|k| [3.0, 2.0 * f64::from(k) - 8.0]));
+    let plate = vec![[10.0, -0.5], [10.0, 0.5]];
+    let shapes = [
+        ("plate", plate, 96, [200, 400]),
+        ("tube", tube, 96, [200, 400]),
+        ("spar", spar, 37, [800, 1000]),
+    ];
+    for (name, line, sides, numbers) in shapes {
+        let mesh = round(&line, sides);
+        let volume = mesh.mass_properties(1.0).unwrap();
+        let (lift, middle) = (RHO * G * volume.mass, volume.centre);
+        for panels in numbers {
+            // Completely under water, the moment is that of the centre.
+            let at = Frame::at([0.0, 0.0, -50.0]);
+            let (force, moment) = held(Shape::Mesh(mesh.clone()), at, panels);
+            println!("{name} {panels}: {:?}", moment.map(|x| x / lift));
+            near(force[2], lift, 1e-9 * lift);
+            near(moment[0], middle[1] * lift, 1e-9 * lift);
+            near(moment[1], -middle[0] * lift, 1e-9 * lift);
+        }
+    }
+}
+
 fn wave(frequency: f64, amplitude: f64, phase: f64, direction: f64) -> Wave {
     Wave { frequency, amplitude, phase, direction }
 }
@@ -214,6 +272,37 @@ fn a_small_body_feels_the_acceleration_of_the_water() {
             near(force[0], known[0], 1e-3 * size);
             near(force[1], known[1], 1e-3 * size);
             near(force[2] - RHO * G * volume, known[2], 1e-3 * size);
+        }
+    }
+}
+
+/// A body that rises from the deep, or dives, feels the waves of the depth where it
+/// is, as one that rests there.
+#[test]
+fn waves_are_those_of_the_real_depth() {
+    let one = Sea::of(vec![wave(1.2, 1.0, 0.3, 0.0)], f64::INFINITY, G);
+    let part = |k: u32| {
+        let x = f64::from(k);
+        wave(0.5 + 0.008 * x, 0.1 * (-0.01 * x).exp(), 2.4 * x * x, 0.0)
+    };
+    let many = Sea::of((0..200).map(part).collect(), f64::INFINITY, G);
+    let r = 3.0;
+    let whole = RHO * G * cap(r, r);
+    for sea in [&one, &many] {
+        let force = |rest: f64, now: f64| {
+            let (mut m, body) = free(Frame::at([0.0, 0.0, rest]));
+            m.waves("sea", Waves::new(sea));
+            m.pressure("water", Pressure::new(body, Shape::Sphere { radius: r }, RHO));
+            let own = assembled(&m);
+            let mut state = own.start();
+            state.positions[2] += now - rest;
+            own.forward_dynamics(&state, &[0.0; 6]).unwrap()
+        };
+        for (rest, now) in [(-120.0, -2.0), (-30.0, -2.0), (-2.0, -10.0), (-2.0, -20.0)] {
+            let (found, known) = (force(rest, now), force(now, now));
+            println!("{rest} to {now}: {found:?} {known:?}");
+            near(found[0], known[0], 3e-4 * whole);
+            near(found[2], known[2], 3e-4 * whole);
         }
     }
 }
