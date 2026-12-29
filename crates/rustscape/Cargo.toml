@@ -53,6 +53,8 @@ serde_json.workspace = true
 
 [dev-dependencies]
 roxmltree.workspace = true
+# The tests of periodic steady states need the feature of this crate itself.
+rustscape = { path = ".", features = ["periodic"] }
 
 [[bench]]
 name = "networks"

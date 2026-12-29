@@ -223,6 +223,21 @@ impl Clockwork {
         // The slope of the difference, without what rounding leaves of it.
         let same = is_same(first.slope, second.slope);
         let ahead = if same { 0.0 } else { first.slope - second.slope };
+        let is_order = matches!(
+            op,
+            BinaryOp::Minimum
+                | BinaryOp::Maximum
+                | BinaryOp::Less
+                | BinaryOp::LessEqual
+                | BinaryOp::Greater
+                | BinaryOp::GreaterEqual
+                | BinaryOp::Equal
+                | BinaryOp::NotEqual
+        );
+        if is_order && let Some(ahead) = endless(graph, first.rest, second.rest) {
+            // Nothing that grows ever passes infinity.
+            return self.ordered(graph, op, (a, b), ahead);
+        }
         match op {
             BinaryOp::Add | BinaryOp::Subtract => {
                 let slope = match op {
@@ -270,7 +285,7 @@ impl Clockwork {
                 }
                 let rest = binary(graph, BinaryOp::Subtract, first.rest, second.rest);
                 self.settle(graph, ahead, rest);
-                Some(if (ahead > 0.0) == (op == BinaryOp::Maximum) { a } else { b })
+                self.ordered(graph, op, (a, b), ahead)
             }
             BinaryOp::Less
             | BinaryOp::LessEqual
@@ -283,15 +298,43 @@ impl Clockwork {
                 }
                 let rest = binary(graph, BinaryOp::Subtract, first.rest, second.rest);
                 self.settle(graph, ahead, rest);
-                let truth = match op {
-                    BinaryOp::Less | BinaryOp::LessEqual => ahead < 0.0,
-                    BinaryOp::Greater | BinaryOp::GreaterEqual => ahead > 0.0,
-                    _ => op == BinaryOp::NotEqual,
-                };
-                Some(graph.constant(f64::from(truth)))
+                self.ordered(graph, op, (a, b), ahead)
             }
             _ => self.refuse(graph, "a function follows a value that grows with the time"),
         }
+    }
+
+    /// A comparison in which the first value stays above the second if `ahead` is
+    /// positive, and below it if it is negative.
+    fn ordered(
+        &mut self,
+        graph: &mut Graph,
+        op: BinaryOp,
+        (a, b): (ExprId, ExprId),
+        ahead: f64,
+    ) -> Option<ExprId> {
+        let truth = match op {
+            BinaryOp::Minimum | BinaryOp::Maximum => {
+                return Some(if (ahead > 0.0) == (op == BinaryOp::Maximum) { a } else { b });
+            }
+            BinaryOp::Less | BinaryOp::LessEqual => ahead < 0.0,
+            BinaryOp::Greater | BinaryOp::GreaterEqual => ahead > 0.0,
+            BinaryOp::Equal => false,
+            BinaryOp::NotEqual => true,
+            _ => return self.refuse(graph, "a function follows a value that grows with the time"),
+        };
+        Some(graph.constant(f64::from(truth)))
+    }
+}
+
+/// Whether one of two values is infinite, and then which is the larger one.
+fn endless(graph: &Graph, a: ExprId, b: ExprId) -> Option<f64> {
+    let infinite = |id| graph.as_constant(id).filter(|value| value.is_infinite());
+    match (infinite(a), infinite(b)) {
+        (Some(a), None) => Some(a.signum()),
+        (None, Some(b)) => Some(-b.signum()),
+        (Some(a), Some(b)) if a.to_bits() != b.to_bits() => Some(a.signum()),
+        _ => None,
     }
 }
 

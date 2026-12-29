@@ -1335,6 +1335,7 @@ name = "rustscape"
 version = "0.1.0"
 dependencies = [
  "roxmltree",
+ "rustscape",
  "rustscape-analysis",
  "rustscape-codegen-c",
  "rustscape-compile",

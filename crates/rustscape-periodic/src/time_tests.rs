@@ -128,6 +128,27 @@ fn a_limit_or_a_condition_is_decided_in_the_end() {
 }
 
 #[test]
+fn nothing_passes_infinity() {
+    for (op, end) in [(BinaryOp::Minimum, f64::INFINITY), (BinaryOp::Maximum, f64::NEG_INFINITY)] {
+        // The limit never acts, so the value goes on to grow, in either order.
+        for swap in [false, true] {
+            let refused = frequencies(|t| {
+                let (time, end) = (t.graph.time(), t.c(end));
+                if swap { t.two(op, end, time) } else { t.two(op, time, end) }
+            });
+            assert_eq!(refused, Err("it grows with the time"));
+        }
+    }
+    let found = frequencies(|t| {
+        let (time, never) = (t.graph.time(), t.c(f64::INFINITY));
+        let is_over = t.two(BinaryOp::GreaterEqual, time, never);
+        let (one, sine) = (t.c(1.0), t.one(UnaryOp::Sin, time));
+        t.graph.select(is_over, one, sine)
+    });
+    assert!((found.unwrap()[0] * TURN - 1.0).abs() < 1e-12);
+}
+
+#[test]
 fn what_never_repeats_is_refused() {
     let refused = |define: fn(&mut Text) -> ExprId| frequencies(define).is_err();
     assert!(refused(|t| t.graph.time()));

@@ -341,6 +341,11 @@ impl<'a> Survey<'a> {
         let model = self.model;
         let id = model.symbol_at(symbol);
         let (name, info) = (model.name(id), model.symbol_info(id));
+        // What comes after `#` was added by a translator.
+        let name = match name.split_once('#') {
+            Some((own, _)) if !own.is_empty() => own.to_owned(),
+            _ => name,
+        };
         let declared = &model.model().variables[info.variable.index()].origin;
         match info.kind {
             SymbolKind::Unknown => None,
@@ -363,7 +368,9 @@ impl<'a> Survey<'a> {
         let runtime = self.model.runtime();
         let mut kinds = (runtime.delays.iter().map(|p| (p.output, "a delay", &p.origin)))
             .chain(runtime.ramps.iter().map(|p| (p.output, "a ramp at each step", &p.origin)))
-            .chain(runtime.slews.iter().map(|p| (p.output, "a limited rate", &p.origin)))
+            .chain(runtime.slews.iter().flat_map(|p| {
+                [p.output, p.limited, p.level].map(|own| (own, "a limited rate", &p.origin))
+            }))
             .chain(runtime.samplers.iter().map(|p| (p.output, "samples of a signal", &p.origin)));
         let found = kinds.find(|(output, ..)| *output == id);
         let (what, origin) = found.map_or(("the past", declared), |(_, what, at)| (what, at));
@@ -372,10 +379,15 @@ impl<'a> Survey<'a> {
             .help("use a run over time")
     }
 
-    /// Adds the place of an equation to a message.
+    /// Adds the part and the place of an equation to a message.
     fn at_row(&self, error: Diagnostic, row: usize) -> Diagnostic {
         match self.model.equation_behind(row) {
-            Some(equation) => error.at(&equation.origin, "in this equation"),
+            Some(equation) if equation.owner.is_empty() => {
+                error.at(&equation.origin, "in this equation")
+            }
+            Some(equation) => {
+                error.at(&equation.origin, format!("in this equation of `{}`", equation.owner))
+            }
             None => error,
         }
     }
@@ -631,6 +643,10 @@ impl<'a> Survey<'a> {
         let model = self.model;
         let period = self.request.tones.iter().map(|tone| 1.0 / tone.frequency).fold(0.0, f64::max);
         let after = prepared.settled.max(0.0);
+        if !after.is_finite() {
+            return Err(vec![refused("a condition on the time never settles")]);
+        }
+        let mut compared = vec![false; prepared.rows.len()];
         let mut chance = 0.5;
         for turn in 0..5 {
             let time = after + period * (0.371 + 1.618 * f64::from(turn));
@@ -659,14 +675,25 @@ impl<'a> Survey<'a> {
             let at = Values { time, symbols: &symbols, parameters: &[] };
             let new = prepared.graph.evaluate_all(&prepared.rows, &at);
             for (row, (old, new)) in old.iter().zip(&new).enumerate() {
+                if !old.is_finite() && !new.is_finite() {
+                    continue;
+                }
+                compared[row] = true;
                 let apart = (old - new).abs();
-                if apart > SAME_VALUE * (old.abs() + new.abs()) && apart > f64::MIN_POSITIVE {
+                let is_same = apart <= SAME_VALUE * (old.abs() + new.abs());
+                if !is_same && !(apart <= f64::MIN_POSITIVE) {
                     let text = "an equation depends on the time in a way that was not understood";
                     return Err(vec![self.at_row(refused(text), row)]);
                 }
             }
         }
-        Ok(())
+        match compared.iter().position(|is_compared| !is_compared) {
+            Some(row) => {
+                let text = "an equation has no finite value near the operating point";
+                Err(vec![self.at_row(refused(text), row)])
+            }
+            None => Ok(()),
+        }
     }
 }
 

@@ -131,3 +131,11 @@ pub fn harmonic(samples: &[f64], harmonic: i32) -> Complex {
 pub fn value(run: &Simulator, name: &str) -> f64 {
     run.value(name).unwrap_or_else(|| panic!("no `{name}`"))
 }
+
+/// The model of the module `top` in Verilog-A.
+#[track_caller]
+pub fn verilog(text: &str) -> Experiment {
+    let project = rustscape_vams::Project::new().source("t.va", text);
+    let conditions = rustscape_vams::Conditions::default();
+    experiment(&good(project.model_at("top", &[], &conditions)))
+}
