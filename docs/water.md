@@ -190,7 +190,7 @@ The buoy goes with the current by 1 m to 4 m and stays there. `tension1` and `te
 
 With the usual tolerances the float was at the same place within 2 µm. So stiff lines do cost steps, about 1.7 times as many for ten times the stiffness, where an explicit method needs more than three times as many. The computer was busy with other work, so only the ratios count.
 
-What helps besides the tolerances: fewer pieces, `calm = true`, which leaves out the waves at the line but not the current, and a seabed that is not harder than needed. Every mass that touches the seabed costs small steps.
+What helps besides the tolerances: fewer pieces, `calm = true`, which leaves out the waves at the line but not the current, and a seabed that is not harder than needed. Every mass that touches the seabed costs small steps. The usual seabed is soft clay with 3e5 N/m³ (`ground_stiffness`), into which a chain sinks by one or two centimetres.
 
 ### The float of RM3 in a sea
 
@@ -375,7 +375,7 @@ The mechanism of the flap was also tested against its own table: in two regular 
 
 ## How it was tested
 
-- Lines at rest against closed forms: a line that hardly stretches is the classical catenary within 1e-9, and the matrix of the three lines of the floating wind turbine OC3-Hywind agrees with the [published one](references.md#waves) within 0.15 %. The tension of a line of 20 pieces is within 0.1 % of the catenary when it is drawn out, and within 0.7 % with 40 pieces when it is loose.
+- Lines at rest against closed forms: a line that hardly stretches is the classical catenary within 1e-9, and the matrix of the three lines of the floating wind turbine OC3-Hywind agrees with the [published one](references.md#waves) within 0.2 %. The tension of a line of 20 pieces is within 0.1 % of the catenary when it is drawn out, and within 0.7 % with 40 pieces when it is loose.
 - Lines that move: a hanging chain swings as the five first motions of a chain do, within 10 % of the largest swing with 30 pieces and 41 % with 10. A line that falls to the seabed loses what its drag, its damping and the seabed take, within 0.01 %. One line of OC3-Hywind whose upper end is led on a path of up to 8 m was compared with [MoorDyn](references.md#waves) 2.7.2: over 60 s the places of two masses agree within 4 cm, and the tensions, which go up to 2180 kN, within 14 kN.
 - A body on a matrix keeps its energy within 1e-5 for 30 s, and one on a table moves as with the catenary itself within 3 cm in 10 s.
 

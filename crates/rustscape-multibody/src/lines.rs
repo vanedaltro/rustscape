@@ -112,7 +112,7 @@ struct Bed {
 }
 
 impl Bed {
-    /// Soft clay, into which a chain sinks by some millimetres. A harder one is not
+    /// Soft clay, into which a chain sinks by one or two centimetres. A harder one is not
     /// better known, and a run follows each touch of it with smaller steps.
     pub(crate) const USUAL: Self = Self { stiffness: 3e5, braking: 10.0, friction: 0.0 };
 }
@@ -140,8 +140,9 @@ impl Bed {
 ///     .on_seabed(30.0);
 /// m.mooring_line("line", line);
 /// let own = m.assemble().map_err(|mut errors| errors.remove(0))?;
-/// // It starts at rest: a part of it lies on the seabed.
-/// assert!((own.line_start("line")[1][2] + 30.0).abs() < 0.01);
+/// // It starts at rest: a part of it lies on the seabed, and sinks in a little.
+/// let sunk = -30.0 - own.line_start("line")[1][2];
+/// assert!(sunk > 0.0 && sunk < 0.02, "{sunk}");
 /// # Ok::<(), rustscape_ir::Diagnostic>(())
 /// ```
 #[derive(Debug, Clone, PartialEq)]
