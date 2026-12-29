@@ -8,9 +8,10 @@ use rustscape_ir::Diagnostic;
 use rustscape_solve::Complex;
 
 use super::microstrip::{Bare, dispersed, effective, in_air, metal, range, steep};
-use super::{Guide, Substrate, VACUUM, pair, sweep, within};
+use super::{Guide, Substrate, VACUUM, pair, sweep, width_for, within};
 use crate::line::Line;
 use crate::network::Network;
+use crate::unusable;
 
 /// Two equal strips beside each other on a board above a plane.
 ///
@@ -223,6 +224,41 @@ impl CoupledMicrostrip {
     pub fn new(substrate: Substrate, width: f64, gap: f64) -> Result<Self, Diagnostic> {
         substrate.check(&[("width of the strips", width), ("gap between the strips", gap)])?;
         Ok(Self { substrate, width, gap })
+    }
+
+    /// The strips that have impedances of the even and the odd mode in ohms at a
+    /// frequency in Hz.
+    ///
+    /// # Errors
+    ///
+    /// Fails if widths and gaps from 0.1 to 10 heights do not have them.
+    pub fn with_impedances(
+        substrate: Substrate,
+        (even, odd): (f64, f64),
+        frequency: f64,
+    ) -> Result<Self, Diagnostic> {
+        let wanted = [("impedance of the even mode", even), ("impedance of the odd mode", odd)];
+        substrate.check(&wanted)?;
+        let range = (0.1 * substrate.height, 10.0 * substrate.height);
+        let of = |width: f64, gap: f64| {
+            let own = Self { substrate: substrate.clone(), width, gap }.at(frequency);
+            (own.0.impedance, own.1.impedance)
+        };
+        // The width sets the mean of both, the gap how far they are apart.
+        let mean = |own: (f64, f64)| (own.0 * own.1).sqrt();
+        let width = |gap: f64| width_for(mean((even, odd)), range, |width| mean(of(width, gap)));
+        let apart = |gap: f64| width(gap).map(|own| of(own, gap)).map(|own| own.0 / own.1);
+        let (mut low, mut high) = range;
+        if !(apart(high)?..=apart(low)?).contains(&(even / odd)) {
+            let text = format!("no gap on this board gives {even} and {odd} ohms");
+            return Err(unusable(text).help("gaps from 0.1 to 10 heights were tried"));
+        }
+        for _ in 0..50 {
+            let middle = (low * high).sqrt();
+            if apart(middle)? > even / odd { low = middle } else { high = middle }
+        }
+        let gap = (low * high).sqrt();
+        Ok(Self { width: width(gap)?, gap, substrate })
     }
 
     /// The widths in heights of very thin strips that are like these, for the even and

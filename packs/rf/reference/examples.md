@@ -31,6 +31,70 @@ end
 
 After 1 ms, `output.v` is 316.2 mV.
 
+## Crosstalk between two coupled lines
+
+![Parts and connections](diagrams/examples.crosstalk_of_two_lines.svg)
+
+```scape
+component crosstalk_of_two_lines
+    % Crosstalk between two coupled lines
+    % A step of 1 V travels along one of two conductors, which end in 50 Ohm on all sides. The near end of the other one has 0.2 V for
+    % twice the delay. Both modes have the same speed, so its far end gets nothing. In boards with air above they do not have, and a
+    % short pulse arrives there too: change travel_odd to see it.
+    %
+
+    components
+        step = foundation.signal.sources.step(before = {0, 'V'}, after = {2, 'V'}, t_step = {1, 'ns'});                               % at(3, 1)
+        source = rf.port(port_number = 1);                                                                                            % at(1, 1)
+        arrives = rf.port(port_number = 2);                                                                                           % at(1, 3)
+        near = rf.port(port_number = 3);                                                                                              % at(2, 1)
+        far = rf.port(port_number = 4);                                                                                               % at(2, 3)
+        lines = rf.coupled_lines(Z_even = {75, 'Ohm'}, Z_odd = {33.333333, 'Ohm'}, travel_even = {3, 'ns'}, travel_odd = {3, 'ns'});  % at(1, 2)
+    end
+
+    connections
+        connect(step.y, source.e);
+        connect(source.p, lines.p1);
+        connect(lines.p2, arrives.p);
+        connect(near.p, lines.p3);
+        connect(lines.p4, far.p);
+        connect(source.n, arrives.n, near.n, far.n, lines.n, *);
+    end
+end
+```
+
+After 5 ns, `near.v` is 0.2 V.
+
+## Echoes on a line that does not match
+
+![Parts and connections](diagrams/examples.echoes_on_a_line.svg)
+
+```scape
+component echoes_on_a_line
+    % Echoes on a line that does not match
+    % A step of 1 V behind 50 Ohm enters a line of 100 Ohm. A wave of 2/3 V travels to the load of 300 Ohm, where another 1/3 V turns
+    % back, so the load gets 1 V 2 ns after the step. The wave of 1/3 V is at the source after 4 ns, and so on, until 0.857 V are left,
+    % as with two plain wires.
+    %
+
+    components
+        step = foundation.signal.sources.step(before = {0, 'V'}, after = {1, 'V'}, t_step = {1, 'ns'});  % at(2, 1)
+        source = rf.port(port_number = 1);                                                               % at(1, 1)
+        line = rf.line(Z = {100, 'Ohm'}, travel = {2, 'ns'});                                            % at(1, 2)
+        load = foundation.electrical.elements.resistor(R = {300, 'Ohm'});                                % at(1, 3)
+    end
+
+    connections
+        connect(step.y, source.e);
+        connect(source.p, line.p1);
+        connect(line.p2, load.p);
+        connect(source.n, line.n1, line.n2, load.n, *);
+    end
+end
+```
+
+After 4 ns, `load.v` is 1 V.
+
 ## Matching network from 50 Ohm to 200 Ohm
 
 ![Parts and connections](diagrams/examples.matching_network.svg)
@@ -61,3 +125,33 @@ end
 ```
 
 After 200 ns, `output.v` is -0.866 V.
+
+## A strip that matches 100 Ohm to 50 Ohm
+
+![Parts and connections](diagrams/examples.quarter_wave_strip.svg)
+
+```scape
+component quarter_wave_strip
+    % A strip that matches 100 Ohm to 50 Ohm
+    % A quarter of a wave turns impedances around: a line of 70.7 Ohm makes 50 Ohm of 100 Ohm. On this board, that is a strip of
+    % 0.618 mm, and a quarter at 5 GHz is 9.162 mm. All power arrives, so the voltage is 1.414 times that of a matched load at the
+    % source, a quarter of a period later.
+    %
+
+    components
+        wave = foundation.signal.sources.sine(amp = {2, 'V'}, frequency = {5, 'GHz'});                                                                                            % at(2, 1)
+        input = rf.port(port_number = 1);                                                                                                                                         % at(1, 1)
+        strip = rf.microstrip(width = {0.6180667, 'mm'}, height = {0.508, 'mm'}, permittivity = 3.55, length = {9.162161, 'mm'}, frequency = {5, 'GHz'}, thickness = {0, 'mm'});  % at(1, 2)
+        output = rf.port(port_number = 2, R = {100, 'Ohm'});                                                                                                                      % at(1, 3)
+    end
+
+    connections
+        connect(wave.y, input.e);
+        connect(input.p, strip.p1);
+        connect(strip.p2, output.p);
+        connect(input.n, strip.n1, strip.n2, output.n, *);
+    end
+end
+```
+
+After 2 ns, `output.v` is -1.414 V.

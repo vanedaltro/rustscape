@@ -472,3 +472,86 @@ fn lines_of_the_package_say_what_is_wrong() {
     let text = format!("{:?}", run.warnings());
     assert!(text.contains("widths from 0.1 to 10 heights"), "{text}");
 }
+
+/// Three resonators between four pairs of coupled strips, by S. B. Cohn (1958): 0.1 dB of
+/// ripple in 4 % around 5 GHz, on a board of 0.508 mm. Each pair has its length.
+fn filter() -> Vec<(CoupledMicrostrip, f64)> {
+    let board = Substrate {
+        thickness: 17e-6,
+        conductivity: 5.8e7,
+        loss_tangent: 0.0021,
+        ..Substrate::new(3.55, 0.508e-3)
+    };
+    // The low-pass filter behind it.
+    let g: [f64; 5] = [1.0, 1.0316, 1.1474, 1.0316, 1.0];
+    let part = 0.02 * std::f64::consts::PI;
+    let one = |k: usize| {
+        let size = if k == 0 || k == 3 { part.sqrt() } else { part };
+        let j = size / (g[k] * g[k + 1]).sqrt();
+        let wanted = (50.0 * (1.0 + j + j * j), 50.0 * (1.0 - j + j * j));
+        let strips = CoupledMicrostrip::with_impedances(board.clone(), wanted, 5e9).unwrap();
+        assert!(strips.warnings(4e9, 6e9).is_empty(), "{:?}", strips.warnings(4e9, 6e9));
+        // A quarter of a wave at the mean speed of both modes, less the open end.
+        let (even, odd) = strips.at(5e9);
+        let slow = f64::midpoint(even.permittivity.sqrt(), odd.permittivity.sqrt());
+        let open = Microstrip::new(board.clone(), strips.width).unwrap().open_end();
+        (strips, 299_792_458.0 / 5e9 / 4.0 / slow - open)
+    };
+    (0..4).map(one).collect()
+}
+
+/// The way from the near end of the first strip to the far end of the second one. No
+/// current leaves the other ends, so their rows and columns drop out.
+fn between_open_ends(all: &Network) -> Network {
+    let one = |z: &Matrix| {
+        let list = vec![z[(0, 0)], z[(0, 3)], z[(3, 0)], z[(3, 3)]];
+        Matrix::from_rows(2, 2, list).unwrap()
+    };
+    let list = all.impedances().unwrap().iter().map(one).collect();
+    Network::from_impedances(all.frequencies().to_vec(), vec![c(50.0, 0.0); 2], list).unwrap()
+}
+
+#[test]
+fn a_filter_of_coupled_strips() {
+    let f: Vec<f64> = (0..=300).map(|k| 3.5e9 + 1e7 * f64::from(k)).collect();
+    let strips = filter();
+    // The open end of a strip is longer than it seems, on both sides of a pair.
+    let sections: Vec<Network> = strips
+        .iter()
+        .map(|(own, length)| {
+            let open = Microstrip::new(own.substrate.clone(), own.width).unwrap().open_end();
+            own.network(length + open, &f, [c(50.0, 0.0); 4]).unwrap()
+        })
+        .collect();
+    let two = sections.iter().map(between_open_ends);
+    let whole = two.reduce(|own, next| own.then(&next).unwrap()).unwrap();
+    let (back, through) = (whole.decibels(1, 1), whole.decibels(2, 1));
+    let at = |own: f64| f.iter().position(|f| *f >= own - 1.0).unwrap();
+    // It passes 5 GHz with small losses, and holds back what is 20 % away.
+    assert!(through[at(5e9)] > -2.5 && back[at(5e9)] < -10.0);
+    assert!(through[at(4e9)] < -30.0 && through[at(6e9)] < -20.0);
+
+    // The analysis finds the same for a circuit of the four sections.
+    let mut parts = PORTS.to_owned();
+    let mut wires = GROUND.to_owned();
+    let mut options = RadioOptions::default();
+    for (k, own) in sections.iter().enumerate() {
+        parts += &format!("x{k} = rf.four_port;");
+        let before = if k == 0 { "a.p".to_owned() } else { format!("x{}.p4", k - 1) };
+        wires += &format!("connect({before}, x{k}.p1);connect(a.n, x{k}.n);");
+        options.files.push(rustscape::session::RadioFile::new(
+            &format!("x{k}"),
+            rustscape::rf::Touchstone::new(own.clone()),
+        ));
+    }
+    wires += "connect(x3.p4, b.p);";
+    let found = solve(&project(&parts, &wires), &f, &options).network;
+    assert!(between(&found, &whole) < 1e-6, "{}", between(&found, &whole));
+
+    // Its file has the same numbers.
+    let text = rustscape::rf::Touchstone::new(whole.clone())
+        .text(&rustscape::rf::WriteOptions::default())
+        .unwrap();
+    let again = rustscape::rf::Touchstone::parse("filter.s2p", &text, None).unwrap();
+    assert!(between(&again.network, &whole) < 1e-12);
+}

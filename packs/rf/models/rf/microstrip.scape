@@ -13,15 +13,15 @@ component microstrip < foundation.electrical.two_port
     % Jansen (1982, 1983) for the change of the first two with the frequency.
 
     parameters
-        width = {1, 'mm'};                    % Width of the strip
-        height = {0.635, 'mm'};               % Thickness of the board
-        permittivity = 9.8;                   % Relative permittivity of the board
-        length = {10, 'mm'};                  % Length of the line
-        frequency = {1e9, 'Hz'};              % Frequency for impedance, speed and loss
-        thickness = {17, 'um'};               % Thickness of the strip
-        loss_tangent = 0;                     % Loss tangent of the board
-        resistivity = {0, 'Ohm*m'};           % Resistivity of the metal, 0 for no losses
-        noise_temperature = {290, 'K'};       % Temperature for its thermal noise
+        width = {1, 'mm'};               % Width of the strip
+        height = {0.635, 'mm'};          % Thickness of the board
+        permittivity = 9.8;              % Relative permittivity of the board
+        length = {10, 'mm'};             % Length of the line
+        frequency = {1e9, 'Hz'};         % Frequency for impedance, speed and loss
+        thickness = {17, 'um'};          % Thickness of the strip
+        loss_tangent = 0;                % Loss tangent of the board
+        resistivity = {0, 'Ohm*m'};      % Resistivity of the metal, 0 for no losses
+        noise_temperature = {290, 'K'};  % Temperature for its thermal noise
     end
 
     parameters(Access = private)

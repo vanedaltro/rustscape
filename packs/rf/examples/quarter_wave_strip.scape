@@ -1,0 +1,23 @@
+component quarter_wave_strip
+    % A strip that matches 100 Ohm to 50 Ohm
+    % A quarter of a wave turns impedances around: a line of 70.7 Ohm makes 50 Ohm of 100 Ohm. On this board, that is a strip of
+    % 0.618 mm, and a quarter at 5 GHz is 9.162 mm. All power arrives, so the voltage is 1.414 times that of a matched load at the
+    % source, a quarter of a period later.
+    %
+    % Run: 2 ns
+    % Expect: output.v = -1.414 V
+
+    components
+        wave = foundation.signal.sources.sine(amp = {2, 'V'}, frequency = {5, 'GHz'});                                                                                            % at(2, 1)
+        input = rf.port(port_number = 1);                                                                                                                                         % at(1, 1)
+        strip = rf.microstrip(width = {0.6180667, 'mm'}, height = {0.508, 'mm'}, permittivity = 3.55, length = {9.162161, 'mm'}, frequency = {5, 'GHz'}, thickness = {0, 'mm'});  % at(1, 2)
+        output = rf.port(port_number = 2, R = {100, 'Ohm'});                                                                                                                      % at(1, 3)
+    end
+
+    connections
+        connect(wave.y, input.e);
+        connect(input.p, strip.p1);
+        connect(strip.p2, output.p);
+        connect(input.n, strip.n1, strip.n2, output.n, *);
+    end
+end

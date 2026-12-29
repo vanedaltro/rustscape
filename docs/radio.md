@@ -87,6 +87,124 @@ What makes noise:
 
 Any other part with losses adds none, and a warning names it. If it is passive, a temperature in `temperatures` gives it the noise of its losses. This includes the resistors of a SPICE netlist. A part that amplifies and states no noise, such as a controlled source or a transistor without noise sources, is named too: the noise figure is then lower than that of a real circuit. Only an ideal operational amplifier, whose gain has no limit, is not named. At 0 Hz, a coil without resistance makes the noise impossible to compute, as a resistor of 0 ohms does at all frequencies, and the message says so.
 
+## Lines
+
+A `rf::Line` is the same everywhere along its length. It has one or more conductors above a common return, and is given by its values for each metre: inductance and capacitance, and, if you want, a resistance, a skin effect that grows with the root of the frequency, a conductance, and a dielectric whose loss grows with the frequency.
+
+| To make one | Use |
+|---|---|
+| One conductor | `Line::single(impedance, permittivity)`, where the root of the effective permittivity says how much slower than light it is |
+| Two equal conductors | `Line::pair(even, odd)`, with both numbers for the even and the odd mode |
+| Any number up to 32 | `Line::new(inductance, capacitance)`, with matrices row by row |
+| With losses | `with_resistance`, `with_skin`, `with_conductance`, `with_loss_tangent` or `with_loss` |
+
+`network(length, frequencies, references)` gives its S-parameters, exact but for rounding. Ports 1 and 2 are the near and the far end of the first conductor, 3 and 4 those of the second.
+
+A dielectric with losses has a capacitance that falls slowly with the frequency, because an answer would come before its cause otherwise. The one here is the model of Djordjevic and others, whose loss tangent hardly changes from 10 kHz to 1 THz.
+
+### A line over time
+
+`over_time` makes a model with delays, and `text` a component of it:
+
+```rust
+use rustscape::rf::{Line, LineOptions};
+
+fn cable() -> Result<(), rustscape::Diagnostic> {
+    // 0.3 m of 50 ohms on a usual board, with 1 dB by the skin effect at 5 GHz.
+    let skin = 2.0 * 50.0 * (1.0 / 8.686) / 5e9_f64.sqrt() / 0.3;
+    let line = Line::single(50.0, 3.0)?.with_skin(&[skin])?.with_loss_tangent(0.02, 1e9)?;
+    let model = line.over_time(0.3, &LineOptions::up_to(10e9))?;
+    println!("{} states, off by {} at most", model.states(), model.error);
+    println!("{}", model.text("trace", "a trace on a board")?);
+    Ok(())
+}
+```
+
+Over time and over frequency it is the same line: every S-parameter of the model is within `error` of the exact one, by default 0.001, up to the highest frequency that you name. It is causal and gives out no energy at any frequency. Without losses it is exact, and has no states.
+
+It is refused if up to 30 poles for each mode are not enough, or if the losses of several conductors differ so much that they mix the modes. Lines with one conductor, and pairs of equal ones, have no such mix.
+
+## Lines on boards
+
+These find a line from its dimensions in metres:
+
+| Type | For | Formulas | Holds |
+|---|---|---|---|
+| `Microstrip` | A strip above a plane, its open end, and the width for an impedance | Hammerstad and Jensen; Kirschning and Jansen | Widths from 0.1 to 10 heights, or from 0.01 to 100 without dispersion; permittivities up to 18; heights up to a tenth of a wavelength |
+| `CoupledMicrostrip` | Two equal strips above a plane, and the strips for two impedances | Kirschning and Jansen | Widths and gaps from 0.1 to 10 heights, permittivities up to 18, up to 20 GHz mm |
+| `Stripline` | A strip in the middle between two planes | Cohn for thin strips, Wheeler for others | Widths up to 10 distances of the planes for strips with a thickness |
+| `CoupledStripline` | Two equal, very thin strips there | Cohn | Exact, without losses of the metal |
+| `Coplanar` | A very thin strip between two planes on the same side, with air or a plane below | Ghione and Naldi | Lines much smaller than a wavelength, without losses of the metal |
+
+`at(frequency)` gives impedance, effective permittivity and both losses, `network` the S-parameters with dispersion, and `line(frequency)` a `Line` with the values at one frequency, for a run over time. `warnings` says where a formula is used outside of its range. Nothing fails there, so look at it.
+
+There are no steps of the width, bends, gaps, vias or junctions: we found no formulas for them whose accuracy is stated for the usual range. Radiation is left out too. Simulate the field for a design that depends on them.
+
+### A filter
+
+Three resonators between four pairs of coupled strips let 4 % around 5 GHz pass:
+
+```rust
+use rustscape::rf::{
+    Complex, CoupledMicrostrip, Matrix, Microstrip, Network, Substrate, Touchstone, WriteOptions,
+};
+
+fn filter() -> Result<(), Box<dyn std::error::Error>> {
+    let board = Substrate {
+        thickness: 17e-6,
+        conductivity: 5.8e7,
+        loss_tangent: 0.0021,
+        ..Substrate::new(3.55, 0.508e-3)
+    };
+    let frequencies: Vec<f64> = (0..=300).map(|k| 3.5e9 + 1e7 * f64::from(k)).collect();
+    let fifty = Complex::new(50.0, 0.0);
+
+    // The low-pass filter behind it has 0.1 dB of ripple.
+    let g: [f64; 5] = [1.0, 1.0316, 1.1474, 1.0316, 1.0];
+    let part = 0.02 * std::f64::consts::PI;
+    let mut whole: Option<Network> = None;
+    for k in 0..4 {
+        let size = if k == 0 || k == 3 { part.sqrt() } else { part };
+        let j = size / (g[k] * g[k + 1]).sqrt();
+        let (even, odd) = (50.0 * (1.0 + j + j * j), 50.0 * (1.0 - j + j * j));
+        let strips = CoupledMicrostrip::with_impedances(board.clone(), (even, odd), 5e9)?;
+        for warning in strips.warnings(3.5e9, 6.5e9) {
+            println!("{warning}");
+        }
+        // A quarter of a wave at the mean speed of both modes. The strips themselves are
+        // shorter, because their open ends seem longer than they are.
+        let (even, odd) = strips.at(5e9);
+        let length = 0.125 * (even.wavelength(5e9) + odd.wavelength(5e9));
+        let open = Microstrip::new(board.clone(), strips.width)?.open_end();
+        println!(
+            "{:.3} mm wide, {:.3} mm apart, {:.3} mm long",
+            1e3 * strips.width, 1e3 * strips.gap, 1e3 * (length - open)
+        );
+
+        // The way leads from the near end of one strip to the far end of the other. No
+        // current leaves the open ends, so their rows and columns drop out.
+        let pair = strips.network(length, &frequencies, [fifty; 4])?;
+        let two = pair.impedances()?.iter().map(|z| {
+            let own = vec![z[(0, 0)], z[(0, 3)], z[(3, 0)], z[(3, 3)]];
+            Matrix::from_rows(2, 2, own).ok_or("not two by two")
+        });
+        let list = two.collect::<Result<Vec<Matrix>, _>>()?;
+        let next = Network::from_impedances(frequencies.clone(), vec![fifty; 2], list)?;
+        whole = Some(match whole {
+            Some(before) => before.then(&next)?,
+            None => next,
+        });
+    }
+    if let Some(network) = whole {
+        println!("{:?}", network.decibels(2, 1));
+        Touchstone::new(network).save("filter.s2p", &WriteOptions::default())?;
+    }
+    Ok(())
+}
+```
+
+It loses 1.9 dB at 5 GHz, 39 dB at 4.5 GHz and 36 dB at 5.5 GHz. Its middle is about half a percent too low, because both modes have different speeds, and the design knows only their mean. A test runs the same filter, compares it with an analysis of four parts for files, and reads its file again.
+
 ## Touchstone files
 
 `Touchstone::open` reads versions 1.0, 1.1 and 2.0: S, Y, Z, H and G, in all formats and units, with matrices of any size, both orders for two ports, triangles, a reference for each port, and noise data. `save` and `text` write them. A file of version 1 has one reference, so ports that differ need version 2 or `renormalised`. H and G are read, but not written.
@@ -135,7 +253,7 @@ The result is a component with the nodes `p1`, `p2` and so on and the common nod
 It is refused
 
 - if the file itself gives out power. The message names the worst frequency. `gain` says how much is taken for rounding or errors of measurement, by default 0.001 above 1;
-- if no model with up to `poles` poles, 40 by default, is close enough. This happens with noisy measurements, and with long lines, whose delay needs many poles. Allow a larger `error`, or use `wave_line` of the library for the line.
+- if no model with up to `poles` poles, 40 by default, is close enough. This happens with noisy measurements, and with long lines, whose delay needs many poles. Allow a larger `error`, or use a [line](#lines) instead of its file.
 
 Complex references are replaced by their real parts first. The model is the same circuit, and `error` counts for the new references.
 
@@ -145,4 +263,8 @@ A search takes milliseconds for a few poles. A device with four ports and hundre
 
 ## How it was checked
 
-The tests in `crates/rustscape/tests/pack_rf` and `crates/rustscape-rf/tests` compare with formulas: attenuators, matching networks, a line between other impedances, complex references, a transistor stage from its small-signal elements, circuits with many ports, attenuators at other temperatures, the formula of Friis, an amplifier with known sources, and the noise of many passive circuits against the noise that their S-parameters demand. Random passive circuits became models, and all were passive. By hand, 159 files of the project scikit-rf were read, and 148 compared with a second reading. The simulator Ohmic 0.1.0 has the same S-, Y- and Z-parameters and the same noise parameters for a transistor stage of 14 parts from 100 MHz to 20 GHz, within 3e-14 of their size.
+The tests in `crates/rustscape/tests/pack_rf` and `crates/rustscape-rf/tests` compare with formulas: attenuators, matching networks, lines between other impedances, complex references, a transistor stage from its small-signal elements, circuits with many ports, attenuators at other temperatures, the formula of Friis, an amplifier with known sources, and the noise of many passive circuits against the noise that their S-parameters demand. Random passive circuits became models, and all were passive. By hand, 159 files of the project scikit-rf were read, and 148 compared with a second reading. The simulator Ohmic 0.1.0 has the same S-, Y- and Z-parameters and the same noise parameters for a transistor stage of 14 parts from 100 MHz to 20 GHz, within 3e-14 of their size.
+
+Lines are compared with the lattice diagram of their echoes, with the closed forms of a matched pair and of three conductors in one medium, and with exact waves on a fine grid for a pair whose modes have two speeds. Lines with every loss, over time, are compared with an integral of their exact S-parameters over frequency: with a pulse of 1 V, 0.17 ns long at half its height, they differ by less than 0.001 V on 2 ns of a board.
+
+The formulas for boards come from open documents that repeat them, because the original papers were not at hand; [the references](references.md#radio-circuits) name both. To find mistakes in copying, impedances and speeds without dispersion were compared with a solution of the field that we wrote for this, for 20 single strips and 80 pairs. Single strips agree within 0.14 %, pairs within 0.8 %, except for the odd mode of strips ten heights wide with a gap of a tenth, where 1.6 % are missing. Dispersion of single strips agrees with scikit-rf. For the dispersion of pairs, there was nothing to compare with but its limit for wide gaps, which it meets within 3 %.

@@ -234,6 +234,11 @@ fn widths_for_an_impedance() {
     assert!((0.9..1.0).contains(&(own.width / 0.635e-3)), "{}", own.width);
     let error = Microstrip::with_impedance(alumina.clone(), 1000.0, 5e9).unwrap_err();
     assert!(error.to_string().contains("1000 ohms are not between"), "{error}");
+    let pair = CoupledMicrostrip::with_impedances(alumina.clone(), (70.0, 40.0), 5e9).unwrap();
+    near(pair.at(5e9).0.impedance, 70.0, 1e-9);
+    near(pair.at(5e9).1.impedance, 40.0, 1e-9);
+    let error = CoupledMicrostrip::with_impedances(alumina.clone(), (40.0, 70.0), 5e9);
+    assert!(error.unwrap_err().to_string().contains("no gap on this board"));
     let own = Stripline::with_impedance(alumina, 40.0).unwrap();
     near(own.at(1e9).impedance, 40.0, 1e-9);
 }
