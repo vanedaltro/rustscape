@@ -380,8 +380,11 @@ fn text(state: &SteadyState, answer: &Answer) -> String {
     for (name, unit, lines) in &answer.spectra {
         let size = |own: &SteadyLine| own.amplitude.re.hypot(own.amplitude.im);
         let largest = lines.iter().map(size).fold(0.0, f64::max);
-        let kept: Vec<&SteadyLine> =
-            lines.iter().filter(|own| size(own) > 1e-6 * largest).collect();
+        // Of a variable that is always zero, its mean says so.
+        let is_shown = |own: &&SteadyLine| {
+            size(own) > 1e-6 * largest || (largest == 0.0 && own.product == [0, 0])
+        };
+        let kept: Vec<&SteadyLine> = lines.iter().filter(is_shown).collect();
         let _ = writeln!(text, "\n{name}");
         let titles =
             ["product", "frequency", &format!("peak in {unit}"), "phase in deg"].map(str::to_owned);

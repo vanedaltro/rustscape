@@ -65,6 +65,9 @@ def test_networks() -> None:
     assert code(own.element, 3, 1) == code(own.decibels, 1, 0)
     assert code(own.matrices, "Q") == "invalid-argument"
     assert code(own.to_text, format="XY") == "invalid-argument"
+    # As many numbers as a matrix of two rows with three, but not in such rows.
+    with pytest.raises(ValueError, match="differ in length"):
+        Network.from_matrices([1e9], [[[1, 0], [0], [0, 0, 1]]])
 
 
 def test_touchstone_files(tmp_path: Path) -> None:
@@ -87,7 +90,8 @@ def test_a_file_as_a_part() -> None:
     front = project.model("front").compile().simulate(stop=1).operating_point().simulation
     file = Network(FILTER)
     beyond = [2 * file.frequencies[-1]]
-    code(front.s_parameters, beyond, files={"filter": file})
+    assert code(front.s_parameters, beyond, files={"filter": file}) == "outside-data"
+    assert code(front.s_parameters, [1e9]) == "unfit-part"
     held = front.s_parameters(beyond, files={"filter": NetworkFile(file, hold=True)})
     assert held.warnings
 
@@ -103,7 +107,7 @@ def test_lines() -> None:
     again = Line.on_board("microstrip", board, strip.width)
     assert again.waves(2.4e9) == strip.waves(2.4e9) and again.gap is None
     assert strip.warnings(1e9, 3e9) == []
-    code(Line.on_board, "microstrip", board, -1.0)
+    assert code(Line.on_board, "microstrip", board, -1.0) == "invalid-argument"
 
 
 def test_states_that_repeat() -> None:
@@ -122,7 +126,8 @@ def test_states_that_repeat() -> None:
     state = run.periodic_state([50, 63], drives=drives)
     assert state.amplitude("v", (2, -1)) == pytest.approx(0.75 * 0.1 * 0.25 * 0.2)
     assert code(state.spectrum, "nothing") == "unknown-name"
-    code(run.periodic_state, 50, drives=[Drive("nothing", 1, 50)])
+    assert code(run.periodic_state, 50, drives=[Drive("nothing", 1, 50)]) == "unknown-name"
+    assert code(state.power, "u", "v") == "unit-mismatch"
 
 
 def test_the_guide(tmp_path: Path) -> None:

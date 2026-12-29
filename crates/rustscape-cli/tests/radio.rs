@@ -88,6 +88,17 @@ fn the_matching_network_of_the_formulas() {
     let chain = run(&["--at", "50e6", "--parameter", "abcd", "--format", "json"]).with(0);
     let b = &json(&chain.output)["elements"]["B"][0];
     near(&b[1], std::f64::consts::TAU * 50e6 * 137.83222e-9, 1e-6);
+    // People see the letters in their order, and also the 4.33 mS of the capacitor.
+    let chain = run(&["--at", "50e6", "--parameter", "ABCD"]).with(0).output;
+    let titles: Vec<&str> = chain.lines().nth(1).unwrap().split_whitespace().collect();
+    let named = ["A.re", "A.im", "B.re", "B.im", "C.re", "C.im", "D.re", "D.im"];
+    assert_eq!(titles[1..], named);
+    let values: Vec<&str> = chain.lines().nth(2).unwrap().split_whitespace().collect();
+    assert_eq!((values[4], values[6]), ("43.301", "0.0043301"));
+
+    // An option that would do nothing is a mistake.
+    let nothing = run(&["--at", "50e6", "--group-delay", "--parameter", "Z"]).with(2);
+    assert!(nothing.errors.contains("--group-delay"), "{}", nothing.errors);
 
     let table = run(&["--from", "1MHz", "--to", "100MHz", "--per-decade", "2", "--format", "csv"]);
     assert_eq!(table.with(0).output.lines().count(), 6);
@@ -157,6 +168,8 @@ fn a_strip_of_a_wanted_impedance() {
     let component = ["--impedance", "50", "--length", "30 mm", "--component", "strip"];
     line(&[&component[..], &["--highest", "10 GHz", "--output", "strip.scape"]].concat()).with(0);
     here.run(&["check", "strip.scape"]).with(0);
+    let other = [&component[..], &["--highest", "10 GHz", "--reference", "75"]].concat();
+    assert!(line(&other).with(2).errors.contains("--reference"));
 }
 
 #[cfg(feature = "periodic")]
@@ -203,6 +216,10 @@ end
         let lines = answer["spectra"]["v"]["lines"].as_array().unwrap();
         let product = lines.iter().find(|own| own["product"] == serde_json::json!([2, -1]));
         near(&product.unwrap()["amplitude"][0], 0.75 * 0.1 * 0.25 * 0.2, 1e-9);
+
+        // Volts times volts are no watts.
+        let watts = run(&[&one[..], &["--power", "u,v"]].concat()).with(1);
+        assert!(watts.errors.contains("unit-mismatch"), "{}", watts.errors);
 
         run(&["--tone", "50", "--drive", "u=nothing"]).with(2);
         let lost = run(&["--tone", "50", "--drive", "u = 1 at 70 Hz"]).with(1);

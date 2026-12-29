@@ -571,9 +571,10 @@ These come from [S-parameters, Touchstone files and models of them](../radio.md)
 | `impossible-noise` | No circuit can have the noise parameters of a file; a warning |
 | `invalid-argument` | A number or a size has no meaning here |
 | `invalid-noise` | Noise is needed where it cannot be computed, or a density of noise is no positive number |
+| `invalid-port` | A model has no ports, or one of them has a number or a reference that none can have |
 | `invalid-request` | Something was not computed that is asked for now |
 | `invalid-touchstone` | A Touchstone file cannot be read; the message names the line |
-| `no-noise-data` | A part gives out power and its file says nothing about its noise; a warning |
+| `no-noise-data` | A network has no noise parameters between two ports. As a warning: a part amplifies or has losses, and its model or its file says nothing about its noise |
 | `no-noise-figure` | Nothing passes between the two ports, so there is no noise figure |
 | `no-passive-model` | No causal and passive model is close enough to the data or the line; the message names the best one and the frequency where it is worst |
 | `outside-formula` | A warning: a line on a board has dimensions, or is used at frequencies, for which nobody has shown that its formula holds; or the formula leaves something out |
@@ -581,6 +582,7 @@ These come from [S-parameters, Touchstone files and models of them](../radio.md)
 | `not-supported` | A file needs something that rustscape cannot do, such as mixed modes |
 | `outside-data` | A frequency lies beyond those of a file |
 | `unfinished-file` | A file of version 2 has all its numbers but not its last keyword; a warning |
-| `unknown-name` | There is no such port |
+| `unfit-part` | A part stands for a network that was not given, or cannot give way to one with this number of ports |
+| `unknown-name` | There is no such port or part |
 | `unlikely-ports` | The number of ports in the name of a file does not fit its numbers well; a warning |
 | `unreadable`, `unwritable` | A file cannot be opened or written |

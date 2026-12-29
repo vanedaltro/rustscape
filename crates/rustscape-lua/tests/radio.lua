@@ -50,6 +50,9 @@ return {
             fails("invalid-argument", "Q", own.element, own, 1, 1, "Q")
             fails("invalid-argument", "XY", own.text, own, { format = "XY" })
             fails("unreadable", "missing.s2p", rustscape.network, "missing.s2p")
+            -- As many numbers as three rows of two, but not in such rows.
+            fails("invalid-argument", "same length", rustscape.network_from_matrices, { 1e9 },
+                { { { 1, 0 }, { 0 }, { 0, 0, 1 } } })
         end,
     },
     {

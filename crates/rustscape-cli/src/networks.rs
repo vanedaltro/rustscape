@@ -175,6 +175,9 @@ pub fn wishes(arguments: &Arguments) -> Outcome<Wishes> {
         arguments.text("--frequency-unit")?,
         count(arguments, "--digits")?,
     )?;
+    if arguments.has("--group-delay") && (to_file || kind != "S") {
+        return refuse("`--group-delay` is for tables of S-parameters");
+    }
     let references = list(arguments, "--reference", "Ohm")?
         .map(|own| own.into_iter().map(Complex::from).collect());
     Ok(Wishes { target, writing, kind, references })
@@ -185,7 +188,15 @@ pub fn finish(network: RadioNetwork, wishes: &Wishes, delays: bool) -> Outcome<V
     tell(network.warnings());
     let network = match &wishes.references {
         Some(own) => match network.renormalised(own) {
-            Ok(network) => network,
+            Ok(network) => {
+                if delays {
+                    complain(
+                        "note: with `--reference`, group delays follow from the slope between \
+                         neighbouring frequencies",
+                    );
+                }
+                network
+            }
             Err(error) => return Ok(fail(&error)),
         },
         None => network,
@@ -240,7 +251,11 @@ impl<'n> Shown<'n> {
         let ports = network.ports().len();
         // As files have them: the first port as the source comes first.
         let ways = (1..=ports).flat_map(|from| (1..=ports).map(move |to| (to, from)));
-        let ways: Vec<(usize, usize)> = ways.collect();
+        let mut ways: Vec<(usize, usize)> = ways.collect();
+        if kind == "ABCD" {
+            // In the order of their letters.
+            ways.sort_unstable();
+        }
         let all = network.matrices(kind)?;
         let mut elements = Vec::new();
         for (to, from) in &ways {
@@ -326,29 +341,31 @@ impl<'n> Shown<'n> {
         let mut table = vec![
             network.frequencies().iter().map(|own| trimmed(own / factor)).collect::<Vec<String>>(),
         ];
-        let mut add = |title: String, values: &mut dyn Iterator<Item = f64>| {
-            titles.push(title);
-            table.push(values.map(|own| rounded(own, 3)).collect());
-        };
+        let mut add =
+            |title: String, values: &mut dyn Iterator<Item = f64>, show: fn(f64) -> String| {
+                titles.push(title);
+                table.push(values.map(show).collect());
+            };
+        let decimals: fn(f64) -> String = |own| rounded(own, 3);
         for (to, from, values) in &self.elements {
             if self.kind == "S" {
                 let sizes = |own: &Complex| decibels(own.re * own.re + own.im * own.im);
-                add(format!("S{to}{from} dB"), &mut values.iter().map(sizes));
+                add(format!("S{to}{from} dB"), &mut values.iter().map(sizes), decimals);
             } else {
                 let name = element(self.kind, *to, *from);
-                add(format!("{name}.re"), &mut values.iter().map(|own| own.re));
-                add(format!("{name}.im"), &mut values.iter().map(|own| own.im));
+                add(format!("{name}.re"), &mut values.iter().map(|own| own.re), significant);
+                add(format!("{name}.im"), &mut values.iter().map(|own| own.im), significant);
             }
         }
         for own in &self.columns {
             if let Some((title, factor)) = &own.title {
-                add(title.clone(), &mut own.values.iter().map(|own| own * factor));
+                add(title.clone(), &mut own.values.iter().map(|own| own * factor), decimals);
             }
         }
         if self.has_same_noise() {
             let own = self.noise_columns();
-            add("NF dB".to_owned(), &mut own[0].1.iter().copied());
-            add("NFmin dB".to_owned(), &mut own[1].1.iter().copied());
+            add("NF dB".to_owned(), &mut own[0].1.iter().copied(), decimals);
+            add("NFmin dB".to_owned(), &mut own[1].1.iter().copied(), decimals);
         }
         text += &aligned(&titles, &table);
         if !self.noise.is_empty() && !self.has_same_noise() {
@@ -477,6 +494,15 @@ fn rounded(own: f64, digits: usize) -> String {
             text
         }
     }
+}
+
+/// A number for a table whose sizes can differ much, as siemens and ohms do.
+fn significant(own: f64) -> String {
+    if own == 0.0 || !own.is_finite() {
+        return rounded(own, 0);
+    }
+    let own: f64 = format!("{own:.4e}").parse().unwrap_or(own);
+    if (1e-4..1e6).contains(&own.abs()) { format!("{own}") } else { format!("{own:e}") }
 }
 
 /// Columns with their titles, all on the right.

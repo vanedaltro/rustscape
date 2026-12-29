@@ -2948,7 +2948,7 @@ class Line {
   TimeModel over_time(const std::string &name, double length, const LineOptions &options) const {
     rustscape_line_options own;
     detail::check(rustscape_line_options_init(&own, sizeof own, options.highest));
-    own.at = detail::chosen(options.at);
+    own.at = options.at.value_or(own.at);
     own.error = options.error.value_or(own.error);
     own.poles = options.poles.value_or(own.poles);
     detail::TimeModelHandle handle;
@@ -3346,7 +3346,11 @@ class Simulation {
       own.component = detail::text(file.component);
       own.network = file.network == nullptr ? nullptr : file.network->native();
       own.hold = file.hold ? 1 : 0;
-      own.temperature = detail::chosen(file.temperature);
+      // The library takes 0 for no choice, but a part can have 0 K.
+      own.temperature = file.temperature.value_or(0.0);
+      if (file.temperature && own.temperature == 0.0) {
+        own.temperature = std::numeric_limits<double>::denorm_min();
+      }
       files.push_back(own);
     }
     std::vector<rustscape_part_temperature> temperatures;

@@ -5807,7 +5807,7 @@ struct rustscape_line_options {
   double highest;
   /**
    * The frequency in Hz whose impedance and speed a line on a board has over time, or
-   * 0 for the highest one. Default: 0.
+   * NaN for the highest one. Default: NaN.
    */
   double at;
   /** The largest difference that an S-parameter may have. Default: 0.001. */

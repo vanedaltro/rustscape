@@ -29,7 +29,8 @@ pub fn from_matrices(lua: &Lua, arguments: &mut Arguments) -> Answer<AnyUserData
     let matrices = arguments.next("matrices").list(|given| {
         let rows = given.list(|row| row.list(complex))?;
         let (height, width) = (rows.len(), rows.first().map_or(0, Vec::len));
-        let own = Matrix::from_rows(height, width, rows.concat());
+        let is_even = rows.iter().all(|own| own.len() == width);
+        let own = Matrix::from_rows(height, width, rows.concat()).filter(|_| is_even);
         Ok(own.ok_or_else(|| given.refuse("a list of rows with the same length"))?)
     })?;
     let given = arguments.options(&["references", "parameter"])?;

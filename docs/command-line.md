@@ -109,7 +109,7 @@ With `--format json`, `radio`, `touchstone show` and `line` for a piece give `po
 |---|---|
 | `--drive "NAME = 0.1 at 1 GHz"` | Let an input follow a cosine. `2 + 0.1 at 1 GHz, 90 deg` has a mean and a phase too. Several for one input are added |
 | `--harmonics`, `--order` | How many are kept, for all tones or for each as in `1,16`, and the products of both |
-| `--show NAME`, `--power ACROSS,THROUGH` | A spectrum, and the power at each frequency. Without these and `--gain`, the outputs of the model are shown |
+| `--show NAME`, `--power ACROSS,THROUGH` | A spectrum, and the power at each frequency. Without these and `--gain`, only the tones and the accuracy are shown |
 | `--gain "OUT@1,-1 / IN@1,0"` | The ratio of two amplitudes, each at a product of the tones: here `f1 - f2` and `f1` |
 | `--waves FILE` | One period of what `--show` names, as a table |
 | `--follow PERIODS` | Start a run over time in the state, and say how far it moves away |

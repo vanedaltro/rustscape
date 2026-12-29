@@ -80,8 +80,9 @@ impl Network {
     ) -> PyResult<Self> {
         let matrix = |rows: Vec<Complexes>| {
             let (height, width) = (rows.len(), rows.first().map_or(0, |own| own.0.len()));
+            let is_even = rows.iter().all(|own| own.0.len() == width);
             let numbers = rows.into_iter().flat_map(|own| own.0).collect();
-            Matrix::from_rows(height, width, numbers).ok_or_else(|| {
+            Matrix::from_rows(height, width, numbers).filter(|_| is_even).ok_or_else(|| {
                 pyo3::exceptions::PyValueError::new_err("the rows of a matrix differ in length")
             })
         };

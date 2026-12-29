@@ -20,7 +20,7 @@ use crate::linear::{Linear, linear_model, symbol_channel};
 use crate::matrix::Matrix;
 use crate::noise::{density, strengths};
 use crate::sparse::Factored;
-use crate::{Outcome, error, warning};
+use crate::{Outcome, error};
 
 const ZERO: Complex = Complex::new(0.0, 0.0);
 
@@ -268,11 +268,16 @@ impl<'a> Circuit<'a> {
             let reference = Complex::new(value("R"), value("X"));
             if !(reference.re > 0.0 && reference.is_finite()) {
                 let text = format!("port `{component}` has the reference {reference} ohms");
-                return Err(vec![error(text).help("its real part must be above zero")]);
+                return Err(vec![
+                    Diagnostic::error("invalid-port", text)
+                        .help("its real part must be above zero"),
+                ]);
             }
             let Some(number) = (1..=MOST_PORTS).find(|own| f64::from(*own) == number) else {
                 let text = format!("port `{component}` has the number {number}");
-                return Err(vec![error(text).help("the numbers are 1, 2 and so on")]);
+                return Err(vec![
+                    Diagnostic::error("invalid-port", text).help("the numbers are 1, 2 and so on"),
+                ]);
             };
             let port = RadioPort { name: component.clone(), number: number.into(), reference };
             found.push((port, Place { row: *row, v, i }));
@@ -280,7 +285,7 @@ impl<'a> Circuit<'a> {
         found.sort_by_key(|(own, _)| own.number);
         if found.is_empty() {
             return Err(vec![
-                error("the model has no ports")
+                Diagnostic::error("invalid-port", "the model has no ports")
                     .help("add a component `rf.port` for each, with the numbers 1, 2 and so on"),
             ]);
         }
@@ -288,7 +293,7 @@ impl<'a> Circuit<'a> {
             if own.number != k + 1 {
                 let text = format!("port `{}` has the number {}", own.name, own.number);
                 let help = format!("the {} ports need the numbers 1, 2 and so on", found.len());
-                return Err(vec![error(text).help(help)]);
+                return Err(vec![Diagnostic::error("invalid-port", text).help(help)]);
             }
         }
         Ok(found)
@@ -304,7 +309,7 @@ impl<'a> Circuit<'a> {
         let places: Option<Vec<(usize, usize)>> = (1..=ports).map(find).collect();
         let Some(places) = places else {
             let text = format!("`{component}` is not a component with {ports} ports");
-            return Err(vec![error(text).help(
+            return Err(vec![Diagnostic::error("unfit-part", text).help(
                 "it needs a voltage `v1` and a current `i1` into port 1, and so on, as the \
                  components `rf.one_port`, `rf.two_port` and others have",
             )]);
@@ -320,7 +325,7 @@ impl<'a> Circuit<'a> {
         if rows.len() - given.len() != ports || given.len() != ports + others.len() {
             let text = format!("the equations of `{component}` cannot give way to S-parameters");
             let help = "use `rf.one_port`, `rf.two_port` and others, and leave their inputs alone";
-            return Err(vec![error(text).help(help)]);
+            return Err(vec![Diagnostic::error("unfit-part", text).help(help)]);
         }
         Ok(Replaced { rows: given, places, others })
     }
@@ -667,12 +672,15 @@ impl Warm {
         }
         for name in noise.parts.keys() {
             if !circuit.columns.contains_key(name) {
-                return Err(vec![error(format!("there is no part `{name}` for a temperature"))]);
+                return Err(vec![Diagnostic::error(
+                    "unknown-name",
+                    format!("there is no part `{name}` for a temperature"),
+                )]);
             }
             if silent.contains(&name.as_str()) {
                 let text = format!("`{name}` cannot have a temperature here");
                 let help = "a port adds no noise, and a network from a file has its own";
-                return Err(vec![error(text).help(help)]);
+                return Err(vec![Diagnostic::error("invalid-argument", text).help(help)]);
             }
         }
         let (mut parts, mut others) = (Vec::new(), Vec::new());
@@ -689,7 +697,10 @@ impl Warm {
                 Some(own) if own >= 0.0 && own.is_finite() => parts.push((component.clone(), own)),
                 Some(own) => {
                     let text = format!("`{component}` has a temperature of {own} K");
-                    return Err(vec![error(text).help("it must not be below zero")]);
+                    return Err(vec![
+                        Diagnostic::error("invalid-argument", text)
+                            .help("it must not be below zero"),
+                    ]);
                 }
                 None if !stated.contains(name) => others.push(component.clone()),
                 None => {}
@@ -740,7 +751,7 @@ impl Warm {
         } else {
             String::new()
         };
-        Some(warning(format!("`{first}`{rest} {what}")))
+        Some(Diagnostic::warning("no-noise-data", format!("`{first}`{rest} {what}")))
     }
 }
 
@@ -798,7 +809,10 @@ pub fn radio(
     noise: Option<&RadioNoise>,
 ) -> Outcome<RadioResponse> {
     if let Some(wrong) = frequencies.iter().find(|own| !(own.is_finite() && **own >= 0.0)) {
-        return Err(vec![error(format!("{wrong} Hz is not a frequency"))]);
+        return Err(vec![Diagnostic::error(
+            "invalid-argument",
+            format!("{wrong} Hz is not a frequency"),
+        )]);
     }
     let circuit = Circuit::new(run, noise.is_some())?;
     let ports = circuit.ports()?;
@@ -806,7 +820,7 @@ pub fn radio(
     for network in networks {
         if networks.iter().filter(|own| own.component == network.component).count() > 1 {
             let text = format!("`{}` has S-parameters twice", network.component);
-            return Err(vec![error(text)]);
+            return Err(vec![Diagnostic::error("invalid-argument", text)]);
         }
         replaced.push((network, circuit.replaced(&network.component, network.references.len())?));
     }
@@ -816,7 +830,9 @@ pub fn radio(
         let empty = parameter(run, component, "needs_file").is_some();
         if empty && !silent.contains(&component.as_str()) {
             let text = format!("`{component}` has no S-parameters");
-            return Err(vec![error(text).help("give the network that it stands for")]);
+            return Err(vec![
+                Diagnostic::error("unfit-part", text).help("give the network that it stands for"),
+            ]);
         }
     }
     let mut warm = noise.map(|own| Warm::new(&circuit, own, &silent)).transpose()?;
@@ -833,7 +849,7 @@ pub fn radio(
             if own.s.len() != wanted || !matches!(own.noise.len(), 0) && own.noise.len() != wanted {
                 let text =
                     format!("the S-parameters of `{}` have the wrong size", network.component);
-                return Err(vec![error(text)]);
+                return Err(vec![Diagnostic::error("invalid-argument", text)]);
             }
             waves.push(own);
         }

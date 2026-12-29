@@ -156,11 +156,12 @@ impl RadioResult {
     }
 }
 
-/// Adds a place to a message.
+/// A number of frequencies in words.
 fn frequencies(count: usize) -> String {
     if count == 1 { "one frequency".to_owned() } else { format!("{count} frequencies") }
 }
 
+/// Adds a place to a message.
 fn also(mut error: Diagnostic, place: &str) -> Diagnostic {
     error.message = format!("{}, {place}", error.message);
     error

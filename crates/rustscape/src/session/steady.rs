@@ -296,11 +296,18 @@ impl SteadyState {
     ///
     /// # Errors
     ///
-    /// Fails if one of them has no spectrum.
+    /// Fails if one of them has no spectrum, or if their product is no power.
     pub fn power(&self, across: &str, through: &str) -> Outcome<Vec<SteadyPower>> {
         of_state!(self, own => {
-            for name in [across, through] {
-                own.unit(name).ok_or_else(|| missing(name))?;
+            let of = |name: &str| own.unit(name).ok_or_else(|| missing(name));
+            let (one, other) = (of(across)?, of(through)?);
+            let watt = quantity::parse("W")?;
+            if !one.multiply(&other).is_some_and(|own| own.is_commensurate(&watt)) {
+                let text = format!(
+                    "`{across}` in `{one}` times `{through}` in `{other}` is not a power"
+                );
+                let help = "name a voltage and a current, or another pair with a power";
+                return Err(Diagnostic::error("unit-mismatch", text).help(help).into());
             }
             let all = own.power(across, through).ok_or_else(|| missing(across))?;
             let line = |own: crate::periodic::PowerLine| SteadyPower {

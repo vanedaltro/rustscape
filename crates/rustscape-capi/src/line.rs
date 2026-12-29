@@ -339,7 +339,7 @@ pub struct rustscape_line_options {
     /// The highest frequency in Hz that matters.
     pub highest: f64,
     /// The frequency in Hz whose impedance and speed a line on a board has over time, or
-    /// 0 for the highest one. Default: 0.
+    /// NaN for the highest one. Default: NaN.
     pub at: f64,
     /// The largest difference that an S-parameter may have. Default: 0.001.
     pub error: f64,
@@ -355,7 +355,7 @@ pub extern "C" fn rustscape_line_options_init(
     highest: f64,
 ) -> rustscape_status {
     let LineOptions { highest, error, poles } = LineOptions::up_to(highest);
-    let defaults = rustscape_line_options { size, highest, at: 0.0, error, poles };
+    let defaults = rustscape_line_options { size, highest, at: f64::NAN, error, poles };
     call(|| options.begin(&defaults, size, "options"))
 }
 
@@ -372,7 +372,7 @@ pub extern "C" fn rustscape_line_over_time(
     call(|| {
         model.clear("model")?;
         let rustscape_line_options { highest, at, error, poles, .. } = options.get("options")?;
-        let at = (at != 0.0).then_some(at);
+        let at = (!at.is_nan()).then_some(at);
         let own = LineOptions { highest, error, poles };
         model.put(line.get()?.own.over_time(name.get("name")?, length, at, &own)?.into());
         Ok(())

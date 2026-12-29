@@ -55,6 +55,8 @@ enum Kind {
 struct Mode {
     impedance: f64,
     permittivity: f64,
+    /// The attenuation at 0 Hz, which resistance and conductance cause together.
+    at_rest: f64,
     whole: Line,
     /// The same without the losses of the metal.
     board: Line,
@@ -126,14 +128,15 @@ impl Mode {
     fn new(impedance: f64, permittivity: f64, own: &LineLosses) -> Result<Self, Diagnostic> {
         let board = losses(Line::single(impedance, permittivity)?, own, false)?;
         let whole = losses(Line::single(impedance, permittivity)?, own, true)?;
-        Ok(Self { impedance, permittivity, whole, board })
+        let at_rest = (own.resistance * own.conductance).sqrt();
+        Ok(Self { impedance, permittivity, at_rest, whole, board })
     }
 
     fn at(&self, frequency: f64) -> Result<LineWave, Diagnostic> {
         let mut own = LineWave {
             impedance: self.impedance,
             permittivity: self.permittivity,
-            conductor: 0.0,
+            conductor: self.at_rest,
             dielectric: 0.0,
             wavelength: f64::INFINITY,
         };

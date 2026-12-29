@@ -1231,6 +1231,28 @@ void radio() {
   const Network quarter = air.network(0.25, {299792458.0}, {50.0, 200.0});
   CLOSE(std::abs(quarter.element(2, 1)[0]), 1.0, 1e-9);
   CHECK(!air.width() && air.warnings(1e6, 1e9).empty());
+
+  // 0 is a frequency and a temperature, not a missing choice.
+  Board board;
+  board.permittivity = 4.3;
+  board.height = 1.6e-3;
+  LineOptions options;
+  options.highest = 10e9;
+  options.at = 0.0;
+  const TimeModel still = Line::on_board("microstrip", board, 3e-3).over_time("s", 0.03, options);
+  CHECK(still.text.find("as it is at 0 Hz") != std::string::npos);
+
+  const Project project = Project::open(SCENARIO "/radio");
+  const Simulation rest =
+      project.model("front").compile().simulate().operating_point().simulation;
+  const Network filter = Network::open(SCENARIO "/radio/filter.s2p");
+  const auto figure = [&](std::optional<double> temperature) {
+    RadioOptions own;
+    own.noise = true;
+    own.files = {{"filter", &filter, false, temperature}};
+    return rest.s_parameters({1e9}, own).noise()[0].figure;
+  };
+  CHECK(figure(0.0) < figure(std::nullopt) - 0.1);
 }
 
 void repeating() {

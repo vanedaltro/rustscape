@@ -2,7 +2,10 @@
 #![allow(clippy::unwrap_used)]
 
 use rustscape::periodic::{Drive, Request};
-use rustscape::session::{CompileOptions, MixedOptions, Netlist, NetlistOptions, Options, Project};
+use rustscape::session::{
+    CompileOptions, MixedOptions, Netlist, NetlistOptions, Options, Project, SteadyDrive,
+    SteadyRequest,
+};
 
 fn rectifier() -> rustscape::session::Simulation {
     let text = "rectifier
@@ -60,6 +63,12 @@ end";
     assert!(moved.last.value < 1e-3, "{moved:?}");
     let error = run.periodic_state(&Request::one_tone(1.0)).unwrap_err();
     assert_eq!(error.code(), "no-periodic-form");
+    // Volts times volts are no watts.
+    let drive =
+        SteadyDrive { input: "u".into(), amplitude: 1.0, frequency: 1.0, phase: 0.0, mean: 0.0 };
+    let request = SteadyRequest { drives: vec![drive], ..SteadyRequest::new(&[1.0]) };
+    let state = run.steady_state(&request).unwrap();
+    assert_eq!(state.power("u", "v").unwrap_err().code(), "unit-mismatch");
 }
 
 /// The message with which the module `top` of a text is refused.

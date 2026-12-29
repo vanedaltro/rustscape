@@ -185,6 +185,10 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
         if frequencies.is_some() {
             return refuse("choose S-parameters or `--component`, not both");
         }
+        let shown = SHOWING.iter().map(|own| own.name).filter(|own| *own != "--output");
+        if let Some(flag) = shown.into_iter().find(|own| arguments.has(own)) {
+            return refuse(format!("`{flag}` has no meaning with `--component`"));
+        }
         return component(arguments, &line, (name, piece, highest), at);
     }
     let own = ["--highest", "--error", "--poles", "--overwrite"];
