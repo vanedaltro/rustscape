@@ -593,7 +593,7 @@ fn check_conditions(
             }
             Subject::Query { .. } => {
                 let text = "in each period a table is asked for a point outside of its data";
-                errors.push(Diagnostic::error("table-range", text));
+                errors.push(Diagnostic::error("outside-table", text));
             }
         }
     }

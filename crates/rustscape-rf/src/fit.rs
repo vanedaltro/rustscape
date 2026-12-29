@@ -2,7 +2,7 @@
 //!
 //! The poles come from vector fitting (Gustavsen and Semlyen 1999, with the
 //! relaxed condition of 2006 and the fast steps of Deschrijver and others 2008).
-//! [`passive`](crate::passive) then changes the fractions until they are passive.
+//! [`passive`] then changes the fractions until they are passive.
 
 use std::fmt::Write as _;
 

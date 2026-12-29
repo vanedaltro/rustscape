@@ -212,6 +212,9 @@ class Visit:
         self.page.context.on("request", lambda own: self.requests.append(own.url))
         self.page.on("pageerror", lambda own: self.trouble.append(f"error: {own}"))
         self.page.on("console", self.hear)
+        # Playwright begins to catch choosers of files with the first listener, and does not wait for it.
+        # On a busy computer the click would come first, and the chooser would be lost.
+        self.page.on("filechooser", lambda own: None)
 
     def hear(self, own):
         """Errors count. Warnings of the graphics are only shown, each once."""

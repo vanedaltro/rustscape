@@ -21,7 +21,7 @@ const place = mkdtempSync(join(tmpdir(), 'compare-'));
 
 const seconds = (text) => {
   const [, number, unit] = /^([\d.]+) *(\w*)$/.exec(text);
-  return number * { '': 1, s: 1, ms: 1e-3, us: 1e-6, min: 60, hr: 3600 }[unit];
+  return number * { '': 1, s: 1, ms: 1e-3, us: 1e-6, ns: 1e-9, min: 60, hr: 3600 }[unit];
 };
 
 function inBrowser(engine, { text, files: others = {} }, stop, interval) {
