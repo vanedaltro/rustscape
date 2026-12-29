@@ -67,15 +67,21 @@ impl MixedModel {
         };
         if let Some(converter) = self.converters().first() {
             let text = format!(
-                "the net `{}` leads to a digital part through `{}`, which harmonic balance cannot \
-                 follow",
-                converter.above, converter.module
+                "the net `{}` leads to the digital part at `{}` through `{}`, which harmonic \
+                 balance cannot follow",
+                converter.above,
+                converter.below.join("`, `"),
+                converter.module
             );
             return Err(refused(text).at(&converter.origin, "converted by this rule").into());
         }
-        if self.digital().is_some() {
-            let text = "the model has a digital part, which harmonic balance cannot follow";
-            return Err(refused(text.to_owned()).into());
+        if let Some(digital) = self.digital() {
+            let program = digital.program();
+            let own = program.items.first().map(|item| format!(" with `{}`", program.path(item)));
+            let own = own.unwrap_or_default();
+            let text =
+                format!("the model has a digital part{own}, which harmonic balance cannot follow");
+            return Err(refused(text).into());
         }
         if let Some(pin) = self.pins().first() {
             let text = format!("a program drives or reads the pin `{pin}` of the model");

@@ -59,6 +59,20 @@ end";
     assert_eq!(error.code(), "no-periodic-form");
 }
 
+/// The message with which the module `top` of a text is refused.
+fn refusal(name: &str, text: &str) -> String {
+    let here = std::env::temp_dir().join(format!("rustscape-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&here).unwrap();
+    let path = here.join("top.vams");
+    std::fs::write(&path, text).unwrap();
+    let model = Project::open(&path).unwrap().mixed(Some("top"), &[], &MixedOptions::default());
+    std::fs::remove_dir_all(&here).unwrap();
+    let error =
+        model.unwrap().periodic_state(&Options::until(1e-3), &Request::one_tone(1e3)).unwrap_err();
+    assert_eq!(error.code(), "no-periodic-form");
+    error.message().to_owned()
+}
+
 #[test]
 fn a_digital_part_is_refused_with_its_name() {
     let text = "`include \"disciplines.vams\"
@@ -72,13 +86,22 @@ module top;
     I(a, g) <+ clock ? 1m : 0;
   end
 endmodule";
-    let here = std::env::temp_dir().join(format!("rustscape-periodic-{}", std::process::id()));
-    std::fs::create_dir_all(&here).unwrap();
-    let path = here.join("top.vams");
-    std::fs::write(&path, text).unwrap();
-    let model = Project::open(&path).unwrap().mixed(None, &[], &MixedOptions::default()).unwrap();
-    let error = model.periodic_state(&Options::until(1e-3), &Request::one_tone(1e3)).unwrap_err();
-    std::fs::remove_dir_all(&here).unwrap();
-    assert_eq!(error.code(), "no-periodic-form");
-    assert!(error.message().contains("digital part"), "{error}");
+    let said = refusal("clock", text);
+    assert!(said.contains("digital part") && said.contains("clock`"), "{said}");
+    // A counter whose clock is a voltage.
+    let text = "`include \"connect.vams\"
+`include \"connect_modules.vams\"
+`timescale 1ns/1ps
+module counter(input clk, output reg [3:0] q);
+  initial q = 0;
+  always @(posedge clk) q = q + 1;
+endmodule
+module top;
+  electrical a, g; ground g;
+  wire [3:0] q;
+  counter ticks(.clk(a), .q(q));
+  analog I(a, g) <+ V(a, g)/1000 - 3m*sin(6.283185307179586*1000*$abstime);
+endmodule";
+    let said = refusal("counter", text);
+    assert!(said.contains("ticks.clk"), "{said}");
 }
