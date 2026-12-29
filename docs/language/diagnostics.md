@@ -559,7 +559,8 @@ These come from [S-parameters, Touchstone files and models of them](../radio.md)
 | `invalid-touchstone` | A Touchstone file cannot be read; the message names the line |
 | `no-noise-data` | A part gives out power and its file says nothing about its noise; a warning |
 | `no-noise-figure` | Nothing passes between the two ports, so there is no noise figure |
-| `no-passive-model` | No causal and passive model is close enough to the data; the message names the best one and the frequency where it is worst |
+| `no-passive-model` | No causal and passive model is close enough to the data or the line; the message names the best one and the frequency where it is worst |
+| `outside-formula` | A warning: a line on a board has dimensions, or is used at frequencies, for which nobody has shown that its formula holds; or the formula leaves something out |
 | `no-such-form` | A network has no such matrix, as an open circuit has no impedances |
 | `not-supported` | A file needs something that rustscape cannot do, such as mixed modes |
 | `outside-data` | A frequency lies beyond those of a file |
