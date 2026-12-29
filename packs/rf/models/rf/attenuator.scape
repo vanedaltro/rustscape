@@ -10,20 +10,20 @@ component attenuator < foundation.electrical.two_port
     % 1 + (1/k^2 - 1) T / 290 K.
 
     parameters
-        loss = 10;                             % Loss in decibels
-        R = {50, 'Ohm'};                       % Wave resistance
-        noise_temperature = {290, 'K'};        % Temperature for its thermal noise
+        loss = 10;                       % Loss in decibels
+        R = {50, 'Ohm'};                 % Wave resistance
+        noise_temperature = {290, 'K'};  % Temperature for its thermal noise
     end
 
-    parameters (Access = private)
-        k = 10^(-loss/20);   % Voltage that passes for each volt
+    parameters(Access = private)
+        k = 10^(-loss / 20);  % Voltage that passes for each volt
     end
 
     equations
         assert(loss > 0, 'loss must be greater than 0');
         assert(R > {0, 'Ohm'}, 'R must be greater than 0 Ohm');
         assert(noise_temperature >= {0, 'K'}, 'noise_temperature must be at least 0 K');
-        v1 - R*i1 == k*(v2 + R*i2);
-        v2 - R*i2 == k*(v1 + R*i1);
+        v1 - R * i1 == k * (v2 + R * i2);
+        v2 - R * i2 == k * (v1 + R * i1);
     end
 end

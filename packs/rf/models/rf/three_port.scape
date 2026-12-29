@@ -9,27 +9,27 @@ component three_port
     % Equations: b = S a, with the waves of the reference impedances of the file.
 
     nodes
-        p1 = foundation.electrical.electrical;   % 1:left
-        p2 = foundation.electrical.electrical;   % 2:right
-        p3 = foundation.electrical.electrical;   % 3:left
+        p1 = foundation.electrical.electrical;  % 1:left
+        p2 = foundation.electrical.electrical;  % 2:right
+        p3 = foundation.electrical.electrical;  % 3:left
         n = foundation.electrical.electrical;   % -:bottom
     end
 
     parameters
-        R_rest = {1e9, 'Ohm'};   % Resistance of each port at the operating point
+        R_rest = {1e9, 'Ohm'};  % Resistance of each port at the operating point
     end
 
-    parameters (Access = private)
-        needs_file = 1;   % Marks a part that waits for its file
+    parameters(Access = private)
+        needs_file = 1;  % Marks a part that waits for its file
     end
 
     variables
-        v1 = {0, 'V'};   % Voltage of p1 above n
-        i1 = {0, 'A'};   % Current into p1
-        v2 = {0, 'V'};   % Voltage of p2 above n
-        i2 = {0, 'A'};   % Current into p2
-        v3 = {0, 'V'};   % Voltage of p3 above n
-        i3 = {0, 'A'};   % Current into p3
+        v1 = {0, 'V'};  % Voltage of p1 above n
+        i1 = {0, 'A'};  % Current into p1
+        v2 = {0, 'V'};  % Voltage of p2 above n
+        i2 = {0, 'A'};  % Current into p2
+        v3 = {0, 'V'};  % Voltage of p3 above n
+        i3 = {0, 'A'};  % Current into p3
     end
 
     branches
@@ -42,10 +42,10 @@ component three_port
         assert(R_rest > {0, 'Ohm'}, 'R_rest must be greater than 0 Ohm');
         assert(time <= {0, 's'}, 'a network from a file has no equations over time; make a passive model of it');
         v1 == p1.v - n.v;
-        v1 == R_rest*i1;
+        v1 == R_rest * i1;
         v2 == p2.v - n.v;
-        v2 == R_rest*i2;
+        v2 == R_rest * i2;
         v3 == p3.v - n.v;
-        v3 == R_rest*i3;
+        v3 == R_rest * i3;
     end
 end

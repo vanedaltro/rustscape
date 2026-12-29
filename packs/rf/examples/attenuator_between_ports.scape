@@ -7,10 +7,10 @@ component attenuator_between_ports
     % Expect: output.v = 316.2 mV
 
     components
-        input = rf.port(port_number = 1);          % at(1, 1)
-        pad = rf.attenuator(loss = 10);            % at(1, 2)
-        output = rf.port(port_number = 2);         % at(1, 3)
-        level = foundation.signal.sources.constant(c = {2, 'V'});   % at(2, 1)
+        input = rf.port(port_number = 1);                          % at(1, 1)
+        pad = rf.attenuator(loss = 10);                            % at(1, 2)
+        output = rf.port(port_number = 2);                         % at(1, 3)
+        level = foundation.signal.sources.constant(c = {2, 'V'});  % at(2, 1)
     end
 
     connections

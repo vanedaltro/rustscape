@@ -9,21 +9,21 @@ component one_port
     % Equations: b = S a, with the waves of the reference impedances of the file.
 
     nodes
-        p1 = foundation.electrical.electrical;   % 1:left
+        p1 = foundation.electrical.electrical;  % 1:left
         n = foundation.electrical.electrical;   % -:bottom
     end
 
     parameters
-        R_rest = {1e9, 'Ohm'};   % Resistance of each port at the operating point
+        R_rest = {1e9, 'Ohm'};  % Resistance of each port at the operating point
     end
 
-    parameters (Access = private)
-        needs_file = 1;   % Marks a part that waits for its file
+    parameters(Access = private)
+        needs_file = 1;  % Marks a part that waits for its file
     end
 
     variables
-        v1 = {0, 'V'};   % Voltage of p1 above n
-        i1 = {0, 'A'};   % Current into p1
+        v1 = {0, 'V'};  % Voltage of p1 above n
+        i1 = {0, 'A'};  % Current into p1
     end
 
     branches
@@ -34,6 +34,6 @@ component one_port
         assert(R_rest > {0, 'Ohm'}, 'R_rest must be greater than 0 Ohm');
         assert(time <= {0, 's'}, 'a network from a file has no equations over time; make a passive model of it');
         v1 == p1.v - n.v;
-        v1 == R_rest*i1;
+        v1 == R_rest * i1;
     end
 end

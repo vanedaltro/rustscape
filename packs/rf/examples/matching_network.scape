@@ -8,11 +8,11 @@ component matching_network
     % Expect: output.v = -0.866 V
 
     components
-        input = rf.port(port_number = 1);                                                              % at(1, 1)
-        coil = foundation.electrical.elements.inductor(l = {137.83222, 'nH'});                          % at(1, 2)
-        capacitor = foundation.electrical.elements.capacitor(c = {13.783222, 'pF'});                    % at(2, 3)
-        output = rf.port(port_number = 2, R = {200, 'Ohm'});                                           % at(1, 4)
-        wave = foundation.signal.sources.sine(amp = {1, 'V'}, frequency = {100, 'MHz'});         % at(2, 1)
+        input = rf.port(port_number = 1);                                                 % at(1, 1)
+        coil = foundation.electrical.elements.inductor(l = {137.83222, 'nH'});            % at(1, 2)
+        capacitor = foundation.electrical.elements.capacitor(c = {13.783222, 'pF'});      % at(2, 3)
+        output = rf.port(port_number = 2, R = {200, 'Ohm'});                              % at(1, 4)
+        wave = foundation.signal.sources.sine(amp = {1, 'V'}, frequency = {100, 'MHz'});  % at(2, 1)
     end
 
     connections
