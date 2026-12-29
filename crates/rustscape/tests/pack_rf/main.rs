@@ -9,6 +9,7 @@
 
 mod amplifiers;
 mod files;
+mod lines;
 mod noise;
 mod ports;
 

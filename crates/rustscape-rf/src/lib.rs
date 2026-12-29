@@ -8,6 +8,10 @@
 //! devices share, and [`Rational`] is a model of such a file in time that never
 //! gives out more energy than it got.
 //!
+//! A [`Line`] has one or more conductors with losses. It gives a network over
+//! frequency, and with [`LineModel`] a component over time. [`Microstrip`],
+//! [`Stripline`] and others find the line from its dimensions.
+//!
 //! Nothing here depends on a model. All numbers are in SI units, frequencies in
 //! Hz, and they have the same bits on every computer.
 //!
@@ -30,18 +34,24 @@
 
 mod fit;
 mod least;
+mod line;
 mod matrix;
 mod network;
 mod noise;
 mod passive;
+mod planar;
 mod stability;
 mod text;
 mod touchstone;
 
 pub use fit::{Pole, Rational, RationalOptions};
+pub use line::{Line, LineModel, LineOptions};
 pub use matrix::Matrix;
 pub use network::{Beyond, Network, Place};
 pub use noise::{NoiseParameters, T0, cascade_noise, thermal_waves};
+pub use planar::{
+    Coplanar, CoupledMicrostrip, CoupledStripline, Guide, Microstrip, Stripline, Substrate,
+};
 pub use rustscape_solve::Complex;
 pub use stability::Stability;
 pub use touchstone::{Format, FrequencyUnit, Parameter, Touchstone, Version, WriteOptions};

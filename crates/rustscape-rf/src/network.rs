@@ -39,9 +39,9 @@ pub enum Place {
 }
 
 /// Voltages and currents of all ports for a wave of size one into each of them.
-struct Ends {
-    v: Matrix,
-    i: Matrix,
+pub(crate) struct Ends {
+    pub v: Matrix,
+    pub i: Matrix,
 }
 
 /// One over the root of the real part of each reference.
@@ -262,7 +262,9 @@ impl Network {
         Err(unusable(format!("this is known for two ports only, and there are {}", self.ports())))
     }
 
-    fn from_ends(
+    /// A network from the voltages and currents of all ports in as many cases as
+    /// there are ports.
+    pub(crate) fn from_ends(
         frequencies: Vec<f64>,
         references: Vec<Complex>,
         list: &[Ends],

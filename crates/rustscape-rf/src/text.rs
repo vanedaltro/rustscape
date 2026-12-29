@@ -19,12 +19,7 @@ impl Rational {
     ///
     /// Fails if a component cannot have this name.
     pub fn text(&self, name: &str, source: &str) -> Result<String, Diagnostic> {
-        let mut letters = name.chars();
-        let good = letters.next().is_some_and(|own| own.is_ascii_alphabetic())
-            && letters.all(|own| own.is_ascii_alphanumeric() || own == '_');
-        if !good {
-            return Err(unusable(format!("`{name}` cannot be the name of a component")));
-        }
+        check_name(name)?;
         let mut text = String::new();
         self.write(&mut text, name, source).map_err(|_| unusable("the text cannot be written"))?;
         Ok(text)
@@ -32,7 +27,7 @@ impl Rational {
 
     fn write(&self, text: &mut String, name: &str, source: &str) -> std::fmt::Result {
         let ports = self.ports();
-        let source: String = source.chars().filter(|own| !own.is_control()).take(80).collect();
+        let source = short(source);
         let states = self.states() / ports;
         writeln!(
             text,
@@ -167,8 +162,21 @@ impl Rational {
     }
 }
 
+/// Fails if a component cannot have a name.
+pub(crate) fn check_name(name: &str) -> Result<(), Diagnostic> {
+    let mut letters = name.chars();
+    let good = letters.next().is_some_and(|own| own.is_ascii_alphabetic())
+        && letters.all(|own| own.is_ascii_alphanumeric() || own == '_');
+    if good { Ok(()) } else { Err(unusable(format!("`{name}` cannot be the name of a component"))) }
+}
+
+/// Where numbers come from, fit for one line of a comment.
+pub(crate) fn short(source: &str) -> String {
+    source.chars().filter(|own| !own.is_control()).take(80).collect()
+}
+
 /// A parameter with a matrix, whose rows have `columns` numbers.
-fn list(
+pub(crate) fn list(
     text: &mut String,
     name: &str,
     values: &[f64],

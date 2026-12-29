@@ -156,12 +156,12 @@ pub(crate) fn residue(poles: &[Complex], numbers: &[f64]) -> Vec<Complex> {
 }
 
 /// Data for the search, with frequencies relative to the highest one.
-struct Samples {
-    places: Vec<f64>,
+pub(crate) struct Samples {
+    pub places: Vec<f64>,
     /// The values of each entry over all places.
-    entries: Vec<((usize, usize), Vec<Complex>)>,
-    ports: usize,
-    symmetric: bool,
+    pub entries: Vec<((usize, usize), Vec<Complex>)>,
+    pub ports: usize,
+    pub symmetric: bool,
 }
 
 /// Real parts above imaginary parts.
@@ -476,7 +476,7 @@ impl Samples {
     }
 
     /// The largest difference from the samples.
-    fn error(&self, own: &Fractions) -> f64 {
+    pub fn error(&self, own: &Fractions) -> f64 {
         let mut worst = 0.0_f64;
         for (k, place) in self.places.iter().enumerate() {
             let now = own.at(*place);
@@ -489,7 +489,7 @@ impl Samples {
     }
 
     /// The best fractions of an order, as far as the steps lead to them.
-    fn search(&self, count: usize, wanted: f64) -> Option<Fractions> {
+    pub fn search(&self, count: usize, wanted: f64) -> Option<Fractions> {
         let settle = |own: Fractions| {
             // At infinite frequency only the constant part is left.
             let gain = own.direct.largest_gain();

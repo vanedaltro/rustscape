@@ -1,0 +1,71 @@
+component coupled_lines
+    % Two coupled lines
+    % Two equal conductors side by side above a common return. A wave on one makes
+    % waves on the other: one that comes out at the near end, and, if both modes have
+    % different speeds, one at the far end.
+    %
+    % Assumptions: impedances, speeds and losses are the same at all frequencies. At the
+    % start no wave is on the lines.
+    % Equations: in the even mode both conductors have the same voltage, in the odd mode
+    % opposite ones. Each mode is a line with its own impedance, which is that of one
+    % conductor, its own travel time and its own loss.
+
+    nodes
+        p1 = foundation.electrical.electrical;  % 1:left
+        p2 = foundation.electrical.electrical;  % 2:right
+        p3 = foundation.electrical.electrical;  % 3:left
+        p4 = foundation.electrical.electrical;  % 4:right
+        n = foundation.electrical.electrical;   % -:bottom
+    end
+
+    parameters
+        Z_even = {60, 'Ohm'};            % Impedance of the even mode
+        Z_odd = {40, 'Ohm'};             % Impedance of the odd mode
+        travel_even = {1, 'ns'};         % Travel time of the even mode
+        travel_odd = {1, 'ns'};          % Travel time of the odd mode
+        loss_even = 0;                   % Loss of the even mode in decibels
+        loss_odd = 0;                    % Loss of the odd mode in decibels
+        noise_temperature = {290, 'K'};  % Temperature for its thermal noise
+    end
+
+    parameters(Access = private)
+        k_even = 10^(-loss_even / 20);  % Voltage of the even mode that arrives for each volt
+        k_odd = 10^(-loss_odd / 20);    % Voltage of the odd mode that arrives for each volt
+    end
+
+    variables
+        v1 = {0, 'V'};  % Voltage of p1 above n
+        i1 = {0, 'A'};  % Current into p1
+        v2 = {0, 'V'};  % Voltage of p2 above n
+        i2 = {0, 'A'};  % Current into p2
+        v3 = {0, 'V'};  % Voltage of p3 above n
+        i3 = {0, 'A'};  % Current into p3
+        v4 = {0, 'V'};  % Voltage of p4 above n
+        i4 = {0, 'A'};  % Current into p4
+    end
+
+    branches
+        i1 : p1.i -> n.i;
+        i2 : p2.i -> n.i;
+        i3 : p3.i -> n.i;
+        i4 : p4.i -> n.i;
+    end
+
+    equations
+        assert(Z_even > {0, 'Ohm'}, 'Z_even must be greater than 0 Ohm');
+        assert(Z_odd > {0, 'Ohm'}, 'Z_odd must be greater than 0 Ohm');
+        assert(travel_even > {0, 's'}, 'travel_even must be greater than 0 s');
+        assert(travel_odd > {0, 's'}, 'travel_odd must be greater than 0 s');
+        assert(loss_even >= 0, 'loss_even must be 0 or more');
+        assert(loss_odd >= 0, 'loss_odd must be 0 or more');
+        assert(noise_temperature >= {0, 'K'}, 'noise_temperature must be at least 0 K');
+        v1 == p1.v - n.v;
+        v2 == p2.v - n.v;
+        v3 == p3.v - n.v;
+        v4 == p4.v - n.v;
+        v1 + v3 - Z_even * (i1 + i3) == k_even * delay(v2 + v4 + Z_even * (i2 + i4), travel_even, History = {0, 'V'});
+        v2 + v4 - Z_even * (i2 + i4) == k_even * delay(v1 + v3 + Z_even * (i1 + i3), travel_even, History = {0, 'V'});
+        v1 - v3 - Z_odd * (i1 - i3) == k_odd * delay(v2 - v4 + Z_odd * (i2 - i4), travel_odd, History = {0, 'V'});
+        v2 - v4 - Z_odd * (i2 - i4) == k_odd * delay(v1 - v3 + Z_odd * (i1 - i3), travel_odd, History = {0, 'V'});
+    end
+end

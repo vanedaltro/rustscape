@@ -1,0 +1,32 @@
+component line < foundation.electrical.two_port
+    % Transmission line
+    % Two conductors along which waves travel. What enters at one end arrives at the
+    % other after the time travel. If a load does not match Z, a part comes back.
+    %
+    % Assumptions: impedance, speed and loss are the same at all frequencies, constant
+    % voltages included. For losses that change with the frequency, make a component
+    % from a line in Rust. Each end has its own return, and nothing connects both. At
+    % the start no wave is on the line.
+    % Equations: v1 - Z i1 = k (v2 + Z i2) and v2 - Z i2 = k (v1 + Z i1), where the
+    % right sides are those of a time travel ago, and k = 10^(-loss/20).
+
+    parameters
+        Z = {50, 'Ohm'};                 % Wave impedance
+        travel = {1, 'ns'};              % Time that a wave needs
+        loss = 0;                        % Loss in decibels
+        noise_temperature = {290, 'K'};  % Temperature for its thermal noise
+    end
+
+    parameters(Access = private)
+        k = 10^(-loss / 20);  % Voltage that arrives for each volt
+    end
+
+    equations
+        assert(Z > {0, 'Ohm'}, 'Z must be greater than 0 Ohm');
+        assert(travel > {0, 's'}, 'travel must be greater than 0 s');
+        assert(loss >= 0, 'loss must be 0 or more');
+        assert(noise_temperature >= {0, 'K'}, 'noise_temperature must be at least 0 K');
+        v1 - Z * i1 == k * delay(v2 + Z * i2, travel, History = {0, 'V'});
+        v2 - Z * i2 == k * delay(v1 + Z * i1, travel, History = {0, 'V'});
+    end
+end
