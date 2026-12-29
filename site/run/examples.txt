@@ -59,6 +59,11 @@ packs/vehicle/examples/urban_cycle.scape
 packs/energy/examples/small_wind_turbine.scape
 packs/energy/examples/house_day.scape
 
+Waves
+packs/marine/examples/buoy_with_generator.scape
+packs/marine/examples/latched_buoy.scape
+packs/marine/examples/buoy_with_hydraulics.scape
+
 Control and robots
 crates/rustscape-lang/library/examples/signal/position_control.scape
 packs/electronics/examples/parking_robot.scape
