@@ -34,7 +34,7 @@ Every language meets at the equation model. Components from different languages 
 | `rustscape-jit` | Native output | compile |
 | `rustscape-results` | Recorded results, export, run summary, accounts of energy and of fluids | units, ir, compile, solve |
 | `rustscape-analysis` | Operating points, sweeps, linearisation, noise, sensitivities, fitting, measures of runs, the best design | units, ir, compile, solve |
-| `rustscape-periodic` | [States that repeat](periodic.md) by harmonic balance: brings equations into the form that the solver of Ohmic takes. Only with the feature `periodic` of the facade, and never in the engines of the pages | units, ir, compile, solve, analysis |
+| `rustscape-periodic` | [States that repeat](periodic.md) by harmonic balance: brings equations into the form that the solver of Ohmic takes. Only with the feature `periodic` of the facade, which the command line and the bindings have by default, and never in the engines of the pages | units, ir, compile, solve, analysis |
 | `rustscape-realtime` | Steps with a fixed cost as plain data, splitting into parts, recommended settings | ir, compile, solve |
 | `rustscape-codegen-c` | C source for these steps | ir, compile, realtime |
 | `rustscape-multibody` | [Three-dimensional mechanics](multibody.md) of rigid bodies and beams, robots in URDF, motions as glTF | units, ir |

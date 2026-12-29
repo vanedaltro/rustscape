@@ -226,7 +226,8 @@ mod tests {
         let read = |text: &str, like: &str| super::quantity(text, like).ok();
         assert_eq!(read("1.1 mm", "m"), Some(0.0011));
         assert_eq!(read("20 degC", "K"), Some(293.15));
-        assert_eq!(read("58 MS/m", "S/m"), Some(5.8e7));
+        assert_eq!(read("20 mS/m", "S/m"), Some(0.02));
+        assert_eq!(read("5.8e7", "S/m"), Some(5.8e7));
         assert_eq!(read("50", "Ohm"), Some(50.0));
         assert_eq!(read("50 V", "Ohm"), None);
     }
