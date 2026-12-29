@@ -304,7 +304,7 @@ fn warnings_and_wrong_numbers() {
     // At rest, the resistance of the metal is left out, however thick it is.
     let copper = Substrate { conductivity: 5.8e7, thickness: 35e-6, ..board(9.8) };
     let own = Microstrip::new(copper, 1e-3).unwrap();
-    assert!(own.warnings(1e9, 1e10).is_empty());
+    assert_eq!(own.warnings(1e9, 1e10), []);
     assert!(own.warnings(0.0, 1e10)[0].to_string().contains("three skin depths"));
     let own = CoupledMicrostrip::new(board(9.8), 1e-3, 0.05e-3).unwrap();
     assert!(own.warnings(1e9, 1e10)[0].to_string().contains("the gap in heights"));

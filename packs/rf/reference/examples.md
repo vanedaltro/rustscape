@@ -44,12 +44,12 @@ component crosstalk_of_two_lines
     %
 
     components
-        step = foundation.signal.sources.step(before = {0, 'V'}, after = {2, 'V'}, t_step = {1, 'ns'});                               % at(3, 1)
-        source = rf.port(port_number = 1);                                                                                            % at(1, 1)
-        arrives = rf.port(port_number = 2);                                                                                           % at(1, 3)
-        near = rf.port(port_number = 3);                                                                                              % at(2, 1)
-        far = rf.port(port_number = 4);                                                                                               % at(2, 3)
-        lines = rf.coupled_lines(Z_even = {75, 'Ohm'}, Z_odd = {33.333333, 'Ohm'}, travel_even = {3, 'ns'}, travel_odd = {3, 'ns'});  % at(1, 2)
+        step = foundation.signal.sources.step(before = {0, 'V'}, after = {2, 'V'}, t_step = {1, 'ns'});                               % at(1, 1)
+        source = rf.port(port_number = 1);                                                                                            % at(2, 1)
+        arrives = rf.port(port_number = 2);                                                                                           % at(4, 1)
+        near = rf.port(port_number = 3);                                                                                              % at(2, 2)
+        far = rf.port(port_number = 4);                                                                                               % at(4, 2)
+        lines = rf.coupled_lines(Z_even = {75, 'Ohm'}, Z_odd = {33.333333, 'Ohm'}, travel_even = {3, 'ns'}, travel_odd = {3, 'ns'});  % at(3, 1)
     end
 
     connections
@@ -78,10 +78,10 @@ component echoes_on_a_line
     %
 
     components
-        step = foundation.signal.sources.step(before = {0, 'V'}, after = {1, 'V'}, t_step = {1, 'ns'});  % at(2, 1)
-        source = rf.port(port_number = 1);                                                               % at(1, 1)
-        line = rf.line(Z = {100, 'Ohm'}, travel = {2, 'ns'});                                            % at(1, 2)
-        load = foundation.electrical.elements.resistor(R = {300, 'Ohm'});                                % at(1, 3)
+        step = foundation.signal.sources.step(before = {0, 'V'}, after = {1, 'V'}, t_step = {1, 'ns'});  % at(1, 1)
+        source = rf.port(port_number = 1);                                                               % at(2, 1)
+        line = rf.line(Z = {100, 'Ohm'}, travel = {2, 'ns'});                                            % at(3, 1)
+        load = foundation.electrical.elements.resistor(R = {300, 'Ohm'});                                % at(4, 1)
     end
 
     connections
@@ -139,10 +139,10 @@ component quarter_wave_strip
     %
 
     components
-        wave = foundation.signal.sources.sine(amp = {2, 'V'}, frequency = {5, 'GHz'});                                                                                            % at(2, 1)
-        input = rf.port(port_number = 1);                                                                                                                                         % at(1, 1)
-        strip = rf.microstrip(width = {0.6180667, 'mm'}, height = {0.508, 'mm'}, permittivity = 3.55, length = {9.162161, 'mm'}, frequency = {5, 'GHz'}, thickness = {0, 'mm'});  % at(1, 2)
-        output = rf.port(port_number = 2, R = {100, 'Ohm'});                                                                                                                      % at(1, 3)
+        wave = foundation.signal.sources.sine(amp = {2, 'V'}, frequency = {5, 'GHz'});                                                                                            % at(1, 1)
+        input = rf.port(port_number = 1);                                                                                                                                         % at(2, 1)
+        strip = rf.microstrip(width = {0.6180667, 'mm'}, height = {0.508, 'mm'}, permittivity = 3.55, length = {9.162161, 'mm'}, frequency = {5, 'GHz'}, thickness = {0, 'mm'});  % at(3, 1)
+        output = rf.port(port_number = 2, R = {100, 'Ohm'});                                                                                                                      % at(4, 1)
     end
 
     connections

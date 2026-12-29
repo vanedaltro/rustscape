@@ -122,7 +122,7 @@ fn cable() -> Result<(), rustscape::Diagnostic> {
 
 Over time and over frequency it is the same line: every S-parameter of the model is within `error` of the exact one, by default 0.001, up to the highest frequency that you name. It is causal and gives out no energy at any frequency. Without losses it is exact, and has no states.
 
-It is refused if up to 30 poles for each mode are not enough, or if the losses of several conductors differ so much that they mix the modes. Lines with one conductor, and pairs of equal ones, have no such mix.
+It is refused if up to 30 poles for each mode are not enough, as with a skin effect whose resistance at the highest frequency is as large as the impedance and more, or if the losses of several conductors differ so much that they mix the modes. Lines with one conductor, and pairs of equal ones, have no such mix.
 
 ## Lines on boards
 
@@ -132,11 +132,13 @@ These find a line from its dimensions in metres:
 |---|---|---|---|
 | `Microstrip` | A strip above a plane, its open end, and the width for an impedance | Hammerstad and Jensen; Kirschning and Jansen | Widths from 0.1 to 10 heights, or from 0.01 to 100 without dispersion; permittivities up to 18; heights up to a tenth of a wavelength |
 | `CoupledMicrostrip` | Two equal strips above a plane, and the strips for two impedances | Kirschning and Jansen | Widths and gaps from 0.1 to 10 heights, permittivities up to 18, up to 20 GHz mm |
-| `Stripline` | A strip in the middle between two planes | Cohn for thin strips, Wheeler for others | Widths up to 10 distances of the planes for strips with a thickness |
+| `Stripline` | A strip in the middle between two planes | Cohn for thin strips, Wheeler for others | Widths up to 10 distances of the planes for strips with a thickness, and up to 100 for thin ones |
 | `CoupledStripline` | Two equal, very thin strips there | Cohn | Exact, without losses of the metal |
 | `Coplanar` | A very thin strip between two planes on the same side, with air or a plane below | Ghione and Naldi | Lines much smaller than a wavelength, without losses of the metal |
 
 `at(frequency)` gives impedance, effective permittivity and both losses, `network` the S-parameters with dispersion, and `line(frequency)` a `Line` with the values at one frequency, for a run over time. `warnings` says where a formula is used outside of its range. Nothing fails there, so look at it.
+
+The losses of the metal of microstrips are an estimate. For strips from one to ten heights wide and from 0.003 to 0.03 heights thick, they are within 15 % of what the rule of Wheeler gives with the impedances above; for a narrow, thick strip, 0.2 heights wide and 0.03 thick, they are a third higher. They need metal of three skin depths. Below, and at 0 Hz, the resistance is higher than they say, and a warning tells you.
 
 There are no steps of the width, bends, gaps, vias or junctions: we found no formulas for them whose accuracy is stated for the usual range. Radiation is left out too. Simulate the field for a design that depends on them.
 
