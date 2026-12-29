@@ -99,6 +99,10 @@ fn the_matching_network_of_the_formulas() {
     // An option that would do nothing is a mistake.
     let nothing = run(&["--at", "50e6", "--group-delay", "--parameter", "Z"]).with(2);
     assert!(nothing.errors.contains("--group-delay"), "{}", nothing.errors);
+    // Other references leave only the slope for the delays, which a note says.
+    let slope = ["--at", "50e6", "--at", "51e6", "--group-delay", "--reference", "75"];
+    let slope = run(&slope).with(0);
+    assert!(slope.errors.contains("neighbouring frequencies"), "{}", slope.errors);
 
     let table = run(&["--from", "1MHz", "--to", "100MHz", "--per-decade", "2", "--format", "csv"]);
     assert_eq!(table.with(0).output.lines().count(), 6);
@@ -220,6 +224,18 @@ end
         // Volts times volts are no watts.
         let watts = run(&[&one[..], &["--power", "u,v"]].concat()).with(1);
         assert!(watts.errors.contains("unit-mismatch"), "{}", watts.errors);
+
+        // What stays at zero has a table with its mean, not an empty one.
+        let quiet = curve
+            .replace("component curve", "component quiet")
+            .replace("    u = {0, 'V'};\n", "    u = {0, 'V'};\n    k = {0, 'V'};\n")
+            .replace("    v = {0, 'V'};\n", "    v = {0, 'V'};\n    q = {0, 'V'};\n")
+            .replace("  equations\n", "  equations\n    q == 2*k;\n");
+        let here = Directory::with(&[("quiet.scape", &quiet)]);
+        let still = ["periodic", "quiet.scape", "--tone", "50", "--drive", "u=1 at 50"];
+        let table = here.run(&[&still[..], &["--show", "q"]].concat()).with(0).output;
+        let mut rows = table.lines().map(|own| own.split_whitespace().collect::<Vec<_>>());
+        assert!(rows.any(|own| own == ["0", "0", "Hz", "0.000000e0"]), "{table}");
 
         run(&["--tone", "50", "--drive", "u=nothing"]).with(2);
         let lost = run(&["--tone", "50", "--drive", "u = 1 at 70 Hz"]).with(1);

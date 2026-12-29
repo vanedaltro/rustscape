@@ -398,7 +398,8 @@ fn text(state: &SteadyState, answer: &Answer) -> String {
         };
         let peak = |own: &SteadyLine| {
             let own = if own.product == [0, 0] { own.amplitude.re } else { size(own) };
-            format!("{own:.6e}")
+            // Not `-0`.
+            format!("{:.6e}", own + 0.0)
         };
         let table = [
             kept.iter().map(|own| product(own.product, tones.len())).collect(),
@@ -410,8 +411,10 @@ fn text(state: &SteadyState, answer: &Answer) -> String {
     }
     for (name, lines) in &answer.powers {
         let largest = lines.iter().map(|own| own.power.abs()).fold(0.0, f64::max);
-        let kept: Vec<&SteadyPower> =
-            lines.iter().filter(|own| own.power.abs() > 1e-12 * largest).collect();
+        let is_shown = |own: &&SteadyPower| {
+            own.power.abs() > 1e-12 * largest || (largest == 0.0 && own.product == [0, 0])
+        };
+        let kept: Vec<&SteadyPower> = lines.iter().filter(is_shown).collect();
         let _ = writeln!(text, "\npower of {name}");
         let titles = ["product", "frequency", "power in W", "in dBm"].map(str::to_owned);
         let dbm = |own: f64| {
