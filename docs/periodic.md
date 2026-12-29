@@ -4,7 +4,9 @@ An amplifier with a signal, a mixer with two and an oscillator end in a state th
 
 The solver is that of [Ohmic](https://github.com/CyberdyneCorp/ohmic), a circuit simulator under MIT or Apache-2.0. The equations, the operating point and the names come from rustscape, so any model can be used that fits the method: components in Scape, netlists of SPICE, and Verilog-A.
 
-It is in the crate `rustscape` behind the feature `periodic`, which is off by default. The command line, the bindings and the pages do not have it yet.
+`rustscape periodic` does it [on the command line](command-line.md#states-that-repeat), and [every language](bindings.md#states-that-repeat) has it. [Designing radio circuits](radio-design.md) finds the compression and the intercept of an amplifier and the loss of a mixer with it. The pages in the browser do not have it.
+
+In Rust, it is in the crate `rustscape` behind the feature `periodic`, which is off by default:
 
 ```toml
 [dependencies]
@@ -32,7 +34,7 @@ let moves = run.follow_periodic(&state, 5)?;       // does a run over time stay 
 | `Request::two_tones(f1, f2)` | A mixer, or an amplifier with two signals. Products `a f1 + b f2` are kept up to the seventh order |
 | `Request::oscillator(near, "x")` | A model without a changing source that oscillates by itself. `x` shows the oscillation, and `near` is a guess of its frequency |
 
-`with_harmonics(n)` keeps other harmonics, and products up to the same order. `with_drive` lets an input of the model follow a wave. `tolerance`, `iterations` and `points` rarely need a change.
+`with_harmonics(n)` keeps other harmonics, and products up to the same order. `with_drive` lets an input of the model follow a wave, and adds several waves for the same input. `tolerance`, `iterations` and `points` rarely need a change.
 
 ## What comes back
 

@@ -119,7 +119,7 @@ impl Request {
         self
     }
 
-    /// Lets an input follow a wave.
+    /// Lets an input follow a wave. Several waves for one input are added.
     #[must_use]
     pub fn with_drive(mut self, drive: Drive) -> Self {
         self.drives.push(drive);

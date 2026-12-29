@@ -13,7 +13,7 @@ rf = { version = "0.1", path = "../rf" }
 rustscape run packs/rf/examples/attenuator_between_ports.scape --stop "1 ms"
 ```
 
-A [`port`](rf.port) is a source with a resistance over time, so a model with ports runs like any other. In the analysis of S-parameters, it is the place where waves enter and leave. That analysis is a part of the Rust interface; the guide on radio circuits (`docs/radio.md`) shows it, with noise figures, stability and files.
+A [`port`](rf.port) is a source with a resistance over time, so a model with ports runs like any other. In the analysis of S-parameters, it is the place where waves enter and leave. That analysis is `rustscape radio` on the command line and `s_parameters` in programs. The guide on radio circuits (`docs/radio.md`) describes it, with noise figures, stability and files, and `docs/radio-design.md` designs an amplifier with it.
 
 | Example | Shows |
 |---|---|
@@ -38,7 +38,7 @@ The parts for files do not run over time, and say so. The guide shows how to mak
 
 ## Lines
 
-The three lines return their currents through nodes of their own. They work over time, in the analysis of S-parameters, and with the thermal noise of their losses. In all three, impedance, speed and loss are the same at all frequencies. For a skin effect, a dielectric whose loss grows with the frequency, or more than two conductors, the guide on radio circuits shows how Rust makes a component from a line.
+The three lines return their currents through nodes of their own. They work over time, in the analysis of S-parameters, and with the thermal noise of their losses. In all three, impedance, speed and loss are the same at all frequencies. For a skin effect, a dielectric whose loss grows with the frequency, or more than two conductors, `rustscape line` computes the line and writes a component for it with `--component`.
 
 A step of the solver is never longer than the delay. A line of 1 ns therefore needs at least a thousand steps for each microsecond: name a short `--stop`, and leave short lines out of models of slow things.
 

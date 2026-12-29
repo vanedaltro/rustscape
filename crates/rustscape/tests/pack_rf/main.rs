@@ -12,6 +12,7 @@ mod files;
 mod lines;
 mod noise;
 mod ports;
+mod shared;
 
 use std::f64::consts::TAU;
 use std::path::PathBuf;

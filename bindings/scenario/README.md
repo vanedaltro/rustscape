@@ -299,6 +299,72 @@ Open `boiler.scape` as a project. Build its only component with the override
     `reason` with its level, kind, count, line, column, component and name, separated by
     spaces, and the values `value` and `time`. For each of its variables write the text
     `variable`. A text that is empty is `-`, and a number that is missing is -1.
+38. **`radio`** Open the folder `radio` and compile its component `front` with default
+    options. Make a simulation with `stop` 1 and take the one of its operating point.
+    Read the network `radio/filter.s2p`. Compute the S-parameters at 0.5, 1.25, 3 and
+    5 GHz, where the part `filter` does what that network says, also beyond its
+    frequencies, with noise and group delays, at 300 K, and with `amplifier.entry` at
+    77 K. Write:
+    - the text `port` with the name of each port, and the references,
+    - for `to` 1 and 2, and for `from` 1 and 2 in each, the element of S,
+    - the columns `decibels` and `delay` from port 1 to port 2, and `gains` with the
+      largest gains,
+    - the columns `k`, `delta`, `mu`, `mu_source`, `available` and `stable` about the
+      stability, with -1 for a gain that is missing,
+    - about the noise from port 1 to port 2 the columns `figure`, `minimum_figure` and
+      `minimum`, the reflection of the best source as `best`, and the column
+      `resistance`,
+    - the text `warning` with the code of each warning,
+    - as `Y` the element of the admittances from port 2 to port 1,
+    - the network as the text of a Touchstone file of version 2 with `MA`, `MHz` and 9
+      digits,
+    - as `other` the element of S from port 1 to port 2 for the reference 60 + 10j at both
+      ports, and as `chain` the same for the network of the file with itself behind it,
+    - the text `error` with the code of the error when the element from port 1 to port 3
+      is wanted.
+
+    Complex numbers are two columns, such as `S.real` and `S.imaginary`; the references are
+    `references.real` and `references.imaginary`. Of a text with several lines, each line
+    that is not empty is a text `line`, as it is.
+39. **`network-file`** Make a component `filter` for runs over time from the network
+    `radio/filter.s2p`, with an error of 0.001 and up to 12 poles. Write its text, the
+    values `error`, `worst` and `states`, and the column `delays`.
+40. **`line`** On a board with the permittivity 4.3, 1.6 mm high, with metal 35 um thick,
+    the loss tangent 0.02, the conductivity 5.8e7 S/m and a roughness of 1 um, find the
+    microstrip with 50 ohms at 2 GHz. Give lengths in metres, as `0.0016`, `35e-6` and
+    `1e-6`. Write its values `width` and `open_end`, and for each of its waves at 2 GHz the
+    column `wave` with the impedance, permittivity, both losses (metal first) and the
+    wavelength. Compute 0.03 m of it at 1, 2 and 20 GHz with the references 50 and 75 and
+    write the elements from port 1 to 1 and to 2. Write the codes of the warnings between
+    0.1 and 50 GHz, and like in section 39 the component `strip` of this piece up to
+    10 GHz, as it is at 2 GHz, with an error of 0.002 and up to 20 poles.
+
+    Then take two strips of the kind `coupled-stripline` with a width of 0.001 m and a gap
+    of 0.0003 m, on a board without losses with the permittivity 2.2 and the height
+    0.001 m. Write their waves at 2 GHz. Last, take the uniform line with the impedances 60
+    and 42, the permittivities 3.2 and 2.8, a resistance of 5, a skin effect of 0.001, a
+    conductance of 0.0001 and a loss tangent of 0.01 at 2 GHz. Write its waves at 1 GHz,
+    and for 0.1 m at 1 GHz with 50 ohms everywhere the element from port 1 to port 4.
+41. **`periodic`** Compile the component `mixer` of the folder `radio` and make a
+    simulation with `stop` 1. Find the state with the tones 1 and 1.1 GHz, 5 harmonics,
+    the order 6 and a tolerance of 1e-10, where `signal` has the amplitude 0.01 at 1 GHz
+    and `carrier` 0.5 at 1.1 GHz with the phase 0.25 and the mean 0.02. Write:
+    - the column `tones`, and the columns `a`, `b` and `frequency` of the products,
+    - of `output.v` the text `unit`, the spectrum in mV as `spectrum`, the product -1, 2 as
+      the values `amplitude.real` and `amplitude.imaginary`, the value at 1e-10 s as
+      `value`, and 7 points of the wave as the columns `times` and `values`,
+    - the column `power` of `output.v` and `output.i`,
+    - as `gain.real` and `gain.imaginary` the product -1, 2 in `output.v` for the product
+      1, 0 in `signal`,
+    - `omitted`, `truncation`, `aliasing` and `highest` of the accuracy, each as a value and
+      a text with the name of the variable, or -1 and `-` if it is missing, and the value
+      `residual`,
+    - the codes of the warnings,
+    - `first` and `last`, in the same way, of a run that follows the state for 2 periods,
+    - the text `error` with the code of the error when the unit of `nothing` is wanted.
+
+    Then find the oscillation of the component `beat`, seen in `x` and guessed at 150 kHz,
+    and write its tone and the spectrum of `x`.
 
 `rustscape optimise` computes the sections about designs too. A test of the command compares
 what it writes in JSON with the Rust version.

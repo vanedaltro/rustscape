@@ -82,7 +82,7 @@ fn values_that_a_file_does_not_have_are_said() {
         scatter(&format!("{PORTS}{FILTER}"), &format!("{GROUND}{FILTER_WIRES}"), &[1e9, 2e9]);
     let mut options = with_file(Touchstone::new(made.network));
     let found = solve(&own, &[1e9, 1.5e9], &options);
-    assert!(found.warnings[0].message.contains("at 1 frequencies, `x` has values on straight"));
+    assert!(found.warnings[0].message.contains("at one frequency, `x` has values on straight"));
     let error = at_rest(&own).s_parameters(&[3e9], &options).unwrap_err().to_string();
     assert!(error.contains("no data for 3000000000 Hz") && error.contains("`x`"), "{error}");
     options.files[0].beyond = Beyond::Hold;

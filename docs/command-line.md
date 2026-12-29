@@ -1,6 +1,6 @@
 # The command line
 
-`rustscape` checks, runs, explains, exports and formats models, shows simulation units, recommends settings for steps with a fixed cost, makes mechanisms from CAD files, and installs and describes packages of models. The [tutorial](tutorial/README.md) introduces it; `rustscape --help` and `rustscape COMMAND --help` list all options. This page describes what scripts can rely on.
+`rustscape` checks, runs, explains, exports and formats models, shows simulation units, recommends settings for steps with a fixed cost, makes mechanisms from CAD files, analyses radio circuits, and installs and describes packages of models. The [tutorial](tutorial/README.md) introduces it; `rustscape --help` and `rustscape COMMAND --help` list all options. This page describes what scripts can rely on.
 
 | Command | Does |
 |---|---|
@@ -19,6 +19,10 @@
 | `rustscape osdi FILE` | Loads a library of [compiled compact models](osdi.md) and shows its models |
 | `rustscape cad parts\|write\|joints\|update FILE` | Lists the parts of a STEP file, and makes [a mechanism](#mechanisms-from-step-files) from them or brings it up to date |
 | `rustscape waves check\|memory\|write FILE` | Reads [bodies in water waves](water.md) from WEC-Sim, Capytaine, NEMOH, WAMIT or Aqwa, and makes a component or a mechanism from one |
+| `rustscape radio PATH [COMPONENT]` | Computes [S-parameters, stability and noise figures](#radio-circuits) of a circuit with ports |
+| `rustscape touchstone show\|convert\|model FILE` | Shows and converts [files with S-parameters](#radio-circuits), and makes a component of one |
+| `rustscape line KIND` | Computes [cables and strips on boards](#radio-circuits), the strip for an impedance, and a component of a piece |
+| `rustscape periodic PATH [COMPONENT]` | Looks for [states that repeat](#states-that-repeat): compression, intercept, mixers and oscillators |
 | `rustscape fmt [PATH ...]` | Writes files in the standard style |
 | `rustscape package install\|update\|list` | Installs and lists the [packages](packages.md) that a project uses |
 | `rustscape doc [DIRECTORY]` | Writes [reference pages](packages.md#reference-pages) for a package |
@@ -67,6 +71,52 @@ For all commands, the subcircuits of netlists below a directory, or of a netlist
 | `waves write FILE` | Makes a component of a body in heave, or with `--mechanism` a mechanism of all bodies, with `--sea` in waves |
 
 With `--format json`, `check` gives `source`, `density`, `gravity`, `depth` (`null` if there is no bottom), `frequencies`, `directions`, `bodies` and `findings`. A finding has `kind`, `force`, `motion`, `from`, `to`, `size` and `text`. `memory` gives `motions`, `added_mass_infinite`, `state`, `input`, `passive`, `reached` and `errors`. All numbers are in SI units and radians.
+
+## Radio circuits
+
+[Designing radio circuits](radio-design.md) uses these commands for whole circuits, and [radio circuits](radio.md) says what the numbers mean. `rustscape radio` finds the operating point first and analyses small signals around it, at frequencies from `--at`, from a range with `--from` and `--to`, or from another file with `--like`.
+
+| Options | Do |
+|---|---|
+| `--file PART=FILE`, `--hold PART` | Let a part such as `rf.two_port` do what a Touchstone file says. Between its frequencies, values lie on straight lines, with a warning. Beyond them the command fails, unless `--hold` takes the values at the ends |
+| `--noise`, `--temperature [PART=]KELVIN` | Noise figures, and the temperature of parts with losses |
+| `--group-delay` | The delay of groups of waves |
+| `--parameter`, `--reference` | Other matrices than S, and other references of the ports |
+| `--output FILE` | A Touchstone file, or a table if the name ends in `.csv` or `.json`. A file of version 1 has one reference, so ports that differ need `--touchstone 2` or `--reference` |
+
+For a strip of 50 ohms on a board 1.6 mm thick:
+
+```console
+$ rustscape line microstrip --impedance 50 --permittivity 4.3 --height "1.6 mm" --loss-tangent 0.02 --conductivity 5.8e7 --thickness "35 um" --frequency 2.4GHz
+microstrip at 2.4 GHz
+  width         3.0719 mm
+  open end      0.6477 mm longer than it is
+  impedance     50.000 Ohm
+  permittivity  3.2900, effective
+  loss          0.4653 dB/m by the metal, 7.1875 dB/m by the dielectric
+  wavelength    68.8671 mm
+```
+
+With `--length` and frequencies, `line` gives the S-parameters of a piece, and with `--component NAME` a component for runs over time. `touchstone model` makes such a component of a file; both are refused with a reason if none is close enough. `--output` names its file, which is replaced only with `--overwrite`.
+
+With `--format json`, `radio`, `touchstone show` and `line` for a piece give `ports`, `references`, `frequencies`, `parameter` and `elements`, whose lists have the real and the imaginary part for each frequency. Two ports also have `k`, `delta`, `mu`, `mu_source`, `available_gain_db` and `stable_gain_db`, and `noise` with `frequencies`, `noise_figure_db`, `least_noise_figure_db`, `best_source.re`, `best_source.im` and `noise_resistance`. `line` without a length gives `kind`, `frequency`, `width`, `gap`, `open_end` and `waves`, each with `impedance`, `permittivity`, `conductor` and `dielectric` (losses in nepers per metre), and `wavelength`. All numbers are in SI units, and `null` stands for one that does not exist, such as the largest gain of a circuit that may oscillate.
+
+## States that repeat
+
+`rustscape periodic` looks for [the state that repeats](periodic.md) with one `--tone` or two, or with `--oscillation NAME` for that of an oscillator near the tone. The [design of an amplifier and of a mixer](radio-design.md#compression) shows it at work.
+
+| Options | Do |
+|---|---|
+| `--drive "NAME = 0.1 at 1 GHz"` | Let an input follow a cosine. `2 + 0.1 at 1 GHz, 90 deg` has a mean and a phase too. Several for one input are added |
+| `--harmonics`, `--order` | How many are kept, for all tones or for each as in `1,16`, and the products of both |
+| `--show NAME`, `--power ACROSS,THROUGH` | A spectrum, and the power at each frequency. Without these and `--gain`, only the tones and the accuracy are shown |
+| `--gain "OUT@1,-1 / IN@1,0"` | The ratio of two amplitudes, each at a product of the tones: here `f1 - f2` and `f1` |
+| `--waves FILE` | One period of what `--show` names, as a table |
+| `--follow PERIODS` | Start a run over time in the state, and say how far it moves away |
+
+The sources of a netlist, or of parts such as `foundation.signal.sources.sine`, count without `--drive`. `--format json` gives `tones`, `products`, `spectra`, `powers`, `gains`, `accuracy`, `followed` and `warnings`, with amplitudes as peak values in SI units.
+
+The solver for this command can be left out of a build with `cargo install rustscape-cli --no-default-features`. The command then ends with the code `not-in-this-build`.
 
 ## Mechanisms from STEP files
 

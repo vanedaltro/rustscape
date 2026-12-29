@@ -580,6 +580,26 @@ state 46.51 K, doubtful: False
 
 `explain_slow(start, end)` says what made a stretch slow. `print` shows a whole answer for people, as the command line does. [bindings.md](../bindings.md#why-a-run-did-what-it-did) describes the answers.
 
+## Radio circuits
+
+`s_parameters` gives the network between the ports of a model, `Network` reads a Touchstone file, `Line` computes strips and cables, and `periodic_state` finds [states that repeat](../periodic.md) for large signals:
+
+```python
+from rustscape import Board, Line
+
+strip = Line.with_impedances("microstrip", Board(permittivity=4.3, height=1.6e-3), 50, 2.4e9)
+print(f"{1e3 * strip.width:.2f} mm wide")
+piece = strip.network(0.03, [1e9, 2.4e9])
+print(piece.element(2, 1).dtype, piece.decibels(1, 1).max() < -40)
+```
+
+```text
+3.12 mm wide
+complex128 True
+```
+
+Lists over frequency are arrays. [Designing radio circuits](../radio-design.md) has whole programs for a matching network, an amplifier and a mixer, and [bindings.md](../bindings.md#radio-circuits) lists all operations.
+
 ## The best design
 
 `optimise` finds values that make a measure of a run as small or as large as possible while limits hold. This load is pulled to its place by a spring with a damper. It should come there as early as possible, but never more than 5 cm too far, whether it is light or heavy:

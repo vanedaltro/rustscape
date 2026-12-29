@@ -13,10 +13,12 @@ from typing import Any
 import rustscape
 from rustscape import (
     Assembly,
+    Board,
     CompiledModel,
     Design,
     DesignParameter,
     Distribution,
+    Drive,
     Edge,
     End,
     Error,
@@ -26,15 +28,20 @@ from rustscape import (
     Goal,
     JointChoice,
     Limit,
+    Line,
     Measure,
     Measurement,
     ModelMessage,
     Netlist,
     NetlistTable,
+    Network,
+    NetworkFile,
     Optimum,
     Part,
+    PeriodicState,
     Project,
     Simulation,
+    TimeModel,
     Unknown,
     read_changes,
     write_changes,
@@ -696,6 +703,174 @@ def why(record: Record, compiled: CompiledModel) -> None:
     answer(record, run.explain_slow(100, 200))
 
 
+def numbers(record: Record, name: str, own: Any) -> None:
+    """Writes complex numbers as two columns."""
+    record.column(f"{name}.real", own.real)
+    record.column(f"{name}.imaginary", own.imag)
+
+
+def text_lines(record: Record, text: str) -> None:
+    for line in text.split("\n"):
+        if line:
+            record.text("line", line)
+
+
+def codes(record: Record, warnings: list[rustscape.Message]) -> None:
+    for own in warnings:
+        record.text("warning", own.code or "-")
+
+
+def over_time(record: Record, own: TimeModel) -> None:
+    text_lines(record, own.text)
+    record.value("error", own.error)
+    record.value("worst", own.worst)
+    record.value("states", own.states)
+    record.column("delays", own.delays)
+
+
+def radio(record: Record, directory: Path) -> None:
+    file = Network(directory / "radio" / "filter.s2p")
+    model = Project(directory / "radio").model("front").compile()
+    run = model.simulate(stop=1).operating_point().simulation
+    own = run.s_parameters(
+        [0.5e9, 1.25e9, 3e9, 5e9],
+        files={"filter": NetworkFile(file, hold=True)},
+        noise=True,
+        group_delay=True,
+        temperature=300,
+        temperatures={"amplifier.entry": 77},
+    )
+    record.section("radio")
+    for port in own.ports:
+        record.text("port", port)
+    numbers(record, "references", own.references)
+    for to in (1, 2):
+        for start in (1, 2):
+            numbers(record, "S", own.element(to, start))
+    record.column("decibels", own.decibels(2, 1))
+    record.column("delay", own.group_delay(2, 1))
+    record.column("gains", own.largest_gains())
+    stable = own.stability()
+    for name in ("k", "delta", "mu", "mu_source"):
+        record.column(name, getattr(stable, name))
+    record.column("available", [-1.0 if gain != gain else gain for gain in stable.available_gain])
+    record.column("stable", stable.stable_gain)
+    noise = own.noise(2, 1)
+    record.column("figure", noise.figure)
+    record.column("minimum_figure", noise.minimum_figure)
+    record.column("minimum", noise.minimum)
+    numbers(record, "best", noise.best_source)
+    record.column("resistance", noise.resistance)
+    codes(record, own.warnings)
+    numbers(record, "Y", own.element(1, 2, parameter="Y"))
+    text_lines(record, own.to_text(version="2", format="MA", unit="MHz", digits=9))
+    numbers(record, "other", own.renormalised(60 + 10j).element(2, 1))
+    numbers(record, "chain", file.then(file).element(2, 1))
+    try:
+        own.element(3, 1)
+    except Error as error:
+        record.text("error", error.code)
+
+    record.section("network-file")
+    over_time(record, file.over_time("filter", error=0.001, poles=12))
+
+
+def waves(record: Record, line: Line, frequency: float) -> None:
+    for own in line.waves(frequency):
+        losses = [own.conductor, own.dielectric]
+        record.column("wave", [own.impedance, own.permittivity, *losses, own.wavelength])
+
+
+def strips(record: Record) -> None:
+    record.section("line")
+    board = Board(
+        permittivity=4.3,
+        height=0.0016,
+        thickness=35e-6,
+        loss_tangent=0.02,
+        conductivity=5.8e7,
+        roughness=1e-6,
+    )
+    strip = Line.with_impedances("microstrip", board, 50, 2e9)
+    record.value("width", strip.width or -1.0)
+    record.value("open_end", strip.open_end or -1.0)
+    waves(record, strip, 2e9)
+    network = strip.network(0.03, [1e9, 2e9, 20e9], [50, 75])
+    numbers(record, "S", network.element(1, 1))
+    numbers(record, "S", network.element(2, 1))
+    codes(record, strip.warnings(0.1e9, 50e9))
+    over_time(record, strip.over_time("strip", 0.03, 10e9, at=2e9, error=0.002, poles=20))
+
+    pair = Line.on_board("coupled-stripline", Board(2.2, 0.001), 0.001, 0.0003)
+    waves(record, pair, 2e9)
+    pair = Line(
+        [60, 42],
+        [3.2, 2.8],
+        resistance=5,
+        skin=0.001,
+        conductance=0.0001,
+        loss_tangent=0.01,
+        frequency=2e9,
+    )
+    waves(record, pair, 1e9)
+    numbers(record, "S", pair.network(0.1, [1e9]).element(4, 1))
+
+
+def share(record: Record, name: str, own: tuple[float, str] | None) -> None:
+    value, variable = own or (-1.0, "")
+    record.value(name, value)
+    record.text(name, variable or "-")
+
+
+def repeating(record: Record, directory: Path) -> None:
+    project = Project(directory / "radio")
+    run = project.model("mixer").compile().simulate(stop=1)
+    state: PeriodicState = run.periodic_state(
+        [1e9, 1.1e9],
+        harmonics=5,
+        order=6,
+        tolerance=1e-10,
+        drives=[
+            Drive("signal", 0.01, 1e9),
+            Drive("carrier", 0.5, 1.1e9, phase=0.25, mean=0.02),
+        ],
+    )
+    record.section("periodic")
+    record.column("tones", state.tones)
+    record.column("a", [float(a) for a, _ in state.products])
+    record.column("b", [float(b) for _, b in state.products])
+    record.column("frequency", state.frequencies)
+    record.text("unit", state.unit("output.v"))
+    numbers(record, "spectrum", state.spectrum("output.v", "mV"))
+    amplitude = state.amplitude("output.v", (-1, 2))
+    record.value("amplitude.real", amplitude.real)
+    record.value("amplitude.imaginary", amplitude.imag)
+    record.value("value", state.value("output.v", 1e-10))
+    times, values = state.waveform("output.v", 7)
+    record.column("times", times)
+    record.column("values", values)
+    record.column("power", state.power("output.v", "output.i"))
+    gain = state.gain(("output.v", (-1, 2)), ("signal", 1))
+    record.value("gain.real", gain.real)
+    record.value("gain.imaginary", gain.imag)
+    accuracy = state.accuracy
+    for name in ("omitted", "truncation", "aliasing", "highest"):
+        share(record, name, getattr(accuracy, name))
+    record.value("residual", accuracy.residual)
+    codes(record, state.warnings)
+    followed = run.follow_periodic(state, 2)
+    share(record, "first", followed.first)
+    share(record, "last", followed.last)
+    try:
+        state.unit("nothing")
+    except Error as error:
+        record.text("error", error.code)
+
+    state = project.model("beat").compile().simulate(stop=1).periodic_state(150e3, oscillation="x")
+    record.column("tones", state.tones)
+    numbers(record, "spectrum", state.spectrum("x"))
+
+
 def compute(directory: Path) -> str:
     """Computes everything and returns the text of the file."""
     model = Project(directory / "boiler.scape").model(overrides={"C": "8 kJ/K"})
@@ -722,6 +897,9 @@ def compute(directory: Path) -> str:
     watched(record, directory)
     designs(record, directory)
     why(record, compiled)
+    radio(record, directory)
+    strips(record)
+    repeating(record, directory)
     record.lines.append("end")
     return "\n".join(record.lines) + "\n"
 

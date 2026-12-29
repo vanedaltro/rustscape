@@ -15,11 +15,13 @@ from ._data import (
     AssemblyJoint,
     AssemblyPart,
     AssemblyText,
+    Board,
     Channel,
     Converter,
     Descriptor,
     DesignParameter,
     DigitalSignal,
+    Drive,
     Edge,
     End,
     EnergyReport,
@@ -29,19 +31,24 @@ from ._data import (
     FaultChange,
     Fit,
     FitProgress,
+    Followed,
     FrequencyResponse,
     Goal,
     InputChange,
     JointChoice,
     Limit,
+    LineWave,
     Measurement,
     Message,
     ModeChange,
     ModelMessage,
+    NetworkFile,
+    NoiseParameters,
     NoiseSpectrum,
     NoiseTotal,
     OperatingPoint,
     Optimum,
+    PeriodicAccuracy,
     Picture,
     Sample,
     SearchProgress,
@@ -49,9 +56,11 @@ from ._data import (
     Signature,
     SplitPlaces,
     SplitRun,
+    Stability,
     StateSpace,
     Summary,
     TestFile,
+    TimeModel,
     Trace,
     Unknown,
 )
@@ -76,6 +85,7 @@ __all__ = [
     "FaultTable",
     "Function",
     "Library",
+    "Line",
     "Linear",
     "MixedModel",
     "MixedSimulation",
@@ -83,8 +93,10 @@ __all__ = [
     "Model",
     "Netlist",
     "NetlistTable",
+    "Network",
     "Node",
     "Numbers",
+    "PeriodicState",
     "Project",
     "Results",
     "Simulation",
@@ -114,6 +126,20 @@ _Progress: TypeAlias = Literal["reached", "cancelled", "paused", "finished"]
 _Analysis: TypeAlias = Literal["operating-point", "transient", "frequency", "noise"]
 _Dialect: TypeAlias = Literal["ngspice", "ltspice", "pspice"]
 _Units: TypeAlias = Literal["declared", "si"]
+_Complexes: TypeAlias = NDArray[np.complex128]
+_Product: TypeAlias = int | tuple[int, int]
+_Parameter: TypeAlias = Literal["S", "Y", "Z", "H", "G", "ABCD"]
+_Version: TypeAlias = Literal["1", "2"]
+_Format: TypeAlias = Literal["RI", "MA", "DB"]
+_FrequencyUnit: TypeAlias = Literal["Hz", "kHz", "MHz", "GHz"]
+_LineKind: TypeAlias = Literal[
+    "microstrip",
+    "coupled-microstrip",
+    "stripline",
+    "coupled-stripline",
+    "coplanar",
+    "coplanar-backed",
+]
 
 # --- Models
 
@@ -430,6 +456,29 @@ class Simulation:
     def noise(
         self, output: str, frequencies: ArrayLike, *, input: str | None = None
     ) -> NoiseSpectrum: ...
+    def s_parameters(
+        self,
+        frequencies: ArrayLike,
+        *,
+        files: Mapping[str, Network | NetworkFile] | None = None,
+        noise: bool = False,
+        group_delay: bool = False,
+        temperature: float = 290.0,
+        temperatures: Mapping[str, float] | None = None,
+    ) -> Network: ...
+    def periodic_state(
+        self,
+        tones: float | ArrayLike,
+        *,
+        harmonics: int | Sequence[int] | None = None,
+        order: int | None = None,
+        oscillation: str | None = None,
+        drives: Sequence[Drive] | None = None,
+        tolerance: float = 1e-9,
+        iterations: int = 100,
+        points: int | None = None,
+    ) -> PeriodicState: ...
+    def follow_periodic(self, state: PeriodicState, periods: int) -> Followed: ...
     def noise_total(self, output: str, lowest: float, highest: float) -> NoiseTotal: ...
     def stimulated(
         self, output: str, frequencies: ArrayLike, *, analysis: str = "ac"
@@ -808,6 +857,138 @@ class Assembly:
         masses: Mapping[str, str] | None = None,
         file: str | None = None,
     ) -> AssemblyText: ...
+
+# --- Radio circuits
+
+@final
+class Network:
+    def __new__(cls, path: _Path) -> Network: ...
+    @staticmethod
+    def from_text(name: str, text: str) -> Network: ...
+    @staticmethod
+    def from_matrices(
+        frequencies: ArrayLike,
+        matrices: ArrayLike,
+        *,
+        references: ArrayLike | None = None,
+        parameter: _Parameter = "S",
+    ) -> Network: ...
+    @property
+    def ports(self) -> list[str]: ...
+    @property
+    def frequencies(self) -> _Floats: ...
+    @property
+    def references(self) -> _Complexes: ...
+    @property
+    def warnings(self) -> list[Message]: ...
+    @property
+    def comments(self) -> list[str]: ...
+    @property
+    def has_noise(self) -> bool: ...
+    def matrices(self, parameter: _Parameter = "S") -> _Complexes: ...
+    def element(self, to: int, start: int, /, parameter: _Parameter = "S") -> _Complexes: ...
+    def decibels(self, to: int, start: int, /) -> _Floats: ...
+    def group_delay(self, to: int, start: int, /) -> _Floats: ...
+    def largest_gains(self) -> _Floats: ...
+    def stability(self) -> Stability: ...
+    def noise(self, to: int = 2, start: int = 1, /) -> NoiseParameters: ...
+    def renormalised(self, references: ArrayLike) -> Network: ...
+    def then(self, next: Network) -> Network: ...
+    def to_text(
+        self,
+        *,
+        version: _Version | None = None,
+        parameter: _Parameter | None = None,
+        format: _Format | None = None,
+        unit: _FrequencyUnit | None = None,
+        digits: int | None = None,
+    ) -> str: ...
+    def save(
+        self,
+        path: _Path,
+        *,
+        version: _Version | None = None,
+        parameter: _Parameter | None = None,
+        format: _Format | None = None,
+        unit: _FrequencyUnit | None = None,
+        digits: int | None = None,
+    ) -> None: ...
+    def over_time(
+        self, name: str, *, error: float = 0.005, poles: int = 40, gain: float = 0.001
+    ) -> TimeModel: ...
+    def __len__(self) -> int: ...
+
+@final
+class Line:
+    def __new__(
+        cls,
+        impedances: float | ArrayLike,
+        permittivities: float | ArrayLike,
+        *,
+        resistance: float = 0.0,
+        skin: float = 0.0,
+        conductance: float = 0.0,
+        loss_tangent: float = 0.0,
+        frequency: float = 1e9,
+    ) -> Line: ...
+    @staticmethod
+    def on_board(kind: _LineKind, board: Board, width: float, gap: float | None = None) -> Line: ...
+    @staticmethod
+    def with_impedances(
+        kind: Literal["microstrip", "coupled-microstrip", "stripline"],
+        board: Board,
+        impedances: float | ArrayLike,
+        frequency: float,
+    ) -> Line: ...
+    @property
+    def kind(self) -> _LineKind | Literal["uniform"]: ...
+    @property
+    def width(self) -> float | None: ...
+    @property
+    def gap(self) -> float | None: ...
+    @property
+    def conductors(self) -> int: ...
+    @property
+    def open_end(self) -> float | None: ...
+    def waves(self, frequency: float) -> list[LineWave]: ...
+    def warnings(self, lowest: float, highest: float) -> list[Message]: ...
+    def network(
+        self, length: float, frequencies: ArrayLike, references: ArrayLike | None = None
+    ) -> Network: ...
+    def over_time(
+        self,
+        name: str,
+        length: float,
+        highest: float,
+        *,
+        at: float | None = None,
+        error: float = 0.001,
+        poles: int = 30,
+    ) -> TimeModel: ...
+
+@final
+class PeriodicState:
+    @property
+    def tones(self) -> list[float]: ...
+    @property
+    def products(self) -> list[tuple[int, int]]: ...
+    @property
+    def frequencies(self) -> _Floats: ...
+    @property
+    def names(self) -> list[str]: ...
+    @property
+    def accuracy(self) -> PeriodicAccuracy: ...
+    @property
+    def warnings(self) -> list[Message]: ...
+    def unit(self, name: str) -> str: ...
+    def spectrum(self, name: str, unit: str | None = None) -> _Complexes: ...
+    def amplitude(self, name: str, product: _Product, unit: str | None = None) -> complex: ...
+    def value(self, name: str, time: float, unit: str | None = None) -> float: ...
+    def waveform(
+        self, name: str, points: int = 200, unit: str | None = None
+    ) -> tuple[_Floats, _Floats]: ...
+    def power(self, across: str, through: str) -> _Floats: ...
+    def gain(self, output: tuple[str, _Product], input: tuple[str, _Product]) -> complex: ...
 
 # --- Faults
 

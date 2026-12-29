@@ -811,6 +811,185 @@ do
     answer(run:explain_slow(100, 200))
 end
 
+-- Writes complex numbers as two columns.
+local function complex(name, own)
+    column(name .. ".real", own.real)
+    column(name .. ".imaginary", own.imaginary)
+end
+
+local function text_lines(own)
+    for words in own:gmatch "[^\n]+" do
+        text("line", words)
+    end
+end
+
+local function codes(list)
+    for _, own in ipairs(list) do
+        text("warning", own.code or "-")
+    end
+end
+
+local function over_time(own)
+    text_lines(own.text)
+    value("error", own.error)
+    value("worst", own.worst)
+    value("states", own.states)
+    column("delays", own.delays)
+end
+
+-- Sections `radio` and `network-file`.
+do
+    local file = rustscape.network(directory .. "radio/filter.s2p")
+    local model = rustscape.open(directory .. "radio"):model("front"):compile()
+    local run = model:simulate({ stop = 1 }):operating_point().simulation
+    local own = run:s_parameters({ 0.5e9, 1.25e9, 3e9, 5e9 }, {
+        files = { filter = { network = file, hold = true } },
+        noise = true,
+        group_delay = true,
+        temperature = 300,
+        temperatures = { ["amplifier.entry"] = 77 },
+    })
+    section("radio")
+    for _, port in ipairs(own:ports()) do
+        text("port", port)
+    end
+    complex("references", own:references())
+    for to = 1, 2 do
+        for from = 1, 2 do
+            complex("S", own:element(to, from))
+        end
+    end
+    column("decibels", own:decibels(2, 1))
+    column("delay", own:group_delay(2, 1))
+    column("gains", own:largest_gains())
+    local stable = own:stability()
+    for _, name in ipairs { "k", "delta", "mu", "mu_source" } do
+        column(name, stable[name])
+    end
+    local available = {}
+    for k, gain in ipairs(stable.available_gain) do
+        available[k] = gain ~= gain and -1 or gain
+    end
+    column("available", available)
+    column("stable", stable.stable_gain)
+    local noise = own:noise(2, 1)
+    column("figure", noise.figure)
+    column("minimum_figure", noise.minimum_figure)
+    column("minimum", noise.minimum)
+    complex("best", noise.best_source)
+    column("resistance", noise.resistance)
+    codes(own:warnings())
+    complex("Y", own:element(1, 2, "Y"))
+    text_lines(own:text { version = "2", format = "MA", unit = "MHz", digits = 9 })
+    complex("other", own:renormalised({ { real = 60, imaginary = 10 } }):element(2, 1))
+    complex("chain", file:followed_by(file):element(2, 1))
+    local _, error = pcall(own.element, own, 3, 1)
+    text("error", error.code)
+
+    section("network-file")
+    over_time(file:over_time("filter", { error = 0.001, poles = 12 }))
+end
+
+-- Section `line`.
+do
+    local function waves(own, frequency)
+        for _, wave in ipairs(own:waves(frequency)) do
+            column("wave", {
+                wave.impedance, wave.permittivity, wave.conductor, wave.dielectric, wave.wavelength,
+            })
+        end
+    end
+
+    section("line")
+    local strip = rustscape.line_with_impedances("microstrip", {
+        permittivity = 4.3,
+        height = 0.0016,
+        thickness = 35e-6,
+        loss_tangent = 0.02,
+        conductivity = 5.8e7,
+        roughness = 1e-6,
+    }, 50, 2e9)
+    value("width", strip:width())
+    value("open_end", strip:open_end())
+    waves(strip, 2e9)
+    local network = strip:network(0.03, { 1e9, 2e9, 20e9 }, { 50, 75 })
+    complex("S", network:element(1, 1))
+    complex("S", network:element(2, 1))
+    codes(strip:warnings(0.1e9, 50e9))
+    over_time(strip:over_time("strip", 0.03, {
+        highest = 10e9, at = 2e9, error = 0.002, poles = 20,
+    }))
+
+    local board = { permittivity = 2.2, height = 0.001 }
+    waves(rustscape.line_on_board("coupled-stripline", board, 0.001, 0.0003), 2e9)
+    local pair = rustscape.line({ 60, 42 }, { 3.2, 2.8 }, {
+        resistance = 5, skin = 0.001, conductance = 0.0001, loss_tangent = 0.01, frequency = 2e9,
+    })
+    waves(pair, 1e9)
+    complex("S", pair:network(0.1, { 1e9 }, 50):element(4, 1))
+end
+
+-- Section `periodic`.
+do
+    local function share(name, number, variable)
+        value(name, number or -1)
+        text(name, (variable or "") == "" and "-" or variable)
+    end
+
+    local project = rustscape.open(directory .. "radio")
+    local run = project:model("mixer"):compile():simulate { stop = 1 }
+    local state = run:periodic_state({ 1e9, 1.1e9 }, {
+        harmonics = 5,
+        order = 6,
+        tolerance = 1e-10,
+        drives = {
+            { input = "signal", amplitude = 0.01, frequency = 1e9 },
+            { input = "carrier", amplitude = 0.5, frequency = 1.1e9, phase = 0.25, mean = 0.02 },
+        },
+    })
+    section("periodic")
+    column("tones", state:tones())
+    local products = { a = {}, b = {}, frequency = {} }
+    for k, own in ipairs(state:products()) do
+        for name, list in pairs(products) do
+            list[k] = own[name]
+        end
+    end
+    column("a", products.a)
+    column("b", products.b)
+    column("frequency", products.frequency)
+    text("unit", state:unit("output.v"))
+    complex("spectrum", state:spectrum("output.v", "mV"))
+    local amplitude = state:amplitude("output.v", { -1, 2 })
+    value("amplitude.real", amplitude.real)
+    value("amplitude.imaginary", amplitude.imaginary)
+    value("value", state:value("output.v", 1e-10))
+    local wave = state:waveform("output.v", 7)
+    column("times", wave.times)
+    column("values", wave.values)
+    column("power", state:power("output.v", "output.i"))
+    local gain = state:gain("output.v", { -1, 2 }, "signal", 1)
+    value("gain.real", gain.real)
+    value("gain.imaginary", gain.imaginary)
+    local accuracy = state:accuracy()
+    for _, name in ipairs { "omitted", "truncation", "aliasing", "highest" } do
+        local own = accuracy[name] or {}
+        share(name, own.value, own.variable)
+    end
+    value("residual", accuracy.residual)
+    codes(state:warnings())
+    local moved = run:follow_periodic(state, 2)
+    share("first", moved.first, moved.first_variable)
+    share("last", moved.last, moved.last_variable)
+    local _, error = pcall(state.unit, state, "nothing")
+    text("error", error.code)
+
+    local beat = project:model("beat"):compile():simulate { stop = 1 }
+    state = beat:periodic_state(150e3, { oscillation = "x" })
+    column("tones", state:tones())
+    complex("spectrum", state:spectrum("x"))
+end
+
 line("end")
 local name = assert(arg[1], "name the file to write")
 local file = assert(io.open(name, "wb"))

@@ -29,8 +29,10 @@ mod functions;
 mod mixed;
 mod model_tests;
 mod netlist;
+mod network;
 mod notebook;
 mod optimise;
+mod periodic;
 mod project;
 mod report;
 mod results;
@@ -66,6 +68,10 @@ mod _native {
     use crate::model_tests::{TestReport, run_tests};
     #[pymodule_export]
     use crate::netlist::{Netlist, NetlistTable};
+    #[pymodule_export]
+    use crate::network::{Line, Network};
+    #[pymodule_export]
+    use crate::periodic::PeriodicState;
     #[pymodule_export]
     use crate::project::{Model, Project, hertz, seconds};
     #[pymodule_export]

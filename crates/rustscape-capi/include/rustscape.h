@@ -336,6 +336,61 @@ typedef struct rustscape_netlist_options rustscape_netlist_options;
 /** The result of an analysis, in columns of the same length. */
 typedef struct rustscape_table rustscape_table;
 
+/** The S-parameters of a circuit over frequency. */
+typedef struct rustscape_network rustscape_network;
+
+/** The stability of a two-port at each frequency. */
+typedef struct rustscape_stability_list rustscape_stability_list;
+
+typedef struct rustscape_stability rustscape_stability;
+
+/** The noise parameters at each frequency. */
+typedef struct rustscape_noise_list rustscape_noise_list;
+
+typedef struct rustscape_noise_parameters rustscape_noise_parameters;
+
+typedef struct rustscape_touchstone_options rustscape_touchstone_options;
+
+typedef struct rustscape_time_options rustscape_time_options;
+
+/** A component for runs over time. */
+typedef struct rustscape_time_model rustscape_time_model;
+
+typedef struct rustscape_time_model_info rustscape_time_model_info;
+
+typedef struct rustscape_radio_file rustscape_radio_file;
+
+typedef struct rustscape_part_temperature rustscape_part_temperature;
+
+typedef struct rustscape_radio_options rustscape_radio_options;
+
+/** A line that is the same everywhere along its length. */
+typedef struct rustscape_line rustscape_line;
+
+typedef struct rustscape_board rustscape_board;
+
+typedef struct rustscape_line_losses rustscape_line_losses;
+
+typedef struct rustscape_line_info rustscape_line_info;
+
+typedef struct rustscape_line_wave rustscape_line_wave;
+
+typedef struct rustscape_line_options rustscape_line_options;
+
+typedef struct rustscape_drive rustscape_drive;
+
+typedef struct rustscape_periodic_request rustscape_periodic_request;
+
+/**
+ * A state that repeats. It is a solution of the equations. There can be others, and it
+ * is not known whether a real system would stay in this one.
+ */
+typedef struct rustscape_periodic_state rustscape_periodic_state;
+
+typedef struct rustscape_periodic_accuracy rustscape_periodic_accuracy;
+
+typedef struct rustscape_followed rustscape_followed;
+
 typedef struct rustscape_unit_options rustscape_unit_options;
 
 typedef struct rustscape_export_options rustscape_export_options;
@@ -5244,6 +5299,915 @@ rustscape_status rustscape_table_save(
 
 /** Releases a table. */
 rustscape_status rustscape_table_release(rustscape_table *table);
+
+/* --------------------------------------------------------------------------
+ * Radio circuits: S-parameters, stability and noise.
+ *
+ * `docs/radio.md` explains them. Ports count from 1, and `to` and `from` are ports: the
+ * element 2, 1 of the S-parameters is the wave that leaves port 2 for one into port 1.
+ * -------------------------------------------------------------------------- */
+
+/**
+ * The stability and the largest gains at one frequency. Set `size` before asking for
+ * it. Gains are ratios of powers.
+ */
+struct rustscape_stability {
+  /** The size of this struct. */
+  size_t size;
+  /** The frequency in Hz. */
+  double frequency;
+  /** The factor K of Rollett. */
+  double k;
+  /** The size of the determinant of the S-parameters. */
+  double delta;
+  /**
+   * The factor mu for loads at port 2. If it is above 1, no passive parts at the ports
+   * can cause oscillation at this frequency.
+   */
+  double mu;
+  /** The same for sources at port 1. */
+  double mu_source;
+  /** The largest gain with both ports matched, or NaN if `mu` is not above 1. */
+  double available_gain;
+  /** `|S21/S12|`, which is infinite if nothing comes back. */
+  double stable_gain;
+};
+
+/**
+ * The noise that a two-port adds at one frequency, for a source with 290 K. Set `size`
+ * before asking for it.
+ */
+struct rustscape_noise_parameters {
+  /** The size of this struct. */
+  size_t size;
+  /** The frequency in Hz. */
+  double frequency;
+  /** The noise figure in decibels for a source with the reference of the port. */
+  double figure;
+  /** The least noise figure of any source in decibels. */
+  double minimum_figure;
+  /** The least noise factor, as a ratio. */
+  double minimum;
+  /** The reflection of the source that gives it: the real part. */
+  double best_source_real;
+  /** The imaginary part. */
+  double best_source_imaginary;
+  /** The equivalent noise resistance in ohms. */
+  double resistance;
+};
+
+/** How a Touchstone file is written. Null stands for the first of each choice. */
+struct rustscape_touchstone_options {
+  /** The size of this struct. */
+  size_t size;
+  /** The version: `1`, with one reference for all ports, or `2`. */
+  const char *version;
+  /** What the numbers are: `S`, `Y`, `Z`, `H` or `G`. */
+  const char *parameter;
+  /**
+   * `RI` for real and imaginary parts, `MA` for size and angle, or `DB` for decibels
+   * and angle.
+   */
+  const char *format;
+  /** The unit of the frequencies: `Hz`, `kHz`, `MHz` or `GHz`. */
+  const char *unit;
+  /** The number of digits, or 0 for all that a number needs to come back as it was. */
+  size_t digits;
+};
+
+/** How closely a model over time follows a network. */
+struct rustscape_time_options {
+  /** The size of this struct. */
+  size_t size;
+  /** The largest difference that an S-parameter may have. Default: 0.005. */
+  double error;
+  /** The most poles. Default: 40. */
+  size_t poles;
+  /**
+   * How far above 1 the largest gain of the network may be, such as by errors of
+   * measurement. Default: 0.001.
+   */
+  double gain;
+};
+
+/**
+ * What to know about a component for runs over time. Set `size` before asking for it.
+ * The numbers and the text belong to the model.
+ */
+struct rustscape_time_model_info {
+  /** The size of this struct. */
+  size_t size;
+  /** The text of the component in Scape. */
+  const char *text;
+  /** The largest difference of an S-parameter from what the model stands for. */
+  double error;
+  /** The frequency in Hz where it is. */
+  double worst;
+  /** The number of its states. */
+  size_t states;
+  /** The delay of each mode of a line in seconds. A network has none. */
+  const double *delays;
+  /** How many there are. */
+  size_t delay_count;
+};
+
+/**
+ * A part of a model, such as `rf.two_port`, that does what a network says. This struct
+ * will never change.
+ */
+struct rustscape_radio_file {
+  /** The name of the part. */
+  const char *component;
+  /** The network, such as from `rustscape_network_open`. */
+  const rustscape_network *network;
+  /**
+   * 1 to take the values at the ends of the network beyond its frequencies, and 0 to
+   * fail there.
+   */
+  int32_t hold;
+  /** Must be 0. */
+  int32_t reserved;
+  /**
+   * The temperature in K of a passive network without noise data, or 0 for that of the
+   * options.
+   */
+  double temperature;
+};
+
+/** A part with a temperature of its own. This struct will never change. */
+struct rustscape_part_temperature {
+  /** The name of the part. */
+  const char *component;
+  /** Its temperature in K. */
+  double temperature;
+};
+
+/** How S-parameters are computed. `rustscape_radio_options_init` sets the defaults. */
+struct rustscape_radio_options {
+  /** The size of this struct. */
+  size_t size;
+  /** Parts that do what a network says. */
+  const rustscape_radio_file *files;
+  /** How many there are. */
+  size_t file_count;
+  /** 1 to compute noise too. Default: 0. */
+  int32_t noise;
+  /** 1 to compute exact group delays too. Default: 0. */
+  int32_t group_delay;
+  /** The temperature of parts with losses in K. Default: 290. */
+  double temperature;
+  /** Parts with a temperature of their own. */
+  const rustscape_part_temperature *temperatures;
+  /** How many there are. */
+  size_t temperature_count;
+};
+
+/**
+ * Reads a Touchstone file. The number of ports of an older file is the number in the
+ * ending of its name, as in `filter.s2p`.
+ */
+rustscape_status rustscape_network_open(
+    const char *path,
+    rustscape_network **network);
+
+/** Reads the text of a Touchstone file with a name such as `filter.s2p`. */
+rustscape_status rustscape_network_from_text(
+    const char *name,
+    const char *text,
+    rustscape_network **network);
+
+/**
+ * Makes a network from numbers.
+ *
+ * `frequencies` are `frequency_count` numbers in Hz that rise. The references of the
+ * `port_count` ports are in ohms; their imaginary parts can be null. `parameter` is
+ * `S`, `Y`, `Z`, `H`, `G` or `ABCD`. The matrices follow each other, each row by row,
+ * so both lists have `frequency_count * port_count * port_count` numbers.
+ */
+rustscape_status rustscape_network_from_matrices(
+    const double *frequencies,
+    size_t frequency_count,
+    const double *reference_real,
+    const double *reference_imaginary,
+    size_t port_count,
+    const char *parameter,
+    const double *real,
+    const double *imaginary,
+    rustscape_network **network);
+
+/** Releases a network. */
+rustscape_status rustscape_network_release(rustscape_network *network);
+
+/** Gives the number of ports. */
+rustscape_status rustscape_network_port_count(
+    const rustscape_network *network,
+    size_t *count);
+
+/**
+ * Gives the name of a port: that of a component for a model, and its number otherwise.
+ * The port 1 has the index 0.
+ */
+rustscape_status rustscape_network_port_name(
+    const rustscape_network *network,
+    size_t index,
+    const char **name);
+
+/** Gives the frequencies in Hz. */
+rustscape_status rustscape_network_frequencies(
+    const rustscape_network *network,
+    const double **frequencies,
+    size_t *count);
+
+/**
+ * Copies the reference impedances of the ports in ohms.
+ *
+ * `real` and `imaginary` each have room for `capacity` numbers, and `count` gets the
+ * number of ports. If both are null, only `count` is written.
+ */
+rustscape_status rustscape_network_references(
+    const rustscape_network *network,
+    double *real,
+    double *imaginary,
+    size_t capacity,
+    size_t *count);
+
+/**
+ * Copies one element of the matrices at every frequency, like
+ * `rustscape_network_references`. `parameter` is `S`, `Y`, `Z`, `H`, `G` or `ABCD`.
+ */
+rustscape_status rustscape_network_element(
+    const rustscape_network *network,
+    const char *parameter,
+    size_t to,
+    size_t from,
+    double *real,
+    double *imaginary,
+    size_t capacity,
+    size_t *count);
+
+/**
+ * Copies the size of an S-parameter in decibels at every frequency. If `decibels` is
+ * null, only `count` is written.
+ */
+rustscape_status rustscape_network_decibels(
+    const rustscape_network *network,
+    size_t to,
+    size_t from,
+    double *decibels,
+    size_t capacity,
+    size_t *count);
+
+/**
+ * Copies the delay of a group of waves in seconds at every frequency. It is NaN where
+ * nothing passes. If a simulation was asked for it, it is exact, and otherwise it
+ * follows from neighbouring frequencies.
+ */
+rustscape_status rustscape_network_group_delay(
+    const rustscape_network *network,
+    size_t to,
+    size_t from,
+    double *delays,
+    size_t capacity,
+    size_t *count);
+
+/**
+ * Copies the largest factor between waves that go out and that come in, at every
+ * frequency. Above 1, the network gives out power.
+ */
+rustscape_status rustscape_network_largest_gains(
+    const rustscape_network *network,
+    double *gains,
+    size_t capacity,
+    size_t *count);
+
+/** Computes the stability of a two-port at every frequency. */
+rustscape_status rustscape_network_list_stability(
+    const rustscape_network *network,
+    rustscape_stability_list **stability);
+
+/** Gives the number of frequencies. */
+rustscape_status rustscape_stability_list_count(
+    const rustscape_stability_list *stability,
+    size_t *count);
+
+/** Gives what is known at a frequency. The first has the index 0. */
+rustscape_status rustscape_stability_list_get(
+    const rustscape_stability_list *stability,
+    size_t index,
+    rustscape_stability *point);
+
+/** Releases a list about stability. */
+rustscape_status rustscape_stability_list_release(
+    rustscape_stability_list *stability);
+
+/**
+ * Gives the noise from a port to another: at every frequency for a simulation that was
+ * asked for noise, and at those of its noise data for a file.
+ */
+rustscape_status rustscape_network_list_noise(
+    const rustscape_network *network,
+    size_t to,
+    size_t from,
+    rustscape_noise_list **noise);
+
+/** Gives the number of frequencies. */
+rustscape_status rustscape_noise_list_count(
+    const rustscape_noise_list *noise,
+    size_t *count);
+
+/** Gives the noise at a frequency. The first has the index 0. */
+rustscape_status rustscape_noise_list_get(
+    const rustscape_noise_list *noise,
+    size_t index,
+    rustscape_noise_parameters *point);
+
+/** Releases a list of noise parameters. */
+rustscape_status rustscape_noise_list_release(rustscape_noise_list *noise);
+
+/**
+ * Gives the same circuit for other references in ohms, with the noise of a two-port.
+ * One reference counts for all ports. The imaginary parts can be null.
+ */
+rustscape_status rustscape_network_renormalised(
+    const rustscape_network *network,
+    const double *reference_real,
+    const double *reference_imaginary,
+    size_t reference_count,
+    rustscape_network **result);
+
+/** Connects port 2 of a two-port with port 1 of the next one. The result has no noise. */
+rustscape_status rustscape_network_then(
+    const rustscape_network *network,
+    const rustscape_network *next,
+    rustscape_network **result);
+
+/** Gives what to know about a network, such as frequencies that a file does not have. */
+rustscape_status rustscape_network_warnings(
+    const rustscape_network *network,
+    rustscape_messages **messages);
+
+/** Sets the defaults. Pass the size of the struct. */
+rustscape_status rustscape_touchstone_options_init(
+    rustscape_touchstone_options *options,
+    size_t size);
+
+/**
+ * Copies the text of a Touchstone file, with the noise of a two-port. The options can
+ * be null.
+ *
+ * `text` has room for `capacity` bytes, and `length` gets the number of bytes without
+ * the zero at the end. If `text` is null, only `length` is written.
+ */
+rustscape_status rustscape_network_text(
+    const rustscape_network *network,
+    const rustscape_touchstone_options *options,
+    char *text,
+    size_t capacity,
+    size_t *length);
+
+/**
+ * Writes a Touchstone file, whose name should end in `.s2p` for two ports. The options
+ * can be null.
+ */
+rustscape_status rustscape_network_save(
+    const rustscape_network *network,
+    const char *path,
+    const rustscape_touchstone_options *options);
+
+/** Sets the defaults. Pass the size of the struct. */
+rustscape_status rustscape_time_options_init(
+    rustscape_time_options *options,
+    size_t size);
+
+/**
+ * Makes a component with this name for runs over time from a network, which must not
+ * give out power. It is causal and never gives out more energy than it got. The options
+ * can be null.
+ */
+rustscape_status rustscape_network_over_time(
+    const rustscape_network *network,
+    const char *name,
+    const rustscape_time_options *options,
+    rustscape_time_model **model);
+
+/** Gives the text of a component and what to know about it. */
+rustscape_status rustscape_time_model_get(
+    const rustscape_time_model *model,
+    rustscape_time_model_info *info);
+
+/** Releases a component for runs over time. */
+rustscape_status rustscape_time_model_release(rustscape_time_model *model);
+
+/** Sets the defaults. Pass the size of the struct. */
+rustscape_status rustscape_radio_options_init(
+    rustscape_radio_options *options,
+    size_t size);
+
+/**
+ * Computes the network between the ports of a model for small changes around the
+ * present values, at `count` frequencies in Hz that rise. A port is a component
+ * `rf.port` of the package `rf`, or another one with the parameters `port_number` and
+ * `R`. The options can be null.
+ *
+ * Ask the simulation that `rustscape_simulation_operating_point` gives.
+ */
+rustscape_status rustscape_simulation_s_parameters(
+    const rustscape_simulation *simulation,
+    const double *frequencies,
+    size_t count,
+    const rustscape_radio_options *options,
+    rustscape_network **network);
+
+/* --------------------------------------------------------------------------
+ * Lines for radio circuits: cables, and strips on boards from their dimensions.
+ *
+ * `docs/radio.md` names the formulas and where they hold.
+ * -------------------------------------------------------------------------- */
+
+/** A board with strips. `rustscape_board_init` sets the values that are not given. */
+struct rustscape_board {
+  /** The size of this struct. */
+  size_t size;
+  /** The relative permittivity. */
+  double permittivity;
+  /**
+   * The thickness of the board in metres, or the distance of both planes for strip
+   * lines.
+   */
+  double height;
+  /** The thickness of the metal in metres. Default: 0 for very thin metal. */
+  double thickness;
+  /** The loss tangent of the board. Default: 0. */
+  double loss_tangent;
+  /** The conductivity of the metal in S/m. Default: infinite, for no losses. */
+  double conductivity;
+  /** The roughness of the metal in metres, as its effective value. Default: 0. */
+  double roughness;
+};
+
+/** The losses of a line that is given by its impedances. */
+struct rustscape_line_losses {
+  /** The size of this struct. */
+  size_t size;
+  /** The resistance of each conductor in ohms for each metre. Default: 0. */
+  double resistance;
+  /** What the skin effect adds, in ohms for each metre and root of a hertz. Default: 0. */
+  double skin;
+  /** The conductance of each conductor in siemens for each metre. Default: 0. */
+  double conductance;
+  /** The loss tangent of the dielectric. Default: 0. */
+  double loss_tangent;
+  /**
+   * The frequency in Hz where it has this loss tangent and the permittivity counts.
+   * Default: 1e9.
+   */
+  double frequency;
+};
+
+/**
+ * What a line is. Set `size` before asking for it. Numbers that it does not have are
+ * NaN, and lengths are in metres.
+ */
+struct rustscape_line_info {
+  /** The size of this struct. */
+  size_t size;
+  /** Its kind, or `uniform` if it was given by impedances. */
+  const char *kind;
+  /** The number of conductors, and of waves that it has. */
+  size_t conductor_count;
+  /** The width of a strip. */
+  double width;
+  /** The gap between two strips, or beside a coplanar one. */
+  double gap;
+  /** How much longer a microstrip seems that ends open. */
+  double open_end;
+};
+
+/** What a wave on a line does at one frequency. Set `size` before asking for it. */
+struct rustscape_line_wave {
+  /** The size of this struct. */
+  size_t size;
+  /** The impedance in ohms, without losses. */
+  double impedance;
+  /** The effective permittivity. */
+  double permittivity;
+  /** The attenuation by the metal in nepers for each metre. One neper is 8.686 dB. */
+  double conductor;
+  /** The attenuation by the dielectric in nepers for each metre. */
+  double dielectric;
+  /** The length of a wave in metres, infinite at 0 Hz. */
+  double wavelength;
+};
+
+/** How closely a component for runs over time follows a line. */
+struct rustscape_line_options {
+  /** The size of this struct. */
+  size_t size;
+  /** The highest frequency in Hz that matters. */
+  double highest;
+  /**
+   * The frequency in Hz whose impedance and speed a line on a board has over time, or
+   * NaN for the highest one. Default: NaN.
+   */
+  double at;
+  /** The largest difference that an S-parameter may have. Default: 0.001. */
+  double error;
+  /** The most poles of each mode. Default: 30. */
+  size_t poles;
+};
+
+/** Sets a board without losses and with very thin strips. Pass the size of the struct. */
+rustscape_status rustscape_board_init(
+    rustscape_board *board,
+    size_t size,
+    double permittivity,
+    double height);
+
+/**
+ * Makes a line on a board from its width in metres.
+ *
+ * `kind` is `microstrip`, `coupled-microstrip`, `stripline`, `coupled-stripline`,
+ * `coplanar`, or `coplanar-backed` with a plane below the board. `gap` is that between
+ * two strips, or on both sides of a coplanar one, and 0 for single strips.
+ */
+rustscape_status rustscape_line_on_board(
+    const char *kind,
+    const rustscape_board *board,
+    double width,
+    double gap,
+    rustscape_line **line);
+
+/**
+ * Finds the line on a board that has an impedance in ohms at a frequency in Hz: a
+ * `microstrip`, a `stripline`, or a `coupled-microstrip` for two impedances, those of
+ * the even and the odd mode.
+ */
+rustscape_status rustscape_line_with_impedances(
+    const char *kind,
+    const rustscape_board *board,
+    const double *impedances,
+    size_t count,
+    double frequency,
+    rustscape_line **line);
+
+/** Sets the defaults. Pass the size of the struct. */
+rustscape_status rustscape_line_losses_init(
+    rustscape_line_losses *losses,
+    size_t size);
+
+/**
+ * Makes a line from its impedance in ohms and its effective permittivity, or with two
+ * conductors from both numbers of the even and then of the odd mode. `count` is 1 or 2,
+ * and the losses can be null.
+ */
+rustscape_status rustscape_line_uniform(
+    const double *impedances,
+    const double *permittivities,
+    size_t count,
+    const rustscape_line_losses *losses,
+    rustscape_line **line);
+
+/** Releases a line. */
+rustscape_status rustscape_line_release(rustscape_line *line);
+
+/** Tells what a line is. */
+rustscape_status rustscape_line_get(
+    const rustscape_line *line,
+    rustscape_line_info *info);
+
+/**
+ * Gives a wave on a line at a frequency in Hz. The index is 0; for two conductors, 0 is
+ * the even mode and 1 the odd one.
+ */
+rustscape_status rustscape_line_wave_at(
+    const rustscape_line *line,
+    double frequency,
+    size_t index,
+    rustscape_line_wave *wave);
+
+/** Gives where formulas are used outside of their range, between two frequencies in Hz. */
+rustscape_status rustscape_line_warnings(
+    const rustscape_line *line,
+    double lowest,
+    double highest,
+    rustscape_messages **messages);
+
+/**
+ * Computes the S-parameters of a piece with a length in metres. Ports 1 and 2 are the
+ * near and the far end of the first conductor, 3 and 4 those of the second.
+ *
+ * There is a reference in ohms for each port, or one for all. The imaginary parts can
+ * be null.
+ */
+rustscape_status rustscape_line_network(
+    const rustscape_line *line,
+    double length,
+    const double *frequencies,
+    size_t frequency_count,
+    const double *reference_real,
+    const double *reference_imaginary,
+    size_t reference_count,
+    rustscape_network **network);
+
+/** Sets the defaults up to a frequency in Hz. Pass the size of the struct. */
+rustscape_status rustscape_line_options_init(
+    rustscape_line_options *options,
+    size_t size,
+    double highest);
+
+/**
+ * Makes a component with this name for runs over time from a piece with a length in
+ * metres.
+ */
+rustscape_status rustscape_line_over_time(
+    const rustscape_line *line,
+    const char *name,
+    double length,
+    const rustscape_line_options *options,
+    rustscape_time_model **model);
+
+/* --------------------------------------------------------------------------
+ * States that repeat, by harmonic balance.
+ *
+ * `docs/periodic.md` explains them. Amplitudes are peak values: a variable is the sum of
+ * the real parts of `X exp(j 2 pi f t)`, so a cosine has the phase 0. The product `a`,
+ * `b` of two tones lies at `a f1 + b f2`; with one tone, `a` is the harmonic and `b` is
+ * 0. The product 0, 0 is the mean.
+ * -------------------------------------------------------------------------- */
+
+/**
+ * A wave for an input of the model, `mean + amplitude cos(2 pi frequency t + phase)`.
+ * This struct will never change.
+ */
+struct rustscape_drive {
+  /** The name of the input. */
+  const char *input;
+  /** The peak amplitude in the SI unit of the input. */
+  double amplitude;
+  /** The frequency in Hz: that of a tone or of a harmonic of one. */
+  double frequency;
+  /** The phase in radians. */
+  double phase;
+  /** The mean in the SI unit of the input. */
+  double mean;
+};
+
+/** Which state to look for. `rustscape_periodic_request_init` sets the defaults. */
+struct rustscape_periodic_request {
+  /** The size of this struct. */
+  size_t size;
+  /**
+   * One frequency in Hz or two with which the sources repeat. For an oscillator, a
+   * guess.
+   */
+  const double *tones;
+  /** How many there are. */
+  size_t tone_count;
+  /**
+   * The highest harmonic to keep, for all tones or for each. Default: none, for 20
+   * with one tone and 7 with two.
+   */
+  const uint32_t *harmonics;
+  /** How many numbers of harmonics there are. */
+  size_t harmonic_count;
+  /** Waves for inputs of the model. Several for one input are added. */
+  const rustscape_drive *drives;
+  /** How many there are. */
+  size_t drive_count;
+  /**
+   * The variable that shows the oscillation of a model that oscillates by itself, or
+   * null.
+   */
+  const char *oscillation;
+  /**
+   * Of the products of two tones, those with `|a| + |b|` up to this number are kept.
+   * Default: 0, for the highest harmonic.
+   */
+  uint32_t order;
+  /** The most iterations of one attempt. Default: 100. */
+  uint32_t iterations;
+  /** How exact the equations are solved. Default: 1e-9. */
+  double tolerance;
+  /**
+   * Least number of moments in each period at which the equations are evaluated.
+   * Default: 0, for about four for each harmonic.
+   */
+  uint32_t points;
+  /** Must be 0. */
+  uint32_t reserved;
+};
+
+/**
+ * How well a state was computed. Set `size` before asking for it. Errors are relative to
+ * how far a variable moves, and each has the variable where it is, or null. Numbers that
+ * are not known are NaN. The texts belong to the state.
+ */
+struct rustscape_periodic_accuracy {
+  /** The size of this struct. */
+  size_t size;
+  /** The largest amplitude among the harmonics that were left out. */
+  double omitted;
+  /** Its variable. */
+  const char *omitted_variable;
+  /** By how much they would change an amplitude that was kept. */
+  double truncation;
+  /** Its variable. */
+  const char *truncation_variable;
+  /** By how much more moments in a period would change an amplitude. */
+  double aliasing;
+  /** Its variable. */
+  const char *aliasing_variable;
+  /** The amplitude of the highest harmonics that were kept. */
+  double highest;
+  /** Its variable. */
+  const char *highest_variable;
+  /**
+   * The largest error of an equation of the model, relative to its terms. 0 if all
+   * hold within the tolerance.
+   */
+  double residual;
+};
+
+/**
+ * How far a run over time moved away from a periodic state, relative to how far each
+ * variable moves. Set `size` before asking for it. The texts belong to the state.
+ */
+struct rustscape_followed {
+  /** The size of this struct. */
+  size_t size;
+  /** The largest difference in the first period. */
+  double first;
+  /** The variable that has it, or null if there is none. */
+  const char *first_variable;
+  /** The largest difference in the last period. */
+  double last;
+  /** The variable that has it, or null if there is none. */
+  const char *last_variable;
+};
+
+/** Sets the defaults. Pass the size of the struct. The program adds the tones. */
+rustscape_status rustscape_periodic_request_init(
+    rustscape_periodic_request *request,
+    size_t size);
+
+/**
+ * Finds a state that repeats, with the present inputs and parameters of a simulation,
+ * which stays as it is.
+ *
+ * Fails with the code `no-periodic-form` if the model has a part that the method cannot
+ * take, with `no-periodic-state` if none was found, and with `not-in-this-build` if the
+ * library was built without it.
+ */
+rustscape_status rustscape_simulation_periodic_state(
+    const rustscape_simulation *simulation,
+    const rustscape_periodic_request *request,
+    rustscape_periodic_state **state);
+
+/** Releases a periodic state. */
+rustscape_status rustscape_periodic_state_release(
+    rustscape_periodic_state *state);
+
+/**
+ * Gives the frequencies of the tones in Hz. That of an oscillator is the one that was
+ * found.
+ */
+rustscape_status rustscape_periodic_state_tones(
+    const rustscape_periodic_state *state,
+    const double **tones,
+    size_t *count);
+
+/** Gives the number of products of the tones that were kept. */
+rustscape_status rustscape_periodic_state_product_count(
+    const rustscape_periodic_state *state,
+    size_t *count);
+
+/**
+ * Gives a product and its frequency in Hz. Frequencies rise, and the index 0 is the
+ * mean. Each of the last three can be null.
+ */
+rustscape_status rustscape_periodic_state_product(
+    const rustscape_periodic_state *state,
+    size_t index,
+    int32_t *a,
+    int32_t *b,
+    double *frequency);
+
+/** Gives the names of all variables that have a spectrum. */
+rustscape_status rustscape_periodic_state_names(
+    const rustscape_periodic_state *state,
+    rustscape_names **names);
+
+/**
+ * Copies the SI unit of a variable.
+ *
+ * `unit` has room for `capacity` bytes, and `length` gets the number of bytes without
+ * the zero at the end. If `unit` is null, only `length` is written.
+ */
+rustscape_status rustscape_periodic_state_unit(
+    const rustscape_periodic_state *state,
+    const char *name,
+    char *unit,
+    size_t capacity,
+    size_t *length);
+
+/**
+ * Copies the amplitudes of a variable for all products in their order, in a unit or in
+ * SI units if it is null.
+ *
+ * `real` and `imaginary` each have room for `capacity` numbers, and `count` gets the
+ * number of products. If both are null, only `count` is written.
+ */
+rustscape_status rustscape_periodic_state_spectrum(
+    const rustscape_periodic_state *state,
+    const char *name,
+    const char *unit,
+    double *real,
+    double *imaginary,
+    size_t capacity,
+    size_t *count);
+
+/**
+ * Gives the amplitude of the product `a`, `b` in a variable. Each of the last two can be
+ * null.
+ */
+rustscape_status rustscape_periodic_state_amplitude(
+    const rustscape_periodic_state *state,
+    const char *name,
+    int32_t a,
+    int32_t b,
+    const char *unit,
+    double *real,
+    double *imaginary);
+
+/** Gives the value of a variable at a time in seconds. */
+rustscape_status rustscape_periodic_state_value(
+    const rustscape_periodic_state *state,
+    const char *name,
+    double time,
+    const char *unit,
+    double *value);
+
+/**
+ * Copies a variable over one period of the slowest tone. `times` and `values` each have
+ * room for `points` numbers, or are null.
+ */
+rustscape_status rustscape_periodic_state_waveform(
+    const rustscape_periodic_state *state,
+    const char *name,
+    const char *unit,
+    uint32_t points,
+    double *times,
+    double *values);
+
+/**
+ * Copies the mean power of a voltage and a current, or of any other pair whose product
+ * is a power, for all products in their order, in SI units.
+ *
+ * `power` has room for `capacity` numbers, and `count` gets the number of products. If
+ * `power` is null, only `count` is written.
+ */
+rustscape_status rustscape_periodic_state_power(
+    const rustscape_periodic_state *state,
+    const char *across,
+    const char *through,
+    double *power,
+    size_t capacity,
+    size_t *count);
+
+/**
+ * Gives the amplitude of a product in one variable divided by that of a product in
+ * another, in SI units: the gain of an amplifier or of a conversion.
+ */
+rustscape_status rustscape_periodic_state_gain(
+    const rustscape_periodic_state *state,
+    const char *output,
+    int32_t output_a,
+    int32_t output_b,
+    const char *input,
+    int32_t input_a,
+    int32_t input_b,
+    double *real,
+    double *imaginary);
+
+/** Tells how well a state was computed. */
+rustscape_status rustscape_periodic_state_accuracy(
+    const rustscape_periodic_state *state,
+    rustscape_periodic_accuracy *accuracy);
+
+/** Gives what may be wrong with a state. */
+rustscape_status rustscape_periodic_state_warnings(
+    const rustscape_periodic_state *state,
+    rustscape_messages **messages);
+
+/**
+ * Runs the model over time from a state for some periods. If the difference grows, a
+ * real system would leave the state. The simulation stays as it is.
+ */
+rustscape_status rustscape_simulation_follow_periodic(
+    const rustscape_simulation *simulation,
+    const rustscape_periodic_state *state,
+    uint32_t periods,
+    rustscape_followed *followed);
 
 /* --------------------------------------------------------------------------
  * Simulation units of FMI.

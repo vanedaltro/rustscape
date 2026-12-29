@@ -128,6 +128,16 @@ pub fn check_page(name: &str, least: usize, here: &Directory, folder: &Path) {
             model = text.strip_prefix("component ").unwrap().lines().next().unwrap();
             here.write(&format!("{model}.scape"), text);
         }
+        // A module in Verilog-A, and a netlist whose first line is its name.
+        if let Some(text) = part.strip_prefix("verilog\n").filter(|own| own.contains("\nmodule ")) {
+            let name = text.split("\nmodule ").nth(1).unwrap().split('(').next().unwrap();
+            here.write(&format!("{name}.va"), text);
+        }
+        if let Some((name, _)) = part.strip_prefix("spice\n* ").and_then(|own| own.split_once('\n'))
+            && Path::new(name).extension().is_some_and(|own| own == "cir")
+        {
+            here.write(name, &part["spice\n".len()..]);
+        }
         // The tests of the model before them.
         if let Some(tests) = part.strip_prefix("toml\n").filter(|own| own.contains("[[test]]")) {
             here.write(&format!("{model}.test.toml"), tests);

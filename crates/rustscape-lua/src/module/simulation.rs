@@ -3,14 +3,16 @@
 use mlua::{AnyUserData, IntoLua, Lua, Table, Value};
 use rustscape::session::{
     HostFunction, InputFunction, OperatingPoint, Options, Outcome, Simulation, Snapshot,
-    ViewOptions, analysis_kind, method,
+    SteadyState, ViewOptions, analysis_kind, method,
 };
 use rustscape::solver::{Cancel, Progress};
 
 use super::arguments::{Arguments, Fields, Given};
 use super::call::Callback;
 use super::failure::{Answer, messages, wrong};
+use super::network;
 use super::object::{Class, Methods, Object, create};
+use super::periodic;
 use super::study;
 use super::tables::{
     energy, equations, explanation, noise_total, quantities, record, response, spectrum, summary,
@@ -329,6 +331,21 @@ fn add_analyses(methods: &Methods<Running>) -> mlua::Result<()> {
         let lowest = arguments.next("lowest").number()?;
         let highest = arguments.next("highest").number()?;
         Ok(noise_total(lua, &own.0.noise_total(&output, lowest, highest)?)?)
+    })?;
+    methods.read("s_parameters", 2, |lua, own, arguments| {
+        let frequencies = arguments.next("frequencies").numbers()?;
+        let options = network::options(arguments)?;
+        create(lua, own.0.radio_network(&frequencies, &options)?)
+    })?;
+    methods.read("periodic_state", 2, |lua, own, arguments| {
+        create(lua, own.0.steady_state(&periodic::request(arguments)?)?)
+    })?;
+    methods.read("follow_periodic", 2, |lua, own, arguments| {
+        let state = arguments.next("state").object::<SteadyState>()?;
+        let given = arguments.next("periods");
+        let periods =
+            u32::try_from(given.whole()?).map_err(|_| given.refuse("a smaller number"))?;
+        state.read(|state| Ok(periodic::followed(lua, own.0.follow_steady(state, periods)?)?))
     })?;
     methods.read("stimulated", 3, |lua, own, arguments| {
         let output = arguments.next("output").text()?;

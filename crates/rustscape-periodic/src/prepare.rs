@@ -16,7 +16,7 @@ use crate::request::{Drive, Request};
 use crate::time::{Clockwork, binary};
 
 /// A wave repeats with a harmonic if the frequencies agree to this share.
-const SAME_FREQUENCY: f64 = 1e-9;
+pub(crate) const SAME_FREQUENCY: f64 = 1e-9;
 /// How exactly the rewritten equations have to agree with those of the model.
 const SAME_VALUE: f64 = 1e-6;
 
@@ -94,7 +94,7 @@ struct Survey<'a> {
     /// Symbols that events change, with the place of the first event.
     changed: HashMap<usize, Origin>,
     /// The waves for inputs, by symbol.
-    drives: HashMap<usize, &'a Drive>,
+    drives: HashMap<usize, Vec<&'a Drive>>,
     /// Inputs that follow a function of the program.
     functions: HashMap<usize, String>,
     /// The pulses that were recognised.
@@ -200,16 +200,13 @@ impl<'a> Survey<'a> {
             }
         }
         let inputs = &model.runtime().inputs;
-        let mut drives = HashMap::new();
+        let mut drives: HashMap<usize, Vec<&Drive>> = HashMap::new();
         for drive in &request.drives {
             let Some(symbol) = inputs.get(&drive.input) else {
                 let text = format!("the model has no input `{}`", drive.input);
                 return Err(Diagnostic::error("unknown-name", text));
             };
-            if drives.insert(symbol.index(), drive).is_some() {
-                let text = format!("the input `{}` has two waves", drive.input);
-                return Err(Diagnostic::error("invalid-setting", text));
-            }
+            drives.entry(symbol.index()).or_default().push(drive);
         }
         let functions = experiment.inputs.iter();
         let functions = functions.filter_map(|(name, _)| Some((inputs.get(name)?.index(), name)));
@@ -248,13 +245,13 @@ impl<'a> Survey<'a> {
         }
     }
 
-    /// The wave of an input or of one of its derivatives.
-    fn drive(&self, symbol: usize) -> Option<(&'a Drive, u32)> {
+    /// The waves of an input or of one of its derivatives, whose sum it is.
+    fn drive(&self, symbol: usize) -> Option<(&[&'a Drive], u32)> {
         let info = self.model.symbol_info(self.model.symbol_at(symbol));
-        self.drives.iter().find_map(|(own, drive)| {
+        self.drives.iter().find_map(|(own, drives)| {
             let base = self.model.symbol_info(self.model.symbol_at(*own));
             let same = (base.variable, base.element) == (info.variable, info.element);
-            same.then_some((*drive, info.order))
+            same.then_some((&**drives, info.order))
         })
     }
 
@@ -282,7 +279,7 @@ impl<'a> Survey<'a> {
         }
         // The rate of an input that was said to change only in steps is not in the
         // equations any more.
-        for (own, drive) in &self.drives {
+        for (own, drives) in &self.drives {
             let variable = model.symbol_info(model.symbol_at(*own)).variable;
             let whole = model.model();
             let roots: Vec<ExprId> = whole.equations.iter().map(|own| own.residual).collect();
@@ -295,7 +292,7 @@ impl<'a> Survey<'a> {
                 info.variable == variable && info.order > 0
             });
             if needs_rate && !has_rate {
-                let text = format!("the model needs the rate of change of `{}`", drive.input);
+                let text = format!("the model needs the rate of change of `{}`", drives[0].input);
                 let help = "compile it with a supplied derivative of this input";
                 errors.push(refused(text).help(help));
             }
@@ -427,8 +424,12 @@ impl<'a> Survey<'a> {
             clockwork.give(&mut graph, symbol, value);
         }
         for symbol in 0..self.model.symbol_count() {
-            if let Some((drive, order)) = self.drive(symbol) {
-                let value = drive_expression(&mut graph, drive, order);
+            if let Some((drives, order)) = self.drive(symbol) {
+                let mut value = drive_expression(&mut graph, drives[0], order);
+                for drive in &drives[1..] {
+                    let next = drive_expression(&mut graph, drive, order);
+                    value = binary(&mut graph, BinaryOp::Add, value, next);
+                }
                 clockwork.give(&mut graph, symbol, value);
                 driven.insert(symbol, clockwork.given[&symbol]);
             }
@@ -695,8 +696,8 @@ impl<'a> Survey<'a> {
                 if let Some(pulse) = self.pulses.get(&symbol) {
                     *value = pulse.begin(time);
                 }
-                if let Some((drive, order)) = self.drive(symbol) {
-                    *value = drive_value(drive, order, time);
+                if let Some((drives, order)) = self.drive(symbol) {
+                    *value = drives.iter().map(|drive| drive_value(drive, order, time)).sum();
                 }
             }
             let parameters = &self.parameters;

@@ -35,6 +35,7 @@ pages = [
     "docs/realtime-boards.md",
     "docs/phasors.md",
     "docs/radio.md",
+    "docs/radio-design.md",
     "docs/periodic.md",
     "docs/spice.md",
     "docs/fmi.md",

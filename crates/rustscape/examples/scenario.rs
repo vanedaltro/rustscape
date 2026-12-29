@@ -8,19 +8,23 @@
 use std::fmt::Write as _;
 use std::path::Path;
 
-use rustscape::HostError;
 use rustscape::analysis::{Design, Distribution, FitOptions, Measurement, Unknown};
 use rustscape::results::ExportUnits;
+use rustscape::rf::{
+    Beyond, Complex, LineOptions, NoiseParameters, RationalOptions, Stability, Substrate,
+};
 use rustscape::session::{
     Analysis, Assembly, AssemblyOptions, CompileOptions, CompiledModel, Computed, Coverage,
     DesignCase, DesignParameter, DesignProblem, DesignStudy, DigitalOptions, Edge, End, Ending,
-    Error, Explanation, FaultStudy, Goal, HostFunction, InputFunction, JointChoice, Limit, Link,
-    Matrix, Measure, MixedOptions, ModelMessage, Netlist, NetlistOptions, OptimiseOptions, Optimum,
-    Options, Outcome, Over, Part, Project, RangeEnd, Reading, SampleOutcome, Simulation,
-    SweepOptions, Watch, WatchOptions, Way, Written, dialect, hertz, level, read_changes,
-    sample_failed, write_changes,
+    Error, Explanation, FaultStudy, Goal, HostFunction, InputFunction, JointChoice, Limit,
+    LineLosses, Link, Matrix, Measure, MixedOptions, ModelMessage, Netlist, NetlistOptions,
+    OptimiseOptions, Optimum, Options, Outcome, Over, Part, Project, RadioFile, RadioLine,
+    RadioNetwork, RadioOptions, RangeEnd, Reading, SampleOutcome, Simulation, SteadyDrive,
+    SteadyRequest, SteadyShare, SteadyState, SweepOptions, TimeModel, Watch, WatchOptions, Way,
+    Written, dialect, hertz, level, read_changes, sample_failed, write_changes, write_options,
 };
 use rustscape::solver::{Progress, Trim};
+use rustscape::{Diagnostic, HostError};
 
 /// Lines of the file format.
 struct Record(String);
@@ -906,6 +910,224 @@ fn answers(record: &mut Record, run: &Simulation) -> Outcome<()> {
     Ok(())
 }
 
+/// Writes complex numbers as two columns.
+fn complex(record: &mut Record, name: &str, own: &[Complex]) {
+    record.column(&format!("{name}.real"), &own.iter().map(|own| own.re).collect::<Vec<_>>());
+    let imaginary: Vec<_> = own.iter().map(|own| own.im).collect();
+    record.column(&format!("{name}.imaginary"), &imaginary);
+}
+
+fn lines(record: &mut Record, text: &str) {
+    for line in text.lines().filter(|line| !line.is_empty()) {
+        record.text("line", line);
+    }
+}
+
+fn codes(record: &mut Record, warnings: &[Diagnostic]) {
+    for own in warnings {
+        record.text("warning", own.code.as_deref().unwrap_or("-"));
+    }
+}
+
+fn over_time(record: &mut Record, own: &TimeModel) {
+    lines(record, &own.text);
+    record.value("error", own.error);
+    record.value("worst", own.worst);
+    record.value("states", f64::from(u32::try_from(own.states).unwrap()));
+    record.column("delays", &own.delays);
+}
+
+fn radio(record: &mut Record, directory: &Path) -> Outcome<()> {
+    let file = RadioNetwork::open(directory.join("radio/filter.s2p"))?;
+    let project = Project::open(directory.join("radio"))?;
+    let model = project.model(Some("front"), &[])?.compile(&CompileOptions::default())?;
+    let run = model.simulate(&Options::until(1.0))?.operating_point()?.simulation;
+    let filter =
+        RadioFile { beyond: Beyond::Hold, ..RadioFile::new("filter", file.touchstone().clone()) };
+    let options = RadioOptions {
+        files: vec![filter],
+        noise: true,
+        temperature: 300.0,
+        temperatures: [("amplifier.entry".into(), 77.0)].into(),
+        group_delay: true,
+    };
+    let own = run.radio_network(&[0.5e9, 1.25e9, 3e9, 5e9], &options)?;
+    record.section("radio");
+    for port in own.ports() {
+        record.text("port", port);
+    }
+    complex(record, "references", own.references());
+    for to in 1..=2 {
+        for from in 1..=2 {
+            complex(record, "S", &own.element("S", to, from)?);
+        }
+    }
+    record.column("decibels", &own.decibels(2, 1)?);
+    record.column("delay", &own.group_delay(2, 1)?);
+    record.column("gains", &own.largest_gains());
+    let all = own.stability()?;
+    let mut column = |name: &str, pick: fn(&Stability) -> f64| {
+        record.column(name, &all.iter().map(pick).collect::<Vec<_>>());
+    };
+    column("k", |own| own.k);
+    column("delta", |own| own.delta);
+    column("mu", |own| own.mu);
+    column("mu_source", |own| own.mu_source);
+    column("available", |own| own.available_gain.unwrap_or(-1.0));
+    column("stable", |own| own.stable_gain);
+    let all: Vec<_> = own.noise(2, 1)?.into_iter().map(|own| own.parameters).collect();
+    let mut column = |name: &str, pick: fn(&NoiseParameters) -> f64| {
+        record.column(name, &all.iter().map(pick).collect::<Vec<_>>());
+    };
+    column("figure", NoiseParameters::figure);
+    column("minimum_figure", NoiseParameters::minimum_figure);
+    column("minimum", |own| own.minimum);
+    complex(record, "best", &all.iter().map(|own| own.best_source).collect::<Vec<_>>());
+    let resistance: Vec<_> = all.iter().map(NoiseParameters::resistance).collect();
+    record.column("resistance", &resistance);
+    codes(record, own.warnings());
+    complex(record, "Y", &own.element("Y", 1, 2)?);
+    let options = write_options(Some("2"), None, Some("MA"), Some("MHz"), Some(9))?;
+    lines(record, &own.text(&options)?);
+    let other = own.renormalised(&[Complex::new(60.0, 10.0)])?;
+    complex(record, "other", &other.element("S", 2, 1)?);
+    complex(record, "chain", &file.then(&file)?.element("S", 2, 1)?);
+    record.text("error", own.element("S", 3, 1).err().as_ref().map_or("-", Error::code));
+
+    record.section("network-file");
+    let options = RationalOptions { error: 0.001, poles: 12, ..RationalOptions::default() };
+    over_time(record, &file.over_time("filter", &options)?);
+    Ok(())
+}
+
+fn waves(record: &mut Record, line: &RadioLine, frequency: f64) -> Outcome<()> {
+    for own in line.waves(frequency)? {
+        let all = [own.impedance, own.permittivity, own.conductor, own.dielectric, own.wavelength];
+        record.column("wave", &all);
+    }
+    Ok(())
+}
+
+fn strips(record: &mut Record) -> Outcome<()> {
+    record.section("line");
+    let board = Substrate {
+        permittivity: 4.3,
+        height: 0.0016,
+        thickness: 35e-6,
+        loss_tangent: 0.02,
+        conductivity: 5.8e7,
+        roughness: 1e-6,
+    };
+    let strip = RadioLine::with_impedances("microstrip", &board, &[50.0], 2e9)?;
+    record.value("width", strip.width().unwrap_or(-1.0));
+    record.value("open_end", strip.open_end().unwrap_or(-1.0));
+    waves(record, &strip, 2e9)?;
+    let network = strip.network(0.03, &[1e9, 2e9, 20e9], &[50.0.into(), 75.0.into()])?;
+    complex(record, "S", &network.element("S", 1, 1)?);
+    complex(record, "S", &network.element("S", 2, 1)?);
+    codes(record, &strip.warnings(0.1e9, 50e9));
+    let options = LineOptions { highest: 10e9, error: 0.002, poles: 20 };
+    over_time(record, &strip.over_time("strip", 0.03, Some(2e9), &options)?);
+
+    let board = Substrate::new(2.2, 0.001);
+    let pair = RadioLine::on_board("coupled-stripline", &board, 0.001, Some(0.0003))?;
+    waves(record, &pair, 2e9)?;
+    let losses = LineLosses {
+        resistance: 5.0,
+        skin: 0.001,
+        conductance: 0.0001,
+        loss_tangent: 0.01,
+        frequency: 2e9,
+    };
+    let pair = RadioLine::new(&[60.0, 42.0], &[3.2, 2.8], &losses)?;
+    waves(record, &pair, 1e9)?;
+    let network = pair.network(0.1, &[1e9], &[50.0.into()])?;
+    complex(record, "S", &network.element("S", 4, 1)?);
+    Ok(())
+}
+
+fn share(record: &mut Record, name: &str, own: Option<&SteadyShare>) {
+    record.value(name, own.map_or(-1.0, |own| own.value));
+    let variable = own.map(|own| own.variable.as_str()).filter(|own| !own.is_empty());
+    record.text(name, variable.unwrap_or("-"));
+}
+
+fn spectrum(record: &mut Record, state: &SteadyState, name: &str, unit: &str) -> Outcome<()> {
+    let all = state.spectrum(name, (!unit.is_empty()).then_some(unit))?;
+    complex(record, "spectrum", &all.iter().map(|own| own.amplitude).collect::<Vec<_>>());
+    Ok(())
+}
+
+fn repeating(record: &mut Record, directory: &Path) -> Outcome<()> {
+    let project = Project::open(directory.join("radio"))?;
+    let load = |name: &str| -> Outcome<Simulation> {
+        let model = project.model(Some(name), &[])?.compile(&CompileOptions::default())?;
+        model.simulate(&Options::until(1.0))
+    };
+    let run = load("mixer")?;
+    let request = SteadyRequest {
+        harmonics: vec![5],
+        order: Some(6),
+        tolerance: 1e-10,
+        drives: vec![
+            SteadyDrive {
+                input: "signal".into(),
+                amplitude: 0.01,
+                frequency: 1e9,
+                phase: 0.0,
+                mean: 0.0,
+            },
+            SteadyDrive {
+                input: "carrier".into(),
+                amplitude: 0.5,
+                frequency: 1.1e9,
+                phase: 0.25,
+                mean: 0.02,
+            },
+        ],
+        ..SteadyRequest::new(&[1e9, 1.1e9])
+    };
+    let state = run.steady_state(&request)?;
+    record.section("periodic");
+    record.column("tones", &state.tones());
+    let products = state.products();
+    for (name, k) in [("a", 0), ("b", 1)] {
+        let list: Vec<_> = products.iter().map(|own| f64::from(own.0[k])).collect();
+        record.column(name, &list);
+    }
+    record.column("frequency", &products.iter().map(|own| own.1).collect::<Vec<_>>());
+    record.text("unit", &state.unit("output.v")?);
+    spectrum(record, &state, "output.v", "mV")?;
+    let own = state.amplitude("output.v", [-1, 2], None)?;
+    record.value("amplitude.real", own.re);
+    record.value("amplitude.imaginary", own.im);
+    record.value("value", state.value("output.v", 1e-10, None)?);
+    let (times, values) = state.waveform("output.v", 7, None)?;
+    record.column("times", &times);
+    record.column("values", &values);
+    let power = state.power("output.v", "output.i")?;
+    record.column("power", &power.iter().map(|own| own.power).collect::<Vec<_>>());
+    let own = state.gain(("output.v", [-1, 2]), ("signal", [1, 0]))?;
+    record.value("gain.real", own.re);
+    record.value("gain.imaginary", own.im);
+    let own = state.accuracy();
+    share(record, "omitted", own.omitted.as_ref());
+    share(record, "truncation", own.truncation.as_ref());
+    share(record, "aliasing", own.aliasing.as_ref());
+    share(record, "highest", Some(&own.highest));
+    record.value("residual", own.residual);
+    codes(record, &state.warnings());
+    let own = run.follow_steady(&state, 2)?;
+    share(record, "first", Some(&own.first));
+    share(record, "last", Some(&own.last));
+    record.text("error", state.unit("nothing").err().as_ref().map_or("-", Error::code));
+
+    let request = SteadyRequest { oscillation: Some("x".into()), ..SteadyRequest::new(&[150e3]) };
+    let state = load("beat")?.steady_state(&request)?;
+    record.column("tones", &state.tones());
+    spectrum(record, &state, "x", "")
+}
+
 fn boiler(directory: &Path) -> Outcome<CompiledModel> {
     let project = Project::open(directory.join("boiler.scape"))?;
     let model = project.model(None, &[("C", "8 kJ/K")])?;
@@ -965,6 +1187,9 @@ pub fn compute(directory: &Path) -> Outcome<String> {
     watched(&mut record, directory)?;
     designs(&mut record, directory)?;
     why(&mut record, &compiled)?;
+    radio(&mut record, directory)?;
+    strips(&mut record)?;
+    repeating(&mut record, directory)?;
     record.line("end");
     Ok(record.0)
 }

@@ -2,7 +2,10 @@
 #![allow(clippy::unwrap_used)]
 
 use rustscape::periodic::{Drive, Request};
-use rustscape::session::{CompileOptions, MixedOptions, Netlist, NetlistOptions, Options, Project};
+use rustscape::session::{
+    CompileOptions, MixedOptions, Netlist, NetlistOptions, Options, Project, SteadyDrive,
+    SteadyRequest,
+};
 
 fn rectifier() -> rustscape::session::Simulation {
     let text = "rectifier
@@ -55,8 +58,17 @@ end";
     let state = run.periodic_state(&Request::one_tone(1.0).with_drive(wave)).unwrap();
     let size = 1.0 / (1.0 + std::f64::consts::TAU.powi(2)).sqrt();
     assert!((state.amplitude("v", [1, 0]).unwrap().abs() - size).abs() < 1e-9);
+    // A run over time gets the wave too, although the input has a constant.
+    let moved = run.follow_periodic(&state, 3).unwrap();
+    assert!(moved.last.value < 1e-3, "{moved:?}");
     let error = run.periodic_state(&Request::one_tone(1.0)).unwrap_err();
     assert_eq!(error.code(), "no-periodic-form");
+    // Volts times volts are no watts.
+    let drive =
+        SteadyDrive { input: "u".into(), amplitude: 1.0, frequency: 1.0, phase: 0.0, mean: 0.0 };
+    let request = SteadyRequest { drives: vec![drive], ..SteadyRequest::new(&[1.0]) };
+    let state = run.steady_state(&request).unwrap();
+    assert_eq!(state.power("u", "v").unwrap_err().code(), "unit-mismatch");
 }
 
 /// The message with which the module `top` of a text is refused.

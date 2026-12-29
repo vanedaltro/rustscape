@@ -1,0 +1,27 @@
+component box
+    % Two ports that do what a file says.
+    nodes
+        p1 = foundation.electrical.electrical;
+        p2 = foundation.electrical.electrical;
+        n = foundation.electrical.electrical;
+    end
+    parameters(Access = private)
+        needs_file = 1;
+    end
+    variables
+        v1 = {0, 'V'};
+        i1 = {0, 'A'};
+        v2 = {0, 'V'};
+        i2 = {0, 'A'};
+    end
+    branches
+        i1 : p1.i -> n.i;
+        i2 : p2.i -> n.i;
+    end
+    equations
+        v1 == p1.v - n.v;
+        v1 == {1e9, 'Ohm'} * i1;
+        v2 == p2.v - n.v;
+        v2 == {1e9, 'Ohm'} * i2;
+    end
+end

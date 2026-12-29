@@ -16,9 +16,9 @@ use rustscape_ir::{Action, Diagnostic, ExprId, Level, Op, Stop};
 
 use crate::device::{Made, circuit};
 use crate::form::{Combination, Form, form, symbols_in, terms};
-use crate::prepare::{Prepared, Values, prepare, refused};
+use crate::prepare::{Prepared, SAME_FREQUENCY, Values, prepare, refused};
 use crate::pulses::only_at_ends;
-use crate::request::Request;
+use crate::request::{Drive, Request};
 use crate::state::{Accuracy, PeriodicState, Share};
 
 /// The error that is always allowed when the solution is put into the equations, and
@@ -364,6 +364,23 @@ pub(crate) struct Solution {
 }
 
 impl Solution {
+    /// The spectrum of an input that follows waves. The equations need not have it.
+    pub fn waves<'a>(&self, drives: impl Iterator<Item = &'a Drive>) -> Vec<Complex64> {
+        let mut all = vec![Complex64::ZERO; self.products.len()];
+        for drive in drives {
+            let phase = Complex64::new(libm::cos(drive.phase), libm::sin(drive.phase));
+            let lines = self.products.iter().zip(&self.frequencies);
+            for (amplitude, (product, frequency)) in all.iter_mut().zip(lines) {
+                if *product == [0, 0] {
+                    *amplitude += drive.mean;
+                } else if (frequency - drive.frequency).abs() <= SAME_FREQUENCY * drive.frequency {
+                    *amplitude += phase * drive.amplitude;
+                }
+            }
+        }
+        all
+    }
+
     fn new(
         model: &CompiledModel,
         prepared: &Prepared,

@@ -2,6 +2,7 @@
 // describes it.
 
 #include <cinttypes>
+#include <complex>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -880,6 +881,207 @@ void why(Record &record, const CompiledModel &compiled) {
   answer(record, run.explain_slow(100.0, 200.0));
 }
 
+Options options_until(double stop) {
+  Options own;
+  own.stop = stop;
+  return own;
+}
+
+void complex(Record &record, const std::string &name,
+             const std::vector<std::complex<double>> &own) {
+  std::vector<double> real;
+  std::vector<double> imaginary;
+  for (const std::complex<double> &number : own) {
+    real.push_back(number.real());
+    imaginary.push_back(number.imag());
+  }
+  record.column(name + ".real", real);
+  record.column(name + ".imaginary", imaginary);
+}
+
+template <typename T, typename Pick>
+void picked(Record &record, const std::string &name, const std::vector<T> &all, Pick pick) {
+  std::vector<double> list;
+  for (const T &own : all) {
+    list.push_back(pick(own));
+  }
+  record.column(name, list);
+}
+
+void component_lines(Record &record, const std::string &text) {
+  std::istringstream stream(text);
+  for (std::string line; std::getline(stream, line);) {
+    if (!line.empty()) {
+      record.text("line", line);
+    }
+  }
+}
+
+void codes(Record &record, const std::vector<Message> &warnings) {
+  for (const Message &own : warnings) {
+    record.text("warning", code(own));
+  }
+}
+
+void over_time(Record &record, const TimeModel &own) {
+  component_lines(record, own.text);
+  record.value("error", own.error);
+  record.value("worst", own.worst);
+  record.value("states", static_cast<double>(own.states));
+  record.column("delays", own.delays);
+}
+
+template <typename Function>
+void failure(Record &record, Function function) {
+  try {
+    function();
+  } catch (const Error &error) {
+    record.text("error", error.code());
+  }
+}
+
+void radio(Record &record, const std::string &directory) {
+  const Network file = Network::open(directory + "/radio/filter.s2p");
+  const Simulation run = Project::open(directory + "/radio")
+                             .model("front")
+                             .compile()
+                             .simulate(options_until(1.0))
+                             .operating_point()
+                             .simulation;
+  RadioOptions options;
+  options.files = {{"filter", &file, true}};
+  options.noise = true;
+  options.group_delay = true;
+  options.temperature = 300.0;
+  options.temperatures = {{"amplifier.entry", 77.0}};
+  const Network own = run.s_parameters({0.5e9, 1.25e9, 3e9, 5e9}, options);
+  record.section("radio");
+  for (const std::string &port : own.ports()) {
+    record.text("port", port);
+  }
+  complex(record, "references", own.references());
+  for (std::size_t to = 1; to <= 2; ++to) {
+    for (std::size_t from = 1; from <= 2; ++from) {
+      complex(record, "S", own.element(to, from));
+    }
+  }
+  record.column("decibels", own.decibels(2, 1));
+  record.column("delay", own.group_delay(2, 1));
+  record.column("gains", own.largest_gains());
+  const std::vector<Stability> stable = own.stability();
+  picked(record, "k", stable, [](const Stability &own) { return own.k; });
+  picked(record, "delta", stable, [](const Stability &own) { return own.delta; });
+  picked(record, "mu", stable, [](const Stability &own) { return own.mu; });
+  picked(record, "mu_source", stable, [](const Stability &own) { return own.mu_source; });
+  picked(record, "available", stable,
+         [](const Stability &own) { return own.available_gain.value_or(-1.0); });
+  picked(record, "stable", stable, [](const Stability &own) { return own.stable_gain; });
+  const std::vector<NoiseParameters> noise = own.noise(2, 1);
+  picked(record, "figure", noise, [](const NoiseParameters &own) { return own.figure; });
+  picked(record, "minimum_figure", noise,
+         [](const NoiseParameters &own) { return own.minimum_figure; });
+  picked(record, "minimum", noise, [](const NoiseParameters &own) { return own.minimum; });
+  std::vector<std::complex<double>> best;
+  for (const NoiseParameters &point : noise) {
+    best.push_back(point.best_source);
+  }
+  complex(record, "best", best);
+  picked(record, "resistance", noise, [](const NoiseParameters &own) { return own.resistance; });
+  codes(record, own.warnings());
+  complex(record, "Y", own.element(1, 2, "Y"));
+  component_lines(record, own.text({"2", "", "MA", "MHz", 9}));
+  complex(record, "other", own.renormalised({{60.0, 10.0}}).element(2, 1));
+  complex(record, "chain", file.then(file).element(2, 1));
+  failure(record, [&own] { own.element(3, 1); });
+
+  record.section("network-file");
+  over_time(record, file.over_time("filter", {0.001, 12, {}}));
+}
+
+void waves(Record &record, const Line &line, double frequency) {
+  for (const LineWave &own : line.waves(frequency)) {
+    record.column("wave", std::vector<double>{own.impedance, own.permittivity, own.conductor,
+                                              own.dielectric, own.wavelength});
+  }
+}
+
+void strips(Record &record) {
+  record.section("line");
+  const Board board{4.3, 0.0016, 35e-6, 0.02, 5.8e7, 1e-6};
+  const Line strip = Line::with_impedances("microstrip", board, {50.0}, 2e9);
+  record.value("width", strip.width().value_or(-1.0));
+  record.value("open_end", strip.open_end().value_or(-1.0));
+  waves(record, strip, 2e9);
+  const Network network = strip.network(0.03, {1e9, 2e9, 20e9}, {50.0, 75.0});
+  complex(record, "S", network.element(1, 1));
+  complex(record, "S", network.element(2, 1));
+  codes(record, strip.warnings(0.1e9, 50e9));
+  over_time(record, strip.over_time("strip", 0.03, {10e9, 2e9, 0.002, 20}));
+
+  Board plain;
+  plain.permittivity = 2.2;
+  plain.height = 0.001;
+  waves(record, Line::on_board("coupled-stripline", plain, 0.001, 0.0003), 2e9);
+  const Line pair = Line::uniform({60.0, 42.0}, {3.2, 2.8}, {5.0, 0.001, 0.0001, 0.01, 2e9});
+  waves(record, pair, 1e9);
+  complex(record, "S", pair.network(0.1, {1e9}).element(4, 1));
+}
+
+void share(Record &record, const std::string &name, const std::optional<Share> &own) {
+  record.value(name, own ? own->value : -1.0);
+  record.text(name, own && !own->variable.empty() ? own->variable : "-");
+}
+
+void repeating(Record &record, const std::string &directory) {
+  const Project project = Project::open(directory + "/radio");
+  const Simulation run = project.model("mixer").compile().simulate(options_until(1.0));
+  PeriodicOptions options;
+  options.harmonics = {5};
+  options.order = 6;
+  options.tolerance = 1e-10;
+  options.drives = {{"signal", 0.01, 1e9}, {"carrier", 0.5, 1.1e9, 0.25, 0.02}};
+  const PeriodicState state = run.periodic_state({1e9, 1.1e9}, options);
+  record.section("periodic");
+  record.column("tones", state.tones());
+  const auto products = state.products();
+  picked(record, "a", products, [](const auto &own) { return static_cast<double>(own.first.a); });
+  picked(record, "b", products, [](const auto &own) { return static_cast<double>(own.first.b); });
+  picked(record, "frequency", products, [](const auto &own) { return own.second; });
+  record.text("unit", state.unit("output.v"));
+  complex(record, "spectrum", state.spectrum("output.v", "mV"));
+  const std::complex<double> amplitude = state.amplitude("output.v", {-1, 2});
+  record.value("amplitude.real", amplitude.real());
+  record.value("amplitude.imaginary", amplitude.imag());
+  record.value("value", state.value("output.v", 1e-10));
+  const auto [times, values] = state.waveform("output.v", 7);
+  record.column("times", times);
+  record.column("values", values);
+  record.column("power", state.power("output.v", "output.i"));
+  const std::complex<double> gain = state.gain("output.v", {-1, 2}, "signal", 1);
+  record.value("gain.real", gain.real());
+  record.value("gain.imaginary", gain.imag());
+  const PeriodicAccuracy accuracy = state.accuracy();
+  share(record, "omitted", accuracy.omitted);
+  share(record, "truncation", accuracy.truncation);
+  share(record, "aliasing", accuracy.aliasing);
+  share(record, "highest", accuracy.highest);
+  record.value("residual", accuracy.residual);
+  codes(record, state.warnings());
+  const Followed followed = run.follow_periodic(state, 2);
+  share(record, "first", followed.first);
+  share(record, "last", followed.last);
+  failure(record, [&state] { static_cast<void>(state.unit("nothing")); });
+
+  PeriodicOptions other;
+  other.oscillation = "x";
+  const PeriodicState beat = project.model("beat")
+                                 .compile()
+                                 .simulate(options_until(1.0))
+                                 .periodic_state({150e3}, other);
+  record.column("tones", beat.tones());
+  complex(record, "spectrum", beat.spectrum("x"));
+}
+
 std::string compute(const std::string &directory) {
   std::ifstream file(directory + "/wrong.scape", std::ios::binary);
   const std::string wrong((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
@@ -908,6 +1110,9 @@ std::string compute(const std::string &directory) {
   watched(record, directory);
   designs(record, directory);
   why(record, compiled);
+  radio(record, directory);
+  strips(record);
+  repeating(record, directory);
   return record.finish();
 }
 

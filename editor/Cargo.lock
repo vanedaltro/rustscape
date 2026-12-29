@@ -5910,6 +5910,7 @@ name = "rustscape-solve"
 version = "0.1.0"
 dependencies = [
  "amd",
+ "libm",
  "rustscape-compile",
  "rustscape-ir",
  "rustscape-units",

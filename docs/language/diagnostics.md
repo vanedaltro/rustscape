@@ -180,6 +180,7 @@ A search for a [state that repeats](../periodic.md) gives these.
 | `no-periodic-form` | The model has something that is no sum of a few harmonics, such as events that change equations, a delay, or a source with another frequency. The message names it |
 | `no-periodic-state` | No state was found. There may be one all the same |
 | `no-second-opinion` | Ohmic found no operating point or response of this model |
+| `table-range` | In this state, a table without values beyond its ends would be asked for one |
 | `periodic-state` | Something else that the solver warns of |
 | `unchecked-condition` | A condition such as an `assert` was not checked, because it depends on events, or the model can end a run at one; a warning |
 
@@ -350,7 +351,7 @@ The answer of a fit has these, all of them warnings or notes:
 | `no-version` | No version of a package is in the range that is needed |
 | `not-changeable` | A change of a diagram is not possible. The message says why, for example because the part stands in a loop, is inherited, or is used in an equation |
 | `not-drawable` | A component has no diagram, for example because it has mistakes or the picture would have too many parts |
-| `not-in-this-build` | The engine was built without the parts for bodies in water, or for Verilog, SPICE, compiled models and simulation units. In a browser, the page loads an engine with water by itself |
+| `not-in-this-build` | The engine was built without the parts for bodies in water, for states that repeat, or for Verilog, SPICE, compiled models and simulation units. In a browser, the page loads an engine with water by itself |
 | `not-installed` | A package that the project needs is not there yet |
 | `outdated-lock` | `rustscape.lock` does not suit `rustscape.toml` any more |
 | `refused-content` | A package has something that is not allowed, such as a link, or a path that leads out of it |
@@ -570,9 +571,10 @@ These come from [S-parameters, Touchstone files and models of them](../radio.md)
 | `impossible-noise` | No circuit can have the noise parameters of a file; a warning |
 | `invalid-argument` | A number or a size has no meaning here |
 | `invalid-noise` | Noise is needed where it cannot be computed, or a density of noise is no positive number |
+| `invalid-port` | A model has no ports, or one of them has a number or a reference that none can have |
 | `invalid-request` | Something was not computed that is asked for now |
 | `invalid-touchstone` | A Touchstone file cannot be read; the message names the line |
-| `no-noise-data` | A part gives out power and its file says nothing about its noise; a warning |
+| `no-noise-data` | A network has no noise parameters between two ports. As a warning: a part amplifies or has losses, and its model or its file says nothing about its noise |
 | `no-noise-figure` | Nothing passes between the two ports, so there is no noise figure |
 | `no-passive-model` | No causal and passive model is close enough to the data or the line; the message names the best one and the frequency where it is worst |
 | `outside-formula` | A warning: a line on a board has dimensions, or is used at frequencies, for which nobody has shown that its formula holds; or the formula leaves something out |
@@ -580,6 +582,7 @@ These come from [S-parameters, Touchstone files and models of them](../radio.md)
 | `not-supported` | A file needs something that rustscape cannot do, such as mixed modes |
 | `outside-data` | A frequency lies beyond those of a file |
 | `unfinished-file` | A file of version 2 has all its numbers but not its last keyword; a warning |
-| `unknown-name` | There is no such port |
+| `unfit-part` | A part stands for a network that was not given, or cannot give way to one with this number of ports |
+| `unknown-name` | There is no such port or part |
 | `unlikely-ports` | The number of ports in the name of a file does not fit its numbers well; a warning |
 | `unreadable`, `unwritable` | A file cannot be opened or written |

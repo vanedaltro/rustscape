@@ -9,7 +9,9 @@ use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyTuple};
 use rustscape::analysis::{Free, Trim};
 use rustscape::session;
-use rustscape::session::{OptimiseOptions, Outcome, RunEnd, SampleOutcome, ViewOptions};
+use rustscape::session::{
+    OptimiseOptions, Outcome, RunEnd, SampleOutcome, SteadyRequest, ViewOptions,
+};
 use rustscape::solver::{Cancel, Progress};
 
 use crate::analysis::{
@@ -17,14 +19,16 @@ use crate::analysis::{
     response, sample, spectrum,
 };
 use crate::compiled::CompiledModel;
-use crate::data::{Floats, array, channels, make, matrix};
+use crate::data::{Floats, OneOrMore, array, channels, make, matrix};
 use crate::digital::written;
 use crate::error::{check_callable, messages, raise, unusable};
 use crate::exclusive::Exclusive;
 use crate::faults;
 use crate::functions::{Input, Manner, Owned, equation, failure};
+use crate::network::{self, Network};
 use crate::notebook;
 use crate::optimise::{Question, Search, answer};
+use crate::periodic::{self, PeriodicState};
 use crate::report::{energy, explanation, method_name, summary};
 use crate::results::Results;
 use crate::running::detached;
@@ -606,6 +610,94 @@ impl Simulation {
         highest: f64,
     ) -> PyResult<Bound<'py, PyAny>> {
         noise_total(py, self.work(py, |run| run.noise_total(output, lowest, highest))?)
+    }
+
+    /// The network between the ports of the model for small changes around the present
+    /// values, as a `Network`. `operating_point()` gives a point at rest.
+    ///
+    /// A port is a component `rf.port` of the package `rf`, or another one with the
+    /// parameters `port_number` and `R`.
+    ///
+    /// Args:
+    ///     frequencies: Frequencies in Hz that rise.
+    ///     files: What parts such as `rf.two_port` do, by their names: a `Network`, or a
+    ///         `NetworkFile` to say more.
+    ///     noise: Computes noise too.
+    ///     group_delay: Computes exact group delays too.
+    ///     temperature: The temperature of parts with losses in K.
+    ///     temperatures: Temperatures of single parts by their names.
+    #[pyo3(signature = (
+        frequencies, *, files=None, noise=false, group_delay=false, temperature=290.0,
+        temperatures=None
+    ))]
+    #[expect(clippy::too_many_arguments, reason = "they are named in Python")]
+    fn s_parameters(
+        &self,
+        py: Python<'_>,
+        frequencies: Floats,
+        files: Option<&Bound<'_, PyAny>>,
+        noise: bool,
+        group_delay: bool,
+        temperature: f64,
+        temperatures: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<Network> {
+        let options = network::options(files, noise, group_delay, temperature, temperatures)?;
+        self.work(py, |run| run.radio_network(&frequencies.0, &options)).map(Network)
+    }
+
+    /// A state that repeats, found by harmonic balance with the present inputs and
+    /// parameters, as a `PeriodicState`.
+    ///
+    /// Args:
+    ///     tones: One frequency in Hz or two with which the sources repeat, or for an
+    ///         oscillator a guess.
+    ///     harmonics: The highest harmonic to keep, for all tones or for each; without
+    ///         it, 20 with one tone and 7 with two.
+    ///     order: Of the products of two tones, keeps those with `|a| + |b|` up to this.
+    ///     oscillation: The variable that shows the oscillation of a model that
+    ///         oscillates by itself.
+    ///     drives: Waves for inputs, as a list of `Drive`.
+    ///     tolerance: How exact the equations are solved.
+    ///     iterations: The most iterations of one attempt.
+    ///     points: Least number of moments in each period at which the equations are
+    ///         evaluated.
+    #[pyo3(signature = (
+        tones, *, harmonics=None, order=None, oscillation=None, drives=None, tolerance=1e-9,
+        iterations=100, points=None
+    ))]
+    #[expect(clippy::too_many_arguments, reason = "they are named in Python")]
+    fn periodic_state(
+        &self,
+        py: Python<'_>,
+        tones: OneOrMore,
+        harmonics: Option<Bound<'_, PyAny>>,
+        order: Option<u32>,
+        oscillation: Option<String>,
+        drives: Option<Vec<Bound<'_, PyAny>>>,
+        tolerance: f64,
+        iterations: u32,
+        points: Option<u32>,
+    ) -> PyResult<PeriodicState> {
+        let request = SteadyRequest {
+            order,
+            oscillation,
+            tolerance,
+            iterations,
+            points,
+            ..periodic::request(tones, harmonics, drives)?
+        };
+        self.work(py, |run| run.steady_state(&request)).map(PeriodicState)
+    }
+
+    /// Runs the model over time from a state for some periods and tells how far it moves
+    /// away, as a `Followed`. If the difference grows, a real system would leave the state.
+    fn follow_periodic<'py>(
+        &self,
+        py: Python<'py>,
+        state: &PeriodicState,
+        periods: u32,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        periodic::followed(py, self.work(py, |run| run.follow_steady(&state.0, periods))?)
     }
 
     /// The oscillation of an output that the sources of a program in Verilog-A

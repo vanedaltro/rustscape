@@ -211,6 +211,44 @@ A [SPICE netlist](spice.md) says itself what to compute, so it is not a project.
 
 The options are those of a [run](#running). The netlist decides about those that are not given, and always about the length.
 
+### Radio circuits
+
+[Radio circuits](radio.md) says what the numbers mean, and [designing radio circuits](radio-design.md) uses them in Python. All frequencies are in Hz, impedances in ohms and lengths in metres. Ports count from 1.
+
+| On | Operation | Meaning |
+|---|---|---|
+| Simulation | `s_parameters(frequencies, options)` | The network between the ports of the model, for small signals around the present values. Ask the simulation that `operating_point()` gives. Options: `files`, what parts such as `rf.two_port` do, each with a network, `hold` for its ends beyond its frequencies, and a `temperature`; `noise` and `group_delay` (both off); `temperature` (290 K), and `temperatures` of single parts |
+| Network | from a file, a text or matrices | `Network(path)`, `from_text`, `from_matrices` in Python; `open`, `from_text`, `from_matrices` in C and C++; `rustscape.network`, `network_from_text`, `network_from_matrices` in Lua; `RadioNetwork` in Rust |
+| | `ports`, `frequencies`, `references`, `warnings` | |
+| | `element(to, from, parameter)`, `decibels(to, from)` | One element of `S`, `Y`, `Z`, `H`, `G` or `ABCD` at all frequencies |
+| | `stability`, `largest_gains`, `group_delay(to, from)` | See [radio.md](radio.md#what-follows-from-a-network) |
+| | `noise(to, from)` | Noise figure, the least one, the best source and the noise resistance, if the network has noise |
+| | `renormalised(references)`, `then(next)` | Other references; two networks in a chain, without their noise. In Lua `followed_by`, since `then` is a word of that language |
+| | `text(options)`, `save(path, options)` | A Touchstone file. In Python `to_text`. Options: `version`, `parameter`, `format`, `unit`, `digits` |
+| | `over_time(name, options)` | A component for runs over time as text, with its `error`, the frequency where that is `worst`, and the number of its `states`. Options: `error` (0.005), `poles` (40), `gain` (0.001) |
+| Line | by its impedances, by its dimensions, or by the impedances that it should have | `Line(...)`, `Line.on_board`, `Line.with_impedances` in Python; `uniform`, `on_board`, `with_impedances` in C and C++; `rustscape.line`, `line_on_board`, `line_with_impedances` in Lua; `RadioLine` in Rust |
+| | `kind`, `width`, `gap`, `conductors`, `open_end` | |
+| | `waves(frequency)`, `warnings(lowest, highest)` | Impedance, effective permittivity, losses and wavelength of each wave; where a formula is used outside of its range |
+| | `network(length, frequencies, references)` | The S-parameters of a piece |
+| | `over_time(name, length, highest, options)` | A component of a piece. Options: `at`, the frequency whose values count, `error` (0.001), `poles` (30) |
+
+### States that repeat
+
+[States that repeat](periodic.md) says which models fit, and how far to trust the answer. A product of the tones is a pair `(a, b)` for `a f1 + b f2`; for one tone, the number of the harmonic is enough outside of C.
+
+| On | Operation | Meaning |
+|---|---|---|
+| Simulation | `periodic_state(tones, options)` | The state for one tone or two, in Hz. Options: `harmonics`, for all tones or for each (20, or 7 for two tones); `order`; `oscillation`, the variable of an oscillator; `drives`, waves for inputs, each with `input`, `amplitude`, `frequency`, `phase` and `mean`, where several for one input are added; `tolerance` (1e-9), `iterations` (100), `points` |
+| | `follow_periodic(state, periods)` | A run over time that starts in the state: how far it is away in the `first` and in the `last` period |
+| State | `tones`, `products`, `frequencies`, `names`, `unit(name)` | |
+| | `spectrum(name, unit)`, `amplitude(name, product, unit)` | Complex peak amplitudes |
+| | `value(name, time, unit)`, `waveform(name, points, unit)` | The signal over time |
+| | `power(across, through)` | The mean power at each frequency in watts |
+| | `gain(output, input)` | The ratio of two amplitudes, each a name with a product |
+| | `accuracy`, `warnings` | |
+
+A model of a [netlist](#netlists) can be used too: compile and simulate what `model` gives for an analysis over time. Models with a digital part can only be asked in Rust and on the command line. A library that was built without the feature `periodic` answers with `not-in-this-build`.
+
 ### Assemblies
 
 An assembly in a [STEP file](cad.md) becomes a mechanism in Scape, step by step. No operation writes a file.

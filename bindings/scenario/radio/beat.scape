@@ -1,0 +1,11 @@
+component beat
+    % An oscillator whose losses are negative for a small current.
+    variables
+        x = {value = {0.1, '1'}, priority = priority.high};
+        y = 0;
+    end
+    equations
+        der(x) == {1e6, '1/s'} * y;
+        der(y) == {1e6, '1/s'} * (0.5 * (1 - x^2) * y - x);
+    end
+end

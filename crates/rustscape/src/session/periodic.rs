@@ -1,7 +1,6 @@
 //! Periodic steady states, with the feature `periodic`.
 
 use super::{MixedModel, Options, Outcome, Simulation};
-use crate::Diagnostic;
 use crate::periodic::{Followed, PeriodicState, Request, periodic_state};
 
 impl Simulation {
@@ -61,32 +60,6 @@ impl MixedModel {
     /// Fails with the code `no-periodic-form` if there is a digital part, and names it.
     /// Otherwise it fails like [`Simulation::periodic_state`].
     pub fn periodic_state(&self, options: &Options, request: &Request) -> Outcome<PeriodicState> {
-        let refused = |text: String| {
-            let help = "use a run over time, or replace the digital part by sources";
-            Diagnostic::error("no-periodic-form", text).help(help)
-        };
-        if let Some(converter) = self.converters().first() {
-            let text = format!(
-                "the net `{}` leads to the digital part at `{}` through `{}`, which harmonic \
-                 balance cannot follow",
-                converter.above,
-                converter.below.join("`, `"),
-                converter.module
-            );
-            return Err(refused(text).at(&converter.origin, "converted by this rule").into());
-        }
-        if let Some(digital) = self.digital() {
-            let program = digital.program();
-            let own = program.items.first().map(|item| format!(" with `{}`", program.path(item)));
-            let own = own.unwrap_or_default();
-            let text =
-                format!("the model has a digital part{own}, which harmonic balance cannot follow");
-            return Err(refused(text).into());
-        }
-        if let Some(pin) = self.pins().first() {
-            let text = format!("a program drives or reads the pin `{pin}` of the model");
-            return Err(refused(text).into());
-        }
-        self.analog().simulate(options)?.periodic_state(request)
+        self.without_digital(options)?.periodic_state(request)
     }
 }
