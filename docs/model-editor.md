@@ -24,7 +24,7 @@ The text has all of this too: each part has its line below `components`, and eac
 - **Parameters:** a field for each parameter of the selected part, with its unit and what it means.
 - **Runs:** curves grouped by unit, the last value of each variable, and messages that lead to their place. The wheel zooms the curves. Tolerances, method, fixed step and recording interval have fields of their own. A long run does not stop you from editing, and can be ended.
 - **Energy:** what each part stored, turned into heat and passed on.
-- **Motion:** the bodies of a mechanism, to play, turn and follow, joined with the time of the curves.
+- **Motion:** the bodies of a mechanism, to play, turn and follow, joined with the time of the curves. For bodies in water, it shows [the surface of the sea](water.md#the-sea-in-a-picture) and mooring lines; **Sea** hides the water.
 - **While a run goes on:** its curves grow and its bodies move. You can [pause it, slow it down and change its inputs](#while-a-run-goes-on).
 - **Parts from CAD files:** a drawing becomes a mechanism, with masses, joints and its real shapes. [Below](#parts-from-cad-files) is how.
 - **Faults:** for the selected part, [how it fails](faults.md), when, and how strongly. The curve with the fault is drawn beside the healthy one. This belongs to the window and does not change the text.

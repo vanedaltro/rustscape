@@ -114,7 +114,8 @@ pub fn unit(own: Vector) -> Vector {
 
 /// How much of a line is at a place `at` that is `wide` from the next point.
 fn line(at: f32, wide: f32) -> f32 {
-    let far = ((at - 0.5).rem_euclid(1.0) - 0.5).abs() / wide.max(1e-6);
+    // The remainder of a division would take most of the time of a picture with water.
+    let far = (at - (at + 0.5).floor()).abs() / wide.max(1e-6);
     // Lines that stand too close together vanish.
     (1.0 - far).max(0.0) * (1.0 - 2.0 * wide).clamp(0.0, 1.0)
 }
@@ -164,7 +165,9 @@ impl Canvas {
         let depth = plane([a.2, b.2, c.2]);
         let light = plane([0, 1, 2].map(|k| corners[k].light));
         let over = [a.2, b.2, c.2];
-        let own = [0, 1].map(|axis| plane([0, 1, 2].map(|k| corners[k].own[axis] * over[k])));
+        // Places count in distances of lines.
+        let per = if fill.lines > 0.0 { 1.0 / fill.lines } else { 0.0 };
+        let own = [0, 1].map(|axis| plane([0, 1, 2].map(|k| corners[k].own[axis] * over[k] * per)));
         for row in top..bottom {
             #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
             let y = row as f32 + 0.5;
@@ -198,12 +201,12 @@ impl Canvas {
                 let mut bright = at(light);
                 if fill.lines > 0.0 {
                     // The place on the surface here, and how far the next points are.
+                    let whole = 1.0 / near;
                     let part = |own: (f32, f32, f32)| {
-                        let value = at(own);
-                        let here = value / near;
-                        let next = (value + own.0) / (near + depth.0) - here;
-                        let below = (value + own.1) / (near + depth.1) - here;
-                        (here / fill.lines, (next.abs() + below.abs()) / fill.lines)
+                        let here = at(own) * whole;
+                        let next = own.0 - here * depth.0;
+                        let below = own.1 - here * depth.1;
+                        (here, (next.abs() + below.abs()) * whole)
                     };
                     let mark = own.map(part).map(|(at, wide)| line(at, wide));
                     bright *= 1.0 - 0.4 * mark[0].max(mark[1]);

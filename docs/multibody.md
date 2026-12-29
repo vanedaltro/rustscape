@@ -540,7 +540,7 @@ In Rust, `view_within` makes a page of at most so many bytes and says what it le
 
 To see the motion while the run goes on, use [`--watch`](live-view.md) instead.
 
-Bodies look as in films. Several mechanisms of a model are drawn in the same space, each from its own ground. The positions of the joints must be recorded, as they are by default. A page keeps up to 3000 moments, fewer with more than 200 bodies, and has up to 40 plots and a million triangles.
+Bodies in water are shown with [the surface of the sea and their mooring lines](water.md#the-sea-in-a-picture). Bodies look as in films. Several mechanisms of a model are drawn in the same space, each from its own ground. The positions of the joints must be recorded, as they are by default. A page keeps up to 3000 moments, fewer with more than 200 bodies, and has up to 40 plots and a million triangles.
 
 ## Films
 
