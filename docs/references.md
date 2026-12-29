@@ -285,7 +285,7 @@ Used by the package `packs/marine`. All of it is general knowledge in our own wo
 
 - The most power that a body can take from a wave, the best damping, and resonance by control: J. Falnes, *Ocean Waves and Oscillating Systems*, Cambridge University Press (2002).
 - A small body in resonance with the waves: K. Budal and J. Falnes, *A resonant point absorber of ocean-wave power*, Nature 256, 478 (1975).
-- Holding a body for a part of each wave: K. Budal and J. Falnes, *Interacting point absorbers with controlled motion*, in *Power from Sea Waves*, edited by B. Count, Academic Press (1980).
+- Holding a body for a part of each wave: A. Babarit and A. H. Clément, *Optimal latching control of a wave energy device in regular and irregular waves*, Applied Ocean Research 28, 77 (2006).
 - Force of the waves on a round body from its damping: M. D. Haskind (1957), and J. N. Newman, Journal of Ship Research 6, 10 (1962).
 - Spectrum of the sea: W. J. Pierson and L. Moskowitz, Journal of Geophysical Research 69, 5181 (1964).
 

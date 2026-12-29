@@ -249,11 +249,12 @@ impl Documents {
         let mut trials = BTreeMap::new();
         for page in self.chapters.iter().flat_map(|own| &own.pages) {
             for block in page.outline.blocks.iter().filter(|own| own.language == "scape") {
+                let every = recorded(&block.text);
                 let trial = if let Some(trial) = example(&block.after, &block.named) {
-                    Some(trial)
+                    Some(Trial { every, ..trial })
                 } else if complete(&block.text) {
                     let stop = stated(&block.text).unwrap_or("1 s");
-                    let trial = Trial { stop: stop.to_owned(), show: Vec::new() };
+                    let trial = Trial { stop: stop.to_owned(), show: Vec::new(), every };
                     command
                         .runs(&block.text, stop)
                         .map_err(|problem| format!("{}: {problem}", page.source))?
@@ -507,6 +508,20 @@ pub fn stated(text: &str) -> Option<&str> {
     text.lines().find_map(|line| line.trim().strip_prefix("% Run:")).map(str::trim)
 }
 
+/// The time between recorded moments that the comments of a model advise for the
+/// command line, as in `--interval 1e-3`. A run with tiny steps has too many
+/// moments for the memory of a page otherwise.
+fn recorded(text: &str) -> Option<String> {
+    let mut comments = text.lines().filter_map(|line| line.trim().strip_prefix('%'));
+    let (_, after) = comments.find_map(|line| line.split_once("--interval "))?;
+    let time: String = after
+        .chars()
+        .take_while(|own| own.is_ascii_alphanumeric() || "+-.".contains(*own))
+        .collect();
+    let time = time.trim_end_matches('.');
+    (!time.is_empty()).then(|| time.to_owned())
+}
+
 /// Reads what stands below an example, such as `After 1 s, a.b is 2.0 V.`
 fn example(after: &str, named: &[String]) -> Option<Trial> {
     let (stop, rest) = after.strip_prefix("After ")?.split_once(", ")?;
@@ -514,7 +529,7 @@ fn example(after: &str, named: &[String]) -> Option<Trial> {
     rest.starts_with(&format!("{first} is ")).then(|| {
         // The page that runs models shows up to six curves.
         let show = named.iter().take(6).cloned().collect();
-        Trial { stop: stop.to_owned(), show }
+        Trial { stop: stop.to_owned(), show, every: None }
     })
 }
 
@@ -534,6 +549,17 @@ fn entry(chapter: &Chapter, page: &Page, sections: &[Section]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn advice_about_recording_goes_to_the_page() {
+        assert_eq!(
+            recorded("% `rustscape run --split --interval 1e-3`. At").as_deref(),
+            Some("1e-3")
+        );
+        assert_eq!(recorded("% see --interval 60.").as_deref(), Some("60"));
+        assert_eq!(recorded("x --interval 60"), None);
+        assert_eq!(recorded("% --interval `"), None);
+    }
 
     #[test]
     fn files_have_addresses_in_the_site() {

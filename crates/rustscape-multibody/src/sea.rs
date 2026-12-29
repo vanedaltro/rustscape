@@ -154,9 +154,9 @@ pub(crate) struct Stream {
     speeds: [Parts; 3],
     changes: [Parts; 3],
     current: Vector,
-    /// The forces of [`Waves`] that no [`Pressure`] has.
+    /// The forces of [`Waves`] that no [`Pressure`](crate::Pressure) has.
     forces: Vec<Parts>,
-    /// The surface of a [`Pressure`].
+    /// The surface of a [`Pressure`](crate::Pressure).
     pressing: Option<Box<Pressing>>,
     /// The axes of a [`Memory`] if they stay as they are at rest.
     kept: Vec<Matrix>,

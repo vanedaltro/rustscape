@@ -43,6 +43,8 @@ pub struct Block {
 pub struct Trial {
     pub stop: String,
     pub show: Vec<String>,
+    /// The time between recorded moments, if not every step is wanted.
+    pub every: Option<String>,
 }
 
 /// A part of a page, for the search.
@@ -184,9 +186,11 @@ fn block(text: &str, language: &str, trials: &BTreeMap<String, Trial>, run: &str
         return format!("<pre>{source}</pre>\n");
     };
     let (stop, show) = (escaped(&trial.stop), escaped(&trial.show.join("\n")));
+    let every = trial.every.as_deref().map(|own| format!(" data-every=\"{}\"", escaped(own)));
+    let every = every.unwrap_or_default();
     format!(
         "<div class=\"model\"><pre>{source}</pre>\
-         <a class=\"try\" href=\"{run}\" data-stop=\"{stop}\" data-show=\"{show}\">\
+         <a class=\"try\" href=\"{run}\" data-stop=\"{stop}\"{every} data-show=\"{show}\">\
          Run this model in the browser</a></div>\n"
     )
 }
@@ -395,7 +399,8 @@ mod tests {
 
     #[test]
     fn pages_have_anchors_colours_and_links() {
-        let trial = Trial { stop: "1 s".to_owned(), show: vec!["a.b".to_owned(), "c".to_owned()] };
+        let show = vec!["a.b".to_owned(), "c".to_owned()];
+        let trial = Trial { stop: "1 s".to_owned(), show, every: Some("1e-3".to_owned()) };
         let trials = BTreeMap::from([("component a\nend\n".to_owned(), trial)]);
         let follow = |target: &str| Ok(format!("to/{target}"));
         let (html, sections) = write(PAGE, &site(&follow, &trials)).unwrap();
@@ -406,7 +411,10 @@ mod tests {
         );
         assert!(html.contains("<h2 id=\"a-b-cd_e-1\">"), "{html}");
         assert!(html.contains("<code>a|b</code>"), "{html}");
-        assert!(html.contains("data-stop=\"1 s\" data-show=\"a.b\nc\""), "{html}");
+        assert!(
+            html.contains("data-stop=\"1 s\" data-every=\"1e-3\" data-show=\"a.b\nc\""),
+            "{html}"
+        );
         assert!(html.contains("<img src=\"to/p.svg\" width=\"3\" height=\"4\""), "{html}");
         assert!(html.contains("alt=\"Parts\""), "{html}");
         assert_eq!(sections.len(), 3);
