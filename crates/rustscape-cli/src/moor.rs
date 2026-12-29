@@ -124,6 +124,13 @@ pub fn work(arguments: &Arguments, file: &Path) -> Outcome<Verdict> {
             return Ok(verdict);
         }
     };
+    for (k, own) in lines.iter().enumerate().filter(|(_, own)| own.anchor[2] > 0.0) {
+        complain(&format!(
+            "note: the anchor of line {} is {} m above the water; heights below it are negative",
+            k + 1,
+            own.anchor[2]
+        ));
+    }
     tell_rest(&lines, rest, depth);
     match output {
         Some(output) => {

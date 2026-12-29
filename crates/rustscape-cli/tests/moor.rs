@@ -121,6 +121,10 @@ fn mistakes_in_lines_are_named() {
     assert!(done.errors.contains("needs `--depth`"), "{done:?}");
     let done = here.run(&[&base[..], &["--depth", "30"]].concat()).with(1);
     assert!(done.errors.contains("line 1: the anchor is below the seabed"), "{done:?}");
+    // Somebody who gives depths and not heights.
+    here.write("high.csv", LINES.replace(",-40,", ",40,"));
+    let done = here.run(&["waves", "moor", "high.csv", "--depth", "40"]).with(0);
+    assert!(done.errors.contains("line 1 is 40 m above the water"), "{done:?}");
     let wrong = ["--depth", "40", "--sea", "regular"];
     let done = here.run(&[&base[..], &wrong].concat()).with(2);
     assert!(done.errors.contains("`--sea` has no meaning with `moor`"), "{done:?}");

@@ -59,14 +59,15 @@ fn aligned(text: &mut String, rows: &[Vec<String>]) {
 type Pick = fn(&StateYield) -> Option<MeanPower>;
 
 impl SiteYield {
-    /// The powers that are known, with their word, variable, meaning and energy.
-    fn powers(&self) -> Vec<(&'static str, &str, &'static str, Pick, YearEnergy)> {
+    /// The powers that the model has, with their word, variable and meaning, and their
+    /// energy if a state is known.
+    fn powers(&self) -> Vec<(&'static str, &str, &'static str, Pick, Option<YearEnergy>)> {
         let mut all: Vec<(_, &str, _, Pick, _)> = Vec::new();
-        if let (Some(name), Some(sum)) = (&self.absorbed, self.absorbed()) {
-            all.push(("absorbed", name, ABSORBED, |own| own.absorbed, sum));
+        if let Some(name) = &self.absorbed {
+            all.push(("absorbed", name, ABSORBED, |own| own.absorbed, self.absorbed()));
         }
-        if let (Some(name), Some(sum)) = (&self.delivered, self.delivered()) {
-            all.push(("delivered", name, DELIVERED, |own| own.delivered, sum));
+        if let Some(name) = &self.delivered {
+            all.push(("delivered", name, DELIVERED, |own| own.delivered, self.delivered()));
         }
         all
     }
@@ -140,6 +141,10 @@ impl SiteYield {
         aligned(&mut text, &rows);
         text.push('\n');
         for (word, _, _, _, sum) in &powers {
+            let Some(sum) = sum else {
+                let _ = writeln!(text, "energy {word}: not known, because no state is");
+                continue;
+            };
             let _ = writeln!(
                 text,
                 "energy {word} in {} h: {} {energy}, on average {} {power}",
@@ -181,6 +186,10 @@ impl SiteYield {
                  means, and the mean of all possible seas is within `+-` with 95 %.",
                 plural(seas, "sea")
             );
+        }
+        if self.states.iter().all(|own| own.seeds.is_empty()) {
+            text += "The waves are regular. If the heights are significant heights, they carry twice \
+                     the energy of these seas.\n";
         }
         text
     }

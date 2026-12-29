@@ -111,6 +111,7 @@ fn the_energy_is_the_sum_of_power_times_hours_and_each_state_is_listed() {
     let text = found.write(AnswerFormat::Text);
     assert!(text.contains("absorbed: `absorbed`, the power taken from the waves"), "{text}");
     assert!(text.contains("delivered: `delivered`, the power delivered"), "{text}");
+    assert!(text.contains("twice the energy of these seas"), "{text}");
     let csv = found.write(AnswerFormat::Csv);
     let rows: Vec<Vec<&str>> = csv.lines().map(|own| own.split(',').collect()).collect();
     assert_eq!(rows.len(), 3);
@@ -268,6 +269,15 @@ fn a_state_that_fails_is_named_and_not_counted() {
     assert!(!found.states[4].is_known() && found.states[4].errors.is_empty());
     let csv = found.write(AnswerFormat::Csv);
     assert!(csv.lines().last().unwrap().ends_with("no hours"), "{csv}");
+
+    // If all fail, the energy is not known, which is not the same as none.
+    let overrides = vec![("highest".to_owned(), "0.1 m".to_owned())];
+    let none = project().site_yield(&SiteStudy { overrides, ..study.clone() }).unwrap();
+    assert!(none.absorbed().is_none() && none.delivered().is_none());
+    let text = none.write(AnswerFormat::Text);
+    assert!(text.contains("energy absorbed: not known") && !text.contains("0 h:"), "{text}");
+    let json: serde_json::Value = serde_json::from_str(&none.write(AnswerFormat::Json)).unwrap();
+    assert!(json["absorbed"].is_null() && json["failed"].as_array().unwrap().len() == 4);
 
     // A search does not begin with it.
     let mut texts = DesignTexts::default();

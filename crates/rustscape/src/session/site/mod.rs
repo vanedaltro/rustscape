@@ -173,20 +173,22 @@ pub struct SiteYield {
 }
 
 impl SiteYield {
-    /// The energy absorbed in a year, without the states that failed.
+    /// The energy absorbed in a year, without the states that failed. None if nothing is
+    /// known, which is not the same as no energy.
     #[must_use]
     pub fn absorbed(&self) -> Option<YearEnergy> {
-        self.absorbed.as_ref().map(|_| self.sum(|own| own.absorbed))
+        self.sum(|own| own.absorbed)
     }
 
-    /// The energy delivered in a year, without the states that failed.
+    /// The energy delivered in a year, likewise.
     #[must_use]
     pub fn delivered(&self) -> Option<YearEnergy> {
-        self.delivered.as_ref().map(|_| self.sum(|own| own.delivered))
+        self.sum(|own| own.delivered)
     }
 
-    fn sum(&self, pick: fn(&StateYield) -> Option<MeanPower>) -> YearEnergy {
-        YearEnergy::of(self.states.iter().filter_map(|own| Some((own.state.hours, pick(own)?))))
+    fn sum(&self, pick: fn(&StateYield) -> Option<MeanPower>) -> Option<YearEnergy> {
+        let known = self.states.iter().filter_map(|own| Some((own.state.hours, pick(own)?)));
+        (known.clone().count() > 0).then(|| YearEnergy::of(known))
     }
 
     /// The states that failed.
