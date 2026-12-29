@@ -323,7 +323,7 @@ pub(crate) fn analyse(
     let parameters: Vec<f64> = base.adjustable.iter().map(|(_, value)| *value).collect();
     let table = symbols.clone();
     let size = |id: SymbolId| nominal(base, &table, id);
-    let index = Index::reduce(
+    let mut index = Index::reduce(
         &mut graph,
         &mut symbols,
         &model.hosts,
@@ -335,6 +335,10 @@ pub(crate) fn analyse(
         &mut notes,
     )
     .map_err(|error| vec![error])?;
+    let choice = first_choice(base, &graph, &symbols, &index, &parameters).or_else(|| {
+        index.accept_small();
+        first_choice(base, &graph, &symbols, &index, &parameters)
+    });
 
     let analysis = Arc::new(Analysis {
         base: Arc::clone(base),
@@ -347,8 +351,8 @@ pub(crate) fn analyse(
         notes: without_repeats(notes),
         systems: Mutex::new(BTreeMap::new()),
     });
-    if let Some(system) = first_system(&analysis, &ranks(base), &parameters) {
-        return system;
+    if let Some(dummies) = choice {
+        return analysis.system(Selection::Dummies(dummies));
     }
     let rows: Vec<Scalar> =
         analysis.index.equations.iter().filter(|e| e.next.is_some()).map(|e| e.scalar).collect();
@@ -367,22 +371,24 @@ fn without_repeats(notes: Vec<Diagnostic>) -> Vec<Diagnostic> {
 
 /// Chooses states without knowing any values. `None` if the constraints
 /// between states depend on each other everywhere.
-fn first_system(
-    analysis: &Arc<Analysis>,
-    keep: &[u8],
+fn first_choice(
+    base: &Base,
+    graph: &Graph,
+    symbols: &Symbols,
+    index: &Index,
     parameters: &[f64],
-) -> Option<Result<Arc<System>, Vec<Diagnostic>>> {
-    let size = |id: SymbolId| nominal(&analysis.base, &analysis.symbols, id);
+) -> Option<BTreeSet<SymbolId>> {
+    let keep = ranks(base);
+    let size = |id: SymbolId| nominal(base, symbols, id);
     // Prefer to integrate what the user gave an initial value for.
     let weight = |id: SymbolId| match keep[id.index()] {
         4.. => 0.01 * size(id),
         2.. => 0.1 * size(id),
         _ => size(id),
     };
-    let values = generic_point(&analysis.symbols, &size);
+    let values = generic_point(symbols, &size);
     let point = Typical(Point { time: 0.1, symbols: &values, parameters, host: None });
-    let choice = analysis.index.choose(&analysis.graph, &analysis.symbols, &point, &weight, 1e-12);
-    choice.map(|(dummies, _)| analysis.system(Selection::Dummies(dummies)))
+    index.choose(graph, symbols, &point, &weight, 1e-12).map(|(dummies, _)| dummies)
 }
 
 impl Analysis {

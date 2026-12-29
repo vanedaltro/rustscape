@@ -216,3 +216,17 @@ fn a_small_capacitance_does_not_stop_a_sweep() {
         close(*voltage, c / (1.0 + c), 1e-9);
     }
 }
+
+#[test]
+fn stacked_transistors_with_transit_times_have_an_operating_point() {
+    // The sources hold the lower base 4 V below the upper ones. The slope of a junction
+    // with such a voltage once hid that the charges in both upper transistors move.
+    let found = table(
+        "t\nvcc vcc 0 12\nvb b 0 6\nvl low 0 2\nv2 lo b 0\ni1 e 0 1m\n\
+         q1 x low e q\nq2 out b x q\nq3 vcc lo x q\nr1 vcc out 2k\n\
+         .model q npn(is=1e-16 bf=200 tf=30p)\n.op\n.end",
+    );
+    // Half of the current, less what the bases take.
+    let part = 200.0 / 201.0;
+    close(single(&found, "out.v"), 12.0 - 2e3 * 0.5e-3 * part * part, 1e-6);
+}
