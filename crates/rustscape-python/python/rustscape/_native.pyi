@@ -468,7 +468,7 @@ class Simulation:
     ) -> Network: ...
     def periodic_state(
         self,
-        tones: ArrayLike,
+        tones: float | ArrayLike,
         *,
         harmonics: int | Sequence[int] | None = None,
         order: int | None = None,

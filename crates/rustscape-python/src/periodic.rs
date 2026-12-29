@@ -4,7 +4,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyComplex;
 use rustscape::session::{SteadyDrive, SteadyRequest, SteadyShare, SteadyState};
 
-use crate::data::{Floats, array, complex, make};
+use crate::data::{OneOrMore, array, complex, make};
 use crate::error::{messages, raise};
 use crate::running::computed;
 
@@ -49,11 +49,11 @@ pub fn followed(
 
 /// A request from the arguments of Python, with waves of the class `Drive`.
 pub fn request(
-    tones: Floats,
+    tones: OneOrMore,
     harmonics: Option<Bound<'_, PyAny>>,
     drives: Option<Vec<Bound<'_, PyAny>>>,
 ) -> PyResult<SteadyRequest> {
-    let mut request = SteadyRequest::new(&tones.0);
+    let mut request = SteadyRequest::new(&tones.list());
     request.harmonics = match harmonics {
         None => Vec::new(),
         Some(own) => own.extract::<u32>().map(|one| vec![one]).or_else(|_| own.extract())?,

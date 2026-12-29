@@ -56,7 +56,6 @@ MHz   S11 dB  S21 dB  S12 dB   S22 dB      K     mu  MAG dB  MSG dB  NF dB  NFmi
 Python has the same analysis, here to compare both pairs over the band:
 
 ```python
-import rustscape
 from rustscape import Drive, Project
 
 band = [80e6, 90e6, 100e6, 110e6, 120e6]
@@ -64,16 +63,18 @@ project = Project("matching.scape")
 project.add_library("packs/rf/models")
 for values in ({"L": "150 nH", "C": "12 pF"}, {"L": "120 nH", "C": "15 pF"}):
     circuit = project.model("matching", values).compile().simulate()
-    network = circuit.s_parameters(band)
+    network = circuit.operating_point().simulation.s_parameters(band)
     worst = max(network.decibels(2, 2))
     print(f"{values['L']}, {values['C']}: at most {worst:.1f} dB come back at the output")
-    network.save(f"matching {values['L']}.s2p")
+    network.save(f"matching {values['L']}.s2p", version="2")
 ```
 
 ```text
+150 nH, 12 pF: at most -11.1 dB come back at the output
+120 nH, 15 pF: at most -10.6 dB come back at the output
 ```
 
-The files can be used by other programs, and by `rustscape touchstone`. A file of version 1 has one reference, so this network with two is written as version 2.
+The files can be used by other programs, and by `rustscape touchstone`. A file of version 1 has one reference for all ports. This network has two, so it needs version 2.
 
 ## An amplifier
 
@@ -167,7 +168,7 @@ The analysis finds the operating point first, and its S-parameters belong to sma
 - **Stability**: where `mu` is above 1, no passive parts at the input and output can make the amplifier oscillate. That must hold at all frequencies, not only where it is used, and here it fails at 30 GHz: this transistor is so simple that it could still amplify there, as `MSG` above 0 dB says. `MAG` exists only where `mu` is above 1.
 - **Noise**: `NF` is for a source of 50 ohms, and `NFmin` for the best one. The input is matched for gain here, and the best source for noise is another one.
 
-Which source would give the least noise? In Python:
+Which source would give the least noise? In Python, the simulation at the operating point is one of its own:
 
 ```python
 project = Project("amplifier.scape")
@@ -175,19 +176,23 @@ project.add_library("packs/rf/models")
 project.add_verilog("fet.va")
 amplifier = project.model("amplifier").compile().simulate()
 
-network = amplifier.s_parameters([2.4e9], noise=True)
+rest = amplifier.operating_point().simulation
+network = rest.s_parameters([2.4e9], noise=True)
 noise = network.noise()
 best = noise.best_source[0]
 impedance = 50 * (1 + best) / (1 - best)
 print(f"gain {network.decibels(2, 1)[0]:.2f} dB, noise figure {noise.figure[0]:.2f} dB")
 print(f"at best {noise.minimum_figure[0]:.2f} dB, from {impedance:.0f} ohm")
 
-wide = amplifier.s_parameters([0.1e9 * k for k in range(1, 301)])
+wide = rest.s_parameters([0.1e9 * k for k in range(1, 301)])
 unstable = [f for f, mu in zip(wide.frequencies, wide.stability().mu) if mu <= 1]
 print(f"not stable for certain from {min(unstable) / 1e9:.1f} GHz on")
 ```
 
 ```text
+gain 12.98 dB, noise figure 1.59 dB
+at best 1.15 dB, from 108-49j ohm
+not stable for certain from 29.1 GHz on
 ```
 
 ### Compression
@@ -257,6 +262,8 @@ print(f"1 dB less at {available(low):.2f} dBm in, {answer(low)[0]:.2f} dBm out")
 ```
 
 ```text
+gain for small signals: 12.98 dB
+1 dB less at -4.24 dBm in, 7.74 dBm out
 ```
 
 ### Intercept of third order
@@ -273,7 +280,7 @@ gain output.v@2,-1 / signal@1,0: 0.004206, -47.522 dB, -60.48 deg
 highest harmonics: 6.1e-5 of the largest; error of the equations: below the tolerance
 ```
 
-`output.v@2,-1` is the product at 2.39 GHz. It grows three times as fast in decibels as the signals, so on paper both meet half of their distance above the power of one signal. This intercept must be read where the signals are small:
+`output.v@2,-1` is the product at 2.39 GHz. It grows three times as fast in decibels as the signals, so on paper both meet half of their distance above the power of one signal. This intercept must be read where the signals are small, so the program tries several sizes:
 
 ```python
 def intercept(peak):
@@ -290,9 +297,13 @@ for peak in (0.01, 0.02, 0.05, 0.1):
 ```
 
 ```text
+0.01 V: -23.04 dBm, -105.52 dBm, intercept 5.22 dBm at the input
+0.02 V: -17.03 dBm, -87.45 dBm, intercept 5.21 dBm at the input
+0.05 V: -9.11 dBm, -63.54 dBm, intercept 5.18 dBm at the input
+0.1 V: -3.22 dBm, -45.37 dBm, intercept 5.05 dBm at the input
 ```
 
-For a curve with a term of third order alone, the intercept is 9.6 dB above the compression. A curve like this one bends in other ways too.
+For a curve whose only bend is a term of third order, the intercept is 9.6 dB above the input at which the gain has lost 1 dB. This transistor comes close to that. With larger signals, terms of higher order join in, and the intercept that they seem to give is wrong.
 
 ## A mixer
 
@@ -362,7 +373,13 @@ for peak in (0.2, 0.5, 1.0, 2.0):
 ```
 
 ```text
+oscillator -10.0 dBm: loss 31.61 dB
+oscillator  -2.0 dBm: loss  8.11 dB
+oscillator   4.0 dBm: loss  6.12 dB
+oscillator  10.0 dBm: loss  5.62 dB
 ```
+
+A weak oscillator hardly opens the diode, and most of the signal is lost. Above 4 dBm, more of it gains little.
 
 The noise figure of a mixer is not among the answers: `rustscape radio` computes noise around a state of rest, not around one that repeats.
 

@@ -78,6 +78,22 @@ impl<'py> FromPyObject<'_, 'py> for Floats {
     }
 }
 
+/// One number or several.
+#[derive(FromPyObject)]
+pub enum OneOrMore {
+    One(f64),
+    More(Floats),
+}
+
+impl OneOrMore {
+    pub fn list(self) -> Vec<f64> {
+        match self {
+            Self::One(own) => vec![own],
+            Self::More(own) => own.0,
+        }
+    }
+}
+
 /// Complex numbers from one number, a list, an array or anything else that NumPy
 /// understands.
 pub struct Complexes(pub Vec<Complex>);

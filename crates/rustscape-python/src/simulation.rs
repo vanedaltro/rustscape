@@ -19,7 +19,7 @@ use crate::analysis::{
     response, sample, spectrum,
 };
 use crate::compiled::CompiledModel;
-use crate::data::{Floats, array, channels, make, matrix};
+use crate::data::{Floats, OneOrMore, array, channels, make, matrix};
 use crate::digital::written;
 use crate::error::{check_callable, messages, raise, unusable};
 use crate::exclusive::Exclusive;
@@ -669,7 +669,7 @@ impl Simulation {
     fn periodic_state(
         &self,
         py: Python<'_>,
-        tones: Floats,
+        tones: OneOrMore,
         harmonics: Option<Bound<'_, PyAny>>,
         order: Option<u32>,
         oscillation: Option<String>,

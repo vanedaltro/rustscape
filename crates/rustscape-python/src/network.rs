@@ -9,7 +9,7 @@ use rustscape::session::{
 };
 
 use crate::analysis::items;
-use crate::data::{Complexes, Floats, array, complex, make};
+use crate::data::{Complexes, Floats, OneOrMore, array, complex, make};
 use crate::error::{messages, raise};
 use crate::running::computed;
 
@@ -379,22 +379,6 @@ fn board(own: &Bound<'_, PyAny>) -> PyResult<Substrate> {
         conductivity: own.getattr("conductivity")?.extract()?,
         roughness: own.getattr("roughness")?.extract()?,
     })
-}
-
-/// One number or several.
-#[derive(FromPyObject)]
-enum OneOrMore {
-    One(f64),
-    More(Floats),
-}
-
-impl OneOrMore {
-    fn list(self) -> Vec<f64> {
-        match self {
-            Self::One(own) => vec![own],
-            Self::More(own) => own.0,
-        }
-    }
 }
 
 #[pymethods]
