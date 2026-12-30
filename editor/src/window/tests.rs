@@ -13,6 +13,7 @@ use crate::results::Shown;
 use crate::work::SHOWN;
 
 mod live;
+mod why;
 
 impl Desk<'_> {
     fn shell<R>(

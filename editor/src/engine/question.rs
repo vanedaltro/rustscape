@@ -83,6 +83,14 @@ pub enum Question {
         #[serde(skip)]
         shapes: Shapes,
     },
+    /// Asks why a run did what it did. `action` is one of `rustscape-web`, and the
+    /// module [`why`](crate::why) reads the answers. Only an engine with analyses can
+    /// do it.
+    Why {
+        action: serde_json::Value,
+        #[serde(skip)]
+        shapes: Shapes,
+    },
 }
 
 impl Question {
@@ -99,7 +107,8 @@ impl Question {
             | Self::Own { .. }
             | Self::Cad { .. }
             | Self::Design { .. }
-            | Self::Radio { .. } => 0,
+            | Self::Radio { .. }
+            | Self::Why { .. } => 0,
             Self::Complete { .. } => 1,
             Self::Describe { .. } => 2,
             Self::Sheet { .. } => 3,
@@ -121,9 +130,10 @@ impl Question {
             | Self::Own { subject, .. } => Some(&subject.shapes),
             Self::Faults(own) => Some(&own.shapes),
             Self::Catalogue { .. } => None,
-            Self::Cad { shapes, .. } | Self::Design { shapes, .. } | Self::Radio { shapes, .. } => {
-                Some(shapes)
-            }
+            Self::Cad { shapes, .. }
+            | Self::Design { shapes, .. }
+            | Self::Radio { shapes, .. }
+            | Self::Why { shapes, .. } => Some(shapes),
         }
     }
 

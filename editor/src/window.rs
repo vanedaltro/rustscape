@@ -28,6 +28,7 @@ use crate::results::{Asked, ResultsView};
 use crate::runner::{Gave, Runner, Which};
 use crate::save::{Saved, save};
 use crate::settings::Settings;
+use crate::why;
 use crate::work::{Group, Ids, Work};
 
 mod files;
@@ -264,8 +265,7 @@ impl Shell {
         ];
         heard.extend(Self::hear_runs(&sides, window, cx));
         heard.extend(Self::hear_views(&parts, &design, window, cx));
-        heard.push(cx.observe(&radio, |_, _, cx| cx.notify()));
-        heard.push(cx.subscribe(&radio, |own, _, wish, cx| own.hear_radio(wish, cx)));
+        heard.extend(Self::hear_answers(&radio, &results, cx));
         Self {
             diagram,
             document,
@@ -362,6 +362,20 @@ impl Shell {
             }),
             cx.observe(design, |_, _, cx| cx.notify()),
             cx.subscribe(design, |own, _, wish, cx| own.designed(wish, cx)),
+        ]
+    }
+
+    /// Hears those that answer questions about the model and its runs.
+    fn hear_answers(
+        radio: &Entity<RadioView>,
+        results: &Entity<ResultsView>,
+        cx: &mut Context<Self>,
+    ) -> [Subscription; 3] {
+        let why = results.read(cx).why().clone();
+        [
+            cx.observe(radio, |_, _, cx| cx.notify()),
+            cx.subscribe(radio, |own, _, wish, cx| own.hear_radio(wish, cx)),
+            cx.subscribe(&why, |own, _, wish, cx| own.hear_why(wish, cx)),
         ]
     }
 
@@ -533,6 +547,7 @@ impl Shell {
                 self.keep(cx);
                 let messages = self.document.read(cx).messages();
                 self.results.update(cx, |own, cx| own.set_messages(messages, cx));
+                self.forget_why(cx);
                 cx.notify();
             }
             News::Done { .. } => self.go_on(cx),
@@ -581,6 +596,7 @@ impl Shell {
         let sheet = document.sheet().filter(|_| is_own);
         let parts =
             sheet.map_or_default(|own| own.blocks.iter().map(|own| own.name.clone()).collect());
+        self.mark(cx);
         let names = self.diagram.read(cx).names();
         let about = prefix
             .map_or_default(|before| names.iter().map(|own| format!("{before}{own}")).collect());
@@ -590,6 +606,60 @@ impl Shell {
             }
             own.follow(about, cx);
         });
+    }
+
+    /// Marks the parts in the diagram that the present answer is about.
+    fn mark(&mut self, cx: &mut Context<Self>) {
+        let prefix = self.document.read(cx).prefix();
+        let all = self.results.read(cx).why().read(cx).marks();
+        let own = |name: &String| Some(why::part(name.strip_prefix(prefix.as_ref()?)?).to_owned());
+        let marks = all.iter().filter_map(own).collect();
+        self.diagram.update(cx, |own, cx| own.mark(marks, cx));
+    }
+
+    /// An answer names places in the text, so it goes when the text changes.
+    fn forget_why(&mut self, cx: &mut Context<Self>) {
+        let why = self.results.read(cx).why().clone();
+        let own = why.read(cx);
+        if own.is_open() && own.run().plan.model != self.document.read(cx).model() {
+            why.update(cx, why::WhyView::close);
+        }
+    }
+
+    /// Asks why a run did something.
+    fn ask_why(
+        &mut self,
+        which: Which,
+        question: &why::Question,
+        changes: Option<&String>,
+        cx: &mut Context<Self>,
+    ) {
+        let plan = self.sides[which as usize].runner.read(cx).plan().clone();
+        self.said = None;
+        if plan.model == self.document.read(cx).model() {
+            let files = self.document.read(cx).files().into_iter().map(|own| own.path).collect();
+            let run = why::Run { plan, changes: changes.cloned(), files };
+            let why = self.results.read(cx).why().clone();
+            why.update(cx, |own, cx| own.ask(run, question.clone(), cx));
+        } else {
+            let text = "The text was changed after this run. Run the model again to ask about it";
+            self.said = Some(text.into());
+        }
+        cx.notify();
+    }
+
+    /// Does what somebody wants who reads an answer.
+    fn hear_why(&mut self, wish: &why::Wish, cx: &mut Context<Self>) {
+        match wish {
+            why::Wish::Show(Some(place), _) => {
+                self.document.update(cx, |own, cx| own.open_file(place, cx));
+            }
+            why::Wish::Show(None, part) => {
+                self.show_diagram(cx);
+                self.show(part, cx);
+            }
+            why::Wish::Marks => self.mark(cx),
+        }
     }
 
     fn asked(&mut self, asked: &Asked, window: &mut Window, cx: &mut Context<Self>) {
@@ -606,6 +676,9 @@ impl Shell {
             Asked::Changes(which, text) => {
                 let end = if *which == Which::Faulty { "-with-faults" } else { "" };
                 self.save(&format!("{end}-changes"), text.clone().into_bytes(), cx);
+            }
+            Asked::Why(which, question, changes) => {
+                self.ask_why(*which, question, changes.as_ref(), cx);
             }
             Asked::Show { place, file, part } => {
                 if let Some(at) = place {

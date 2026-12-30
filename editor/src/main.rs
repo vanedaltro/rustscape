@@ -35,6 +35,7 @@ mod theme;
 mod trial;
 #[cfg(target_family = "wasm")]
 mod web;
+mod why;
 mod window;
 mod work;
 mod zip;

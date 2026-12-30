@@ -36,6 +36,9 @@ const SWITCHED: &str = "component heater
 end
 ";
 
+/// A variable, or none for a slow stretch, with two times.
+type Asked = (Option<&'static str>, f64, f64);
+
 fn ask(engine: &mut Engine, action: &Value) -> Value {
     let request = json!({"do": "why", "action": action});
     serde_json::from_slice(&engine.answer(request.to_string().as_bytes())).unwrap()
@@ -122,7 +125,7 @@ fn compare(answer: &Value, expected: &Explanation) {
 #[test]
 fn the_faults_of_the_guide_are_found_as_on_the_command_line() {
     let mut engine = Engine::new();
-    let cases: [(usize, f64, &[(Option<&str>, f64, f64)]); 4] = [
+    let cases: [(usize, f64, &[Asked]); 4] = [
         (0, 7200.0, &[(Some("T"), 7200.0, 7200.0), (Some("loss"), 7200.0, 7200.0)]),
         (1, 1.0, &[(Some("supply.i"), 1.0, 1.0), (Some("upper.i"), 1.0, 1.0)]),
         (2, 1.0, &[(Some("w"), 0.4, 1.0), (Some("w"), 1.0, 1.0), (Some("i"), 1.0, 1.0)]),

@@ -62,6 +62,11 @@ pub struct JpegDecoder<T> {
 }
 
 impl<T> JpegDecoder<T> {
+    /// A decoder with the usual options.
+    pub fn new(source: T) -> Self {
+        Self::new_with_options(source, DecoderOptions::default())
+    }
+
     /// A decoder, which does not look at what it is given.
     pub fn new_with_options(_source: T, options: DecoderOptions) -> Self {
         Self { options, source: PhantomData }

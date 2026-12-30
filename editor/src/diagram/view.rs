@@ -94,6 +94,8 @@ pub struct DiagramView {
     shown: Vec<String>,
     pub(super) camera: Camera,
     pub(super) selected: BTreeSet<Item>,
+    /// The names of the parts here that the answer to a question is about.
+    marks: BTreeSet<String>,
     /// What is below the mouse, and a port there.
     pub(super) below: Option<Item>,
     pub(super) over: Option<End>,
@@ -130,6 +132,7 @@ impl DiagramView {
             shown: Vec::new(),
             camera: Camera::default(),
             selected: BTreeSet::new(),
+            marks: BTreeSet::new(),
             below: None,
             over: None,
             hand: Hand::Free,
@@ -234,6 +237,20 @@ impl DiagramView {
             self.fit(cx);
         }
         cx.notify();
+    }
+
+    /// Marks the parts with these names, and no others.
+    pub fn mark(&mut self, marks: BTreeSet<String>, cx: &mut Context<Self>) {
+        if self.marks != marks {
+            self.marks = marks;
+            cx.notify();
+        }
+    }
+
+    /// The parts that are marked.
+    #[cfg(test)]
+    pub fn marks(&self) -> &BTreeSet<String> {
+        &self.marks
     }
 
     /// Selects some things and nothing else.
@@ -972,6 +989,7 @@ impl DiagramView {
         Picture {
             diagram: self.diagram.clone(),
             selected: self.selected.clone(),
+            marks: self.marks.clone(),
             below: self.below,
             camera: self.camera,
             inks: Inks::of(cx),

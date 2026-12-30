@@ -17,6 +17,8 @@ use crate::theme;
 const NOTCH: f32 = 20.0;
 /// How far the mouse moves before it chooses a span of time.
 const LITTLE: Pixels = px(4.0);
+/// The width of an answer beside the curves.
+const WHY: f32 = 360.0;
 
 impl ResultsView {
     /// The time of all runs that are shown.
@@ -70,13 +72,15 @@ impl ResultsView {
     fn mouse_up(&mut self, event: &MouseUpEvent, cx: &mut Context<Self>) {
         let Some((from, x)) = self.pressed.take() else { return };
         if (event.position.x - x).abs() < LITTLE {
-            // The bodies go where somebody has clicked.
+            // The bodies go where somebody has clicked, and so does the question.
             self.go(event.position.x, cx);
+            self.pick_moment(from);
         } else if let Some(to) = self.time_at(event.position.x)
             && self.page != Page::Motion
             && from != to
         {
             self.span = Some((from.min(to), from.max(to)));
+            self.pick = None;
             self.moment = self.time_at(event.position.x);
         }
         cx.notify();
@@ -167,12 +171,12 @@ impl ResultsView {
         let picture = Picture {
             charts: self.charts(cx),
             span,
-            moment: self.moment.or(rest),
-            chosen: chosen.map(|((from, _), to)| (from, to)),
+            moment: self.moment.or(rest).or_else(|| Some(self.picked()?.1)),
+            chosen: chosen.map(|((from, _), to)| (from, to)).or_else(|| self.picked()),
             marks: self.marks(),
             inks,
         };
-        let is_whole = self.span.is_none();
+        let (is_whole, ring) = (self.span.is_none(), theme.ring);
         let nothing = picture.charts.is_empty();
         let bounds = self.bounds.clone();
         let drawing = canvas(
@@ -182,6 +186,11 @@ impl ResultsView {
         .size_full();
         div()
             .id("curves")
+            .track_focus(&self.focus)
+            .border_1()
+            .border_color(gpui::transparent_black())
+            .focus_visible(|own| own.border_color(ring))
+            .on_key_down(cx.listener(|own, event, _, cx| own.key(event, cx)))
             .relative()
             .flex_1()
             .min_w_0()
@@ -212,21 +221,27 @@ impl ResultsView {
                 let text = div().text_sm().text_color(cx.theme().muted_foreground).child(text);
                 own.child(div().absolute().top(px(16.0)).left(px(24.0)).child(text))
             })
-            .when(!is_whole, |own| {
-                own.child(
-                    div().absolute().top(px(2.0)).right(px(24.0)).child(
-                        Button::new("whole")
-                            .xsmall()
-                            .label("Whole time")
-                            .tooltip("Show the whole run again (double click)")
-                            .on_click(cx.listener(|own, _, _, cx| {
-                                own.span = None;
-                                own.moment = None;
-                                cx.notify();
-                            })),
-                    ),
-                )
-            })
+            .child(
+                h_flex()
+                    .absolute()
+                    .top(px(2.0))
+                    .right(px(24.0))
+                    .gap_1()
+                    .children(self.asks(cx))
+                    .when(!is_whole, |own| {
+                        own.child(
+                            Button::new("whole")
+                                .xsmall()
+                                .label("Whole time")
+                                .tooltip("Show the whole run again (double click)")
+                                .on_click(cx.listener(|own, _, _, cx| {
+                                    own.span = None;
+                                    own.moment = None;
+                                    cx.notify();
+                                })),
+                        )
+                    }),
+            )
     }
 
     fn nothing(text: &'static str, cx: &App) -> AnyElement {
@@ -243,6 +258,9 @@ impl ResultsView {
             .items_start()
             .child(self.variables(cx))
             .child(self.drawing(cx))
+            .when(self.why.read(cx).is_open(), |own| {
+                own.child(div().flex_none().w(px(WHY)).h_full().child(self.why.clone()))
+            })
             .into_any_element()
     }
 

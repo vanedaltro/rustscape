@@ -9,7 +9,7 @@
 //! [`Question`] about the text, also during a long run. [`Helper`] keeps the
 //! second one and the questions that wait for it. Analyses such as the search for
 //! the best design have an engine of their own, which starts with the first one, and
-//! so have questions about radio circuits.
+//! so have questions about radio circuits and about why a run did what it did.
 
 mod helper;
 #[cfg(not(target_family = "wasm"))]

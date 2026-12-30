@@ -11,17 +11,18 @@ mod kept;
 mod messages;
 mod plot;
 mod variables;
+mod why;
 
 #[cfg(test)]
 pub use messages::part_of;
-pub use plot::{number, precise as clock, range, thinned, ticks};
+pub use plot::{Span, number, precise as clock, range, thinned, ticks};
 
 use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, Bounds, Context, Entity, EventEmitter, Pixels, Render, SharedString, Subscription,
-    Window, div, prelude::*,
+    AnyElement, Bounds, Context, Entity, EventEmitter, FocusHandle, Pixels, Render, SharedString,
+    Subscription, Window, div, prelude::*,
 };
 use gpui_component::button::{Button, ButtonVariants as _};
 use gpui_component::input::InputState;
@@ -33,11 +34,11 @@ use gpui_component::{
 use gpui_kit_assets::IconName;
 
 use kept::Kept;
-use plot::Span;
 
 use crate::engine::{Message, Opened, Place, Results, Shown as News};
 use crate::motion::{MotionView, Moved, Scene};
 use crate::runner::Which;
+use crate::why::{Question, WhyView};
 
 /// How many curves a new run shows if none of the wanted ones is there.
 const FEW: usize = 2;
@@ -56,6 +57,8 @@ pub enum Asked {
     /// To show a place in the text, in bytes, a place in another own file, or a
     /// part in the diagram and in the text.
     Show { place: Option<usize>, file: Option<Place>, part: Option<String> },
+    /// Why a run did something, with what somebody changed while it went on.
+    Why(Which, Question, Option<String>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -91,9 +94,14 @@ pub struct ResultsView {
     pressed: Option<(f64, Pixels)>,
     /// The time below the mouse.
     moment: Option<f64>,
+    /// What somebody has chosen to ask about: the ends of a stretch, or the same time
+    /// twice for a moment. The second one moves with the keys.
+    pick: Option<Span>,
+    why: Entity<WhyView>,
+    focus: FocusHandle,
     bounds: Rc<Cell<Bounds<Pixels>>>,
     motion: Entity<MotionView>,
-    _heard: [Subscription; 2],
+    _heard: [Subscription; 3],
 }
 
 impl EventEmitter<Asked> for ResultsView {}
@@ -103,9 +111,11 @@ impl ResultsView {
     pub fn new(shown: Vec<String>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search variables"));
         let motion = cx.new(MotionView::new);
+        let why = cx.new(WhyView::new);
         let heard = [
             cx.observe(&search, |_, _, cx| cx.notify()),
             cx.subscribe(&motion, |_, _, Moved, cx| cx.notify()),
+            cx.observe(&why, |_, _, cx| cx.notify()),
         ];
         Self {
             healthy: Kept::default(),
@@ -121,6 +131,9 @@ impl ResultsView {
             span: None,
             pressed: None,
             moment: None,
+            pick: None,
+            why,
+            focus: cx.focus_handle().tab_stop(true),
             bounds: Rc::default(),
             motion,
             _heard: heard,
@@ -131,6 +144,7 @@ impl ResultsView {
     pub fn begin(&mut self, shown: Vec<String>, cx: &mut Context<Self>) {
         (self.healthy, self.faulty) = (Kept::default(), None);
         self.which = Which::Healthy;
+        self.forget_question(cx);
         self.messages.clear();
         self.shown = shown;
         (self.span, self.moment) = (None, None);
@@ -210,6 +224,7 @@ impl ResultsView {
 
     fn replace(&mut self, which: Which, new: Kept, failed: bool, cx: &mut Context<Self>) {
         let moves = new.results().moves;
+        self.forget_question(cx);
         match which {
             Which::Healthy => self.healthy = new,
             Which::Faulty => self.faulty = Some(new),
@@ -253,6 +268,7 @@ impl ResultsView {
     /// The next run has no faults, or others.
     pub fn forget_faulty(&mut self, cx: &mut Context<Self>) {
         if self.faulty.take().is_some() {
+            self.forget_question(cx);
             self.choose(Which::Healthy, cx);
         }
     }
@@ -260,7 +276,10 @@ impl ResultsView {
     /// Takes away what a run gave, since the other run is of another model now.
     pub fn forget(&mut self, which: Which, cx: &mut Context<Self>) {
         match which {
-            Which::Healthy => self.healthy = Kept::default(),
+            Which::Healthy => {
+                self.healthy = Kept::default();
+                self.forget_question(cx);
+            }
             Which::Faulty => self.forget_faulty(cx),
         }
         cx.notify();
@@ -277,6 +296,7 @@ impl ResultsView {
         if let Some(own) = self.kept_mut(which) {
             own.release();
         }
+        self.forget_question(cx);
         self.motion.update(cx, |_, cx| cx.notify());
         cx.notify();
     }
@@ -436,6 +456,21 @@ pub struct Shown {
 
 #[cfg(test)]
 impl ResultsView {
+    /// Takes the keys, as after a click on the curves.
+    pub fn focus(&self, window: &mut Window, cx: &mut gpui::App) {
+        window.focus(&self.focus, cx);
+    }
+
+    /// Where the curves are in the window.
+    pub fn place(&self) -> Bounds<Pixels> {
+        chart::inner(self.bounds.get())
+    }
+
+    /// The part of the time that is shown, if it is not all of it.
+    pub fn span(&self) -> Option<Span> {
+        self.span
+    }
+
     /// Whether everything has arrived that the curves need.
     pub fn is_whole(&self) -> bool {
         self.runs().all(|(_, own)| {
