@@ -41,6 +41,12 @@ enum Picture {
     Lines,
 }
 
+/// An angle with two digits after the point.
+fn degrees(angle: f64) -> String {
+    let text = format!("{angle:.2}");
+    if text == "-0.00" { "0.00".to_owned() } else { text }
+}
+
 /// A number with three digits after the point, if there is one.
 fn three(value: f64) -> String {
     if value.is_nan() {
@@ -67,7 +73,8 @@ pub(super) fn ohms((r, x): (f64, f64)) -> String {
 pub(super) fn said(own: &Element, network: &Network, row: usize) -> Vec<String> {
     let at = own.at(row);
     let size = decibels(at.0.hypot(at.1));
-    let mut all = vec![format!("{} dB, {:.2} deg", three(size), at.1.atan2(at.0).to_degrees())];
+    let mut all =
+        vec![format!("{} dB, {} deg", three(size), degrees(at.1.atan2(at.0).to_degrees()))];
     if own.is_reflection() {
         let reference = network.references.get(own.to - 1).copied().unwrap_or((50.0, 0.0));
         let z = smith::impedance(at, reference).map_or("open".to_owned(), ohms);
@@ -410,11 +417,21 @@ impl RadioView {
         };
         let mut all = Vec::new();
         if !curves.is_empty() {
-            let own =
-                Chart { title: "dB", curves: curve(Element::decibels), turns: false, most: None };
+            let own = Chart {
+                title: "dB",
+                curves: curve(Element::decibels),
+                turns: false,
+                most: None,
+                depth: Some(120.0),
+            };
             all.push(own);
-            let own =
-                Chart { title: "deg", curves: curve(Element::phases), turns: true, most: None };
+            let own = Chart {
+                title: "deg",
+                curves: curve(Element::phases),
+                turns: true,
+                most: None,
+                depth: None,
+            };
             all.push(own);
         }
         let two = |names: [&str; 2], values: [&Vec<f64>; 2]| {
@@ -429,11 +446,17 @@ impl RadioView {
         if let Some(own) = &network.stability {
             // Far above 1, it only matters that it is.
             let curves = two(["K", "mu"], [&own.k, &own.mu]);
-            all.push(Chart { title: "Stability", curves, turns: false, most: Some(10.0) });
+            all.push(Chart {
+                title: "Stability",
+                curves,
+                turns: false,
+                most: Some(10.0),
+                depth: None,
+            });
         }
         if let Some(own) = &network.noise {
             let curves = two(["NF", "NFmin"], [&own.figure, &own.least]);
-            all.push(Chart { title: "Noise in dB", curves, turns: false, most: None });
+            all.push(Chart { title: "Noise in dB", curves, turns: false, most: None, depth: None });
         }
         all
     }

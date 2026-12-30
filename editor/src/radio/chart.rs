@@ -150,6 +150,9 @@ pub struct Chart {
     pub turns: bool,
     /// Values above this say nothing more, such as a stability without a bound.
     pub most: Option<f64>,
+    /// What is further below the highest value than this is only rounding, as at the
+    /// frequency where nothing comes back, and would leave no room for the rest.
+    pub depth: Option<f64>,
 }
 
 /// The curves of a phase without the lines from one end of the scale to the other.
@@ -189,7 +192,10 @@ impl Chart {
         axis.paint(area, inks, window, cx);
         let below = |own: &f64| self.most.is_none_or(|most| *own <= most);
         let all = self.curves.iter().flat_map(|own| &own.values).filter(|own| below(own));
-        let Some(ends) = range(all) else { return };
+        let Some(mut ends) = range(all) else { return };
+        if let Some(depth) = self.depth {
+            ends.0 = ends.0.max(ends.1 - depth);
+        }
         // The whole turn, or enough that rounding does not look like a curve.
         let ends = if self.turns {
             (-190.0, 190.0)
