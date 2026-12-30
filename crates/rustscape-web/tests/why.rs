@@ -1,5 +1,5 @@
 //! Why a run did what it did, asked as the model editor does.
-#![cfg(feature = "analyses")]
+#![cfg(feature = "why")]
 
 use rustscape::session::{CompileOptions, Explanation, Options, Project, Simulation, read_changes};
 use rustscape_web::Engine;

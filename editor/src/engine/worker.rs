@@ -101,6 +101,7 @@ impl Worker {
             Kind::Usual => {}
             Kind::Analyses => options.set_name("analyses"),
             Kind::Radio => options.set_name("radio"),
+            Kind::Why => options.set_name("why"),
         }
         let worker = web_sys::Worker::new_with_options(PLACE, &options).ok();
         if worker.is_none() {

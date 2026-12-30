@@ -126,7 +126,7 @@ enum Request {
     #[cfg(feature = "analyses")]
     Design { action: crate::design::Action },
     /// Asks why a run did what it did.
-    #[cfg(feature = "analyses")]
+    #[cfg(feature = "why")]
     Why { action: crate::why::Action },
     /// Asks about a radio circuit.
     #[cfg(feature = "radio")]
@@ -252,7 +252,7 @@ pub struct Engine {
     cad: Cad,
     #[cfg(feature = "analyses")]
     pub(crate) search: Option<crate::design::Search>,
-    #[cfg(feature = "analyses")]
+    #[cfg(feature = "why")]
     pub(crate) asking: crate::why::Asking,
     /// The last state that repeats.
     #[cfg(feature = "radio")]
@@ -307,7 +307,7 @@ impl Engine {
             cad: Cad::new(),
             #[cfg(feature = "analyses")]
             search: None,
-            #[cfg(feature = "analyses")]
+            #[cfg(feature = "why")]
             asking: crate::why::Asking::new(),
             #[cfg(feature = "radio")]
             state: None,
@@ -427,7 +427,7 @@ impl Engine {
             Request::Cad { path, action } => self.cad.answer(&self.files, &path, action),
             #[cfg(feature = "analyses")]
             Request::Design { action } => self.design(action),
-            #[cfg(feature = "analyses")]
+            #[cfg(feature = "why")]
             Request::Why { action } => self.why(action),
             #[cfg(feature = "radio")]
             Request::Radio { action } => self.radio(action),

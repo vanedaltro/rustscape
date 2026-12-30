@@ -84,8 +84,8 @@ pub enum Question {
         shapes: Shapes,
     },
     /// Asks why a run did what it did. `action` is one of `rustscape-web`, and the
-    /// module [`why`](crate::why) reads the answers. Only an engine with analyses can
-    /// do it.
+    /// module [`why`](crate::why) reads the answers. Only an engine of its own can do
+    /// it.
     Why {
         action: serde_json::Value,
         #[serde(skip)]

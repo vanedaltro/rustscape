@@ -28,6 +28,7 @@ The text has all of this too: each part has its line below `components`, and eac
 - **Radio circuits:** [S-parameters](#radio-circuits) as curves and on a Smith chart, and the spectrum of a state that repeats.
 - **While a run goes on:** its curves grow and its bodies move. You can [pause it, slow it down and change its inputs](#while-a-run-goes-on).
 - **Parts from CAD files:** a drawing becomes a mechanism, with masses, joints and its real shapes. [Below](#parts-from-cad-files) is how.
+- **Why:** choose a moment or a stretch of a curve, and ask [why the run did that](#why-a-curve-does-that).
 - **Faults:** for the selected part, [how it fails](faults.md), when, and how strongly. The curve with the fault is drawn beside the healthy one. This belongs to the window and does not change the text.
 - **Best design:** choose what may change, a goal and limits, and the editor [searches the best values](#the-best-design) and writes them into the text.
 - **Parts inside parts:** a double click opens a part that consists of others, or a mechanism. Parts of the library are only to look at; **Make my own copy** turns one into a component of yours, which the model then uses.
@@ -43,6 +44,25 @@ Curves and bodies follow the run from its start. This does not change the result
 - **Inputs:** if the model has inputs, each has a field below the buttons as long as the run goes on. Write a number in the unit beside it and press Enter. It counts from the moment that you see. The text stays as it is.
 
 After a run with such changes, the menu **CSV** also has **Changes of inputs, to repeat the run**. That is a small table with which the command line [repeats the run](live-view.md#the-same-run-again), if it has the same end and settings. The next **Run** begins with the inputs of the text again.
+
+## Why a curve does that
+
+After a run, the curves answer questions about it, with the same numbers as [`rustscape why`](why.md):
+
+1. Click a moment in the curves, or tap it. For a stretch of time, drag over it, or use the keys [below](#keys). If you choose nothing, the question is about all that you see.
+2. Open **Why?** at the top right of the curves, and choose a question. There is one for each curve, and for a stretch also one about what takes the steps of the solver there.
+
+The answer is beside the curves:
+
+- **For a moment**, the equation that gives the variable its value, and its terms, the largest first. For a state, that is the equation for how fast it changes.
+- **For a stretch**, what the change comes from: states that were changing already, inputs, the time in equations, and events. The last line says how much is not explained. If that is more than a tenth of the change, the answer says so first.
+- **For what takes the steps**, the events and the variables that make steps short, and the parts that they belong to.
+
+The parts of the answer have a dashed frame in the diagram. A button such as **line 14** goes to that place in the text, and **Show upper** to the part in the diagram. **Why upper.i?** asks about a cause at the same moment or over the same stretch, and the arrow at the top leads back to the last question.
+
+A run keeps nothing for this, so runs are as fast as before. The first question loads an engine of its own, and each question makes the run again up to the moment that you chose. That takes about as long as the run did; you see how far it is, and **Give up** ends it. What you changed [while the run went on](#while-a-run-goes-on) and faults of parts belong to the run and to its answers.
+
+An answer belongs to one run. It goes away when the text changes and when you run the model again. If the text was changed since the run, the editor asks you to run it first. If there is no answer, the panel says why, for example for a model with a digital part. [What "why" means here](why.md#what-why-means-here) explains how to read the numbers.
 
 ## The best design
 
@@ -126,6 +146,12 @@ On a Mac, use Cmd where the table says Ctrl, except for proposals.
 | Diagram | Delete or Backspace | Remove what is selected |
 | Diagram | + and -, 0 | Larger, smaller, show everything |
 | Diagram | Escape | End what the mouse does, or select nothing |
+| Curves | Left, right, Page Up, Page Down | Choose a moment, by a hundredth or a tenth of what you see |
+| Curves | Home, End | Choose the first or the last moment that you see |
+| Curves | Shift with one of these | Choose a stretch from the moment that was chosen |
+| Curves | Enter | Ask why about the first curve |
+| Curves | Escape | Choose nothing |
+| Answer beside the curves | Backspace, Escape | Go back to the last question, close the answer |
 | Pictures of radio circuits | Left, right | Move the marker by one frequency, and with Shift by ten |
 | Pictures of radio circuits | Home, End | Move the marker to the first or the last frequency |
 
@@ -147,7 +173,7 @@ The program for the desktop contains the engine and all packages, and needs no n
 
 ## Browsers, phones and screen readers
 
-The page needs WebGPU or WebGL 2, which current versions of Chrome, Firefox and Safari have. It loads about 5 MB for the editor and 3 MB for the engine, and only when you open it; no other page of the site loads any of it. The search for the best design and models with [bodies in water](multibody.md#bodies-in-water) need a larger engine with another 3 MB, which is loaded when you first open **Best design** or such a model. Questions about [radio circuits](#radio-circuits) have an engine of their own, also with 3 MB, which is loaded with the first **Compute** or the first wave for an input.
+The page needs WebGPU or WebGL 2, which current versions of Chrome, Firefox and Safari have. It loads about 5 MB for the editor and 3 MB for the engine, and only when you open it; no other page of the site loads any of it. The search for the best design and models with [bodies in water](multibody.md#bodies-in-water) need a larger engine with another 3 MB, which is loaded when you first open **Best design** or such a model. Questions about [radio circuits](#radio-circuits) have an engine of their own, also with 3 MB, which is loaded with the first **Compute** or the first wave for an input, and so do questions about [why a curve does something](#why-a-curve-does-that).
 
 It is made for a computer with a mouse or a touchpad. On a phone, and in a window narrower than 700 pixels, it loads nothing large at first: it says that it needs more room, and offers the page with the text editor. You can still open it there. Touch was not tried.
 

@@ -44,6 +44,8 @@ pub enum Kind {
     Analyses,
     /// One for questions about radio circuits, with a file of its own in a browser.
     Radio,
+    /// One that says why a run did what it did, with a file of its own too.
+    Why,
 }
 
 /// What to run, in the form of a request of `rustscape-web`. What is not given

@@ -104,13 +104,14 @@ Over all 20 the own solver repeats as fast as KLU (geometric mean within 1 perce
 
 ### The engines of the pages
 
-Whoever runs a model in a browser loads the engine, so its size is a cost for everybody. There are three builds of `rustscape-web`, and a page chooses between them by itself:
+Whoever runs a model in a browser loads the engine, so its size is a cost for everybody. There are four builds of `rustscape-web`, and a page chooses between them by itself:
 
 | File | Has | Loaded | With gzip | Without |
 |---|---|---|---|---|
 | `run/engine.wasm` | What most models need, and CAD files | For the first run or question | 2.4 MB | 7.4 MB |
 | `run/analyses.wasm` | The same, bodies in water, and analyses such as the search for the best design | For a model or a question that needs it | 2.6 MB | 8.1 MB |
 | `run/radio.wasm` | What most models need, bodies in water, S-parameters and states that repeat with the solver of Ohmic | For a question about a radio circuit in the model editor, and by nothing else | 2.9 MB | 8.8 MB |
+| `run/why.wasm` | What most models need, bodies in water, and why a run did what it did | For a question about a curve in the model editor, and by nothing else | 2.6 MB | 8.0 MB |
 
 The limits in `xtask/src/site/mod.rs` count bytes with gzip, because that is what a visitor loads. A tool that makes the file smaller but harder to compress does not help: `wasm-opt` was tried and did that. If a limit is reached, move code; do not raise the limit. Where new code goes:
 
@@ -120,6 +121,7 @@ The limits in `xtask/src/site/mod.rs` count bytes with gzip, because that is wha
 | Is needed by few models and begins with an entry in a list of a mechanism, as water does | In the larger engine | Keep the list in a `Kept` of `crates/rustscape-multibody/src/kept.rs`, which has room only with the feature `water`. Code that makes something for the list, before it is in there, begins with a look at `HAS_ROOM`; no other code needs a condition |
 | Runs a model very often or for hours, as the energy of a year does | In neither engine | A feature of the facade that `rustscape-web` does not name, as `site` |
 | Answers a question that somebody asks on purpose | In the larger engine | A request of its own in `rustscape-web` behind the feature `analyses` |
+| Says why a run did what it did | In the engine for that | An action of the request `why` in `crates/rustscape-web/src/why.rs`, behind the feature `why` |
 | Answers a question about radio circuits | In the engine for them | An action of the request `radio` in `crates/rustscape-web/src/radio`, behind the feature `radio` |
 | Is a text or a table that only the page shows | In a file beside the page | As `catalogue.json` and the packages |
 | Everything else | In both | |
@@ -130,9 +132,11 @@ An engine that lacked something once says so in every later answer, because it k
 
 S-parameters have no room in the larger engine: with them it had 2,719,706 bytes of the 2,700,000 that it may have. So everything about radio circuits is in a file of its own, with a limit of its own. The model editor starts a worker with the name `radio` for it at the first such question, and the worker chooses the file by that name. It has no search for the best design, and the other engines know nothing of these questions. Opening the editor or running a model over time never asks for the file; every check in `editor/check/page.py` fails if one does.
 
+Explanations of runs did not fit into the larger engine either: with them it had 2,730,835 bytes, after everything that made them smaller. So `run/why.wasm` is made in the same way, for a worker with the name `why`. Most of that code is in `rustscape-solve`, which is compiled for speed. Its functions in `why` and those in `profile.rs` that only answer questions have `#[inline]`: the compiler then makes them in the crate that calls them, which is compiled for size. This halves them and leaves the code of a run as it was. Keep to it for new functions there, and sort with `largest_first`, since each list that is sorted in another way adds several kilobytes.
+
 The features `foreign` and `water` are on by default. Crates of this repository that need them name them, because the workspace turns default features off. `cargo xtask site compare` runs a model of each kind and fails if the usual engine lacks something for a model without water.
 
-To see what the bytes are, build with `CARGO_PROFILE_WEB_STRIP=debuginfo`, which keeps the names of functions, and add up their sizes, for example with `twiggy`. The model editor in `editor` has a limit of its own. For it, `editor/zones` takes the place of a crate that would put the time zones of the world into the page, and `editor/canvas`, which fills the pictures of motions point by point, is compiled for speed like the solver.
+To see what the bytes are, build with `CARGO_PROFILE_WEB_STRIP=debuginfo`, which keeps the names of functions, and add up their sizes, for example with `twiggy`. The model editor in `editor` has a limit of its own. For it, `editor/zones` takes the place of a crate that would put the time zones of the world into the page, `editor/pictures` that of a decoder for JPEG pictures, which the editor never shows, and `editor/canvas`, which fills the pictures of motions point by point, is compiled for speed like the solver.
 
 ## Rules that hold everywhere
 

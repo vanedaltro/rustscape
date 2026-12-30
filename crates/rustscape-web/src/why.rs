@@ -1,4 +1,4 @@
-//! Why a run did what it did, which a build with the feature `analyses` answers.
+//! Why a run did what it did, which a build with the feature `why` answers.
 //!
 //! The run that somebody asks about was made by another engine. Runs repeat to the
 //! last bit, so this one makes it again from its plan, in parts between which the

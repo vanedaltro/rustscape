@@ -1,7 +1,7 @@
 //! Why a run did what it did: the answer to one question about a curve, beside the
 //! curves.
 //!
-//! The engine for it is that of the analyses, which a browser loads with the first
+//! The engine for it has a file of its own, which a browser loads with the first
 //! question here. It makes the run again from its plan and says each line of the
 //! answer as it is shown, so there is little to do here. An answer goes with its run:
 //! [`WhyView::close`] is called for everything that takes the run away.
@@ -127,7 +127,7 @@ impl EventEmitter<Wish> for WhyView {}
 impl WhyView {
     pub fn new(cx: &mut Context<Self>) -> Self {
         Self {
-            helper: cx.new(|_| Helper::of_kind(Kind::Analyses, FIRST)),
+            helper: cx.new(|_| Helper::of_kind(Kind::Why, FIRST)),
             run: Run::default(),
             trail: Vec::new(),
             task: None,

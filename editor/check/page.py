@@ -4,8 +4,8 @@ Needs `cargo xtask site editor` and Playwright with the browsers:
 python editor/check/page.py [FOLDER [BROWSER ...]], where FOLDER gets pictures
 and BROWSER is chromium, webgpu (Chromium with it), firefox or webkit. With
 SITE=target/site it uses the editor of the whole site, and with
-RUSTSCAPE_COMMAND=target/release/rustscape it compares a search and radio circuits with
-that program.
+RUSTSCAPE_COMMAND=target/release/rustscape it compares a search, radio circuits and
+explanations with that program.
 CHECKS="motion water" does only the checks with these names.
 """
 
@@ -272,8 +272,8 @@ class Visit:
         self.until("""(before) => {
           const done = new Set(seen.heard.filter((own) => own.kind === 'answer').map((own) => own.id));
           const open = seen.said.map((own, at) => [own, at]).filter(([own]) => own.do === 'ask' && !done.has(own.id)
-            // One about a radio circuit says nothing about the text, and has no answer if somebody gave up.
-            && JSON.parse(own.request).do !== 'radio');
+            // One about a radio circuit or a run says nothing about the text, and has no answer if somebody gave up.
+            && !['radio', 'why'].includes(JSON.parse(own.request).do));
           return open.every(([own, at]) => at >= before && own.request.includes('"catalogue"'));
         }""", self.page.evaluate("seen.said.length"), 120)
 
@@ -2287,6 +2287,235 @@ def spectrum(visit):
     print(f"  the diode mixes 2.4 GHz and 2.3 GHz to 100 MHz{said}")
 
 
+# The search above the list of variables, the button with the questions, its first entry, and the answer.
+FIND, WHY, FIRST_WHY = (120, 632), (1383, 632), (1300, 660)
+ANSWER = {"x": 1080, "y": 620, "width": 355, "height": 270}
+LOADS_WHY = "/run/why.wasm"
+# It has nothing that repeats, and is long enough to be stopped.
+LONG = ENDLESS.replace("1e4", "2e3")
+# A heater that switches itself on and off.
+SWITCHED = """component heater
+  inputs
+    power = {100, 'W'};
+  end
+  variables
+    T = {value = {20, 'degC'}, priority = priority.high};
+  end
+  variables (Event = true)
+    on = 1;
+  end
+  events
+    when edge(T > {23, 'degC'})
+      on = 0;
+    elsewhen edge(T < {21, 'degC'})
+      on = 1;
+    end
+  end
+  equations
+    {100, 'J/K'}*der(T) == on*power - {5, 'W/K'}*(T - {290, 'K'});
+  end
+end
+"""
+
+
+class Why:
+    """Questions about curves, as somebody asks them with the keys and the mouse."""
+
+    def __init__(self, visit):
+        self.visit, self.page, self.compared = visit, visit.page, 0
+        self.mouse, self.keys = visit.page.mouse, visit.page.keyboard
+
+    def loaded(self):
+        return any(own.endswith(LOADS_WHY) for own in self.visit.requests)
+
+    def ends(self):
+        """The questions that have an answer, each with the answer."""
+        asked, found = None, []
+        for question, answer in self.visit.answers("why"):
+            if question["action"]["act"] == "ask":
+                asked = question["action"]
+            if answer.get("done") or not answer["ok"]:
+                found.append((asked, answer))
+        return found
+
+    def model(self, name, text, stop, variable):
+        """Runs a model with one curve."""
+        self.visit.give({f"{name}.scape": text.encode()})
+        if self.visit.text() != text:
+            self.visit.leave()
+        self.visit.reads(text.__eq__)
+        stop_after(self.visit, stop)
+        self.visit.run("results", seconds=120)
+        self.visit.settle()
+        self.show(variable)
+
+    def show(self, variable):
+        """Chooses one curve, which the search finds first."""
+        self.mouse.click(*FIND)
+        self.keys.press("ControlOrMeta+a")
+        self.keys.type(variable)
+        self.page.wait_for_timeout(300)
+        self.mouse.click(*FIRST_VARIABLE)
+        self.page.wait_for_timeout(300)
+
+    def ask(self, keys, act=None, seconds=120):
+        """Asks with the keys on the curves, or in another way, and waits for the answer."""
+        count = len(self.ends())
+        if act:
+            act()
+        else:
+            # The end of the time is a moment that everybody can hit.
+            self.mouse.click(*CURVE)
+            for own in keys:
+                self.keys.press(own)
+        end = time.perf_counter() + seconds
+        while len(self.ends()) <= count:
+            assert time.perf_counter() < end, "a question has no answer"
+            self.page.wait_for_timeout(50)
+        self.page.wait_for_timeout(300)
+        return self.ends()[-1]
+
+    def same(self, name, text, stop, asked, answer):
+        """Compares an answer with the command line: the kinds, the order, the numbers and their bits."""
+        when = ["--at", repr(asked["to"])] if asked["from"] == asked["to"] else ["--from", repr(asked["from"]), "--to", repr(asked["to"])]
+        of = ["--of", asked["name"]] if asked["name"] else []
+        assert answer["ok"], answer
+        other = command("why", {name: text}, *of, *when, "--stop", stop)
+        if not other:
+            return
+        for kind in {own["kind"] for own in other["reasons"]} - {"work", "variable"}:
+            mine = [own for own in answer["lines"] if own["kind"] == kind]
+            wanted = [own for own in other["reasons"] if own["kind"] == kind]
+            assert len(mine) == len(wanted), (kind, answer, other)
+            for one, two in zip(mine, wanted):
+                assert one.get("value") in (None, two["value"]), (one, two)
+                assert one.get("component", "") == two["component"] or kind == "condition", (one, two)
+                self.compared += 1
+        # Each number stands in the text of the command line, in the same order.
+        rest = other["text"]
+        for amount in [own["amount"] for own in answer["lines"] if own["amount"]]:
+            assert amount in rest, (amount, other["text"])
+            rest = rest[rest.index(amount):]
+
+
+def why(visit):
+    """Why a run did what it did: the mistakes of the guide, a switched model, and answers that go with their run."""
+    page, own = visit.page, Why(visit)
+    enter(visit)
+    models = [one.split("```")[0] for one in (ROOT / "docs/why.md").read_text().split("```scape\n")[1:]]
+    room, lamp, drive, tank = models
+    page.mouse.click(*CURVE)
+    assert not own.loaded(), "nobody asked yet"
+
+    # A state, then the variable behind its rate, and back.
+    own.model("room", room, "7200", "T")
+    before = visit.shot(clip=DIAGRAM)
+    asked, answer = own.ask(["End", "Enter"])
+    assert own.loaded() and (asked["name"], asked["from"], asked["to"]) == ("T", 7200, 7200), asked
+    own.same("room", room, "7200", asked, answer)
+    visit.picture("w1-room")
+
+    # The parts of the answer are marked. The menu of the mouse asks the same as the keys.
+    own.model("lamp", lamp, "1", "supply.i")
+    before = visit.shot(clip=DIAGRAM)
+    asked, answer = own.ask(["End", "Enter"])
+    own.same("lamp", lamp, "1", asked, answer)
+    page.mouse.move(*TEXT)
+    visit.picture("w2-lamp")
+    assert visit.shot(clip=DIAGRAM) != before, "the parts of the answer are marked"
+    page.mouse.click(*CURVE)
+    page.keyboard.press("End")
+    page.mouse.click(*WHY)
+    page.wait_for_timeout(300)
+    visit.picture("w3-menu")
+    again = own.ask([], lambda: page.mouse.click(*FIRST_WHY))
+    assert again[1] == answer, again
+    # Another model of the same text has no answers, and no marks.
+    page.mouse.click(*TEXT)
+    page.keyboard.press("ControlOrMeta+End" if sys.platform != "darwin" else "Meta+ArrowDown")
+    page.keyboard.type("% new")
+    visit.settle()
+    page.wait_for_timeout(500)
+    visit.picture("w4-changed")
+    # A caret and a selection are not in this part.
+    assert visit.shot(clip=DIAGRAM) == before, "the marks go with the answer"
+
+    # A stretch, on both backgrounds and in a small window.
+    own.model("drive", drive, "1", "w")
+    asked, answer = own.ask(["Home", *["PageDown"] * 4, "Shift+End", "Enter"])
+    assert (asked["from"], asked["to"]) == (0.4, 1), asked
+    own.same("drive", drive, "1", asked, answer)
+    visit.picture("w5-drive")
+    asked, answer = own.ask(["End", "Enter"])
+    own.same("drive", drive, "1", asked, answer)
+    page.mouse.click(*THEME)
+    visit.picture("w6-drive-dark")
+    page.set_viewport_size({"width": 1000, "height": 640})
+    visit.picture("w7-small-dark")
+    page.set_viewport_size({"width": 390, "height": 800})
+    visit.picture("w7-telephone-dark")
+    page.set_viewport_size(SIZE)
+    page.wait_for_timeout(300)
+    page.mouse.click(*THEME)
+
+    # What events do again and again, and what takes the steps.
+    own.model("heater", SWITCHED, "200", "T")
+    asked, answer = own.ask(["Home", *["PageDown"] * 2, "Shift+End", "Enter"])
+    own.same("heater", SWITCHED, "200", asked, answer)
+    assert any(line["kind"] == "event" for line in answer["lines"]), answer
+    visit.picture("w8-heater")
+    own.model("tank", tank, "2", "p")
+    page.mouse.click(*CURVE)
+    for key in ("Home", *["PageDown"] * 3, "Shift+End"):
+        page.keyboard.press(key)
+    page.mouse.click(*WHY)
+    page.wait_for_timeout(300)
+    asked, answer = own.ask([], lambda: page.mouse.click(FIRST_WHY[0], FIRST_WHY[1] + 26))
+    assert asked["name"] is None and asked["from"] == 0.6, asked
+    own.same("tank", tank, "2", asked, answer)
+    visit.picture("w9-tank")
+
+    # A run that takes long can be given up, and the next question gets an answer.
+    own.model("endless", LONG, "4", "x")
+    count = len(own.ends())
+    page.mouse.click(*CURVE)
+    page.keyboard.press("End")
+    page.keyboard.press("Enter")
+    visit.until("seen.heard.filter((own) => own.kind === 'answer' && own.text.includes('\"done\":false')).length > 3", seconds=120)
+    visit.picture("w10-works")
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(300)
+    assert len(own.ends()) == count, "the question was given up"
+    own.ask(["Home", "ArrowRight", "Enter"])
+    said = f", {own.compared} reasons as the command line has them" if own.compared else ""
+    print(f"  curves say why{said}")
+
+
+def why_touched(visit):
+    """The same with a finger, in a page that has no mouse."""
+    page = visit.page.context.browser.new_context(viewport=SIZE, has_touch=True).new_page()
+    visit.page.context.close()
+    visit.page = page
+    page.context.on("request", lambda own: visit.requests.append(own.url))
+    page.on("console", visit.hear)
+    page.on("pageerror", lambda own: visit.trouble.append(f"error: {own}"))
+    own = Why(visit)
+    enter(visit)
+    page.touchscreen.tap(*RUN)
+    visit.until("seen.heard.some((own) => own.kind === 'results')")
+    visit.settle()
+    page.touchscreen.tap(*CURVE)
+    page.wait_for_timeout(300)
+    visit.picture("t1-chosen")
+    page.touchscreen.tap(*WHY)
+    page.wait_for_timeout(400)
+    visit.picture("t2-menu")
+    asked, answer = own.ask([], lambda: page.touchscreen.tap(*FIRST_WHY))
+    assert answer["ok"] and asked["from"] == asked["to"], (asked, answer)
+    visit.picture("t3-answer")
+    print("  a finger asks why")
+
+
 def without_graphics(visit):
     page = visit.page
     page.add_init_script(NOTHING)
@@ -2327,7 +2556,7 @@ def main():
         for name in sys.argv[2:] or ["chromium", "webgpu", "firefox", "webkit"]:
             browser = launch(playwright, name)
             print(f"{name} {browser.version}")
-            works = (loading, replaced, parts, files, storage, link, cad, robot, design, radio, spectrum, runs, motion, water, sea, sea_page, live, build, fields, lambda own: help_with_text(own, first), lambda own: check(own, first), without_graphics, with_failures)
+            works = (loading, replaced, parts, files, storage, link, cad, robot, design, radio, spectrum, why, why_touched, runs, motion, water, sea, sea_page, live, build, fields, lambda own: help_with_text(own, first), lambda own: check(own, first), without_graphics, with_failures)
             wanted = os.environ.get("CHECKS", "").split()
             for work in works:
                 if wanted and work.__name__ not in wanted:
@@ -2348,6 +2577,9 @@ def main():
                 foreign = [own for own in visit.requests if not own.startswith((address, "data:", "blob:"))]
                 if work not in (radio, spectrum) and any(own.endswith(LOADS_RADIO) for own in visit.requests):
                     print("  the engine for radio circuits was loaded, and nobody asked about one")
+                    wrong += 1
+                if work not in (why, why_touched) and any(own.endswith(LOADS_WHY) for own in visit.requests):
+                    print("  the engine for explanations was loaded, and nobody asked for one")
                     wrong += 1
                 for own in (*visit.trouble, *(f"request: {own}" for own in foreign)):
                     print(f"  {own}")
