@@ -1870,6 +1870,8 @@ def design(visit):
     with zipfile.ZipFile(io.BytesIO(both)) as packed:
         assert name == "positioner.zip" and packed.read("positioner.json").decode() == saved
         assert packed.read("positioner.scape").decode() == POSITIONER
+    # The page notes that it was saved a moment after the file is there. Before that, it would ask later.
+    visit.until("Object.values(localStorage).some((own) => /saved[^a-z]*true/.test(own))")
     page.reload()
     visit.drawn()
     mouse.click(*DESIGN)
@@ -2217,9 +2219,8 @@ def spectrum(visit):
     # Somebody who does not want to wait gives up, and the next answer comes from a new engine.
     own.write(TONE, "2.4 GHz", "2.3 GHz", "11,22", "33")
     computed = len(own.said("find"))
-    before = page.evaluate("seen.said.length")
-    own.mouse.click(*COMPUTE)
-    visit.until("(before) => seen.said.slice(before).some((own) => own.do === 'ask' && own.request.includes('\"find\"'))", before)
+    # The button can be used as soon as it is drawn so.
+    own.changes(lambda: own.mouse.click(*COMPUTE), {"x": 970, "y": 58, "width": 74, "height": 20})
     own.mouse.click(*GIVE_UP)
     visit.picture("s4-given-up")
     assert len(own.said("find")) == computed, "it was computed before somebody could give up"
