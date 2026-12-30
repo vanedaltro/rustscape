@@ -110,7 +110,11 @@ fn a_stretch_is_chosen_with_keys_or_with_the_mouse(cx: &mut TestAppContext) {
     let keys = desk.answer();
     assert_eq!(keys[0], "`w` changes by -150.921 rad/s from 0.4 s to 1 s");
     assert!(keys[2].starts_with("-150.92 rad/s the condition `time > 0.5` at 0.5 s"), "{keys:?}");
-    desk.press("escape enter");
+    desk.press("escape");
+    assert!(desk.has_answers(), "first only the choice goes");
+    desk.press("escape");
+    assert!(!desk.has_answers());
+    desk.press("enter");
     assert!(desk.answer()[0].ends_with("from 0 s to 1 s"));
     desk.cx.update(|window, cx| window.draw(cx).clear(cx));
     let area = desk.shell(|own, _, cx| own.results.read(cx).place());
@@ -127,6 +131,20 @@ fn a_stretch_is_chosen_with_keys_or_with_the_mouse(cx: &mut TestAppContext) {
     desk.press("enter");
     let own = desk.answer();
     assert!(own[0].contains("from 0.4 s to 0.8 s"), "{own:?}");
+    // A double click shows all of it again and chooses nothing.
+    let middle = at(0.5);
+    let left = gpui::MouseButton::Left;
+    desk.cx.simulate_click(middle, gpui::Modifiers::default());
+    desk.cx.simulate_event(gpui::MouseDownEvent {
+        position: middle,
+        button: left,
+        click_count: 2,
+        ..Default::default()
+    });
+    desk.cx.simulate_mouse_up(middle, left, gpui::Modifiers::default());
+    assert!(desk.shell(|own, _, cx| own.results.read(cx).span()).is_none());
+    desk.press("enter");
+    assert!(desk.answer()[0].ends_with("from 0 s to 1 s"), "{:?}", desk.answer());
     // A place in the text of the model is a line of it.
     let ways = desk.shell(|own, _, cx| own.results.read(cx).why().read(cx).ways());
     assert!(ways.iter().any(|own| own.0 == "line 18"), "{ways:?}");

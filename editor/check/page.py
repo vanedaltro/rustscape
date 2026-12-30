@@ -2487,9 +2487,12 @@ def why(visit):
     before = page.evaluate(parts)
     visit.until(f"{parts} > {before + 3}", seconds=120)
     visit.picture("w10-works")
-    page.keyboard.press("Escape")
+    page.mouse.click(1130, 658)
     page.wait_for_timeout(300)
-    assert len(own.ends()) == count, "the question was given up"
+    before = page.evaluate(parts)
+    page.wait_for_timeout(1500)
+    assert len(own.ends()) == count and page.evaluate(parts) == before, "the question was given up"
+    visit.picture("w11-given-up")
     own.ask(["Home", "ArrowRight", "Enter"])
     said = f", {own.compared} reasons as the command line has them" if own.compared else ""
     print(f"  curves say why{said}")

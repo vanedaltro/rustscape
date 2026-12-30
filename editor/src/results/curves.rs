@@ -45,6 +45,8 @@ impl ResultsView {
         if event.click_count == 2 {
             self.span = None;
             self.pressed = None;
+            // The first of the two clicks chose a moment.
+            self.pick = None;
             // Another time is below the mouse now.
             self.moment = self.time_at(event.position.x);
         } else {
@@ -77,7 +79,9 @@ impl ResultsView {
         if (event.position.x - x).abs() < LITTLE {
             // The bodies go where somebody has clicked, and so does the question.
             self.go(event.position.x, cx);
-            self.pick_moment(from);
+            if self.page == Page::Curves {
+                self.pick_moment(from);
+            }
         } else if let Some(to) = self.time_at(event.position.x)
             && self.page != Page::Motion
             && from != to

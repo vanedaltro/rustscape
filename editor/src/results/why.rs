@@ -106,7 +106,7 @@ impl ResultsView {
     }
 
     /// Chooses with the keys: arrows move the moment, and with Shift the end of a
-    /// stretch. Enter asks about the first curve.
+    /// stretch. Enter asks about the first curve, and Escape takes back the last thing.
     pub(super) fn key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
         let (key, held) = (&*event.keystroke.key, event.keystroke.modifiers);
         if held.control || held.platform || held.alt || self.page != Page::Curves {
@@ -132,6 +132,10 @@ impl ResultsView {
                 self.pick = None;
                 cx.stop_propagation();
                 return cx.notify();
+            }
+            "escape" if self.why.read(cx).is_open() => {
+                self.why.update(cx, WhyView::close);
+                return cx.stop_propagation();
             }
             _ => return,
         };

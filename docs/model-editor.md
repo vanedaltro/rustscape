@@ -150,7 +150,7 @@ On a Mac, use Cmd where the table says Ctrl, except for proposals.
 | Curves | Home, End | Choose the first or the last moment that you see |
 | Curves | Shift with one of these | Choose a stretch from the moment that was chosen |
 | Curves | Enter | Ask why about the first curve |
-| Curves | Escape | Choose nothing |
+| Curves | Escape | Choose nothing, then close the answer |
 | Answer beside the curves | Backspace, Escape | Go back to the last question, close the answer |
 | Pictures of radio circuits | Left, right | Move the marker by one frequency, and with Shift by ten |
 | Pictures of radio circuits | Home, End | Move the marker to the first or the last frequency |

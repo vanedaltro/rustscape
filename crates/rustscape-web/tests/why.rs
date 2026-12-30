@@ -194,3 +194,20 @@ fn a_question_without_an_answer_says_why() {
     let wrong = json!({"text": "component a\n variables\n x = 1\n", "stop": "1"});
     said(ask(&mut engine, &question(&wrong, Some("x"), 1.0, 1.0)));
 }
+
+#[test]
+fn faults_and_other_values_belong_to_the_run() {
+    let mut engine = Engine::new();
+    let mut plan = json!({"text": guide(1), "stop": "1 s"});
+    let at_end = |plan: &Value, name| question(plan, Some(name), 1.0, 1.0);
+    let value = |answer: &Value| answer["title"].as_str().unwrap().to_owned();
+    let (healthy, _) = answer(&mut engine, &at_end(&plan, "upper.i"), 1000);
+    assert_eq!(value(&healthy), "`upper.i` is 1 A at 1 s");
+    plan["faults"] = json!(["upper.open(from = 0.5 s)"]);
+    let (faulty, _) = answer(&mut engine, &at_end(&plan, "supply.i"), 1000);
+    // An open part still has a megohm.
+    assert_eq!(value(&faulty), "`supply.i` is -0.0242518 A at 1 s");
+    let (change, _) = answer(&mut engine, &question(&plan, Some("supply.i"), 0.2, 1.0), 1000);
+    let first = &change["lines"][0];
+    assert!((first["value"].as_f64().unwrap() - 1.0).abs() < 1e-3, "{change}");
+}
