@@ -343,7 +343,7 @@ impl WhyView {
                         let amount = own.amount.clone();
                         line.child(div().font_weight(FontWeight::SEMIBOLD).child(amount))
                     })
-                    .child(div().flex_1().min_w(px(120.0)).child(own.text.clone())),
+                    .child(div().flex_1().min_w(px(120.0)).child(own.text.replace('`', ""))),
             )
             .child(h_flex().flex_wrap().children(ways))
             .into_any_element()
@@ -403,7 +403,7 @@ impl Render for WhyView {
             all.push(div().text_color(cx.theme().danger).child(text).into_any_element());
         }
         if let Some(own) = self.answer().cloned() {
-            all.push(div().child(own.title.clone()).into_any_element());
+            all.push(div().child(own.title.replace('`', "")).into_any_element());
             if !own.note.is_empty() {
                 let soft = cx.theme().muted_foreground;
                 all.push(div().text_color(soft).child(own.note.clone()).into_any_element());

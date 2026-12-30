@@ -502,7 +502,7 @@ impl ResultsView {
 }
 
 impl Render for ResultsView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let pages = self.pages();
         let kinds: Vec<Page> = pages.iter().map(|own| own.0).collect();
         let tabs = TabBar::new("results")
@@ -516,7 +516,7 @@ impl Render for ResultsView {
                 cx.notify();
             }));
         let page: AnyElement = match self.page {
-            Page::Curves => self.curves(cx),
+            Page::Curves => self.curves(window.viewport_size().width, cx),
             Page::Energy => self.energy(cx),
             Page::Motion => self.moving(cx),
             Page::Messages => self.list(cx),

@@ -49,10 +49,10 @@ After a run with such changes, the menu **CSV** also has **Changes of inputs, to
 
 After a run, the curves answer questions about it, with the same numbers as [`rustscape why`](why.md):
 
-1. Click a moment in the curves, or tap it. For a stretch of time, drag over it, or use the keys [below](#keys). If you choose nothing, the question is about all that you see.
+1. Click a moment in the curves, or tap it. For a stretch of time, drag over it, which also makes it larger, or use the keys [below](#keys). If you choose nothing, the question is about all that you see.
 2. Open **Why?** at the top right of the curves, and choose a question. There is one for each curve, and for a stretch also one about what takes the steps of the solver there.
 
-The answer is beside the curves:
+The answer is beside the curves, or in their place in a narrow window:
 
 - **For a moment**, the equation that gives the variable its value, and its terms, the largest first. For a state, that is the equation for how fast it changes.
 - **For a stretch**, what the change comes from: states that were changing already, inputs, the time in equations, and events. The last line says how much is not explained. If that is more than a tenth of the change, the answer says so first.
@@ -175,7 +175,7 @@ The program for the desktop contains the engine and all packages, and needs no n
 
 The page needs WebGPU or WebGL 2, which current versions of Chrome, Firefox and Safari have. It loads about 5 MB for the editor and 3 MB for the engine, and only when you open it; no other page of the site loads any of it. The search for the best design and models with [bodies in water](multibody.md#bodies-in-water) need a larger engine with another 3 MB, which is loaded when you first open **Best design** or such a model. Questions about [radio circuits](#radio-circuits) have an engine of their own, also with 3 MB, which is loaded with the first **Compute** or the first wave for an input, and so do questions about [why a curve does something](#why-a-curve-does-that).
 
-It is made for a computer with a mouse or a touchpad. On a phone, and in a window narrower than 700 pixels, it loads nothing large at first: it says that it needs more room, and offers the page with the text editor. You can still open it there. Touch was not tried.
+It is made for a computer with a mouse or a touchpad. On a phone, and in a window narrower than 700 pixels, it loads nothing large at first: it says that it needs more room, and offers the page with the text editor. You can still open it there. Of touch, only the questions about [a curve](#why-a-curve-does-that) were tried.
 
 The editor draws everything itself, so screen readers find little in it. The page that [runs a model](https://vanedaltro.github.io/rustscape/run/) as text works with them, on phones, and without WebGL.
 

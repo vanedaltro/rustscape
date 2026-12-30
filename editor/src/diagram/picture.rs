@@ -32,7 +32,7 @@ impl Inks {
             body: theme.popover,
             grid: theme.muted_foreground.opacity(0.6),
             chosen: theme.ring.opacity(0.45),
-            mark: theme.chart_2,
+            mark: theme.foreground,
         }
     }
 }
@@ -210,9 +210,9 @@ impl Picture {
         window.paint_quad(quad(place, round, self.inks.body, wide, edge, BorderStyle::Solid));
         if self.marks.contains(&block.name) {
             // Both can be seen if the part is selected too.
-            let (around, none) = (place.dilate(px(7.0)), gpui::transparent_black());
-            let round = round + px(7.0);
-            let ring = quad(around, round, none, px(2.5), self.inks.mark, BorderStyle::Dashed);
+            let (around, none) = (place.dilate(px(5.0)), gpui::transparent_black());
+            let round = round + px(5.0);
+            let ring = quad(around, round, none, px(2.0), self.inks.mark, BorderStyle::Dashed);
             window.paint_quad(ring);
         }
         let middle = (f32::midpoint(area.left, area.right), f32::midpoint(area.top, area.bottom));

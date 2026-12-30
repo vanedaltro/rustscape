@@ -2287,9 +2287,10 @@ def spectrum(visit):
     print(f"  the diode mixes 2.4 GHz and 2.3 GHz to 100 MHz{said}")
 
 
-# The search above the list of variables, the button with the questions, its first entry, and the answer.
-FIND, WHY, FIRST_WHY = (120, 632), (1383, 632), (1300, 660)
-ANSWER = {"x": 1080, "y": 620, "width": 355, "height": 270}
+# The button with the questions, its first entry, and how far to the left they are beside an answer.
+WHY, FIRST_WHY, BESIDE = (1387, 629), (1300, 659), 360
+# So many of the first variables have a curve if nobody chose one.
+SHOWN = 2
 LOADS_WHY = "/run/why.wasm"
 # It has nothing that repeats, and is long enough to be stopped.
 LONG = ENDLESS.replace("1e4", "2e3")
@@ -2350,12 +2351,13 @@ class Why:
         self.show(variable)
 
     def show(self, variable):
-        """Chooses one curve, which the search finds first."""
-        self.mouse.click(*FIND)
-        self.keys.press("ControlOrMeta+a")
-        self.keys.type(variable)
-        self.page.wait_for_timeout(300)
-        self.mouse.click(*FIRST_VARIABLE)
+        """Chooses one curve in place of the first variables, which a new model shows."""
+        names = [own["name"] for own in self.visit.last("results")[0]["columns"]]
+        for place, name in enumerate(names[:SHOWN]):
+            if name != variable:
+                self.mouse.click(FIRST_VARIABLE[0], FIRST_VARIABLE[1] + 26 * place)
+        if variable not in names[:SHOWN]:
+            self.mouse.click(FIRST_VARIABLE[0], FIRST_VARIABLE[1] + 26 * names.index(variable))
         self.page.wait_for_timeout(300)
 
     def ask(self, keys, act=None, seconds=120):
@@ -2425,10 +2427,10 @@ def why(visit):
     assert visit.shot(clip=DIAGRAM) != before, "the parts of the answer are marked"
     page.mouse.click(*CURVE)
     page.keyboard.press("End")
-    page.mouse.click(*WHY)
+    page.mouse.click(WHY[0] - BESIDE, WHY[1])
     page.wait_for_timeout(300)
     visit.picture("w3-menu")
-    again = own.ask([], lambda: page.mouse.click(*FIRST_WHY))
+    again = own.ask([], lambda: page.mouse.click(1060, FIRST_WHY[1]))
     assert again[1] == answer, again
     # Another model of the same text has no answers, and no marks.
     page.mouse.click(*TEXT)
@@ -2476,12 +2478,14 @@ def why(visit):
     visit.picture("w9-tank")
 
     # A run that takes long can be given up, and the next question gets an answer.
-    own.model("endless", LONG, "4", "x")
+    own.model("endless", LONG, "20", "x")
     count = len(own.ends())
     page.mouse.click(*CURVE)
     page.keyboard.press("End")
     page.keyboard.press("Enter")
-    visit.until("seen.heard.filter((own) => own.kind === 'answer' && own.text.includes('\"done\":false')).length > 3", seconds=120)
+    parts = "seen.heard.filter((own) => own.kind === 'answer' && own.text.includes('\"done\":false')).length"
+    before = page.evaluate(parts)
+    visit.until(f"{parts} > {before + 3}", seconds=120)
     visit.picture("w10-works")
     page.keyboard.press("Escape")
     page.wait_for_timeout(300)

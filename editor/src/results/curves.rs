@@ -19,6 +19,9 @@ const NOTCH: f32 = 20.0;
 const LITTLE: Pixels = px(4.0);
 /// The width of an answer beside the curves.
 const WHY: f32 = 360.0;
+/// A window that is not wider has no room for both, so there the answer is alone until
+/// somebody closes it.
+const NARROW: Pixels = px(800.0);
 
 impl ResultsView {
     /// The time of all runs that are shown.
@@ -249,9 +252,12 @@ impl ResultsView {
     }
 
     /// The page with the list of variables and the curves.
-    pub(super) fn curves(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn curves(&self, wide: Pixels, cx: &mut Context<Self>) -> AnyElement {
         if self.runs().next().is_none() {
             return Self::nothing("Run the model to see its curves.", cx);
+        }
+        if wide <= NARROW && self.why.read(cx).is_open() {
+            return self.why.clone().into_any_element();
         }
         h_flex()
             .size_full()
