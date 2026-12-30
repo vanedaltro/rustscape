@@ -374,16 +374,12 @@ impl WhyView {
                 )
             })
             .child(div().flex_1().min_w_0().font_weight(FontWeight::SEMIBOLD).child(title))
-            .child(
-                Button::new("why-close")
-                    .ghost()
-                    .xsmall()
-                    .label("Close")
-                    .on_click(cx.listener(|own, _, window, cx| {
-                        window.focus(&own.focus, cx);
-                        own.close(cx);
-                    })),
-            )
+            .child(Button::new("why-close").ghost().xsmall().label("Close").on_click(cx.listener(
+                |own, _, window, cx| {
+                    window.focus(&own.focus, cx);
+                    own.close(cx);
+                },
+            )))
     }
 
     fn give_up(&mut self, cx: &mut Context<Self>) {

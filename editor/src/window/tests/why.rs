@@ -153,13 +153,23 @@ fn a_stretch_is_chosen_with_keys_or_with_the_mouse(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_keys_belong_to_what_somebody_sees(cx: &mut TestAppContext) {
     let mut desk = ran(cx, guide(2), "1 s", &["w"]);
-    desk.press("home pagedown shift-end");
+    let span = |desk: &mut Desk| desk.shell(|own, _, cx| own.results.read(cx).span());
+    desk.cx.update(|window, cx| window.draw(cx).clear(cx));
+    let area = desk.shell(|own, _, cx| own.results.read(cx).place());
+    let at = |part: f32| gpui::point(area.left() + area.size.width * part, area.center().y);
+    desk.drag(at(0.4), at(0.8));
+    assert!(span(&mut desk).is_some());
     // Enter on a button in the curves presses it, and asks nothing.
-    desk.cx.simulate_keystrokes("tab");
-    desk.cx.simulate_keystrokes("enter");
+    desk.press("tab tab");
+    let keystroke = gpui::Keystroke::parse("enter").unwrap();
+    desk.cx.simulate_event(gpui::KeyDownEvent {
+        keystroke: keystroke.clone(),
+        is_held: false,
+        prefer_character_input: false,
+    });
+    desk.cx.simulate_event(gpui::KeyUpEvent { keystroke });
+    assert!(span(&mut desk).is_none(), "the button shows the whole time");
     assert!(!desk.has_answers());
-    desk.cx.simulate_keystrokes("escape");
-    desk.cx.run_until_parked();
     desk.press("enter");
     desk.answer();
     // An answer in place of the curves has the keys, and the curves have them after it.
@@ -188,4 +198,70 @@ fn a_run_is_asked_only_about_the_time_that_it_has(cx: &mut TestAppContext) {
     assert_eq!(all[2], said(Which::Healthy, "What changes w from 0 s to 1 s?"));
     desk.press("end");
     assert_eq!(offered(&mut desk), [said(Which::Healthy, "Why w at 1 s?")]);
+}
+
+#[gpui::test]
+fn marks_and_lines_belong_to_the_file_that_is_open(cx: &mut TestAppContext) {
+    use crate::document::{File, Shapes};
+    let model = "component bench
+  components
+    supply = foundation.electrical.sources.dc_voltage(v0 = {12, 'V'});
+    inside = divider;
+    ground = foundation.electrical.elements.reference;
+  end
+  connections
+    connect(supply.p, inside.p);
+    connect(supply.n, inside.n, ground.V);
+  end
+end
+";
+    let divider = "component divider
+  nodes
+    p = foundation.electrical.electrical;
+    n = foundation.electrical.electrical;
+  end
+  components
+    upper = foundation.electrical.elements.resistor(R = {10, 'Ohm'});
+    lower = foundation.electrical.elements.resistor(R = {2, 'Ohm'});
+  end
+  variables
+    v = {0, 'V'};
+  end
+  equations
+    v == upper.v;
+  end
+  connections
+    connect(p, upper.p);
+    connect(upper.n, lower.p);
+    connect(lower.n, n);
+  end
+end
+";
+    let mut desk = open(cx);
+    let files = [model, divider].map(File::new).to_vec();
+    let document = desk.document.clone();
+    desk.cx.update(|_, cx| {
+        document.update(cx, |own, cx| own.load(files, Shapes::default(), true, cx));
+    });
+    desk.settle();
+    assert!(desk.run().starts_with("Ended"), "{}", desk.said());
+    desk.press("end enter");
+    desk.answer();
+    let first = desk.follow("inside.v", 1.0e-3);
+    assert!(first[0].starts_with("`inside.v` is 10 V"), "{first:?}");
+    assert_eq!(desk.marks(), ["inside"]);
+    let ways = desk.shell(|own, _, cx| own.results.read(cx).why().read(cx).ways());
+    let (said, way) = ways[0].clone();
+    assert_eq!(said, "divider.scape line 14");
+    // Marks have the names of the diagram that is open.
+    desk.cx.update(|_, cx| document.update(cx, |own, cx| own.enter("inside", cx)));
+    desk.settle();
+    assert_eq!(desk.marks(), ["upper"]);
+    desk.cx.update(|_, cx| document.update(cx, |own, cx| own.up(0, cx)));
+    desk.settle();
+    assert_eq!(desk.marks(), ["inside"]);
+    desk.shell(|own, _, cx| own.hear_why(&way, cx));
+    desk.settle();
+    assert!(desk.read(|own, _| own.now().starts_with("component divider")));
+    assert!(desk.has_answers(), "the text is the same");
 }
