@@ -126,6 +126,44 @@ end
 
 After 200 ns, `output.v` is -0.866 V.
 
+## A diode as a mixer
+
+![Parts and connections](diagrams/examples.mixer_with_a_diode.svg)
+
+```scape
+component mixer_with_a_diode
+    % A diode as a mixer
+    % A signal of 2.4 GHz and an oscillator of 2.3 GHz meet at a diode. Its curve bends, so their difference of 100 MHz appears too,
+    % and a capacitor and a coil keep most of the rest away from the output. A run over time shows all of it together. The spectrum
+    % of the state that repeats, with the tones 2.4 GHz and 2.3 GHz, tells the frequencies apart.
+    %
+
+    components
+        signal = foundation.signal.sources.sine(amp = {50, 'mV'}, frequency = {2.4, 'GHz'});
+        oscillator = foundation.signal.sources.sine(amp = {1, 'V'}, frequency = {2.3, 'GHz'});
+        both = foundation.signal.arithmetic.add;
+        input = rf.port(port_number = 1);
+        back = foundation.electrical.elements.inductor(l = {20, 'nH'});
+        diode = foundation.electrical.elements.exponential_diode(I_s = {50, 'nA'}, R_s = {6, 'Ohm'});
+        short = foundation.electrical.elements.capacitor(c = {5, 'pF'});
+        stop = foundation.electrical.elements.inductor(l = {40, 'nH'});
+        output = rf.port(port_number = 2);
+    end
+
+    connections
+        connect(signal.y, both.u1);
+        connect(oscillator.y, both.u2);
+        connect(both.y, input.e);
+        connect(input.p, back.p, diode.p);
+        connect(diode.n, short.p, stop.p);
+        connect(stop.n, output.p);
+        connect(input.n, back.n, short.n, output.n, *);
+    end
+end
+```
+
+After 40 ns, `output.v` is 0.1705 V.
+
 ## A strip that matches 100 Ohm to 50 Ohm
 
 ![Parts and connections](diagrams/examples.quarter_wave_strip.svg)

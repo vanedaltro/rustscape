@@ -125,6 +125,9 @@ enum Request {
     /// Works on a search for the best design.
     #[cfg(feature = "analyses")]
     Design { action: crate::design::Action },
+    /// Asks about a radio circuit.
+    #[cfg(feature = "radio")]
+    Radio { action: crate::radio::Action },
 }
 
 /// A place in a text, in bytes of UTF-8.
@@ -246,6 +249,9 @@ pub struct Engine {
     cad: Cad,
     #[cfg(feature = "analyses")]
     pub(crate) search: Option<crate::design::Search>,
+    /// The last state that repeats.
+    #[cfg(feature = "radio")]
+    pub(crate) state: Option<rustscape::session::SteadyState>,
 }
 
 /// The name that a text defines.
@@ -296,6 +302,8 @@ impl Engine {
             cad: Cad::new(),
             #[cfg(feature = "analyses")]
             search: None,
+            #[cfg(feature = "radio")]
+            state: None,
         }
     }
 
@@ -412,6 +420,8 @@ impl Engine {
             Request::Cad { path, action } => self.cad.answer(&self.files, &path, action),
             #[cfg(feature = "analyses")]
             Request::Design { action } => self.design(action),
+            #[cfg(feature = "radio")]
+            Request::Radio { action } => self.radio(action),
         }
     }
 

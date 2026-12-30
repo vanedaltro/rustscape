@@ -16,12 +16,14 @@
 //! imports is empty. So it can reach neither the network nor the page, which
 //! `cargo xtask site` checks.
 //!
-//! # Two builds
+//! # Three builds
 //!
 //! Everybody who runs a model loads the engine. Analyses that only some need, such
 //! as the search for the best design, are in a second build with the feature
 //! `analyses`, which a page loads when somebody first asks for one, or when a
-//! model has bodies in water: only that build has the feature `water`.
+//! model has bodies in water: only that build and the next have the feature `water`.
+//! A third one with the feature `radio` has the analyses of radio circuits, with a
+//! solver of its own for states that repeat. Only questions about these load it.
 //!
 //! # What a browser does not have
 //!
@@ -36,6 +38,8 @@ mod design;
 mod editor;
 mod engine;
 mod memory;
+#[cfg(feature = "radio")]
+mod radio;
 mod reply;
 
 pub use engine::Engine;

@@ -1,0 +1,38 @@
+component fet
+    % The transistor of docs/radio-design.md without its noise
+    nodes
+        d = foundation.electrical.electrical;
+        g = foundation.electrical.electrical;
+        s = foundation.electrical.electrical;
+    end
+    parameters
+        ipk = {30, 'mA'};
+        vpk = {-0.2, 'V'};
+        slope = {2, '1/V'};
+        gds = {3, 'mS'};
+        rg = {3, 'Ohm'};
+        cgs = {0.35, 'pF'};
+        cgd = {0.03, 'pF'};
+        cds = {0.08, 'pF'};
+    end
+    variables
+        gate = {0, 'V'};
+        ig = {0, 'A'};
+        id = {0, 'A'};
+        is = {0, 'A'};
+        back = {0, 'A'};
+    end
+    branches
+        ig : g.i -> *;
+        id : d.i -> *;
+        is : * -> s.i;
+    end
+    equations
+        ig == (g.v - gate) / rg;
+        ig == cgs * der(gate - s.v) + back;
+        back == cgd * der(gate - d.v);
+        id == ipk * (1 + tanh(slope * (gate - s.v - vpk))) * tanh({3, '1/V'} * (d.v - s.v)) ...
+            + gds * (d.v - s.v) + cds * der(d.v - s.v) - back;
+        is == ig + id;
+    end
+end

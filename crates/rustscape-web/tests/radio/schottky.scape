@@ -1,0 +1,23 @@
+component schottky < foundation.electrical.branch
+    % The diode of docs/radio-design.md
+    parameters
+        is = {5e-8, 'A'};
+        rs = {6, 'Ohm'};
+        vt = {0.027158, 'V'};
+        cjo = {0.18, 'pF'};
+        vj = {0.35, 'V'};
+    end
+    variables
+        u = {0, 'V'};
+        q = {0, 'C'};
+    end
+    equations
+        v == u + rs * i;
+        i == is * (exp(u / vt) - 1) + {1e-12, '1/Ohm'} * u + der(q);
+        if u < 0.5 * vj
+            q == 2 * cjo * vj * (1 - sqrt(1 - u / vj));
+        else
+            q == 2 * cjo * vj * (1 - sqrt(0.5)) + cjo / 0.5^1.5 * (0.25 * (u - 0.5 * vj) + 0.25 / vj * (u^2 - 0.25 * vj^2));
+        end
+    end
+end

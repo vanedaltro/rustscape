@@ -1,0 +1,22 @@
+component mixer
+    % From 2.4 GHz to 100 MHz with one diode
+    inputs
+        waves = {0, 'V'}; % the signal and the oscillator
+    end
+    components(ExternalAccess = observe)
+        input = rf.port(port_number = 1);
+        back = foundation.electrical.elements.inductor(l = {20, 'nH'});
+        diode = schottky;
+        short = foundation.electrical.elements.capacitor(c = {5, 'pF'});
+        stop = foundation.electrical.elements.inductor(l = {40, 'nH'});
+        output = rf.port(port_number = 2);
+        ground = foundation.electrical.elements.reference;
+    end
+    connections
+        connect(waves, input.e);
+        connect(input.p, back.p, diode.p);
+        connect(diode.n, short.p, stop.p);
+        connect(stop.n, output.p);
+        connect(input.n, back.n, short.n, output.n, ground.V);
+    end
+end

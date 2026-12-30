@@ -5,10 +5,12 @@ import { Engine, lacks, needed } from './engine.js';
 /** How long the engine works before it looks whether it should stop. */
 const PART = 40;
 
-/** The engine that has everything. The model editor starts a worker of this name for its analyses. */
+/** The larger engine, which also has the parts for water. */
 const LARGER = 'analyses.wasm';
-/** Whether this is the engine now. A model with bodies in water needs it too. */
-let larger = self.name === 'analyses';
+/** The engines that the model editor asks for with the name of the worker: for its analyses, and for radio circuits. */
+const NAMED = { analyses: LARGER, radio: 'radio.wasm' };
+/** Whether the engine now is one of these. All of them have the parts for water. */
+let larger = Object.hasOwn(NAMED, self.name);
 
 let engine, known;
 /** The engine that has the last run. Another one may have taken its place for a new text. */
@@ -31,7 +33,7 @@ const fetched = async (path) => {
 /** Loads the engine once, and the packages that a text uses, or all without a text. */
 async function prepare(text) {
   if (!engine) {
-    const [found, file] = await Promise.all([fetched('examples.json'), fetched(larger ? LARGER : 'engine.wasm')]);
+    const [found, file] = await Promise.all([fetched('examples.json'), fetched(NAMED[self.name] ?? 'engine.wasm')]);
     known = (await found.json()).packages;
     engine = await Engine.load(file);
   }

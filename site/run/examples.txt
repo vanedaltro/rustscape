@@ -68,6 +68,7 @@ Radio circuits
 packs/rf/examples/matching_network.scape
 packs/rf/examples/echoes_on_a_line.scape
 packs/rf/examples/crosstalk_of_two_lines.scape
+packs/rf/examples/mixer_with_a_diode.scape
 
 Control and robots
 crates/rustscape-lang/library/examples/signal/position_control.scape

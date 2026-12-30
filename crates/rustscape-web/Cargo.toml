@@ -17,6 +17,9 @@ crate-type = ["cdylib", "rlib"]
 analyses = ["serde_json/float_roundtrip"]
 # Bodies in water. Without it, an answer says that the engine lacks them.
 water = ["rustscape/water"]
+# Radio circuits: S-parameters between ports, and states that repeat. They have a
+# build of their own, since the solver for these states is large.
+radio = ["rustscape/periodic", "rustscape/rf"]
 
 [dependencies]
 rustscape.workspace = true

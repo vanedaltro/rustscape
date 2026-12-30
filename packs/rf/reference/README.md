@@ -30,4 +30,5 @@ Licence: MIT
 - [Crosstalk between two coupled lines](examples.md#crosstalk-between-two-coupled-lines)
 - [Echoes on a line that does not match](examples.md#echoes-on-a-line-that-does-not-match)
 - [Matching network from 50 Ohm to 200 Ohm](examples.md#matching-network-from-50-ohm-to-200-ohm)
+- [A diode as a mixer](examples.md#a-diode-as-a-mixer)
 - [A strip that matches 100 Ohm to 50 Ohm](examples.md#a-strip-that-matches-100-ohm-to-50-ohm)

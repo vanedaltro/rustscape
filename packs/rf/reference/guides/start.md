@@ -21,6 +21,7 @@ A [`port`](../rf.md#port) is a source with a resistance over time, so a model wi
 | `crosstalk_of_two_lines` | What a step on one conductor does to its neighbour |
 | `echoes_on_a_line` | A step that travels to and fro on a line that does not match |
 | `matching_network` | A coil and a capacitor that match 200 ohms to 50 ohms at 100 MHz |
+| `mixer_with_a_diode` | The difference of two frequencies at a diode, for the spectrum of a state that repeats |
 | `quarter_wave_strip` | A strip on a board that matches 100 ohms to 50 ohms at 5 GHz |
 
 ## The parts
