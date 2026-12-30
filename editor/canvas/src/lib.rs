@@ -35,8 +35,9 @@ impl Corner {
 
 /// Points of a picture with their depth, from the upper left corner.
 pub struct Canvas {
+    /// In points.
     pub width: usize,
-    /// In points, as the width.
+    /// The same downwards.
     pub height: usize,
     /// Red, green and blue.
     pub colors: Vec<[f32; 3]>,
@@ -53,13 +54,30 @@ pub struct Fill {
     pub lines: f32,
 }
 
-/// How much of a line is at a place `at` that is `wide` from the next point.
-fn line(at: f32, wide: f32) -> f32 {
-    // The remainder of a division would take most of the time of a picture with water.
-    let far = (at - (at + 0.5).floor()).abs() / wide.max(1e-6);
-    // Lines that stand too close together vanish.
-    (1.0 - far).max(0.0) * (1.0 - 2.0 * wide).clamp(0.0, 1.0)
+/// The larger one of two numbers. In a browser, `f32::max` is a call that also looks for
+/// what is no number, and here it would take a large part of the time.
+const fn larger(a: f32, b: f32) -> f32 {
+    if a > b { a } else { b }
 }
+
+/// How much of a line is at a place `here` on a surface. The place times the depth has
+/// the first plane, and the depth, one over which is `whole`, has the second one.
+#[inline]
+fn line(here: f32, whole: f32, place: Plane, depth: Plane) -> f32 {
+    // How far the next points are, to the right and below.
+    let wide = ((place.0 - here * depth.0).abs() + (place.1 - here * depth.1).abs()) * whole;
+    // The remainder of a division would take most of the time of a picture with water.
+    let far = (here - (here + 0.5).floor()).abs();
+    // Lines that stand too close together vanish, and most points have none.
+    if far >= wide || wide >= 0.5 {
+        return 0.0;
+    }
+    (1.0 - far / wide) * (1.0 - 2.0 * wide)
+}
+
+/// A value that is straight in the picture: how it grows to the right and downwards, and
+/// what it is at the corner.
+type Plane = (f32, f32, f32);
 
 impl Canvas {
     /// An empty picture.
@@ -133,7 +151,7 @@ impl Canvas {
             for column in from..to.min(self.width) {
                 #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
                 let x = column as f32 + 0.5;
-                let at = |own: (f32, f32, f32)| own.0 * x + own.1 * y + own.2;
+                let at = |own: Plane| own.0 * x + own.1 * y + own.2;
                 let near = at(depth);
                 let index = start + column;
                 if near <= self.depths[index] {
@@ -142,16 +160,10 @@ impl Canvas {
                 self.depths[index] = near;
                 let mut bright = at(light);
                 if fill.lines > 0.0 {
-                    // The place on the surface here, and how far the next points are.
                     let whole = 1.0 / near;
-                    let part = |own: (f32, f32, f32)| {
-                        let here = at(own) * whole;
-                        let next = own.0 - here * depth.0;
-                        let below = own.1 - here * depth.1;
-                        (here, (next.abs() + below.abs()) * whole)
-                    };
-                    let mark = own.map(part).map(|(at, wide)| line(at, wide));
-                    bright *= 1.0 - 0.4 * mark[0].max(mark[1]);
+                    let one = line(at(own[0]) * whole, whole, own[0], depth);
+                    let other = line(at(own[1]) * whole, whole, own[1], depth);
+                    bright *= 1.0 - 0.4 * larger(one, other);
                 }
                 let below = &mut self.colors[index];
                 for (own, color) in below.iter_mut().zip(fill.color) {

@@ -357,6 +357,7 @@ impl Staged for MotionView {
 
     fn picture(&mut self, bounds: Bounds<Pixels>, window: &mut Window) -> Option<Arc<RenderImage>> {
         let scene = self.there()?.clone();
+        self.stage.moves = self.playing || scene.is_live();
         self.stage.picture(&scene, (self.time, self.follow), Vec::new(), bounds, window)
     }
 }
