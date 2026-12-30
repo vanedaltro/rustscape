@@ -301,8 +301,9 @@ mod tests {
                         clippy::cast_sign_loss,
                         reason = "in the picture"
                     )]
-                    let at =
-                        |part: f32, size: usize| ((part + 1.0) / 2.0 * small(count(size))) as usize;
+                    let at = |part: f32, size: usize| {
+                        (f32::midpoint(part, 1.0) * small(count(size))) as usize
+                    };
                     let index = 4 * (at(-up, height) * width + at(right, width));
                     assert!(dry[index + 2] > 60, "no pole at {x}, {y}, {z}");
                     dry[index..index + 4] != wet[index..index + 4]
