@@ -119,6 +119,14 @@ fn a_marker_says_what_a_port_reflects(cx: &mut TestAppContext) {
     desk.cx.simulate_click(middle, Modifiers::default());
     assert_eq!(desk.at_radio(|own, _, _| own.row), 2);
 
+    // A name that somebody looked for goes with the model that had it.
+    desk.at_radio(|own, window, cx| {
+        own.search.update(cx, |own, cx| own.set_value("coil", window, cx));
+        let text = own.text(cx);
+        own.take(&text, window, cx);
+        assert_eq!(own.search.read(cx).value(), "");
+    });
+
     // The question goes with the model.
     let shell = desk.shell.clone();
     let kept = desk.cx.update(|_, cx| shell.update(cx, |own, cx| own.work(cx)));

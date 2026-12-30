@@ -258,6 +258,8 @@ impl RadioView {
         self.fields = Self::fields(&question, window, cx);
         self.chosen = question;
         self.trouble = [None, None];
+        // A name from another model would leave its list empty.
+        self.search.update(cx, |own, cx| own.set_value("", window, cx));
         (self.network, self.state, self.spectrum) = (None, None, None);
         (self.inputs, self.asked, self.told) = (Rc::default(), None, false);
         self.look(cx);

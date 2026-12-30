@@ -2215,15 +2215,18 @@ def spectrum(visit):
     visit.picture("s3-current")
 
     # Somebody who does not want to wait gives up, and the next answer comes from a new engine.
-    own.write(TONE, "2.4 GHz", "2.3 GHz", "12,20", "32")
+    own.write(TONE, "2.4 GHz", "2.3 GHz", "11,22", "33")
+    computed = len(own.said("find"))
     before = page.evaluate("seen.said.length")
     own.mouse.click(*COMPUTE)
     visit.until("(before) => seen.said.slice(before).some((own) => own.do === 'ask' && own.request.includes('\"find\"'))", before)
-    own.click(GIVE_UP)
+    own.mouse.click(*GIVE_UP)
     visit.picture("s4-given-up")
+    assert len(own.said("find")) == computed, "it was computed before somebody could give up"
     own.write(TONE, "2.4 GHz", "2.3 GHz", "", "")
     # The question that was given up has no answer, so the next one counts as the second.
-    found = own.compute("find")[1]
+    asked, found = own.compute("find")
+    assert asked["action"]["harmonics"] == "" and len(own.said("find")) == computed + 1, asked
     assert found["kept"] == 57 and any("harmonics" in one["text"] for one in found["messages"]), found
     own.click(MESSAGES)
     visit.picture("s5-warning")
