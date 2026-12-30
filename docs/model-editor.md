@@ -24,7 +24,8 @@ The text has all of this too: each part has its line below `components`, and eac
 - **Parameters:** a field for each parameter of the selected part, with its unit and what it means.
 - **Runs:** curves grouped by unit, the last value of each variable, and messages that lead to their place. The wheel zooms the curves. Tolerances, method, fixed step and recording interval have fields of their own. A long run does not stop you from editing, and can be ended.
 - **Energy:** what each part stored, turned into heat and passed on.
-- **Motion:** the bodies of a mechanism, to play, turn and follow, joined with the time of the curves.
+- **Motion:** the bodies of a mechanism, to play, turn and follow, joined with the time of the curves. For bodies in water, it shows [the surface of the sea](water.md#the-sea-in-a-picture) and mooring lines; **Sea** hides the water.
+- **Radio circuits:** [S-parameters](#radio-circuits) as curves and on a Smith chart, and the spectrum of a state that repeats.
 - **While a run goes on:** its curves grow and its bodies move. You can [pause it, slow it down and change its inputs](#while-a-run-goes-on).
 - **Parts from CAD files:** a drawing becomes a mechanism, with masses, joints and its real shapes. [Below](#parts-from-cad-files) is how.
 - **Faults:** for the selected part, [how it fails](faults.md), when, and how strongly. The curve with the fault is drawn beside the healthy one. This belongs to the window and does not change the text.
@@ -63,6 +64,27 @@ With two goals, you get a curve of compromises: designs of which none is better 
 - **Take it into the text** writes all values of the design into the model, as one step for undo. An input has its value from outside and not from the text, and a part inside another part has a text of its own; the editor says so and changes nothing.
 
 The question belongs to the model: the browser keeps it, a link has it, and a file that you save becomes a `.zip` with it. **Save the question** gives it alone, for `rustscape optimise model.scape --problem model.json --stop "3 s"`. **File**, then **Open**, takes such a file, also without a model for the one that is open. It asks before it replaces a question that you did not save. Choices between parts with several values each are written in that file and not here, but the editor shows them and searches with them.
+
+## Radio circuits
+
+**Radio**, in the line at the top, takes the place of the diagram and has two pages. Their numbers are those of [`rustscape radio`](radio.md) and [`rustscape periodic`](periodic.md).
+
+**S-parameters** need a model with [ports](radio.md#a-matching-network), such as the example of a matching network. Write the lowest and the highest frequency and how many points there are, with equal steps or in each decade, and choose **Compute** or press Enter in a field. You see:
+
+- the sizes in decibels and the phases of the elements that you choose above the curves, up to five at once. The picture ends 120 dB below the largest value, because less is mostly rounding; the marker says the number.
+- a **Smith chart** with what comes back at each port. The middle of the chart is the reference of that port, and the lines belong to resistances and reactances divided by it.
+- for two ports, the stability K and mu, and the gains MAG and MSG. Values above 10 leave the picture, since they say only that the circuit is stable.
+- for two ports, the noise figure and the least possible one, if you choose **Noise figure**.
+
+The marker is the same in all pictures. Click a curve or the Smith chart to move it, or use the keys. It says the frequency, each element, and for reflections the impedance at the port and the standing wave ratio VSWR.
+
+**Spectrum** looks for the state that repeats, as in an amplifier or a mixer. Write the frequency with which the sources of the model repeat, and a second one if there are two signals. **Harmonics** and **Order** say how many products are kept; if they are too few, a message says so. An input has a constant value unless you give it a wave with **Wave for an input**: a peak, a frequency, a phase in degrees, and a mean value, which is 0 in the unit of the input if you write none. The means of several waves for one input add up. The example of a diode as a mixer has both waves in the model, so 2.4 GHz and 2.3 GHz are enough. Then choose a variable from the list. The table has the peaks and phases of its lines, where `1,-1` is the first frequency less the second. A phase belongs to a cosine. Lines below one part in 100 million of the largest one are left out. With two tones, **Only near the tones** shows what lies beside them, such as the third order products of two signals that are close together.
+
+If the text or the question was changed since, the view says so. What does not fit is said there and below **Messages**, with its place if it is in the text. **Give up** ends what takes too long.
+
+The browser keeps the question with your work, and a link has it. A saved file does not, and a change of the question is no change of the model.
+
+The command line does more: Touchstone files, other parameters than S, group delay, other temperatures, oscillators, gains, powers and waveforms over a period. Models here cannot use netlists of SPICE or Verilog-A, so the transistor and the diode of [Designing radio circuits](radio-design.md) would have to be written in Scape.
 
 ## Parts from CAD files
 
@@ -104,6 +126,8 @@ On a Mac, use Cmd where the table says Ctrl, except for proposals.
 | Diagram | Delete or Backspace | Remove what is selected |
 | Diagram | + and -, 0 | Larger, smaller, show everything |
 | Diagram | Escape | End what the mouse does, or select nothing |
+| Pictures of radio circuits | Left, right | Move the marker by one frequency, and with Shift by ten |
+| Pictures of radio circuits | Home, End | Move the marker to the first or the last frequency |
 
 In the diagram, the wheel moves the view, and with Ctrl it zooms. Dragging with the right or the middle button moves the view too. Dragging from an empty place selects what is inside the frame, and Shift adds to a selection.
 
@@ -123,7 +147,7 @@ The program for the desktop contains the engine and all packages, and needs no n
 
 ## Browsers, phones and screen readers
 
-The page needs WebGPU or WebGL 2, which current versions of Chrome, Firefox and Safari have. It loads about 5 MB for the editor and 3 MB for the engine, and only when you open it; no other page of the site loads any of it. The search for the best design and models with [bodies in water](multibody.md#bodies-in-water) need a larger engine with another 3 MB, which is loaded when you first open **Best design** or such a model.
+The page needs WebGPU or WebGL 2, which current versions of Chrome, Firefox and Safari have. It loads about 5 MB for the editor and 3 MB for the engine, and only when you open it; no other page of the site loads any of it. The search for the best design and models with [bodies in water](multibody.md#bodies-in-water) need a larger engine with another 3 MB, which is loaded when you first open **Best design** or such a model. Questions about [radio circuits](#radio-circuits) have an engine of their own, also with 3 MB, which is loaded with the first **Compute** or the first wave for an input.
 
 It is made for a computer with a mouse or a touchpad. On a phone, and in a window narrower than 700 pixels, it loads nothing large at first: it says that it needs more room, and offers the page with the text editor. You can still open it there. Touch was not tried.
 

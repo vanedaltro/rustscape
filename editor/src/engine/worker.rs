@@ -96,9 +96,11 @@ impl Worker {
         });
         let options = WorkerOptions::new();
         options.set_type(WorkerType::Module);
-        if kind == Kind::Analyses {
-            // The worker loads the engine that belongs to its name.
-            options.set_name("analyses");
+        // The worker loads the engine that belongs to its name.
+        match kind {
+            Kind::Usual => {}
+            Kind::Analyses => options.set_name("analyses"),
+            Kind::Radio => options.set_name("radio"),
         }
         let worker = web_sys::Worker::new_with_options(PLACE, &options).ok();
         if worker.is_none() {

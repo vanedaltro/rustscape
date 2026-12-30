@@ -5,6 +5,8 @@ use std::cell::{Cell, RefCell};
 
 use serde::Deserialize;
 
+use super::water::{Sea, Strand};
+
 /// Three numbers: a place in metres or a direction.
 pub type Vector = [f32; 3];
 /// A turn as a quaternion `i`, `j`, `k`, `w`.
@@ -166,6 +168,20 @@ struct Film {
     times: Vec<f64>,
     /// For each moment those of all bodies.
     poses: Vec<Pose>,
+    /// For each moment the points of all lines without their ends.
+    bends: Vec<Vector>,
+}
+
+impl Film {
+    /// The last moment that is not after a time, and how far it is to the next one, from
+    /// 0 to 1.
+    fn row(&self, time: f64) -> (usize, f32) {
+        let row = self.times.partition_point(|own| *own <= time).saturating_sub(1);
+        let Some(next) = self.times.get(row + 1) else { return (row, 0.0) };
+        #[expect(clippy::cast_possible_truncation, reason = "a share")]
+        let share = ((time - self.times[row]) / (next - self.times[row])).clamp(0.0, 1.0) as f32;
+        (row, share)
+    }
 }
 
 /// The most moments of a run that goes on. After that, every second one goes.
@@ -178,6 +194,10 @@ pub struct Scene {
     film: RefCell<Film>,
     live: Cell<bool>,
     pub bodies: Vec<Body>,
+    /// The surface of the water, if the bodies are in the sea.
+    pub sea: Option<Sea>,
+    /// The mooring lines.
+    pub strands: Vec<Strand>,
 }
 
 /// Bytes from a text in base 64.
@@ -258,15 +278,49 @@ fn places_of(text: &str) -> Option<Vec<Pose>> {
 }
 
 #[derive(Deserialize)]
+struct RawSea {
+    waves: String,
+    soft_start: f64,
+}
+
+impl RawSea {
+    fn read(&self) -> Option<Sea> {
+        let all = numbers(&self.waves, f64::from_le_bytes)?;
+        let (waves, rest) = all.as_chunks::<5>();
+        let own = Sea { waves: waves.to_vec(), soft_start: self.soft_start };
+        rest.is_empty().then_some(own)
+    }
+}
+
+/// What does not change during a run.
+#[derive(Deserialize)]
 struct RawBodies {
     bodies: Vec<RawBody>,
+    #[serde(default)]
+    sea: Option<RawSea>,
+    #[serde(default)]
+    strands: Vec<Strand>,
+}
+
+impl RawBodies {
+    /// All of it, without any moment.
+    fn read(self) -> Option<Scene> {
+        let bodies = self.bodies.iter().map(RawBody::read).collect::<Option<Vec<_>>>()?;
+        let sea = self.sea.map(|own| own.read().ok_or(())).transpose().ok()?;
+        let is_there = |own: &(usize, Vector)| own.0 < bodies.len();
+        let whole = self.strands.iter().flat_map(|own| &own.ends).all(is_there);
+        whole.then(|| Scene { bodies, sea, strands: self.strands, ..Scene::default() })
+    }
 }
 
 #[derive(Deserialize)]
 struct Raw {
     times: String,
     poses: String,
-    bodies: Vec<RawBody>,
+    #[serde(default)]
+    bends: String,
+    #[serde(flatten)]
+    still: RawBodies,
 }
 
 impl Facets {
@@ -286,16 +340,23 @@ impl Scene {
     pub fn read(text: &str) -> Result<Self, String> {
         let raw: Raw = serde_json::from_str(text)
             .map_err(|problem| format!("The motion could not be read: {problem}"))?;
-        Self::made(&raw).ok_or_else(|| "The motion could not be read".to_owned())
+        Self::made(raw).ok_or_else(|| "The motion could not be read".to_owned())
     }
 
-    fn made(raw: &Raw) -> Option<Self> {
+    fn made(raw: Raw) -> Option<Self> {
         let times = numbers(&raw.times, f64::from_le_bytes)?;
         let poses = places_of(&raw.poses)?;
-        let bodies = raw.bodies.iter().map(RawBody::read).collect::<Option<Vec<_>>>()?;
-        let whole = !times.is_empty() && poses.len() == times.len() * bodies.len();
-        let film = RefCell::new(Film { times, poses });
-        whole.then_some(Self { film, live: Cell::new(false), bodies })
+        let bends = triples(&raw.bends, f32::from_le_bytes)?;
+        let own = raw.still.read()?;
+        let whole = !times.is_empty()
+            && poses.len() == times.len() * own.bodies.len()
+            && bends.len() == times.len() * own.bends();
+        whole.then_some(Self { film: RefCell::new(Film { times, poses, bends }), ..own })
+    }
+
+    /// How many points all lines have between their ends.
+    fn bends(&self) -> usize {
+        self.strands.iter().map(|own| own.between).sum()
     }
 
     /// The bodies of a run that goes on, from `Simulation::shapes` of the
@@ -303,15 +364,19 @@ impl Scene {
     pub fn begin(text: &str) -> Result<Self, String> {
         let raw: RawBodies = serde_json::from_str(text)
             .map_err(|problem| format!("The bodies could not be read: {problem}"))?;
-        let bodies = raw.bodies.iter().map(RawBody::read).collect::<Option<_>>();
-        let bodies = bodies.ok_or_else(|| "The bodies could not be read".to_owned())?;
-        Ok(Self { film: RefCell::default(), live: Cell::new(true), bodies })
+        let own = raw.read().ok_or_else(|| "The bodies could not be read".to_owned())?;
+        Ok(Self { live: Cell::new(true), ..own })
     }
 
-    /// Adds the places of all bodies at a moment, as the engine gives them.
-    /// Those that do not fit are left out.
-    pub fn add(&self, time: f64, places: &str) {
+    /// Adds the places of all bodies at a moment and the points of all lines, as the
+    /// engine gives them. Those that do not fit are left out.
+    pub fn add(&self, time: f64, places: &str, bends: &str) {
         let Some(new) = places_of(places).filter(|own| own.len() == self.bodies.len()) else {
+            return;
+        };
+        let count = self.bends();
+        let Some(points) = triples(bends, f32::from_le_bytes).filter(|own| own.len() == count)
+        else {
             return;
         };
         let mut film = self.film.borrow_mut();
@@ -320,8 +385,11 @@ impl Scene {
         }
         let kept = film.times.len() * self.bodies.len();
         film.poses.truncate(kept);
+        let kept = film.times.len() * count;
+        film.bends.truncate(kept);
         film.times.push(time);
         film.poses.extend(new);
+        film.bends.extend(points);
         if film.times.len() > MOST {
             let (count, last) = (self.bodies.len().max(1), film.times.len() - 1);
             let stays = |moment: usize| moment.is_multiple_of(2) || moment == last;
@@ -329,6 +397,8 @@ impl Scene {
             film.times.retain(|_| moment.next().is_some_and(stays));
             let mut place = 0..;
             film.poses.retain(|_| place.next().is_some_and(|own: usize| stays(own / count)));
+            let (count, mut place) = (self.bends().max(1), 0..);
+            film.bends.retain(|_| place.next().is_some_and(|own: usize| stays(own / count)));
         }
     }
 
@@ -350,8 +420,8 @@ impl Scene {
     /// Bodies that do not move.
     #[cfg(test)]
     pub fn still(bodies: Vec<Body>, poses: Vec<Pose>) -> Self {
-        let film = RefCell::new(Film { times: vec![0.0], poses });
-        Self { film, live: Cell::new(false), bodies }
+        let film = RefCell::new(Film { times: vec![0.0], poses, bends: Vec::new() });
+        Self { film, bodies, ..Self::default() }
     }
 
     /// The first thing that somebody sees who looks from a place in a direction.
@@ -393,13 +463,32 @@ impl Scene {
     /// Where all bodies are at a time.
     pub fn poses_at(&self, time: f64) -> Vec<Pose> {
         let film = self.film.borrow();
-        let row = film.times.partition_point(|own| *own <= time).saturating_sub(1);
+        let (row, share) = film.row(time);
         let own = self.poses_of(&film, row);
-        let Some(next) = film.times.get(row + 1) else { return own.to_vec() };
-        #[expect(clippy::cast_possible_truncation, reason = "a share")]
-        let share = ((time - film.times[row]) / (next - film.times[row])).clamp(0.0, 1.0) as f32;
+        if share == 0.0 {
+            return own.to_vec();
+        }
         let mix = |(a, b): (&Pose, &Pose)| a.between(*b, share);
         own.iter().zip(self.poses_of(&film, row + 1)).map(mix).collect()
+    }
+
+    /// The points of all lines at a time with their ends, which move with the bodies.
+    pub fn strung(&self, time: f64, poses: &[Pose]) -> Vec<Vec<Vector>> {
+        let (film, count) = (self.film.borrow(), self.bends());
+        let (row, share) = film.row(time);
+        let points = |row: usize| film.bends.get(row * count..(row + 1) * count);
+        let Some(first) = points(row) else { return Vec::new() };
+        let second = points(row + 1).filter(|_| share > 0.0).unwrap_or(first);
+        let mut inner = first.iter().zip(second).map(|(a, b)| plus(*a, minus(*b, *a), share));
+        let end = |(body, place): (usize, Vector)| {
+            let pose = poses.get(body)?;
+            Some(plus(pose.turned(place), pose.place, 1.0))
+        };
+        let line = |own: &Strand| {
+            let between: Vec<Vector> = inner.by_ref().take(own.between).collect();
+            end(own.ends[0]).into_iter().chain(between).chain(end(own.ends[1])).collect()
+        };
+        self.strands.iter().map(line).collect()
     }
 
     /// The middle and the size of everything that moves, over the whole time.
@@ -498,17 +587,50 @@ mod tests {
             packed(&[one.clone(), one].concat())
         };
         for moment in 0..10_000_u16 {
-            own.add(f64::from(moment), &places(f32::from(moment)));
+            own.add(f64::from(moment), &places(f32::from(moment)), "");
         }
         assert!((1000..=MOST).contains(&own.len()), "{}", own.len());
         assert_eq!(own.ends(), (0.0, 9999.0));
         assert_eq!(own.poses_at(9999.0)[1].place[0], 9999.0);
         assert!((own.poses_at(5000.5)[0].place[0] - 5000.5).abs() < 0.01);
         // The same moment again replaces it, and nonsense changes nothing.
-        own.add(9999.0, &places(1.0));
-        own.add(20_000.0, "AAAA");
+        own.add(9999.0, &places(1.0), "");
+        own.add(20_000.0, "AAAA", "");
+        own.add(20_000.0, &places(1.0), &places(1.0));
         assert_eq!((own.ends().1, own.poses_at(1e9)[0].place[0]), (9999.0, 1.0));
         assert!(own.is_live() && Scene::begin("{}").is_err());
+    }
+
+    /// Two bodies on their way, a line with one point between them, and one wave.
+    #[test]
+    fn a_line_goes_with_its_bodies() {
+        let place = |x: f32| [x, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0].map(f32::to_le_bytes).concat();
+        let point = |x: f32| packed(&[x, 5.0, -1.0].map(f32::to_le_bytes).concat());
+        let two = |x: f32| packed(&[place(x), place(x + 10.0)].concat());
+        let wave = packed(&[0.5, 2.0, 0.0, 0.1, 0.0].map(f64::to_le_bytes).concat());
+        let body = r#"{"name":"a","radius":1,"facets":[]}"#;
+        let line = r#"{"name":"l","diameter":0.1,"color":[1,1,1,1],
+            "ends":[[0,[0,0,2]],[1,[1,0,0]]],"between":1}"#;
+        let sea = format!(r#"{{"waves":"{wave}","soft_start":3.5}}"#);
+        let own = Scene::begin(&format!(
+            r#"{{"bodies":[{body},{body}],"sea":{sea},"strands":[{line}]}}"#
+        ))
+        .unwrap();
+        let water = own.sea.as_ref().unwrap();
+        assert_eq!((&*water.waves, water.soft_start), (&[[0.5, 2.0, 0.0, 0.1, 0.0]][..], 3.5));
+        own.add(0.0, &two(0.0), &point(4.0));
+        own.add(1.0, &two(7.0), &point(7.0));
+        // A moment again, and one without the points.
+        own.add(1.0, &two(1.0), &point(6.0));
+        own.add(2.0, &two(1.0), "");
+        assert_eq!(own.len(), 2);
+        let at = |time: f64| own.strung(time, &own.poses_at(time));
+        assert_eq!(at(0.0), [[[0.0, 0.0, 2.0], [4.0, 5.0, -1.0], [11.0, 0.0, 0.0]]]);
+        assert_eq!(at(0.5), [[[0.5, 0.0, 2.0], [5.0, 5.0, -1.0], [11.5, 0.0, 0.0]]]);
+        assert_eq!(at(9.0), [[[1.0, 0.0, 2.0], [6.0, 5.0, -1.0], [12.0, 0.0, 0.0]]]);
+        // A line at a body that is not there.
+        let wrong = format!(r#"{{"bodies":[{body}],"strands":[{line}]}}"#);
+        assert!(Scene::begin(&wrong).is_err());
     }
 
     #[test]

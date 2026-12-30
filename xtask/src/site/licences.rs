@@ -161,7 +161,8 @@ pub fn text() -> Result<String, String> {
     let begin = "Licences of what this site serves\n\nThe pages, the engine and the models are part of \
                  rustscape, whose licence comes first. The engine also contains the crates and the \
                  page uses the fonts that follow.\n";
-    let parts = notices("Cargo.toml", "rustscape-web", "", TARGET)?;
+    // All engines together.
+    let parts = notices("Cargo.toml", "rustscape-web", "analyses,radio,water", TARGET)?;
     if let Some((names, _)) = parts.iter().find(|own| own.1.starts_with(WITHOUT)) {
         return Err(format!("{names}: in the engine but without a file with a licence"));
     }
@@ -320,6 +321,7 @@ mod tests {
             "The rustscape contributors",
             "The Rust Project Contributors",
             "\nlibm ",
+            "ohmic-engine ",
             "fonts/archivo-licence.txt",
             "SIL OPEN FONT LICENSE",
         ] {

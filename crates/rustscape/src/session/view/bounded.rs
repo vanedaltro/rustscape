@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use super::{
     MOMENTS, PAGE, PLACES, Simulation, ViewOptions, distinct, doubles, length, numbers, page,
-    singles, wrong,
+    singles, water, wrong,
 };
 use crate::session::Outcome;
 use crate::{Facets, Figure};
@@ -124,8 +124,9 @@ impl Simulation {
     ///
     /// The page sends the message `ready` to the page around it. Then it accepts
     /// objects from there: `places` is an `ArrayBuffer` with the numbers of
-    /// [`Picture::to_json`](crate::session::Picture::to_json), and `dark` says
-    /// whether it is on a dark page.
+    /// [`Picture::to_json`](crate::session::Picture::to_json), `time` is the time in
+    /// seconds, which the waves of a sea need, and `dark` says whether it is on a dark
+    /// page. Mooring lines are not drawn.
     ///
     /// # Errors
     ///
@@ -143,13 +144,15 @@ impl Simulation {
         let mut fixed = PAGE.len() + 500 + figures.len() * 200;
         loop {
             let boxes = simpler(&facets, &mut shapes, bytes.saturating_sub(fixed));
-            let data = json!({
+            let mut data = json!({
                 "stage": true,
                 "times": doubles(&[self.time()]),
                 "poses": singles(numbers(&places)),
                 "bodies": self.bodies(2.0 * reach, &boxes),
                 "plots": []
             });
+            // The messages have no places of lines.
+            water::add(&mut data, &self.model().inner().model().scenes, &[]);
             let page = page(self.model().name(), "", &data);
             if page.len() <= bytes {
                 let left_out = replaced(&facets, &boxes).into_iter().collect();
@@ -188,9 +191,14 @@ impl Simulation {
         let points = (bytes / 4 / 22 / curves.max(1)).clamp(50, MOMENTS);
         let plots = Value::Array(self.plots(&options.plots, points)?);
 
-        let frame = packed_size(28 * count) + 12;
+        let strands = self.strands_recorded();
+        let bends = water::needed(&strands).count();
+        let frame = packed_size(28 * count) + packed_size(4 * bends) + 12;
         let names: usize = figures.iter().map(|(name, _)| 2 * name.len() + 80).sum();
         let fixed = PAGE.len() + 4 * title.len() + plots.to_string().len() + names + 200;
+        let mut extra = json!({});
+        water::add(&mut extra, &self.model().inner().model().scenes, &strands);
+        let fixed = fixed + extra.to_string().len();
         let facets: Vec<(&str, &Facets)> = figures
             .iter()
             .flat_map(|(name, own)| own.facets.iter().map(move |facet| (&**name, facet)))

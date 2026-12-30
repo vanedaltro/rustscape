@@ -82,6 +82,7 @@ button, select { font: inherit; color: inherit; background: var(--page); border:
 <label id="speeds">Speed <select id="speed"></select></label>
 <label id="pacing" hidden>Pace <select id="pace"></select></label>
 <button id="halt" type="button" hidden>Stop</button>
+<label id="water" hidden><input id="sea" type="checkbox" checked> Sea</label>
 <label id="following">Follow <select id="follow"></select></label>
 <button id="reset" type="button">Reset view</button>
 </footer>
@@ -99,6 +100,10 @@ const wholes = (text) => new Uint32Array(bytes(text).buffer);
 let times = doubles(data.times);
 let poses = singles(data.poses);
 const bodies = data.bodies;
+/** Points of lines that bend: for each moment those of all lines, without their ends. */
+let bends = singles(data.bends ?? "");
+const strands = data.strands ?? [];
+const waves = doubles(data.sea?.waves ?? "");
 let first = times[0], last = times[times.length - 1];
 /** What is there only while the run goes on: when it stops, its pace and inputs. */
 let live = data.live;
@@ -140,7 +145,7 @@ function pose(body, frame, share) {
 const canvas = $("scene");
 const gl = canvas.getContext("webgl2", { antialias: true, alpha: true, preserveDrawingBuffer: true });
 const camera = { yaw: 0, pitch: 0, distance: 1, target: [0, 0, 0] };
-let size = 1, middle = [0, 0, 0], parts = [], place = null, dirty = true;
+let size = 1, middle = [0, 0, 0], parts = [], solid = null, place = null, dirty = true;
 
 const VERTEX = `#version 300 es
 in vec3 point; in vec3 normal;
@@ -170,9 +175,35 @@ void main() {
   shown = vec4(c * color.a, color.a);
 }`;
 
-function prepare() {
+// Water covers much of the picture, so most of its work is done for points and not for each
+// pixel. Its light shows slopes three times as steep as they are, or nobody would see long
+// waves. It has no edge: what is far away fades.
+const SEA_VERTEX = `#version 300 es
+in vec3 point; in vec3 normal;
+uniform vec3 shift; uniform mat4 look; uniform float edge;
+out vec2 own; out float light; out float fade;
+void main() {
+  vec3 at = point + shift, n = normalize(vec3(3.0 * normal.xy, normal.z));
+  own = point.xy;
+  light = 0.65 + 0.4 * max(dot(n, normalize(vec3(0.4, -0.5, 0.8))), 0.0);
+  fade = 1.0 - smoothstep(0.6 * edge, edge, length(at.xy));
+  gl_Position = look * vec4(at, 1.0);
+}`;
+const SEA_FRAGMENT = `#version 300 es
+precision highp float;
+in vec2 own; in float light; in float fade;
+uniform vec4 color; uniform float grid;
+out vec4 shown;
+void main() {
+  vec2 p = own / grid, w = fwidth(p);
+  vec2 d = abs(fract(p - 0.5) - 0.5) / max(w, vec2(1e-6));
+  float line = (1.0 - min(min(d.x, d.y), 1.0)) * clamp(1.0 - 2.0 * max(w.x, w.y), 0.0, 1.0);
+  shown = vec4(color.rgb * light * (1.0 - 0.4 * line), 1.0) * color.a * fade;
+}`;
+
+function built(...texts) {
   const program = gl.createProgram();
-  for (const [kind, text] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
+  for (const [kind, text] of [[gl.VERTEX_SHADER, texts[0]], [gl.FRAGMENT_SHADER, texts[1]]]) {
     const shader = gl.createShader(kind);
     gl.shaderSource(shader, text);
     gl.compileShader(shader);
@@ -182,8 +213,12 @@ function prepare() {
   gl.bindAttribLocation(program, 1, "normal");
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error("the shaders do not work here");
-  gl.useProgram(program);
-  place = (name) => gl.getUniformLocation(program, name);
+  return { program, place: (name) => gl.getUniformLocation(program, name) };
+}
+
+function prepare() {
+  solid = built(VERTEX, FRAGMENT);
+  place = solid.place;
   parts = [];
   bodies.forEach((body, index) => body.facets.forEach((facet) => {
     const own = gl.createVertexArray();
@@ -201,9 +236,156 @@ function prepare() {
   }));
   // What one can see through comes last.
   parts.sort((a, b) => (a.color[3] < 1) - (b.color[3] < 1));
+  threads = strands.length ? changing(strands.flatMap(tubeCorners)) : null;
+  surface = data.sea ? { ...changing([]), ...built(SEA_VERTEX, SEA_FRAGMENT) } : null;
+  filled = sorted = "";
   gl.enable(gl.DEPTH_TEST);
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+}
+
+// --- The sea and the lines in it
+
+/** How many squares the drawn part of the sea has along each side, and how many sides a line. */
+const SQUARES = 64, SIDES = 6;
+const SEA = [0.08, 0.42, 0.62, 0.5];
+let surface = null, threads = null, filled = "", sorted = "";
+
+/** A surface whose points are given anew for each picture. */
+function changing(corners) {
+  const own = gl.createVertexArray(), lists = [gl.createBuffer(), gl.createBuffer()];
+  gl.bindVertexArray(own);
+  lists.forEach((list, slot) => {
+    gl.bindBuffer(gl.ARRAY_BUFFER, list);
+    gl.enableVertexAttribArray(slot);
+    gl.vertexAttribPointer(slot, 3, gl.FLOAT, false, 0, 0);
+  });
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+  const order = (list) => {
+    gl.bindVertexArray(own);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(list), gl.DYNAMIC_DRAW);
+  };
+  order(corners);
+  const fill = (...all) => all.forEach((list, slot) => {
+    gl.bindBuffer(gl.ARRAY_BUFFER, lists[slot]);
+    gl.bufferData(gl.ARRAY_BUFFER, list, gl.DYNAMIC_DRAW);
+  });
+  return { own, count: corners.length, fill, order };
+}
+
+/** The triangles of the sea, with those near the eye first: nothing behind a wave shines through it. */
+function sortSea(eye) {
+  const from = eye.map((x) => Math.min(Math.max(Math.floor(x), 0), SQUARES - 1));
+  if (from.join() === sorted) return;
+  sorted = from.join();
+  const [columns, rows] = from.map((x) =>
+    Array.from({ length: SQUARES }, (_, k) => k).sort((a, b) => Math.abs(a - x) - Math.abs(b - x)));
+  const corners = [], row = SQUARES + 1;
+  for (const line of rows) for (const k of columns) {
+    const at = line * row + k;
+    corners.push(at, at + 1, at + row, at + 1, at + row + 1, at + row);
+  }
+  surface.order(corners);
+  surface.count = corners.length;
+}
+
+/** How high the water is at the corners of a square grid: the sum of the waves that push the bodies. */
+function heights(time, low, step) {
+  const row = SQUARES + 1, all = new Float64Array(row * row);
+  const [cosines, sines] = [new Float64Array(row), new Float64Array(row)];
+  const soft = data.sea.soft_start;
+  const grown = time >= soft ? 1 : time <= 0 ? 0 : 0.5 - 0.5 * Math.cos(Math.PI * time / soft);
+  for (let wave = 0; wave < waves.length; wave += 5) {
+    const [frequency, amplitude, phase, x, y] = waves.subarray(wave, wave + 5);
+    const start = frequency * time + phase - x * low[0] - y * low[1];
+    for (let k = 0; k < row; k++) {
+      cosines[k] = Math.cos(start - x * step * k);
+      sines[k] = Math.sin(start - x * step * k);
+    }
+    for (let line = 0; line < row; line++) {
+      const [c, s] = [grown * amplitude * Math.cos(y * step * line), grown * amplitude * Math.sin(y * step * line)];
+      for (let k = 0, at = line * row; k < row; k++, at++) all[at] += c * cosines[k] + s * sines[k];
+    }
+  }
+  return all;
+}
+
+/** Puts the surface around the middle of the picture. Its points stay at their places when that moves. */
+function spreadSea(centre, half, eye) {
+  const step = 2 * half / SQUARES, row = SQUARES + 1;
+  const low = [0, 1].map((k) => Math.round((centre[k] - half) / step) * step);
+  sortSea(low.map((x, k) => (centre[k] + eye[k] - x) / step));
+  const key = [now, step, ...low].join();
+  if (key === filled) return;
+  filled = key;
+  const high = heights(now, low, step);
+  const [points, normals] = [new Float32Array(3 * high.length), new Float32Array(3 * high.length)];
+  for (let line = 0, at = 0; line < row; line++) for (let k = 0; k < row; k++, at++) {
+    const [left, right] = [Math.max(k - 1, 0), Math.min(k + 1, SQUARES)];
+    const [below, above] = [Math.max(line - 1, 0), Math.min(line + 1, SQUARES)];
+    points.set([low[0] + step * k, low[1] + step * line, high[at]], 3 * at);
+    normals.set([
+      (high[at - k + left] - high[at - k + right]) / (step * (right - left)),
+      (high[below * row + k] - high[above * row + k]) / (step * (above - below)), 1,
+    ], 3 * at);
+  }
+  surface.fill(points, normals);
+}
+
+/** The triangles of a tube around the points of a line, after those of the lines before it. */
+function tubeCorners({ between }, index) {
+  const first = SIDES * strands.slice(0, index).reduce((sum, own) => sum + own.between + 2, 0);
+  const corners = [];
+  for (let ring = 0; ring <= between; ring++) for (let side = 0; side < SIDES; side++) {
+    const [a, b] = [first + ring * SIDES + side, first + ring * SIDES + (side + 1) % SIDES];
+    corners.push(a, b, a + SIDES, b, b + SIDES, a + SIDES);
+  }
+  return corners;
+}
+
+/** Where the points of all lines are, between two moments. The ends move with their bodies. */
+function strung(frame, share, own) {
+  const all = strands.reduce((sum, { between }) => sum + between, 0);
+  let next = 3 * frame * all;
+  const inner = () => {
+    const at = next++;
+    return share > 0 ? bends[at] + share * (bends[at + 3 * all] - bends[at]) : bends[at];
+  };
+  const end = ([body, point]) => {
+    const [x, y, z, ...turn] = own[body], w = turn.pop();
+    const once = cross(turn, point).map((k, axis) => k + w * point[axis]), more = cross(turn, once);
+    return [x, y, z].map((k, axis) => k + point[axis] + 2 * more[axis]);
+  };
+  return strands.map(({ ends, between }) => [
+    end(ends[0]), ...Array.from({ length: between }, () => [inner(), inner(), inner()]), end(ends[1]),
+  ]);
+}
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const unit = (a) => { const own = Math.hypot(...a) || 1; return a.map((x) => x / own); };
+
+/** Lines are drawn as tubes that are never too thin to be seen. */
+function thread(lines, least) {
+  const points = [], normals = [];
+  lines.forEach((line, index) => {
+    const radius = Math.max(strands[index].diameter / 2, least);
+    let side = null;
+    line.forEach((point, k) => {
+      const [before, after] = [line[Math.max(k - 1, 0)], line[Math.min(k + 1, line.length - 1)]];
+      const along = unit(after.map((x, axis) => x - before[axis]));
+      // Each ring is turned as little as possible against the one before.
+      const start = side ?? (Math.abs(along[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]);
+      const much = start.reduce((sum, x, axis) => sum + x * along[axis], 0);
+      side = unit(start.map((x, axis) => x - much * along[axis]));
+      const other = cross(along, side);
+      for (let ring = 0; ring < SIDES; ring++) {
+        const angle = 2 * Math.PI * ring / SIDES;
+        const normal = side.map((x, axis) => Math.cos(angle) * x + Math.sin(angle) * other[axis]);
+        normals.push(...normal);
+        points.push(...point.map((x, axis) => x + radius * normal[axis]));
+      }
+    });
+  });
+  threads.fill(new Float32Array(points), new Float32Array(normals));
 }
 
 /** The middle and the size of everything that moves. */
@@ -263,9 +445,19 @@ function draw() {
   const look = [];
   for (let k = 0; k < 3; k++) look.push(wide * right[k], high * up[k], depth * back[k], -back[k]);
   look.push(0, 0, -depth * camera.distance + 2 * near * far / (near - far), camera.distance);
+  gl.useProgram(solid.program);
   gl.uniformMatrix4fv(place("look"), false, look);
   gl.uniform3fv(place("eye"), eye);
   const lines = 10 ** Math.round(Math.log10(size / 5));
+  if (threads) {
+    thread(strung(frame, share, own), camera.distance / 500);
+    gl.uniform3fv(place("shift"), centre.map((x) => -x));
+    gl.uniform4f(place("turn"), 0, 0, 0, 1);
+    gl.uniform4fv(place("color"), strands[0].color);
+    gl.uniform1f(place("grid"), 0);
+    gl.bindVertexArray(threads.own);
+    gl.drawElements(gl.TRIANGLES, threads.count, gl.UNSIGNED_INT, 0);
+  }
   for (const part of parts) {
     const at = own[part.index];
     gl.uniform3f(place("shift"), at[0] - centre[0], at[1] - centre[1], at[2] - centre[2]);
@@ -274,6 +466,18 @@ function draw() {
     gl.uniform1f(place("grid"), part.endless ? lines : 0);
     gl.bindVertexArray(part.own);
     gl.drawElements(gl.TRIANGLES, part.count, gl.UNSIGNED_INT, 0);
+  }
+  if (surface && $("sea").checked) {
+    const half = 1.25 * camera.distance, { program, place } = surface;
+    spreadSea(centre, half, eye);
+    gl.useProgram(program);
+    gl.uniformMatrix4fv(place("look"), false, look);
+    gl.uniform3fv(place("shift"), centre.map((x) => -x));
+    gl.uniform4fv(place("color"), SEA);
+    gl.uniform1f(place("grid"), 10 ** Math.round(Math.log10(camera.distance / 8)));
+    gl.uniform1f(place("edge"), half);
+    gl.bindVertexArray(surface.own);
+    gl.drawElements(gl.TRIANGLES, surface.count, gl.UNSIGNED_INT, 0);
   }
 }
 
@@ -457,10 +661,13 @@ bodies.forEach((body, index) => { if (body.radius > 0) $("follow").add(new Optio
 $("follow").value = -1;
 $("follow").addEventListener("change", reset);
 
+$("water").hidden = !data.sea;
+$("sea").addEventListener("change", () => { dirty = true; });
+
 function refuse(why) {
   $("problem").textContent = `The scene cannot be drawn: ${why}. The plots work without it.`;
   $("problem").hidden = false;
-  canvas.hidden = $("reset").hidden = $("following").hidden = true;
+  canvas.hidden = $("reset").hidden = $("following").hidden = $("water").hidden = true;
 }
 let drawing = Boolean(gl);
 if (drawing) try { prepare(); } catch (error) { drawing = false; refuse(error.message); }
@@ -506,9 +713,9 @@ function tell({ state, behind }) {
 
 let drawnLast = 0;
 function take(own) {
-  poses = singles(own.places);
+  [poses, bends] = [singles(own.places), singles(own.bends ?? "")];
   if (film.length && film[film.length - 1].time >= own.time) film.pop();
-  film.push({ time: own.time, poses });
+  film.push({ time: own.time, poses, bends });
   if (film.length > MOST) film.splice(0, film.length, ...film.filter((_, k) => k % 2 || k === film.length - 1));
   times = [own.time];
   last = Math.max(own.time, first);
@@ -533,6 +740,9 @@ function ended() {
     times = film.map((own) => own.time);
     poses = new Float32Array(film.length * 7 * bodies.length);
     film.forEach((own, k) => poses.set(own.poses, k * 7 * bodies.length));
+    const points = film[0].bends.length;
+    bends = new Float32Array(film.length * points);
+    film.forEach((own, k) => bends.set(own.bends, k * points));
   }
   const at = times[times.length - 1];
   for (const id of ["pacing", "halt", "inputs"]) if ($(id)) $(id).hidden = true;
@@ -615,6 +825,7 @@ function follower() {
       poses = new Float32Array(own.places);
       dirty = true;
     }
+    if (Number.isFinite(own.time)) { now = own.time; dirty = true; }
     if ("dark" in own) document.documentElement.className = own.dark ? "dark" : "light";
   });
   window.parent.postMessage("ready", "*");

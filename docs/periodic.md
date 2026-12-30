@@ -4,7 +4,7 @@ An amplifier with a signal, a mixer with two and an oscillator end in a state th
 
 The solver is that of [Ohmic](https://github.com/CyberdyneCorp/ohmic), a circuit simulator under MIT or Apache-2.0. The equations, the operating point and the names come from rustscape, so any model can be used that fits the method: components in Scape, netlists of SPICE, and Verilog-A.
 
-`rustscape periodic` does it [on the command line](command-line.md#states-that-repeat), and [every language](bindings.md#states-that-repeat) has it. [Designing radio circuits](radio-design.md) finds the compression and the intercept of an amplifier and the loss of a mixer with it. The pages in the browser do not have it.
+`rustscape periodic` does it [on the command line](command-line.md#states-that-repeat), and [every language](bindings.md#states-that-repeat) has it. [Designing radio circuits](radio-design.md) finds the compression and the intercept of an amplifier and the loss of a mixer with it. The [model editor](model-editor.md#radio-circuits) shows the spectra of such states, also in a browser; oscillators, gains, powers and waveforms are for the command line and the languages.
 
 In Rust, it is in the crate `rustscape` behind the feature `periodic`, which is off by default:
 

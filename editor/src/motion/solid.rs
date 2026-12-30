@@ -4,7 +4,10 @@
 //! second library for graphics would make the page much larger. A picture of
 //! the usual size takes a few milliseconds.
 
+use rustscape_canvas::{Canvas, Corner, Fill};
+
 use super::scene::{Facets, Pose, Scene, Vector, cross, dot, minus, plus};
+use super::water;
 
 /// Where the picture is seen from.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -54,51 +57,6 @@ impl Camera {
     }
 }
 
-/// A corner of a triangle on its way to the picture. Everything but `w` is
-/// divided by `w` later, which keeps it straight in the picture.
-#[derive(Clone, Copy)]
-struct Corner {
-    /// Right and up in the picture, where 1 is its edge.
-    x: f32,
-    y: f32,
-    /// The distance in front of the eye.
-    w: f32,
-    light: f32,
-    /// The place on the surface, for the lines of an endless one.
-    own: [f32; 2],
-}
-
-impl Corner {
-    fn between(self, other: Self, share: f32) -> Self {
-        let mix = |a: f32, b: f32| a + share * (b - a);
-        Self {
-            x: mix(self.x, other.x),
-            y: mix(self.y, other.y),
-            w: mix(self.w, other.w),
-            light: mix(self.light, other.light),
-            own: [mix(self.own[0], other.own[0]), mix(self.own[1], other.own[1])],
-        }
-    }
-}
-
-/// Points of a picture with their depth, from the upper left corner.
-pub struct Canvas {
-    pub width: usize,
-    pub height: usize,
-    /// Red, green and blue.
-    colors: Vec<[f32; 3]>,
-    /// One over the distance of what was drawn last. More is nearer.
-    depths: Vec<f32>,
-}
-
-/// How a triangle is filled.
-#[derive(Clone, Copy)]
-struct Fill {
-    color: [f32; 4],
-    /// The distance of the lines on it, or 0 for none.
-    lines: f32,
-}
-
 /// How bright a surface is, by its direction and that to the eye.
 fn light(normal: Vector, to: Vector) -> f32 {
     // The sun is at the upper left, in front.
@@ -106,144 +64,9 @@ fn light(normal: Vector, to: Vector) -> f32 {
     0.45 + 0.2 * normal[2] + 0.4 * dot(normal, SUN).max(0.0) + 0.1 * dot(normal, to).abs()
 }
 
-fn unit(own: Vector) -> Vector {
+pub fn unit(own: Vector) -> Vector {
     let size = dot(own, own).sqrt();
     if size > 0.0 { own.map(|x| x / size) } else { own }
-}
-
-/// How much of a line is at a place `at` that is `wide` from the next point.
-fn line(at: f32, wide: f32) -> f32 {
-    let far = ((at - 0.5).rem_euclid(1.0) - 0.5).abs() / wide.max(1e-6);
-    // Lines that stand too close together vanish.
-    (1.0 - far).max(0.0) * (1.0 - 2.0 * wide).clamp(0.0, 1.0)
-}
-
-impl Canvas {
-    /// An empty picture.
-    pub fn new(width: usize, height: usize, ground: [f32; 3]) -> Self {
-        let count = width * height;
-        Self { width, height, colors: vec![ground; count], depths: vec![0.0; count] }
-    }
-
-    /// Fills a triangle whose corners are all in front of the eye.
-    #[expect(clippy::many_single_char_names, reason = "coordinates")]
-    fn triangle(&mut self, corners: [Corner; 3], fill: &Fill) {
-        #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
-        let (width, height) = (self.width as f32, self.height as f32);
-        let project = |own: Corner| {
-            let over = 1.0 / own.w;
-            ((own.x * over + 1.0) * width / 2.0, (1.0 - own.y * over) * height / 2.0, over)
-        };
-        let [a, b, c] = corners.map(project);
-        let area = (b.0 - a.0) * (c.1 - a.1) - (c.0 - a.0) * (b.1 - a.1);
-        if area == 0.0 || !area.is_finite() {
-            return;
-        }
-        let ends = |all: [f32; 3], most: f32| {
-            let low = all.into_iter().fold(f32::INFINITY, f32::min).clamp(0.0, most);
-            let high = all.into_iter().fold(f32::NEG_INFINITY, f32::max).clamp(0.0, most);
-            #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped")]
-            (low.floor() as usize, high.ceil() as usize)
-        };
-        let (left, right) = ends([a.0, b.0, c.0], width);
-        let (top, bottom) = ends([a.1, b.1, c.1], height);
-        // The share of each corner grows evenly to the right and downwards.
-        let share = |p: (f32, f32, f32), q: (f32, f32, f32)| {
-            let (across, down) = ((p.1 - q.1) / area, (q.0 - p.0) / area);
-            (across, down, -(across * p.0 + down * p.1))
-        };
-        let shares = [share(b, c), share(c, a), share(a, b)];
-        // A value that is straight in the picture, as its slopes and its beginning.
-        let plane = |values: [f32; 3]| {
-            let sum = |pick: fn(&(f32, f32, f32)) -> f32| {
-                shares.iter().zip(values).map(|(own, value)| pick(own) * value).sum::<f32>()
-            };
-            (sum(|own| own.0), sum(|own| own.1), sum(|own| own.2))
-        };
-        let depth = plane([a.2, b.2, c.2]);
-        let light = plane([0, 1, 2].map(|k| corners[k].light));
-        let over = [a.2, b.2, c.2];
-        let own = [0, 1].map(|axis| plane([0, 1, 2].map(|k| corners[k].own[axis] * over[k])));
-        for row in top..bottom {
-            #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
-            let y = row as f32 + 0.5;
-            // The points of this row that all three edges have inside.
-            #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
-            let (mut from, mut to) = (left as f32, right as f32);
-            for (across, down, start) in shares {
-                let here = down * y + start;
-                if across > 0.0 {
-                    from = from.max(-here / across);
-                } else if across < 0.0 {
-                    to = to.min(-here / across);
-                } else if here < 0.0 {
-                    to = from;
-                }
-            }
-            #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped")]
-            let (from, to) =
-                ((from - 0.5).ceil().max(0.0) as usize, (to - 0.5).ceil().max(0.0) as usize);
-            let start = row * self.width;
-            for column in from..to.min(self.width) {
-                #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
-                let x = column as f32 + 0.5;
-                let at = |own: (f32, f32, f32)| own.0 * x + own.1 * y + own.2;
-                let near = at(depth);
-                let index = start + column;
-                if near <= self.depths[index] {
-                    continue;
-                }
-                self.depths[index] = near;
-                let mut bright = at(light);
-                if fill.lines > 0.0 {
-                    // The place on the surface here, and how far the next points are.
-                    let part = |own: (f32, f32, f32)| {
-                        let value = at(own);
-                        let here = value / near;
-                        let next = (value + own.0) / (near + depth.0) - here;
-                        let below = (value + own.1) / (near + depth.1) - here;
-                        (here / fill.lines, (next.abs() + below.abs()) / fill.lines)
-                    };
-                    let mark = own.map(part).map(|(at, wide)| line(at, wide));
-                    bright *= 1.0 - 0.4 * mark[0].max(mark[1]);
-                }
-                let below = &mut self.colors[index];
-                for (own, color) in below.iter_mut().zip(fill.color) {
-                    *own += fill.color[3] * (color * bright - *own);
-                }
-            }
-        }
-    }
-
-    /// The bytes for the window: blue, green, red and opacity of each point.
-    /// Each is the mean of `by` times `by` points of this picture.
-    pub fn bytes(&self, by: usize) -> Vec<u8> {
-        let (width, height) = (self.width / by, self.height / by);
-        #[expect(clippy::cast_precision_loss, reason = "a small count")]
-        let part = 255.0 / (by * by) as f32;
-        let mut all = Vec::with_capacity(4 * width * height);
-        for row in 0..height {
-            for column in 0..width {
-                let mut sum = [0.0; 3];
-                for down in 0..by {
-                    let start = (row * by + down) * self.width + column * by;
-                    for own in &self.colors[start..start + by] {
-                        for (sum, own) in sum.iter_mut().zip(own) {
-                            *sum += own.min(1.0);
-                        }
-                    }
-                }
-                #[expect(
-                    clippy::cast_possible_truncation,
-                    clippy::cast_sign_loss,
-                    reason = "in range"
-                )]
-                let [red, green, blue] = sum.map(|own| (own * part + 0.5) as u8);
-                all.extend([blue, green, red, 255]);
-            }
-        }
-        all
-    }
 }
 
 /// Triangles of a body that have another colour, so that somebody finds them.
@@ -259,8 +82,8 @@ pub struct Lit {
 pub struct Eye {
     axes: [Vector; 3],
     /// The eye and the middle of the picture, seen from the middle.
-    place: Vector,
-    centre: Vector,
+    pub place: Vector,
+    pub centre: Vector,
     distance: f32,
     wide: f32,
     high: f32,
@@ -332,21 +155,27 @@ impl Eye {
             let faces: f32 = corners.iter().zip(to).map(|(own, to)| dot(normals[*own], to)).sum();
             let side = if faces < 0.0 { -1.0 } else { 1.0 };
             let corner = |k: usize| {
-                let at = seen[corners[k]];
-                Corner {
-                    x: self.wide * dot(self.axes[0], at),
-                    y: self.high * dot(self.axes[1], at),
-                    w: self.distance - dot(self.axes[2], at),
-                    light: light(normals[corners[k]].map(|x| x * side), to[k]),
-                    own: [own.points[corners[k]][0], own.points[corners[k]][1]],
-                }
+                let bright = light(normals[corners[k]].map(|x| x * side), to[k]);
+                let [x, y, _] = own.points[corners[k]];
+                self.corner(seen[corners[k]], bright, [x, y])
             };
             self.cut([corner(0), corner(1), corner(2)], &fill, canvas);
         }
     }
 
+    /// A corner at a place as seen from the middle, and `own` for its lines.
+    pub fn corner(&self, at: Vector, light: f32, own: [f32; 2]) -> Corner {
+        Corner {
+            x: self.wide * dot(self.axes[0], at),
+            y: self.high * dot(self.axes[1], at),
+            w: self.distance - dot(self.axes[2], at),
+            light,
+            own,
+        }
+    }
+
     /// Draws the part of a triangle that is in front of the eye.
-    fn cut(&self, corners: [Corner; 3], fill: &Fill, canvas: &mut Canvas) {
+    pub fn cut(&self, corners: [Corner; 3], fill: &Fill, canvas: &mut Canvas) {
         let outside = |far: fn(&Corner) -> f32| corners.iter().all(|own| far(own) > own.w);
         if outside(|own| own.x)
             || outside(|own| -own.x)
@@ -375,9 +204,9 @@ impl Eye {
     }
 }
 
-/// Draws all bodies where they are at a time. `follow` is the body that stays
-/// in the middle. `size` is that of the scene, and `lit` are triangles with other
-/// colours.
+/// Draws all bodies and lines where they are at a time, without the sea. `follow` is
+/// the body that stays in the middle. `size` is that of the scene, and `lit` are
+/// triangles with other colours. Gives how all that was seen.
 pub fn draw(
     scene: &Scene,
     time: f64,
@@ -386,13 +215,17 @@ pub fn draw(
     size: f32,
     lit: &[Lit],
     canvas: &mut Canvas,
-) {
+) -> Eye {
     let poses = scene.poses_at(time);
     let centre = follow.and_then(|own| poses.get(own)).map_or([0.0; 3], |own| own.place);
     #[expect(clippy::cast_precision_loss, reason = "sizes of pictures")]
     let (width, height) = (canvas.width as f32, canvas.height as f32);
     let eye = Eye::new(camera, centre, width, height);
     let lines = 10_f32.powf((size / 5.0).log10().round());
+    let still = Pose { place: [0.0; 3], turn: [0.0, 0.0, 0.0, 1.0] };
+    for own in water::tubes(scene, time, &poses, camera) {
+        eye.facets(&own, &still, (lines, 0, &[]), canvas);
+    }
     let mut clear = Vec::new();
     for (number, (body, pose)) in scene.bodies.iter().zip(&poses).enumerate() {
         let lit: Vec<Lit> = lit.iter().filter(|own| own.body == number).copied().collect();
@@ -412,6 +245,7 @@ pub fn draw(
     for (_, own, pose, first, lit) in clear {
         eye.facets(own, pose, (lines, first, &lit), canvas);
     }
+    eye
 }
 
 #[cfg(test)]

@@ -4446,6 +4446,71 @@ dependencies = [
 ]
 
 [[package]]
+name = "ohmic-base"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "30969fd108f0fdd9ff4e73dfbe7866170bbb39030e894daa41d258ebd9060ee3"
+
+[[package]]
+name = "ohmic-device"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c1bb5bfb2c70280a0c4ee91cdf95f5f60c3579bc4814f5b5104328fd8c1d87f1"
+dependencies = [
+ "num-complex",
+ "ohmic-base",
+]
+
+[[package]]
+name = "ohmic-engine"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4fadc12c31996a13c885ebc7f3c57f3903690de30ff1a64c2e92114f15ca526a"
+dependencies = [
+ "num-complex",
+ "ohmic-base",
+ "ohmic-device",
+ "ohmic-linalg",
+ "ohmic-results",
+ "rayon",
+]
+
+[[package]]
+name = "ohmic-linalg"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "90b74ec73bac526e77a4ccef39fd3cbdb19b8c8d82cc3d8a078f278ee34b8ebf"
+dependencies = [
+ "num-complex",
+]
+
+[[package]]
+name = "ohmic-results"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0c021a893ca4f0841dcb87a7fb2f2de44032dd8f2149a461f7a8a961eeb6484c"
+dependencies = [
+ "num-complex",
+ "ohmic-base",
+ "ohmic-linalg",
+]
+
+[[package]]
+name = "ohmic-rf"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a61f91e831a14b28e61f9ebf7871a8e49d4c0788e2d398d4b6d562bad260b037"
+dependencies = [
+ "num-complex",
+ "ohmic-base",
+ "ohmic-device",
+ "ohmic-engine",
+ "ohmic-linalg",
+ "ohmic-results",
+ "rayon",
+]
+
+[[package]]
 name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5715,9 +5780,11 @@ dependencies = [
  "rustscape-lang",
  "rustscape-multibody",
  "rustscape-osdi",
+ "rustscape-periodic",
  "rustscape-pkg",
  "rustscape-realtime",
  "rustscape-results",
+ "rustscape-rf",
  "rustscape-solve",
  "rustscape-spice",
  "rustscape-step",
@@ -5731,11 +5798,16 @@ dependencies = [
 name = "rustscape-analysis"
 version = "0.1.0"
 dependencies = [
+ "libm",
  "rustscape-compile",
  "rustscape-ir",
  "rustscape-solve",
  "rustscape-units",
 ]
+
+[[package]]
+name = "rustscape-canvas"
+version = "0.1.0"
 
 [[package]]
 name = "rustscape-codegen-c"
@@ -5799,6 +5871,7 @@ dependencies = [
  "log",
  "lsp-types",
  "miniz_oxide 0.9.1",
+ "rustscape-canvas",
  "rustscape-web",
  "serde",
  "serde_json",
@@ -5874,6 +5947,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "rustscape-periodic"
+version = "0.1.0"
+dependencies = [
+ "libm",
+ "num-complex",
+ "ohmic-base",
+ "ohmic-device",
+ "ohmic-engine",
+ "ohmic-results",
+ "ohmic-rf",
+ "rustscape-analysis",
+ "rustscape-compile",
+ "rustscape-ir",
+ "rustscape-solve",
+ "rustscape-units",
+]
+
+[[package]]
 name = "rustscape-pkg"
 version = "0.1.0"
 dependencies = [
@@ -5903,6 +5994,16 @@ dependencies = [
  "rustscape-ir",
  "rustscape-solve",
  "rustscape-units",
+]
+
+[[package]]
+name = "rustscape-rf"
+version = "0.1.0"
+dependencies = [
+ "libm",
+ "rustscape-analysis",
+ "rustscape-ir",
+ "rustscape-solve",
 ]
 
 [[package]]

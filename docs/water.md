@@ -332,6 +332,20 @@ The component records the height at the origin as `surface` and the force as `wa
 
 A mechanism records the height as `sea.surface`, and the forces and moments on each body along the axes of the ground, such as `sea.float.fz`.
 
+### The sea in a picture
+
+The [model editor](model-editor.md), the page of [`run --view`](multibody.md#a-page-with-the-motion), the page of [`run --watch`](live-view.md) and the motion [in a notebook](bindings/python.md#in-a-notebook) draw the surface of the water around a mechanism that has `waves`. A mechanism without waves gets a level surface if it has a `pressure`.
+
+```sh
+rustscape run docs/examples/water/moored.scape --stop "20 s" --interval "100 ms" --view moored.html
+```
+
+- **It is the sea of the run.** The picture has the list of waves that push the bodies: their frequencies, heights, phases and directions, how fast they grow at the start, and their lengths for the depth of the water. It adds them up at each place for the time that is shown, also between two moments that were recorded. At the origin this is the variable `sea.surface`. The forces have the waves of the place where a body rests, and the picture those of the place where the body is. So a buoy that has drifted by a part of a wavelength seems to follow the water a little too early or too late.
+- **Lines:** each `mooring_line` is drawn where its points are at that time, at least as thick as can be seen. A `mooring` or a `mooring_table` has no shape, so it is not drawn. A line is left out if its points were not recorded, as with `--without` or a short `record` in a program. The motion in a notebook that goes on shows no lines.
+- **`Sea`** switches the water off and on. In the model editor, which draws without the graphics card, a picture with water is a little coarser while it moves, and sharp again when it rests.
+
+The surface is a square around the middle of the picture that grows with the distance of the eye, and it has 64 parts along each side. Its corners have the right height, but waves shorter than two parts cannot be seen as waves: come closer for them. Slopes are shaded three times as steep as they are, since long waves would look flat otherwise. The waves that a body makes itself are not drawn, and with a current the water is where the waves alone put it, as in the forces. The seabed is not drawn. If several mechanisms of a model have a sea, it is that of the first.
+
 ## The energy of a year
 
 A site is described by its seas and by how many hours of a year each of them lasts. `rustscape site` runs a device in each and adds up mean power times hours:

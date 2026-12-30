@@ -17,6 +17,8 @@ mod optimise;
 mod packages;
 mod profiling;
 mod running;
+#[cfg(feature = "water")]
+mod sea;
 mod small_signals;
 mod verilog;
 mod view;

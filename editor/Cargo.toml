@@ -28,6 +28,8 @@ gpui-component = "=1.1.0"
 gpui-kit-assets = "=1.1.0"
 # The picture that gpui takes, in its version. It decodes nothing here.
 image = { version = "0.25", default-features = false }
+# Compiled for speed, see below.
+rustscape-canvas = { path = "canvas" }
 # The types of completion and documentation, in the version of gpui-component.
 lsp-types = "0.97"
 serde = { version = "1.0", features = ["derive"] }
@@ -37,7 +39,7 @@ serde_json = { version = "1.0", features = ["float_roundtrip"] }
 miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
-rustscape-web = { path = "../crates/rustscape-web", features = ["analyses", "water"] }
+rustscape-web = { path = "../crates/rustscape-web", features = ["analyses", "radio", "water"] }
 
 [target.'cfg(target_family = "wasm")'.dependencies]
 js-sys = "0.3"
@@ -85,6 +87,10 @@ codegen-units = 1
 panic = "abort"
 # Without the list of features in it, wasm-bindgen cannot tell what it may use.
 strip = "debuginfo"
+
+# It works on every point of each picture of a motion: that takes a third of the time so.
+[profile.web.package]
+rustscape-canvas.opt-level = 3
 
 # The page does without the time zones of the world, which would be 0.1 MB more
 # to load. The desktop keeps them.

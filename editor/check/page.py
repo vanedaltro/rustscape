@@ -4,7 +4,9 @@ Needs `cargo xtask site editor` and Playwright with the browsers:
 python editor/check/page.py [FOLDER [BROWSER ...]], where FOLDER gets pictures
 and BROWSER is chromium, webgpu (Chromium with it), firefox or webkit. With
 SITE=target/site it uses the editor of the whole site, and with
-RUSTSCAPE_COMMAND=target/release/rustscape it compares a search with that program.
+RUSTSCAPE_COMMAND=target/release/rustscape it compares a search and radio circuits with
+that program.
+CHECKS="motion water" does only the checks with these names.
 """
 
 import base64
@@ -15,6 +17,7 @@ import json
 import math
 import os
 import random
+import struct
 import subprocess
 import sys
 import tempfile
@@ -47,8 +50,9 @@ FIXED_STEP = (890, 59)
 WINDING, FIRST_FAULT, BEGINS = (920, 135), (1218, 313), (1364, 376)
 # The motor of the drive that loses a phase. That fault is this far down the panel.
 DRIVE, LOST_PHASE, FAR = (1044, 335), (1218, 470), 700
-# The curves, and the stage and the buttons for moving bodies.
+# The curves, the stage, and the buttons to play and to hide the water.
 CURVE, STAGE, PLAY = (700, 780), {"x": 10, "y": 620, "width": 700, "height": 240}, (22, 885)
+SEA = (538, 885)
 LIST = {"x": 425, "y": 90, "width": 215, "height": 490}
 DIAGRAM = {"x": 645, "y": 85, "width": 550, "height": 440}
 REPLACEMENT, REPLACE_ALL = (100, 90), (325, 90)
@@ -267,7 +271,9 @@ class Visit:
         self.page.wait_for_timeout(450)
         self.until("""(before) => {
           const done = new Set(seen.heard.filter((own) => own.kind === 'answer').map((own) => own.id));
-          const open = seen.said.map((own, at) => [own, at]).filter(([own]) => own.do === 'ask' && !done.has(own.id));
+          const open = seen.said.map((own, at) => [own, at]).filter(([own]) => own.do === 'ask' && !done.has(own.id)
+            // One about a radio circuit says nothing about the text, and has no answer if somebody gave up.
+            && JSON.parse(own.request).do !== 'radio');
           return open.every(([own, at]) => at >= before && own.request.includes('"catalogue"'));
         }""", self.page.evaluate("seen.said.length"), 120)
 
@@ -957,6 +963,50 @@ def stop_after(visit, time):
     visit.page.keyboard.type(time)
 
 
+def replaced(visit):
+    """The whole text gives its place to another one that begins with the same word, and comes back."""
+    page, keys = visit.page, visit.page.keyboard
+    enter(visit)
+    first = visit.text()
+    if visit.name in ("chromium", "webgpu"):
+        page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    texts = [f"mechanism {name}\nend\n" for name in ("arm", "buoy", "arch", "mechanism")]
+    page.mouse.click(*TEXT)
+
+    def all_():
+        keys.press("ControlOrMeta+a")
+        # A browser writes text without keys into a field that knows the selection a moment later.
+        page.wait_for_timeout(250)
+
+    for text in texts * 2:
+        # As dictation and the keyboards of telephones do it.
+        all_()
+        keys.insert_text(text)
+        visit.reads(text.__eq__)
+    for text in texts:
+        all_()
+        keys.type(text.rstrip())
+        visit.reads(text.rstrip().__eq__)
+        all_()
+        keys.press("ControlOrMeta+c")
+        keys.type("mechanism other")
+        visit.reads("mechanism other".__eq__)
+        all_()
+        keys.press("ControlOrMeta+v")
+        visit.reads(text.rstrip().__eq__)
+    # At the beginning of the history, undo changes nothing any more.
+    end = time.perf_counter() + 60
+    while visit.text() != first:
+        assert time.perf_counter() < end, f"undo does not lead back:\n{visit.text()}"
+        for _ in range(5):
+            keys.press("ControlOrMeta+z")
+    for _ in range(5):
+        keys.press("ControlOrMeta+z")
+        page.wait_for_timeout(50)
+    assert visit.text() == first, f"undo changed the first text:\n{visit.text()}"
+    print("  a text takes the place of another one as a whole, and undo leads back")
+
+
 def motion(visit):
     """An arm that moves, seen from several sides, and a drive that loses a phase."""
     page, mouse = visit.page, visit.page.mouse
@@ -1049,8 +1099,7 @@ def water(visit):
     broken = visit.run("broken")
     assert "need a larger engine" in broken["text"] and not broken["ended"], broken
     visit.picture("w2-not-loaded")
-    # A text loses its first letters if the one before it began with the same ones.
-    dry_text = "% Without water\n" + (ROOT / "docs/examples/mechanisms/arm.scape").read_text()
+    dry_text = (ROOT / "docs/examples/mechanisms/arm.scape").read_text()
     replace = lambda text: (page.mouse.click(*TEXT), page.keyboard.press("ControlOrMeta+a"), page.keyboard.insert_text(text))
     # Both engines of the window still work for a model without water.
     replace(dry_text)
@@ -1066,6 +1115,161 @@ def water(visit):
     replace((ROOT / "docs/examples/mechanisms/buoy.scape").read_text())
     assert any(own["name"] == "wake.power" for own in visit.run("results")["columns"]), "the next run finds it"
     print(f"  the buoy ran in {results['took']:.2f} s, and again after a failure to load")
+
+
+# A buoy at a chain in two waves, which is computed quickly.
+FLOAT = """mechanism float
+  bodies
+    buoy = sphere({10, 't'}, {2, 'm'});
+  end
+  joints
+    heave = prismatic(ground, buoy, [0 0 1], start = {0.3, 'm'});
+  end
+  contacts
+    sea = waves(frequencies = {[0.8 1.3], 'rad/s'}, amplitudes = {[0.6 0.3], 'm'}, ...
+      phases = {[1 2], 'rad'}, directions = {[0.5 -1], 'rad'}, depth = {30, 'm'}, ...
+      soft_start = {2, 's'});
+    water = pressure(buoy, {1025, 'kg/m^3'});
+    line = mooring_line(ground, buoy, {75, 'm'}, {20, 'kg/m'}, {50, 'mm'}, {5e7, 'N'}, ...
+      on_first = {[60 5 -30], 'm'}, on_second = {[1.5 0 -1], 'm'});
+  end
+end
+"""
+
+
+def numbers(text, kind):
+    """Numbers from base 64: `d` with 64 bits, `f` with 32."""
+    return [own for own, in struct.iter_unpack("<" + kind, base64.b64decode(text))]
+
+
+def height(sea, time, x, y):
+    """How high the water is, by the waves that the engine gave."""
+    waves, soft = numbers(sea["waves"], "d"), sea["soft_start"]
+    grown = 1 if time >= soft else (1 - math.cos(math.pi * time / soft)) / 2
+    each = zip(*[iter(waves)] * 5)
+    return grown * sum(a * math.cos(w * time - kx * x - ky * y + phase) for w, a, phase, kx, ky in each)
+
+
+def sea(visit):
+    """The surface of the water and a chain, during a run and after it."""
+    page, mouse = visit.page, visit.page.mouse
+    enter(visit)
+    visit.give({"float.scape": FLOAT.encode()})
+    visit.reads(FLOAT.__eq__)
+    stop_after(visit, "4 s")
+    results = visit.run("results", seconds=240)
+    assert not results["failed"], results["messages"]
+    page.wait_for_timeout(300)
+    mouse.click(*MOTION)
+    visit.until("seen.heard.some((own) => own.kind === 'scene')")
+    scene = json.loads(visit.last("scene")[0]["motion"])
+    surface = next(own["last"] for own in results["columns"] if own["name"] == "sea.surface")
+    found = height(scene["sea"], numbers(scene["times"], "d")[-1], 0, 0)
+    assert abs(found - surface) < 1e-9 and abs(surface) > 0.05, (found, surface)
+    assert len(scene["strands"]) == 1 and numbers(scene["bends"], "f"), "the chain is there"
+
+    def shot(name):
+        visit.picture(name)
+        return visit.shot(clip=STAGE)
+
+    def bluer(picture):
+        """How much of the lower half of the picture has the colour of water."""
+        half = STAGE["height"] // 2
+        dots = page.evaluate(*pixels(picture, {"x": 0, "y": half, "width": STAGE["width"], "height": half}))
+        colours = {tuple(map(int, own.split(","))): count for own, count in dots.items()}
+        return sum(count for own, count in colours.items() if own[2] > own[0] + 25) / sum(colours.values())
+
+    # A click on the curves shows the water at that time.
+    seen = []
+    for k, at in enumerate((900, 1100, 1300)):
+        mouse.click(at, CURVE[1])
+        seen.append(shot(f"s{k + 1}-sea"))
+    assert len(set(seen)) == 3 and all(bluer(own) > 0.8 for own in seen), [bluer(own) for own in seen]
+    mouse.click(*SEA)
+    # The pointer must not stay on the button, which looks different then.
+    mouse.move(1000, 300)
+    dry = shot("s4-off")
+    assert bluer(dry) < 0.2, bluer(dry)
+    mouse.click(*SEA)
+    mouse.move(1000, 300)
+    assert shot("s5-on") == seen[-1], "the same water comes back"
+    mouse.click(*THEME)
+    dark = shot("s6-dark")
+    assert bluer(dark) > 0.8, bluer(dark)
+    drag(visit, (300, 800), (380, 700))
+    below = shot("s7-below-dark")
+    assert below != dark
+
+    # The water goes with a run that is slow enough to be seen.
+    visit.menu(SPEED, QUARTER)
+    count = visit.last("begun")[1]
+    mouse.click(*RUN)
+    visit.until("(count) => seen.heard.filter((own) => own.kind === 'begun').length > count", count, 120)
+    pictures = "seen.heard.slice(seen.heard.findLastIndex((own) => own.kind === 'begun')).filter((own) => own.kind === 'picture' && own.picture).map((own) => JSON.parse(own.picture))"
+    visit.until(f"{pictures}.at(-1)?.time > 0.5", seconds=120)
+    first = shot("s8-goes-on")
+    visit.until(f"{pictures}.at(-1).time > 1", seconds=120)
+    # Seen from below, the lower half of the picture is mostly under the surface.
+    assert shot("s9-goes-on") != first and bluer(first) > 0.2, bluer(first)
+    assert numbers(page.evaluate(f"{pictures}.at(-1).bends"), "f"), "the chain goes with the run"
+    visit.menu(SPEED, FULL)
+    visit.until("(count) => seen.heard.filter((own) => own.kind === 'results').length > count", 1, 240)
+    print(f"  the water is {surface:.3f} m high at the origin at the end, as the run says")
+
+
+# The corners of the surface that the page has drawn, in m. The sea is drawn last, so they are still bound.
+CORNERS = """() => {
+  const gl = document.getElementById('scene').getContext('webgl2');
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.getVertexAttrib(0, gl.VERTEX_ATTRIB_ARRAY_BUFFER_BINDING));
+  const all = new Float32Array(gl.getBufferParameter(gl.ARRAY_BUFFER, gl.BUFFER_SIZE) / 4);
+  gl.getBufferSubData(gl.ARRAY_BUFFER, 0, all);
+  return Array.from(all);
+}"""
+
+
+def sea_page(visit):
+    """The page of the site with a buoy in waves, whose surface is compared with the heights that the engine wrote."""
+    file = SITE / "mechanisms/moored-buoy/motion.html"
+    if not file.exists():
+        print("  left out: only the whole site has this page")
+        return
+    page = visit.page
+    page.goto(visit.address + "mechanisms/moored-buoy/motion.html")
+    data = json.loads(page.evaluate("document.getElementById('data').textContent"))
+    plot = next(own for own in data["plots"] if own["name"] == "sea.surface")
+    known = list(zip(numbers(plot["times"], "d"), numbers(plot["values"], "d")))
+    drawn = "() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))"
+    go = lambda time: page.evaluate("(time) => { const own = document.getElementById('time'); own.step = 'any'; own.value = time; own.dispatchEvent(new Event('input')); }", time)
+    seen, most, wrong = set(), 0, 0
+    for time_, surface in known[:: len(known) // 9]:
+        go(time_)
+        page.evaluate(drawn)
+        seen.add(visit.shot())
+        corners = page.evaluate(CORNERS)
+        corners = list(zip(*[iter(corners)] * 3))
+        assert len(corners) == 65 * 65, len(corners)
+        # One corner is at the origin, where the run itself says the height.
+        middle = min(corners, key=lambda own: math.hypot(own[0], own[1]))
+        assert math.hypot(*middle[:2]) < 1e-4, middle
+        wrong = max(wrong, abs(middle[2] - surface), *(abs(z - height(data["sea"], time_, x, y)) for x, y, z in corners))
+        most = max(most, abs(surface))
+    assert wrong < 1e-4 and most > 0.5 and len(seen) > 8, (wrong, most, len(seen))
+    page.click("#sea")
+    page.evaluate(drawn)
+    dry = visit.shot()
+    page.click("#sea")
+    page.evaluate(drawn)
+    assert dry not in seen and visit.shot() != dry, "the sea can be switched off"
+    for scheme in ("light", "dark"):
+        page.emulate_media(color_scheme=scheme)
+        for name, size in (("wide", SIZE), ("phone", {"width": 390, "height": 800})):
+            page.set_viewport_size(size)
+            page.evaluate(drawn)
+            assert page.evaluate("document.documentElement.scrollWidth") <= size["width"], "it fits"
+            visit.picture(f"t-{name}-{scheme}")
+    # Firefox asks for an icon when a page is opened alone, and this one allows no request.
+    visit.trouble[:] = [own for own in visit.trouble if "favicon.ico" not in own]
+    print(f"  {len(seen)} surfaces of the page are right within {wrong:.1e} m, with waves of {most:.2f} m at the origin")
 
 
 def live(visit):
@@ -1666,6 +1870,8 @@ def design(visit):
     with zipfile.ZipFile(io.BytesIO(both)) as packed:
         assert name == "positioner.zip" and packed.read("positioner.json").decode() == saved
         assert packed.read("positioner.scape").decode() == POSITIONER
+    # The page notes that it was saved a moment after the file is there. Before that, it would ask later.
+    visit.until("Object.values(localStorage).some((own) => /saved[^a-z]*true/.test(own))")
     page.reload()
     visit.drawn()
     mouse.click(*DESIGN)
@@ -1698,6 +1904,387 @@ def compare(question, said):
         done = subprocess.run([ROOT / command, "optimise", "positioner.scape", *more], cwd=folder, capture_output=True, text=True)
     assert done.stdout.strip() == said.strip(), (done.stderr, done.stdout, said)
     return ", and is the same with the command line"
+
+
+# The view of radio circuits: its button, its two pages, and what is at the same places in both.
+RADIO, NETWORK, SPECTRUM, COMPUTE, GIVE_UP = (920, 22), (758, 68), (848, 68), (925, 68), (1007, 68)
+# The range, and the first tone.
+FROM, NOISE, TONE, ADD_WAVE = (707, 94), (1118, 94), (750, 94), (1267, 94)
+FIRST_PEAK, VARIABLES = (780, 120), (1285, 125)
+# The marker with its table, the Smith chart and the first chart.
+MARKER, SMITH = {"x": 628, "y": 115, "width": 300, "height": 165}, {"x": 630, "y": 285, "width": 315, "height": 295}
+DECIBELS = (1100, 210)
+LOADS_RADIO = "/run/radio.wasm"
+
+
+def guide():
+    """The files of docs/radio-design.md: the matching network from there, and the others as a page can read them."""
+    network = (ROOT / "docs/radio-design.md").read_text().split("```scape\n")[1].split("```")[0]
+    others = ROOT / "crates/rustscape-web/tests/radio"
+    return {"matching": network} | {own.stem: own.read_text() for own in others.glob("*.scape")}
+
+
+def command(kind, files, *more):
+    """What the command line says about the first of these files, or nothing if RUSTSCAPE_COMMAND names no program."""
+    program = os.environ.get("RUSTSCAPE_COMMAND")
+    if not program:
+        return None
+    with tempfile.TemporaryDirectory() as folder:
+        for name, text in files.items():
+            Path(folder, f"{name}.scape").write_text(text)
+        libraries = ["--library", str(ROOT / "packs/rf/models"), "--library", folder]
+        first = [f"{next(iter(files))}.scape", *libraries, "--format", "json"]
+        done = subprocess.run([ROOT / program, kind, *first, *more], cwd=folder, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout)
+
+
+def close(own, other, room):
+    """Numbers in lists that are the same but for rounding. The page and this computer may multiply and add in other orders."""
+    if isinstance(own, list):
+        assert len(own) == len(other), (len(own), len(other))
+        for one, two in zip(own, other):
+            close(one, two, room)
+    elif own is None or other is None:
+        assert own is other, (own, other)
+    else:
+        assert abs(own - other) <= room, (own, other)
+
+
+class Radio:
+    """The view of radio circuits, as somebody uses it."""
+
+    def __init__(self, visit):
+        self.visit, self.page = visit, visit.page
+        self.mouse, self.keys = visit.page.mouse, visit.page.keyboard
+
+    def loaded(self):
+        return any(own.endswith(LOADS_RADIO) for own in self.visit.requests)
+
+    def said(self, act):
+        return [own for own in self.visit.answers("radio") if own[0]["action"]["act"] == act]
+
+    def wait(self, act, count, seconds=120):
+        """Waits for so many answers. The last one is given."""
+        end = time.perf_counter() + seconds
+        while len(self.said(act)) < count:
+            assert time.perf_counter() < end, f"no answer to {act}"
+            self.page.wait_for_timeout(50)
+        return self.said(act)[count - 1]
+
+    def click(self, place):
+        self.mouse.click(*place)
+        # The next picture has what the click changed.
+        self.page.wait_for_timeout(250)
+
+    def write(self, place, *texts):
+        """Writes into fields, from this one on with the key Tab."""
+        self.click(place)
+        for number, text in enumerate(texts):
+            if number:
+                self.keys.press("Tab")
+            self.keys.press("ControlOrMeta+a")
+            self.keys.type(text) if text else self.keys.press("Backspace")
+        self.page.wait_for_timeout(100)
+
+    def compute(self, act, start=None):
+        """Computes, with a click if nothing else begins it. Gives the question and the answer."""
+        count = len(self.said(act)) + 1
+        (start or (lambda: self.click(COMPUTE)))()
+        return self.wait(act, count)
+
+    def changes(self, act, clip):
+        """Whether a picture is another one after this. It waits as long as it is the same."""
+        before, end = self.visit.shot(clip=clip), time.perf_counter() + 10
+        act()
+        while (after := self.visit.shot(clip=clip)) == before:
+            assert time.perf_counter() < end, "the picture stays as it is"
+        return before, after
+
+
+def same_network(files, answer, *more):
+    """Compares S-parameters with the command line, and says how many numbers there were."""
+    other = command("radio", files, *more)
+    if not other:
+        return 0
+    assert answer["ports"] == other["ports"] and answer["references"] == other["references"], (answer["ports"], other["ports"])
+    # Equal factors come from the powers of this computer, whose last bit can be another one.
+    for one, two in zip(answer["frequencies"], other["frequencies"], strict=True):
+        close(one, two, 1e-14 * two)
+    for own in answer["elements"]:
+        name = f"S{own['to']}{own['from']}"
+        close([list(both) for both in zip(*own["values"])], other["elements"][name], 1e-11)
+    if own := answer["stability"]:
+        # Beside a large K, or where nothing comes back, what is left of a difference has fewer digits.
+        for name, key in (("k", "k"), ("mu", "mu"), ("available", "available_gain_db"), ("stable", "stable_gain_db")):
+            for one, two in zip(own[name], other[key], strict=True):
+                # MAG begins where K is 1, which is a matter of the last bit for a network without losses.
+                if one is not None and two is not None:
+                    close(one, two, 1e-6 * max(1, abs(two)))
+                else:
+                    assert one is two or name == "available", (name, one, two)
+    if own := answer["noise"]:
+        close(own["figure"], other["noise"]["noise_figure_db"], 1e-7)
+        close(own["least"], other["noise"]["least_noise_figure_db"], 1e-7)
+    return sum(2 * len(own["values"][0]) for own in answer["elements"])
+
+
+def radio(visit):
+    """S-parameters on a Smith chart: the numbers of the command line, a marker, mistakes, and nothing loaded before."""
+    page, own = visit.page, Radio(visit)
+    enter(visit)
+    visit.run("results")
+    visit.settle()
+    own.click(RADIO)
+    visit.picture("r0-empty")
+    assert not own.loaded() and not own.said("names"), "neither a run nor the view needs the engine for radio circuits"
+    compared = 0
+    files = guide()
+
+    # The network of the guide, with the numbers that it prints.
+    visit.give({"matching.scape": files["matching"].encode()})
+    visit.reads(files["matching"].__eq__)
+    own.write(FROM, "80MHz", "120MHz", "5")
+    page.wait_for_timeout(100)
+    own.keys.press("Tab")
+    page.wait_for_timeout(200)
+    own.keys.press("Enter")
+    page.wait_for_timeout(400)
+    visit.picture("r1-steps")
+    own.keys.press("ArrowDown")
+    own.keys.press("Enter")
+    page.wait_for_timeout(300)
+    own.click(NOISE)
+    question, answer = own.compute("sweep")
+    assert own.loaded(), "now the engine is there"
+    asked = question["action"]
+    assert (asked["from"], asked["to"], asked["points"], asked["decade"], asked["noise"]) == ("80MHz", "120MHz", "5", False, True), asked
+    first = next(own for own in answer["elements"] if (own["to"], own["from"]) == (1, 1))
+    sizes = [f"{20 * math.log10(math.hypot(*both)):.3f}" for both in zip(*first["values"])]
+    assert sizes == ["-10.448", "-13.813", "-18.331", "-16.236", "-11.149"], sizes
+    assert [f"{one:.3f}" for one in answer["noise"]["figure"]] == ["0.211", "0.215", "0.220", "0.227", "0.235"]
+    more = ("--from", "80MHz", "--to", "120MHz", "--points", "5", "--noise")
+    compared += same_network({"matching": files["matching"]}, answer, *more)
+    visit.picture("r2-guide")
+
+    # The marker follows the mouse in a chart and the keys, and is in the Smith chart too.
+    own.changes(lambda: own.mouse.click(*DECIBELS), MARKER)
+    here = own.changes(lambda: own.keys.press("End"), MARKER)[1]
+    there = own.changes(lambda: own.keys.press("ArrowLeft"), SMITH)[1]
+    own.changes(lambda: own.keys.press("ArrowRight"), SMITH)
+    assert visit.shot(clip=MARKER) == here and visit.shot(clip=SMITH) != there, "one step back and forth is the same frequency"
+
+    # A mistake in the question, and one in the text with its place.
+    before = visit.last("answer")[1]
+    own.write(FROM, "fast")
+    answer = own.compute("sweep", lambda: own.keys.press("Enter"))[1]
+    assert "must be a number such as `2.4 GHz`, not `fast`" in answer["messages"][0]["text"], (before, answer)
+    visit.picture("r3-mistake")
+    own.write(FROM, "1 MHz")
+    wrong = files["matching"].replace("(c = C,", "(q = C,")
+    line = 1 + wrong[: wrong.index("(q = C")].count("\n")
+    page.mouse.click(*TEXT)
+    page.keyboard.press("ControlOrMeta+a")
+    page.keyboard.insert_text(wrong)
+    visit.reads(wrong.__eq__)
+    answer = own.compute("sweep")[1]
+    assert not answer["ok"] and answer["messages"][0]["places"][0]["line"] == line, answer
+    own.click(MESSAGES)
+    visit.picture("r4-messages")
+    own.click(FIRST_MESSAGE)
+    page.keyboard.press("End")
+    page.keyboard.insert_text(" % here")
+    visit.reads(lambda text: text.splitlines()[line - 1].endswith("% here"))
+    own.click(CURVES)
+
+    # After a reload the question is there, and the engine only when it is asked. Without it, the page says so.
+    page.context.route(f"**{LOADS_RADIO}", lambda route: route.fulfill(status=404))
+    visit.settle()
+    page.wait_for_timeout(1500)
+    visit.requests.clear()
+    page.reload()
+    visit.drawn()
+    own.click(RADIO)
+    page.wait_for_timeout(500)
+    assert not own.loaded(), "a question that was kept needs no engine yet"
+    visit.picture("r5-kept")
+    own.click(COMPUTE)
+    visit.until("seen.heard.some((own) => own.kind === 'broken')")
+    visit.picture("r5-not-loaded")
+    visit.trouble[:] = [one for one in visit.trouble if "404" not in one]
+    page.context.unroute(f"**{LOADS_RADIO}")
+
+    # The examples of the package, over a range with steps of equal factors, and the transistor of the guide.
+    folder = ROOT / "packs/rf/examples"
+    models = {one.stem: {one.stem: one.read_text()} for one in sorted(folder.glob("*.scape"))}
+    models["amplifier"] = {name: files[name] for name in ("amplifier", "fet")}
+    more = ("--from", "1 MHz", "--to", "120MHz", "--per-decade", "5")
+    own.write(FROM, "1 MHz")
+    for _ in range(3):
+        page.keyboard.press("Tab")
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(400)
+    page.keyboard.press("ArrowUp")
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(300)
+    for name, parts in models.items():
+        text = parts[name]
+        if name == "amplifier":
+            # A file brings its own question, which is the usual one.
+            visit.give({f"{one}.scape": own_text.encode() for one, own_text in parts.items()})
+            visit.leave()
+            visit.reads(text.__eq__)
+            own.write(FROM, "1 GHz", "30 GHz", "20")
+            more = ("--from", "1 GHz", "--to", "30 GHz", "--per-decade", "20")
+        else:
+            page.mouse.click(*TEXT)
+            page.keyboard.press("ControlOrMeta+a")
+            page.keyboard.insert_text(text)
+            visit.reads(text.__eq__)
+        question, answer = own.compute("sweep")
+        assert question["action"]["decade"] and question["action"]["text"] == text, question
+        assert answer["ok"], (name, answer)
+        noise = ("--noise",) if question["action"]["noise"] else ()
+        compared += same_network(parts, answer, *more, *noise)
+        visit.picture(f"r6-{name}")
+    # The same over a wide range, on both backgrounds and in small windows.
+    model(visit, "packs/rf/examples/matching_network.scape")
+    own.write(FROM, "1 MHz", "10 GHz", "50")
+    own.compute("sweep")
+    visit.picture("r7-light")
+    own.click(THEME)
+    visit.picture("r8-dark")
+    page.set_viewport_size({"width": 1000, "height": 640})
+    visit.picture("r9-small-dark")
+    page.set_viewport_size({"width": 390, "height": 800})
+    visit.picture("r9-telephone")
+    page.set_viewport_size(SIZE)
+    page.wait_for_timeout(300)
+    # The diagram comes back.
+    assert len(set(visit.shot(clip=DIAGRAM))) > 50
+    own.changes(lambda: own.click(RADIO), LIST)
+    said = f", {compared} numbers as the command line has them" if compared else ""
+    print(f"  the engine for radio circuits was loaded when it was asked{said}")
+
+
+def same_spectrum(files, name, answer, found, *more):
+    """Compares a spectrum with the command line, and says how many lines there were."""
+    other = command("periodic", files, "--show", name, *more)
+    if not other:
+        return 0
+    wanted = other["spectra"][name]
+    assert answer["unit"] == wanted["unit"] and found["tones"] == other["tones"] and found["kept"] == len(other["products"])
+    lines = {tuple(own["product"]): own for own in wanted["lines"]}
+    largest = max(math.hypot(*own["amplitude"]) for own in wanted["lines"])
+    assert len(lines) == len(answer["lines"])
+    for a, b, frequency, *amplitude in answer["lines"]:
+        assert frequency == lines[a, b]["frequency"], (frequency, lines[a, b])
+        close(amplitude, lines[a, b]["amplitude"], 1e-7 * largest)
+    return len(lines)
+
+
+def spectrum(visit):
+    """Spectra of states that repeat, with one and two tones, written with the keyboard."""
+    page, own = visit.page, Radio(visit)
+    enter(visit)
+    model(visit, "packs/rf/examples/mixer_with_a_diode.scape")
+    mixer = {"mixer_with_a_diode": (ROOT / "packs/rf/examples/mixer_with_a_diode.scape").read_text()}
+    own.click(RADIO)
+    own.click(SPECTRUM)
+    visit.picture("s1-empty")
+    assert not own.loaded(), "the page of spectra needs nothing before it is asked"
+    own.write(TONE, "2.4 GHz", "2.3 GHz", "1,16", "17")
+    count = len(own.said("spectrum")) + 1
+    found = own.compute("find", lambda: own.keys.press("Enter"))[1]
+    asked, answer = own.wait("spectrum", count)
+    assert own.loaded() and asked["action"]["name"] == "output.v", asked
+    line = next(own for own in answer["lines"] if own[:2] == [1, -1])
+    size = f"{math.hypot(*line[3:]):.6e} {math.degrees(math.atan2(line[4], line[3])):.2f}"
+    assert (line[2], size) == (1e8, "1.259592e-02 -21.07"), (line, size)
+    more = ("--tone", "2.4GHz", "--tone", "2.3GHz", "--harmonics", "1,16", "--order", "17")
+    compared = same_spectrum(mixer, "output.v", answer, found, *more)
+    visit.picture("s2-mixer")
+    # Another variable, found by its name.
+    count += 1
+    own.write(VARIABLES, "diode.i")
+    own.mouse.click(VARIABLES[0], VARIABLES[1] + 31)
+    asked, answer = own.wait("spectrum", count)
+    assert asked["action"]["name"] == "diode.i", asked
+    compared += same_spectrum(mixer, "diode.i", answer, found, *more)
+    # The marker goes through the lines with keys.
+    own.click((880, 260))
+    own.changes(lambda: own.keys.press("ArrowRight"), {"x": 628, "y": 115, "width": 420, "height": 460})
+    visit.picture("s3-current")
+
+    # Somebody who does not want to wait gives up, and the next answer comes from a new engine.
+    own.write(TONE, "2.4 GHz", "2.3 GHz", "11,22", "33")
+    computed = len(own.said("find"))
+    # The button can be used as soon as it is drawn so.
+    own.changes(lambda: own.mouse.click(*COMPUTE), {"x": 970, "y": 58, "width": 74, "height": 20})
+    own.mouse.click(*GIVE_UP)
+    visit.picture("s4-given-up")
+    assert len(own.said("find")) == computed, "it was computed before somebody could give up"
+    own.write(TONE, "2.4 GHz", "2.3 GHz", "", "")
+    # The question that was given up has no answer, so the next one counts as the second.
+    asked, found = own.compute("find")
+    assert asked["action"]["harmonics"] == "" and len(own.said("find")) == computed + 1, asked
+    assert found["kept"] == 57 and any("harmonics" in one["text"] for one in found["messages"]), found
+    own.click(MESSAGES)
+    visit.picture("s5-warning")
+    own.click(CURVES)
+
+    # The amplifier and the mixer of the guide have waves at their inputs.
+    files = guide()
+    visit.give({f"{one}.scape": files[one].encode() for one in ("amplifier", "fet")})
+    visit.leave()
+    visit.reads(files["amplifier"].__eq__)
+    own.click(SPECTRUM)
+    count = len(own.said("names")) + 1
+    own.write(TONE, "2.4 GHz", "", "8", "")
+    own.click(ADD_WAVE)
+    assert any(own["name"] == "signal" for own in own.wait("names", count)[1]["inputs"])
+    page.wait_for_timeout(500)
+    visit.picture("s6-waves")
+    own.write(FIRST_PEAK, "500 mV")
+    count = len(own.said("spectrum")) + 1
+    asked, found = own.compute("find", lambda: own.keys.press("Enter"))
+    assert asked["action"]["drives"][0]["input"] == "signal", asked
+    answer = own.wait("spectrum", count)[1]
+    line = answer["lines"][1]
+    size = f"{math.hypot(*line[3:]) / 0.5:.6f} {math.degrees(math.atan2(line[4], line[3])):.2f}"
+    assert size == "1.828025 145.65", (line, size)
+    more = ("--tone", "2.4GHz", "--harmonics", "8", "--drive", "signal = 0.5 at 2.4GHz")
+    compared += same_spectrum({one: files[one] for one in ("amplifier", "fet")}, "output.v", answer, found, *more)
+    visit.picture("s7-amplifier")
+
+    visit.give({f"{one}.scape": files[one].encode() for one in ("mixer", "schottky")})
+    visit.leave()
+    visit.reads(files["mixer"].__eq__)
+    own.click(SPECTRUM)
+    count = len(own.said("names")) + 1
+    own.write(TONE, "2.4 GHz", "2.3 GHz", "1,16", "17")
+    own.click(ADD_WAVE)
+    own.wait("names", count)
+    page.wait_for_timeout(500)
+    own.click(ADD_WAVE)
+    own.write(FIRST_PEAK, "0.01", "2.4 GHz")
+    own.write((FIRST_PEAK[0], FIRST_PEAK[1] + 26), "1", "2.3 GHz")
+    count = len(own.said("spectrum")) + 1
+    found = own.compute("find")[1]
+    answer = own.wait("spectrum", count)[1]
+    line = next(own for own in answer["lines"] if own[:2] == [1, -1])
+    size = f"{math.hypot(*line[3:]) / 0.01:.6f} {math.degrees(math.atan2(line[4], line[3])):.2f}"
+    assert size == "0.247298 -21.13", (line, size)
+    more = ("--tone", "2.4GHz", "--tone", "2.3GHz", "--harmonics", "1,16", "--order", "17", "--drive", "waves = 0.01 at 2.4GHz", "--drive", "waves = 1 at 2.3GHz")
+    compared += same_spectrum({one: files[one] for one in ("mixer", "schottky")}, "output.v", answer, found, *more)
+    visit.picture("s8-guide")
+    own.click(THEME)
+    visit.picture("s9-dark")
+    page.set_viewport_size({"width": 390, "height": 800})
+    visit.picture("s9-telephone")
+    page.set_viewport_size(SIZE)
+    said = f"; {compared} lines as the command line has them" if compared else ""
+    print(f"  the diode mixes 2.4 GHz and 2.3 GHz to 100 MHz{said}")
 
 
 def without_graphics(visit):
@@ -1740,8 +2327,11 @@ def main():
         for name in sys.argv[2:] or ["chromium", "webgpu", "firefox", "webkit"]:
             browser = launch(playwright, name)
             print(f"{name} {browser.version}")
-            works = (loading, parts, files, storage, link, cad, robot, design, runs, motion, water, live, build, fields, lambda own: help_with_text(own, first), lambda own: check(own, first), without_graphics, with_failures)
+            works = (loading, replaced, parts, files, storage, link, cad, robot, design, radio, spectrum, runs, motion, water, sea, sea_page, live, build, fields, lambda own: help_with_text(own, first), lambda own: check(own, first), without_graphics, with_failures)
+            wanted = os.environ.get("CHECKS", "").split()
             for work in works:
+                if wanted and work.__name__ not in wanted:
+                    continue
                 visit = Visit(browser, address, folder, name)
                 try:
                     work(visit)
@@ -1756,6 +2346,9 @@ def main():
                     wrong += 1
                 Quiet.asked.clear()
                 foreign = [own for own in visit.requests if not own.startswith((address, "data:", "blob:"))]
+                if work not in (radio, spectrum) and any(own.endswith(LOADS_RADIO) for own in visit.requests):
+                    print("  the engine for radio circuits was loaded, and nobody asked about one")
+                    wrong += 1
                 for own in (*visit.trouble, *(f"request: {own}" for own in foreign)):
                     print(f"  {own}")
                     wrong += 1

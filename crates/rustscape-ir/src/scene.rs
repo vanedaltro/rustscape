@@ -40,6 +40,48 @@ pub struct Pose {
     pub turn: [f64; 4],
 }
 
+/// One wave of a [`WaterSurface`]. At a time `t` and a place `x`, `y` it has the height
+/// `amplitude * cos(frequency * t - number[0] * x - number[1] * y + phase)`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SurfaceWave {
+    /// In rad/s.
+    pub frequency: f64,
+    /// In m.
+    pub amplitude: f64,
+    /// In rad.
+    pub phase: f64,
+    /// By how many rad the wave is late for each metre along x and along y.
+    pub number: [f64; 2],
+}
+
+/// The surface of the water around the bodies. At rest it is the plane `z = 0`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct WaterSurface {
+    /// Their heights add up.
+    pub waves: Vec<SurfaceWave>,
+    /// For how many seconds from the time zero the waves grow, by the factor
+    /// `(1 - cos(pi * t / soft_start)) / 2`. They have their full height after that,
+    /// or always if this is zero.
+    pub soft_start: f64,
+}
+
+/// A line that bends, such as the chain of a mooring.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Strand {
+    /// Its name in the component.
+    pub name: String,
+    /// Its thickness in m.
+    pub diameter: f64,
+    /// Red, green, blue and how opaque it is, each from 0 to 1.
+    pub color: [f64; 4],
+    /// Where it begins and ends: the place of a body in the list of
+    /// [`Scenery::figures`], and a point in m in the axes of that body.
+    pub ends: [(usize, [f64; 3]); 2],
+    /// The names in the component of the variables with the places of some points
+    /// between the ends, in this order: x, y and z of each.
+    pub between: Vec<[String; 3]>,
+}
+
 /// How a component can be drawn.
 pub trait Scenery: fmt::Debug + Send + Sync + UnwindSafe + RefUnwindSafe {
     /// The names in the component of the variables that decide where bodies are.
@@ -55,6 +97,16 @@ pub trait Scenery: fmt::Debug + Send + Sync + UnwindSafe + RefUnwindSafe {
     /// What the bodies look like, in the same order. Something endless is drawn
     /// to a distance of `far` in m.
     fn figures(&self, far: f64) -> Vec<Figure>;
+
+    /// The surface of the water, if there is any.
+    fn water(&self) -> Option<WaterSurface> {
+        None
+    }
+
+    /// Lines that bend.
+    fn strands(&self) -> Vec<Strand> {
+        Vec::new()
+    }
 
     /// How many triangles [`figures`](Self::figures) has. Large drawings should
     /// know this without making them.
@@ -90,6 +142,22 @@ impl Scene {
         if self.path.is_empty() {
             return own;
         }
-        own.into_iter().map(|name| format!("{}.{name}", self.path)).collect()
+        own.into_iter().map(|name| self.named(&name)).collect()
+    }
+
+    /// The lines that bend, with the names that they and their variables have in the
+    /// model. The bodies at their ends are still those of [`Scenery::figures`].
+    #[must_use]
+    pub fn strands(&self) -> Vec<Strand> {
+        let named = |own: Strand| Strand {
+            name: self.named(&own.name),
+            between: own.between.iter().map(|own| own.each_ref().map(|k| self.named(k))).collect(),
+            ..own
+        };
+        self.scenery.strands().into_iter().map(named).collect()
+    }
+
+    fn named(&self, own: &str) -> String {
+        if self.path.is_empty() { own.to_owned() } else { format!("{}.{own}", self.path) }
     }
 }

@@ -1,12 +1,14 @@
 //! Motions as glTF, for viewers of 3-D scenes.
 
-use rustscape_ir::{Diagnostic, Facets, Figure, Pose, Scenery};
+use rustscape_ir::{Diagnostic, Facets, Figure, Pose, Scenery, Strand, WaterSurface};
 use serde_json::{Value, json};
 
 use crate::assembled::{Assembled, State};
 use crate::contact::Shape;
+use crate::kept::HAS_ROOM;
 use crate::math::{Frame, Vector};
 use crate::mechanism::{Body, Closing, Solid};
+use crate::seen;
 use crate::surface::{Surface, bone};
 
 /// The colours of bodies without a picture, one after another.
@@ -138,6 +140,14 @@ impl Scenery for Assembled {
             facets: self.looks(index).into_iter().map(facets).collect(),
         };
         self.mechanism.bodies.iter().enumerate().map(figure).collect()
+    }
+
+    fn water(&self) -> Option<WaterSurface> {
+        if HAS_ROOM { seen::water(self) } else { None }
+    }
+
+    fn strands(&self) -> Vec<Strand> {
+        if HAS_ROOM { seen::strands(self) } else { Vec::new() }
     }
 
     fn triangles(&self) -> usize {

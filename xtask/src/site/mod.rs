@@ -32,10 +32,14 @@ pub const TARGET: &str = "wasm32-unknown-unknown";
 /// below. Of these, about a tenth reads CAD files and finds their joints, which
 /// only the model editor needs.
 const LARGEST: usize = 2_460_000;
-/// The same for the engine that has everything: also bodies in water, and
+/// The same for the larger engine: it also has bodies in water, and
 /// analyses such as the search for the best design. A page loads it for a model
 /// or a question that needs it, and nobody else does.
 const LARGEST_WITH_ALL: usize = 2_700_000;
+/// The same for the engine that answers questions about radio circuits. Its solver
+/// for states that repeat comes with a simulator of its own, so it is a file of its
+/// own, which only such a question loads.
+const LARGEST_FOR_RADIO: usize = 2_900_000;
 
 pub use editor::{build as editor, tool as editor_tool};
 pub use licences::{program as program_licences, tools as tool_licences};
@@ -96,8 +100,10 @@ fn run_page(run: &Path, packages: &[Package]) -> Result<(), String> {
     write(&run.join("examples.json"), examples.as_bytes())?;
     let engine = compiled_engine(&[], LARGEST)?;
     let analyses = compiled_engine(&["--features", "analyses,water"], LARGEST_WITH_ALL)?;
+    let radio = compiled_engine(&["--features", "radio,water"], LARGEST_FOR_RADIO)?;
     write(&run.join("engine.wasm"), &engine)?;
     write(&run.join("analyses.wasm"), &analyses)?;
+    write(&run.join("radio.wasm"), &radio)?;
     // The page says what the engine is, not what it was.
     let page = run.join("index.html");
     let memory = most_memory(&engine).ok_or("the memory of the engine has no limit")?;

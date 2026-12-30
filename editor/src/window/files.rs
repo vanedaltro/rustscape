@@ -37,6 +37,8 @@ impl Shell {
         let mut settings = self.settings.read(cx).given(cx);
         let question = Some(self.design.read(cx).file(cx)).filter(|own| !own.is_empty());
         settings.extend(question.map(|own| (crate::design::KEY.to_owned(), own)));
+        let question = Some(self.radio.read(cx).text(cx)).filter(|own| !own.is_empty());
+        settings.extend(question.map(|own| (crate::radio::KEY.to_owned(), own)));
         Work {
             files: document.files(),
             settings,
@@ -102,6 +104,8 @@ impl Shell {
             own.take(question, window, cx).or_else(|why| own.take("", window, cx).and(Err(why)))
         });
         self.asked = self.design.read(cx).mark(cx);
+        let question = work.settings.get(crate::radio::KEY).map_or("", String::as_str);
+        self.radio.update(cx, |own, cx| own.take(question, window, cx));
         self.tries = None;
         self.results.update(cx, |own, cx| own.begin(work.show, cx));
         self.faults.update(cx, crate::faults::Faults::clear);

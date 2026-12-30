@@ -10,9 +10,11 @@ use gpui::{
     MouseUpEvent, Pixels, Point, Render, RenderImage, ScrollDelta, ScrollEvent, Window, canvas,
     div, prelude::*, px,
 };
+use rustscape_canvas::Canvas;
 
 use super::scene::{Scene, Vector};
-use super::solid::{self, Camera, Canvas, Eye, Lit};
+use super::solid::{self, Camera, Eye, Lit};
+use super::water;
 
 /// The most points that a picture is computed from.
 const POINTS: usize = 2_500_000;
@@ -31,6 +33,8 @@ struct Look {
     width: usize,
     height: usize,
     ground: [f32; 3],
+    fine: usize,
+    sea: bool,
 }
 
 /// The camera with the last picture.
@@ -40,6 +44,12 @@ pub struct Stage {
     pub size: f32,
     /// The colour behind the bodies.
     pub ground: [f32; 3],
+    /// Whether the water can be seen, if there is any.
+    pub sea: bool,
+    /// Whether pictures follow each other. Those with water, which fills most of them, are
+    /// then computed without the points between those of the window, so that the bodies
+    /// move as smoothly as without water.
+    pub moves: bool,
     /// Where the mouse holds the picture, and how far it has gone with it.
     hand: Option<(Point<Pixels>, f32)>,
     bounds: Rc<Cell<Bounds<Pixels>>>,
@@ -53,6 +63,8 @@ impl Default for Stage {
             camera: Camera::around([0.0; 3], 1.0),
             size: 1.0,
             ground: [0.0; 3],
+            sea: true,
+            moves: false,
             hand: None,
             bounds: Rc::default(),
             drawn: None,
@@ -161,6 +173,8 @@ impl Stage {
         };
         let (width, height) = (points(bounds.size.width), points(bounds.size.height));
         let (fine, coarse) = fineness(width * height);
+        let sea = self.sea && scene.sea.is_some();
+        let fine = if sea && self.moves { 1 } else { fine };
         let look = Look {
             time,
             camera: self.camera,
@@ -169,12 +183,17 @@ impl Stage {
             width: (width / coarse).max(1),
             height: (height / coarse).max(1),
             ground: self.ground,
+            fine,
+            sea,
         };
         if let Some((_, image)) = self.drawn.as_ref().filter(|own| own.0 == look) {
             return Some(image.clone());
         }
         let mut canvas = Canvas::new(look.width * fine, look.height * fine, self.ground);
-        solid::draw(scene, time, &self.camera, follow, self.size, &look.lit, &mut canvas);
+        let eye = solid::draw(scene, time, &self.camera, follow, self.size, &look.lit, &mut canvas);
+        if sea {
+            water::draw(scene, time, &eye, &self.camera, &mut canvas);
+        }
         let (wide, high) = (u32::try_from(look.width).ok()?, u32::try_from(look.height).ok()?);
         let picture = image::RgbaImage::from_raw(wide, high, canvas.bytes(fine))?;
         let new = Arc::new(RenderImage::new(vec![image::Frame::new(picture)]));

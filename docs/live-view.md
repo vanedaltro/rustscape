@@ -22,6 +22,8 @@ The command writes a link. Open it in a browser on the same computer; the run st
 | `--save-changes FILE.csv` | Writes which inputs were changed, when, and to what |
 | `--changes FILE.csv` | Changes them again at the same times, [with or without `--watch`](#the-same-run-again) |
 
+If the mechanism is in [the sea](water.md#the-sea-in-a-picture), the page shows the surface of the water as it is at the time of the picture, and the mooring lines. **Sea** hides the water.
+
 With `--view FILE.html` the motion is also written to a file, with all moments and not only those that the page was shown.
 
 **Pace:** if the computer cannot keep it, the run goes on as fast as it can, and the page says how many seconds it is behind. The results are the same at every pace.
@@ -100,7 +102,7 @@ A program with one thread, such as a game, advances the run in parts with `advan
 
 `pause`, `resume`, `set_pace` and `set` of a watch can be called from any thread. `changes` of the simulation has what was changed, `repeat` gives it to another run, and `write_changes` and `read_changes` are the text of the file above. When the last watch is gone, a pause and a pace end, so that no run waits forever.
 
-`shapes` of a simulation in Rust says what the bodies look like, as JSON; the shapes stay the same during a run. The names in C, C++, Python and Lua are in [what all languages share](bindings.md#looking-at-a-run). All of them give the same places.
+`shapes` of a simulation in Rust says what the bodies look like, as JSON; the shapes stay the same during a run. For a mechanism in water it also has the waves of the sea, from which a program can compute the surface at any time, and its mooring lines; `bends` of a picture has the places of their points. The names in C, C++, Python and Lua are in [what all languages share](bindings.md#looking-at-a-run). All of them give the same places.
 
 ## Limits
 

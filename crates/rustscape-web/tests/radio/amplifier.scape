@@ -1,0 +1,33 @@
+component amplifier
+    % Amplifier for 2.4 GHz with one transistor
+    inputs
+        signal = {0, 'V'};
+    end
+    components(ExternalAccess = observe)
+        input = rf.port(port_number = 1);
+        block = foundation.electrical.elements.capacitor(c = {10, 'pF'});
+        match = foundation.electrical.elements.inductor(l = {10, 'nH'}, r = {2, 'Ohm'});
+        leak = foundation.electrical.elements.resistor(R = {2, 'kOhm'});
+        bias = foundation.electrical.sources.dc_voltage(v0 = {-0.3, 'V'});
+        transistor = fet;
+        tail = foundation.electrical.elements.inductor(l = {0.5, 'nH'});
+        feed = foundation.electrical.elements.inductor(l = {4, 'nH'});
+        damp = foundation.electrical.elements.resistor(R = {100, 'Ohm'});
+        supply = foundation.electrical.sources.dc_voltage(v0 = {3, 'V'});
+        exit = foundation.electrical.elements.capacitor(c = {1.5, 'pF'});
+        output = rf.port(port_number = 2);
+        ground = foundation.electrical.elements.reference;
+    end
+    connections
+        connect(signal, input.e);
+        connect(input.p, block.p);
+        connect(block.n, match.p);
+        connect(match.n, transistor.g, leak.p);
+        connect(leak.n, bias.p);
+        connect(transistor.s, tail.p);
+        connect(transistor.d, feed.p, damp.p, exit.p);
+        connect(feed.n, damp.n, supply.p);
+        connect(exit.n, output.p);
+        connect(input.n, bias.n, supply.n, tail.n, output.n, ground.V);
+    end
+end

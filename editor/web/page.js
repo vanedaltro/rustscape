@@ -289,5 +289,26 @@ const page = {
   },
 };
 
+/** Some text comes without a key: from a keyboard on the screen, from dictation, or from a
+ * list of signs. The browser writes it into a hidden field, and the library of the window
+ * compares that with what was there. If it takes the place of selected text that begins with
+ * the same letters, the library takes these for old ones and leaves them out. So the
+ * selected text goes first and the new one comes then, and no comparison can be mistaken. */
+addEventListener('beforeinput', (event) => {
+  const { target, inputType, isComposing, cancelable } = event;
+  if (isComposing || !cancelable || !(target instanceof HTMLTextAreaElement)) return;
+  // The text has a history of its own, and that of the hidden field knows nothing of it.
+  if (inputType.startsWith('history')) event.preventDefault();
+  if (!['insertText', 'insertReplacementText'].includes(inputType)) return;
+  const text = event.data ?? event.dataTransfer?.getData('text/plain');
+  const { value, selectionStart: from, selectionEnd: to } = target;
+  if (!text || from === to || text[0] !== value[from]) return;
+  event.preventDefault();
+  for (const own of ['', text]) {
+    target.setRangeText(own, target.selectionStart, target.selectionEnd, 'end');
+    target.dispatchEvent(new InputEvent('input', { inputType, data: own }));
+  }
+}, true);
+
 globalThis.editorPage = page;
 export default page;

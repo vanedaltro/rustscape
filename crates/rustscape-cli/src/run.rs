@@ -320,6 +320,8 @@ fn work(arguments: &Arguments) -> Outcome<Verdict> {
         // Everything is recorded anyway unless there is a choice.
         if arguments.has("--record") {
             options.record.extend(scenes.iter().flat_map(rustscape::Scene::needed));
+            let strands = scenes.iter().flat_map(rustscape::Scene::strands);
+            options.record.extend(strands.flat_map(|own| own.between).flatten());
         }
     }
     let known = model.warnings();

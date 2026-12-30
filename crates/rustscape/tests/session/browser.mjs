@@ -4,7 +4,9 @@
 //     node browser.mjs BROWSER PAGE [PICTURE.png]
 //
 // BROWSER is a program of the Chromium family. The page must be the one that
-// the test `a_browser_shows_the_page` writes, with a shorter one beside it.
+// the test `a_browser_shows_the_page` writes, with a shorter one beside it, or
+// `sea.html` of the test `a_browser_shows_the_sea`. That test compares the heights of the
+// water that this prints.
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -24,7 +26,7 @@ const child = spawn(browser, [
 const wait = (time) => new Promise((done) => setTimeout(done, time));
 
 try {
-  await test();
+  await (page.endsWith("sea.html") ? sea() : test());
   console.log("the page works");
 } finally {
   const gone = new Promise((done) => child.once("exit", done));
@@ -86,6 +88,55 @@ function pixels(png) {
     }
   }
   return { width, height, at: (x, y) => own.subarray(y * row + x * depth, y * row + x * depth + 3) };
+}
+
+/** The corners of the drawn surface at some times, and how the picture changes. */
+async function sea() {
+  const { send, events } = await connect();
+  for (const domain of ["Page", "Runtime", "Log"]) await send(`${domain}.enable`);
+  await send("Page.navigate", { url: pathToFileURL(page).href });
+  const ask = async (expression) => {
+    const { result, exceptionDetails } = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
+    assert.equal(exceptionDetails, undefined, JSON.stringify(exceptionDetails));
+    return result.value;
+  };
+  for (let tries = 0; !await ask("!!document.getElementById('clock')?.textContent"); tries++) {
+    assert(tries < 100, "the page does not load");
+    await wait(100);
+  }
+  const drawn = "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))";
+  const shot = async () => {
+    await ask(drawn);
+    return (await send("Page.captureScreenshot", { format: "png" })).data;
+  };
+  const choose = (time) => ask(`(() => { const own = document.getElementById("time"); own.value = ${time}; own.dispatchEvent(new Event("input")); })()`);
+  // The sea is drawn last, so its points are still bound.
+  const corners = `(() => {
+    const gl = document.getElementById("scene").getContext("webgl2");
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.getVertexAttrib(0, gl.VERTEX_ATTRIB_ARRAY_BUFFER_BINDING));
+    const all = new Float32Array(gl.getBufferParameter(gl.ARRAY_BUFFER, gl.BUFFER_SIZE) / 4);
+    gl.getBufferSubData(gl.ARRAY_BUFFER, 0, all);
+    return Array.from(all);
+  })()`;
+  const seen = new Set();
+  for (const time of [0, 0.7, 1.95, 2.6, 4]) {
+    await choose(time);
+    seen.add(await shot());
+    const all = await ask(corners), count = all.length / 3;
+    assert(count > 1000, `the surface has ${count} corners`);
+    for (let k = 0; k < 20; k++) console.log("sea", time, ...all.slice(3 * Math.floor(k * count / 20)).slice(0, 3));
+  }
+  assert.equal(seen.size, 5, "the picture changes with the time");
+  if (picture) writeFileSync(picture, Buffer.from(await shot(), "base64"));
+  assert.equal(await ask("document.getElementById('water').hidden"), false);
+  await ask("document.getElementById('sea').click()");
+  const without = await shot();
+  assert(!seen.has(without), "the sea can be switched off");
+  await ask("document.getElementById('sea').click()");
+  assert(seen.has(await shot()), "and on again");
+  const wrong = events.filter(({ method, params }) => method === "Runtime.exceptionThrown"
+    || method === "Log.entryAdded" && params.entry.level === "error");
+  assert.deepEqual(wrong, []);
 }
 
 async function test() {
