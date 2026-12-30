@@ -80,6 +80,7 @@ fn a_cause_is_followed_and_its_parts_are_marked(cx: &mut TestAppContext) {
     assert_eq!(desk.answer(), first);
     // A name that is not there gets an answer too, and the way back stays.
     let none = desk.follow("nobody", 1.0);
+    assert!(none[0].starts_with("There is no answer: "), "{none:?}");
     assert!(none[0].contains("nobody"), "{none:?}");
     // Another text has no answers, and its curves are of the old one.
     desk.change(

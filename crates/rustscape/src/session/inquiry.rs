@@ -146,6 +146,8 @@ impl Inquiry {
             }
             ended = self.run.next_step(stop)?.is_some();
             self.look(false);
+            // The rest of the run would not help.
+            ended |= matches!(&self.asked, Asked::Change(own) if own.has_failed());
         }
         if !ended && self.time() < self.until {
             return Ok(None);

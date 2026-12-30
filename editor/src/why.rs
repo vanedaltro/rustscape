@@ -282,11 +282,16 @@ impl WhyView {
                 }
                 self.changed(cx);
             }
-            Some(Ok(own)) => self.trouble = Some(reason(own.messages).into()),
-            Some(Err(why)) => self.trouble = Some(why.into()),
+            Some(Ok(own)) => {
+                let help = own.messages.first().and_then(|own| own.help.clone());
+                let help = help.map_or_else(String::new, |own| format!("; {own}"));
+                let why = format!("There is no answer: {}{help}", reason(own.messages));
+                self.trouble = Some(why.into());
+            }
+            Some(Err(why)) => self.trouble = Some(format!("There is no answer. {why}").into()),
             None => {
                 let why = self.helper.read(cx).trouble().unwrap_or("The engine gave no answer");
-                self.trouble = Some(why.to_owned().into());
+                self.trouble = Some(format!("There is no answer. {why}").into());
             }
         }
         self.task = None;
@@ -384,7 +389,7 @@ impl WhyView {
 
     fn give_up(&mut self, cx: &mut Context<Self>) {
         self.halt(cx);
-        self.trouble = Some("It was given up.".into());
+        self.trouble = Some("There is no answer. It was given up.".into());
         cx.notify();
     }
 }
@@ -403,8 +408,7 @@ impl Render for WhyView {
             all.push(h_flex().gap_2().child(stop).child(said).into_any_element());
         }
         if let Some(why) = &self.trouble {
-            let text = format!("There is no answer. {why}");
-            all.push(div().text_color(cx.theme().danger).child(text).into_any_element());
+            all.push(div().text_color(cx.theme().danger).child(why.clone()).into_any_element());
         }
         if let Some(own) = self.answer().cloned() {
             all.push(div().child(own.title.replace('`', "")).into_any_element());

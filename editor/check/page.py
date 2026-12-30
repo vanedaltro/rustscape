@@ -2497,6 +2497,10 @@ def why(visit):
     assert len(own.ends()) == count and page.evaluate(parts) == before, "the question was given up"
     visit.picture("w11-given-up")
     own.ask(["Home", "ArrowRight", "Enter"])
+    # A change over too many steps is refused before the memory of the engine is used up.
+    _, answer = own.ask(["Home", "Shift+End", "Enter"], seconds=240)
+    assert not answer["ok"] and answer["messages"][0]["code"] == "too-large", answer
+    visit.picture("w12-too-large")
     said = f", {own.compared} reasons as the command line has them" if own.compared else ""
     print(f"  curves say why{said}")
 

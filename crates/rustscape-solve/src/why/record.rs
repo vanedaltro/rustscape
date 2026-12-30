@@ -14,8 +14,9 @@ use crate::plan::Context;
 use crate::simulator::{Glance, Outcome, Simulator, Watcher};
 use crate::tape::Tape;
 
-/// How much memory the values of a span may use, in bytes.
-const MOST: usize = 1 << 30;
+/// How much memory the steps of a span may use, in bytes. An engine in a browser has
+/// 512 MB for everything, and says more if it is not used up.
+const MOST: usize = if cfg!(target_family = "wasm") { 1 << 28 } else { 1 << 30 };
 
 /// How many jumps are looked for in one step.
 const JUMPS: usize = 32;
@@ -214,6 +215,8 @@ impl Recording {
             }
         };
         if let Err(errors) = seen {
+            // Nobody will read these, and others need the memory.
+            self.pieces = Vec::new();
             self.failed = Some(errors);
         }
     }
@@ -340,7 +343,8 @@ impl Recording {
             let values = run.values_during(time);
             nodes.push(places.iter().map(|own| own.value(time, &values)).collect::<Vec<f64>>());
         }
-        self.keep(count * places.len())?;
+        // The lists of a small model need more room than its numbers.
+        self.keep(count * (size_of::<Vec<f64>>() + places.len() * size_of::<f64>()))?;
         let parameters = Arc::clone(&present.parameters);
         self.pieces.push(Piece::Stretch(Stretch { lines, start, end: stop, nodes, parameters }));
         Ok(())
@@ -350,15 +354,16 @@ impl Recording {
     #[inline]
     fn jump(&mut self, jump: Jump) -> Outcome<()> {
         let size = |own: &Instant| own.values.len() + own.held.len();
-        self.keep(size(&jump.before) + size(&jump.after))?;
+        self.keep((size(&jump.before) + size(&jump.after)) * size_of::<f64>())?;
         self.pieces.push(Piece::Jump(jump));
         Ok(())
     }
 
-    /// Fails if this many more numbers need too much memory.
+    /// Fails if one more piece needs too much memory. `bytes` are those that it has
+    /// elsewhere.
     #[inline]
-    fn keep(&mut self, numbers: usize) -> Outcome<()> {
-        self.memory += numbers * size_of::<f64>();
+    fn keep(&mut self, bytes: usize) -> Outcome<()> {
+        self.memory += size_of::<Piece>() + bytes;
         if self.memory <= MOST {
             return Ok(());
         }
@@ -637,6 +642,15 @@ impl SpanRecorder {
     #[inline]
     pub fn begin(&self, run: &Simulator) {
         self.0.lock().unwrap_or_else(PoisonError::into_inner).begin(run);
+    }
+
+    /// Whether something could not be recorded. Then
+    /// [`explain_change`](Simulator::explain_change) says why, and the run need not go
+    /// on for it.
+    #[must_use]
+    #[inline]
+    pub fn has_failed(&self) -> bool {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).failed.is_some()
     }
 
     /// What the run has to show each step to.
