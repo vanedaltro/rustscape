@@ -13,7 +13,7 @@ use super::super::{
 };
 use super::curve::{Curve, Difference, Stored, compare};
 use super::file::{ModelTest, ModelTests, TestCase, TestText, find_tests, plain};
-use super::report::{CheckKind, FileReport, TestCheck, TestReport, TestRun, TestStatus};
+use super::report::{CheckKind, FileReport, TestCheck, TestReport, TestRun, TestStatus, slashes};
 use crate::analysis::{Observer, Progress, Stop, SweepOptions, in_parallel};
 use crate::packages::Project as Package;
 use crate::{Diagnostic, Origin, Severity, VariableKind};
@@ -595,7 +595,7 @@ impl Job<'_> {
         messages: &mut Vec<Diagnostic>,
     ) {
         let path = self.bench.stored(self.test, self.case);
-        let shown = path.display();
+        let shown = slashes(&path);
         let stored = match std::fs::read_to_string(&path) {
             Ok(text) => Stored::read(&text)
                 .map_err(|problem| format!("`{shown}` cannot be read: {problem}")),

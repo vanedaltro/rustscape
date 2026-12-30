@@ -106,9 +106,10 @@ fn all_languages_give_the_same_report() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../bindings/scenario/tests");
     let report = run_tests(&[&folder], &TestOptions::default()).unwrap();
     // Paths begin where the program was started, which is another place here.
-    let place = folder.display().to_string().replace('\\', "\\\\");
-    let own = report.to_json().replace(&format!("{place}/"), "").replace(&place, "");
-    let own = own.replace("\\\\", "");
+    // JSON writes the separators of Windows twice.
+    let place = folder.display().to_string().replace('\\', "/");
+    let own = report.to_json().replace("\\\\", "/");
+    let own = own.replace(&format!("{place}/"), "").replace(&place, "");
     let wanted = std::fs::read_to_string(folder.join("report.json")).unwrap();
     let read = |text: &str| serde_json::from_str::<Value>(text).unwrap();
     assert_same(&read(&own), &read(&wanted), "report");

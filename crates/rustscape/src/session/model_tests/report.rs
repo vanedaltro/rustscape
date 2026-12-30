@@ -198,7 +198,8 @@ pub struct TestReport {
     pub stopped: bool,
 }
 
-fn slashes(path: &Path) -> String {
+/// A path as reports show it, which is the same on every system.
+pub(super) fn slashes(path: &Path) -> String {
     let text = path.display().to_string();
     if cfg!(windows) { text.replace('\\', "/") } else { text }
 }
