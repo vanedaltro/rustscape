@@ -2294,6 +2294,17 @@ SHOWN = 2
 LOADS_WHY = "/run/why.wasm"
 # It has nothing that repeats, and is long enough to be stopped.
 LONG = ENDLESS.replace("1e4", "2e3")
+# Many states with short steps, whose values soon need much memory.
+CROWD = """component crowd
+variables
+x = {value = ones(100, 1), priority = priority.high};
+y = {value = zeros(100, 1), priority = priority.high};
+end
+equations
+der(x) == {2e3, '1/s'}*y;
+der(y) == -{2e3, '1/s'}*x;
+end
+end"""
 # A heater that switches itself on and off.
 SWITCHED = """component heater
   inputs
@@ -2498,6 +2509,7 @@ def why(visit):
     visit.picture("w11-given-up")
     own.ask(["Home", "ArrowRight", "Enter"])
     # A change over too many steps is refused before the memory of the engine is used up.
+    own.model("crowd", CROWD, "2", "x(1)")
     _, answer = own.ask(["Home", "Shift+End", "Enter"], seconds=240)
     assert not answer["ok"] and answer["messages"][0]["code"] == "too-large", answer
     visit.picture("w12-too-large")
