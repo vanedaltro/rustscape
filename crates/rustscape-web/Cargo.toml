@@ -20,6 +20,9 @@ water = ["rustscape/water"]
 # Radio circuits: S-parameters between ports, and states that repeat. They have a
 # build of their own, since the solver for these states is large.
 radio = ["rustscape/periodic", "rustscape/rf"]
+# Why a run did what it did. This has no room beside the analyses, so it has a build
+# of its own too.
+why = []
 
 [dependencies]
 rustscape.workspace = true

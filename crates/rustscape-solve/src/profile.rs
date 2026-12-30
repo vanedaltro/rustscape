@@ -25,7 +25,7 @@ use rustscape_ir::VariableId;
 use crate::count::{Counted, EventSource};
 use crate::plan::Diverged;
 use crate::simulator::Simulator;
-use crate::why::Failures;
+use crate::why::{Failures, largest_first};
 
 /// Whom a count belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -44,11 +44,16 @@ fn add(shares: &mut Shares, culprit: Option<Culprit>, number: u64) {
 }
 
 /// Counts without those of an earlier time.
+#[inline]
 fn less<K: Ord + Clone>(now: &BTreeMap<K, u64>, earlier: &BTreeMap<K, u64>) -> BTreeMap<K, u64> {
-    let left = now.iter().map(|(own, count)| {
-        (own.clone(), count.saturating_sub(earlier.get(own).copied().unwrap_or(0)))
-    });
-    left.filter(|own| own.1 > 0).collect()
+    let mut left = BTreeMap::new();
+    for (own, count) in now {
+        let count = count.saturating_sub(earlier.get(own).copied().unwrap_or(0));
+        if count > 0 {
+            left.insert(own.clone(), count);
+        }
+    }
+    left
 }
 
 /// What was counted up to a moment.
@@ -63,6 +68,7 @@ pub(crate) struct Ledger {
 
 impl Ledger {
     /// What was counted after another moment.
+    #[inline]
     pub fn without(&self, earlier: &Self) -> Self {
         Self {
             shared: self.shared.without(&earlier.shared),
@@ -130,11 +136,13 @@ impl Shared {
     }
 
     /// The causes of the event that is being handled, each with its micro-step.
+    #[inline]
     pub fn causes(&self) -> &[(Counted, u32)] {
         &self.causes
     }
 
     /// The variables whose errors decided about steps, with how many.
+    #[inline]
     pub fn limits(&self) -> impl Iterator<Item = (usize, u64)> {
         let all = self.steps.iter().chain(&self.rejected);
         all.filter_map(|(culprit, count)| match culprit {
@@ -144,6 +152,7 @@ impl Shared {
     }
 
     /// What is left of this without what was counted before.
+    #[inline]
     fn without(&self, earlier: &Self) -> Self {
         Self {
             steps: less(&self.steps, &earlier.steps),
@@ -175,10 +184,12 @@ pub struct Work {
 impl Work {
     /// All steps that were computed.
     #[must_use]
+    #[inline]
     pub fn attempts(&self) -> u64 {
         self.steps + self.rejected_steps
     }
 
+    #[inline]
     fn change(&mut self, kind: Kind, number: u64) {
         match kind {
             Kind::Steps => self.steps += number,
@@ -189,6 +200,7 @@ impl Work {
     }
 
     /// What is left of this without the other.
+    #[inline]
     fn without(&self, other: &Self) -> Self {
         Self {
             steps: self.steps.saturating_sub(other.steps),
@@ -235,6 +247,7 @@ pub struct RunProfile {
 impl RunProfile {
     /// The components that caused events, the one behind the most first.
     #[must_use]
+    #[inline]
     pub fn by_events(&self) -> Vec<&ComponentProfile> {
         let mut list: Vec<&ComponentProfile> =
             self.components.iter().filter(|own| own.work.events > 0).collect();
@@ -248,6 +261,7 @@ const LISTED: usize = 10;
 
 impl RunProfile {
     /// Writes a line for each of the ten components behind the most steps.
+    #[inline]
     pub(crate) fn write_work(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let row = |name: &str, work: &Work| {
             let Work { steps, rejected_steps, newton_iterations, events } = work;
@@ -280,6 +294,7 @@ impl RunProfile {
 /// conditions behind the most events, those of the component with the most
 /// events first.
 impl fmt::Display for RunProfile {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.write_work(f)?;
         let conditions: Vec<&EventSource> =
@@ -340,6 +355,7 @@ impl Simulator {
     }
 
     /// The name of a variable, or that of the wave it is a part of.
+    #[inline]
     pub(crate) fn profiled(&self, variable: usize) -> String {
         let name = &self.model.model().variables[variable].name;
         let id = VariableId::from_index(u32::try_from(variable).unwrap_or(u32::MAX));
@@ -350,6 +366,7 @@ impl Simulator {
     /// Which components the work since the start belongs to, or `None` unless
     /// [`enable_profile`](Self::enable_profile) was called before.
     #[must_use]
+    #[inline]
     pub fn profile(&self) -> Option<RunProfile> {
         self.counts.shared.as_ref()?;
         Some(self.profile_of(&self.ledger()))
@@ -357,6 +374,7 @@ impl Simulator {
 
     /// What was counted so far. It only has shares if somebody asked for a
     /// profile.
+    #[inline]
     pub(crate) fn ledger(&self) -> Ledger {
         let mut iterations = Shares::new();
         for (plan, factors) in &self.plans {
@@ -382,6 +400,7 @@ impl Simulator {
         }
     }
 
+    #[inline]
     pub(crate) fn profile_of(&self, ledger: &Ledger) -> RunProfile {
         let model = self.model.model();
         let shared = &ledger.shared;
@@ -421,7 +440,7 @@ impl Simulator {
             for (name, _) in own.variables.iter_mut().filter(|(name, _)| name.contains('#')) {
                 *name = model.in_words(name).replace('`', "");
             }
-            own.variables.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+            largest_first(&mut own.variables, |(_, count)| *count);
         }
         let rank = |own: &ComponentProfile| {
             (own.work.attempts(), own.work.events, own.work.newton_iterations)
@@ -431,6 +450,7 @@ impl Simulator {
     }
 }
 
+#[inline]
 fn entry<'a>(
     found: &'a mut BTreeMap<String, ComponentProfile>,
     name: &str,

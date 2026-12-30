@@ -2,7 +2,7 @@
 
 use gpui::{
     AnyElement, App, Context, Div, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    Pixels, ScrollDelta, ScrollEvent, Stateful, canvas, div, prelude::*, px,
+    Pixels, ScrollDelta, ScrollEvent, Stateful, Window, canvas, div, prelude::*, px,
 };
 use gpui_component::button::Button;
 use gpui_component::{ActiveTheme as _, Sizable as _, h_flex};
@@ -17,6 +17,16 @@ use crate::theme;
 const NOTCH: f32 = 20.0;
 /// How far the mouse moves before it chooses a span of time.
 const LITTLE: Pixels = px(4.0);
+/// The width of an answer beside the curves.
+const WHY: f32 = 360.0;
+/// A window that is not wider has no room for both, so there the answer is alone until
+/// somebody closes it.
+const NARROW: Pixels = px(800.0);
+
+/// Whether an answer takes the place of the curves.
+pub(super) fn is_narrow(window: &Window) -> bool {
+    window.viewport_size().width <= NARROW
+}
 
 impl ResultsView {
     /// The time of all runs that are shown.
@@ -40,6 +50,8 @@ impl ResultsView {
         if event.click_count == 2 {
             self.span = None;
             self.pressed = None;
+            // The first of the two clicks chose a moment.
+            self.pick = None;
             // Another time is below the mouse now.
             self.moment = self.time_at(event.position.x);
         } else {
@@ -70,13 +82,17 @@ impl ResultsView {
     fn mouse_up(&mut self, event: &MouseUpEvent, cx: &mut Context<Self>) {
         let Some((from, x)) = self.pressed.take() else { return };
         if (event.position.x - x).abs() < LITTLE {
-            // The bodies go where somebody has clicked.
+            // The bodies go where somebody has clicked, and so does the question.
             self.go(event.position.x, cx);
+            if self.page == Page::Curves {
+                self.pick_moment(from);
+            }
         } else if let Some(to) = self.time_at(event.position.x)
             && self.page != Page::Motion
             && from != to
         {
             self.span = Some((from.min(to), from.max(to)));
+            self.pick = None;
             self.moment = self.time_at(event.position.x);
         }
         cx.notify();
@@ -167,12 +183,12 @@ impl ResultsView {
         let picture = Picture {
             charts: self.charts(cx),
             span,
-            moment: self.moment.or(rest),
-            chosen: chosen.map(|((from, _), to)| (from, to)),
+            moment: self.moment.or(rest).or_else(|| Some(self.picked()?.1)),
+            chosen: chosen.map(|((from, _), to)| (from, to)).or_else(|| self.picked()),
             marks: self.marks(),
             inks,
         };
-        let is_whole = self.span.is_none();
+        let (is_whole, ring) = (self.span.is_none(), theme.ring);
         let nothing = picture.charts.is_empty();
         let bounds = self.bounds.clone();
         let drawing = canvas(
@@ -182,6 +198,11 @@ impl ResultsView {
         .size_full();
         div()
             .id("curves")
+            .track_focus(&self.focus)
+            .border_1()
+            .border_color(gpui::transparent_black())
+            .focus_visible(|own| own.border_color(ring))
+            .on_key_down(cx.listener(Self::key))
             .relative()
             .flex_1()
             .min_w_0()
@@ -212,21 +233,27 @@ impl ResultsView {
                 let text = div().text_sm().text_color(cx.theme().muted_foreground).child(text);
                 own.child(div().absolute().top(px(16.0)).left(px(24.0)).child(text))
             })
-            .when(!is_whole, |own| {
-                own.child(
-                    div().absolute().top(px(2.0)).right(px(24.0)).child(
-                        Button::new("whole")
-                            .xsmall()
-                            .label("Whole time")
-                            .tooltip("Show the whole run again (double click)")
-                            .on_click(cx.listener(|own, _, _, cx| {
-                                own.span = None;
-                                own.moment = None;
-                                cx.notify();
-                            })),
-                    ),
-                )
-            })
+            .child(
+                h_flex()
+                    .absolute()
+                    .top(px(2.0))
+                    .right(px(24.0))
+                    .gap_1()
+                    .children(self.asks(cx))
+                    .when(!is_whole, |own| {
+                        own.child(
+                            Button::new("whole")
+                                .xsmall()
+                                .label("Whole time")
+                                .tooltip("Show the whole run again (double click)")
+                                .on_click(cx.listener(|own, _, _, cx| {
+                                    own.span = None;
+                                    own.moment = None;
+                                    cx.notify();
+                                })),
+                        )
+                    }),
+            )
     }
 
     fn nothing(text: &'static str, cx: &App) -> AnyElement {
@@ -234,15 +261,21 @@ impl ResultsView {
     }
 
     /// The page with the list of variables and the curves.
-    pub(super) fn curves(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn curves(&self, is_narrow: bool, cx: &mut Context<Self>) -> AnyElement {
         if self.runs().next().is_none() {
             return Self::nothing("Run the model to see its curves.", cx);
+        }
+        if is_narrow && self.why.read(cx).is_open() {
+            return self.why.clone().into_any_element();
         }
         h_flex()
             .size_full()
             .items_start()
             .child(self.variables(cx))
             .child(self.drawing(cx))
+            .when(self.why.read(cx).is_open(), |own| {
+                own.child(div().flex_none().w(px(WHY)).h_full().child(self.why.clone()))
+            })
             .into_any_element()
     }
 

@@ -11,6 +11,7 @@ use std::sync::Arc;
 use rustscape_compile::System;
 use rustscape_ir::{Diagnostic, ExprId, Graph, HostFunction, Op};
 
+use super::largest_first;
 use crate::constrained::symbols_in;
 use crate::linear::{LinearSolver, Pattern, solver};
 use crate::plan::Context;
@@ -21,6 +22,7 @@ use crate::tape::{Slopes, Tape};
 /// it is differentiated. Its number differs between systems.
 pub(super) type Key = (usize, u32, u32);
 
+#[inline]
 pub(super) fn key(system: &System, symbol: usize) -> Key {
     let own = system.symbol(system.symbol_at(symbol));
     (own.variable.index(), own.element, own.order)
@@ -78,6 +80,7 @@ pub(super) struct Lines {
 impl Lines {
     /// Prepares the slopes of a system. `asked` are symbols of the system or of
     /// others whose changes matter.
+    #[inline]
     pub fn new(
         system: &Arc<System>,
         asked: &[Key],
@@ -96,7 +99,7 @@ impl Lines {
             .map(|own| (own.symbol.index(), own.derivative.index()))
             .collect();
         // Higher derivatives come first.
-        states.sort_by_key(|(symbol, _)| std::cmp::Reverse(key(system, *symbol).2));
+        largest_first(&mut states, |(symbol, _)| u64::from(key(system, *symbol).2));
         for (place, (symbol, _)) in states.iter().enumerate() {
             roles[*symbol] = Role::State(place);
         }
@@ -173,6 +176,7 @@ impl Lines {
     }
 
     /// The symbols that are integrated, by their derivatives.
+    #[inline]
     pub fn derivatives(&self) -> impl Iterator<Item = usize> + '_ {
         self.states.iter().map(|own| own.1)
     }
@@ -181,6 +185,7 @@ impl Lines {
     /// they are in `values`. The solver need not have done that at a moment within a
     /// step where something jumps. Returns the unknowns and the defined symbols with
     /// their values, or nothing if the iteration does not converge.
+    #[inline]
     pub fn solved(&self, context: &Context, values: &[f64]) -> Option<Vec<(usize, f64)>> {
         const MOST: usize = 20;
         let mut values = values.to_vec();
@@ -245,6 +250,7 @@ impl Lines {
     /// symbol in this piece. `changes` are those of symbols known beforehand.
     /// `rates` gets for each derivative of a state how much its value before the
     /// piece adds to the result.
+    #[inline]
     pub fn back(
         &mut self,
         context: &Context,
@@ -334,6 +340,7 @@ impl Lines {
 }
 
 /// The derivatives of the rows by the time, as far as they contain it.
+#[inline]
 fn time_slopes(
     graph: &mut Graph,
     rows: &[ExprId],
@@ -354,6 +361,7 @@ fn time_slopes(
     Ok((!roots.is_empty()).then_some((roots, places)))
 }
 
+#[inline]
 fn undetermined() -> Diagnostic {
     let text = "the equations do not determine how everything moves at this moment";
     Diagnostic::error("cannot-explain", text)

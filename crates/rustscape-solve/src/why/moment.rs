@@ -9,7 +9,7 @@ use rustscape_ir::{Diagnostic, Equation, ExprId, Origin};
 use super::blame::{Blame, Happened};
 use super::terms::{Sum, conditions, solve};
 use super::whole::Whole;
-use super::{AskedVariable, number, owner};
+use super::{AskedVariable, largest_first, magnitude, number, owner};
 use crate::linear::{Pattern, solver};
 use crate::plan::Context;
 use crate::simulator::{Glance, Outcome, Simulator, Watcher};
@@ -46,6 +46,7 @@ pub enum Determination {
 impl Determination {
     /// The name in all languages.
     #[must_use]
+    #[inline]
     pub fn name(self) -> &'static str {
         match self {
             Self::Equation => "equation",
@@ -160,6 +161,7 @@ pub struct ExplainedValue {
 /// How many terms and names are written out.
 const LISTED: usize = 12;
 
+#[inline]
 fn names(list: &[String], count: usize) -> String {
     let shown: Vec<String> = list.iter().take(LISTED).map(|own| format!("`{own}`")).collect();
     let more = count - shown.len().min(count);
@@ -168,8 +170,11 @@ fn names(list: &[String], count: usize) -> String {
 }
 
 impl ExplainedValue {
-    /// Whether the terms miss more than the solver leaves open.
-    fn is_incomplete(&self) -> bool {
+    /// Whether the terms miss more than the solver leaves open, so that the
+    /// [`remainder`](Self::remainder) should be shown.
+    #[must_use]
+    #[inline]
+    pub fn is_incomplete(&self) -> bool {
         let sizes = self.terms.iter().map(|own| own.value.abs());
         let largest = if self.solved { self.value.abs() } else { 0.0 };
         let largest = sizes.fold(largest, f64::max);
@@ -178,6 +183,7 @@ impl ExplainedValue {
     }
 
     /// How much the terms miss, relative to the largest, here or behind the rate.
+    #[inline]
     fn miss(&self) -> f64 {
         let sizes = self.terms.iter().map(|own| own.value.abs());
         let largest = sizes.fold(f64::MIN_POSITIVE, f64::max);
@@ -185,6 +191,7 @@ impl ExplainedValue {
         self.rate.as_ref().map_or(own, |rate| rate.miss().max(own))
     }
 
+    #[inline]
     fn write(&self, f: &mut fmt::Formatter<'_>, indent: &str) -> fmt::Result {
         let own = &self.quantity;
         // The terms of the equation are in kelvins then.
@@ -275,6 +282,7 @@ impl ExplainedValue {
 
 /// Writes the value, the equation and a line for each term.
 impl fmt::Display for ExplainedValue {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.write(f, "")
     }
@@ -293,6 +301,7 @@ struct Kept {
 }
 
 impl Kept {
+    #[inline]
     fn of(run: &Simulator, time: f64) -> Option<Self> {
         Some(Self {
             time,
@@ -328,6 +337,7 @@ pub struct MomentRecorder(Arc<Mutex<Seen>>);
 impl MomentRecorder {
     /// Prepares to look at a variable at a time in seconds.
     #[must_use]
+    #[inline]
     pub fn new(run: &mut Simulator, name: &str, time: f64) -> Self {
         // Which condition comes first in an event is only noted with a profile.
         run.enable_profile();
@@ -340,12 +350,14 @@ impl MomentRecorder {
     }
 
     /// Notes the value of a run that has started, before it goes on.
+    #[inline]
     pub fn begin(&self, run: &Simulator) {
         let mut own = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         own.last = own.asked.map(|symbol| run.state.values[symbol]);
     }
 
     /// What the run has to show each step to.
+    #[inline]
     pub fn watcher(&self) -> Watcher {
         let own = Arc::clone(&self.0);
         Box::new(move |run, glance| {
@@ -391,6 +403,7 @@ impl Simulator {
     /// # Errors
     ///
     /// Fails if there is no such variable, or the run did not reach the moment.
+    #[inline]
     pub fn explain_value(&self, name: &str, recorder: &MomentRecorder) -> Outcome<ExplainedValue> {
         let seen = recorder.0.lock().unwrap_or_else(PoisonError::into_inner);
         let kept = match &seen.kept {
@@ -427,6 +440,7 @@ impl Simulator {
         Ok(if held.miss() < found.miss() { held } else { found })
     }
 
+    #[inline]
     fn parameter_value(&self, name: &str, kept: &Kept) -> Option<ExplainedValue> {
         let place = self.model.adjustable().iter().position(|(own, _)| own == name)?;
         let model = self.model.model();
@@ -441,6 +455,7 @@ impl Simulator {
         Some(ExplainedValue::plain(quantity, kept.time, value, own.origin.clone()))
     }
 
+    #[inline]
     fn value_of(
         &self,
         whole: &mut Whole,
@@ -484,7 +499,7 @@ impl Simulator {
             // balance of a connection says most.
             let rows = group.iter().map(|(row, _)| *row);
             let mut others: Vec<usize> = rows.filter(|row| whole.contains(*row, symbol)).collect();
-            others.sort_by_key(|row| !whole.is_balance(*row));
+            largest_first(&mut others, |row| u64::from(whole.is_balance(*row)));
             let first = others.first().copied().filter(|row| whole.is_balance(*row));
             candidates.splice(0..0, first);
             candidates.extend(others);
@@ -518,6 +533,7 @@ impl Simulator {
         found
     }
 
+    #[inline]
     fn assignment(&self, symbol: usize, kept: &Kept, happened: &Happened) -> Assignment {
         let model = self.model.model();
         let time = kept.time;
@@ -535,6 +551,7 @@ impl Simulator {
     }
 
     /// Where the operator was written that gives a signal its value.
+    #[inline]
     fn origin_of_signal(&self, symbol: usize) -> Option<Origin> {
         let runtime = self.model.runtime();
         let delays = runtime.delays.iter().map(|own| (own.of, &own.origin));
@@ -544,6 +561,7 @@ impl Simulator {
         all.find(|(own, _)| own.index() == symbol).map(|(_, origin)| origin.clone())
     }
 
+    #[inline]
     fn describe_equation(
         whole: &mut Whole,
         found: &mut ExplainedValue,
@@ -590,11 +608,12 @@ impl Simulator {
             let text = readable(whole, id);
             found.terms.push(ValueTerm { text, value, component, variables, origin });
         }
-        found.terms.sort_by(|a, b| b.value.abs().total_cmp(&a.value.abs()));
+        largest_first(&mut found.terms, |own| magnitude(own.value));
         found.equation = Some(ValueEquation { component, text, origin, differentiated });
     }
 
     /// Describes variables that are determined together.
+    #[inline]
     fn linked(
         whole: &mut Whole,
         group: &[(usize, usize)],
@@ -605,7 +624,7 @@ impl Simulator {
         let mut variables: Vec<String> = names.filter(|name| !name.contains('#')).collect();
         let count = variables.len();
         let own = whole.name(symbol);
-        variables.sort_by_key(|name| *name != own);
+        largest_first(&mut variables, |name| u64::from(*name == own));
         variables.truncate(NAMED);
         let shares = if group.len() > LARGEST { None } else { shares(whole, group, symbol, host) };
         LinkedGroup { variables, count, shares: shares.unwrap_or_default() }
@@ -625,6 +644,7 @@ struct From {
 /// What enters a group of equations at each component. The group is replaced by
 /// the straight lines that fit it at this moment, and what these say without any
 /// of the variables is what enters.
+#[inline]
 fn shares(
     whole: &mut Whole,
     group: &[(usize, usize)],
@@ -679,12 +699,13 @@ fn shares(
         return None;
     }
     found.retain(|own| own.1.abs() > 1e-9 * largest);
-    found.sort_by(|a, b| b.1.abs().total_cmp(&a.1.abs()));
+    largest_first(&mut found, |own| magnitude(own.1));
     Some(found)
 }
 
 impl ExplainedValue {
     /// An answer without an equation.
+    #[inline]
     fn plain(quantity: AskedVariable, time: f64, value: f64, origin: Origin) -> Self {
         Self {
             quantity,

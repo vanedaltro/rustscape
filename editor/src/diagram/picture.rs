@@ -20,6 +20,7 @@ pub struct Inks {
     body: Hsla,
     grid: Hsla,
     chosen: Hsla,
+    mark: Hsla,
 }
 
 impl Inks {
@@ -31,6 +32,7 @@ impl Inks {
             body: theme.popover,
             grid: theme.muted_foreground.opacity(0.6),
             chosen: theme.ring.opacity(0.45),
+            mark: theme.foreground,
         }
     }
 }
@@ -51,6 +53,8 @@ pub struct Ghosts {
 pub struct Picture {
     pub diagram: Rc<Diagram>,
     pub selected: BTreeSet<Item>,
+    /// The names of the parts that the answer to a question is about.
+    pub marks: BTreeSet<String>,
     pub below: Option<Item>,
     pub camera: Camera,
     pub inks: Inks,
@@ -204,6 +208,13 @@ impl Picture {
             window.paint_quad(fill(around, self.inks.chosen).corner_radii(round + px(4.0)));
         }
         window.paint_quad(quad(place, round, self.inks.body, wide, edge, BorderStyle::Solid));
+        if self.marks.contains(&block.name) {
+            // Both can be seen if the part is selected too.
+            let (around, none) = (place.dilate(px(5.0)), gpui::transparent_black());
+            let round = round + px(5.0);
+            let ring = quad(around, round, none, px(2.0), self.inks.mark, BorderStyle::Dashed);
+            window.paint_quad(ring);
+        }
         let middle = (f32::midpoint(area.left, area.right), f32::midpoint(area.top, area.bottom));
         match &block.face {
             Face::Drawing(own) => self.strokes(bounds, own, middle, self.inks.line, window),

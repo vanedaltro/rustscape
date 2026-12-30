@@ -156,6 +156,11 @@ impl Runner {
         self.ran.as_ref().is_some_and(|own| *own == Plan { pace: own.pace, ..plan.clone() })
     }
 
+    /// What was run last, or runs now.
+    pub fn plan(&self) -> &Plan {
+        &self.plan
+    }
+
     /// Whether the run goes on and can be seen.
     pub fn is_live(&self) -> bool {
         self.live

@@ -8,7 +8,7 @@ A table of results says what happened. `rustscape why` says what is behind it: i
 | `--of NAME --from TIME --to TIME` | How much of a change comes from states that were changing already, from inputs, from the time and from events |
 | `--from TIME --to TIME` | What made a stretch of the run slow |
 
-To follow a cause, ask about a variable of the answer. The three models below each have a mistake that is found this way. The [command line](command-line.md#why-a-run-did-what-it-did) lists all options, and [in a program](bindings.md#why-a-run-did-what-it-did) the same questions have the same answers.
+To follow a cause, ask about a variable of the answer. The three models below each have a mistake that is found this way. The [command line](command-line.md#why-a-run-did-what-it-did) lists all options, and [in a program](bindings.md#why-a-run-did-what-it-did) the same questions have the same answers. In the [model editor](model-editor.md#why-a-curve-does-that), choose a moment or a stretch in the curves; the answer marks its parts in the diagram, and a click follows a cause.
 
 ## A wrong sign
 

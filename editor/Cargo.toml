@@ -39,7 +39,7 @@ serde_json = { version = "1.0", features = ["float_roundtrip"] }
 miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
-rustscape-web = { path = "../crates/rustscape-web", features = ["analyses", "radio", "water"] }
+rustscape-web = { path = "../crates/rustscape-web", features = ["analyses", "radio", "water", "why"] }
 
 [target.'cfg(target_family = "wasm")'.dependencies]
 js-sys = "0.3"
@@ -97,3 +97,6 @@ rustscape-canvas.opt-level = 3
 [patch.crates-io]
 jiff-tzdb-platform = { path = "zones" }
 earlier-tzdb-platform = { package = "jiff-tzdb-platform", path = "zones/earlier" }
+# Nothing in the editor is a photograph, and a decoder for them would be another
+# 0.14 MB. The desktop does without it too.
+zune-jpeg = { path = "pictures" }

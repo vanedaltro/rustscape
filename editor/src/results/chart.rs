@@ -47,7 +47,7 @@ pub struct Picture {
     pub span: Span,
     /// The time whose values are written, if it is not the last one.
     pub moment: Option<f64>,
-    /// Times between which the mouse is pressed.
+    /// Times between which the mouse is pressed, or that somebody has chosen.
     pub chosen: Option<Span>,
     pub marks: Vec<Mark>,
     pub inks: Inks,
@@ -132,8 +132,11 @@ impl Picture {
         }
         if let Some((from, to)) = self.chosen {
             let (from, to) = (self.x(area, from.min(to)), self.x(area, from.max(to)));
-            let own = Bounds::from_corners(point(from, area.top()), point(to, area.bottom()));
-            window.paint_quad(fill(own, self.inks.soft.opacity(0.2)));
+            // A moment is a line.
+            let end = to.max(from + px(2.0));
+            let own = Bounds::from_corners(point(from, area.top()), point(end, area.bottom()));
+            let part = if from == to { 0.7 } else { 0.2 };
+            window.paint_quad(fill(own, self.inks.soft.opacity(part)));
         }
         #[expect(clippy::cast_precision_loss, reason = "a small count")]
         let high = area.size.height / self.charts.len().max(1) as f32;

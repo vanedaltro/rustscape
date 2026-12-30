@@ -14,8 +14,9 @@ use crate::plan::Context;
 use crate::simulator::{Glance, Outcome, Simulator, Watcher};
 use crate::tape::Tape;
 
-/// How much memory the values of a span may use, in bytes.
-const MOST: usize = 1 << 30;
+/// How much memory the steps of a span may use, in bytes. An engine in a browser has
+/// 512 MB for everything, and says more if it is not used up.
+const MOST: usize = if cfg!(target_family = "wasm") { 1 << 28 } else { 1 << 30 };
 
 /// How many jumps are looked for in one step.
 const JUMPS: usize = 32;
@@ -35,11 +36,13 @@ pub(super) struct Instant {
 
 impl Instant {
     /// The value of what a key stands for, if the system has it.
+    #[inline]
     pub fn value(&self, key: Key) -> Option<f64> {
         self.symbol(key).map(|symbol| self.values[symbol])
     }
 
     /// The symbol that a key stands for, if the system has it.
+    #[inline]
     pub fn symbol(&self, key: Key) -> Option<usize> {
         self.places.get(&key).copied()
     }
@@ -59,6 +62,7 @@ pub(super) struct Stretch {
 
 impl Stretch {
     /// The needed values at a part of the way through.
+    #[inline]
     pub fn at(&self, part: f64) -> Vec<f64> {
         let last = as_float(self.nodes.len() - 1);
         let place = part * last;
@@ -123,6 +127,7 @@ pub(super) struct Recording {
 }
 
 impl Recording {
+    #[inline]
     fn new(run: &Simulator, asked: usize, from: f64, to: f64) -> Self {
         let own = run.model.symbol_info(run.model.symbol_at(asked));
         Self {
@@ -144,11 +149,13 @@ impl Recording {
         }
     }
 
+    #[inline]
     pub fn span(&self) -> (f64, f64) {
         (self.from, self.to)
     }
 
     /// The last value of the variable in the span, if it was reached.
+    #[inline]
     pub fn final_values(&self) -> Option<Instant> {
         self.end.clone().or_else(|| {
             let (time, last) = self.last.as_ref()?;
@@ -156,17 +163,20 @@ impl Recording {
         })
     }
 
+    #[inline]
     pub fn asked(&self) -> Key {
         self.asked
     }
 
     /// The clock that a variable is, if it is one.
+    #[inline]
     pub fn clock(&self, variable: usize) -> Option<Clock> {
         let (model, clocks) = self.clocks.as_ref()?;
         let own = |clock: &&Clock| model.symbol_info(clock.symbol).variable.index() == variable;
         clocks.iter().find(own).copied()
     }
 
+    #[inline]
     fn present(&mut self, run: &Simulator) -> Option<Instant> {
         let system = run.state.system.as_ref()?;
         let known = self.places.take().filter(|own| Arc::ptr_eq(&own.0, system));
@@ -185,10 +195,12 @@ impl Recording {
     }
 
     /// Fails if something could not be recorded.
+    #[inline]
     pub fn finish(&mut self) -> Outcome<()> {
         self.failed.take().map_or(Ok(()), Err)
     }
 
+    #[inline]
     fn see(&mut self, run: &Simulator, glance: Glance) {
         if self.failed.is_some() {
             return;
@@ -203,11 +215,14 @@ impl Recording {
             }
         };
         if let Err(errors) = seen {
+            // Nobody will read these, and others need the memory.
+            self.pieces = Vec::new();
             self.failed = Some(errors);
         }
     }
 
     /// Notes the first values of the span, if it begins at the present time.
+    #[inline]
     pub fn begin(&mut self, run: &Simulator) {
         if let Some(own) = self.present(run) {
             if run.time() >= self.from {
@@ -217,6 +232,7 @@ impl Recording {
         }
     }
 
+    #[inline]
     fn step(&mut self, run: &Simulator, start: f64) -> Outcome<()> {
         let end = run.time();
         let Some(present) = self.present(run) else { return Ok(()) };
@@ -248,6 +264,7 @@ impl Recording {
 
     /// Finds what jumps within a step without an event, because the solver need not
     /// know the moment: each with the last time before it.
+    #[inline]
     fn jumps_within(
         &mut self,
         run: &Simulator,
@@ -305,6 +322,7 @@ impl Recording {
     }
 
     /// Notes a part of a step in which nothing jumps.
+    #[inline]
     fn part_of_step(
         &mut self,
         run: &Simulator,
@@ -325,23 +343,27 @@ impl Recording {
             let values = run.values_during(time);
             nodes.push(places.iter().map(|own| own.value(time, &values)).collect::<Vec<f64>>());
         }
-        self.keep(count * places.len())?;
+        // The lists of a small model need more room than its numbers.
+        self.keep(count * (size_of::<Vec<f64>>() + places.len() * size_of::<f64>()))?;
         let parameters = Arc::clone(&present.parameters);
         self.pieces.push(Piece::Stretch(Stretch { lines, start, end: stop, nodes, parameters }));
         Ok(())
     }
 
     /// Notes a jump, which keeps the values of its two sides.
+    #[inline]
     fn jump(&mut self, jump: Jump) -> Outcome<()> {
         let size = |own: &Instant| own.values.len() + own.held.len();
-        self.keep(size(&jump.before) + size(&jump.after))?;
+        self.keep((size(&jump.before) + size(&jump.after)) * size_of::<f64>())?;
         self.pieces.push(Piece::Jump(jump));
         Ok(())
     }
 
-    /// Fails if this many more numbers need too much memory.
-    fn keep(&mut self, numbers: usize) -> Outcome<()> {
-        self.memory += numbers * size_of::<f64>();
+    /// Fails if one more piece needs too much memory. `bytes` are those that it has
+    /// elsewhere.
+    #[inline]
+    fn keep(&mut self, bytes: usize) -> Outcome<()> {
+        self.memory += size_of::<Piece>() + bytes;
         if self.memory <= MOST {
             return Ok(());
         }
@@ -349,6 +371,7 @@ impl Recording {
         Err(vec![Diagnostic::error("too-large", text).help("ask about a shorter span")])
     }
 
+    #[inline]
     fn event(&mut self, run: &Simulator) -> Outcome<()> {
         let time = run.time();
         let last = self.last.take();
@@ -369,6 +392,7 @@ impl Recording {
 
     /// Solves the equations on both sides of the jumps that the solver passed. Within
     /// such a step, it knows the states, but rates only as if nothing jumped.
+    #[inline]
     pub fn settle(&mut self, run: &Simulator) {
         for place in 0..self.pieces.len() {
             let lines_of = |piece: &Piece| match piece {
@@ -392,6 +416,7 @@ impl Recording {
     }
 
     /// Forgets what was undone.
+    #[inline]
     fn back(&mut self, run: &Simulator) {
         let time = run.time();
         while let Some(piece) = self.pieces.last() {
@@ -419,6 +444,7 @@ impl Recording {
 
     /// The lines for the present system, and where the values come from that
     /// they need.
+    #[inline]
     fn lines_for(&mut self, run: &Simulator, middle: f64) -> Outcome<(usize, Vec<Place>)> {
         let Some(own) = run.state.system.clone() else { return Ok((0, Vec::new())) };
         for state in own.states() {
@@ -459,6 +485,7 @@ impl Recording {
     }
 
     /// The system with clocks that fits a moment of the run.
+    #[inline]
     fn system_with_clocks(
         &self,
         run: &Simulator,
@@ -491,6 +518,7 @@ impl Recording {
     }
 
     /// Values of the symbols of another system.
+    #[inline]
     fn translated(
         &self,
         own: &System,
@@ -516,6 +544,7 @@ impl Recording {
     }
 
     /// Where the needed values of some lines are found.
+    #[inline]
     fn places(&self, run: &Simulator, lines: usize) -> Vec<Place> {
         let lines = &self.lines[lines];
         let Some(own) = &run.state.system else { return Vec::new() };
@@ -541,6 +570,7 @@ impl Recording {
 }
 
 /// A side of a jump whose values fulfil the equations.
+#[inline]
 fn settled(run: &Simulator, lines: &Lines, side: &Instant, time: f64) -> Option<Instant> {
     let mut values = vec![0.0; lines.system.symbol_count()];
     for symbol in &lines.needed {
@@ -557,6 +587,7 @@ fn settled(run: &Simulator, lines: &Lines, side: &Instant, time: f64) -> Option<
     Some(Instant { values: Arc::new(result), ..side.clone() })
 }
 
+#[inline]
 fn same(a: &[f64], b: &[f64]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.to_bits() == b.to_bits())
 }
@@ -572,6 +603,7 @@ enum Place {
 }
 
 impl Place {
+    #[inline]
     fn value(self, time: f64, values: &[f64]) -> f64 {
         match self {
             Self::Symbol(symbol) => values[symbol],
@@ -594,6 +626,7 @@ impl SpanRecorder {
     ///
     /// Fails if there is no such variable, or the span does not go forward or begins
     /// before the run.
+    #[inline]
     pub fn new(run: &mut Simulator, name: &str, from: f64, to: f64) -> Outcome<Self> {
         let Some(symbol) = run.symbol(name) else {
             let text = format!("there is no variable `{name}`");
@@ -606,11 +639,22 @@ impl SpanRecorder {
     }
 
     /// Notes the values of a run that has started, before it goes on.
+    #[inline]
     pub fn begin(&self, run: &Simulator) {
         self.0.lock().unwrap_or_else(PoisonError::into_inner).begin(run);
     }
 
+    /// Whether something could not be recorded. Then
+    /// [`explain_change`](Simulator::explain_change) says why, and the run need not go
+    /// on for it.
+    #[must_use]
+    #[inline]
+    pub fn has_failed(&self) -> bool {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).failed.is_some()
+    }
+
     /// What the run has to show each step to.
+    #[inline]
     pub fn watcher(&self) -> Watcher {
         let own = Arc::clone(&self.0);
         Box::new(move |run, glance| {

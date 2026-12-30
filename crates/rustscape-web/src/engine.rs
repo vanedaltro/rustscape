@@ -125,6 +125,9 @@ enum Request {
     /// Works on a search for the best design.
     #[cfg(feature = "analyses")]
     Design { action: crate::design::Action },
+    /// Asks why a run did what it did.
+    #[cfg(feature = "why")]
+    Why { action: crate::why::Action },
     /// Asks about a radio circuit.
     #[cfg(feature = "radio")]
     Radio { action: crate::radio::Action },
@@ -166,7 +169,7 @@ fn check_path(path: &str) -> Outcome<()> {
 }
 
 /// How to run a text. What is left out is as on the command line.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Plan {
     pub text: String,
@@ -193,10 +196,10 @@ pub(crate) struct Plan {
     /// Values that inputs have from the start in place of those in the text, each
     /// with its unit, or none for the declared one. A search has them in its cases.
     #[serde(default)]
-    inputs: Vec<(String, f64, Option<String>)>,
+    pub inputs: Vec<(String, f64, Option<String>)>,
     /// Faults that parts have, as after `--fault`.
     #[serde(default)]
-    faults: Vec<String>,
+    pub faults: Vec<String>,
     /// Whether somebody watches the run.
     #[serde(default)]
     watch: bool,
@@ -249,6 +252,8 @@ pub struct Engine {
     cad: Cad,
     #[cfg(feature = "analyses")]
     pub(crate) search: Option<crate::design::Search>,
+    #[cfg(feature = "why")]
+    pub(crate) asking: crate::why::Asking,
     /// The last state that repeats.
     #[cfg(feature = "radio")]
     pub(crate) state: Option<rustscape::session::SteadyState>,
@@ -302,6 +307,8 @@ impl Engine {
             cad: Cad::new(),
             #[cfg(feature = "analyses")]
             search: None,
+            #[cfg(feature = "why")]
+            asking: crate::why::Asking::new(),
             #[cfg(feature = "radio")]
             state: None,
         }
@@ -420,6 +427,8 @@ impl Engine {
             Request::Cad { path, action } => self.cad.answer(&self.files, &path, action),
             #[cfg(feature = "analyses")]
             Request::Design { action } => self.design(action),
+            #[cfg(feature = "why")]
+            Request::Why { action } => self.why(action),
             #[cfg(feature = "radio")]
             Request::Radio { action } => self.radio(action),
         }

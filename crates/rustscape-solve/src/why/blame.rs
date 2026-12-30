@@ -52,6 +52,7 @@ struct Reach {
 }
 
 impl Web {
+    #[inline]
     fn reach(&mut self, from: Vec<usize>) -> Arc<Reach> {
         if let Some(known) = self.known.get(&from) {
             return Arc::clone(known);
@@ -78,6 +79,7 @@ impl Web {
 }
 
 /// The symbols that a cause changes.
+#[inline]
 fn changed_by(runtime: &Runtime, cause: Cause) -> Vec<usize> {
     let targets = match cause {
         Cause::Event(k) => runtime.events[k].updates.iter().map(|own| own.0).collect(),
@@ -100,14 +102,15 @@ pub(super) struct Blame {
 }
 
 impl Blame {
+    #[inline]
     fn web(&mut self, run: &Simulator, whole: impl FnOnce() -> Whole, own: &Arc<System>) -> usize {
         if let Some(place) = self.webs.iter().position(|web| Arc::ptr_eq(&web.system, own)) {
             return place;
         }
         let whole = whole();
         let count = own.symbol_count();
-        let states: BTreeSet<usize> =
-            own.states().iter().map(|state| state.symbol.index()).collect();
+        let mut states = BTreeSet::new();
+        states.extend(own.states().iter().map(|state| state.symbol.index()));
         let mut web = Web {
             system: Arc::clone(own),
             rows: whole.symbols_of_residuals(),
@@ -152,6 +155,7 @@ impl Blame {
 
     /// The causes of a jump that matter to some symbols of the system after it. If
     /// none seems to, all are given.
+    #[inline]
     pub fn of_jump(
         &mut self,
         run: &Simulator,
@@ -169,6 +173,7 @@ impl Blame {
     }
 
     /// Like [`of_jump`](Self::of_jump), from the parts of a moment.
+    #[inline]
     pub fn find(
         &mut self,
         run: &Simulator,
@@ -209,6 +214,7 @@ impl Blame {
 impl Simulator {
     /// Describes what happened: the first cause with its component and its place, and
     /// what happened at the same time.
+    #[inline]
     pub(super) fn describe_blamed(&self, list: &[Blamed]) -> Option<(String, String, Origin)> {
         let mut found: Vec<(String, String, Origin)> = Vec::new();
         for (source, row) in list {
