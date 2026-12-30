@@ -74,53 +74,45 @@ impl Asking {
 impl Engine {
     pub(crate) fn why(&mut self, action: Action) -> Outcome<Value> {
         let Action { act, plan, changes, name, from, to, steps } = action;
-        match (act, plan) {
-            (Act::Ask, Some(plan)) => {
-                self.asking.inquiry = None;
-                let known = self.asking.model.take().filter(|(own, _)| *own == plan);
-                let model = match known {
-                    Some((_, model)) => model,
-                    None => {
-                        self.compile(&plan.text, &plan.files, &plan.parameters, &plan.faults)?.2
-                    }
-                };
-                let options = plan.options()?;
-                // Everything else that is recorded would only need memory.
-                let all = model.variables();
-                let own = all.iter().find(|own| Some(&own.name) == name.as_ref());
-                let record = own.or(all.first()).map(|own| own.name.clone());
-                let options =
-                    Options { record: record.into_iter().collect(), energy: false, ..options };
-                let mut run = model.simulate(&options)?;
-                for (name, value, unit) in &plan.inputs {
-                    run.set(name, *value, unit.as_deref())?;
-                }
-                if let Some(changes) = changes {
-                    run.repeat(&read_changes(&changes)?)?;
-                }
-                self.asking.model = Some((plan, model));
-                self.asking.inquiry = Some(run.inquire(name.as_deref(), from, to)?);
-                Ok(json!({"ok": true}))
+        if let (Act::Ask, Some(plan)) = (act, plan) {
+            self.asking.inquiry = None;
+            let name = name.as_deref();
+            let known = self.asking.model.take().filter(|(own, _)| *own == plan);
+            let model = match known {
+                Some((_, model)) => model,
+                None => self.compile(&plan.text, &plan.files, &plan.parameters, &plan.faults)?.2,
+            };
+            // Everything else that is recorded would only need memory.
+            let all = model.variables();
+            let own = all.iter().find(|own| Some(&*own.name) == name).or(all.first());
+            let record = own.map(|own| own.name.clone()).into_iter().collect();
+            let options = Options { record, energy: false, ..plan.options()? };
+            let mut run = model.simulate(&options)?;
+            for (name, value, unit) in &plan.inputs {
+                run.set(name, *value, unit.as_deref())?;
             }
-            _ => {
-                let Some(own) = &mut self.asking.inquiry else {
-                    let text = "nothing was asked yet";
-                    return Err(rustscape::Diagnostic::error("invalid-request", text).into());
-                };
-                let found = own.advance(steps);
-                let time = own.time();
-                if !matches!(found, Ok(None)) {
-                    // Its memory is needed for others.
-                    self.asking.inquiry = None;
-                }
-                Ok(match found? {
-                    None => json!({"ok": true, "done": false, "time": time}),
-                    Some(Finding::Value(own)) => value(&own),
-                    Some(Finding::Change(own)) => change(&own),
-                    Some(Finding::Slow(own)) => slow(&own),
-                })
+            if let Some(changes) = changes {
+                run.repeat(&read_changes(&changes)?)?;
             }
+            self.asking.model = Some((plan, model));
+            self.asking.inquiry = Some(run.inquire(name, from, to)?);
+            return Ok(json!({"ok": true}));
         }
+        let Some(own) = &mut self.asking.inquiry else {
+            let text = "nothing was asked yet";
+            return Err(rustscape::Diagnostic::error("invalid-request", text).into());
+        };
+        let (found, time) = (own.advance(steps), own.time());
+        if !matches!(found, Ok(None)) {
+            // Its memory is needed for others.
+            self.asking.inquiry = None;
+        }
+        Ok(match found? {
+            None => json!({"ok": true, "done": false, "time": time}),
+            Some(Finding::Value(own)) => value(&own),
+            Some(Finding::Change(own)) => change(&own),
+            Some(Finding::Slow(own)) => slow(&own),
+        })
     }
 }
 

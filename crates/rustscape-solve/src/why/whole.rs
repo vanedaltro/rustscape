@@ -209,7 +209,9 @@ impl Whole {
     #[inline]
     pub fn determining_residuals(&self) -> BTreeMap<usize, usize> {
         let mut found = self.determined.clone();
-        found.values_mut().for_each(|row| *row = self.rows[*row].place);
+        for row in found.values_mut() {
+            *row = self.rows[*row].place;
+        }
         found
     }
 
