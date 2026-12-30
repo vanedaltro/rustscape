@@ -120,12 +120,13 @@ fn inner(bounds: Bounds<Pixels>) -> Bounds<Pixels> {
 fn values(
     area: Bounds<Pixels>,
     (low, high): (f64, f64),
+    grid: &[f64],
     inks: Inks,
     window: &mut Window,
     cx: &mut App,
 ) -> impl Fn(f64) -> Pixels + use<> {
     let y = move |own: f64| area.bottom() - area.size.height * short((own - low) / (high - low));
-    for own in ticks(low, high, f64::from(f32::from(area.size.height)) / 26.0) {
+    for own in grid.iter().copied() {
         let line = Bounds::new(point(area.left(), y(own)), size(area.size.width, px(1.0)));
         window.paint_quad(fill(line, inks.grid));
         let at = point(area.left() - px(6.0), y(own));
@@ -189,7 +190,19 @@ impl Chart {
         let below = |own: &f64| self.most.is_none_or(|most| *own <= most);
         let all = self.curves.iter().flat_map(|own| &own.values).filter(|own| below(own));
         let Some(ends) = range(all) else { return };
-        let y = values(area, ends, inks, window, cx);
+        // The whole turn, or enough that rounding does not look like a curve.
+        let ends = if self.turns {
+            (-190.0, 190.0)
+        } else {
+            let room = (0.01 - (ends.1 - ends.0)).max(0.0) / 2.0;
+            (ends.0 - room, ends.1 + room)
+        };
+        let grid = if self.turns {
+            vec![-180.0, -90.0, 0.0, 90.0, 180.0]
+        } else {
+            ticks(ends.0, ends.1, f64::from(f32::from(area.size.height)) / 26.0)
+        };
+        let y = values(area, ends, &grid, inks, window, cx);
         let xs: Vec<f64> = frequencies.iter().map(|own| axis.part(*own)).collect();
         let place =
             |(x, value): (f64, f64)| point(area.left() + area.size.width * short(x), y(value));
@@ -251,7 +264,8 @@ impl Lines {
         let shown = |own: &&(f64, f64)| (axis.low..=axis.high).contains(&own.0);
         let sizes: Vec<f64> = self.all.iter().filter(shown).map(|own| own.1).collect();
         let Some(ends) = range(&sizes) else { return };
-        let y = values(area, ends, inks, window, cx);
+        let grid = ticks(ends.0, ends.1, f64::from(f32::from(area.size.height)) / 26.0);
+        let y = values(area, ends, &grid, inks, window, cx);
         for (number, own) in self.all.iter().enumerate().filter(|own| shown(&own.1)) {
             let at = axis.x(area, own.0);
             let (wide, ink) = if number == chosen { (3.0, inks.line) } else { (2.0, self.ink) };

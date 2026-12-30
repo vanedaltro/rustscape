@@ -41,9 +41,13 @@ enum Picture {
     Lines,
 }
 
-/// A number with three digits after the point, or a line where there is none.
+/// A number with three digits after the point, if there is one.
 fn three(value: f64) -> String {
-    if value.is_nan() { "-".to_owned() } else { format!("{value:.3}") }
+    if value.is_nan() {
+        return "none".to_owned();
+    }
+    let text = format!("{value:.3}");
+    if text == "-0.000" { "0.000".to_owned() } else { text }
 }
 
 /// An impedance in ohms.
@@ -504,14 +508,22 @@ impl RadioView {
         let value = |own: &Vec<f64>| three(own.get(row).copied().unwrap_or(f64::NAN));
         if let Some(own) = &network.stability {
             rows.push(line("K, mu".into(), None, format!("{}, {}", value(&own.k), value(&own.mu))));
-            let text = format!("MAG {} dB, MSG {} dB", value(&own.available), value(&own.stable));
+            let decibels = |own: &Vec<f64>| match &*value(own) {
+                "none" => "none".to_owned(),
+                own => format!("{own} dB"),
+            };
+            let text = format!("MAG {}, MSG {}", decibels(&own.available), decibels(&own.stable));
             rows.push(line("Gain".into(), None, text));
         }
         if let Some(own) = &network.noise {
             let text = format!("NF {} dB, NFmin {} dB", value(&own.figure), value(&own.least));
             rows.push(line("Noise".into(), None, text));
         }
-        v_flex().gap_0p5().child(Self::steps(hertz(at), cx)).children(rows).into_any_element()
+        // Small letters, so that the chart below it is in the window too.
+        v_flex()
+            .child(Self::steps(hertz(at), cx))
+            .child(v_flex().text_xs().line_height(px(16.0)).children(rows))
+            .into_any_element()
     }
 
     /// The answer about S-parameters.
@@ -630,7 +642,8 @@ impl RadioView {
                     })
             };
             range.map(row).collect()
-        });
+        })
+        .track_scroll(&self.lists.0);
         v_flex()
             .gap_1()
             .child(Input::new(&self.search).small().aria_label("Search variables"))
@@ -687,7 +700,8 @@ impl RadioView {
                     })
             };
             range.map(one).collect()
-        });
+        })
+        .track_scroll(&self.lists.1);
         #[expect(clippy::cast_precision_loss, reason = "a small count")]
         let high = 20.0 * count.min(9) as f32;
         let list = list.w_full().h(px(high));
@@ -733,9 +747,10 @@ impl RadioView {
         });
         let text = format!("Repeats with {tones}. {} frequencies are kept{highest}", state.kept);
         parts.push(Self::note(format!("{text}."), cx));
-        let left = v_flex().flex_1().flex_basis(px(200.0)).min_w(px(180.0)).max_w(px(260.0));
-        let right = v_flex().flex_1().flex_basis(px(430.0)).min_w(px(SIDE)).gap_1().children(parts);
-        Some(Self::both(left.child(self.names(cx)), right))
+        // The picture comes first, also where the names have no room beside it.
+        let left = v_flex().flex_1().flex_basis(px(430.0)).min_w(px(SIDE)).gap_1().children(parts);
+        let right = v_flex().flex_1().flex_basis(px(200.0)).min_w(px(180.0)).max_w(px(260.0));
+        Some(Self::both(left, right.child(self.names(cx))))
     }
 }
 

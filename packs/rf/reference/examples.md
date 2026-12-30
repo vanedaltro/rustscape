@@ -139,15 +139,15 @@ component mixer_with_a_diode
     %
 
     components
-        signal = foundation.signal.sources.sine(amp = {50, 'mV'}, frequency = {2.4, 'GHz'});
-        oscillator = foundation.signal.sources.sine(amp = {1, 'V'}, frequency = {2.3, 'GHz'});
-        both = foundation.signal.arithmetic.add;
-        input = rf.port(port_number = 1);
-        back = foundation.electrical.elements.inductor(l = {20, 'nH'});
-        diode = foundation.electrical.elements.exponential_diode(I_s = {50, 'nA'}, R_s = {6, 'Ohm'});
-        short = foundation.electrical.elements.capacitor(c = {5, 'pF'});
-        stop = foundation.electrical.elements.inductor(l = {40, 'nH'});
-        output = rf.port(port_number = 2);
+        signal = foundation.signal.sources.sine(amp = {50, 'mV'}, frequency = {2.4, 'GHz'});           % at(3, 1)
+        oscillator = foundation.signal.sources.sine(amp = {1, 'V'}, frequency = {2.3, 'GHz'});         % at(3, 2)
+        both = foundation.signal.arithmetic.add;                                                       % at(2, 1)
+        input = rf.port(port_number = 1);                                                              % at(1, 1)
+        back = foundation.electrical.elements.inductor(l = {20, 'nH'});                                % at(2, 2)
+        diode = foundation.electrical.elements.exponential_diode(I_s = {50, 'nA'}, R_s = {6, 'Ohm'});  % at(1, 2)
+        short = foundation.electrical.elements.capacitor(c = {5, 'pF'});                               % at(2, 3)
+        stop = foundation.electrical.elements.inductor(l = {40, 'nH'});                                % at(1, 3)
+        output = rf.port(port_number = 2);                                                             % at(1, 4)
     end
 
     connections

@@ -17,8 +17,8 @@ use std::rc::Rc;
 
 use futures::channel::oneshot;
 use gpui::{
-    AppContext as _, Bounds, Context, Entity, EventEmitter, FocusHandle, Pixels, SharedString,
-    Subscription, Task, Window,
+    AppContext as _, Bounds, Context, Entity, EventEmitter, FocusHandle, Pixels, ScrollStrategy,
+    SharedString, Subscription, Task, UniformListScrollHandle, Window,
 };
 use gpui_component::input::{InputEvent, InputState};
 use serde_json::{Value, json};
@@ -102,6 +102,8 @@ pub struct RadioView {
     /// The line of the spectrum with the marker.
     line: usize,
     focus: FocusHandle,
+    /// How far the lists of the variables and of the lines are scrolled.
+    lists: (UniformListScrollHandle, UniformListScrollHandle),
     /// Where the pictures are.
     places: Places,
     _heard: Vec<Subscription>,
@@ -163,6 +165,7 @@ impl RadioView {
             search,
             line: 0,
             focus: cx.focus_handle().tab_stop(true),
+            lists: <_>::default(),
             places: Places::default(),
             _heard: heard,
         }
@@ -477,6 +480,9 @@ impl RadioView {
         self.state = Some(Found { model, question, answer });
         self.kept = true;
         if let Some(name) = known.or(first) {
+            if let Some(number) = self.variables(cx).iter().position(|own| own.name == name) {
+                self.lists.0.scroll_to_item(number, ScrollStrategy::Center);
+            }
             self.read(&name, cx);
         }
     }
@@ -508,6 +514,7 @@ impl RadioView {
                             answer.lines.iter().position(is_same)
                         });
                         own.line = same.unwrap_or_else(|| answer.largest());
+                        own.lists.1.scroll_to_item(own.line, ScrollStrategy::Nearest);
                         own.trouble[1] = None;
                         own.spectrum = Some(Rc::new(answer));
                     }
@@ -556,6 +563,7 @@ impl RadioView {
             Page::Spectrum => {
                 let count = self.spectrum.as_ref().map_or(0, |own| own.lines.len());
                 self.line = wanted(self.line, count).min(count.saturating_sub(1));
+                self.lists.1.scroll_to_item(self.line, ScrollStrategy::Nearest);
             }
         }
         cx.notify();
