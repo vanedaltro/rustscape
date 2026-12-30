@@ -244,7 +244,7 @@ fn a_model_without_inputs_says_so(cx: &mut TestAppContext) {
     desk.circuit(none, &question);
     desk.at_radio(RadioView::add_wave);
     let view = desk.radio();
-    desk.until(|_, cx| view.read(cx).asked.is_some() && !view.read(cx).listing);
+    desk.until(|_, cx| view.read(cx).asked.is_some() && view.read(cx).asking.is_none());
     assert_eq!(desk.at_radio(|own, _, _| own.label("")), "No inputs in the model");
     desk.drawn();
     desk.circuit(SQUARE, &question);

@@ -184,7 +184,7 @@ impl RadioView {
     /// What the button of the menu with the inputs says when this one is chosen.
     pub(super) fn label(&self, input: &str) -> String {
         match input {
-            "" if self.listing => "Loading the inputs",
+            "" if self.asking.is_some() => "Loading the inputs",
             "" if self.inputs.is_empty() => "No inputs in the model",
             "" => "Choose an input",
             own => own,

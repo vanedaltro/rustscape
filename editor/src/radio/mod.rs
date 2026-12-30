@@ -80,9 +80,8 @@ pub struct RadioView {
     /// The inputs of the model, and the text that this is about.
     inputs: Rc<Vec<Known>>,
     asked: Option<Model>,
-    asking: Task<()>,
-    /// Whether the engine has not said yet which inputs there are.
-    listing: bool,
+    /// There as long as the engine has not said which inputs there are.
+    asking: Option<Task<()>>,
     /// The page whose answer is computed.
     busy: Option<Page>,
     working: Task<()>,
@@ -152,8 +151,7 @@ impl RadioView {
             fields,
             inputs: Rc::default(),
             asked: None,
-            asking: Task::ready(()),
-            listing: false,
+            asking: None,
             busy: None,
             working: Task::ready(()),
             trouble: [None, None],
@@ -326,13 +324,12 @@ impl RadioView {
             return;
         }
         self.asked = Some(model.clone());
-        self.listing = true;
         let action = json!({"act": "names", "text": model.text, "files": model.files});
         let wanted = self.ask(action, &model, cx);
-        self.asking = cx.spawn(async move |own, cx| {
+        self.asking = Some(cx.spawn(async move |own, cx| {
             let answer = wanted.await.ok();
             let _ = own.update(cx, |own, cx| {
-                own.listing = false;
+                own.asking = None;
                 cx.notify();
                 let names = answer.and_then(|own| read_answer::<Names>(&own).ok());
                 let Some(names) = names else {
@@ -349,7 +346,7 @@ impl RadioView {
                     }
                 }
             });
-        });
+        }));
     }
 
     /// Computes what the page is about, with the text as it is now.
@@ -392,8 +389,7 @@ impl RadioView {
         if let Some(page) = self.busy.take() {
             self.trouble[page as usize] = Some("It was given up.".into());
         }
-        self.asked = None;
-        self.listing = false;
+        (self.asked, self.asking) = (None, None);
         // The engine had the state too. What is shown of it stays.
         self.kept = false;
         cx.notify();
