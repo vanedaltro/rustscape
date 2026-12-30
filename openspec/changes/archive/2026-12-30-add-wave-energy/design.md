@@ -85,6 +85,8 @@ With the pressure on the real shape, the sphere that is dropped from half a diam
 
 **Slopes at a limit.** Where a controller leaves its limit, the slope of a state by a parameter has a kink. Errors of slopes do not count in steps that are not longer than the tolerance for the time of events, since otherwise a search never ends there.
 
+**The sea in pictures.** A view gets the list of waves and adds them up itself, so the surface is right at every time without data for each moment. The drawn sea is that of the place where a body is, while the forces use the place where it rests. Mooring lines use the points that a run records.
+
 ## Risks / Trade-offs
 
 - The mass matrix of mechanisms assumes rigid bodies in many places. The change there is the largest risk and gets its own tests with closed forms.

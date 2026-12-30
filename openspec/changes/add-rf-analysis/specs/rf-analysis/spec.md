@@ -84,3 +84,14 @@ The methods for periodic steady states SHALL be a feature that can be left out. 
 #### Scenario: Editor without radio circuits
 - **WHEN** a user opens the model editor and runs a model over time
 - **THEN** the file with these methods is not loaded
+
+### Requirement: Radio circuits in the model editor
+The model editor SHALL show S-parameters as curves and on a Smith chart, and the spectra of periodic steady states, with the same numbers as the command line.
+
+#### Scenario: Marker on the Smith chart
+- **WHEN** a user moves the marker to a frequency
+- **THEN** the reflection, the impedance and the standing wave ratio at this frequency are shown
+
+#### Scenario: Noise figure without two ports
+- **WHEN** a noise figure is asked for a circuit that does not have two ports
+- **THEN** the view says that it needs two ports

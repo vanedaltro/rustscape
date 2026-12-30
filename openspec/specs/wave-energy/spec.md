@@ -1,10 +1,9 @@
-# Spec Delta
+# wave-energy Specification
 
 ## Purpose
+Bodies that float in waves and the converters that take power from them: seas, coefficients from files, motions, moorings, power take-off, and the energy of a site over a year.
 
-Simulates floating bodies in waves together with their moorings, power take-off and control.
-
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Waves
 The system SHALL provide regular waves and irregular seas from known spectra, tables and measured heights, with direction and water depth.
@@ -95,3 +94,10 @@ The command line SHALL make the text of a mooring from a table of lines.
 #### Scenario: Body held by the text
 - **WHEN** a body is held at rest by the mooring that was made from a table of lines
 - **THEN** it is pulled as by the lines themselves
+
+### Requirement: Sea in pictures
+The views of motions SHALL show the surface of the sea of the run, and the lines that hold bodies.
+
+#### Scenario: Surface at a time
+- **WHEN** a view shows a run with waves at some time
+- **THEN** the drawn height at a place is that of the waves of the run at this place and time

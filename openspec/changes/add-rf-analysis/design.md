@@ -54,6 +54,8 @@ What it teaches:
 - **Sources that change once,** such as a step or a ramp with an end, count with their final behaviour in a periodic steady state. What a model sets at its start is that of a run over time that begins at rest.
 - **In the browser** the methods are a file of their own that is loaded when they are first used, as the present editor is close to its size limit.
 
+**A third engine for pages.** S-parameters did not fit into the larger engine, so they share the file `run/radio.wasm` with the periodic methods, with a limit of its own of 2,900,000 bytes with gzip. It is loaded for the first question about a radio circuit. Such a question is kept by the browser and in links, but it is not a part of a saved model.
+
 ## Risks / Trade-offs
 
 - Ohmic changes quickly. The version is fixed, and an update must pass the comparison with known answers.
