@@ -98,5 +98,5 @@ rustscape-canvas.opt-level = 3
 jiff-tzdb-platform = { path = "zones" }
 earlier-tzdb-platform = { package = "jiff-tzdb-platform", path = "zones/earlier" }
 # Nothing in the editor is a photograph, and a decoder for them would be another
-# 0.18 MB. The desktop does without it too.
+# 0.14 MB. The desktop does without it too.
 zune-jpeg = { path = "pictures" }
