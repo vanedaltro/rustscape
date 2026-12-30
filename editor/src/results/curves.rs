@@ -202,7 +202,7 @@ impl ResultsView {
             .border_1()
             .border_color(gpui::transparent_black())
             .focus_visible(|own| own.border_color(ring))
-            .on_key_down(cx.listener(|own, event, window, cx| own.key(event, window, cx)))
+            .on_key_down(cx.listener(Self::key))
             .relative()
             .flex_1()
             .min_w_0()
