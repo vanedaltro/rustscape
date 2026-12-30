@@ -23,6 +23,7 @@ use crate::faults::{Faults, part};
 use crate::inputs::{Given, Inputs};
 use crate::palette::{Palette, Picked};
 use crate::parameters::{Parameters, Wanted};
+use crate::radio::{self, RadioView};
 use crate::results::{Asked, ResultsView};
 use crate::runner::{Gave, Runner, Which};
 use crate::save::{Saved, save};
@@ -51,6 +52,7 @@ struct Side {
 enum Wait {
     Run,
     Search,
+    Radio,
     Save,
     #[cfg(any(test, target_family = "wasm"))]
     Share,
@@ -62,6 +64,7 @@ impl Wait {
         match self {
             Self::Run => "run",
             Self::Search => "searched",
+            Self::Radio => "computed",
             Self::Save => "saved",
             #[cfg(any(test, target_family = "wasm"))]
             Self::Share => "linked",
@@ -136,6 +139,8 @@ pub struct Shell {
     design: Entity<DesignView>,
     /// The question for it that is in a file.
     asked: String,
+    /// Radio circuits, which can be in place of the diagram too.
+    radio: Entity<RadioView>,
     /// The design whose values the last run had in place of those in the text.
     tries: Option<SharedString>,
     _heard: Vec<Subscription>,
@@ -164,6 +169,12 @@ impl Shell {
     #[cfg(test)]
     pub fn design(&self) -> &Entity<DesignView> {
         &self.design
+    }
+
+    /// The view of radio circuits.
+    #[cfg(test)]
+    pub fn radio(&self) -> &Entity<RadioView> {
+        &self.radio
     }
 
     #[cfg(test)]
@@ -226,6 +237,7 @@ impl Shell {
         let question = work.settings.get(design::KEY).map_or("", String::as_str);
         let views = (document.clone(), settings.clone(), faults.clone());
         let (design, asked, wrong) = Self::designs(question, views, window, cx);
+        let radio = Self::radios(&work.settings, document.clone(), window, cx);
         let sides = Which::BOTH
             .map(|_| Side { runner: cx.new(|_| Runner::default()), messages: Vec::new() });
         let inputs = cx.new(|_| Inputs::default());
@@ -252,6 +264,8 @@ impl Shell {
         ];
         heard.extend(Self::hear_runs(&sides, window, cx));
         heard.extend(Self::hear_views(&parts, &design, window, cx));
+        heard.push(cx.observe(&radio, |_, _, cx| cx.notify()));
+        heard.push(cx.subscribe(&radio, |own, _, wish, cx| own.hear_radio(wish, cx)));
         Self {
             diagram,
             document,
@@ -278,6 +292,7 @@ impl Shell {
             parts,
             design,
             asked,
+            radio,
             tries: None,
             _heard: heard,
         }
@@ -317,6 +332,20 @@ impl Shell {
         let taken = design.update(cx, |own, cx| own.take(question, window, cx));
         let asked = design.read(cx).mark(cx);
         (design, asked, taken.err().map(Into::into))
+    }
+
+    /// The view of radio circuits with the question that belongs to the model.
+    fn radios(
+        settings: &crate::work::Settings,
+        document: Entity<Document>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<RadioView> {
+        let radio = cx.new(|cx| RadioView::new(document, window, cx));
+        if let Some(own) = settings.get(radio::KEY) {
+            radio.update(cx, |view, cx| view.take(own, window, cx));
+        }
+        radio
     }
 
     /// Hears the views that can be in place of the diagram.
@@ -393,17 +422,67 @@ impl Shell {
         self.design.update(cx, DesignView::begin);
     }
 
+    /// Does what somebody wants who looks at a radio circuit.
+    fn hear_radio(&mut self, wish: &radio::Wish, cx: &mut Context<Self>) {
+        match wish {
+            radio::Wish::Changed => self.keep(cx),
+            radio::Wish::Compute => {
+                // A value whose field was not left yet belongs to the model too.
+                self.commit(cx);
+                if self.document.read(cx).is_changing() {
+                    self.waits = Some(Wait::Radio);
+                    self.said = Some("Waiting for the last change".into());
+                } else {
+                    self.compute(cx);
+                }
+            }
+            radio::Wish::Messages(messages, files) => {
+                self.document.update(cx, |own, cx| own.set_run(messages.clone(), files, cx));
+                if !messages.is_empty() {
+                    self.results.update(cx, ResultsView::show_messages);
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    fn compute(&mut self, cx: &mut Context<Self>) {
+        (self.waits, self.said) = (None, None);
+        self.radio.update(cx, RadioView::compute);
+    }
+
     /// Shows the search for the best design in place of the diagram, or no longer.
     fn look_for_design(&mut self, open: bool, cx: &mut Context<Self>) {
-        if open && self.parts.read(cx).is_open() {
-            self.parts.update(cx, PartsView::close);
+        if open {
+            self.show_diagram(cx);
         }
         self.design.update(cx, |own, cx| own.show(open, cx));
     }
 
+    /// Shows radio circuits in place of the diagram, or no longer.
+    fn look_at_radio(&mut self, open: bool, cx: &mut Context<Self>) {
+        if open {
+            self.show_diagram(cx);
+        }
+        self.radio.update(cx, |own, cx| own.show(open, cx));
+    }
+
+    /// Closes whatever is in place of the diagram.
+    fn show_diagram(&mut self, cx: &mut Context<Self>) {
+        if self.parts.read(cx).is_open() {
+            self.parts.update(cx, PartsView::close);
+        }
+        if self.design.read(cx).is_open() {
+            self.design.update(cx, |own, cx| own.show(false, cx));
+        }
+        if self.radio.read(cx).is_open() {
+            self.radio.update(cx, |own, cx| own.show(false, cx));
+        }
+    }
+
     /// Shows the parts of a CAD file of the model.
     fn look_at(&mut self, path: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.look_for_design(false, cx);
+        self.show_diagram(cx);
         self.parts.update(cx, |own, cx| own.open(path, window, cx));
     }
 
@@ -485,6 +564,7 @@ impl Shell {
         match self.waits {
             Some(Wait::Run) => self.start(cx),
             Some(Wait::Search) => self.search(cx),
+            Some(Wait::Radio) => self.compute(cx),
             Some(Wait::Save) => self.save_model(cx),
             #[cfg(any(test, target_family = "wasm"))]
             Some(Wait::Share) => self.share(cx),
@@ -838,6 +918,25 @@ impl Shell {
             }))
     }
 
+    /// The buttons of the views that can be in place of the diagram.
+    fn views(&self, cx: &mut Context<Self>) -> Vec<Button> {
+        let design = self.design.read(cx);
+        let (designs, searches) = (design.is_open(), design.is_searching());
+        let radios = self.radio.read(cx).is_open();
+        let button = |id: &'static str, title: &'static str, open: bool| {
+            Button::new(id).ghost().small().label(title).selected(open)
+        };
+        let title = if searches { "Best design (searching)" } else { "Best design" };
+        vec![
+            button("design", title, designs)
+                .tooltip("Searches the values of parameters that are best for a goal")
+                .on_click(cx.listener(move |own, _, _, cx| own.look_for_design(!designs, cx))),
+            button("radio", "Radio", radios)
+                .tooltip("S-parameters on a Smith chart, and spectra of states that repeat")
+                .on_click(cx.listener(move |own, _, _, cx| own.look_at_radio(!radios, cx))),
+        ]
+    }
+
     fn bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let (files, examples) = (Self::file_menu(cx), self.example_menu(cx));
         let idle = self.is_idle(cx);
@@ -849,8 +948,6 @@ impl Shell {
         let live = sides.iter().any(|own| own.is_live());
         let paused = sides.iter().any(|own| own.is_live() && own.is_paused());
         let paces = self.settings.update(cx, |own, cx| own.paces(cx).into_any_element());
-        let design = self.design.read(cx);
-        let (designs, searches) = (design.is_open(), design.is_searching());
         let theme = cx.theme();
         let usual = self.settings.read(cx).is_usual(cx);
         let stop = self.settings.read(cx).stop().clone();
@@ -917,15 +1014,7 @@ impl Shell {
             )
             .children(self.shapes(cx))
             .children(self.chosen(cx))
-            .child(
-                Button::new("design")
-                    .ghost()
-                    .small()
-                    .label(if searches { "Best design (searching)" } else { "Best design" })
-                    .selected(designs)
-                    .tooltip("Searches the values of parameters that are best for a goal")
-                    .on_click(cx.listener(move |own, _, _, cx| own.look_for_design(!designs, cx))),
-            )
+            .children(self.views(cx))
             .child(div().ml_2().flex_1().min_w_0().truncate().text_sm().child(self.said(cx)))
             .child(
                 Button::new("theme")
@@ -964,6 +1053,8 @@ impl Render for Shell {
             h_resizable("upper-parts").child(left).child(middle.child(self.parts.clone()))
         } else if self.design.read(cx).is_open() {
             h_resizable("upper-design").child(left).child(middle.child(self.design.clone()))
+        } else if self.radio.read(cx).is_open() {
+            h_resizable("upper-radio").child(left).child(middle.child(self.radio.clone()))
         } else {
             h_resizable("upper")
                 .child(left)

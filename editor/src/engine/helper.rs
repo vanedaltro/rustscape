@@ -80,9 +80,9 @@ impl Helper {
         Self { queue: Queue { last, ..Queue::default() }, ..Self::default() }
     }
 
-    /// One for analyses, whose questions have numbers from here on.
-    pub fn with_analyses(last: u64) -> Self {
-        Self { kind: Kind::Analyses, ..Self::from(last) }
+    /// One of another kind, whose questions have numbers from here on.
+    pub fn of_kind(kind: Kind, last: u64) -> Self {
+        Self { kind, ..Self::from(last) }
     }
 
     /// Ends the engine, also in the middle of a question. Those who wait get no

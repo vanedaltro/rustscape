@@ -28,7 +28,7 @@ use gpui_component::input::{InputEvent, InputState};
 use serde_json::{Value, json};
 
 use crate::document::{Document, News};
-use crate::engine::{Helper, Message, Model, Plan, Question, read_answer, reason};
+use crate::engine::{Helper, Kind, Message, Model, Plan, Question, read_answer, reason};
 use crate::faults::Faults;
 use crate::settings::Settings;
 use answer::{Answer, Checks, Design, Names, Progress, Step, Units};
@@ -202,7 +202,7 @@ impl DesignView {
             document,
             settings,
             faults,
-            helper: cx.new(|_| Helper::with_analyses(FIRST)),
+            helper: cx.new(|_| Helper::of_kind(Kind::Analyses, FIRST)),
             open: false,
             problem: Problem::default(),
             picking: None,

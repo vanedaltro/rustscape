@@ -8,7 +8,8 @@
 //! The window has two engines. One runs models, and the other one answers a
 //! [`Question`] about the text, also during a long run. [`Helper`] keeps the
 //! second one and the questions that wait for it. Analyses such as the search for
-//! the best design have an engine of their own, which starts with the first one.
+//! the best design have an engine of their own, which starts with the first one, and
+//! so have questions about radio circuits.
 
 mod helper;
 #[cfg(not(target_family = "wasm"))]
@@ -39,8 +40,10 @@ pub enum Kind {
     #[default]
     Usual,
     /// One that can also do analyses. A browser loads another file for it, which
-    /// engines of the other kinds load too when a model has bodies in water.
+    /// the usual ones load too when a model has bodies in water.
     Analyses,
+    /// One for questions about radio circuits, with a file of its own in a browser.
+    Radio,
 }
 
 /// What to run, in the form of a request of `rustscape-web`. What is not given

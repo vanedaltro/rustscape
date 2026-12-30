@@ -24,6 +24,7 @@ mod page;
 mod paint;
 mod palette;
 mod parameters;
+mod radio;
 mod results;
 mod runner;
 mod save;

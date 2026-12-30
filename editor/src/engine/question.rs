@@ -76,6 +76,13 @@ pub enum Question {
         #[serde(skip)]
         shapes: Shapes,
     },
+    /// Asks about a radio circuit. `action` is one of `rustscape-web`, and the module
+    /// [`radio`](crate::radio) reads the answers. Only an engine for that can do it.
+    Radio {
+        action: serde_json::Value,
+        #[serde(skip)]
+        shapes: Shapes,
+    },
 }
 
 impl Question {
@@ -88,7 +95,11 @@ impl Question {
     /// the first ones with the mouse or a key.
     pub fn rank(&self) -> u8 {
         match self {
-            Self::Change { .. } | Self::Own { .. } | Self::Cad { .. } | Self::Design { .. } => 0,
+            Self::Change { .. }
+            | Self::Own { .. }
+            | Self::Cad { .. }
+            | Self::Design { .. }
+            | Self::Radio { .. } => 0,
             Self::Complete { .. } => 1,
             Self::Describe { .. } => 2,
             Self::Sheet { .. } => 3,
@@ -110,7 +121,9 @@ impl Question {
             | Self::Own { subject, .. } => Some(&subject.shapes),
             Self::Faults(own) => Some(&own.shapes),
             Self::Catalogue { .. } => None,
-            Self::Cad { shapes, .. } | Self::Design { shapes, .. } => Some(shapes),
+            Self::Cad { shapes, .. } | Self::Design { shapes, .. } | Self::Radio { shapes, .. } => {
+                Some(shapes)
+            }
         }
     }
 
