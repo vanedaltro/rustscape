@@ -223,7 +223,7 @@ impl Simulation {
         found.map_err(|errors| self.explain(errors))
     }
 
-    fn known_variable(&self, name: &str) -> Outcome<()> {
+    pub(super) fn known_variable(&self, name: &str) -> Outcome<()> {
         if self.run.symbol(name).is_none() {
             self.model().known_unit(name)?;
         }

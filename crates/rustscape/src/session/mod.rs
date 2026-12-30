@@ -202,6 +202,7 @@ mod export;
 mod faults;
 mod foreign;
 mod functions;
+mod inquiry;
 mod journal;
 mod live;
 mod mixed;
@@ -252,6 +253,7 @@ pub use error::{Error, Outcome, level, readable, sample_failed, severity};
 pub use export::{ExportOptions, export_kinds, unit_kind};
 pub use faults::{Fault, FaultCase, FaultChange, FaultStudy, FaultTable};
 pub use functions::{HostFunction, InputFunction};
+pub use inquiry::{Finding, Inquiry};
 pub use live::{
     InputChange, Picture, RunState, Turn, Watch, WatchOptions, read_changes, write_changes,
 };

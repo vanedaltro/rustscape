@@ -168,8 +168,10 @@ fn names(list: &[String], count: usize) -> String {
 }
 
 impl ExplainedValue {
-    /// Whether the terms miss more than the solver leaves open.
-    fn is_incomplete(&self) -> bool {
+    /// Whether the terms miss more than the solver leaves open, so that the
+    /// [`remainder`](Self::remainder) should be shown.
+    #[must_use]
+    pub fn is_incomplete(&self) -> bool {
         let sizes = self.terms.iter().map(|own| own.value.abs());
         let largest = if self.solved { self.value.abs() } else { 0.0 };
         let largest = sizes.fold(largest, f64::max);

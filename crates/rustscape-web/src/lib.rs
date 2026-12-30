@@ -19,7 +19,7 @@
 //! # Three builds
 //!
 //! Everybody who runs a model loads the engine. Analyses that only some need, such
-//! as the search for the best design, are in a second build with the feature
+//! as the search for the best design and why a run did what it did, are in a second build with the feature
 //! `analyses`, which a page loads when somebody first asks for one, or when a
 //! model has bodies in water: only that build and the next have the feature `water`.
 //! A third one with the feature `radio` has the analyses of radio circuits, with a
@@ -41,5 +41,7 @@ mod memory;
 #[cfg(feature = "radio")]
 mod radio;
 mod reply;
+#[cfg(feature = "analyses")]
+mod why;
 
 pub use engine::Engine;
