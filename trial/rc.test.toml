@@ -1,0 +1,10 @@
+stop = "10 ms"
+
+[[test]]
+name = "charging"
+cases = ["usual: R = 2 kOhm"]
+limits = [
+  "reaches(store.vc, 5.689 V) = 1.99 .. 2.01 ms in usual",
+  # Wrong on purpose: the source has 9 V.
+  "max(store.vc) <= 5 V",
+]
