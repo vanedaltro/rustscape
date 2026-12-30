@@ -2,7 +2,7 @@
 
 use gpui::{
     AnyElement, App, Context, Div, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    Pixels, ScrollDelta, ScrollEvent, Stateful, canvas, div, prelude::*, px,
+    Pixels, ScrollDelta, ScrollEvent, Stateful, Window, canvas, div, prelude::*, px,
 };
 use gpui_component::button::Button;
 use gpui_component::{ActiveTheme as _, Sizable as _, h_flex};
@@ -22,6 +22,11 @@ const WHY: f32 = 360.0;
 /// A window that is not wider has no room for both, so there the answer is alone until
 /// somebody closes it.
 const NARROW: Pixels = px(800.0);
+
+/// Whether an answer takes the place of the curves.
+pub(super) fn is_narrow(window: &Window) -> bool {
+    window.viewport_size().width <= NARROW
+}
 
 impl ResultsView {
     /// The time of all runs that are shown.
@@ -197,7 +202,7 @@ impl ResultsView {
             .border_1()
             .border_color(gpui::transparent_black())
             .focus_visible(|own| own.border_color(ring))
-            .on_key_down(cx.listener(|own, event, _, cx| own.key(event, cx)))
+            .on_key_down(cx.listener(|own, event, window, cx| own.key(event, window, cx)))
             .relative()
             .flex_1()
             .min_w_0()
@@ -256,11 +261,11 @@ impl ResultsView {
     }
 
     /// The page with the list of variables and the curves.
-    pub(super) fn curves(&self, wide: Pixels, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn curves(&self, is_narrow: bool, cx: &mut Context<Self>) -> AnyElement {
         if self.runs().next().is_none() {
             return Self::nothing("Run the model to see its curves.", cx);
         }
-        if wide <= NARROW && self.why.read(cx).is_open() {
+        if is_narrow && self.why.read(cx).is_open() {
             return self.why.clone().into_any_element();
         }
         h_flex()

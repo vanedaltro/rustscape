@@ -62,7 +62,7 @@ The parts of the answer have a dashed frame in the diagram. A button such as **l
 
 A run keeps nothing for this, so runs are as fast as before. The first question loads an engine of its own, and each question makes the run again up to the moment that you chose. That takes about as long as the run did; you see how far it is, and **Give up** ends it. What you changed [while the run went on](#while-a-run-goes-on) and faults of parts belong to the run and to its answers.
 
-An answer belongs to one run. It goes away when the text changes and when you run the model again. If the text was changed since the run, the editor asks you to run it first. If there is no answer, the panel says why, for example for a model with a digital part. [What "why" means here](why.md#what-why-means-here) explains how to read the numbers.
+An answer belongs to one run. It goes away when the text changes and when you run the model again. If the text was changed since the run, the editor asks you to run it first. If there is no answer, the panel says why, for example if a change over a long run needs too much memory. A shorter stretch helps then. [What "why" means here](why.md#what-why-means-here) explains how to read the numbers.
 
 ## The best design
 

@@ -1,14 +1,14 @@
 //! What somebody can ask about the curves: the choice of a moment or a stretch with
 //! the mouse, a finger or the keys, and the menu with the questions.
 
-use gpui::{AnyElement, Context, KeyDownEvent, prelude::*};
+use gpui::{AnyElement, Context, KeyDownEvent, Window, prelude::*};
 use gpui_component::Sizable as _;
 use gpui_component::button::Button;
 use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
 
 use super::kept::Kept;
 use super::plot::{self, Span};
-use super::{Asked, Page, ResultsView};
+use super::{Asked, Page, ResultsView, curves};
 use crate::runner::Which;
 use crate::why::{Question, WhyView};
 
@@ -58,15 +58,21 @@ impl ResultsView {
     /// Everything that can be asked now. A run that goes on has no answers yet.
     pub(super) fn questions(&self) -> Vec<(Which, Question)> {
         let Some(span) = self.about() else { return Vec::new() };
+        let is_stretch = span.0 < span.1;
         let is_whole = |own: &(Which, &Kept)| own.1.results().rows > 0 && !own.1.is_live();
         // First the run that the pages show.
         let mut runs: Vec<_> = self.runs().filter(is_whole).collect();
         runs.sort_by_key(|own| own.0 != self.which);
         let mut all = Vec::new();
         for (which, own) in runs {
+            // One run can end before the other, and then has no curve there.
+            let span = (span.0, span.1.min(own.results().time));
+            if span.0 > span.1 || span.0 == span.1 && is_stretch {
+                continue;
+            }
             let names = self.shown.iter().filter(|name| own.number(name).is_some());
             all.extend(names.map(|name| (which, Question { name: Some(name.clone()), span })));
-            if span.0 < span.1 {
+            if is_stretch {
                 all.push((which, Question { name: None, span }));
             }
         }
@@ -77,6 +83,23 @@ impl ResultsView {
         let Some(own) = self.kept(which) else { return };
         let changes = own.results().steered.clone();
         cx.emit(Asked::Why(which, question, changes));
+    }
+
+    /// Gives the keys to what is there: to the answer where it takes the place of the
+    /// curves, and to the curves after an answer that had them is closed.
+    pub(super) fn pass_keys(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let why = self.why.read(cx);
+        let next = if self.page != Page::Curves {
+            None
+        } else if why.is_open() {
+            let is_hidden = curves::is_narrow(window) && self.focus.is_focused(window);
+            is_hidden.then(|| why.focus().clone())
+        } else {
+            why.focus().is_focused(window).then(|| self.focus.clone())
+        };
+        if let Some(next) = next {
+            window.defer(cx, move |window, cx| window.focus(&next, cx));
+        }
     }
 
     /// The menu with the questions.
@@ -107,7 +130,12 @@ impl ResultsView {
 
     /// Chooses with the keys: arrows move the moment, and with Shift the end of a
     /// stretch. Enter asks about the first curve, and Escape takes back the last thing.
-    pub(super) fn key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
+    pub(super) fn key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let (key, held) = (&*event.keystroke.key, event.keystroke.modifiers);
         if held.control || held.platform || held.alt || self.page != Page::Curves {
             return;
@@ -122,7 +150,8 @@ impl ResultsView {
             "pagedown" => now + 10.0 * step,
             "home" => from,
             "end" => to,
-            "enter" => {
+            // A button in the curves hears this key too, and does something else.
+            "enter" if self.focus.is_focused(window) => {
                 if let Some((which, question)) = self.questions().into_iter().next() {
                     self.put(which, question, cx);
                 }

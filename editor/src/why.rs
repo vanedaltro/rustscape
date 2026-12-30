@@ -141,6 +141,11 @@ impl WhyView {
         !self.trail.is_empty()
     }
 
+    /// What has the keys if the answer has them.
+    pub fn focus(&self) -> &FocusHandle {
+        &self.focus
+    }
+
     /// The run that the answers are about.
     pub fn run(&self) -> &Run {
         &self.run
@@ -374,7 +379,10 @@ impl WhyView {
                     .ghost()
                     .xsmall()
                     .label("Close")
-                    .on_click(cx.listener(|own, _, _, cx| own.close(cx))),
+                    .on_click(cx.listener(|own, _, window, cx| {
+                        window.focus(&own.focus, cx);
+                        own.close(cx);
+                    })),
             )
     }
 
@@ -420,9 +428,12 @@ impl Render for WhyView {
             .border_1()
             .border_color(line)
             .focus_visible(|own| own.border_color(ring))
-            .on_key_down(cx.listener(|own, event: &KeyDownEvent, _, cx| {
+            .on_key_down(cx.listener(|own, event: &KeyDownEvent, window, cx| {
                 match &*event.keystroke.key {
-                    "escape" => own.close(cx),
+                    "escape" => {
+                        window.focus(&own.focus, cx);
+                        own.close(cx);
+                    }
                     "backspace" if own.trail.len() > 1 => own.back(cx),
                     _ => return,
                 }

@@ -173,6 +173,30 @@ fn a_run_that_somebody_steered_is_made_again_in_parts() {
 }
 
 #[test]
+fn times_at_the_ends_and_at_events_have_the_same_answers() {
+    let mut engine = Engine::new();
+    // Something changes at the same moments at which the questions begin and end.
+    let changes = "time,value,name\n0,120,power\n30,200,power\n60,80,power\n";
+    let plan = json!({"text": SWITCHED, "stop": "90 s", "interval": "0.7 s", "energy": true});
+    let other = run(SWITCHED, 90.0, changes);
+    for (name, from, to) in [
+        (Some("T"), 0.0, 0.0),
+        (Some("T"), 30.0, 30.0),
+        (Some("T"), 90.0, 90.0),
+        (Some("T"), 0.0, 90.0),
+        (Some("T"), 30.0, 60.0),
+        (Some("T"), 0.3, 0.7),
+        (None, 0.0, 90.0),
+        (None, 30.0, 60.0),
+    ] {
+        let mut asked = question(&plan, name, from, to);
+        asked["changes"] = json!(changes);
+        let (found, _) = answer(&mut engine, &asked, 7);
+        compare(&found, &explained(&other, name, from, to));
+    }
+}
+
+#[test]
 fn a_question_without_an_answer_says_why() {
     let mut engine = Engine::new();
     let plan = json!({"text": SWITCHED, "stop": "10 s"});

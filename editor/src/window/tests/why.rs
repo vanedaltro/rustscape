@@ -149,3 +149,43 @@ fn a_stretch_is_chosen_with_keys_or_with_the_mouse(cx: &mut TestAppContext) {
     let ways = desk.shell(|own, _, cx| own.results.read(cx).why().read(cx).ways());
     assert!(ways.iter().any(|own| own.0 == "line 18"), "{ways:?}");
 }
+
+#[gpui::test]
+fn the_keys_belong_to_what_somebody_sees(cx: &mut TestAppContext) {
+    let mut desk = ran(cx, guide(2), "1 s", &["w"]);
+    desk.press("home pagedown shift-end");
+    // Enter on a button in the curves presses it, and asks nothing.
+    desk.cx.simulate_keystrokes("tab");
+    desk.cx.simulate_keystrokes("enter");
+    assert!(!desk.has_answers());
+    desk.cx.simulate_keystrokes("escape");
+    desk.cx.run_until_parked();
+    desk.press("enter");
+    desk.answer();
+    // An answer in place of the curves has the keys, and the curves have them after it.
+    desk.cx.simulate_resize(gpui::size(gpui::px(700.0), gpui::px(700.0)));
+    desk.cx.run_until_parked();
+    desk.cx.simulate_keystrokes("escape");
+    assert!(!desk.has_answers());
+    desk.cx.simulate_keystrokes("end enter");
+    assert!(desk.answer()[0].ends_with("at 1 s"), "{:?}", desk.answer());
+}
+
+#[gpui::test]
+fn a_run_is_asked_only_about_the_time_that_it_has(cx: &mut TestAppContext) {
+    let mut desk = ran(cx, guide(2), "1 s", &["w"]);
+    let whole = desk.shell(|own, _, cx| own.results.read(cx).last().clone());
+    // Somebody has stopped the run with faults.
+    let short = crate::engine::Results { time: 0.3, why: Some("asked".into()), ..whole };
+    desk.shell(|own, _, cx| {
+        own.results.update(cx, |own, cx| own.set(Which::Faulty, short, cx));
+    });
+    let offered = |desk: &mut Desk| desk.shell(|own, _, cx| own.results.read(cx).offered());
+    let said = |which, text: &str| (which, text.to_owned());
+    let all = offered(&mut desk);
+    assert_eq!(all[0], said(Which::Faulty, "What changes w from 0 s to 0.3 s?"));
+    assert_eq!(all[1], said(Which::Faulty, "What takes the steps from 0 s to 0.3 s?"));
+    assert_eq!(all[2], said(Which::Healthy, "What changes w from 0 s to 1 s?"));
+    desk.press("end");
+    assert_eq!(offered(&mut desk), [said(Which::Healthy, "Why w at 1 s?")]);
+}

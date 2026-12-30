@@ -461,6 +461,11 @@ impl ResultsView {
         window.focus(&self.focus, cx);
     }
 
+    /// The questions of the menu, each with the run that it is about.
+    pub fn offered(&self) -> Vec<(Which, String)> {
+        self.questions().into_iter().map(|own| (own.0, own.1.said())).collect()
+    }
+
     /// Where the curves are in the window.
     pub fn place(&self) -> Bounds<Pixels> {
         chart::inner(self.bounds.get())
@@ -503,6 +508,7 @@ impl ResultsView {
 
 impl Render for ResultsView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.pass_keys(window, cx);
         let pages = self.pages();
         let kinds: Vec<Page> = pages.iter().map(|own| own.0).collect();
         let tabs = TabBar::new("results")
@@ -516,7 +522,7 @@ impl Render for ResultsView {
                 cx.notify();
             }));
         let page: AnyElement = match self.page {
-            Page::Curves => self.curves(window.viewport_size().width, cx),
+            Page::Curves => self.curves(curves::is_narrow(window), cx),
             Page::Energy => self.energy(cx),
             Page::Motion => self.moving(cx),
             Page::Messages => self.list(cx),

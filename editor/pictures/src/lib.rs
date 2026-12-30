@@ -2,7 +2,7 @@
 //!
 //! GPUI and the library for its icons can show photographs. The editor has none: it
 //! draws diagrams, curves and bodies itself, its icons are drawings of lines, and no
-//! file that it opens is a picture. The real decoder would be 0.18 MB more to load for
+//! file that it opens is a picture. The real decoder would be 0.14 MB more to load for
 //! everybody who opens the page. This has the functions that those libraries call, and
 //! each of them says that there is no picture.
 
