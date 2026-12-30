@@ -50,7 +50,26 @@ pub struct AskedVariable {
     pub size: f64,
 }
 
+/// Sorts a list by a number, the largest first. Those with equal numbers keep their
+/// order. There is one function that sorts for all lists, since each more is large.
+#[inline]
+pub(crate) fn largest_first<T>(list: &mut Vec<T>, size: impl Fn(&T) -> u64) {
+    let mut order: Vec<(u64, usize)> =
+        list.iter().enumerate().map(|(place, own)| (u64::MAX - size(own), place)).collect();
+    order.sort_unstable();
+    let mut old: Vec<Option<T>> = list.drain(..).map(Some).collect();
+    list.extend(order.into_iter().filter_map(|(_, place)| old[place].take()));
+}
+
+/// The size of a number without its sign, for [`largest_first`]. Positive floats have
+/// the order of their bits.
+#[inline]
+fn magnitude(value: f64) -> u64 {
+    value.abs().to_bits()
+}
+
 /// Six digits are enough to read.
+#[inline]
 fn number(value: f64) -> String {
     let short: f64 = format!("{value:.5e}").parse().unwrap_or(value);
     let size = short.abs();
@@ -62,6 +81,7 @@ fn number(value: f64) -> String {
     }
 }
 
+#[inline]
 fn with_unit(value: f64, unit: &Unit) -> String {
     match unit.to_string().as_str() {
         "1" => number(value),
@@ -70,6 +90,7 @@ fn with_unit(value: f64, unit: &Unit) -> String {
 }
 
 impl AskedVariable {
+    #[inline]
     fn of(run: &Simulator, (variable, element, order): Key) -> Self {
         let model = run.model.model();
         let own = &model.variables[variable];
@@ -87,6 +108,7 @@ impl AskedVariable {
 
     /// Writes a value in SI units in the unit of the variable.
     #[must_use]
+    #[inline]
     pub fn shown(&self, value: f64) -> String {
         with_unit(self.unit.from_si(value, Temperature::Absolute), &self.unit)
     }
@@ -95,6 +117,7 @@ impl AskedVariable {
     /// variable. If this unit has an offset, as `degC`, parts of a value do not add up
     /// in it, so they are written in kelvins.
     #[must_use]
+    #[inline]
     pub fn difference(&self, value: f64) -> String {
         let own = Unit::si(self.unit.dimension());
         let unit = if self.unit.offset() == 0.0 { &self.unit } else { &own };
@@ -103,12 +126,14 @@ impl AskedVariable {
 }
 
 impl fmt::Display for AskedVariable {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.name)
     }
 }
 
 /// Fails if a run that has not gone on yet can never go through a span.
+#[inline]
 fn check_span(run: &Simulator, from: f64, to: f64) -> Outcome<()> {
     let text = if !(from.is_finite() && to.is_finite() && from < to) {
         format!("a span from {from} s to {to} s does not go forward")
@@ -121,6 +146,7 @@ fn check_span(run: &Simulator, from: f64, to: f64) -> Outcome<()> {
 }
 
 /// The component that an equation belongs to.
+#[inline]
 fn owner(model: &Model, name: &str) -> String {
     let known = model.variable(name).is_some() || name.contains('#');
     if name.is_empty() || known { model.component_of(name) } else { name.to_owned() }

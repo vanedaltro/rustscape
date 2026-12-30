@@ -68,6 +68,7 @@ struct Values<'a> {
 }
 
 impl Environment<f64> for Values<'_> {
+    #[inline]
     fn atom(&self, graph: &Graph, atom: &Op, element: u32) -> f64 {
         let whole = self.whole;
         match atom {
@@ -82,12 +83,14 @@ impl Environment<f64> for Values<'_> {
         }
     }
 
+    #[inline]
     fn call(&self, host: HostId, arguments: &[f64]) -> f64 {
         self.host.map_or(f64::NAN, |call| call(host, arguments))
     }
 }
 
 impl Whole {
+    #[inline]
     pub fn new(
         compiled: &CompiledModel,
         system: &Arc<System>,
@@ -136,6 +139,7 @@ impl Whole {
     }
 
     /// The values of scalar expressions of the model.
+    #[inline]
     pub fn evaluate(&self, roots: &[ExprId], host: Option<rustscape_compile::Host>) -> Vec<f64> {
         let graph = &self.model.graph;
         let live = Values { whole: self, time: self.time, symbols: &self.values, host };
@@ -151,6 +155,7 @@ impl Whole {
     }
 
     /// The value of the condition of a conditional.
+    #[inline]
     pub fn condition(&self, root: ExprId, host: Option<rustscape_compile::Host>) -> f64 {
         let (time, values) =
             self.held.as_ref().map_or((self.time, &self.values), |own| (own.0, &own.1));
@@ -161,43 +166,54 @@ impl Whole {
     /// Takes conditions, signs and whole numbers from another moment of the same
     /// step. The solver holds them during a step, so that at its end they can differ
     /// from what the values there say.
+    #[inline]
     pub fn hold(&mut self, held: Option<(f64, Vec<f64>)>) {
         self.held = held;
     }
 
+    #[inline]
     pub fn value(&self, symbol: usize) -> f64 {
         self.values[symbol]
     }
 
+    #[inline]
     pub fn name(&self, symbol: usize) -> String {
         self.system.name(self.system.symbol_at(symbol))
     }
 
+    #[inline]
     pub fn origin(&self, symbol: usize) -> &Origin {
         &self.model.variables[key(&self.system, symbol).0].origin
     }
 
+    #[inline]
     pub fn is_unknown(&self, symbol: usize) -> bool {
         self.system.symbol(self.system.symbol_at(symbol)).kind == SymbolKind::Unknown
     }
 
     /// The derivative of a state, if the symbol is one.
+    #[inline]
     pub fn rate_of(&self, symbol: usize) -> Option<usize> {
         let mut states = self.system.states().iter();
         states.find(|own| own.symbol.index() == symbol).map(|own| own.derivative.index())
     }
 
     /// The symbols in each of the residuals of the compiled model.
+    #[inline]
     pub fn symbols_of_residuals(&self) -> Vec<Vec<usize>> {
         let (graph, roots) = &self.compiled;
         roots.iter().map(|root| symbols_in(graph, *root)).collect()
     }
 
     /// The residual that determines each symbol, itself or as it changes with time.
+    #[inline]
     pub fn determining_residuals(&self) -> BTreeMap<usize, usize> {
-        self.determined.iter().map(|(symbol, row)| (*symbol, self.rows[*row].place)).collect()
+        let mut found = self.determined.clone();
+        found.values_mut().for_each(|row| *row = self.rows[*row].place);
+        found
     }
 
+    #[inline]
     fn collect_rows(&mut self) {
         let states: HashSet<usize> =
             self.system.states().iter().map(|own| own.symbol.index()).collect();
@@ -218,8 +234,8 @@ impl Whole {
         // Where states depend on each other, derivatives of equations determine
         // derivatives. An equation can only be needed if they all are in use.
         for (place, symbols) in all.iter().enumerate() {
-            let mut present: BTreeSet<usize> =
-                symbols.iter().copied().filter(|k| self.is_unknown(*k)).collect();
+            let mut present = BTreeSet::new();
+            present.extend(symbols.iter().copied().filter(|k| self.is_unknown(*k)));
             for order in 1..=ORDERS {
                 let rates: Option<Vec<usize>> = present.iter().map(|k| next(*k)).collect();
                 let Some(rates) = rates.filter(|rates| !rates.is_empty()) else { break };
@@ -233,6 +249,7 @@ impl Whole {
 
     /// Finds the row that determines each unknown. Equations of the model come
     /// before their derivatives.
+    #[inline]
     fn assign(&mut self) {
         let mut columns: BTreeMap<usize, usize> = BTreeMap::new();
         for symbol in self.rows.iter().flat_map(|row| &row.unknowns) {
@@ -279,6 +296,7 @@ impl Whole {
 
     /// The rows and symbols that are determined together with one, itself
     /// included.
+    #[inline]
     pub fn group(&self, symbol: usize) -> Vec<(usize, usize)> {
         let own: Vec<(usize, usize)> =
             self.determined.iter().map(|(symbol, row)| (*row, *symbol)).collect();
@@ -299,17 +317,20 @@ impl Whole {
     }
 
     /// Whether a row contains an unknown.
+    #[inline]
     pub fn contains(&self, row: usize, symbol: usize) -> bool {
         self.rows[row].unknowns.contains(&symbol)
     }
 
     /// The equation of the model behind a row, if it is not one of the compiler.
+    #[inline]
     pub fn equation(&self, row: usize) -> Option<&Equation> {
         let (source, _) = self.sources[self.rows[row].place]?;
         self.model.equations.get(source)
     }
 
     /// Whether a row says that flows into a connection add up to zero.
+    #[inline]
     pub fn is_balance(&self, row: usize) -> bool {
         self.rows[row].order == 0
             && self.equation(row).is_some_and(|own| {
@@ -319,6 +340,7 @@ impl Whole {
     }
 
     /// The residual of a row as an expression of the model.
+    #[inline]
     pub fn residual(&mut self, row: usize) -> Option<ExprId> {
         let Row { place, order, .. } = self.rows[row];
         let mut root = self.original(place);
@@ -328,6 +350,7 @@ impl Whole {
         Some(root)
     }
 
+    #[inline]
     fn original(&mut self, place: usize) -> ExprId {
         if let Some((source, element)) = self.sources[place] {
             let residual = self.model.equations[source].residual;
@@ -343,6 +366,7 @@ impl Whole {
     /// The equation from which the solver has a symbol, if no row determines it:
     /// some derivatives only occur in combined equations. With it comes its
     /// source, if that is a single equation.
+    #[inline]
     pub fn combined(&mut self, symbol: usize) -> Option<(ExprId, Option<Equation>)> {
         let system = Arc::clone(&self.system);
         let id = system.symbol_at(symbol);
@@ -356,6 +380,7 @@ impl Whole {
     }
 
     /// An expression of the compiler, which is in terms of symbols.
+    #[inline]
     fn imported(&mut self, graph: &Graph, root: ExprId) -> ExprId {
         let mut atoms: HashMap<usize, ExprId> = HashMap::new();
         for symbol in symbols_in(graph, root) {
@@ -373,6 +398,7 @@ impl Whole {
     }
 
     /// What a symbol is in expressions of the model.
+    #[inline]
     pub fn atom(&mut self, symbol: usize) -> ExprId {
         let (variable, element, order) = key(&self.system, symbol);
         if order < 2 {
@@ -404,6 +430,7 @@ impl Whole {
     }
 
     /// The symbol behind an atom of the model, if the system has it.
+    #[inline]
     fn symbol_of(&self, graph: &Graph, atom: &Op, element: u32) -> Option<usize> {
         let (id, order) = match atom {
             Op::Variable(id) => (id.index(), 0),
@@ -423,6 +450,7 @@ impl Whole {
 
     /// The symbols in an expression of the model, in the order of their first
     /// use.
+    #[inline]
     pub fn symbols(&self, root: ExprId) -> Vec<usize> {
         let graph = &self.model.graph;
         let mut found = Vec::new();
@@ -453,6 +481,7 @@ impl Whole {
     }
 
     /// Symbols that are reached without going into derivatives.
+    #[inline]
     fn used_directly(&self, root: ExprId) -> HashSet<usize> {
         let graph = &self.model.graph;
         let (mut found, mut seen, mut pending) = (HashSet::new(), HashSet::new(), vec![root]);
@@ -474,6 +503,7 @@ impl Whole {
     }
 
     /// How an expression changes with time.
+    #[inline]
     fn differentiated(&mut self, root: ExprId) -> Option<ExprId> {
         let hosts = self.model.hosts.clone();
         let mut terms = Vec::new();
@@ -495,12 +525,14 @@ impl Whole {
 
     /// The slope of an expression by a symbol, or `None` if it is zero or cannot
     /// be found.
+    #[inline]
     pub fn slope(&mut self, root: ExprId, symbol: usize) -> Option<ExprId> {
         let atom = self.atom(symbol);
         let hosts = self.model.hosts.clone();
         self.model.graph.differentiate(root, atom, &hosts, 100_000).ok()?.expression
     }
 
+    #[inline]
     pub fn simplified(&mut self, root: ExprId) -> ExprId {
         self.model.graph.rewrite(&[root], |graph, op, _| simplify(graph, op))[0]
     }

@@ -27,7 +27,7 @@ use rustscape_ir::{Diagnostic, Origin, VariableKind};
 use super::blame::{Blame, Blamed};
 use super::lines::{Effects, Key, Lines, key};
 use super::record::{Instant, Jump, Piece, Recording, SpanRecorder, Stretch};
-use super::{AskedVariable, number};
+use super::{AskedVariable, largest_first, magnitude, number};
 use crate::integrate::as_float;
 use crate::plan::Context;
 use crate::simulator::{Outcome, Simulator};
@@ -62,6 +62,7 @@ pub enum CauseKind {
 impl CauseKind {
     /// The name of the kind in all languages.
     #[must_use]
+    #[inline]
     pub fn name(self) -> &'static str {
         match self {
             Self::State => "state",
@@ -119,6 +120,7 @@ pub struct ExplainedChange {
 impl ExplainedChange {
     /// How much the variable changed.
     #[must_use]
+    #[inline]
     pub fn change(&self) -> f64 {
         self.after - self.before
     }
@@ -129,6 +131,7 @@ const LISTED: usize = 12;
 
 /// Writes one line for each cause. A large remainder comes first.
 impl fmt::Display for ExplainedChange {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let own = &self.quantity;
         writeln!(
@@ -175,6 +178,7 @@ impl fmt::Display for ExplainedChange {
 }
 
 /// Whether a symbol is an input or a signal made from the past.
+#[inline]
 fn is_given(run: &Simulator, symbol: usize) -> bool {
     let kind = run.model.symbol_info(run.model.symbol_at(symbol)).kind;
     matches!(kind, SymbolKind::Input | SymbolKind::External)
@@ -197,6 +201,7 @@ enum Cause {
 
 type Shares = BTreeMap<Cause, f64>;
 
+#[inline]
 fn add(shares: &mut Shares, cause: Cause, amount: f64) {
     *shares.entry(cause).or_insert(0.0) += amount;
 }
@@ -206,6 +211,7 @@ fn add(shares: &mut Shares, cause: Cause, amount: f64) {
 type Pull = BTreeMap<Key, f64>;
 
 /// The part of a rate that goes on after an event.
+#[inline]
 fn kept(before: f64, after: f64) -> f64 {
     if before == 0.0 { 0.0 } else { (after / before).clamp(0.0, 1.0) }
 }
@@ -217,6 +223,7 @@ struct Sweep<'a> {
 
 impl Sweep<'_> {
     /// Goes back over a step in some equal parts.
+    #[inline]
     fn stretch(
         &self,
         lines: &mut Lines,
@@ -275,6 +282,7 @@ impl Sweep<'_> {
     }
 
     /// Goes back over a moment at which something jumps.
+    #[inline]
     fn jump(
         &self,
         lines: Option<&mut Lines>,
@@ -324,6 +332,7 @@ impl Sweep<'_> {
 
     /// The shares of several inputs in a jump, from the slopes in the middle of
     /// it. The states do not move in it.
+    #[inline]
     fn divided(
         &self,
         lines: &mut Lines,
@@ -367,6 +376,7 @@ impl Sweep<'_> {
         Some(list)
     }
 
+    #[inline]
     fn total(
         &self,
         recording: &mut Recording,
@@ -424,6 +434,7 @@ enum What {
 }
 
 /// The largest difference between two lists of shares.
+#[inline]
 fn distance(a: &Shares, b: &Shares) -> f64 {
     let far = |a: &Shares, b: &Shares| {
         let differences = a.iter().map(|(cause, own)| (own - b.get(cause).unwrap_or(&0.0)).abs());
@@ -434,6 +445,7 @@ fn distance(a: &Shares, b: &Shares) -> f64 {
 
 /// Improves a result with that of steps that are twice as long. `power` is the
 /// order of the error that this removes.
+#[inline]
 fn extrapolated(fine: &Shares, coarse: &Shares, power: i32) -> Shares {
     let factor = 1.0 / (2.0_f64.powi(power) - 1.0);
     let mut result = fine.clone();
@@ -455,6 +467,7 @@ impl Simulator {
     ///
     /// Fails if the run did not reach the end of the span, or the equations do not
     /// determine how everything moves.
+    #[inline]
     pub fn explain_change(&self, recorder: &SpanRecorder) -> Outcome<ExplainedChange> {
         let mut recording = recorder.0.lock().unwrap_or_else(PoisonError::into_inner);
         let recording = &mut *recording;
@@ -502,7 +515,7 @@ impl Simulator {
         let change = after - before;
         let remainder = change - shares.values().sum::<f64>();
         let mut causes = self.described_causes(recording, &whats, shares);
-        causes.sort_by(|a, b| b.contribution.abs().total_cmp(&a.contribution.abs()));
+        largest_first(&mut causes, |own| magnitude(own.contribution));
         let largest = causes.first().map_or(0.0, |cause| cause.contribution.abs());
         // Rounding of large causes that cancel each other is no doubt.
         causes.retain(|cause| cause.contribution.abs() > 1e-12 * largest);
@@ -514,6 +527,7 @@ impl Simulator {
     }
 
     /// What a jump belongs to.
+    #[inline]
     fn what(&self, jump: &Jump) -> What {
         let mut changed: Vec<(Cause, String)> = Vec::new();
         let mut signals = Vec::new();
@@ -551,6 +565,7 @@ impl Simulator {
     }
 
     /// Describes the causes.
+    #[inline]
     fn described_causes(
         &self,
         recording: &Recording,
@@ -601,6 +616,7 @@ impl Simulator {
         found
     }
 
+    #[inline]
     fn described(
         &self,
         recording: &Recording,

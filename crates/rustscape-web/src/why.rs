@@ -24,18 +24,37 @@ const FEW: usize = 6;
 /// How many variables of a line can be asked about next.
 const NEXT: usize = 6;
 
-/// What the page can ask about a run.
+/// What the page can do with a question.
 #[derive(Debug, Deserialize)]
-#[serde(tag = "act", rename_all = "lowercase", deny_unknown_fields)]
-pub enum Action {
+#[serde(rename_all = "lowercase")]
+enum Act {
     /// Begins to look for an answer: with a name and two equal times why the variable
     /// has its value then, with a name and a span what its change comes from, and
-    /// without a name what made the span slow. The plan is that of the run, and
-    /// `changes` is what `results` says with `steered`. Times are in seconds.
-    Ask { plan: Box<Plan>, changes: Option<String>, name: Option<String>, from: f64, to: f64 },
-    /// Goes on for so many steps of the solver. The answer has the field `done`, and
-    /// if that is false the `time` that was reached.
-    Advance { steps: usize },
+    /// without a name what made the span slow.
+    Ask,
+    /// Goes on for some steps of the solver. The answer has the field `done`, and if
+    /// that is false the `time` that was reached.
+    Advance,
+}
+
+/// A question of the page about a run. This is no enum with fields: reading one inside
+/// the enum of all requests needs the code for a plan a second time.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Action {
+    act: Act,
+    /// The plan of the run.
+    plan: Option<Box<Plan>>,
+    /// What `results` said with `steered`.
+    changes: Option<String>,
+    name: Option<String>,
+    /// Times in seconds.
+    #[serde(default)]
+    from: f64,
+    #[serde(default)]
+    to: f64,
+    #[serde(default)]
+    steps: usize,
 }
 
 /// What is there between two requests.
@@ -54,8 +73,9 @@ impl Asking {
 
 impl Engine {
     pub(crate) fn why(&mut self, action: Action) -> Outcome<Value> {
-        match action {
-            Action::Ask { plan, changes, name, from, to } => {
+        let Action { act, plan, changes, name, from, to, steps } = action;
+        match (act, plan) {
+            (Act::Ask, Some(plan)) => {
                 self.asking.inquiry = None;
                 let known = self.asking.model.take().filter(|(own, _)| *own == plan);
                 let model = match known {
@@ -82,7 +102,7 @@ impl Engine {
                 self.asking.inquiry = Some(run.inquire(name.as_deref(), from, to)?);
                 Ok(json!({"ok": true}))
             }
-            Action::Advance { steps } => {
+            _ => {
                 let Some(own) = &mut self.asking.inquiry else {
                     let text = "nothing was asked yet";
                     return Err(rustscape::Diagnostic::error("invalid-request", text).into());

@@ -6,7 +6,7 @@ use std::fmt;
 use rustscape_compile::SymbolId;
 use rustscape_ir::{Diagnostic, Origin};
 
-use super::{number, owner};
+use super::{largest_first, number, owner};
 use crate::count::{Counts, EventSource};
 use crate::profile::{Ledger, RunProfile, Work};
 use crate::simulator::{Outcome, Simulator};
@@ -68,6 +68,7 @@ const LISTED: usize = 6;
 
 /// Writes the lengths of the steps, and then what limited them.
 impl fmt::Display for SlowStretch {
+    #[inline]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
@@ -130,6 +131,7 @@ impl WorkRecorder {
     /// # Errors
     ///
     /// Fails if the span does not go forward or begins before the run.
+    #[inline]
     pub fn new(run: &mut Simulator, from: f64, to: f64) -> Outcome<Self> {
         super::check_span(run, from, to)?;
         run.enable_profile();
@@ -137,6 +139,7 @@ impl WorkRecorder {
     }
 
     /// Looks at the run between two steps.
+    #[inline]
     pub fn look(&mut self, run: &Simulator) {
         let time = run.time();
         if time < self.from {
@@ -156,6 +159,7 @@ impl WorkRecorder {
     /// # Errors
     ///
     /// Fails if the run did not go through the whole span.
+    #[inline]
     pub fn stretch(&self, run: &Simulator) -> Outcome<SlowStretch> {
         let (Some(first), Some(last)) = (&self.first, &self.last) else {
             let text =
@@ -190,6 +194,7 @@ pub(crate) type Failures = BTreeMap<(usize, Vec<SymbolId>, Option<usize>), u64>;
 pub(crate) const WORST: usize = 3;
 
 impl Simulator {
+    #[inline]
     fn step_limits(&self, ledger: &Ledger) -> Vec<StepLimit> {
         let model = self.model.model();
         let mut found: Vec<StepLimit> = Vec::new();
@@ -204,10 +209,11 @@ impl Simulator {
                 None => found.push(StepLimit { variable: name, component, origin, count }),
             }
         }
-        found.sort_by_key(|own| std::cmp::Reverse(own.count));
+        largest_first(&mut found, |own| own.count);
         found
     }
 
+    #[inline]
     fn failed_iterations(&self, ledger: &Ledger) -> Vec<FailedIteration> {
         let model = self.model.model();
         let mut found: Vec<FailedIteration> = Vec::new();
@@ -236,13 +242,14 @@ impl Simulator {
                 None => found.push(FailedIteration { variables, equation, count: *count }),
             }
         }
-        found.sort_by_key(|own| std::cmp::Reverse(own.count));
+        largest_first(&mut found, |own| own.count);
         found
     }
 }
 
 impl Counts {
     /// Notes a step whose equations could not be solved, if somebody asked.
+    #[inline]
     pub fn fail(&mut self, plan: usize, unknowns: &[SymbolId], equations: &[usize]) {
         if self.shared.is_some() {
             let unknowns = unknowns.iter().take(WORST).copied().collect();

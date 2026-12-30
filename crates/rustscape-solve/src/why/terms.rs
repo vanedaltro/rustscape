@@ -36,6 +36,7 @@ struct Splitter<'a> {
 }
 
 impl Splitter<'_> {
+    #[inline]
     fn walk(&mut self, root: ExprId) {
         let mut pending = vec![Leaf { negative: false, root, factors: Vec::new() }];
         while let Some(leaf) = pending.pop() {
@@ -72,6 +73,7 @@ impl Splitter<'_> {
 }
 
 /// The operand whose value a conditional, a minimum or a maximum has.
+#[inline]
 fn chosen(whole: &Whole, id: ExprId, host: Option<Host>) -> Option<ExprId> {
     let value = |id| whole.evaluate(&[id], host)[0];
     match *whole.model.graph.op(id) {
@@ -86,6 +88,7 @@ fn chosen(whole: &Whole, id: ExprId, host: Option<Host>) -> Option<ExprId> {
     }
 }
 
+#[inline]
 fn product(graph: &mut Graph, leaf: &Leaf) -> ExprId {
     let mut root = leaf.root;
     for (factor, divides) in leaf.factors.iter().rev() {
@@ -97,6 +100,7 @@ fn product(graph: &mut Graph, leaf: &Leaf) -> ExprId {
 
 /// Solves an equation for a variable if it is in it in proportion. Conditionals
 /// are replaced by what they choose now.
+#[inline]
 pub(super) fn solve(whole: &mut Whole, residual: ExprId, symbol: usize, host: Option<Host>) -> Sum {
     let atom = whole.atom(symbol);
     let mut containing = HashSet::from([atom]);
@@ -144,6 +148,7 @@ pub(super) fn solve(whole: &mut Whole, residual: ExprId, symbol: usize, host: Op
     Sum { solved: true, terms: with_values(whole, terms, host) }
 }
 
+#[inline]
 fn balance(whole: &mut Whole, leaves: impl Iterator<Item = Leaf>, host: Option<Host>) -> Sum {
     let terms: Vec<ExprId> = leaves.map(|leaf| product(&mut whole.model.graph, &leaf)).collect();
     let terms = terms.into_iter().map(|term| whole.simplified(term)).collect();
@@ -151,6 +156,7 @@ fn balance(whole: &mut Whole, leaves: impl Iterator<Item = Leaf>, host: Option<H
 }
 
 /// The terms with their values, without constants that are zero.
+#[inline]
 fn with_values(whole: &Whole, terms: Vec<ExprId>, host: Option<Host>) -> Vec<(ExprId, f64)> {
     let values = whole.evaluate(&terms, host);
     let mut list: Vec<(ExprId, f64)> = terms.into_iter().zip(values).collect();
@@ -160,6 +166,7 @@ fn with_values(whole: &Whole, terms: Vec<ExprId>, host: Option<Host>) -> Vec<(Ex
 
 /// The conditions that choose the parts of an equation that hold now, each with
 /// whether it is true. For a minimum or a maximum it says which operand counts.
+#[inline]
 pub(super) fn conditions(
     whole: &mut Whole,
     residual: ExprId,
