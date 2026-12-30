@@ -10,5 +10,5 @@
 ## 2. Use
 
 - [x] 2.1 Offer it as `rustscape why` and in Rust, C, C++, Python and Lua, and verify one scenario with identical answers in all of them
-- [ ] 2.2 Offer it at the curves of the model editor, with the parts marked in the diagram and the lines in the text, and verify it in all browsers
+- [x] 2.2 Offer it at the curves of the model editor, with the parts marked in the diagram and the lines in the text, and verify it in all browsers
 - [x] 2.3 Document it with three faults that a reader finds this way, checked by runs

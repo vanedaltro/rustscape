@@ -147,7 +147,7 @@ These concern a complete model. The places are the equations and components that
 | `not-adjustable` | A parameter cannot be changed without building the model again |
 | `open-flows` | Parallel paths without resistance leave open how a flow divides. A note if it was divided evenly, otherwise an error |
 | `redundant-equation` | An equation only repeats others, so something else is not determined. If a factor of zero is the cause, as with two shut valves in a row, the message names what nothing determines |
-| `too-large` | The model has more parts, or its variables more values, than can be compiled |
+| `too-large` | The model has more parts, or its variables more values, than can be compiled; or a question about [a change](../why.md#what-it-costs) covers more steps than can be kept |
 | `too-few-equations` | Nothing determines some of the variables; often a connection or a reference is missing |
 | `too-many-equations` | Parts of the model have more equations than unknowns; often two ideal sources are in conflict |
 | `unsolvable` | The equations cannot be solved in any order, or no states determine the rest |

@@ -26,9 +26,9 @@ The motion of mechanisms while a model runs, `add-live-view`, and large networks
 
 **More common parts are built, too,** `add-common-parts` (XL): mechanics, piping and electronic circuits.
 
-**Then come three features that help with a model that exists already,** before the rest of the parts and the mechanics. They do not need each other:
+**Then come three features that help with a model that exists already,** before the rest of the parts and the mechanics. They do not need each other, and the first is built:
 
-- `explain-results` (L) says why a value, a spike or a slow stretch happened, by parts, equations and events.
+- `explain-results` (L) says why a value, a spike or a slow stretch happened, by parts, equations and events, on the command line, in all languages and at the curves of the model editor.
 - `add-measurement-fitting` (M) fits a model to a table of measurements in the editor and with a command.
 - `add-model-tests` (M) keeps what must hold for a model beside it, checks it with a command, and shows what changed between two versions.
 
