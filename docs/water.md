@@ -342,7 +342,7 @@ rustscape run docs/examples/water/moored.scape --stop "20 s" --interval "100 ms"
 
 - **It is the sea of the run.** The picture has the list of waves that push the bodies: their frequencies, heights, phases and directions, how fast they grow at the start, and their lengths for the depth of the water. It adds them up at each place for the time that is shown, also between two moments that were recorded. At the origin this is the variable `sea.surface`.
 - **Lines:** each `mooring_line` is drawn where its points are at that time, at least as thick as can be seen. A `mooring` or a `mooring_table` has no shape, so it is not drawn. A line is left out if its points were not recorded, as with `--without` or a short `record` in a program. The motion in a notebook that goes on shows no lines.
-- **`Sea`** switches the water off and on.
+- **`Sea`** switches the water off and on. In the model editor, which draws without the graphics card, a picture with water is a little coarser while it moves, and sharp again when it rests.
 
 The surface is a square around the middle of the picture that grows with the distance of the eye, and it has 64 parts along each side. Its corners have the right height, but waves shorter than two parts cannot be seen as waves: come closer for them. Slopes are shaded three times as steep as they are, since long waves would look flat otherwise. The waves that a body makes itself are not drawn, and with a current the water is where the waves alone put it, as in the forces. The seabed is not drawn. If several mechanisms of a model have a sea, it is that of the first.
 
