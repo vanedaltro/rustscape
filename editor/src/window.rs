@@ -841,6 +841,7 @@ impl Shell {
         }
         let ran = &self.ran;
         self.document.update(cx, |own, cx| own.set_run(all, ran, cx));
+        self.radio.update(cx, |own, _| own.forget_messages());
     }
 
     /// How the last run goes or went, in words.

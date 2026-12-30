@@ -291,6 +291,13 @@ impl Network {
         let all = own.decibels().into_iter().enumerate().filter(|own| !own.1.is_nan());
         all.min_by(|a, b| a.1.total_cmp(&b.1)).map_or(0, |own| own.0)
     }
+
+    /// Why there is no noise figure, if somebody wanted one.
+    pub fn lacks_noise(&self, wanted: bool) -> Option<String> {
+        let count = self.ports.len();
+        (wanted && self.noise.is_none() && count != 2)
+            .then(|| format!("A noise figure needs two ports, and this circuit has {count}."))
+    }
 }
 
 /// The size of a wave in decibels.
@@ -347,5 +354,13 @@ mod tests {
         let own: Network = serde_json::from_str(text).unwrap();
         let own = own.stability.unwrap();
         assert!(own.k[0].is_nan() && own.k[1] == 1.0 && own.available[0].is_nan());
+    }
+
+    #[test]
+    fn a_noise_figure_that_is_missing_has_a_reason() {
+        let ports = |count: usize| Network { ports: vec!["p".into(); count], ..Network::default() };
+        let said = "A noise figure needs two ports, and this circuit has 1.";
+        assert_eq!(ports(1).lacks_noise(true).as_deref(), Some(said));
+        assert_eq!((ports(4).lacks_noise(false), ports(2).lacks_noise(true)), (None, None));
     }
 }

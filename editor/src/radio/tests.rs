@@ -234,3 +234,24 @@ fn mistakes_are_said_here_and_among_the_messages(cx: &mut TestAppContext) {
         "the model has no ports"
     );
 }
+
+#[gpui::test]
+fn a_model_without_inputs_says_so(cx: &mut TestAppContext) {
+    let mut desk = open(cx);
+    let mut question = Question { page: Page::Spectrum, ..Question::default() };
+    question.tones = ["1 kHz".into(), String::new()];
+    let none = "component a\n variables\n  x = 1;\n end\n equations\n  x == 1;\n end\nend\n";
+    desk.circuit(none, &question);
+    desk.at_radio(RadioView::add_wave);
+    let view = desk.radio();
+    desk.until(|_, cx| view.read(cx).asked.is_some() && !view.read(cx).listing);
+    assert_eq!(desk.at_radio(|own, _, _| own.label("")), "No inputs in the model");
+    desk.drawn();
+    desk.circuit(SQUARE, &question);
+    desk.at_radio(|own, window, cx| {
+        own.add_wave(window, cx);
+        assert_eq!(own.label(""), "Loading the inputs");
+    });
+    desk.until(|_, cx| view.read(cx).fields.waves[0].input == "u");
+    assert_eq!(desk.at_radio(|own, _, _| own.label("")), "Choose an input");
+}

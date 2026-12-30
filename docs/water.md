@@ -340,7 +340,7 @@ The [model editor](model-editor.md), the page of [`run --view`](multibody.md#a-p
 rustscape run docs/examples/water/moored.scape --stop "20 s" --interval "100 ms" --view moored.html
 ```
 
-- **It is the sea of the run.** The picture has the list of waves that push the bodies: their frequencies, heights, phases and directions, how fast they grow at the start, and their lengths for the depth of the water. It adds them up at each place for the time that is shown, also between two moments that were recorded. At the origin this is the variable `sea.surface`.
+- **It is the sea of the run.** The picture has the list of waves that push the bodies: their frequencies, heights, phases and directions, how fast they grow at the start, and their lengths for the depth of the water. It adds them up at each place for the time that is shown, also between two moments that were recorded. At the origin this is the variable `sea.surface`. The forces have the waves of the place where a body rests, and the picture those of the place where the body is. So a buoy that has drifted by a part of a wavelength seems to follow the water a little too early or too late.
 - **Lines:** each `mooring_line` is drawn where its points are at that time, at least as thick as can be seen. A `mooring` or a `mooring_table` has no shape, so it is not drawn. A line is left out if its points were not recorded, as with `--without` or a short `record` in a program. The motion in a notebook that goes on shows no lines.
 - **`Sea`** switches the water off and on. In the model editor, which draws without the graphics card, a picture with water is a little coarser while it moves, and sharp again when it rests.
 

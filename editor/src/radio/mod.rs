@@ -81,6 +81,8 @@ pub struct RadioView {
     inputs: Rc<Vec<Known>>,
     asked: Option<Model>,
     asking: Task<()>,
+    /// Whether the engine has not said yet which inputs there are.
+    listing: bool,
     /// The page whose answer is computed.
     busy: Option<Page>,
     working: Task<()>,
@@ -151,6 +153,7 @@ impl RadioView {
             inputs: Rc::default(),
             asked: None,
             asking: Task::ready(()),
+            listing: false,
             busy: None,
             working: Task::ready(()),
             trouble: [None, None],
@@ -323,11 +326,14 @@ impl RadioView {
             return;
         }
         self.asked = Some(model.clone());
+        self.listing = true;
         let action = json!({"act": "names", "text": model.text, "files": model.files});
         let wanted = self.ask(action, &model, cx);
         self.asking = cx.spawn(async move |own, cx| {
             let answer = wanted.await.ok();
             let _ = own.update(cx, |own, cx| {
+                own.listing = false;
+                cx.notify();
                 let names = answer.and_then(|own| read_answer::<Names>(&own).ok());
                 let Some(names) = names else {
                     // The next look tries again.
@@ -342,7 +348,6 @@ impl RadioView {
                         wave.input = first.clone().unwrap_or_default();
                     }
                 }
-                cx.notify();
             });
         });
     }
@@ -388,6 +393,7 @@ impl RadioView {
             self.trouble[page as usize] = Some("It was given up.".into());
         }
         self.asked = None;
+        self.listing = false;
         // The engine had the state too. What is shown of it stays.
         self.kept = false;
         cx.notify();
@@ -410,6 +416,11 @@ impl RadioView {
     fn silent(&self, cx: &gpui::App) -> SharedString {
         let why = self.helper.read(cx).trouble();
         why.unwrap_or("The engine gave no answer").to_owned().into()
+    }
+
+    /// The messages that came from here are gone, as a run has others now.
+    pub fn forget_messages(&mut self) {
+        self.told = false;
     }
 
     /// What was wrong before is right now.

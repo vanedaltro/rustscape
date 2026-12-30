@@ -181,14 +181,21 @@ impl RadioView {
             .into_any_element()
     }
 
+    /// What the button of the menu with the inputs says when this one is chosen.
+    pub(super) fn label(&self, input: &str) -> String {
+        match input {
+            "" if self.listing => "Loading the inputs",
+            "" if self.inputs.is_empty() => "No inputs in the model",
+            "" => "Choose an input",
+            own => own,
+        }
+        .to_owned()
+    }
+
     /// The menu with the inputs of the model.
     fn input(&self, number: usize, cx: &mut Context<Self>) -> AnyElement {
         let now = self.fields.waves[number].input.clone();
-        let label = match (&*now, self.asked.is_some() && self.inputs.is_empty()) {
-            ("", true) => "Loading the inputs".to_owned(),
-            ("", false) => "Choose an input".to_owned(),
-            (own, _) => own.to_owned(),
-        };
+        let label = self.label(&now);
         let (view, inputs) = (cx.weak_entity(), self.inputs.clone());
         Button::new(("radio-input", number))
             .small()
@@ -300,6 +307,9 @@ impl RadioView {
             };
             all.extend(changed.map(|own| div().text_color(ink).child(own).into_any_element()));
         }
+        let ports = self.network.as_ref().filter(|_| page == Page::Ports);
+        let why = ports.and_then(|own| own.answer.lacks_noise(own.question.noise));
+        all.extend(why.map(|own| Self::note(own, cx)));
         for own in messages.into_iter().flatten() {
             let help = own.help.as_ref().map_or_default(|own| format!(" ({own})"));
             all.push(Self::note(format!("{}{help}", own.text), cx));

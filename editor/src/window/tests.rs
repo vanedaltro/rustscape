@@ -316,6 +316,32 @@ const FLOAT: &str = "mechanism float
 end
 ";
 
+/// The messages of a run stay when a question about a radio circuit, which was wrong
+/// before that run, is right afterwards.
+#[gpui::test]
+fn a_radio_circuit_leaves_the_messages_of_a_run(cx: &mut TestAppContext) {
+    let mut desk = open(cx);
+    let text = include_str!("../../../packs/rf/examples/matching_network.scape");
+    let ends = "  equations\n    assert(time < {5, 'ns'}, 'too late');\n  end\nend\n";
+    let text = format!("{}{ends}", text.trim_end().strip_suffix("end").unwrap());
+    let compute = |desk: &mut Desk<'_>| {
+        desk.shell(|own, _, cx| own.compute(cx));
+        desk.wait(|own, cx| !own.radio.read(cx).is_busy());
+    };
+    let said = |desk: &mut Desk<'_>| {
+        desk.read(|own, _| own.messages().iter().map(|own| own.text.clone()).collect::<Vec<_>>())
+    };
+    desk.load(&text.replace("inductor(l =", "inductor(q ="));
+    compute(&mut desk);
+    assert!(said(&mut desk)[0].contains("no member `q`"));
+    desk.load(&text);
+    desk.write(&[("stop", "20 ns")]);
+    desk.run();
+    assert!(said(&mut desk)[0].contains("too late"));
+    compute(&mut desk);
+    assert!(said(&mut desk).iter().any(|own| own.contains("too late")), "the run said it");
+}
+
 const MODEL: &str = "component room
     components
         supply = foundation.electrical.sources.dc_voltage(v0 = {10, 'V'});

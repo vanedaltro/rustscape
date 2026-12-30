@@ -78,7 +78,9 @@ fn value(what: &str, text: &str, own: &str) -> Outcome<(f64, f64)> {
     if found.is_finite() { Ok((found, zero)) } else { Err(bad()) }
 }
 
-fn drive(model: &CompiledModel, wave: &Wave) -> Outcome<SteadyDrive> {
+/// `others` are the waves before this one. The means of all waves for an input add up, as
+/// the waves do, so only the first one may count from where its unit begins.
+fn drive(model: &CompiledModel, wave: &Wave, others: &[Wave]) -> Outcome<SteadyDrive> {
     let name = wave.input.trim();
     if name.is_empty() {
         return Err(wrong("a wave needs the name of an input"));
@@ -98,11 +100,14 @@ fn drive(model: &CompiledModel, wave: &Wave) -> Outcome<SteadyDrive> {
         return Err(error.help(help).into());
     };
     let of = |what: &str| format!("the {what} of the wave for `{name}`");
-    let mean = match wave.mean.trim() {
-        "" => 0.0,
-        own => value(&of("mean"), own, &input.unit)?.0,
-    };
-    let (peak, zero) = value(&of("peak"), wave.peak.trim(), &input.unit)?;
+    // Without an offset nothing is subtracted, so that all bits stay.
+    let beside = |(own, zero): (f64, f64)| if zero == 0.0 { own } else { own - zero };
+    // Nothing means 0 in the unit of the input, as the field shows.
+    let mean = Some(wave.mean.trim()).filter(|own| !own.is_empty()).unwrap_or("0");
+    let mean = value(&of("mean"), mean, &input.unit)?;
+    let is_first = others.iter().all(|own| own.input.trim() != name);
+    let mean = if is_first { mean.0 } else { beside(mean) };
+    let peak = beside(value(&of("peak"), wave.peak.trim(), &input.unit)?);
     let phase = match wave.phase.trim() {
         "" => 0.0,
         own => {
@@ -116,8 +121,7 @@ fn drive(model: &CompiledModel, wave: &Wave) -> Outcome<SteadyDrive> {
     };
     Ok(SteadyDrive {
         input: name.to_owned(),
-        // Without an offset nothing is subtracted, so that all bits stay.
-        amplitude: if zero == 0.0 { peak } else { peak - zero },
+        amplitude: peak,
         frequency: frequency(&of("frequency"), &wave.frequency)?,
         phase,
         mean,
@@ -134,7 +138,9 @@ fn request(model: &CompiledModel, wanted: &Wanted) -> Outcome<SteadyRequest> {
     if !wanted.order.trim().is_empty() {
         own.order = Some(count("the order", &wanted.order)?);
     }
-    own.drives = wanted.drives.iter().map(|own| drive(model, own)).collect::<Outcome<Vec<_>>>()?;
+    let drives = wanted.drives.iter().enumerate();
+    let drives = drives.map(|(number, own)| drive(model, own, &wanted.drives[..number]));
+    own.drives = drives.collect::<Outcome<Vec<_>>>()?;
     Ok(own)
 }
 

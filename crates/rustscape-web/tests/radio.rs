@@ -198,6 +198,17 @@ fn waves_have_the_units_of_their_inputs() {
     assert!(near(spectrum("y", 1), (0.0, 10.0)));
     assert!(near(spectrum("z", 0), (2.0, 0.0)));
     assert!(near(spectrum("z", 2), (5e-3 * 1_f64.cos(), 5e-3 * 1_f64.sin())));
+
+    // No mean is 0 degrees and not 0 kelvin, and the means of two waves add up in degrees.
+    for (means, kelvin) in [(["", ""], 273.15), (["0", "0"], 273.15), (["", "25"], 298.15)] {
+        let [one, two] =
+            means.map(|own| json!({"input": "T", "mean": own, "peak": "1", "frequency": "1 kHz"}));
+        let find = json!({"act": "find", "text": text, "tones": ["1000"], "drives": [one, two]});
+        assert_eq!(ask(&mut engine, &find)["ok"], true);
+        let own = ask(&mut engine, &json!({"act": "spectrum", "name": "y"}));
+        let part = |line: usize| own["lines"][line][3].as_f64().unwrap();
+        assert!((part(0) - kelvin).abs() < 1e-9 && (part(1) - 2.0).abs() < 1e-9, "{own}");
+    }
 }
 
 #[test]
