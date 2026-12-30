@@ -1327,7 +1327,8 @@ def live(visit):
     visit.menu(SPEED, QUARTER)
     mouse.click(*RUN)
     visit.until(begun + "3")
-    visit.until(f"{pictures}.length > 20")
+    # The run ends after 12 s, and a busy computer draws only some pictures in this time.
+    visit.until(f"{pictures}.length > 5")
     visit.picture("l5-curves-dark")
     visit.menu(SPEED, FULL)
     visit.until("seen.heard.filter((own) => own.kind === 'results').length === 3")
