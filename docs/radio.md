@@ -1,6 +1,6 @@
 # Radio circuits
 
-At high frequencies, circuits are described by waves that enter and leave at ports. rustscape computes these S-parameters for any model with electrical ports, with noise figures, and reads and writes Touchstone files. In Rust, all of this is the module `rf` of the crate `rustscape` and the method `s_parameters` of a simulation, and the examples here use them. The [command line](command-line.md#radio-circuits) and [the other languages](bindings.md#radio-circuits) give the same numbers.
+At high frequencies, circuits are described by waves that enter and leave at ports. rustscape computes these S-parameters for any model with electrical ports, with noise figures, and reads and writes Touchstone files. In Rust, all of this is the module `rf` of the crate `rustscape` and the method `s_parameters` of a simulation, and the examples here use them. The [command line](command-line.md#radio-circuits) and [the other languages](bindings.md#radio-circuits) give the same numbers, and the [model editor](model-editor.md#radio-circuits) shows them as curves and on a Smith chart.
 
 [Designing radio circuits](radio-design.md) goes from the model to the result, on the command line and in Python: a matching network, an amplifier and a mixer.
 

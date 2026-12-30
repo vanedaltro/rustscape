@@ -102,7 +102,7 @@ impl DesignView {
                 "The text was changed after the search began. These designs are for the earlier text."
             };
             all.push(
-                div().text_color(cx.theme().warning_foreground).child(text).into_any_element(),
+                div().text_color(cx.theme().foreground).child(text).into_any_element(),
             );
         } else if own.question != self.written(cx) {
             all.push(Self::soft("The question was changed after the search began.", cx));

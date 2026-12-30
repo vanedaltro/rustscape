@@ -34,7 +34,7 @@ Every language meets at the equation model. Components from different languages 
 | `rustscape-jit` | Native output | compile |
 | `rustscape-results` | Recorded results, export, run summary, accounts of energy and of fluids | units, ir, compile, solve |
 | `rustscape-analysis` | Operating points, sweeps, linearisation, noise, sensitivities, fitting, measures of runs, the best design | units, ir, compile, solve |
-| `rustscape-periodic` | [States that repeat](periodic.md) by harmonic balance: brings equations into the form that the solver of Ohmic takes. Only with the feature `periodic` of the facade, which the command line and the bindings have by default, and never in the engines of the pages | units, ir, compile, solve, analysis |
+| `rustscape-periodic` | [States that repeat](periodic.md) by harmonic balance: brings equations into the form that the solver of Ohmic takes. Only with the feature `periodic` of the facade, which the command line and the bindings have by default, and in the pages only in [the engine for radio circuits](#the-engines-of-the-pages) | units, ir, compile, solve, analysis |
 | `rustscape-realtime` | Steps with a fixed cost as plain data, splitting into parts, recommended settings | ir, compile, solve |
 | `rustscape-codegen-c` | C source for these steps | ir, compile, realtime |
 | `rustscape-multibody` | [Three-dimensional mechanics](multibody.md) of rigid bodies and beams, robots in URDF, motions as glTF | units, ir |
@@ -104,12 +104,13 @@ Over all 20 the own solver repeats as fast as KLU (geometric mean within 1 perce
 
 ### The engines of the pages
 
-Whoever runs a model in a browser loads the engine, so its size is a cost for everybody. There are two builds of `rustscape-web`, and a page chooses between them by itself:
+Whoever runs a model in a browser loads the engine, so its size is a cost for everybody. There are three builds of `rustscape-web`, and a page chooses between them by itself:
 
 | File | Has | Loaded | With gzip | Without |
 |---|---|---|---|---|
-| `run/engine.wasm` | What most models need, and CAD files | For the first run or question | 2.4 MB | 7.3 MB |
-| `run/analyses.wasm` | The same, bodies in water, and analyses such as the search for the best design | For a model or a question that needs it | 2.5 MB | 7.8 MB |
+| `run/engine.wasm` | What most models need, and CAD files | For the first run or question | 2.4 MB | 7.4 MB |
+| `run/analyses.wasm` | The same, bodies in water, and analyses such as the search for the best design | For a model or a question that needs it | 2.6 MB | 8.1 MB |
+| `run/radio.wasm` | What most models need, bodies in water, S-parameters and states that repeat with the solver of Ohmic | For a question about a radio circuit in the model editor, and by nothing else | 2.9 MB | 8.8 MB |
 
 The limits in `xtask/src/site/mod.rs` count bytes with gzip, because that is what a visitor loads. A tool that makes the file smaller but harder to compress does not help: `wasm-opt` was tried and did that. If a limit is reached, move code; do not raise the limit. Where new code goes:
 
@@ -119,6 +120,7 @@ The limits in `xtask/src/site/mod.rs` count bytes with gzip, because that is wha
 | Is needed by few models and begins with an entry in a list of a mechanism, as water does | In the larger engine | Keep the list in a `Kept` of `crates/rustscape-multibody/src/kept.rs`, which has room only with the feature `water`. Code that makes something for the list, before it is in there, begins with a look at `HAS_ROOM`; no other code needs a condition |
 | Runs a model very often or for hours, as the energy of a year does | In neither engine | A feature of the facade that `rustscape-web` does not name, as `site` |
 | Answers a question that somebody asks on purpose | In the larger engine | A request of its own in `rustscape-web` behind the feature `analyses` |
+| Answers a question about radio circuits | In the engine for them | An action of the request `radio` in `crates/rustscape-web/src/radio`, behind the feature `radio` |
 | Is a text or a table that only the page shows | In a file beside the page | As `catalogue.json` and the packages |
 | Everything else | In both | |
 
@@ -126,7 +128,9 @@ With `Kept`, the usual engine still knows the words, so completion and descripti
 
 An engine that lacked something once says so in every later answer, because it keeps what it read of a text. So the worker goes on with a new usual engine if the larger one cannot be loaded, and models without water still run. Results are asked from the engine that made them, also after another one took its place for a new text.
 
-Both features are on by default. Crates of this repository that need them name them, because the workspace turns default features off. `cargo xtask site compare` runs a model of each kind and fails if the usual engine lacks something for a model without water.
+S-parameters have no room in the larger engine: with them it had 2,719,706 bytes of the 2,700,000 that it may have. So everything about radio circuits is in a file of its own, with a limit of its own. The model editor starts a worker with the name `radio` for it at the first such question, and the worker chooses the file by that name. It has no search for the best design, and the other engines know nothing of these questions. Opening the editor or running a model over time never asks for the file; every check in `editor/check/page.py` fails if one does.
+
+The features `foreign` and `water` are on by default. Crates of this repository that need them name them, because the workspace turns default features off. `cargo xtask site compare` runs a model of each kind and fails if the usual engine lacks something for a model without water.
 
 To see what the bytes are, build with `CARGO_PROFILE_WEB_STRIP=debuginfo`, which keeps the names of functions, and add up their sizes, for example with `twiggy`. The model editor in `editor` has a limit of its own. For it, `editor/zones` takes the place of a crate that would put the time zones of the world into the page, and `editor/canvas`, which fills the pictures of motions point by point, is compiled for speed like the solver.
 

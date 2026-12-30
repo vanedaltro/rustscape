@@ -289,7 +289,8 @@ impl RadioView {
             }
         };
         if let Some((model, question)) = about {
-            let warning = cx.theme().warning_foreground;
+            // The colour of the theme for warnings is for letters on an area of that kind.
+            let ink = cx.theme().foreground;
             let changed = if *model != self.document.read(cx).model() {
                 Some("The text was changed. These numbers are for the earlier text.")
             } else if !question.is_same(&self.question(cx), page) {
@@ -297,7 +298,7 @@ impl RadioView {
             } else {
                 None
             };
-            all.extend(changed.map(|own| div().text_color(warning).child(own).into_any_element()));
+            all.extend(changed.map(|own| div().text_color(ink).child(own).into_any_element()));
         }
         for own in messages.into_iter().flatten() {
             let help = own.help.as_ref().map_or_default(|own| format!(" ({own})"));
@@ -704,7 +705,7 @@ impl RadioView {
         let list = uniform_list("radio-lines", count, move |range, _, _| {
             let one = |number: usize| {
                 let (own, view) = (own.lines[number], view.clone());
-                let phase = own.phase().map_or(String::new(), |own| format!("{own:.2}"));
+                let phase = own.phase().map_or(String::new(), degrees);
                 let cells = [
                     own.product(tones),
                     hertz(own.2),
