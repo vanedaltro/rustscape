@@ -2425,6 +2425,9 @@ def why(visit):
     page.mouse.move(*TEXT)
     visit.picture("w2-lamp")
     assert visit.shot(clip=DIAGRAM) != before, "the parts of the answer are marked"
+    page.mouse.click(*THEME)
+    visit.picture("w2-lamp-dark")
+    page.mouse.click(*THEME)
     page.mouse.click(*CURVE)
     page.keyboard.press("End")
     page.mouse.click(WHY[0] - BESIDE, WHY[1])
