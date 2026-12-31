@@ -249,6 +249,17 @@ pub(super) struct Maker<'a> {
 }
 
 impl Maker<'_> {
+    /// Looks for mistakes in what a text says about a column.
+    pub fn check(&self, table: &MeasuredTable, text: &str) -> Outcome<()> {
+        let own = used(table, text)?;
+        if own.name == "time" {
+            return Ok(self.time_unit(table, &own).map(drop)?);
+        }
+        let (unit, _) = self.names.unit(own.name)?;
+        let given = given_unit(table, &own, unit)?;
+        Ok(deviation(&own, unit, &given).map(drop)?)
+    }
+
     pub fn trial(
         &self,
         texts: &TrialTexts,
@@ -337,13 +348,26 @@ impl Maker<'_> {
         Ok(FitTrial { name, file: table.file.clone(), run, series, inputs })
     }
 
+    /// The unit of a column with times.
+    fn time_unit(&self, table: &MeasuredTable, own: &Use) -> Read<Given> {
+        let seconds = self.names.registry.parse("s").unwrap_or_else(|_| Unit::one());
+        if table.columns[own.column].kind != ColumnKind::Clock {
+            return given_unit(table, own, &seconds);
+        }
+        check_column(table, own)?;
+        if own.unit.is_some() {
+            let name = &table.columns[own.column].name;
+            return wrong(format!("`{name}` has times of the clock, which need no unit"));
+        }
+        Ok(Given { unit: seconds, factor: 1.0 })
+    }
+
     fn clock<'t>(
         &self,
         texts: &'t TrialTexts,
         table: &'t MeasuredTable,
         uses: &[Use],
     ) -> Read<Clock<'t>> {
-        let seconds = &self.names.registry.parse("s").unwrap_or_else(|_| Unit::one());
         let column = match uses.iter().find(|own| own.name == "time") {
             Some(own) if own.deviation.is_some() => return wrong("a time has no deviation"),
             Some(own) => own.column,
@@ -356,17 +380,7 @@ impl Maker<'_> {
         };
         let nothing = Use { name: "time", column, unit: None, deviation: None };
         let own = uses.iter().find(|own| own.name == "time").unwrap_or(&nothing);
-        let is_clock = table.columns[column].kind == ColumnKind::Clock;
-        let unit = if is_clock {
-            check_column(table, own)?;
-            if own.unit.is_some() {
-                let name = &table.columns[column].name;
-                return wrong(format!("`{name}` has times of the clock, which need no unit"));
-            }
-            Given { unit: seconds.clone(), factor: 1.0 }
-        } else {
-            given_unit(table, own, seconds)?
-        };
+        let unit = self.time_unit(table, own)?;
         let times: Vec<f64> =
             table.columns[column].values.iter().map(|own| unit.difference(*own)).collect();
         let mut last: Option<(f64, usize)> = None;

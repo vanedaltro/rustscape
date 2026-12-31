@@ -238,9 +238,9 @@ mod table;
 mod view;
 
 pub use analysis::{
-    Descriptor, EquationCheck, Estimate, Fit, FrequencyResponse, Linear, Matrix, NoiseSpectrum,
-    NoiseTotal, OperatingPoint, Quantity, RunEnd, Sample, SampleOutcome, Sensitivities, StateSpace,
-    SweepOptions, analysis_kind, fit, fit_with, logarithmic,
+    Descriptor, EquationCheck, Estimate, Fit, FitSearch, FrequencyResponse, Linear, Matrix,
+    NoiseSpectrum, NoiseTotal, OperatingPoint, Quantity, RunEnd, Sample, SampleOutcome,
+    Sensitivities, StateSpace, SweepOptions, analysis_kind, fit, fit_with, logarithmic,
 };
 pub use assembly::{
     Assembly, AssemblyBody, AssemblyChange, AssemblyJoint, AssemblyOptions, AssemblyPart,
@@ -274,8 +274,9 @@ pub use places::{SplitPlace, SplitPlaces};
 pub use project::{Model, Project};
 pub use quantity::{density, hertz, quantity, seconds};
 pub use question::{
-    AnswerFormat, DesignQuestion, DesignTexts, FitError, FitInput, FitPoint, FitQuestion,
-    FitSeries, FitTexts, FitTrial, FittedSeries, FoundFit, PointUse, TrialTexts,
+    AnswerFormat, DesignQuestion, DesignTexts, FitChecks, FitError, FitInput, FitPoint,
+    FitQuestion, FitSeries, FitTexts, FitTrial, FittedSeries, FoundFit, PointUse, TrialChecks,
+    TrialTexts,
 };
 #[cfg(feature = "rf")]
 pub use radio::{RadioFile, RadioOptions, RadioResult};

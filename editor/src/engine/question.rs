@@ -83,6 +83,14 @@ pub enum Question {
         #[serde(skip)]
         shapes: Shapes,
     },
+    /// Works on a fit to measurements. `action` is one of `rustscape-web`, and the module
+    /// [`fit`](crate::fit) reads the answers. The engine gets the tables like CAD files.
+    /// Only an engine of its own can do it.
+    Fit {
+        action: serde_json::Value,
+        #[serde(skip)]
+        shapes: Shapes,
+    },
     /// Asks why a run did what it did. `action` is one of `rustscape-web`, and the
     /// module [`why`](crate::why) reads the answers. Only an engine of its own can do
     /// it.
@@ -108,6 +116,7 @@ impl Question {
             | Self::Cad { .. }
             | Self::Design { .. }
             | Self::Radio { .. }
+            | Self::Fit { .. }
             | Self::Why { .. } => 0,
             Self::Complete { .. } => 1,
             Self::Describe { .. } => 2,
@@ -133,6 +142,7 @@ impl Question {
             Self::Cad { shapes, .. }
             | Self::Design { shapes, .. }
             | Self::Radio { shapes, .. }
+            | Self::Fit { shapes, .. }
             | Self::Why { shapes, .. } => Some(shapes),
         }
     }

@@ -23,8 +23,8 @@ pub(super) use answer::{quantity, short};
 #[cfg(feature = "site")]
 pub(super) use fit::chance_of_ratio;
 pub use fit::{
-    FitError, FitInput, FitPoint, FitQuestion, FitSeries, FitTexts, FitTrial, FittedSeries,
-    FoundFit, PointUse, TrialTexts,
+    FitChecks, FitError, FitInput, FitPoint, FitQuestion, FitSeries, FitTexts, FitTrial,
+    FittedSeries, FoundFit, PointUse, TrialChecks, TrialTexts,
 };
 pub(super) use similar::similar;
 

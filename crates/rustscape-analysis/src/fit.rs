@@ -216,6 +216,7 @@ impl fmt::Display for Fit {
 
 /// The differences at one point of the search, with their derivatives by the
 /// parameters.
+#[derive(Clone)]
 struct Evaluation {
     errors: Vec<f64>,
     columns: Vec<Vec<f64>>,
@@ -232,9 +233,27 @@ impl Evaluation {
     }
 }
 
-struct Search<'a> {
-    trials: &'a [Trial],
-    names: Vec<&'a str>,
+/// A search for the parameters with which trials agree best with their measurements,
+/// in steps. [`fit_with`] makes the same steps, so the result has the same bits.
+///
+/// A program with one thread, such as a page, can do other work between two steps, and
+/// ends the search with [`finish`](Self::finish) when it wants to.
+///
+/// ```
+/// use rustscape_analysis::{FitOptions, FitSearch, Trial, Unknown};
+///
+/// fn search(trials: Vec<Trial>) -> rustscape_analysis::Outcome<f64> {
+///     let mut search = FitSearch::new(trials, &[Unknown::new("R")], &FitOptions::default())?;
+///     while search.advance()? {
+///         println!("sum of squares {}", search.progress().sum_of_squares);
+///     }
+///     Ok(search.finish()?.parameters[0].value)
+/// }
+/// ```
+#[derive(Clone)]
+pub struct FitSearch {
+    trials: Vec<Trial>,
+    names: Vec<String>,
     channels: Vec<Channel>,
     bounds: Vec<(f64, f64)>,
     /// Typical size of each parameter, from its first guess.
@@ -244,6 +263,25 @@ struct Search<'a> {
     /// so they do not depend on how good the first guesses are.
     strengths: Vec<f64>,
     evaluations: usize,
+    options: FitOptions,
+    /// The largest tolerance of the runs.
+    precision: f64,
+    /// The best parameters so far, and what they lead to, once that was computed.
+    values: Vec<f64>,
+    now: Option<Evaluation>,
+    damping: Option<f64>,
+    growth: f64,
+    /// Whether steps are short because longer ones led to parameters with which
+    /// a trial fails.
+    blocked: bool,
+    /// How the search ended, if it has.
+    converged: Option<bool>,
+}
+
+impl fmt::Debug for FitSearch {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("FitSearch").field("progress", &self.progress()).finish_non_exhaustive()
+    }
 }
 
 /// Finds the parameters with which the trials agree best with their
@@ -279,67 +317,122 @@ pub fn fit_with(
     options: &FitOptions,
     report: &mut dyn FnMut(&FitProgress) -> ControlFlow<()>,
 ) -> Outcome<Fit> {
-    let (mut search, mut values) = prepare(trials, unknowns, options)?;
-    let mut now = search.evaluate(&values)?;
-    let mut tell = |evaluations: usize, now: &Evaluation, values: &[f64]| {
-        let (sum_of_squares, values) = (now.sum(), values.to_vec());
-        report(&FitProgress { evaluations, sum_of_squares, values }).is_break()
-    };
-    let mut stopped = tell(search.evaluations, &now, &values);
-    let precision = trials.iter().map(|trial| trial.experiment.settings.relative_tolerance);
-    let precision = precision.fold(0.0, f64::max);
-    let mut damping: Option<f64> = None;
-    let mut growth = 2.0;
-    let mut converged = false;
-    // Whether steps are short because longer ones led to parameters with which
-    // a trial fails.
-    let mut blocked = false;
-    while !stopped && search.evaluations < options.evaluations {
+    let mut search = FitSearch::new(trials.to_vec(), unknowns, options)?;
+    while search.advance()? {
+        if report(&search.progress()).is_break() {
+            break;
+        }
+    }
+    search.finish()
+}
+
+impl FitSearch {
+    /// Checks everything and begins at the guesses. Nothing is computed yet.
+    ///
+    /// # Errors
+    ///
+    /// Fails if something is not valid.
+    pub fn new(trials: Vec<Trial>, unknowns: &[Unknown], options: &FitOptions) -> Outcome<Self> {
+        prepare(trials, unknowns, options)
+    }
+
+    /// Computes all trials once more, with parameters that should be better. The first
+    /// step computes them with the guesses. If it answers `false`, nothing was computed,
+    /// since the search has ended.
+    ///
+    /// # Errors
+    ///
+    /// Fails if a trial fails with the first guesses.
+    pub fn advance(&mut self) -> Outcome<bool> {
+        let Some(now) = self.now.take() else {
+            self.now = Some(self.evaluate(&self.values.clone())?);
+            return Ok(true);
+        };
+        let more = self.step_from(&now);
+        // It is only replaced by a better one.
+        if self.now.is_none() {
+            self.now = Some(now);
+        }
+        more
+    }
+
+    /// Looks for parameters that are better than those of `now`.
+    fn step_from(&mut self, now: &Evaluation) -> Outcome<bool> {
+        if self.converged.is_some() || self.evaluations >= self.options.evaluations {
+            return Ok(false);
+        }
         // Differences as small as the errors of the simulation say nothing.
-        if now.sum().sqrt() <= precision * now.extent {
-            converged = true;
-            break;
+        if now.sum().sqrt() <= self.precision * now.extent {
+            self.converged = Some(true);
+            return Ok(false);
         }
-        search.strengthen(&now);
-        let moving = search.moving(&values, &now);
-        let largest = search.parts(&now, &moving).sizes.first().map_or(0.0, |size| size.powi(2));
+        self.strengthen(now);
+        let values = self.values.clone();
+        let moving = self.moving(&values, now);
+        let largest = self.parts(now, &moving).sizes.first().map_or(0.0, |size| size.powi(2));
         if largest == 0.0 {
-            converged = true;
-            break;
+            self.converged = Some(true);
+            return Ok(false);
         }
-        let own = *damping.get_or_insert(1e-3 * largest);
-        let next = search.step(&values, &now, moving, own);
-        let expected = now.sum() - predicted(&values, &next, &now);
-        if expected <= options.tolerance * now.sum() && own <= 1e-2 * largest
-            || distance(&values, &next) <= options.tolerance
+        let own = *self.damping.get_or_insert(1e-3 * largest);
+        let next = self.step(&values, now, moving, own);
+        let expected = now.sum() - predicted(&values, &next, now);
+        let tolerance = self.options.tolerance;
+        if expected <= tolerance * now.sum() && own <= 1e-2 * largest
+            || distance(&values, &next) <= tolerance
             || own > MOST_DAMPING * largest
         {
-            converged = !blocked;
-            break;
+            self.converged = Some(!self.blocked);
+            return Ok(false);
         }
-        let trial = search.evaluate(&next);
+        let trial = self.evaluate(&next);
         // Other parameters would not help the host program.
         if let Err(errors) = &trial
             && errors.iter().any(|error| error.cause.is_some())
         {
             return Err(errors.clone());
         }
-        blocked = trial.is_err() || blocked && own > 1e-2 * largest;
+        self.blocked = trial.is_err() || self.blocked && own > 1e-2 * largest;
         let gain = trial.as_ref().map_or(-1.0, |trial| (now.sum() - trial.sum()) / expected);
         match trial {
             Ok(trial) if gain > 1e-4 => {
-                damping = Some(own * (1.0 - (2.0 * gain - 1.0).powi(3)).max(1.0 / 3.0));
-                growth = 2.0;
-                (values, now) = (next, trial);
+                self.damping = Some(own * (1.0 - (2.0 * gain - 1.0).powi(3)).max(1.0 / 3.0));
+                self.growth = 2.0;
+                (self.values, self.now) = (next, Some(trial));
             }
             _ => {
-                damping = Some(own * growth);
-                growth *= 2.0;
+                self.damping = Some(own * self.growth);
+                self.growth *= 2.0;
             }
         }
-        stopped = tell(search.evaluations, &now, &values);
+        Ok(true)
     }
-    Ok(search.finish(&values, now, converged, precision, options))
+
+    /// How far the search has come. Before the first step, the values are the guesses,
+    /// and the sum of squares is not a number.
+    #[must_use]
+    pub fn progress(&self) -> FitProgress {
+        FitProgress {
+            evaluations: self.evaluations,
+            sum_of_squares: self.now.as_ref().map_or(f64::NAN, Evaluation::sum),
+            values: self.values.clone(),
+        }
+    }
+
+    /// The result with the best parameters so far. It has converged only if the last step
+    /// said that the search has ended, and not by the limit of evaluations.
+    ///
+    /// # Errors
+    ///
+    /// Fails if there was no step yet and a trial fails with the first guesses.
+    pub fn finish(mut self) -> Outcome<Fit> {
+        let now = match self.now.take() {
+            Some(now) => now,
+            None => self.evaluate(&self.values.clone())?,
+        };
+        let (values, converged) = (std::mem::take(&mut self.values), self.converged == Some(true));
+        Ok(self.result(&values, now, converged))
+    }
 }
 
 /// With more damping than this, relative to the size of the equations, steps
@@ -365,18 +458,14 @@ fn predicted(values: &[f64], next: &[f64], now: &Evaluation) -> f64 {
 }
 
 /// Checks everything and finds where to begin.
-fn prepare<'a>(
-    trials: &'a [Trial],
-    unknowns: &'a [Unknown],
-    options: &FitOptions,
-) -> Outcome<(Search<'a>, Vec<f64>)> {
+fn prepare(trials: Vec<Trial>, unknowns: &[Unknown], options: &FitOptions) -> Outcome<FitSearch> {
     let mut errors = Vec::new();
     let first = trials.first().ok_or_else(|| vec![error("there is nothing to fit to")])?;
     let (mut values, mut channels, mut sizes) = (Vec::new(), Vec::new(), Vec::new());
     let run = first.experiment.simulator()?;
     let model = &first.experiment.model;
     for (k, Unknown { name, guess, bounds: (low, high) }) in unknowns.iter().enumerate() {
-        for trial in trials {
+        for trial in &trials {
             errors.extend(check_name(&trial.experiment.model, name).err());
         }
         if unknowns[..k].iter().any(|other| other.name == *name) {
@@ -419,19 +508,28 @@ fn prepare<'a>(
     if !errors.is_empty() {
         return Err(errors);
     }
-    let search = Search {
+    let tolerances = trials.iter().map(|trial| trial.experiment.settings.relative_tolerance);
+    let precision = tolerances.fold(0.0, f64::max);
+    Ok(FitSearch {
         trials,
-        names: unknowns.iter().map(|own| own.name.as_str()).collect(),
+        names: unknowns.iter().map(|own| own.name.clone()).collect(),
         channels,
         bounds: unknowns.iter().map(|own| own.bounds).collect(),
         sizes,
         strengths: vec![0.0; unknowns.len()],
         evaluations: 0,
-    };
-    Ok((search, values))
+        options: *options,
+        precision,
+        values,
+        now: None,
+        damping: None,
+        growth: 2.0,
+        blocked: false,
+        converged: None,
+    })
 }
 
-impl Search<'_> {
+impl FitSearch {
     /// Computes all trials.
     fn evaluate(&mut self, values: &[f64]) -> Outcome<Evaluation> {
         self.evaluations += 1;
@@ -445,13 +543,14 @@ impl Search<'_> {
         for (position, Trial { experiment, measurements }) in self.trials.iter().enumerate() {
             let mut experiment = experiment.clone();
             let own = self.names.iter().zip(values);
-            experiment.values.extend(own.map(|(name, value)| ((*name).to_owned(), *value)));
+            experiment.values.extend(own.map(|(name, value)| (name.clone(), *value)));
             let mut times: Vec<f64> =
                 measurements.iter().flat_map(|own| own.points.iter().map(|p| p.0)).collect();
             times.sort_by(f64::total_cmp);
             times.dedup();
             let outputs: Vec<&str> = measurements.iter().map(|own| own.output.as_str()).collect();
-            let found = sensitivities(&experiment, &outputs, &self.names, &times)?;
+            let names: Vec<&str> = self.names.iter().map(String::as_str).collect();
+            let found = sensitivities(&experiment, &outputs, &names, &times)?;
             for warning in found.warnings {
                 if !result.warnings.contains(&warning) {
                     result.warnings.push(warning);
@@ -564,14 +663,8 @@ impl Search<'_> {
         next
     }
 
-    fn finish(
-        &self,
-        values: &[f64],
-        mut now: Evaluation,
-        converged: bool,
-        precision: f64,
-        options: &FitOptions,
-    ) -> Fit {
+    fn result(&self, values: &[f64], mut now: Evaluation, converged: bool) -> Fit {
+        let precision = self.precision;
         let mut warnings = std::mem::take(&mut now.warnings);
         if !converged {
             let text = format!("the search was stopped after {} evaluations", self.evaluations);
@@ -614,7 +707,7 @@ impl Search<'_> {
             let text = "there are too few measured values to tell how sure this is";
             warnings.push(warning(text).with_code("too-few-values"));
         }
-        let width = student(options.confidence, freedom);
+        let width = student(self.options.confidence, freedom);
         let estimate = |k: usize| {
             let known = freedom > 0 && determined.contains(&k);
             let deviation = known.then(|| covariance[(k, k)].sqrt());
@@ -635,7 +728,7 @@ impl Search<'_> {
             let output = &self.trials[own.trial].measurements[own.measurement].output;
             own.message(output, self.trials.len())
         }));
-        let names = |group: &Vec<usize>| group.iter().map(|k| self.names[*k].to_owned()).collect();
+        let names = |group: &Vec<usize>| group.iter().map(|k| self.names[*k].clone()).collect();
         Fit {
             parameters,
             covariance,

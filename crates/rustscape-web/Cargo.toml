@@ -23,6 +23,9 @@ radio = ["rustscape/periodic", "rustscape/rf"]
 # Why a run did what it did. This has no room beside the analyses, so it has a build
 # of its own too.
 why = []
+# Fits to measurements, whose numbers must be read exactly too. They have no room beside
+# the analyses either, nor beside `why`.
+fit = ["serde_json/float_roundtrip"]
 
 [dependencies]
 rustscape.workspace = true

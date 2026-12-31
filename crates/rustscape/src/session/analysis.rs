@@ -572,35 +572,124 @@ pub fn fit_with(
     options: &FitOptions,
     report: &mut dyn FnMut(&FitProgress) -> ControlFlow<()>,
 ) -> Outcome<Fit> {
-    let explain = |errors: Vec<Diagnostic>| match trials.first() {
-        Some((first, _)) => first.model().source().explain(errors),
-        None => errors.into(),
-    };
-    let trial = |(simulation, measurements): &(&Simulation, Vec<Measurement>)| {
-        let experiment = simulation.experiment()?;
-        Ok(Trial { experiment, measurements: measurements.clone() })
-    };
-    let list = trials.iter().map(trial).collect::<Result<Vec<_>, _>>().map_err(explain)?;
-    let found = analysis::fit_with(&list, unknowns, options, report).map_err(explain)?;
-    let estimate = |own: analysis::Estimate| Estimate {
-        name: own.name,
-        unit: own.unit.to_string(),
-        value: own.value,
-        deviation: own.deviation,
-        interval: own.interval,
-        is_at_bound: own.is_at_bound,
-    };
-    Ok(Fit {
-        parameters: found.parameters.into_iter().map(estimate).collect(),
-        covariance: (&found.covariance).into(),
-        residuals: found.residuals,
-        sum_of_squares: found.sum_of_squares,
-        evaluations: found.evaluations,
-        converged: found.converged,
-        undetermined: found.undetermined,
-        patterns: found.patterns,
-        warnings: found.warnings,
-    })
+    let mut search = FitSearch::new(trials, unknowns, options)?;
+    while search.advance()? {
+        if report(&search.progress()).is_break() {
+            break;
+        }
+    }
+    search.finish()
+}
+
+/// A search as that of [`fit_with`], but in steps, so that a program with one thread can
+/// do other work between them. The result has the same bits.
+///
+/// ```
+/// use rustscape::analysis::{FitOptions, Measurement, Unknown};
+/// use rustscape::session::{CompileOptions, FitSearch, Options, Project};
+///
+/// let text = "component lag
+///   parameters
+///     tau = {2, 's'};
+///   end
+///   variables
+///     x = {value = {1, '1'}, priority = priority.high};
+///   end
+///   equations
+///     tau*der(x) == -x;
+///   end
+/// end";
+/// let model = Project::from_text("lag.scape", text).model(None, &[])?;
+/// let run = model.compile(&CompileOptions::adjustable(&["tau"]))?.simulate(&Options::until(3.0))?;
+/// let points = [1.0_f64, 2.0, 3.0].map(|time| (time, (-time / 3.0).exp())).to_vec();
+/// let trials = [(&run, vec![Measurement::new("x", points)])];
+/// let mut search = FitSearch::new(&trials, &[Unknown::new("tau")], &FitOptions::default())?;
+/// while search.advance()? {
+///     println!("sum of squares {}", search.progress().sum_of_squares);
+/// }
+/// assert!((search.finish()?.parameters[0].value - 3.0).abs() < 1e-4);
+/// # Ok::<(), rustscape::session::Error>(())
+/// ```
+#[derive(Debug)]
+pub struct FitSearch {
+    search: analysis::FitSearch,
+    /// The model of the first trial, whose text messages are about.
+    model: CompiledModel,
+}
+
+impl FitSearch {
+    /// Checks everything and begins at the guesses. Nothing is computed yet.
+    ///
+    /// # Errors
+    ///
+    /// Fails if something is not valid.
+    pub fn new(
+        trials: &[(&Simulation, Vec<Measurement>)],
+        unknowns: &[Unknown],
+        options: &FitOptions,
+    ) -> Outcome<Self> {
+        let Some((first, _)) = trials.first() else {
+            // This says that there is nothing to fit to.
+            let none = analysis::FitSearch::new(Vec::new(), unknowns, options);
+            return Err(none.err().unwrap_or_default().into());
+        };
+        let model = first.model().clone();
+        let trial = |(simulation, measurements): &(&Simulation, Vec<Measurement>)| {
+            let experiment = simulation.experiment()?;
+            Ok(Trial { experiment, measurements: measurements.clone() })
+        };
+        let list = trials.iter().map(trial).collect::<Result<Vec<_>, _>>();
+        let search = list.and_then(|list| analysis::FitSearch::new(list, unknowns, options));
+        let search = search.map_err(|errors| model.source().explain(errors))?;
+        Ok(Self { search, model })
+    }
+
+    /// Computes all runs once more, with parameters that should be better. The first step
+    /// computes them with the guesses. If it answers `false`, nothing was computed, since
+    /// the search has ended.
+    ///
+    /// # Errors
+    ///
+    /// Fails if a run fails with the first guesses.
+    pub fn advance(&mut self) -> Outcome<bool> {
+        self.search.advance().map_err(|errors| self.model.source().explain(errors))
+    }
+
+    /// How far the search has come. Before the first step, the values are the guesses,
+    /// and the sum of squares is not a number.
+    #[must_use]
+    pub fn progress(&self) -> FitProgress {
+        self.search.progress()
+    }
+
+    /// The result with the best parameters so far. It has converged only if a step
+    /// answered that the search has ended, and not by the limit of evaluations.
+    ///
+    /// # Errors
+    ///
+    /// Fails if there was no step yet and a run fails with the first guesses.
+    pub fn finish(self) -> Outcome<Fit> {
+        let found = self.search.finish().map_err(|errors| self.model.source().explain(errors))?;
+        let estimate = |own: analysis::Estimate| Estimate {
+            name: own.name,
+            unit: own.unit.to_string(),
+            value: own.value,
+            deviation: own.deviation,
+            interval: own.interval,
+            is_at_bound: own.is_at_bound,
+        };
+        Ok(Fit {
+            parameters: found.parameters.into_iter().map(estimate).collect(),
+            covariance: (&found.covariance).into(),
+            residuals: found.residuals,
+            sum_of_squares: found.sum_of_squares,
+            evaluations: found.evaluations,
+            converged: found.converged,
+            undetermined: found.undetermined,
+            patterns: found.patterns,
+            warnings: found.warnings,
+        })
+    }
 }
 
 /// Frequencies in Hz that grow by a constant factor, with about `per_decade` of

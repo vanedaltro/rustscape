@@ -16,7 +16,7 @@
 //! imports is empty. So it can reach neither the network nor the page, which
 //! `cargo xtask site` checks.
 //!
-//! # Four builds
+//! # Five builds
 //!
 //! Everybody who runs a model loads the engine. Analyses that only some need, such
 //! as the search for the best design, are in a second build with the feature
@@ -24,7 +24,8 @@
 //! model has bodies in water: only that build and the next ones have the feature `water`.
 //! A third one with the feature `radio` has the analyses of radio circuits, with a
 //! solver of its own for states that repeat. Only questions about these load it. The
-//! fourth, with the feature `why`, explains what a run did, also only when asked.
+//! fourth, with the feature `why`, explains what a run did, and a fifth, with the feature
+//! `fit`, fits parameters to measurements, also only when asked.
 //!
 //! # What a browser does not have
 //!
@@ -38,7 +39,11 @@ mod cad;
 mod design;
 mod editor;
 mod engine;
+#[cfg(feature = "fit")]
+mod fit;
 mod memory;
+#[cfg(any(feature = "analyses", feature = "fit"))]
+mod names;
 #[cfg(feature = "radio")]
 mod radio;
 mod reply;
