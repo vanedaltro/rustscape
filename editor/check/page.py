@@ -2019,7 +2019,7 @@ class Fit:
 
 
 def fit(visit):
-    """Fits models to measurements: a table read by hand, five questions as the command has them, and what can go wrong."""
+    """Fits models to measurements: a table read by hand, four answers as the command has them, and what can go wrong."""
     page, own = visit.page, Fit(visit)
     mouse, keys = page.mouse, page.keyboard
     tutorial = ROOT / "docs/tutorial/measurement"
