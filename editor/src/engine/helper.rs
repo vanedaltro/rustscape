@@ -159,8 +159,9 @@ impl Helper {
             Event::Broken(trouble) => {
                 if trouble.ended {
                     self.engine = None;
-                    // A fit is about its tables, and says nothing without them.
-                    if !self.given.is_empty() && self.kind != Kind::Fit {
+                    // A fit says nothing without its tables, and a test nothing right.
+                    let needs_all = matches!(self.kind, Kind::Fit | Kind::Tests);
+                    if !self.given.is_empty() && !needs_all {
                         self.refused = Some(self.given.clone());
                     }
                 }

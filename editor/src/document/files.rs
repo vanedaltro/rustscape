@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{Shapes, path_of};
+use super::{Shapes, end, path_of};
 
 /// The path of a text that does not say what it defines.
 const UNNAMED: &str = "model.scape";
@@ -17,13 +17,13 @@ pub const TESTS: &str = ".test.toml";
 /// Whether a file has curves that tests compare with: those of `motor.test.toml` are in
 /// the folder `motor.test`. Other tables are measurements.
 pub fn is_stored(path: &str) -> bool {
-    path.ends_with(".csv") && tests_of(path).is_some()
+    end(path) == "csv" && tests_of(path).is_some()
 }
 
 /// The path of the file with the tests that a stored curve belongs to.
 fn tests_of(path: &str) -> Option<String> {
     let (folder, _) = path.rsplit_once('/')?;
-    folder.ends_with(".test").then(|| format!("{folder}.toml"))
+    (end(folder) == "test").then(|| format!("{folder}.toml"))
 }
 
 /// Gives a file of a list this content, or takes it away. A stored curve comes only into
@@ -35,7 +35,9 @@ fn put(files: &mut Vec<File>, open: &mut usize, path: &str, text: Option<&str>) 
             files.remove(at);
             *open -= usize::from(at < *open);
         }
-        (None, Some(text)) if tests_of(path).is_some_and(|own| files.iter().any(|file| file.path == own)) => {
+        (None, Some(text))
+            if tests_of(path).is_some_and(|own| files.iter().any(|file| file.path == own)) =>
+        {
             files.push(File { path: path.to_owned(), text: text.to_owned() });
         }
         _ => {}
@@ -64,7 +66,7 @@ impl File {
 
     /// Whether the engine reads it as a part of the model. The others have tests.
     pub fn is_model(&self) -> bool {
-        self.path.ends_with(".scape")
+        end(&self.path) == "scape"
     }
 
     /// Whether it says what is tested.
@@ -235,7 +237,11 @@ mod tests {
     fn stored_curves_stay_with_undo_until_another_model() {
         let file = |path: &str| File { path: path.to_owned(), text: path.to_owned() };
         let (tests, curve) = (file("tests/a.test.toml"), "tests/a.test/x.csv");
-        assert!(tests.has_tests() && !tests.is_model() && tests.path_with("component b\nend\n").is_none());
+        assert!(
+            tests.has_tests()
+                && !tests.is_model()
+                && tests.path_with("component b\nend\n").is_none()
+        );
         assert!(is_stored(curve) && !is_stored("a.csv") && !is_stored("tests/a.csv"));
         let stand = |files: &[File], open| Stand {
             files: files.to_vec(),
@@ -249,7 +255,11 @@ mod tests {
         jumps.add(stand(&own, 0), stand(&own, 1), false);
         jumps.put(curve, Some("1"));
         let count = |jumps: &Jumps| -> Vec<usize> {
-            jumps.all.iter().flat_map(|own| [own.before.files.len(), own.after.files.len()]).collect()
+            jumps
+                .all
+                .iter()
+                .flat_map(|own| [own.before.files.len(), own.after.files.len()])
+                .collect()
         };
         assert_eq!(count(&jumps), [2, 3, 3, 3]);
         jumps.put(curve, None);

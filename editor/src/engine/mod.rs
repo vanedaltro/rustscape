@@ -9,8 +9,8 @@
 //! [`Question`] about the text, also during a long run. [`Helper`] keeps the
 //! second one and the questions that wait for it. Analyses such as the search for
 //! the best design have an engine of their own, which starts with the first one, and
-//! so have questions about radio circuits and about why a run did what it did, and fits
-//! to measurements.
+//! so have questions about radio circuits and about why a run did what it did, fits to
+//! measurements, and tests.
 
 mod helper;
 #[cfg(not(target_family = "wasm"))]
@@ -49,6 +49,9 @@ pub enum Kind {
     Why,
     /// One that fits parameters to measurements, in the same way.
     Fit,
+    /// One that runs the tests beside models. A browser loads the file of `Why` for it, and
+    /// both have a worker of their own, so that neither waits for the other.
+    Tests,
 }
 
 /// What to run, in the form of a request of `rustscape-web`. What is not given

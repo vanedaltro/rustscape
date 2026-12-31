@@ -129,6 +129,7 @@ impl Work {
     }
 
     /// The models of the files. The others have tests.
+    #[cfg(any(test, target_family = "wasm"))]
     pub fn models(&self) -> impl Iterator<Item = &File> {
         self.files.iter().filter(|own| own.is_model())
     }
@@ -253,10 +254,7 @@ impl Work {
                 // Some programs begin a text with a mark that nobody sees.
                 let text = text.trim_start_matches('\u{feff}').replace("\r\n", "\n");
                 if is_test(&path) {
-                    if tests.iter().any(|own| own.path == path) {
-                        return Err(format!("Two of these files have the name {path}"));
-                    }
-                    tests.push(File { path, text });
+                    add_test(&mut tests, File { path, text })?;
                     continue;
                 }
                 let mut file = File::new(text);
@@ -274,10 +272,9 @@ impl Work {
             return Err(too_large(&shapes));
         }
         if files.is_empty() && !tests.is_empty() {
-            if !shapes.is_empty() || question.is_some() || fit.is_some() || !tables.is_empty() {
-                return Err("Open tests alone, or together with their model".to_owned());
-            }
-            return Ok(Opened::Tests(tests));
+            let is_all = shapes.is_empty() && tables.is_empty() && question.or(fit).is_none();
+            let why = || "Open tests alone, or together with their model".to_owned();
+            return is_all.then_some(Opened::Tests(tests)).ok_or_else(why);
         }
         if files.is_empty() && (fit.is_some() || !tables.is_empty()) {
             if !shapes.is_empty() || question.is_some() {
@@ -322,6 +319,14 @@ impl Work {
             tables,
         }))
     }
+}
+
+fn add_test(tests: &mut Vec<File>, new: File) -> Result<(), String> {
+    if tests.iter().any(|own| own.path == new.path) {
+        return Err(format!("Two of these files have the name {}", new.path));
+    }
+    tests.push(new);
+    Ok(())
 }
 
 /// The files in one that somebody has given, which is one itself or a zip file.
@@ -378,7 +383,8 @@ fn is_model(name: &str) -> bool {
 
 /// Whether a file has tests or their stored curves.
 fn is_test(name: &str) -> bool {
-    name.ends_with(TESTS) || is_stored(name)
+    let is_below = name.split(['/', '\\']).all(|own| own != "..");
+    is_below && (name.ends_with(TESTS) || is_stored(name))
 }
 
 /// Whether a file can have a question.
@@ -615,6 +621,38 @@ mod tests {
         own.files[1].path = "parts/gear.scape".to_owned();
         let (name, _, bytes) = Work::packed(&own.files, &own.shapes, ["", ""]).unwrap();
         assert_eq!(work(vec![(name, bytes)]).unwrap().files[1].name(), "parts.gear");
+    }
+
+    #[test]
+    fn tests_and_stored_curves_stay_with_their_model() {
+        let files = |all: &[(&str, &str)]| -> Given {
+            all.iter().map(|own| (own.0.to_owned(), own.1.as_bytes().to_vec())).collect()
+        };
+        let (path, curve) = ("shop/a.test.toml", "shop/a.test/x.csv");
+        let test = "[[test]]\nname = 'x'\ncurves = ['y within 1']\n";
+        let all =
+            [(path, test), ("shop/a.scape", TWO[0]), (curve, "time [s]\n0\n"), ("shop/b.csv", "t")];
+        let zip = zip::write(all.iter().map(|own| (own.0, own.1.as_bytes()))).unwrap();
+        let own = work(vec![("shop.zip".to_owned(), zip)]).unwrap();
+        let paths =
+            |own: &Work| -> Vec<String> { own.files.iter().map(|own| own.path.clone()).collect() };
+        assert_eq!(paths(&own), ["gear.scape", "a.test.toml", "a.test/x.csv"]);
+        assert_eq!(own.tables, Given::new());
+        let (name, _, bytes) = Work::packed(&own.files, &own.shapes, ["", ""]).unwrap();
+        assert_eq!(
+            (name.as_str(), work(vec![(name.clone(), bytes)]).unwrap()),
+            ("gear.zip", own.clone())
+        );
+        assert_eq!(read(&own.text()), Some(own.clone()));
+        assert_eq!(paths(&Work::linked(&own.plan()).unwrap()), ["gear.scape"]);
+        // Without a model they are for the one that is open.
+        let alone = Work::given(files(&[("a.test.toml", "stop = '1 s'\r\n")]));
+        let wanted = File { path: "a.test.toml".to_owned(), text: "stop = '1 s'\n".to_owned() };
+        assert_eq!(alone, Ok(Opened::Tests(vec![wanted])));
+        let mixed = Work::given(files(&[("a.test.toml", ""), ("b.csv", "t;x")]));
+        assert!(mixed.unwrap_err().contains("alone"));
+        let twice = Work::given(files(&[("a.test.toml", ""), ("a.test.toml", "")]));
+        assert!(twice.unwrap_err().contains("a.test.toml"));
     }
 
     #[test]

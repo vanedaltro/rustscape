@@ -3,6 +3,9 @@
 
 use gpui::{App, Task};
 
+#[cfg(not(target_family = "wasm"))]
+use crate::document::TESTS;
+
 /// How giving a file ended.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Saved {
@@ -82,6 +85,17 @@ pub fn read(paths: &[std::path::PathBuf]) -> Result<Given, String> {
     };
     let mut all = paths.iter().map(one).collect::<Result<Given, String>>()?;
     for path in paths {
+        // The curves of tests are in a folder beside them.
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        if let Some(folder) = name.strip_suffix(".toml").filter(|_| name.ends_with(TESTS)) {
+            let inside = std::fs::read_dir(path.with_file_name(folder)).into_iter().flatten();
+            for own in inside.flatten().map(|own| own.path()) {
+                let shown = format!("{folder}/{}", own.file_name().unwrap_or_default().display());
+                if crate::document::is_stored(&shown) {
+                    all.push((shown, one(&own)?.1));
+                }
+            }
+        }
         if crate::document::end(&path.to_string_lossy()) != "scape" {
             continue;
         }
@@ -158,6 +172,8 @@ mod tests {
         let path = |own: &str| std::path::Path::new("../docs/examples").join(own);
         let own = read(&[path("motor.scape")]).unwrap();
         assert_eq!((&*own[0].0, own.len()), ("motor.scape", 1));
+        let own = read(&[path("motor.test.toml")]).unwrap();
+        assert!(own.len() > 2 && own[1..].iter().all(|own| own.0.starts_with("motor.test/")));
         assert!(read(&[path("nothing.scape")]).unwrap_err().contains("could not be read"));
         assert!(read(&[path("")]).unwrap_err().contains("no file with a model"));
     }

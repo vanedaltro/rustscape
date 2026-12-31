@@ -300,7 +300,7 @@ impl Document {
     fn others_than(&self, number: usize) -> BTreeMap<String, String> {
         let all = self.files.iter().enumerate();
         let others = all.filter(|(at, own)| *at != number && own.is_model());
-        let text = |at| if at == self.open { &self.now } else { &self.files[at].text };
+        let text = |at: usize| if at == self.open { &self.now } else { &self.files[at].text };
         others.map(|(at, own)| (own.path.clone(), text(at).clone())).collect()
     }
 
@@ -309,6 +309,21 @@ impl Document {
         let mut files = self.files.clone();
         files[self.open] = File { path: self.path.clone(), text: self.now.clone() };
         files
+    }
+
+    /// The text of a file, if there is one with this path.
+    pub fn text_of(&self, path: &str) -> Option<&str> {
+        let at = self.files.iter().position(|own| own.path == path)?;
+        Some(if at == self.open { &self.now } else { &self.files[at].text })
+    }
+
+    /// Whether the files of a kind are still these.
+    pub fn has(&self, files: &[File], is_meant: impl Fn(&File) -> bool) -> bool {
+        let old = files.iter().filter(|own| is_meant(own));
+        let now = self.files.iter().filter(|own| is_meant(own));
+        let text = |own: &File| self.text_of(&own.path) == Some(&own.text);
+        old.clone().count() == now.clone().count()
+            && old.zip(now).all(|(old, now)| old.path == now.path && text(old))
     }
 
     /// What runs.
@@ -320,13 +335,7 @@ impl Document {
     /// Whether somebody has changed the model since it was opened or saved.
     pub fn is_changed(&self) -> bool {
         // Stored curves can be long, so nothing is copied for this.
-        self.shapes != self.clean.1
-            || self.files.len() != self.clean.0.len()
-            || self.files[self.open].path != self.clean.0[self.open].path
-            || self.now != self.clean.0[self.open].text
-            || self.files.iter().zip(&self.clean.0).enumerate().any(|(at, (own, clean))| {
-                at != self.open && own != clean
-            })
+        self.shapes != self.clean.1 || !self.has(&self.clean.0, |_| true)
     }
 
     /// The CAD files of the model.

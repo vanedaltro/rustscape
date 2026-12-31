@@ -231,7 +231,7 @@ const page = {
   /** Lets somebody choose files. */
   choose() {
     const field = document.createElement('input');
-    Object.assign(field, { type: 'file', multiple: true, accept: '.scape,.zip,.json,.step,.stp,.stl,.obj,.gltf,.glb,.bin,.csv,.tsv,.txt,.dat,.asc', hidden: true });
+    Object.assign(field, { type: 'file', multiple: true, accept: '.scape,.zip,.json,.step,.stp,.stl,.obj,.gltf,.glb,.bin,.csv,.tsv,.txt,.dat,.asc,.toml', hidden: true });
     document.body.append(field);
     return new Promise((go, fail) => {
       field.onchange = () => contents(field.files).then(go, fail);

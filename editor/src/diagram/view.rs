@@ -767,7 +767,9 @@ impl DiagramView {
                 } else {
                     let menu = menu.separator().label("Files with tests");
                     let label = |own: &String| short(own).to_owned();
-                    tests.iter().fold(menu, |menu, own| menu.item(item(label(own), Some(own.clone()))))
+                    tests
+                        .iter()
+                        .fold(menu, |menu, own| menu.item(item(label(own), Some(own.clone()))))
                 };
                 if others.is_empty() {
                     return menu;

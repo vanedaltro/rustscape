@@ -46,6 +46,8 @@ pub struct Thread {
     /// The wishes about the last run.
     wishes: Option<Sender<Wish>>,
     stopped: Arc<AtomicBool>,
+    /// Ends a test, which hears nothing else before its end.
+    end_tests: Box<dyn Fn()>,
 }
 
 /// The parts of answers that decide how a run goes on.
@@ -338,20 +340,17 @@ impl Thread {
         let (tasks, received) = channel();
         let stopped = Arc::new(AtomicBool::new(false));
         let failed = events.clone();
-        let desk = Desk {
-            core: Core::new(),
-            loaded: HashSet::new(),
-            events,
-            stopped: stopped.clone(),
-            memory: MEMORY,
-        };
+        let mut core = Core::new();
+        let end_tests = Box::new(core.end_of_tests());
+        let desk =
+            Desk { core, loaded: HashSet::new(), events, stopped: stopped.clone(), memory: MEMORY };
         let thread = std::thread::Builder::new().name("engine".to_owned()).stack_size(STACK);
         if let Err(problem) = thread.spawn(move || desk.serve(&received)) {
             let text = format!("The engine could not be started: {problem}");
             let trouble = Trouble { ended: true, text, ..Trouble::default() };
             let _ = failed.unbounded_send(Event::Broken(trouble));
         }
-        Self { tasks, wishes: None, stopped }
+        Self { tasks, wishes: None, stopped, end_tests }
     }
 }
 
@@ -399,6 +398,7 @@ impl Drop for Thread {
     fn drop(&mut self) {
         // It ends after the present part, since nobody sends tasks any more.
         self.stopped.store(true, Ordering::Relaxed);
+        (self.end_tests)();
     }
 }
 
