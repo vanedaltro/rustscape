@@ -306,4 +306,46 @@ end
     let own = &end(&mut engine).0["values"][0];
     assert_eq!((&own["name"], &own["unit"]), (&json!("R.R"), &json!("kOhm")));
     assert!((own["value"].as_f64().unwrap() - 1.5).abs() < 1e-3, "{own}");
+    // The other quotes are the same.
+    let mut engine = with(&[("a.csv", &table)]);
+    begin(&mut engine, &text.replace("'kOhm'", "\"kOhm\""), question);
+    assert_eq!(end(&mut engine).0["values"][0], *own);
+}
+
+#[test]
+fn the_first_curves_are_those_of_the_model_as_it_is() {
+    let whole = REST.replace("100 K/W\"", "100 K/W from 8 K/W\"");
+    let mut engine = with(&CELLS);
+    let plain = begin(&mut engine, COOLING, REST);
+    let begun = begin(&mut engine, COOLING, &whole);
+    assert!(begun["series"][0]["before"].is_array(), "{begun}");
+    assert_eq!(begun["series"], plain["series"], "where the search starts is not in the text");
+    assert_eq!(begun["failed"], Value::Null);
+    assert_eq!(ask(&mut engine, &json!({"act": "advance"}))["now"], json!([8.0]));
+}
+
+#[test]
+fn a_model_that_fails_as_it_is_has_a_reason() {
+    // It has no value after one second, but with a smaller parameter it has.
+    let text = "component burst
+  parameters
+    k = {1, '1/s'};
+  end
+  variables
+    x = {value = 1, priority = priority.high};
+  end
+  equations
+    der(x) == k*x^2;
+  end
+end
+";
+    let mut engine = with(&[("a.csv", "t [s],x\n0,1\n1,1.11\n2,1.25\n3,1.43\n")]);
+    let question = r#"{"vary": ["k = 0.01 .. 2 1/s from 0.2 1/s"], "trials":
+        [{"file": "a.csv", "columns": ["time = t", "x = x"]}]}"#;
+    let begun = begin(&mut engine, text, question);
+    assert_eq!((&begun["ok"], &begun["series"][0]["before"]), (&json!(true), &Value::Null));
+    assert!(begun["failed"].as_str().is_some_and(|own| !own.is_empty()), "{begun}");
+    // The fit does not need this run.
+    let value = end(&mut engine).0["values"][0]["value"].as_f64().unwrap();
+    assert!((value - 0.1).abs() < 1e-3, "{value}");
 }

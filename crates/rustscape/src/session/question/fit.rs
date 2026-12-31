@@ -466,8 +466,8 @@ impl FitQuestion {
     }
 
     /// What the model computes in a trial with some values of the parameters, in SI units
-    /// and in the order of the question, such as those before a fit. What is not random or
-    /// fails the check is known only in the [answer](Self::found).
+    /// and in the order of the question. Parameters without one stay as the model has them.
+    /// What is not random or fails the check is known only in the [answer](Self::found).
     ///
     /// # Errors
     ///

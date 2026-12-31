@@ -36,7 +36,7 @@ enum Act {
     /// its `columns` and what is wrong with the rest, as texts or nothing.
     Check,
     /// Begins a fit. The answer has the measured values and what the model computes with
-    /// the first guesses.
+    /// the values of its text. If it fails with them, `failed` says why.
     Begin,
     /// Computes all runs once more. The answer has the field `done`.
     Advance,
@@ -163,10 +163,13 @@ impl Engine {
             return Err(Diagnostic::error("too-large", text).help(help).into());
         }
         let search = question.search(&FitOptions::default())?;
-        let first = search.progress().values;
+        let mut failed = None;
         let series = question.trials().iter().enumerate().flat_map(|(k, trial)| {
-            // A run that fails with the first guesses has no curves. The first step says why.
-            let computed = question.compute(k, &first).unwrap_or_default();
+            // This is the model as it is, wherever the search starts.
+            let computed = question.compute(k, &[]).unwrap_or_else(|error| {
+                failed.get_or_insert_with(|| format!("`{}`: {}", trial.name, said(&error)));
+                Vec::new()
+            });
             let mut computed = computed.into_iter();
             let all = trial.series.iter().map(move |own| {
                 let points = own.points.iter();
@@ -185,11 +188,9 @@ impl Engine {
             });
             all.collect::<Vec<_>>()
         });
-        let answer = json!({
-            "ok": true,
-            "units": question.units(),
-            "series": series.collect::<Vec<_>>()
-        });
+        let series: Vec<Value> = series.collect();
+        let answer =
+            json!({"ok": true, "units": question.units(), "series": series, "failed": failed});
         self.fitting = Some(Fitting { question, search, written });
         Ok(answer)
     }

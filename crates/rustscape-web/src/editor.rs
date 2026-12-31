@@ -183,8 +183,9 @@ impl Editor {
         let all = sheet.diagram.blocks.iter().zip(&sheet.blocks);
         let all = all.flat_map(|(block, text)| {
             text.settings.iter().filter_map(|own| {
-                let unit = own.value.strip_suffix('}')?.trim_end().strip_suffix('\'')?;
-                let unit = unit.rsplit_once('\'')?.1;
+                let quoted = own.value.strip_suffix('}')?.trim_end();
+                let quote = quoted.chars().next_back().filter(|own| ['\'', '"'].contains(own))?;
+                let unit = quoted.strip_suffix(quote)?.rsplit_once(quote)?.1;
                 Some((format!("{}.{}", block.name, own.name), unit.to_owned()))
             })
         });
