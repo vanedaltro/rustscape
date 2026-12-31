@@ -95,7 +95,8 @@ fn same(name: &str, files: &Files) -> (TestReport, Value, Vec<Value>) {
     let report = folder.run(false);
     let mut engine = Engine::new();
     let (opened, runs) = all(&mut engine, files);
-    let place = format!("{}/", folder.0.display());
+    // Windows has two signs between folders, and a report can have both.
+    let place = format!("{}/", folder.0.display()).replace('\\', "/");
     let wanted: Vec<_> = report.runs().collect();
     assert_eq!(runs.len(), wanted.len());
     let mut texts = String::new();
@@ -117,7 +118,9 @@ fn same(name: &str, files: &Files) -> (TestReport, Value, Vec<Value>) {
         .map(|own| own["text"].as_str().unwrap())
         .collect();
     // The texts of all answers have the lines of the report, except for the last one.
-    let report_text = report.to_text().replace(&place, "");
+    let texts = texts.replace('\\', "/");
+    let notes = notes.replace('\\', "/");
+    let report_text = report.to_text().replace('\\', "/").replace(&place, "");
     let (lines, _) = report_text.trim_end().rsplit_once("\n\n").unwrap();
     let mut wanted: Vec<_> = lines.lines().collect();
     let mut own: Vec<_> = texts.lines().chain(notes.lines()).collect();

@@ -56,7 +56,9 @@ fn texts_and_files_give_the_same_report() {
     let folder = Folder::new("bench", &[("heater.scape", HEATER), ("heater.test.toml", TESTS)]);
     folder.update();
     folder.write("heater.test/other.csv", "time [s]\n0\n");
-    let place = format!("{}/", folder.0.display());
+    // Windows has two signs between folders, and a report can have both.
+    let place = format!("{}/", folder.0.display()).replace('\\', "/");
+    let without_place = |text: &str| text.replace('\\', "/").replace(&place, "");
     let light = folder.read("heater.test/warm-up.light.csv");
     let heavy =
         folder.read("heater.test/warm-up.heavy.csv").replacen("\n0.0,1.0,", "\n0.0,1.5,", 1);
@@ -71,8 +73,8 @@ fn texts_and_files_give_the_same_report() {
     ]);
     let bench = TestBench::open("heater.test.toml", files).unwrap();
     let own = report(&bench);
-    let wanted_text = wanted.to_text().replace(&place, "");
-    assert_eq!(own.to_text(), wanted_text);
+    let wanted_text = without_place(&wanted.to_text());
+    assert_eq!(without_place(&own.to_text()), wanted_text);
     assert!(wanted_text.contains("left the stored curve first at 0 s"), "{wanted_text}");
     assert!(wanted_text.contains("6 tests: 2 passed, 3 failed, 1 could not run"), "{wanted_text}");
     // Also the last bits, and what is not in the text.
