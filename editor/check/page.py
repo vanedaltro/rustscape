@@ -831,30 +831,36 @@ def check(visit, first):
     visit.picture("10-old-curves")
     assert page.evaluate(asked) == before, "a variable was asked for that is not there"
 
-    page.mouse.click(*TEXT)
-    page.keyboard.press("ControlOrMeta+a")
-    page.keyboard.type(ENDLESS)
-    page.mouse.dblclick(*STOP_AFTER)
-    page.keyboard.press("ControlOrMeta+a")
-    page.keyboard.type("1e7 s")
     progress = "seen.heard.at(-1).kind === 'progress'"
-
+    ended = "seen.heard.filter((own) => own.kind === 'results').length"
 
     def meanwhile():
         # The text has its help while the model runs.
-        visit.until(progress)
+        going = f"{progress} || {ended} > {before}"
+        visit.until(going)
         page.mouse.click(*TEXT)
         keys = page.keyboard
         keys.press("ControlOrMeta+Home" if sys.platform != "darwin" else "Meta+ArrowUp")
         keys.type("% now\n")
         visit.reads(lambda own: own.startswith("% now\ncomponent"))
-        visit.until(progress)
-        # No picture here: on a busy computer the memory would be used up before the click.
+        visit.until(going)
         page.mouse.click(*STOP)
 
-    results = visit.run("results", meanwhile)
-    text = page.evaluate("seen.said.filter((own) => own.do === 'run').at(-1).plan.text")
-    assert text.split() == ENDLESS.split(), text
+    # On a busy computer the memory can be used up before the click. That run says nothing about it, so another one does.
+    for _ in range(5):
+        page.mouse.click(*TEXT)
+        page.keyboard.press("ControlOrMeta+a")
+        page.keyboard.type(ENDLESS)
+        page.mouse.dblclick(*STOP_AFTER)
+        page.keyboard.press("ControlOrMeta+a")
+        page.keyboard.type("1e7 s")
+        before = page.evaluate(ended)
+        results = visit.run("results", meanwhile)
+        text = page.evaluate("seen.said.filter((own) => own.do === 'run').at(-1).plan.text")
+        assert text.split() == ENDLESS.split(), text
+        if results["why"] != "memory":
+            break
+        print("  the memory was used up before the click on Stop")
     assert results["why"] == "asked", results["why"]
     visit.picture("12-stopped")
 
