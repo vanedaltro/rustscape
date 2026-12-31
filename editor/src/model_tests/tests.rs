@@ -229,7 +229,7 @@ fn a_model_without_tests_gets_a_first_one_that_passes(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_run_ends_at_once_and_mistakes_of_a_file_stay_in_it(cx: &mut TestAppContext) {
     let mut desk = open(cx);
-    let long = "stop = '1e9 s'\n[[test]]\nname = 'long'\nlimits = ['max(x) <= 2']\n";
+    let long = "stop = '1e6 s'\n[[test]]\nname = 'long'\nlimits = ['max(x) <= 2']\n";
     let files = [
         ("endless.scape", ENDLESS),
         ("endless.test.toml", long),

@@ -2816,7 +2816,9 @@ def why(visit):
 # The view of tests: its button, those above the list, the first line of that, and the button of a project without tests.
 TESTS, RUN_TESTS, FIRST_TEST, ROW = (1015, 22), (722, 68), (800, 118), 26
 ADD_TEST = (690, 170)
-
+# Ways to change the stored curves, and the answer to the question about it.
+STORE, REPLACE, PUT_BACK = (672, 346), (696, 310), (680, 256)
+REPLACE_THEM = (877, 287)
 HEATER = """component heater
   parameters
     load = 1;
@@ -2980,8 +2982,96 @@ def model_tests(visit):
     page.set_viewport_size(SIZE)
     page.wait_for_timeout(300)
     mouse.click(*THEME)
+
+    # A curve is stored, passes with other steps, and leaves its tolerance with another model.
+    files = {"heater.scape": HEATER, "heater.test.toml": STORED}
+    stored = "heater.test/as-before.csv"
+    listed = own.open(files, 1)
+    assert own.run(1)[0]["status"] == "broken", "there is no curve yet"
+    own.press_row(1)
+    visit.picture("tests10-no-curve")
+    answer = own.run(1, lambda _: mouse.click(*STORE))
+    assert answer[0]["status"] == "passed", answer
+    first = own.acts("update")[-1][1]
+    assert first["path"] == stored, first
+    files[stored] = first["content"]
+    files["heater.test.toml"] = STORED.replace('stop = "30 s"', 'stop = "30 s"\nmax-step = "70 ms"')
+    listed = own.open(files, 1)
+    answer = own.run(1)
+    assert answer[0]["status"] == "passed", answer
+    own.same(files, listed, answer)
+    files["heater.scape"] = HEATER.replace("load*80", "load*81")
+    listed = own.open(files, 1)
+    answer = own.run(1)
+    assert answer[0]["status"] == "failed", answer
+    own.same(files, listed, answer)
+    count = len(own.acts("curve"))
+    own.press_row(1)
+    own.wait(lambda: len(own.acts("curve")) > count, "a stored curve is not shown")
+    curve = own.acts("curve")[-1][1]
+    assert curve["stored"] and curve["first"][0] < curve["largest"][0] and curve["near"][0] == 0.1, curve
+    page.wait_for_timeout(300)
+    visit.picture("tests11-left")
+
+    # It changes only after a question, and one press brings the old one back.
+    count = len(own.acts("update"))
+    mouse.click(*REPLACE)
+    page.wait_for_timeout(500)
+    visit.picture("tests12-asks")
+    assert len(own.acts("update")) == count, "nothing changes without an answer"
+    answer = own.run(1, lambda _: mouse.click(*REPLACE_THEM))
+    assert answer[0]["status"] == "passed" and own.acts("update")[-1][1]["content"] != first["content"], answer
+    visit.picture("tests13-replaced")
+    answer = own.run(1, lambda _: mouse.click(*PUT_BACK))
+    assert answer[0]["status"] == "failed", answer
+    visit.picture("tests14-back")
+
+    # The project keeps its tests in a file and in the browser. A link says that it does not.
+    name, packed = visit.saved()
+    with zipfile.ZipFile(io.BytesIO(packed)) as both:
+        assert {one: both.read(one).decode() for one in both.namelist()} == files, both.namelist()
+    visit.until("editorPage.safe")
+    page.reload()
+    visit.drawn()
+    mouse.click(*TESTS)
+    own.wait(lambda: own.acts("open"), "the tests are gone after a reload")
+    page.wait_for_timeout(300)
+    answer = own.run(1)
+    assert answer[0]["status"] == "failed", answer
+    visit.menu(FILE, LINK)
+    visit.picture("tests15-link")
+    plan = page.evaluate("location.hash")
+    assert plan.startswith("#m="), plan
+
+    # Many tests: the page draws while they run, and the list has all of them.
+    one = '[[test]]\nname = "number {0}"\nset = ["load = 0.{0:03}"]\nlimits = ["max(T) <= 30 degC"]\n'
+    files = {"heater.scape": HEATER, "heater.test.toml": 'stop = "30 s"\n' + "".join(one.format(k) for k in range(200))}
+    listed = own.open(files, 200)
+    page.evaluate("() => { seen.gaps = []; let old = performance.now(); const next = () => { const now = performance.now(); seen.gaps.push(now - old); old = now; requestAnimationFrame(next); }; requestAnimationFrame(next); }")
+    answer = own.run(200)
+    longest = max(page.evaluate("seen.gaps"))
+    own.same(files, listed, answer)
+    visit.picture("tests16-many")
+    assert longest < 3000, f"the page stood still for {longest:.0f} ms"
+
+    # A test that takes long can be ended, and the next one runs.
+    long = 'stop = "1e6 s"\n[[test]]\nname = "long"\nlimits = ["max(x) <= 2"]\n'
+    own.open({"endless.scape": ENDLESS, "endless.test.toml": long}, 1)
+    asked = "seen.said.filter((own) => own.do === 'ask' && own.request.includes('\"act\":\"run\"')).length"
+    before, count = page.evaluate(asked), len(own.acts("run"))
+    mouse.click(*RUN_TESTS)
+    visit.until(f"{asked} > {before}")
+    page.wait_for_timeout(700)
+    visit.picture("tests17-goes-on")
+    mouse.click(*RUN_TESTS)
+    page.wait_for_timeout(700)
+    visit.picture("tests18-ended")
+    assert len(own.acts("run")) == count, "the run was ended"
+    own.open({"heater.scape": HEATER, "heater.test.toml": HEATED}, 5)
+    assert len(own.run(5)) == 5
+
     said = f", {own.compared} results as the command line has them" if own.compared else ""
-    print(f"  tests of models run{said}")
+    print(f"  tests of models run{said}, and the longest pause of the page was {longest:.0f} ms")
 
 
 def why_touched(visit):

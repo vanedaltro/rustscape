@@ -1242,7 +1242,12 @@ impl Shell {
             .when(!narrow, |own| {
                 own.child(div().ml_2().text_sm().text_color(quiet).child("Stop after"))
             })
-            .child(div().flex_none().w(px(90.0)).child(Input::new(&stop).small()))
+            .child(
+                div()
+                    .flex_none()
+                    .w(px(if narrow { 66.0 } else { 90.0 }))
+                    .child(Input::new(&stop).small()),
+            )
             .child(paces)
             .child(
                 Button::new("settings")

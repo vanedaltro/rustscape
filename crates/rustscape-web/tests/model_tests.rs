@@ -281,7 +281,7 @@ fn another_thread_ends_a_test() {
         ("endless.scape", endless),
         (
             "endless.test.toml",
-            "stop = '1e9 s'\n[[test]]\nname = 'long'\nlimits = ['max(x) <= 2']\n",
+            "stop = '1e6 s'\n[[test]]\nname = 'long'\nlimits = ['max(x) <= 2']\n",
         ),
     ]);
     let mut engine = Engine::new();

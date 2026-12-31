@@ -140,7 +140,9 @@ pub fn chart(own: Rc<Curve>, cx: &App) -> impl IntoElement + use<> {
             paint::dot(to, 3.5, wrong, window);
             let is_right = to.x > area.left() + area.size.width * 0.8;
             let (beside, side) = if is_right { (-8.0, Place::Right) } else { (8.0, Place::Left) };
-            label(text, to + point(px(beside), px(0.0)), side, 10.0, wrong, window, cx);
+            // Beside the line of the curve and not on it.
+            let down = if to.y > area.bottom() - px(24.0) { -12.0 } else { 12.0 };
+            label(text, to + point(px(beside), px(down)), side, 10.0, wrong, window, cx);
         }
         let mut at = bounds.origin + point(px(4.0), px(10.0));
         let unit = if own.unit == "1" { String::new() } else { format!("  [{}]", own.unit) };

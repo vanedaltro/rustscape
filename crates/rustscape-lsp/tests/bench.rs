@@ -61,7 +61,7 @@ const FLOATS: &str =
 const ENDLESS: &str = "component endless\n variables\n \
     x = {value = 1, priority = priority.high};\n y = {value = 0, priority = priority.high};\n \
     end\n equations\n der(x) == {1e4, '1/s'}*y;\n der(y) == -{1e4, '1/s'}*x;\n end\nend\n";
-const LONG: &str = "stop = \"1e9 s\"\n[[test]]\nname = \"long\"\nlimits = [\"max(x) <= 2\"]\n";
+const LONG: &str = "stop = \"1e6 s\"\n[[test]]\nname = \"long\"\nlimits = [\"max(x) <= 2\"]\n";
 
 const FILE: &str = "heater.test.toml";
 
