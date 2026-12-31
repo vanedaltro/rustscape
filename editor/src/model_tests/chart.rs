@@ -11,7 +11,7 @@ use super::answer::Curve;
 use crate::paint::{self, Place, label};
 use crate::results::{clock as precise, range, thinned, ticks};
 
-const HIGH: f32 = 210.0;
+const HIGH: f32 = 180.0;
 
 /// A line across the area, with gaps so that nobody takes it for a curve.
 fn dashes(from: Point<Pixels>, to: Point<Pixels>, ink: Hsla, window: &mut Window) {
@@ -143,8 +143,9 @@ pub fn chart(own: Rc<Curve>, cx: &App) -> impl IntoElement + use<> {
             label(text, to + point(px(beside), px(0.0)), side, 10.0, wrong, window, cx);
         }
         let mut at = bounds.origin + point(px(4.0), px(10.0));
-        let unit = if own.unit == "1" { "" } else { &*own.unit };
-        at.x += label(unit, at, Place::Left, 11.0, ink, window, cx) + px(16.0);
+        let unit = if own.unit == "1" { String::new() } else { format!("  [{}]", own.unit) };
+        at.x += label(&format!("{}{unit}", own.name), at, Place::Left, 11.0, ink, window, cx)
+            + px(16.0);
         for (text, ink) in meanings {
             let mark = Bounds::new(at - point(px(0.0), px(1.0)), size(px(12.0), px(3.0)));
             window.paint_quad(fill(mark, ink));

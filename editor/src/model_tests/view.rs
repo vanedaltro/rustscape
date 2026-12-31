@@ -227,12 +227,12 @@ impl TestsView {
             }
         }
         let ways = known.into_iter().enumerate();
-        let ways = ways.map(|(at, own)| Self::place(("test-place", at), own, cx));
-        all.push(h_flex().flex_wrap().children(ways).into_any_element());
+        let ways: Vec<Button> =
+            ways.map(|(at, own)| Self::place(("test-place", at), own, cx)).collect();
         if ended.old {
+            all.push(h_flex().flex_wrap().children(ways).into_any_element());
             return all;
         }
-        all.extend(self.stored_curves(test, cx));
         let curves = answer.checks.iter().filter(|own| own.has_curve).enumerate();
         let curves: Vec<Button> = curves
             .map(|(at, check)| {
@@ -246,10 +246,10 @@ impl TestsView {
                 .selected(is_seen)
             })
             .collect();
-        all.push(h_flex().flex_wrap().children(curves).into_any_element());
+        all.push(h_flex().flex_wrap().children(ways).children(curves).into_any_element());
+        all.extend(self.stored_curves(test, cx));
         match self.seen.as_ref().map(|own| &own.curve) {
             Some(Some(Ok(own))) => {
-                all.push(div().child(own.name.clone()).into_any_element());
                 all.push(super::chart::chart(own.clone(), cx).into_any_element());
                 if own.stored.is_some() {
                     let (value, time) = own.near;
@@ -436,10 +436,10 @@ impl Render for TestsView {
         let theme = cx.theme();
         let (line, ring, ground) = (theme.border, theme.ring, theme.background);
         #[expect(clippy::cast_precision_loss, reason = "a small count")]
-        let part = if all > 0 { done as f32 / all as f32 } else { 0.0 };
+        let share = if all > 0 { done as f32 / all as f32 } else { 0.0 };
         let top = v_flex().flex_none().w_full().px_3().py_2().gap_1();
         let top = top.child(self.top(cx)).children(said).child(
-            div().h(px(2.0)).w_full().child(div().h_full().w(gpui::relative(part)).bg(ring)),
+            div().h(px(2.0)).w_full().child(div().h_full().w(gpui::relative(share)).bg(ring)),
         );
         let rows = std::rc::Rc::new(self.rows());
         let (view, count) = (cx.weak_entity(), rows.len());
@@ -450,6 +450,8 @@ impl Render for TestsView {
             })
             .unwrap_or_default()
         });
+        // The curve needs more room than the other tests.
+        let part = if self.seen.is_some() { 0.3 } else { 0.45 };
         let below = if is_empty { vec![self.empty(cx)] } else { self.below(cx) };
         #[expect(clippy::cast_precision_loss, reason = "a small count")]
         let high = (count.min(12) as f32 * ROW).max(ROW);
@@ -466,7 +468,7 @@ impl Render for TestsView {
                         .flex_shrink_1()
                         .min_h(px(3.0 * ROW))
                         .h(px(high + 2.0))
-                        .max_h(gpui::relative(0.45))
+                        .max_h(gpui::relative(part))
                         .w_full()
                         .border_1()
                         .border_color(line)

@@ -273,7 +273,7 @@ class Visit:
           const done = new Set(seen.heard.filter((own) => own.kind === 'answer').map((own) => own.id));
           const open = seen.said.map((own, at) => [own, at]).filter(([own]) => own.do === 'ask' && !done.has(own.id)
             // One about a radio circuit or a run says nothing about the text, and has no answer if somebody gave up.
-            && !['radio', 'why', 'fit'].includes(JSON.parse(own.request).do));
+            && !['radio', 'why', 'fit', 'tests'].includes(JSON.parse(own.request).do));
           return open.every(([own, at]) => at >= before && own.request.includes('"catalogue"'));
         }""", self.page.evaluate("seen.said.length"), 120)
 
@@ -2813,6 +2813,177 @@ def why(visit):
     print(f"  curves say why{said}")
 
 
+# The view of tests: its button, those above the list, the first line of that, and the button of a project without tests.
+TESTS, RUN_TESTS, FIRST_TEST, ROW = (1015, 22), (722, 68), (800, 118), 26
+ADD_TEST = (690, 170)
+
+HEATER = """component heater
+  parameters
+    load = 1;
+    tau = {10, 's'};
+  end
+  variables
+    T = {value = {20, 'degC'}, priority = priority.high};
+  end
+  equations
+    tau*der(T) == {load*80, 'K'} - (T - {20, 'degC'});
+  end
+end
+"""
+# One of two cases fails, a name is misspelt, an error comes and another one does not.
+HEATED = """stop = "30 s"
+
+[[test]]
+name = "stays cool"
+cases = ["light: load = 0.5", "heavy: load = 1"]
+limits = [
+  "max(T) <= 80 degC",
+  "reaches(T, 40 degC) <= 8 s",
+]
+
+[[test]]
+name = "a name"
+limits = ["max(t) <= 80 degC"]
+
+[[test]]
+name = "an error comes"
+set = ["moment = 1 V"]
+error = "unknown-name"
+
+[[test]]
+name = "no error comes"
+error = "singular"
+"""
+STORED = """stop = "30 s"
+component = "heater"
+
+[[test]]
+name = "as before"
+curves = ["T within 0.1 K and 1 ms"]
+"""
+
+
+class Tests:
+    """The view of tests with its answers."""
+
+    def __init__(self, visit):
+        self.visit, self.page, self.compared = visit, visit.page, 0
+
+    def acts(self, act):
+        return [own for own in self.visit.answers("tests") if own[0]["action"]["act"] == act]
+
+    def wait(self, right, why, seconds=180):
+        end = time.perf_counter() + seconds
+        while not right():
+            assert time.perf_counter() < end, why
+            self.page.wait_for_timeout(100)
+
+    def open(self, files, count):
+        """Opens a project as a zip file, and waits for the list of its tests."""
+        packed = io.BytesIO()
+        with zipfile.ZipFile(packed, "w") as out:
+            for name, own in files.items():
+                out.writestr(name, own)
+        before = len(self.acts("open"))
+        self.visit.give({"project.zip": packed.getvalue()})
+        self.page.wait_for_timeout(1200)
+        if Fit(self.visit).asks():
+            self.visit.leave()
+        self.wait(lambda: len(self.acts("open")) > before, "the tests were not read")
+        found = self.acts("open")[-1][1]
+        assert found["ok"] and sum(max(1, len(test["cases"])) for own in found["files"] for test in own["tests"]) == count, found
+        self.page.wait_for_timeout(300)
+        return found
+
+    def run(self, count, press=lambda own: own.page.mouse.click(*RUN_TESTS)):
+        """Runs tests, and gives their answers."""
+        before = len(self.acts("run"))
+        press(self)
+        self.wait(lambda: len(self.acts("run")) >= before + count, "not all tests ran")
+        self.page.wait_for_timeout(300)
+        return [own[1] for own in self.acts("run")[before:]]
+
+    def same(self, files, listed, runs):
+        """Compares the answers with the command line, whose numbers have the same bits."""
+        command = os.environ.get("RUSTSCAPE_COMMAND")
+        if not command:
+            return
+        with tempfile.TemporaryDirectory() as folder:
+            for name, own in files.items():
+                Path(folder, name).parent.mkdir(parents=True, exist_ok=True)
+                Path(folder, name).write_text(own)
+            names = sorted(own for own in files if own.endswith(".test.toml"))
+            both = [subprocess.run([ROOT / command, "test", *names, "--format", form], cwd=folder, capture_output=True, text=True).stdout for form in ("text", "json")]
+        left, own = iter(runs), ""
+        for file in listed["files"]:
+            count = sum(max(1, len(test["cases"])) for test in file["tests"])
+            own += "".join(next(left)["text"] for _ in range(count)) + file["text"]
+        assert both[0].startswith(own + "\n"), (both[0], own)
+        numbers = lambda all_: [[check.get(name) for name in ("value", "time", "lower", "upper")] for run in all_ for check in run["checks"]]
+        wanted = [run for file in json.loads(both[1])["files"] for run in file["tests"]]
+        assert numbers(runs) == numbers(wanted), (numbers(runs), numbers(wanted))
+        self.compared += len(runs)
+
+    def press_row(self, number):
+        self.page.mouse.click(FIRST_TEST[0], FIRST_TEST[1] + ROW * number)
+        self.page.wait_for_timeout(300)
+
+
+def model_tests(visit):
+    """Shows and runs the tests of projects, with what the command says about the same files."""
+    page, own = visit.page, Tests(visit)
+    mouse, keys = page.mouse, page.keyboard
+    loaded = lambda: any(one.endswith(LOADS_WHY) for one in visit.requests)
+
+    # A model without tests gets a first one, which it passes.
+    enter(visit)
+    visit.settle()
+    mouse.click(*TESTS)
+    page.wait_for_timeout(500)
+    visit.picture("tests1-empty")
+    assert not loaded(), "nobody needs the engine for tests yet"
+    answer = own.run(1, lambda _: mouse.click(*ADD_TEST))
+    assert answer[0]["status"] == "passed" and "max(rotor.w)" in own.acts("first")[-1][1]["text"], (answer, own.acts("first"))
+    visit.picture("tests2-first")
+
+    # All kinds of tests, a model with water, and a damaged file.
+    buoy = (ROOT / "docs/examples/mechanisms/buoy.scape").read_text()
+    floats = 'stop = "2 s"\n[[test]]\nname = "gives power"\nlimits = ["max(wake.power) <= 200 kW"]\n'
+    files = {"heater.scape": HEATER, "buoy.scape": buoy, "heater.test.toml": HEATED, "buoy.test.toml": floats, "damaged.test.toml": "stop = = 1\n"}
+    listed = own.open(files, 6)
+    visit.picture("tests3-listed")
+    runs = own.run(6)
+    assert [one["status"] for one in runs] == ["passed", "passed", "failed", "broken", "passed", "failed"], runs
+    own.same(files, listed, runs)
+    visit.picture("tests4-report")
+    own.press_row(5)
+    own.wait(lambda: own.acts("curve"), "a failed test shows no curve")
+    page.wait_for_timeout(300)
+    visit.picture("tests5-failed")
+    own.press_row(6)
+    visit.picture("tests6-name")
+    own.press_row(2)
+    visit.picture("tests7-damaged")
+
+    # The keys choose a test and run it.
+    own.press_row(4)
+    keys.press("ArrowDown")
+    page.wait_for_timeout(300)
+    answer = own.run(1, lambda _: keys.press("Enter"))
+    assert answer[0]["status"] == "failed", answer
+    mouse.click(*THEME)
+    visit.picture("tests8-dark")
+    page.set_viewport_size({"width": 1000, "height": 640})
+    visit.picture("tests9-small-dark")
+    page.set_viewport_size({"width": 390, "height": 800})
+    visit.picture("tests9-telephone-dark")
+    page.set_viewport_size(SIZE)
+    page.wait_for_timeout(300)
+    mouse.click(*THEME)
+    said = f", {own.compared} results as the command line has them" if own.compared else ""
+    print(f"  tests of models run{said}")
+
+
 def why_touched(visit):
     """The same with a finger, in a page that has no mouse."""
     page = visit.page.context.browser.new_context(viewport=SIZE, has_touch=True).new_page()
@@ -2878,7 +3049,7 @@ def main():
         for name in sys.argv[2:] or ["chromium", "webgpu", "firefox", "webkit"]:
             browser = launch(playwright, name)
             print(f"{name} {browser.version}")
-            works = (loading, replaced, parts, files, storage, link, cad, robot, design, fit, radio, spectrum, why, why_touched, runs, motion, water, sea, sea_page, live, build, fields, lambda own: help_with_text(own, first), lambda own: check(own, first), without_graphics, with_failures)
+            works = (loading, replaced, parts, files, storage, link, cad, robot, design, fit, radio, spectrum, why, why_touched, model_tests, runs, motion, water, sea, sea_page, live, build, fields, lambda own: help_with_text(own, first), lambda own: check(own, first), without_graphics, with_failures)
             wanted = os.environ.get("CHECKS", "").split()
             for work in works:
                 if wanted and work.__name__ not in wanted:
@@ -2900,7 +3071,7 @@ def main():
                 if work not in (radio, spectrum) and any(own.endswith(LOADS_RADIO) for own in visit.requests):
                     print("  the engine for radio circuits was loaded, and nobody asked about one")
                     wrong += 1
-                if work not in (why, why_touched) and any(own.endswith(LOADS_WHY) for own in visit.requests):
+                if work not in (why, why_touched, model_tests) and any(own.endswith(LOADS_WHY) for own in visit.requests):
                     print("  the engine for explanations was loaded, and nobody asked for one")
                     wrong += 1
                 if work is not fit and any(own.endswith(LOADS_FIT) for own in visit.requests):

@@ -1180,7 +1180,7 @@ impl Shell {
         ]
     }
 
-    fn bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn bar(&self, narrow: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let (files, examples) = (Self::file_menu(cx), self.example_menu(cx));
         let idle = self.is_idle(cx);
         let stopping = self.sides.iter().all(|own| {
@@ -1194,7 +1194,7 @@ impl Shell {
         let theme = cx.theme();
         let usual = self.settings.read(cx).is_usual(cx);
         let stop = self.settings.read(cx).stop().clone();
-        let dark = theme.is_dark();
+        let (dark, quiet) = (theme.is_dark(), theme.muted_foreground);
         let other = if dark { ThemeMode::Light } else { ThemeMode::Dark };
         h_flex()
             .flex_none()
@@ -1239,8 +1239,10 @@ impl Shell {
                         cx.listener(move |own, _, _, cx| own.wish(&Wish::Paused(!paused), cx)),
                     ),
             )
-            .child(div().ml_2().text_sm().text_color(theme.muted_foreground).child("Stop after"))
-            .child(div().w(px(90.0)).child(Input::new(&stop).small()))
+            .when(!narrow, |own| {
+                own.child(div().ml_2().text_sm().text_color(quiet).child("Stop after"))
+            })
+            .child(div().flex_none().w(px(90.0)).child(Input::new(&stop).small()))
             .child(paces)
             .child(
                 Button::new("settings")
@@ -1271,8 +1273,9 @@ impl Shell {
 }
 
 impl Render for Shell {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let (bar, state) = (self.bar(cx), self.state(cx));
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let narrow = window.viewport_size().width < px(1080.0);
+        let (bar, state) = (self.bar(narrow, cx), self.state(cx));
         let theme = cx.theme();
         let running = !self.is_idle(cx);
         // Both have to end.
