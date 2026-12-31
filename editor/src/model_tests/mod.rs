@@ -36,6 +36,9 @@ const FIRST: u64 = 1 << 37;
 /// How long nobody may have typed before the files are read again.
 const PAUSE: Duration = Duration::from_millis(300);
 
+/// How the reason begins why there is no list.
+const UNREAD: &str = "The tests could not be read";
+
 /// What the window has to do for the view.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Wish {
@@ -299,7 +302,7 @@ impl TestsView {
     /// Runs what waits for that. `about` is when a run of the model ends, and what it shows.
     pub fn begin(&mut self, about: (String, Vec<String>), cx: &mut Context<Self>) {
         let Some(which) = self.asked.take() else { return };
-        self.about = about;
+        (self.about, self.trouble) = (about, None);
         self.halt(cx);
         let step = if which == Which::First { Step::First } else { Step::Choose(which) };
         self.work([step], cx);
@@ -327,7 +330,6 @@ impl TestsView {
 
     /// Does some steps with the files as they are now, after those that are left.
     fn work(&mut self, steps: impl IntoIterator<Item = Step>, cx: &mut Context<Self>) {
-        self.trouble = None;
         cx.notify();
         self.todo.extend(steps);
         if self.task.is_some() {
@@ -478,7 +480,7 @@ impl TestsView {
             (Step::Open | Step::Choose(_), Err(why)) => {
                 // Without the files nothing else is possible.
                 self.todo.clear();
-                self.trouble = Some(format!("The tests could not be read: {why}").into());
+                self.trouble = Some(format!("{UNREAD}: {why}").into());
             }
         }
     }
@@ -487,6 +489,8 @@ impl TestsView {
     fn take(&mut self, listed: Vec<Listed>, cx: &App) {
         self.basis = self.wanted.clone();
         self.ready = true;
+        // Why a run ended stays until the next one.
+        self.trouble = self.trouble.take().filter(|own| !own.starts_with(UNREAD));
         let tests = listed.iter().flat_map(|own| own.tests.clone()).collect();
         let old = std::mem::replace(&mut self.tests, tests);
         self.listed = listed;
@@ -560,7 +564,7 @@ impl TestsView {
     /// Runs a test and stores its curves.
     fn update(&mut self, key: &Key, cx: &mut Context<Self>) {
         if let Some(number) = self.number(key).filter(|_| self.task.is_none()) {
-            self.count = (1, 0);
+            (self.count, self.trouble) = ((1, 0), None);
             self.work([Step::Update(number)], cx);
         }
     }
@@ -644,12 +648,13 @@ impl TestsView {
         if broken > 0 {
             text.push(format!(", {broken} could not run"));
         }
-        if rest > 0 {
-            text.push(format!(" ({rest} did not run yet)"));
-        }
         let old = self.ended.values().filter(|own| own.old).count();
-        if old > 0 {
-            text.push(format!(" ({old} old)"));
+        let more = [(rest, "did not run yet"), (old, "old")];
+        let more =
+            more.iter().filter(|own| own.0 > 0).map(|(count, word)| format!("{count} {word}"));
+        let more: Vec<String> = more.collect();
+        if !more.is_empty() {
+            text.push(format!(" ({})", more.join(", ")));
         }
         text.concat()
     }

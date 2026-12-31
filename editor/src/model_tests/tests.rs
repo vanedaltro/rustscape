@@ -251,8 +251,12 @@ fn a_run_ends_at_once_and_mistakes_of_a_file_stay_in_it(cx: &mut TestAppContext)
     desk.tested(|own, _, cx| own.want(Which::All, cx));
     desk.view_is(|own| own.runs.is_some());
     desk.rewrite("value = 0", "value = 0.5");
+    let why = Some("The tests were stopped, since a file was changed.".into());
     let said = desk.tested(|own, _, _| (own.runs, own.trouble.clone()));
-    assert_eq!(said, (None, Some("The tests were stopped, since a file was changed.".into())));
+    assert_eq!(said, (None, why.clone()));
+    // The list is read again, and somebody can still see why nothing runs.
+    desk.view_is(|own| own.ready && own.task.is_none());
+    assert_eq!(desk.tested(|own, _, _| own.trouble.clone()), why);
 }
 
 #[gpui::test]
