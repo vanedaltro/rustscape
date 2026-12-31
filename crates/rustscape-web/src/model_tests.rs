@@ -252,11 +252,12 @@ fn first(files: &TestFiles, component: &str, stop: &str, names: &[String]) -> Ou
         files.insert(PATH, written(component, stop, limits));
         TestBench::open(PATH, files)
     };
-    let known = open(&["max(x) <= 0".to_owned()])?.names(0)?;
+    let known = open(&["max(x) <= 0".to_owned()])?.variables(0)?;
     let is_wanted = |own: &&Channel| names.contains(&own.name);
     let mut wanted: Vec<&Channel> = known.iter().filter(is_wanted).take(2).collect();
     if wanted.is_empty() {
-        wanted = known.iter().take(5).collect();
+        // Nobody thinks of a derivative first.
+        wanted = known.iter().filter(|own| !own.name.starts_with("der(")).take(5).collect();
     }
     let limit = |own: &Channel, value: f64| {
         let unit = if own.unit == "1" { String::new() } else { format!(" {}", own.unit) };

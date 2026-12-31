@@ -5,7 +5,10 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use super::super::{Channel, CompileOptions, DesignCase, Error, Outcome, Project, find_package};
+use super::super::{
+    Channel, CompileOptions, CompiledModel, DesignCase, Error, Model, Outcome, Project,
+    find_package,
+};
 use super::file::{ModelTest, ModelTests, TestCase, TestText, plain};
 use super::report::TestRun;
 use super::run::{Job, about, wrong};
@@ -196,15 +199,33 @@ impl TestBench {
     ///
     /// Panics if there is no test with this position.
     pub fn names(&self, test: usize) -> Outcome<Vec<Channel>> {
-        let test = &self.file.tests[test];
-        let model = self.project()?.model(Some(&self.component(test)), &[])?;
-        let compiled = model.compile(&CompileOptions::default())?;
+        let (model, compiled) = self.built(test)?;
         let mut all = compiled.variables();
         all.extend(compiled.inputs());
         all.extend(model.parameters());
         all.sort_by(|a, b| a.name.cmp(&b.name));
         all.dedup_by(|a, b| a.name == b.name);
         Ok(all)
+    }
+
+    /// The variables of the component of a test, which are what a run can show.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the model has mistakes.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no test with this position.
+    pub fn variables(&self, test: usize) -> Outcome<Vec<Channel>> {
+        self.built(test).map(|(_, compiled)| compiled.variables())
+    }
+
+    fn built(&self, test: usize) -> Outcome<(Model, CompiledModel)> {
+        let test = &self.file.tests[test];
+        let model = self.project()?.model(Some(&self.component(test)), &[])?;
+        let compiled = model.compile(&CompileOptions::default())?;
+        Ok((model, compiled))
     }
 
     /// The directory with the models of the package, if the file is in it.

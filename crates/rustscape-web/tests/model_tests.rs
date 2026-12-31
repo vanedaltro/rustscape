@@ -300,3 +300,56 @@ fn another_thread_ends_a_test() {
     );
     thread.join().unwrap();
 }
+
+#[test]
+fn the_first_test_is_about_a_variable_and_not_a_parameter() {
+    // In the order of names, both parameters come before the variable.
+    let model = HEATER
+        .replace("    late = 0;\n", "")
+        .replace("    late == if time < {5, 's'}, 1 else 0 end;\n", "");
+    let model = model
+        .replace("T =", "warmth =")
+        .replace("der(T)", "der(warmth)")
+        .replace("(T -", "(warmth -");
+    let mut engine = Engine::new();
+    let action = json!({"act": "first", "files": {"heater.scape": model},
+        "component": "heater", "stop": "3 s", "names": []});
+    let own = ask(&mut engine, &action);
+    let text = own["text"].as_str().unwrap_or_else(|| panic!("{own}"));
+    assert!(text.contains("max(warmth)") && !text.contains("tau"), "{text}");
+}
+
+#[test]
+fn damaged_and_missing_things_are_said_as_the_command_says_them() {
+    let test = |head: &str| {
+        format!(
+            "{head}component = 'heater'\n[[test]]\nname = 'a'\ncurves = ['T within 1 K', 'late within 1']\n"
+        )
+    };
+    let own = files(&[
+        ("heater.scape", HEATER),
+        ("a.test.toml", &test("")),
+        ("a.test/a.csv", "time [s],T [K]\n0,x\n"),
+        ("b.test.toml", &test("")),
+        ("b.test/a.csv", "time [s],T [K]\r\n0,293\r\n10,350\r\n"),
+        ("c.test.toml", &test("")),
+        ("c.test/a.csv", ""),
+        ("d.test.toml", &test("")),
+        ("d.test/a.csv", "time [s],T [m],late [1]\n0,1,1\n"),
+        ("e.test.toml", &test("stop = '1 ms'\n")),
+        ("e.test/unused.csv", "time [s]\n0\n"),
+        ("f/g.test.toml", &test("models = '..'\n")),
+        ("f/h.test.toml", &test("")),
+        ("f-g.test.toml", &test("rtol = -1\n")),
+        ("f/B.test.toml", &test("models = '..'\nmethod = 'none'\n")),
+    ]);
+    let (report, opened, _) = same("missing", &own);
+    println!("{}", report.to_text());
+    let paths = |file: &Value| file["path"].as_str().unwrap().to_owned();
+    let own: Vec<_> = opened["files"].as_array().unwrap().iter().map(paths).collect();
+    let wanted: Vec<_> = report.files.iter().map(|own| own.path.display().to_string()).collect();
+    assert!(
+        own.iter().zip(&wanted).all(|(own, wanted)| wanted.ends_with(&format!("/{own}"))),
+        "{own:?} {wanted:?}"
+    );
+}
