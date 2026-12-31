@@ -147,13 +147,13 @@ fn a_fit_ends_early_with_its_best_parameters() {
     let mut engine = with(&CELLS);
     begin(&mut engine, COOLING, REST);
     let first = ask(&mut engine, &json!({"act": "advance"}));
-    assert_eq!((&first["done"], &first["values"]), (&json!(false), &json!([5.0])), "{first}");
+    assert_eq!((&first["done"], &first["now"]), (&json!(false), &json!([5.0])), "{first}");
     let second = ask(&mut engine, &json!({"act": "advance"}));
     assert!(second["sum"].as_f64() < first["sum"].as_f64());
     let answer = ask(&mut engine, &json!({"act": "finish"}));
     let own: Value = serde_json::from_str(answer["answer"].as_str().unwrap()).unwrap();
     assert_eq!((&own["converged"], &own["evaluations"]), (&json!(false), &json!(2)));
-    assert_eq!(own["parameters"][0]["value"], second["values"][0]);
+    assert_eq!(own["parameters"][0]["value"], second["now"][0]);
 }
 
 #[test]

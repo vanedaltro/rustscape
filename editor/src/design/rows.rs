@@ -1,23 +1,18 @@
 //! The question as lines with fields.
 
-use std::rc::Rc;
-
 use gpui::{
     AnyElement, Context, ElementId, FontWeight, IntoElement, SharedString, Window, div, prelude::*,
     px,
 };
 use gpui_component::button::{Button, ButtonVariants as _};
 use gpui_component::input::Input;
-use gpui_component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
 use gpui_kit_assets::IconName;
 
 use super::answer::{Known, quantity};
 use super::problem::{Case, Choice, Goal, Kind, Limit, Measure, Over, Sign, Values, parts, usual};
 use super::{DesignView, Field};
-
-/// The most names that are proposed at once.
-const MOST: usize = 8;
+use crate::form;
 
 /// What names a field can have.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,17 +45,9 @@ impl Line {
     }
 }
 
-/// How well a name fits to what somebody has written: the least is the best.
-fn rank(name: &str, search: &str) -> Option<(bool, usize)> {
-    let own = name.to_lowercase();
-    let fits = search.to_lowercase().split_whitespace().all(|word| own.contains(word));
-    // What is deep inside of parts comes later.
-    fits.then(|| (!own.starts_with(&search.to_lowercase()), name.matches('.').count()))
-}
-
 impl DesignView {
     fn note(text: impl Into<SharedString>, cx: &Context<Self>) -> gpui::Div {
-        div().text_xs().text_color(cx.theme().muted_foreground).child(text.into())
+        form::note(text, cx)
     }
 
     pub(super) fn soft(text: impl Into<SharedString>, cx: &Context<Self>) -> AnyElement {
@@ -76,17 +63,10 @@ impl DesignView {
         let given = self.names.given();
         let variables = self.names.variables.iter().filter(|_| offer == Offer::All);
         // What a model computes is what it is measured by.
-        let all: Vec<&Known> = match offer {
-            Offer::Given => given.collect(),
-            Offer::All => variables.chain(given).collect(),
-        };
-        if all.iter().any(|own| own.name == search) {
-            return Vec::new();
+        match offer {
+            Offer::Given => form::fitting(given, search),
+            Offer::All => form::fitting(variables.chain(given), search),
         }
-        let mut found: Vec<_> =
-            all.into_iter().filter_map(|own| Some((rank(&own.name, search)?, own))).collect();
-        found.sort_by_key(|own| own.0);
-        found.into_iter().map(|own| own.1.clone()).collect()
     }
 
     /// A field for a value, with its title for those who do not see it.
@@ -118,47 +98,10 @@ impl DesignView {
         // Without a letter, the key does not choose what nobody asked for.
         let first = all.first().filter(|_| !search.is_empty()).map(|own| own.name.clone());
         self.offers.replace(Some((line, first)));
-        let more = all.len().saturating_sub(MOST);
-        let (hover, soft) = (cx.theme().list_hover, cx.theme().muted_foreground);
-        let row = |(number, name): (usize, &Known)| {
-            let (input, own) = (own.input.clone(), name.name.clone());
-            let value = match name.value {
-                Some(_) => quantity(name.value, &name.unit),
-                None if name.unit == "1" => String::new(),
-                None => name.unit.clone(),
-            };
-            h_flex()
-                .id(("name", number))
-                .debug_selector({
-                    let own = own.clone();
-                    move || format!("offer-{own}")
-                })
-                .px_2()
-                .h(px(22.0))
-                .gap_2()
-                .cursor_pointer()
-                .hover(|own| own.bg(hover))
-                .child(div().flex_1().min_w_0().truncate().child(name.name.clone()))
-                .child(div().flex_none().text_xs().text_color(soft).child(value))
-                .on_click(cx.listener(move |view, _, window, cx| {
-                    input.update(cx, |field, cx| field.set_value(own.clone(), window, cx));
-                    view.picking = None;
-                    view.changed(cx);
-                }))
-        };
-        let rows: Vec<_> = all.iter().take(MOST).enumerate().map(row).collect();
-        let list = v_flex()
-            .py_1()
-            .border_1()
-            .border_color(cx.theme().border)
-            .rounded(cx.theme().radius)
-            .children(rows)
-            .when(more > 0, |own| {
-                own.child(
-                    Self::note(format!("And {more} more. Write a part of the name."), cx).px_2(),
-                )
-            });
-        Some(list.into_any_element())
+        Some(form::offers(&all, &own.input, cx, |view, cx| {
+            view.picking = None;
+            view.changed(cx);
+        }))
     }
 
     /// A menu with one choice.
@@ -169,24 +112,10 @@ impl DesignView {
         cx: &mut Context<Self>,
         act: impl Fn(&mut Self, usize) + 'static,
     ) -> AnyElement {
-        let (view, now, act) = (cx.weak_entity(), now.into(), Rc::new(act));
-        Button::new(id)
-            .small()
-            .label(now.clone())
-            .dropdown_caret(true)
-            .dropdown_menu(move |menu, _, _| {
-                all.iter().enumerate().fold(menu, |menu, (number, own)| {
-                    let (view, act) = (view.clone(), act.clone());
-                    let item = PopupMenuItem::new(own.clone()).checked(*own == now);
-                    menu.item(item.on_click(move |_, _, cx| {
-                        let _ = view.update(cx, |own, cx| {
-                            act(own, number);
-                            own.changed(cx);
-                        });
-                    }))
-                })
-            })
-            .into_any_element()
+        form::menu(id, now, all, cx, move |own, number, _, cx| {
+            act(own, number);
+            own.changed(cx);
+        })
     }
 
     fn remove(line: Line, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -669,18 +598,5 @@ impl DesignView {
                 Self::add_case,
             ),
         ]
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::rank;
-
-    #[test]
-    fn names_that_begin_like_the_search_come_first() {
-        let mut all = ["gear.motor.R", "motor.R", "R", "Roll", "gear.x"];
-        all.sort_by_key(|own| rank(own, "r").unwrap_or((true, 9)));
-        assert_eq!(all, ["R", "Roll", "motor.R", "gear.x", "gear.motor.R"]);
-        assert_eq!((rank("gear.motor.R", "motor gear"), rank("x", "r")), (Some((true, 2)), None));
     }
 }

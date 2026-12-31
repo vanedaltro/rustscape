@@ -39,6 +39,8 @@ impl Shell {
         settings.extend(question.map(|own| (crate::design::KEY.to_owned(), own)));
         let question = Some(self.radio.read(cx).text(cx)).filter(|own| !own.is_empty());
         settings.extend(question.map(|own| (crate::radio::KEY.to_owned(), own)));
+        let question = Some(self.fit.read(cx).file(cx)).filter(|own| !own.is_empty());
+        settings.extend(question.map(|own| (crate::fit::KEY.to_owned(), own)));
         Work {
             files: document.files(),
             settings,
@@ -46,12 +48,15 @@ impl Shell {
             saved: !self.is_changed(cx),
             shapes: document.shapes().clone(),
             lost: self.lost.clone(),
+            tables: Given::new(),
         }
     }
 
     /// Whether something of the model is in no file.
     pub(super) fn is_changed(&self, cx: &App) -> bool {
-        self.document.read(cx).is_changed() || self.asked != self.design.read(cx).mark(cx)
+        self.document.read(cx).is_changed()
+            || self.asked != self.design.read(cx).mark(cx)
+            || self.measured != self.fit.read(cx).mark()
     }
 
     /// Opens another model. If the present one has changes that are in no file,
@@ -106,6 +111,15 @@ impl Shell {
         self.asked = self.design.read(cx).mark(cx);
         let question = work.settings.get(crate::radio::KEY).map_or("", String::as_str);
         self.radio.update(cx, |own, cx| own.take(question, window, cx));
+        let question = work.settings.get(crate::fit::KEY).map_or("", String::as_str);
+        let fit = self.fit.update(cx, |own, cx| {
+            own.forget(cx);
+            let taken = own.take(question, window, cx);
+            let taken = taken.or_else(|why| own.take("", window, cx).and(Err(why)));
+            taken.and(own.take_tables(work.tables, window, cx))
+        });
+        let wrong = wrong.and(fit);
+        self.measured = self.fit.read(cx).mark();
         self.tries = None;
         self.results.update(cx, |own, cx| own.begin(work.show, cx));
         self.faults.update(cx, crate::faults::Faults::clear);
@@ -152,6 +166,9 @@ impl Shell {
             Ok(Some(Opened::Work(work))) => self.propose(work, window, cx),
             Ok(Some(Opened::Shapes(shapes))) => self.take_shapes(&shapes, window, cx),
             Ok(Some(Opened::Question(text))) => self.propose_question(text, window, cx),
+            Ok(Some(Opened::Fit(question, tables))) => {
+                self.propose_fit(question, tables, window, cx);
+            }
             Ok(None) => {}
             Err(why) => self.tell_somebody(why, cx),
         }
@@ -191,6 +208,66 @@ impl Shell {
         let said = match taken {
             Ok(()) => "The question for the best design is open".to_owned(),
             Err(why) => why,
+        };
+        self.tell_somebody(said, cx);
+    }
+
+    /// Opens a question about measurements, or only tables. If the present question is in
+    /// no file, somebody is asked before another one takes its place.
+    fn propose_fit(
+        &mut self,
+        question: Option<String>,
+        tables: Given,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let fit = self.fit.read(cx);
+        let now = fit.file(cx);
+        let is_saved = now.is_empty() || self.measured == fit.mark();
+        let Some(text) = question.clone().filter(|own| !is_saved && *own != now) else {
+            self.take_fit(question.as_deref(), tables, window, cx);
+            return;
+        };
+        let shell = cx.weak_entity();
+        window.open_alert_dialog(cx, move |dialog, _, _| {
+            let (shell, text, tables) = (shell.clone(), text.clone(), tables.clone());
+            dialog
+                .confirm()
+                .title("Replace your question?")
+                .description(
+                    "The question about measurements is not saved as a file. Undo does not \
+                     bring it back.",
+                )
+                .ok_text("Replace it")
+                .cancel_text("Go back")
+                .on_ok(move |_, window, cx| {
+                    let tables = tables.clone();
+                    let _ = shell.update(cx, |own, cx| {
+                        own.take_fit(Some(&text), tables, window, cx);
+                    });
+                    true
+                })
+        });
+    }
+
+    fn take_fit(
+        &mut self,
+        question: Option<&str>,
+        tables: Given,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.look_at_fit(true, cx);
+        let count = tables.len();
+        let taken = self.fit.update(cx, |own, cx| {
+            question.map_or(Ok(()), |text| own.take(text, window, cx))?;
+            own.take_tables(tables, window, cx)
+        });
+        let said = match (taken, question, count) {
+            (Err(why), ..) => why,
+            (Ok(()), Some(_), _) => "The question about measurements is open".to_owned(),
+            (Ok(()), None, 1) => "The table is open".to_owned(),
+            (Ok(()), None, _) => format!("{count} tables are open"),
         };
         self.tell_somebody(said, cx);
     }
@@ -241,7 +318,7 @@ impl Shell {
         }
     }
 
-    fn choose_files(window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn choose_files(window: &mut Window, cx: &mut Context<Self>) {
         let chosen = choose(cx);
         cx.spawn_in(window, async move |own, cx| {
             let given = chosen.await;
@@ -267,7 +344,9 @@ impl Shell {
         }
         let design = self.design.read(cx);
         let (question, asked) = (design.file(cx), design.mark(cx));
-        let Some((name, kind, bytes)) = Work::packed(&files, &shapes, &question) else {
+        let fit = self.fit.read(cx);
+        let (measured, fit) = (fit.mark(), fit.file(cx));
+        let Some((name, kind, bytes)) = Work::packed(&files, &shapes, [&question, &fit]) else {
             self.tell_somebody("The model is too large for a file", cx);
             return;
         };
@@ -279,7 +358,7 @@ impl Shell {
                     Ok(Saved::Not) => return,
                     Ok(Saved::As(name)) => {
                         own.document.update(cx, |own, _| own.set_clean(files, shapes));
-                        own.asked = asked;
+                        (own.asked, own.measured) = (asked, measured);
                         own.keep(cx);
                         format!("Saved {name}")
                     }

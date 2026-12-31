@@ -16,6 +16,8 @@ mod engine;
 #[cfg(not(target_family = "wasm"))]
 mod examples;
 mod faults;
+mod fit;
+mod form;
 mod icons;
 mod inputs;
 mod motion;
@@ -30,6 +32,7 @@ mod runner;
 mod save;
 mod scape;
 mod settings;
+mod taking;
 mod theme;
 #[cfg(not(target_family = "wasm"))]
 mod trial;

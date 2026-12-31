@@ -205,7 +205,7 @@ impl Engine {
                 "done": false,
                 "evaluations": progress.evaluations,
                 "sum": progress.sum_of_squares,
-                "values": values
+                "now": values
             }));
         }
         let Fitting { question, search, written } = own;
@@ -215,6 +215,11 @@ impl Engine {
             let all = trial.series.iter().enumerate();
             all.map(|(k, own)| found.get(k).map(|found| shown(own, found))).collect::<Vec<_>>()
         });
+        let series = question.trials().iter().zip(&found.trials);
+        let patterns = series.flat_map(|(trial, found)| {
+            (0..trial.series.len()).map(|k| found.get(k).is_some_and(|own| own.pattern.is_some()))
+        });
+        let patterns: Vec<bool> = patterns.collect();
         let units = question.units();
         let values = found.fit.parameters.iter().zip(&units).enumerate().map(|(k, (own, unit))| {
             let there = written.get(&own.name).and_then(|unit| {
@@ -228,6 +233,7 @@ impl Engine {
             "ok": true,
             "done": true,
             "values": values.collect::<Vec<_>>(),
+            "patterns": patterns,
             "after": after.collect::<Vec<_>>(),
             "text": question.write(&found, AnswerFormat::Text),
             "answer": question.write(&found, AnswerFormat::Json),

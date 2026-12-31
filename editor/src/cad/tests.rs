@@ -267,7 +267,7 @@ fn a_model_gets_the_files_that_its_text_names(cx: &mut TestAppContext) {
     let text = desk.now();
     let shell = desk.shell.clone();
     let work = desk.cx.update(|_, cx| shell.update(cx, |own, cx| own.work(cx)));
-    let (name, _, bytes) = Work::packed(&work.files, &work.shapes, "").unwrap();
+    let (name, _, bytes) = Work::packed(&work.files, &work.shapes, ["", ""]).unwrap();
     assert_eq!(name, "clock.zip");
     // A link cannot carry the file.
     desk.cx.update(|_, cx| shell.update(cx, crate::window::Shell::share));
