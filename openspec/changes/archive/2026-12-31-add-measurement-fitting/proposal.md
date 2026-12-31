@@ -24,4 +24,4 @@ None.
 ## Impact
 
 - Affected code: the module `session`, the command line, the browser engine and the model editor
-- Languages keep their `fit`; they gain the reading of tables where they have none
+- Languages keep their `fit`. Reading tables is in Rust, the command and the editor; other languages use their own means for it

@@ -22,9 +22,12 @@
 - **One search.** The panel and the command use the existing `fit`, so all give the same numbers.
 - **Columns are matched by the user.** Names and units in the first line are a proposal, never a silent decision. A column can also be an input of the model, which is then played as it was measured.
 - **A file for the question.** The panel writes the same file that `rustscape fit` reads, like the one for the search for a design. A fit in the editor can be repeated on a server.
-- **Honest about certainty.** Intervals stand beside the values. Parameters that hide each other are named as a pair, and a residual that is not random is shown as a curve.
+- **Honest about certainty.** Intervals stand beside the values. Parameters that hide each other are named as a pair, and a residual that is not random is shown as a curve. The test for that needs at least 16 values.
 - **Some data stays out.** The user can keep a trial or a span for checking, and the answer tells the error there separately.
-- **Measurements stay on the computer** of the user, as all models do in the editor.
+- **Measurements stay on the computer** of the user, as all models do in the editor. The browser does not keep them either, so a table is opened again after the page was loaded again.
+- **An engine of its own in the page.** Fits had no room in the larger engine or in the one for explanations, so `run/fit.wasm` is loaded only for them.
+- **Much larger** means for data that only checks: more than twice the error of the fitted data, and more than chance explains by the ratio of variances.
+- **Limits of the editor:** 16 MB of tables, 40 columns shown, 100,000 measured values, and always 95 percent for the intervals. The command has more room.
 
 ## Risks / Trade-offs
 
