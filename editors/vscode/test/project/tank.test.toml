@@ -1,0 +1,5 @@
+stop = "1 min"
+
+[[test]]
+name = "does not run dry"
+limits = ["level >= 0.95 m"]

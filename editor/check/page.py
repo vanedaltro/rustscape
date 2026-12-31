@@ -273,7 +273,7 @@ class Visit:
           const done = new Set(seen.heard.filter((own) => own.kind === 'answer').map((own) => own.id));
           const open = seen.said.map((own, at) => [own, at]).filter(([own]) => own.do === 'ask' && !done.has(own.id)
             // One about a radio circuit or a run says nothing about the text, and has no answer if somebody gave up.
-            && !['radio', 'why', 'fit'].includes(JSON.parse(own.request).do));
+            && !['radio', 'why', 'fit', 'tests'].includes(JSON.parse(own.request).do));
           return open.every(([own, at]) => at >= before && own.request.includes('"catalogue"'));
         }""", self.page.evaluate("seen.said.length"), 120)
 
@@ -2813,6 +2813,273 @@ def why(visit):
     print(f"  curves say why{said}")
 
 
+# The view of tests: its button, those above the list, the first line of that, and the button of a project without tests.
+TESTS, RUN_TESTS, FIRST_TEST, ROW = (1015, 22), (722, 68), (800, 118), 26
+ADD_TEST = (690, 170)
+# Ways to change the stored curves, and the answer to the question about it.
+STORE, REPLACE, PUT_BACK = (672, 346), (696, 310), (680, 256)
+REPLACE_THEM = (877, 287)
+HEATER = """component heater
+  parameters
+    load = 1;
+    tau = {10, 's'};
+  end
+  variables
+    T = {value = {20, 'degC'}, priority = priority.high};
+  end
+  equations
+    tau*der(T) == {load*80, 'K'} - (T - {20, 'degC'});
+  end
+end
+"""
+# One of two cases fails, a name is misspelt, an error comes and another one does not.
+HEATED = """stop = "30 s"
+
+[[test]]
+name = "stays cool"
+cases = ["light: load = 0.5", "heavy: load = 1"]
+limits = [
+  "max(T) <= 80 degC",
+  "reaches(T, 40 degC) <= 8 s",
+]
+
+[[test]]
+name = "a name"
+limits = ["max(t) <= 80 degC"]
+
+[[test]]
+name = "an error comes"
+set = ["moment = 1 V"]
+error = "unknown-name"
+
+[[test]]
+name = "no error comes"
+error = "singular"
+"""
+STORED = """stop = "30 s"
+component = "heater"
+
+[[test]]
+name = "as before"
+curves = ["T within 0.1 K and 1 ms"]
+"""
+
+
+class Tests:
+    """The view of tests with its answers."""
+
+    def __init__(self, visit):
+        self.visit, self.page, self.compared = visit, visit.page, 0
+
+    def acts(self, act):
+        return [own for own in self.visit.answers("tests") if own[0]["action"]["act"] == act]
+
+    def wait(self, right, why, seconds=180):
+        end = time.perf_counter() + seconds
+        while not right():
+            assert time.perf_counter() < end, why
+            self.page.wait_for_timeout(100)
+
+    def open(self, files, count):
+        """Opens a project as a zip file, and waits for the list of its tests."""
+        packed = io.BytesIO()
+        with zipfile.ZipFile(packed, "w") as out:
+            for name, own in files.items():
+                out.writestr(name, own)
+        before = len(self.acts("open"))
+        self.visit.give({"project.zip": packed.getvalue()})
+        self.page.wait_for_timeout(1200)
+        if Fit(self.visit).asks():
+            self.visit.leave()
+        self.wait(lambda: len(self.acts("open")) > before, "the tests were not read")
+        found = self.acts("open")[-1][1]
+        assert found["ok"] and sum(max(1, len(test["cases"])) for own in found["files"] for test in own["tests"]) == count, found
+        self.page.wait_for_timeout(300)
+        return found
+
+    def run(self, count, press=lambda own: own.page.mouse.click(*RUN_TESTS)):
+        """Runs tests, and gives their answers."""
+        before = len(self.acts("run"))
+        press(self)
+        self.wait(lambda: len(self.acts("run")) >= before + count, "not all tests ran")
+        self.page.wait_for_timeout(300)
+        return [own[1] for own in self.acts("run")[before:]]
+
+    def same(self, files, listed, runs):
+        """Compares the answers with the command line, whose numbers have the same bits."""
+        command = os.environ.get("RUSTSCAPE_COMMAND")
+        if not command:
+            return
+        with tempfile.TemporaryDirectory() as folder:
+            for name, own in files.items():
+                Path(folder, name).parent.mkdir(parents=True, exist_ok=True)
+                Path(folder, name).write_text(own)
+            names = sorted(own for own in files if own.endswith(".test.toml"))
+            both = [subprocess.run([ROOT / command, "test", *names, "--format", form], cwd=folder, capture_output=True, text=True).stdout for form in ("text", "json")]
+        left, own = iter(runs), ""
+        for file in listed["files"]:
+            count = sum(max(1, len(test["cases"])) for test in file["tests"])
+            own += "".join(next(left)["text"] for _ in range(count)) + file["text"]
+        assert both[0].startswith(own + "\n"), (both[0], own)
+        numbers = lambda all_: [[check.get(name) for name in ("value", "time", "lower", "upper")] for run in all_ for check in run["checks"]]
+        wanted = [run for file in json.loads(both[1])["files"] for run in file["tests"]]
+        assert numbers(runs) == numbers(wanted), (numbers(runs), numbers(wanted))
+        self.compared += len(runs)
+
+    def press_row(self, number):
+        self.page.mouse.click(FIRST_TEST[0], FIRST_TEST[1] + ROW * number)
+        self.page.wait_for_timeout(300)
+
+
+def model_tests(visit):
+    """Shows and runs the tests of projects, with what the command says about the same files."""
+    page, own = visit.page, Tests(visit)
+    mouse, keys = page.mouse, page.keyboard
+    loaded = lambda: any(one.endswith(LOADS_WHY) for one in visit.requests)
+
+    # A model without tests gets a first one, which it passes.
+    enter(visit)
+    visit.settle()
+    mouse.click(*TESTS)
+    page.wait_for_timeout(500)
+    visit.picture("tests1-empty")
+    assert not loaded(), "nobody needs the engine for tests yet"
+    answer = own.run(1, lambda _: mouse.click(*ADD_TEST))
+    assert answer[0]["status"] == "passed" and "max(rotor.w)" in own.acts("first")[-1][1]["text"], (answer, own.acts("first"))
+    visit.picture("tests2-first")
+
+    # All kinds of tests, a model with water, and a damaged file.
+    buoy = (ROOT / "docs/examples/mechanisms/buoy.scape").read_text()
+    floats = 'stop = "2 s"\n[[test]]\nname = "gives power"\nlimits = ["max(wake.power) <= 200 kW"]\n'
+    files = {"heater.scape": HEATER, "buoy.scape": buoy, "heater.test.toml": HEATED, "buoy.test.toml": floats, "damaged.test.toml": "stop = = 1\n"}
+    listed = own.open(files, 6)
+    visit.picture("tests3-listed")
+    runs = own.run(6)
+    assert [one["status"] for one in runs] == ["passed", "passed", "failed", "broken", "passed", "failed"], runs
+    own.same(files, listed, runs)
+    visit.picture("tests4-report")
+    own.press_row(5)
+    own.wait(lambda: own.acts("curve"), "a failed test shows no curve")
+    page.wait_for_timeout(300)
+    visit.picture("tests5-failed")
+    own.press_row(6)
+    visit.picture("tests6-name")
+    own.press_row(2)
+    visit.picture("tests7-damaged")
+
+    # The keys choose a test and run it.
+    own.press_row(4)
+    keys.press("ArrowDown")
+    page.wait_for_timeout(300)
+    answer = own.run(1, lambda _: keys.press("Enter"))
+    assert answer[0]["status"] == "failed", answer
+    mouse.click(*THEME)
+    visit.picture("tests8-dark")
+    page.set_viewport_size({"width": 1000, "height": 640})
+    visit.picture("tests9-small-dark")
+    page.set_viewport_size({"width": 390, "height": 800})
+    visit.picture("tests9-telephone-dark")
+    page.set_viewport_size(SIZE)
+    page.wait_for_timeout(300)
+    mouse.click(*THEME)
+
+    # A curve is stored, passes with other steps, and leaves its tolerance with another model.
+    files = {"heater.scape": HEATER, "heater.test.toml": STORED}
+    stored = "heater.test/as-before.csv"
+    listed = own.open(files, 1)
+    assert own.run(1)[0]["status"] == "broken", "there is no curve yet"
+    own.press_row(1)
+    visit.picture("tests10-no-curve")
+    answer = own.run(1, lambda _: mouse.click(*STORE))
+    assert answer[0]["status"] == "passed", answer
+    first = own.acts("update")[-1][1]
+    assert first["path"] == stored, first
+    files[stored] = first["content"]
+    files["heater.test.toml"] = STORED.replace('stop = "30 s"', 'stop = "30 s"\nmax-step = "70 ms"')
+    listed = own.open(files, 1)
+    answer = own.run(1)
+    assert answer[0]["status"] == "passed", answer
+    own.same(files, listed, answer)
+    files["heater.scape"] = HEATER.replace("load*80", "load*81")
+    listed = own.open(files, 1)
+    answer = own.run(1)
+    assert answer[0]["status"] == "failed", answer
+    own.same(files, listed, answer)
+    count = len(own.acts("curve"))
+    own.press_row(1)
+    own.wait(lambda: len(own.acts("curve")) > count, "a stored curve is not shown")
+    curve = own.acts("curve")[-1][1]
+    assert curve["stored"] and curve["first"][0] < curve["largest"][0] and curve["near"][0] == 0.1, curve
+    page.wait_for_timeout(300)
+    visit.picture("tests11-left")
+
+    # It changes only after a question, and one press brings the old one back.
+    count = len(own.acts("update"))
+    mouse.click(*REPLACE)
+    page.wait_for_timeout(500)
+    visit.picture("tests12-asks")
+    assert len(own.acts("update")) == count, "nothing changes without an answer"
+    answer = own.run(1, lambda _: mouse.click(*REPLACE_THEM))
+    assert answer[0]["status"] == "passed" and own.acts("update")[-1][1]["content"] != first["content"], answer
+    visit.picture("tests13-replaced")
+    answer = own.run(1, lambda _: mouse.click(*PUT_BACK))
+    assert answer[0]["status"] == "failed", answer
+    visit.picture("tests14-back")
+
+    # The project keeps its tests in a file and in the browser. A link says that it does not.
+    name, packed = visit.saved()
+    with zipfile.ZipFile(io.BytesIO(packed)) as both:
+        assert {one: both.read(one).decode() for one in both.namelist()} == files, both.namelist()
+    visit.until("editorPage.safe")
+    page.reload()
+    visit.drawn()
+    mouse.click(*TESTS)
+    own.wait(lambda: own.acts("open"), "the tests are gone after a reload")
+    page.wait_for_timeout(300)
+    answer = own.run(1)
+    assert answer[0]["status"] == "failed", answer
+    visit.menu(FILE, LINK)
+    visit.picture("tests15-link")
+    plan = page.evaluate("location.hash")
+    assert plan.startswith("#m="), plan
+
+    # Many tests: the page draws while they run, and the list has all of them.
+    one = '[[test]]\nname = "number {0}"\nset = ["load = 0.{0:03}"]\nlimits = ["max(T) <= 30 degC"]\n'
+    files = {"heater.scape": HEATER, "heater.test.toml": 'stop = "30 s"\n' + "".join(one.format(k) for k in range(200))}
+    listed = own.open(files, 200)
+    page.evaluate("() => { seen.gaps = []; let old = performance.now(); const next = () => { const now = performance.now(); seen.gaps.push(now - old); old = now; requestAnimationFrame(next); }; requestAnimationFrame(next); }")
+    # The page counts by itself, since long answers to this program would hold it up.
+    ended = "seen.heard.filter((own) => own.kind === 'answer' && own.text.includes('\"checks\"')).length"
+    before, count = page.evaluate(ended), len(own.acts("run"))
+    page.evaluate("seen.gaps = []")
+    mouse.click(*RUN_TESTS)
+    visit.until(f"{ended} >= {before + 200}", seconds=300)
+    answer = [one[1] for one in own.acts("run")[count:]]
+    longest = max(page.evaluate("seen.gaps"))
+    own.same(files, listed, answer)
+    visit.picture("tests16-many")
+    assert longest < 3000, f"the page stood still for {longest:.0f} ms"
+
+    # A test that takes long can be ended, and the next one runs.
+    long = 'stop = "1e6 s"\n[[test]]\nname = "long"\nlimits = ["max(x) <= 2"]\n'
+    own.open({"endless.scape": ENDLESS, "endless.test.toml": long}, 1)
+    asked = "seen.said.filter((own) => own.do === 'ask' && own.request.includes('\"act\":\"run\"')).length"
+    before, count = page.evaluate(asked), len(own.acts("run"))
+    mouse.click(*RUN_TESTS)
+    visit.until(f"{asked} > {before}")
+    page.wait_for_timeout(700)
+    visit.picture("tests17-goes-on")
+    mouse.click(*RUN_TESTS)
+    page.wait_for_timeout(700)
+    visit.picture("tests18-ended")
+    assert len(own.acts("run")) == count, "the run was ended"
+    own.open({"heater.scape": HEATER, "heater.test.toml": HEATED}, 5)
+    assert len(own.run(5)) == 5
+
+    said = f", {own.compared} results as the command line has them" if own.compared else ""
+    print(f"  tests of models run{said}, and the longest pause of the page was {longest:.0f} ms")
+
+
 def why_touched(visit):
     """The same with a finger, in a page that has no mouse."""
     page = visit.page.context.browser.new_context(viewport=SIZE, has_touch=True).new_page()
@@ -2878,7 +3145,7 @@ def main():
         for name in sys.argv[2:] or ["chromium", "webgpu", "firefox", "webkit"]:
             browser = launch(playwright, name)
             print(f"{name} {browser.version}")
-            works = (loading, replaced, parts, files, storage, link, cad, robot, design, fit, radio, spectrum, why, why_touched, runs, motion, water, sea, sea_page, live, build, fields, lambda own: help_with_text(own, first), lambda own: check(own, first), without_graphics, with_failures)
+            works = (loading, replaced, parts, files, storage, link, cad, robot, design, fit, radio, spectrum, why, why_touched, model_tests, runs, motion, water, sea, sea_page, live, build, fields, lambda own: help_with_text(own, first), lambda own: check(own, first), without_graphics, with_failures)
             wanted = os.environ.get("CHECKS", "").split()
             for work in works:
                 if wanted and work.__name__ not in wanted:
@@ -2900,7 +3167,7 @@ def main():
                 if work not in (radio, spectrum) and any(own.endswith(LOADS_RADIO) for own in visit.requests):
                     print("  the engine for radio circuits was loaded, and nobody asked about one")
                     wrong += 1
-                if work not in (why, why_touched) and any(own.endswith(LOADS_WHY) for own in visit.requests):
+                if work not in (why, why_touched, model_tests) and any(own.endswith(LOADS_WHY) for own in visit.requests):
                     print("  the engine for explanations was loaded, and nobody asked for one")
                     wrong += 1
                 if work is not fit and any(own.endswith(LOADS_FIT) for own in visit.requests):

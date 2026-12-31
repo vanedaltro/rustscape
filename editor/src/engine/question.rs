@@ -99,6 +99,14 @@ pub enum Question {
         #[serde(skip)]
         shapes: Shapes,
     },
+    /// Runs tests that stand beside models. `action` is one of `rustscape-web`, and the
+    /// module [`model_tests`](crate::model_tests) reads the answers. Only an engine that
+    /// has them can do it.
+    Tests {
+        action: serde_json::Value,
+        #[serde(skip)]
+        shapes: Shapes,
+    },
 }
 
 impl Question {
@@ -117,7 +125,8 @@ impl Question {
             | Self::Design { .. }
             | Self::Radio { .. }
             | Self::Fit { .. }
-            | Self::Why { .. } => 0,
+            | Self::Why { .. }
+            | Self::Tests { .. } => 0,
             Self::Complete { .. } => 1,
             Self::Describe { .. } => 2,
             Self::Sheet { .. } => 3,
@@ -143,7 +152,8 @@ impl Question {
             | Self::Design { shapes, .. }
             | Self::Radio { shapes, .. }
             | Self::Fit { shapes, .. }
-            | Self::Why { shapes, .. } => Some(shapes),
+            | Self::Why { shapes, .. }
+            | Self::Tests { shapes, .. } => Some(shapes),
         }
     }
 

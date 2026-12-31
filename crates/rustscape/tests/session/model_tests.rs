@@ -8,10 +8,10 @@ use rustscape::session::{
 use serde_json::Value;
 
 /// A directory that is removed at the end of a test.
-struct Folder(PathBuf);
+pub(super) struct Folder(pub PathBuf);
 
 impl Folder {
-    fn new(name: &str, files: &[(&str, &str)]) -> Self {
+    pub fn new(name: &str, files: &[(&str, &str)]) -> Self {
         let own = Self(Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("tests-{name}")));
         let _ = std::fs::remove_dir_all(&own.0);
         for (name, text) in files {
@@ -20,21 +20,21 @@ impl Folder {
         own
     }
 
-    fn write(&self, name: &str, text: &str) {
+    pub fn write(&self, name: &str, text: &str) {
         let path = self.0.join(name);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
     }
 
-    fn read(&self, name: &str) -> String {
+    pub fn read(&self, name: &str) -> String {
         std::fs::read_to_string(self.0.join(name)).unwrap()
     }
 
-    fn run(&self) -> TestReport {
+    pub fn run(&self) -> TestReport {
         run_tests(&[&self.0], &TestOptions::default()).unwrap()
     }
 
-    fn update(&self) -> TestReport {
+    pub fn update(&self) -> TestReport {
         run_tests(&[&self.0], &TestOptions { update: true, ..TestOptions::default() }).unwrap()
     }
 }
@@ -46,7 +46,7 @@ impl Drop for Folder {
 }
 
 /// `T` is `20 degC + 80 K (1 - exp(-t/tau))` times the load.
-const HEATER: &str = "component heater
+pub(super) const HEATER: &str = "component heater
   inputs
     load = 1;
   end

@@ -30,6 +30,11 @@ impl<'s> Reporter<'s> {
         Self { files, texts: BTreeMap::new(), found: BTreeMap::new() }
     }
 
+    /// Gives it the text of a file that the project does not have.
+    pub fn know(&mut self, path: &str, text: Text) {
+        self.texts.insert(path.to_owned(), Some(text));
+    }
+
     fn text(&mut self, path: &str) -> Option<&Text> {
         let files = self.files;
         let entry = self.texts.entry(path.to_owned());

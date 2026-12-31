@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use rustscape::language::syntax::{FormatError, Span, format};
 use serde_json::{Value, json};
 
+use crate::bench::{News, is_test};
 use crate::jobs::{Done, Worker};
 use crate::project::{Project, Settings};
 use crate::rpc::{self, Refusal};
@@ -17,12 +18,17 @@ use crate::snapshot::{is_file, is_scape};
 use crate::text::{Text, difference};
 use crate::{complete, hover, parts, rename, uri};
 
+mod bench;
+
+use bench::Tests;
+
 /// How long results are collected before the editor gets them, while there is
 /// more to find.
 const PATIENCE: Duration = Duration::from_millis(200);
 
 /// Files whose changes outside of the editor matter.
-const WATCHED: &str = "**/*.{scape,ssc,m,va,vams,vh,inc,urdf,fmu,cir,ckt,net,sp,spi,spice,cki}";
+const WATCHED: &str =
+    "**/*.{scape,ssc,m,va,vams,vh,inc,urdf,fmu,cir,ckt,net,sp,spi,spice,cki,toml,lock,csv}";
 
 /// Directories matter as well if they appear or disappear, which is one event
 /// for everything inside. No pattern stands for them alone, so all files are
@@ -36,6 +42,8 @@ const APPEARS_OR_DISAPPEARS: u8 = 1 + 4;
 enum Event {
     Message(Value),
     Done(Box<Done>),
+    /// Something about the tests beside models.
+    Tests(News),
     /// The input ended, perhaps with an error.
     End(Option<io::Error>),
 }
@@ -59,6 +67,10 @@ struct Abilities {
     changes: bool,
     moves: bool,
     watches: bool,
+    /// Windows with the progress of something that the server does.
+    progress: bool,
+    /// Commands above lines can be asked for once more.
+    lenses: bool,
 }
 
 struct Server<'o> {
@@ -74,6 +86,7 @@ struct Server<'o> {
     abilities: Abilities,
     /// The first looks at files and programs, the second solves whole models.
     workers: [Worker; 2],
+    tests: Tests,
     last_shown: Instant,
     is_ready: bool,
     is_ending: bool,
@@ -99,6 +112,7 @@ pub fn serve(
     let (events, incoming) = channel();
     let done = |done| Event::Done(Box::new(done));
     let workers = [Worker::new(events.clone(), done)?, Worker::new(events.clone(), done)?];
+    let tests = Tests::new(&events)?;
     std::thread::Builder::new().name("input".to_owned()).spawn(move || {
         let mut input = BufReader::new(input);
         loop {
@@ -124,6 +138,7 @@ pub fn serve(
         options: Value::Null,
         abilities: Abilities::default(),
         workers,
+        tests,
         last_shown: Instant::now(),
         is_ready: false,
         is_ending: false,
@@ -162,10 +177,18 @@ impl Server<'_> {
                         Err(_) => self.log("showing messages failed; please report this")?,
                     }
                 }
+                Event::Tests(news) => {
+                    let result = catch_unwind(AssertUnwindSafe(|| self.news(news)));
+                    match result {
+                        Ok(result) => result?,
+                        Err(_) => self.log("showing tests failed; please report this")?,
+                    }
+                }
                 Event::End(None) => return Ok(self.is_ending),
                 Event::End(Some(error)) => return Err(error),
             }
             if self.is_ready && !self.is_ending {
+                self.follow_tests()?;
                 self.work();
             }
         }
@@ -197,6 +220,7 @@ impl Server<'_> {
         {
             wholes.start(job, self.project.loads);
         }
+        self.check_tests();
     }
 
     fn done(&mut self, done: Done) -> io::Result<()> {
@@ -224,13 +248,22 @@ impl Server<'_> {
     /// Sends the messages that have changed.
     fn show(&mut self) -> io::Result<()> {
         let mut found = self.project.messages();
+        // Those of the tests stand in files of their own.
+        let is_pending = |own: &Self, path: &str| {
+            own.project.is_pending(path) || own.tests.benches.is_pending(path)
+        };
+        let waits: Vec<String> =
+            self.documents.keys().filter(|path| is_pending(self, path)).cloned().collect();
+        for (path, messages) in self.tests.benches.messages(&self.project) {
+            found.entry(path).or_default().extend(messages);
+        }
         let mut paths: Vec<String> = self.shown.keys().chain(found.keys()).cloned().collect();
         paths.extend(self.documents.keys().cloned());
         paths.sort_unstable();
         paths.dedup();
         for path in paths {
             // The old messages stay until there are new ones.
-            if self.project.is_pending(&path) {
+            if waits.contains(&path) || self.project.is_pending(&path) {
                 continue;
             }
             let list = found.remove(&path).unwrap_or_default();
@@ -272,6 +305,12 @@ impl Server<'_> {
                 Err(_) => self.log(&format!("`{method}` failed; please report this")),
             };
         };
+        if method == "workspace/executeCommand" && self.is_ready && !self.is_ending {
+            return match self.execute(id, params) {
+                Ok(()) => Ok(()),
+                Err(refusal) => self.send(&rpc::answer(id, Err(refusal))),
+            };
+        }
         let answer = if self.is_ending {
             Err(Refusal::new(Refusal::ENDING, "the server is ending"))
         } else if !self.is_ready && method != "initialize" && method != "shutdown" {
@@ -302,7 +341,7 @@ impl Server<'_> {
                     let uri = document["uri"].as_str().unwrap_or_default().to_owned();
                     let version = document["version"].clone();
                     self.documents.insert(path.clone(), Document { uri, version, shown: None });
-                    self.project.write(&path, Text::new(text));
+                    self.write(&path, Text::new(text));
                     self.show_if_known(&path)?;
                 }
                 Ok(())
@@ -312,7 +351,7 @@ impl Server<'_> {
                 if let Ok(path) = path_of(params)
                     && self.documents.remove(&path).is_some()
                 {
-                    self.project.close(&path);
+                    self.close(&path);
                     self.show_if_known(&path)?;
                 }
                 Ok(())
@@ -321,7 +360,7 @@ impl Server<'_> {
                 let changes = params["changes"].as_array().into_iter().flatten();
                 let uris = changes.filter_map(|change| change["uri"].as_str());
                 for path in uris.filter_map(uri::to_path).filter(|path| is_file(path)) {
-                    self.project.reread(&path);
+                    self.reread(&path);
                 }
                 self.show_if_settled()
             }
@@ -345,6 +384,14 @@ impl Server<'_> {
                 }
                 self.show_if_settled()
             }
+            "$/cancelRequest" => {
+                self.tests.cancel(|own| own.request == params["id"]);
+                Ok(())
+            }
+            "window/workDoneProgress/cancel" => {
+                self.tests.cancel(|own| own.token.as_ref() == Some(&params["token"]));
+                Ok(())
+            }
             _ => Ok(()),
         }
     }
@@ -356,7 +403,8 @@ impl Server<'_> {
 
     /// The same for a single file, such as one that is opened without a change.
     fn show_if_known(&mut self, path: &str) -> io::Result<()> {
-        if self.project.is_pending(path) { Ok(()) } else { self.show() }
+        let is_pending = self.project.is_pending(path) || self.tests.benches.is_pending(path);
+        if is_pending { Ok(()) } else { self.show() }
     }
 
     fn load(&mut self) {
@@ -393,7 +441,7 @@ impl Server<'_> {
                 None => Text::new(new),
             };
         }
-        self.project.write(&path, text);
+        self.write(&path, text);
         self.show_if_known(&path)
     }
 
@@ -419,6 +467,8 @@ impl Server<'_> {
             changes,
             moves: changes && operations.is_some_and(|list| list.iter().any(|o| o == "rename")),
             watches: watched["dynamicRegistration"] == true,
+            progress: abilities["window"]["workDoneProgress"] == true,
+            lenses: abilities["workspace"]["codeLens"]["refreshSupport"] == true,
         };
         self.load();
         self.is_ready = true;
@@ -432,6 +482,8 @@ impl Server<'_> {
                 "referencesProvider": true,
                 "renameProvider": { "prepareProvider": true },
                 "documentFormattingProvider": true,
+                "codeLensProvider": {},
+                "executeCommandProvider": { "commands": [bench::RUN], "workDoneProgress": true },
                 "workspace": {
                     "workspaceFolders": { "supported": true, "changeNotifications": true },
                 },
@@ -448,6 +500,7 @@ impl Server<'_> {
             "initialize" => Ok(self.initialize(params)),
             "shutdown" => {
                 self.is_ending = true;
+                self.tests.cancel(|_| true);
                 Ok(Value::Null)
             }
             "rustscape/text" => {
@@ -455,6 +508,10 @@ impl Server<'_> {
                 let path = uri::to_path(uri).ok_or_else(|| invalid("this is no text"))?;
                 let text = self.project.text(&path);
                 Ok(text.map_or(Value::Null, |text| text.source().into()))
+            }
+            "textDocument/codeLens" => {
+                let path = path_of(params)?;
+                Ok(self.lenses(&path, params))
             }
             "textDocument/formatting" => self.format(params),
             "textDocument/hover"
@@ -468,6 +525,9 @@ impl Server<'_> {
                 let Some(text) = self.project.text(&path) else { return Ok(Value::Null) };
                 let offset = text.offset(&params["position"]);
                 let offset = offset.ok_or_else(|| invalid("a position is missing"))?;
+                if is_test(&path) && method == "textDocument/completion" {
+                    return Ok(self.tests.benches.complete(&path, &text, offset));
+                }
                 self.at_place(method, params, (&path, &text, offset))
             }
             _ => {
@@ -574,6 +634,9 @@ impl Server<'_> {
 
     fn format(&mut self, params: &Value) -> Answer {
         let path = path_of(params)?;
+        if is_test(&path) {
+            return Ok(json!([]));
+        }
         self.project.settle(&path);
         let Some(text) = self.project.text(&path) else { return Ok(Value::Null) };
         let new = if is_scape(&path) {

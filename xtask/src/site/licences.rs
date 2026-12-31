@@ -162,7 +162,8 @@ pub fn text() -> Result<String, String> {
                  rustscape, whose licence comes first. The engine also contains the crates and the \
                  page uses the fonts that follow.\n";
     // All engines together.
-    let parts = notices("Cargo.toml", "rustscape-web", "analyses,fit,radio,water,why", TARGET)?;
+    let parts =
+        notices("Cargo.toml", "rustscape-web", "analyses,fit,radio,tests,water,why", TARGET)?;
     if let Some((names, _)) = parts.iter().find(|own| own.1.starts_with(WITHOUT)) {
         return Err(format!("{names}: in the engine but without a file with a licence"));
     }

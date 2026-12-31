@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::document::{File, LARGEST, Shape, Shapes, end, is_shape, plain};
+use crate::document::{File, LARGEST, Shape, Shapes, TESTS, end, is_shape, is_stored, plain};
 use crate::fit::{is_meant, is_table};
 use crate::save::Given;
 use crate::scape;
@@ -49,6 +49,8 @@ pub enum Opened {
     Shapes(Shapes),
     /// Nothing but a question about the best design of the model that is open.
     Question(String),
+    /// Tests for the model that is open, with their stored curves.
+    Tests(Vec<File>),
     /// Tables with measurements, and a question about them if there is one.
     Fit(Option<String>, Given),
 }
@@ -126,15 +128,22 @@ impl Work {
         serde_json::to_string(&own).unwrap_or_default()
     }
 
-    /// What a link has. It cannot carry CAD files, and what somebody asks about their
+    /// The models of the files. The others have tests.
+    #[cfg(any(test, target_family = "wasm"))]
+    pub fn models(&self) -> impl Iterator<Item = &File> {
+        self.files.iter().filter(|own| own.is_model())
+    }
+
+    /// What a link has. It cannot carry CAD files, tests are nothing that the page for runs
+    /// can use, and what somebody asks about their
     /// measurements stays with them. The page that runs models reads the same links.
     #[cfg(any(test, target_family = "wasm"))]
     pub fn plan(&self) -> String {
-        let (model, others) = (&self.files[0], &self.files[1..]);
+        let (model, others) = (&self.files[0], self.models().skip(1));
         let mut plan = Plan {
             text: model.text.clone(),
             stop: String::new(),
-            files: others.iter().map(|own| (own.path.clone(), own.text.clone())).collect(),
+            files: others.map(|own| (own.path.clone(), own.text.clone())).collect(),
             more: self.settings.clone(),
             show: self.show.clone(),
             ..Plan::default()
@@ -200,7 +209,7 @@ impl Work {
         Some((format!("{last}.zip"), "application/zip", zip::write(all)?))
     }
 
-    /// Reads files that somebody has given: models, CAD files, questions about the best
+    /// Reads files that somebody has given: models with their tests, CAD files, questions about the best
     /// design and about measurements with their tables, and zip files with all of them.
     ///
     /// The error is why this is not possible, in words.
@@ -208,6 +217,7 @@ impl Work {
         let mut files: Vec<File> = Vec::new();
         let mut shapes = Shapes::default();
         let (mut question, mut fit, mut tables) = (None, None, Given::new());
+        let mut tests: Vec<File> = Vec::new();
         for (name, bytes) in given {
             let is_zip = bytes.starts_with(b"PK");
             let inside = unpacked(&name, bytes)?;
@@ -219,7 +229,7 @@ impl Work {
                     shapes.insert(path, Shape::new(bytes));
                     continue;
                 }
-                if is_table(&path) {
+                if is_table(&path) && !is_stored(&path) {
                     tables.push((path, bytes));
                     continue;
                 }
@@ -243,6 +253,10 @@ impl Work {
                 }
                 // Some programs begin a text with a mark that nobody sees.
                 let text = text.trim_start_matches('\u{feff}').replace("\r\n", "\n");
+                if is_test(&path) {
+                    add_test(&mut tests, File { path, text })?;
+                    continue;
+                }
                 let mut file = File::new(text);
                 // Folders belong to the names of components.
                 if let Some((folder, _)) = path.rsplit_once('/') {
@@ -256,6 +270,11 @@ impl Work {
         }
         if shapes.size() > LARGEST {
             return Err(too_large(&shapes));
+        }
+        if files.is_empty() && !tests.is_empty() {
+            let is_all = shapes.is_empty() && tables.is_empty() && question.or(fit).is_none();
+            let why = || "Open tests alone, or together with their model".to_owned();
+            return is_all.then_some(Opened::Tests(tests)).ok_or_else(why);
         }
         if files.is_empty() && (fit.is_some() || !tables.is_empty()) {
             if !shapes.is_empty() || question.is_some() {
@@ -286,6 +305,7 @@ impl Work {
         let first = first.or_else(|| files.iter().position(runs)).unwrap_or(0);
         let first = files.remove(first);
         files.insert(0, first);
+        files.extend(tests);
         let mut settings = Self::one(&files[0].text, "", &[]).settings;
         settings.extend(question.map(|own| (crate::design::KEY.to_owned(), own)));
         settings.extend(fit.map(|own| (crate::fit::KEY.to_owned(), own)));
@@ -301,11 +321,19 @@ impl Work {
     }
 }
 
+fn add_test(tests: &mut Vec<File>, new: File) -> Result<(), String> {
+    if tests.iter().any(|own| own.path == new.path) {
+        return Err(format!("Two of these files have the name {}", new.path));
+    }
+    tests.push(new);
+    Ok(())
+}
+
 /// The files in one that somebody has given, which is one itself or a zip file.
 fn unpacked(name: &str, bytes: Vec<u8>) -> Result<Given, String> {
     let inside = if bytes.starts_with(b"PK") {
         let is_wanted = |own: &str| {
-            (is_model(own) || is_shape(own) || is_question(own) || is_table(own))
+            (is_model(own) || is_shape(own) || is_question(own) || is_table(own) || is_test(own))
                 && !own.starts_with("__MACOSX/")
         };
         let mut inside = zip::read(&bytes, is_wanted)
@@ -314,7 +342,8 @@ fn unpacked(name: &str, bytes: Vec<u8>) -> Result<Given, String> {
         let is_fit = |own: &(String, Vec<u8>)| is_question(&own.0) && is_meant(&own.1);
         let has_fit = inside.iter().any(is_fit);
         inside.retain(|own| {
-            is_table(&own.0) && has_fit
+            is_test(&own.0)
+                || is_table(&own.0) && has_fit
                 || !is_table(&own.0) && !is_question(&own.0)
                 || is_question(&own.0) && (is_fit(own) || crate::design::is_meant(&own.1))
         });
@@ -323,12 +352,13 @@ fn unpacked(name: &str, bytes: Vec<u8>) -> Result<Given, String> {
         vec![(String::new(), bytes)]
     } else if is_shape(name) {
         vec![(plain(name), bytes)]
-    } else if is_question(name) || is_table(name) {
+    } else if is_question(name) || is_table(name) || is_test(name) {
         vec![(name.to_owned(), bytes)]
     } else {
         return Err(format!(
             "{name} is no model, no CAD file and no table. The editor reads .scape, .zip, \
-             .json, .step, .stp, .stl, .obj, .gltf, .glb, .csv, .tsv, .txt, .dat and .asc"
+             .json, .step, .stp, .stl, .obj, .gltf, .glb, .csv, .tsv, .txt, .dat, .asc and \
+             .test.toml"
         ));
     };
     let inside = without_folder(inside);
@@ -349,6 +379,12 @@ pub fn too_large(shapes: &Shapes) -> String {
 
 fn is_model(name: &str) -> bool {
     end(name) == "scape"
+}
+
+/// Whether a file has tests or their stored curves.
+fn is_test(name: &str) -> bool {
+    let is_below = name.split(['/', '\\']).all(|own| own != "..");
+    is_below && (name.ends_with(TESTS) || is_stored(name))
 }
 
 /// Whether a file can have a question.
@@ -585,6 +621,38 @@ mod tests {
         own.files[1].path = "parts/gear.scape".to_owned();
         let (name, _, bytes) = Work::packed(&own.files, &own.shapes, ["", ""]).unwrap();
         assert_eq!(work(vec![(name, bytes)]).unwrap().files[1].name(), "parts.gear");
+    }
+
+    #[test]
+    fn tests_and_stored_curves_stay_with_their_model() {
+        let files = |all: &[(&str, &str)]| -> Given {
+            all.iter().map(|own| (own.0.to_owned(), own.1.as_bytes().to_vec())).collect()
+        };
+        let (path, curve) = ("shop/a.test.toml", "shop/a.test/x.csv");
+        let test = "[[test]]\nname = 'x'\ncurves = ['y within 1']\n";
+        let all =
+            [(path, test), ("shop/a.scape", TWO[0]), (curve, "time [s]\n0\n"), ("shop/b.csv", "t")];
+        let zip = zip::write(all.iter().map(|own| (own.0, own.1.as_bytes()))).unwrap();
+        let own = work(vec![("shop.zip".to_owned(), zip)]).unwrap();
+        let paths =
+            |own: &Work| -> Vec<String> { own.files.iter().map(|own| own.path.clone()).collect() };
+        assert_eq!(paths(&own), ["gear.scape", "a.test.toml", "a.test/x.csv"]);
+        assert_eq!(own.tables, Given::new());
+        let (name, _, bytes) = Work::packed(&own.files, &own.shapes, ["", ""]).unwrap();
+        assert_eq!(
+            (name.as_str(), work(vec![(name.clone(), bytes)]).unwrap()),
+            ("gear.zip", own.clone())
+        );
+        assert_eq!(read(&own.text()), Some(own.clone()));
+        assert_eq!(paths(&Work::linked(&own.plan()).unwrap()), ["gear.scape"]);
+        // Without a model they are for the one that is open.
+        let alone = Work::given(files(&[("a.test.toml", "stop = '1 s'\r\n")]));
+        let wanted = File { path: "a.test.toml".to_owned(), text: "stop = '1 s'\n".to_owned() };
+        assert_eq!(alone, Ok(Opened::Tests(vec![wanted])));
+        let mixed = Work::given(files(&[("a.test.toml", ""), ("b.csv", "t;x")]));
+        assert!(mixed.unwrap_err().contains("alone"));
+        let twice = Work::given(files(&[("a.test.toml", ""), ("a.test.toml", "")]));
+        assert!(twice.unwrap_err().contains("a.test.toml"));
     }
 
     #[test]

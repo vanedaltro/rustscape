@@ -175,7 +175,9 @@ fn steps(count: i32) -> f32 {
 
 /// The last name of a component or a domain.
 pub fn short(name: &str) -> &str {
-    name.rsplit('.').next().unwrap_or(name)
+    // Files with tests are named here too.
+    let stem = name.strip_suffix(".test.toml").unwrap_or(name);
+    &name[stem.rfind('.').map_or(0, |at| at + 1)..]
 }
 
 impl Block {

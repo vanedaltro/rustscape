@@ -7,8 +7,8 @@ const PART = 40;
 
 /** The larger engine, which also has the parts for water. */
 const LARGER = 'analyses.wasm';
-/** The engines that the model editor asks for with the name of the worker: for its analyses, for radio circuits, for why a run did what it did, and for fits to measurements. */
-const NAMED = { analyses: LARGER, radio: 'radio.wasm', why: 'why.wasm', fit: 'fit.wasm' };
+/** The engines that the model editor asks for with the name of the worker: for its analyses, for radio circuits, for why a run did what it did, for fits to measurements, and for tests, which are in the same file as why. */
+const NAMED = { analyses: LARGER, radio: 'radio.wasm', why: 'why.wasm', fit: 'fit.wasm', tests: 'why.wasm' };
 /** Whether the engine now is one of these. All of them have the parts for water. */
 let larger = Object.hasOwn(NAMED, self.name);
 

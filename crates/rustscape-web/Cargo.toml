@@ -26,6 +26,8 @@ why = []
 # Fits to measurements, whose numbers must be read exactly too. They have no room beside
 # the analyses either, nor beside `why`.
 fit = ["serde_json/float_roundtrip"]
+# The tests that stand beside models. The build with `why` has room for them.
+tests = []
 
 [dependencies]
 rustscape.workspace = true

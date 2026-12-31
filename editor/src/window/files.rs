@@ -165,6 +165,7 @@ impl Shell {
         {
             Ok(Some(Opened::Work(work))) => self.propose(work, window, cx),
             Ok(Some(Opened::Shapes(shapes))) => self.take_shapes(&shapes, window, cx),
+            Ok(Some(Opened::Tests(files))) => self.propose_tests(files, window, cx),
             Ok(Some(Opened::Question(text))) => self.propose_question(text, window, cx),
             Ok(Some(Opened::Fit(question, tables))) => {
                 self.propose_fit(question.as_deref(), tables, window, cx);
@@ -172,6 +173,42 @@ impl Shell {
             Ok(None) => {}
             Err(why) => self.tell_somebody(why, cx),
         }
+    }
+
+    /// Adds tests to the model that is open. If one of its files would get another content,
+    /// somebody is asked first.
+    fn propose_tests(&mut self, files: Vec<File>, window: &mut Window, cx: &mut Context<Self>) {
+        let document = self.document.read(cx);
+        let is_other = |own: &&File| document.text_of(&own.path).is_some_and(|old| old != own.text);
+        let others: Vec<&str> = files.iter().filter(is_other).map(|own| &*own.path).collect();
+        if others.is_empty() {
+            self.take_tests(files, cx);
+            return;
+        }
+        let said = format!(
+            "The project has {} already, with another content. Undo brings it back.",
+            others.join(", ")
+        );
+        let shell = cx.weak_entity();
+        window.open_alert_dialog(cx, move |dialog, _, _| {
+            let (shell, files) = (shell.clone(), files.clone());
+            dialog
+                .confirm()
+                .title("Replace your tests?")
+                .description(said.clone())
+                .ok_text("Replace them")
+                .cancel_text("Go back")
+                .on_ok(move |_, _, cx| {
+                    let _ = shell.update(cx, |own, cx| own.take_tests(files.clone(), cx));
+                    true
+                })
+        });
+    }
+
+    fn take_tests(&mut self, files: Vec<File>, cx: &mut Context<Self>) {
+        self.document.update(cx, |own, cx| own.add_tests(files, cx));
+        self.look_at_tests(true, cx);
+        self.tell_somebody("The tests are a part of your model now", cx);
     }
 
     /// Opens a question about the best design of the model. If the present one is in no
@@ -444,15 +481,22 @@ impl Shell {
             self.tell_somebody(text, cx);
             return;
         }
+        let rest = if work.models().count() < work.files.len() {
+            ". It leaves out the tests, which a saved file has"
+        } else {
+            ""
+        };
         let plan = work.plan();
         // A test has no address and reads what would be there.
         #[cfg(not(target_family = "wasm"))]
-        self.tell_somebody(plan, cx);
+        self.tell_somebody(format!("{plan}{rest}"), cx);
         #[cfg(target_family = "wasm")]
         cx.spawn(async move |own, cx| {
             let said = match crate::page::share(&plan).await {
-                Ok(true) => "The link with the model is copied".to_owned(),
-                Ok(false) => "The link with the model is the address of this page now".to_owned(),
+                Ok(true) => format!("The link with the model is copied{rest}"),
+                Ok(false) => {
+                    format!("The link with the model is the address of this page now{rest}")
+                }
                 Err(why) => why,
             };
             let _ = own.update(cx, |own, cx| own.tell_somebody(said, cx));
@@ -495,7 +539,8 @@ impl Shell {
         match work {
             // The address of this tab can have the model that is open anyway.
             Ok(work)
-                if work.files == self.document.read(cx).files()
+                // Tests are in no link, and those that are here stay.
+                if work.models().eq(self.work(cx).models())
                     && work.settings == self.work(cx).settings => {}
             Ok(work) => self.propose(work, window, cx),
             Err(why) => self.tell_somebody(why, cx),

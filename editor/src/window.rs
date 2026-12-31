@@ -22,6 +22,7 @@ use crate::engine::{Message, Plan, Wish};
 use crate::faults::{Faults, part};
 use crate::fit::{self, FitView};
 use crate::inputs::{Given, Inputs};
+use crate::model_tests::{self, TestsView};
 use crate::palette::{Palette, Picked};
 use crate::parameters::{Parameters, Wanted};
 use crate::radio::{self, RadioView};
@@ -57,6 +58,7 @@ enum Wait {
     Radio,
     /// A fit, or only the curves of the model and of a measurement.
     Fit(bool),
+    Tests,
     Save,
     #[cfg(any(test, target_family = "wasm"))]
     Share,
@@ -66,7 +68,7 @@ impl Wait {
     /// What is not done if the change is refused.
     fn said(self) -> &'static str {
         match self {
-            Self::Run => "run",
+            Self::Run | Self::Tests => "run",
             Self::Search => "searched",
             Self::Radio | Self::Fit(_) => "computed",
             Self::Save => "saved",
@@ -147,6 +149,8 @@ pub struct Shell {
     radio: Entity<RadioView>,
     /// Fits to measurements, in place of the diagram in the same way.
     fit: Entity<FitView>,
+    /// The tests beside the models, there too.
+    tests: Entity<TestsView>,
     /// What marks the question for it that is in a file.
     measured: u64,
     /// The design whose values the last run had in place of those in the text.
@@ -189,6 +193,12 @@ impl Shell {
     #[cfg(test)]
     pub fn fit(&self) -> &Entity<FitView> {
         &self.fit
+    }
+
+    /// The view of the tests.
+    #[cfg(test)]
+    pub fn tests(&self) -> &Entity<TestsView> {
+        &self.tests
     }
 
     #[cfg(test)]
@@ -252,6 +262,7 @@ impl Shell {
         let (design, asked, wrong) = Self::designs(&work.settings, views, window, cx);
         let radio = Self::radios(&work.settings, document.clone(), window, cx);
         let (fit, measured, unread) = Self::fits(&work.settings, &document, &settings, window, cx);
+        let tests = cx.new(|cx| TestsView::new(document.clone(), cx));
         let sides = Which::BOTH
             .map(|_| Side { runner: cx.new(|_| Runner::default()), messages: Vec::new() });
         let inputs = cx.new(|_| Inputs::default());
@@ -261,12 +272,6 @@ impl Shell {
                 own.follow(news, window, cx);
             }),
             cx.subscribe(&diagram, |own, _, _: &Chosen, cx| own.selected(cx)),
-            cx.subscribe(&palette, |own, _, picked, cx| match picked {
-                Picked::Look(name) => {
-                    own.parameters.update(cx, |own, cx| own.show(name.clone(), cx));
-                }
-                Picked::Add(name) => own.diagram.update(cx, |own, cx| own.add(name, cx)),
-            }),
             cx.subscribe(&parameters, |own, _, Wanted(name), cx| {
                 own.diagram.update(cx, |own, cx| own.add(name, cx));
             }),
@@ -279,6 +284,7 @@ impl Shell {
         heard.extend(Self::hear_runs(&sides, window, cx));
         heard.extend(Self::hear_views(&parts, &design, window, cx));
         heard.extend(Self::hear_answers(&radio, &results, &fit, window, cx));
+        heard.extend(Self::hear_more(&tests, &palette, window, cx));
         Self {
             diagram,
             document,
@@ -307,6 +313,7 @@ impl Shell {
             asked,
             radio,
             fit,
+            tests,
             measured,
             tries: None,
             _heard: heard,
@@ -413,6 +420,27 @@ impl Shell {
             cx.observe(fit, |_, _, cx| cx.notify()),
             cx.subscribe_in(fit, window, |own, _, wish, window, cx| {
                 own.hear_fit(wish, window, cx);
+            }),
+        ]
+    }
+
+    /// Hears the tests and the list of parts.
+    fn hear_more(
+        tests: &Entity<TestsView>,
+        palette: &Entity<Palette>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> [Subscription; 3] {
+        [
+            cx.observe(tests, |_, _, cx| cx.notify()),
+            cx.subscribe_in(tests, window, |own, _, wish, window, cx| {
+                own.hear_tests(wish, window, cx);
+            }),
+            cx.subscribe(palette, |own, _, picked, cx| match picked {
+                Picked::Look(name) => {
+                    own.parameters.update(cx, |own, cx| own.show(name.clone(), cx));
+                }
+                Picked::Add(name) => own.diagram.update(cx, |own, cx| own.add(name, cx)),
             }),
         ]
     }
@@ -528,6 +556,52 @@ impl Shell {
         cx.notify();
     }
 
+    /// Does what somebody wants who looks at the tests.
+    fn hear_tests(
+        &mut self,
+        wish: &model_tests::Wish,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match wish {
+            model_tests::Wish::Say(said) => self.said = Some(said.clone()),
+            model_tests::Wish::Begin => {
+                // A value whose field was not left yet belongs to the model too.
+                self.commit(cx);
+                if self.document.read(cx).is_changing() {
+                    self.waits = Some(Wait::Tests);
+                    self.said = Some("Waiting for the last change".into());
+                } else {
+                    self.test(cx);
+                }
+            }
+            model_tests::Wish::Store(path, text) => {
+                self.document.update(cx, |own, cx| own.put(path, text.as_deref(), window, cx));
+                self.test(cx);
+            }
+            model_tests::Wish::Save(text) => {
+                let name = format!("{}-tests.txt", self.document.read(cx).name());
+                Self::give(&name, "text/plain", text.clone().into_bytes(), cx);
+            }
+        }
+        cx.notify();
+    }
+
+    fn test(&mut self, cx: &mut Context<Self>) {
+        (self.waits, self.said) = (None, None);
+        let stop = self.settings.read(cx).stop().read(cx).value().to_string();
+        let shown = self.results.read(cx).shown().to_vec();
+        self.tests.update(cx, |own, cx| own.begin((stop, shown), cx));
+    }
+
+    /// Shows the tests in place of the diagram, or no longer.
+    pub(crate) fn look_at_tests(&mut self, open: bool, cx: &mut Context<Self>) {
+        if open {
+            self.show_diagram(cx);
+        }
+        self.tests.update(cx, |own, cx| own.show(open, cx));
+    }
+
     fn fit_to(&mut self, finds: bool, cx: &mut Context<Self>) {
         (self.waits, self.said) = (None, None);
         self.fit.update(cx, |own, cx| own.begin(finds, cx));
@@ -570,6 +644,9 @@ impl Shell {
         }
         if self.fit.read(cx).is_open() {
             self.fit.update(cx, |own, cx| own.show(false, cx));
+        }
+        if self.tests.read(cx).is_open() {
+            self.tests.update(cx, |own, cx| own.show(false, cx));
         }
     }
 
@@ -634,6 +711,7 @@ impl Shell {
                 // No other model is opened then, and the present one is kept as before.
                 self.opening = None;
                 self.keep(cx);
+                self.tests.update(cx, |own, _| own.refuse());
                 if let Some(own) = self.waits.take() {
                     let text = format!("Not {}, since the last change was refused", own.said());
                     self.tell_somebody(text, cx);
@@ -660,6 +738,7 @@ impl Shell {
             Some(Wait::Search) => self.search(cx),
             Some(Wait::Radio) => self.compute(cx),
             Some(Wait::Fit(finds)) => self.fit_to(finds, cx),
+            Some(Wait::Tests) => self.test(cx),
             Some(Wait::Save) => self.save_model(cx),
             #[cfg(any(test, target_family = "wasm"))]
             Some(Wait::Share) => self.share(cx),
@@ -1079,6 +1158,8 @@ impl Shell {
         let radios = self.radio.read(cx).is_open();
         let fit = self.fit.read(cx);
         let (fits, fitting) = (fit.is_open(), fit.is_fitting());
+        let tests = self.tests.read(cx);
+        let (tests, testing) = (tests.is_open(), tests.is_running());
         let button = |id: &'static str, title: &'static str, open: bool| {
             Button::new(id).ghost().small().label(title).selected(open)
         };
@@ -1093,10 +1174,13 @@ impl Shell {
             button("fit", if fitting { "Fitting" } else { "Fit" }, fits)
                 .tooltip("Finds the parameters with which the model follows a measurement")
                 .on_click(cx.listener(move |own, _, _, cx| own.look_at_fit(!fits, cx))),
+            button("model-tests", if testing { "Testing" } else { "Tests" }, tests)
+                .tooltip("Runs the tests that stand beside the model")
+                .on_click(cx.listener(move |own, _, _, cx| own.look_at_tests(!tests, cx))),
         ]
     }
 
-    fn bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn bar(&self, narrow: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let (files, examples) = (Self::file_menu(cx), self.example_menu(cx));
         let idle = self.is_idle(cx);
         let stopping = self.sides.iter().all(|own| {
@@ -1110,7 +1194,7 @@ impl Shell {
         let theme = cx.theme();
         let usual = self.settings.read(cx).is_usual(cx);
         let stop = self.settings.read(cx).stop().clone();
-        let dark = theme.is_dark();
+        let (dark, quiet) = (theme.is_dark(), theme.muted_foreground);
         let other = if dark { ThemeMode::Light } else { ThemeMode::Dark };
         h_flex()
             .flex_none()
@@ -1155,8 +1239,15 @@ impl Shell {
                         cx.listener(move |own, _, _, cx| own.wish(&Wish::Paused(!paused), cx)),
                     ),
             )
-            .child(div().ml_2().text_sm().text_color(theme.muted_foreground).child("Stop after"))
-            .child(div().w(px(90.0)).child(Input::new(&stop).small()))
+            .when(!narrow, |own| {
+                own.child(div().ml_2().text_sm().text_color(quiet).child("Stop after"))
+            })
+            .child(
+                div()
+                    .flex_none()
+                    .w(px(if narrow { 66.0 } else { 90.0 }))
+                    .child(Input::new(&stop).small()),
+            )
             .child(paces)
             .child(
                 Button::new("settings")
@@ -1187,8 +1278,9 @@ impl Shell {
 }
 
 impl Render for Shell {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let (bar, state) = (self.bar(cx), self.state(cx));
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let narrow = window.viewport_size().width < px(1080.0);
+        let (bar, state) = (self.bar(narrow, cx), self.state(cx));
         let theme = cx.theme();
         let running = !self.is_idle(cx);
         // Both have to end.
@@ -1216,6 +1308,8 @@ impl Render for Shell {
             h_resizable("upper-radio").child(left).child(middle.child(self.radio.clone()))
         } else if self.fit.read(cx).is_open() {
             h_resizable("upper-fit").child(left).child(middle.child(self.fit.clone()))
+        } else if self.tests.read(cx).is_open() {
+            h_resizable("upper-tests").child(left).child(middle.child(self.tests.clone()))
         } else {
             h_resizable("upper")
                 .child(left)

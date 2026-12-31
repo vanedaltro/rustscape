@@ -15,7 +15,7 @@ mod why;
 
 #[cfg(test)]
 pub use messages::part_of;
-pub use plot::{Span, number, precise as clock, range, thinned, ticks};
+pub use plot::{Span, ends, number, precise as clock, range, thinned, ticks};
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -153,7 +153,6 @@ impl ResultsView {
     }
 
     /// The names of the variables that are shown.
-    #[cfg(any(test, target_family = "wasm"))]
     pub fn shown(&self) -> &[String] {
         &self.shown
     }

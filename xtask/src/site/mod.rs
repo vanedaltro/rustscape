@@ -40,8 +40,9 @@ const LARGEST_WITH_ALL: usize = 2_700_000;
 /// for states that repeat comes with a simulator of its own, so it is a file of its
 /// own, which only such a question loads.
 const LARGEST_FOR_RADIO: usize = 2_900_000;
-/// The same for the engine that says why a run did what it did. This does not fit into
-/// the larger engine, and only somebody who asks loads it.
+/// The same for the engine that says why a run did what it did and runs the tests that
+/// stand beside models. These do not fit into the larger engine, and only somebody who
+/// asks loads it.
 const LARGEST_FOR_WHY: usize = 2_700_000;
 /// The same for the engine that fits parameters to measurements. This does not fit into
 /// one of the others either, and only somebody with a table loads it.
@@ -107,7 +108,7 @@ fn run_page(run: &Path, packages: &[Package]) -> Result<(), String> {
     let engine = compiled_engine(&[], LARGEST)?;
     let analyses = compiled_engine(&["--features", "analyses,water"], LARGEST_WITH_ALL)?;
     let radio = compiled_engine(&["--features", "radio,water"], LARGEST_FOR_RADIO)?;
-    let why = compiled_engine(&["--features", "why,water"], LARGEST_FOR_WHY)?;
+    let why = compiled_engine(&["--features", "why,tests,water"], LARGEST_FOR_WHY)?;
     let fit = compiled_engine(&["--features", "fit,water"], LARGEST_FOR_FIT)?;
     write(&run.join("engine.wasm"), &engine)?;
     write(&run.join("analyses.wasm"), &analyses)?;

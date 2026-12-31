@@ -10,9 +10,25 @@
 | Units and descriptions over a name | yes | yes, from `units` and `desc` |
 | Definition and references | yes | yes, also of macros |
 | New names in all files | yes, with the file of a component | yes, except macros |
+| Tests of models | [mistakes, runs and failures](#tests-of-models) | their modules in models that are tested |
 | Formatting | the style of `rustscape fmt` | only indentation and blanks at line ends |
 
 Names are followed across both languages: if a parameter of a module gets a new name, the components that set it change as well.
+
+## Tests of models
+
+In files such as `motor.test.toml`, [tests of models](model-tests.md) have this:
+
+- **Mistakes** while you type, with the codes and messages of `rustscape test`: in the form of the file, in the names and units of limits, curves and values, and models that are missing or wrong. A mistake of the model itself stands once, at the first test that it stops. What only a run finds, such as a stored curve that is missing, comes after a run.
+- **Commands above lines** that run all tests of the file, one test or one of its cases, and then say how it ended. They are a *code lens* of the protocol.
+- **Failures** as messages at the line of the limit or curve, with the value and the time. They go as soon as the file, a model or a stored curve changes, whether in the editor or outside.
+- **Completion** of names of variables, inputs and parameters with their units, of measures such as `max`, of keys and of methods. While a model has a mistake, the names of before are proposed.
+
+Tests run only when you ask for them. They run one after the other beside everything else that the server does, so that answers do not wait for them. The editor shows how many have ended and can cancel them. A change ends a run too, because its results would be about something else.
+
+The server writes no files, so `rustscape test --update` is the way to store curves. It has no documentation over names and no new names in files with tests.
+
+In Visual Studio Code, there are also the commands `Rustscape: Run all tests of models` and `Rustscape: Run the tests of this file`. The numbers are those of `rustscape test` to the last digit.
 
 ## Visual Studio Code
 
@@ -27,7 +43,9 @@ This needs Node.js with `npm`, which fetches the packages that the extension use
 
 ## Other editors
 
-Any editor with support for language servers can use the program. Install it with `just install rustscape-lsp`, and let the editor start `rustscape-lsp` for files that end in `.scape`, `.ssc`, `.va` and `.vams`.
+Any editor with support for language servers can use the program. Install it with `just install rustscape-lsp`, and let the editor start `rustscape-lsp` for files that end in `.scape`, `.ssc`, `.va` and `.vams`, and in `.test.toml` for tests.
+
+Editors that show a code lens can run tests with it. Others can send the request `workspace/executeCommand` with the command `rustscape.runTests`. Its arguments are the URI of a file, the name of a test and the name of a case; each can be left out from the end, and without any, all tests in the project run. The answer comes at the end: the report of [`rustscape test --format json`](command-line.md#json), with the lines for people in `text`. `$/cancelRequest` and `window/workDoneProgress/cancel` end a run, whose request then has the error -32800. The error -32801 says that a change ended it. Failures are ordinary messages, which every editor shows.
 
 ## Settings
 
@@ -92,6 +110,8 @@ If the main definition of a file gets a new name, its file does too, because the
 - Names of robots, compiled models and their ports have no description and no definition to go to.
 - A change of a robot is noticed if its file ends in `.urdf` and is in an open folder, and one of a unit if it is in an open folder. For other places, for the files of meshes, and for libraries of compiled models, use the command `Rustscape: Restart the language server`.
 - The search for mistakes that need the whole equation system, such as equations that contradict each other, leaves out models with more than 5,000 unknowns, and models so large that building them takes seconds. `rustscape check --model` has much wider limits.
+- To look for mistakes in open tests, the server builds their models. For a very large model, this takes seconds, but holds up nothing else.
+- Unsaved texts of models in Scape, tests and stored curves count for tests. Those of Verilog-A and netlists do not, until you save them.
 - Files outside of the project show mistakes only while they are open.
 - A new name in Verilog-A does not reach text that `` `ifdef `` and similar directives leave out.
 

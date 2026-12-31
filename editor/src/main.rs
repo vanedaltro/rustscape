@@ -20,6 +20,7 @@ mod fit;
 mod form;
 mod icons;
 mod inputs;
+mod model_tests;
 mod motion;
 #[cfg(target_family = "wasm")]
 mod page;

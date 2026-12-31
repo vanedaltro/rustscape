@@ -22,7 +22,8 @@
   "main": "./extension.js",
   "activationEvents": [
     "workspaceContains:**/*.scape",
-    "workspaceContains:**/*.ssc"
+    "workspaceContains:**/*.ssc",
+    "workspaceContains:**/*.test.toml"
   ],
   "capabilities": {
     "untrustedWorkspaces": {
@@ -75,7 +76,25 @@
         "path": "./syntaxes/verilog-a.json"
       }
     ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "rustscape.runTestsOfFile",
+          "when": "resourceFilename =~ /\\.test\\.toml$/"
+        }
+      ]
+    },
     "commands": [
+      {
+        "command": "rustscape.runTests",
+        "title": "Run all tests of models",
+        "category": "Rustscape"
+      },
+      {
+        "command": "rustscape.runTestsOfFile",
+        "title": "Run the tests of this file",
+        "category": "Rustscape"
+      },
       {
         "command": "rustscape.restart",
         "title": "Restart the language server",

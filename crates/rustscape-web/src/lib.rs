@@ -25,7 +25,8 @@
 //! A third one with the feature `radio` has the analyses of radio circuits, with a
 //! solver of its own for states that repeat. Only questions about these load it. The
 //! fourth, with the feature `why`, explains what a run did, and a fifth, with the feature
-//! `fit`, fits parameters to measurements, also only when asked.
+//! `fit`, fits parameters to measurements, also only when asked. The tests that stand
+//! beside models are in the fourth one too, behind the feature `tests`.
 //!
 //! # What a browser does not have
 //!
@@ -42,6 +43,8 @@ mod engine;
 #[cfg(feature = "fit")]
 mod fit;
 mod memory;
+#[cfg(feature = "tests")]
+mod model_tests;
 #[cfg(any(feature = "analyses", feature = "fit"))]
 mod names;
 #[cfg(feature = "radio")]

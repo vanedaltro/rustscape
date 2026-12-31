@@ -45,6 +45,8 @@ pub struct Project {
     paths: Vec<PathBuf>,
     libraries: Vec<PathBuf>,
     texts: Vec<(String, String)>,
+    /// Texts that count more than the files on the disk with these paths.
+    changed: Vec<(PathBuf, String)>,
     /// Files in Verilog-A whose modules the components use.
     modules: Vec<PathBuf>,
     /// Disciplines with their domains.
@@ -119,6 +121,19 @@ fn open_verilog(path: &Path) -> Outcome<()> {
         Ok(_) => Ok(()),
         Err(problem) => Err(unreadable(format!("cannot open `{}`: {problem}", path.display()))),
     }
+}
+
+/// The path that a file has when somebody looks for it in `root`, which is a directory or
+/// a file. There are many ways to one file, such as `tests/../models/tank.scape`.
+fn below(root: &Path, path: &Path) -> Option<PathBuf> {
+    if path.starts_with(root) {
+        return Some(path.to_owned());
+    }
+    let whole = root.canonicalize().ok()?;
+    // The file itself is perhaps not there yet.
+    let own = path.parent()?.canonicalize().ok()?.join(path.file_name()?);
+    let rest = own.strip_prefix(whole).ok()?;
+    Some(if rest.as_os_str().is_empty() { root.to_owned() } else { root.join(rest) })
 }
 
 impl Project {
@@ -396,6 +411,36 @@ impl Project {
         self.forget();
     }
 
+    /// Takes this text for a file in Scape below one of the directories, whether that
+    /// file is on the disk or not.
+    pub(super) fn change_text(&mut self, path: impl Into<PathBuf>, text: impl Into<String>) {
+        self.changed.push((path.into(), text.into()));
+        self.forget();
+    }
+
+    /// Gives the files the texts that count more than theirs.
+    fn covered(&self, files: Files, libraries: &[PathBuf]) -> Files {
+        let mut files = files;
+        // New files first, since they need all files to be read again.
+        let mut old = Vec::new();
+        for (path, text) in &self.changed {
+            let roots = self.paths.iter().chain(libraries);
+            let mut names: Vec<PathBuf> = roots.filter_map(|root| below(root, path)).collect();
+            names.sort();
+            names.dedup();
+            let shown = |path: &PathBuf| path.to_string_lossy().into_owned();
+            if path.is_file() {
+                old.extend(names.iter().map(|own| (shown(own), text)));
+            } else if let Some(own) = names.first() {
+                files = files.source(shown(own), text);
+            }
+        }
+        old.into_iter().fold(files, |files, (path, text)| {
+            let new = files.with_text(&path, text);
+            new.unwrap_or(files)
+        })
+    }
+
     /// Adds a simulation unit of FMI 2.0 or 3.0 as a component, which gets the
     /// given name or that of the file. It can be used alone or as a part of
     /// others. Its variables become inputs, outputs and parameters.
@@ -528,6 +573,7 @@ impl Project {
             .mechanics(self.words.clone());
         let files = self.paths.iter().chain(libraries).fold(files, Files::root);
         let files = self.texts.iter().fold(files, |files, (path, text)| files.source(path, text));
+        let files = if HERE { self.covered(files, libraries) } else { files };
         let units = self.units.iter().filter(|_| HERE);
         let files = units.fold(files, |files, unit| {
             // The place in messages.

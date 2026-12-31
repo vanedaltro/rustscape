@@ -735,7 +735,7 @@ impl DiagramView {
     fn choice(&self, cx: &App) -> impl IntoElement + use<> {
         let document = self.document.read(cx);
         let (model, others) = (document.name(), document.others());
-        let (own, way) = (document.own(), document.way());
+        let (own, tests, way) = (document.own(), document.tests(), document.way());
         let last = way.last().cloned().unwrap_or_default();
         let label = short(&last).to_owned();
         let shown = (way.len() > 1).then_some(last);
@@ -761,6 +761,15 @@ impl DiagramView {
                     let menu = menu.separator().label("Your own components");
                     own.iter()
                         .fold(menu, |menu, own| menu.item(item(own.clone(), Some(own.clone()))))
+                };
+                let menu = if tests.is_empty() {
+                    menu
+                } else {
+                    let menu = menu.separator().label("Files with tests");
+                    let label = |own: &String| short(own).to_owned();
+                    tests
+                        .iter()
+                        .fold(menu, |menu, own| menu.item(item(label(own), Some(own.clone()))))
                 };
                 if others.is_empty() {
                     return menu;

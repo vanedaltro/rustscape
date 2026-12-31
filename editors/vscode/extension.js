@@ -42,10 +42,14 @@ async function start(context) {
     "Rustscape",
     { command, args: ["--stdio", ...libraries()] },
     {
-      documentSelector: ["scape", "verilog-a"].flatMap((language) => [
-        { scheme: "file", language },
-        { scheme: SCHEME, language },
-      ]),
+      documentSelector: [
+        ...["scape", "verilog-a"].flatMap((language) => [
+          { scheme: "file", language },
+          { scheme: SCHEME, language },
+        ]),
+        // Tests beside models, whatever the editor calls the language of such files.
+        { scheme: "file", pattern: "**/*.test.toml" },
+      ],
       initializationOptions: vscode.workspace.getConfiguration(SECTION),
       synchronize: { configurationSection: SECTION },
     },
@@ -77,9 +81,15 @@ async function activate(context) {
     await stop();
     await start(context);
   };
+  // The client makes `rustscape.runTests` itself, as a command of the server.
+  const runTests = () => {
+    const file = vscode.window.activeTextEditor?.document.uri;
+    return file && vscode.commands.executeCommand("rustscape.runTests", file.toString());
+  };
   context.subscriptions.push(
     vscode.workspace.registerTextDocumentContentProvider(SCHEME, texts),
     vscode.commands.registerCommand("rustscape.restart", restart),
+    vscode.commands.registerCommand("rustscape.runTestsOfFile", runTests),
     vscode.workspace.onDidChangeConfiguration((change) => {
       const settings = ["server.path", "osdiLibraries"];
       if (settings.some((name) => change.affectsConfiguration(`${SECTION}.${name}`))) {

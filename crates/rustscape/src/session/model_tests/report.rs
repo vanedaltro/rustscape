@@ -214,6 +214,40 @@ impl FileReport {
         let broken = usize::from(!self.messages.is_empty());
         [count(TestStatus::Passed), count(TestStatus::Failed), count(TestStatus::Broken) + broken]
     }
+
+    /// The lines about this file in [`TestReport::to_text`].
+    #[must_use]
+    pub fn to_text(&self) -> String {
+        let mut text = String::new();
+        let path = slashes(&self.path);
+        if !self.messages.is_empty() {
+            let _ = writeln!(text, "ERROR {path}");
+            for message in &self.messages {
+                indented(&mut text, &readable(message), 6);
+            }
+        }
+        for run in &self.runs {
+            let word = match run.status {
+                TestStatus::Passed => "ok   ",
+                TestStatus::Failed => "FAIL ",
+                TestStatus::Broken => "ERROR",
+            };
+            let _ = writeln!(text, "{word} {path}:{}: {}", run.line, run.title());
+            for check in &run.checks {
+                if !check.status.is_good() || check.updated {
+                    let _ = writeln!(text, "      line {}: {}", check.line, check.text);
+                    indented(&mut text, &check.message, 8);
+                }
+            }
+            for message in &run.messages {
+                indented(&mut text, &readable(message), 6);
+            }
+        }
+        for path in &self.unused {
+            let _ = writeln!(text, "note: no test uses `{}`", slashes(path));
+        }
+        text
+    }
 }
 
 impl TestReport {
@@ -267,35 +301,7 @@ impl TestReport {
     #[must_use]
     pub fn to_text(&self) -> String {
         let mut text = String::new();
-        for file in &self.files {
-            let path = slashes(&file.path);
-            if !file.messages.is_empty() {
-                let _ = writeln!(text, "ERROR {path}");
-                for message in &file.messages {
-                    indented(&mut text, &readable(message), 6);
-                }
-            }
-            for run in &file.runs {
-                let word = match run.status {
-                    TestStatus::Passed => "ok   ",
-                    TestStatus::Failed => "FAIL ",
-                    TestStatus::Broken => "ERROR",
-                };
-                let _ = writeln!(text, "{word} {path}:{}: {}", run.line, run.title());
-                for check in &run.checks {
-                    if !check.status.is_good() || check.updated {
-                        let _ = writeln!(text, "      line {}: {}", check.line, check.text);
-                        indented(&mut text, &check.message, 8);
-                    }
-                }
-                for message in &run.messages {
-                    indented(&mut text, &readable(message), 6);
-                }
-            }
-            for path in &file.unused {
-                let _ = writeln!(text, "note: no test uses `{}`", slashes(path));
-            }
-        }
+        self.files.iter().for_each(|file| text.push_str(&file.to_text()));
         if self.stopped {
             text.push_str("the tests were stopped, and some did not run\n");
         }
