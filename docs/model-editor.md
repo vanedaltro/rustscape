@@ -127,7 +127,7 @@ Tests are edited as text. The buttons with lines open their file, and so does th
 
 Tests and stored curves belong to the project: the browser keeps them, and a file that you save is a `.zip` with them, in the folders that `rustscape test` expects. A link leaves them out, and the editor says so. To bring stored curves into a browser, open such a `.zip`, since a browser does not say in which folder a single file was. The program for the desktop reads the folder beside a file with tests that you open.
 
-The first run loads the engine for tests, which is the one for [Why](#why-a-curve-does-that). Tests run one after the other. The values can differ from those of the command in the last digits, because a browser computes some functions in another way; a test whose tolerances follow [the advice](model-tests.md#stored-curves) does not notice it. Tests in the editor cannot use `library` and `verilog`, and read only models in Scape.
+The first run loads the engine for tests, which is the one for [Why](#why-a-curve-does-that). Tests run one after the other. In Chromium, Firefox and WebKit, the numbers were those of the command on the same computer, to the last digit. Between kinds of computers the last digits can differ; a test whose tolerances follow [the advice](model-tests.md#stored-curves) does not notice it. Tests in the editor cannot use `library` and `verilog`, and read only models in Scape.
 
 ## Radio circuits
 

@@ -295,10 +295,11 @@ These occur while a model is simulated, and name the time.
 
 ## Tests of models
 
-[Tests](../model-tests.md) also use `invalid-question`, `unknown-name`, `invalid-unit` and `unit-mismatch` from above. These say why a test could not run:
+[Tests](../model-tests.md) also use `invalid-question`, `unknown-name`, `invalid-unit` and `unit-mismatch` from above. These say why a test could not run, except for `failed-test`:
 
 | Code | Meaning |
 |---|---|
+| `failed-test` | A test ran, and something is not as it was wanted. [Editors](../editors.md#tests-of-models) show this at the line of the limit |
 | `invalid-test` | Something in a file with tests has no meaning or is missing |
 | `invalid-toml` | A file with tests is not TOML |
 | `no-stored-curve` | A curve has not been stored yet, or its file is damaged |

@@ -323,13 +323,14 @@ impl Server<'_> {
         };
         let said = match (&answer, report) {
             (Ok(_), Some(report)) => {
-                let text = report.to_text();
-                let is_empty = report.files.is_empty();
-                let last = text.lines().last().unwrap_or_default().to_owned();
-                if is_empty {
-                    "There are no files such as motor.test.toml".to_owned()
+                let is_nothing = report.runs().next().is_none()
+                    && report.files.iter().all(|own| own.messages.is_empty());
+                if report.files.is_empty() {
+                    "There are no files with tests, such as motor.test.toml".to_owned()
+                } else if is_nothing {
+                    "There is no such test any more".to_owned()
                 } else {
-                    last
+                    report.to_text().lines().last().unwrap_or_default().to_owned()
                 }
             }
             (Err(refusal), _) => refusal.message.clone(),

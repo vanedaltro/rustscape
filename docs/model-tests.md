@@ -153,7 +153,7 @@ The [model editor](model-editor.md#tests) shows the tests of a project, runs the
 
 [Other editors](editors.md#tests-of-models) show mistakes in files with tests while you type and failures at their lines, and Visual Studio Code has a command above each test that runs it.
 
-Both have the report of `rustscape test`. The language server computes exactly the same numbers. In a browser, the last digits can differ.
+Both have the report of `rustscape test`. On the same computer, their numbers are the same to the last digit.
 
 ## For every change on GitHub
 
