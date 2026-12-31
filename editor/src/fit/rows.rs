@@ -287,7 +287,7 @@ impl FitView {
                 .p_2()
                 .rounded(cx.theme().radius)
                 .bg(cx.theme().secondary)
-                .child(div().child(own.message.message.clone()))
+                .child(div().child(own.message.clone()))
                 .child(row);
             all.push(own.into_any_element());
         }
@@ -492,7 +492,7 @@ impl FitView {
                     all.push(note(text, cx).into_any_element());
                 }
                 for own in &table.notes {
-                    all.push(note(own.message.clone(), cx).into_any_element());
+                    all.push(note(own.clone(), cx).into_any_element());
                 }
             }
         }
@@ -568,7 +568,7 @@ impl FitView {
             .xsmall()
             .icon(IconName::Plus)
             .label("Parameter")
-            .on_click(pressed(cx, Box::new(|own, window, cx| own.add_unknown(window, cx))));
+            .on_click(pressed(cx, Box::new(FitView::add_unknown)));
         all.push(
             h_flex()
                 .pt_2()

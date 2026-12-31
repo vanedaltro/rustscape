@@ -27,7 +27,11 @@ fn rank(name: &str, search: &str) -> Option<(bool, usize)> {
 
 /// The names that fit to what a field has. There are none if it has one of them.
 pub fn fitting<'k>(all: impl IntoIterator<Item = &'k Known>, search: &str) -> Vec<Known> {
-    let all: Vec<&Known> = all.into_iter().collect();
+    fitting_of(all.into_iter().collect(), search)
+}
+
+/// One function for all kinds of lists.
+fn fitting_of(all: Vec<&Known>, search: &str) -> Vec<Known> {
     if all.iter().any(|own| own.name == search) {
         return Vec::new();
     }

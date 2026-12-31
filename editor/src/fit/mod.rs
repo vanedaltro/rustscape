@@ -31,7 +31,7 @@ use crate::engine::{Helper, Kind, Message, Model, Plan, Question, read_answer, r
 use crate::save::Given;
 use crate::settings::Settings;
 use crate::taking::{Taking, act};
-use answer::{Checks, Series, Step, Table, Tables};
+use answer::{Checks, Series, Step, Table};
 pub use question::is_meant;
 use question::{Problem, Trial, Unknown, Use, Written, WrittenTrial};
 
@@ -186,6 +186,14 @@ type Heard = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// page than a listener for each.
 fn pressed(cx: &Context<FitView>, act: Act) -> Heard {
     Box::new(cx.listener(move |own, _, window, cx| act(own, window, cx)))
+}
+
+/// Reads an answer of the engine, which has what was asked for, or the reasons why not.
+fn heard(answer: &str) -> Result<Value, SharedString> {
+    let own: Value = serde_json::from_str(answer)
+        .map_err(|why| format!("The answer of the engine could not be read: {why}"))?;
+    let is_ok = own["ok"].as_bool() == Some(true);
+    if is_ok { Ok(own) } else { Err(said(&answer::messages(&own))) }
 }
 
 impl FitView {
@@ -573,7 +581,7 @@ impl FitView {
             let Ok(Some(wanted)) = wanted else { return };
             let Ok(answer) = wanted.await else { return };
             let _ = own.update(cx, |own, cx| {
-                own.checks = read_answer(&answer).unwrap_or_default();
+                own.checks = heard(&answer).map_or_default(|own| Checks::read(&own));
                 cx.notify();
             });
         });
@@ -610,13 +618,10 @@ impl FitView {
         cx: &mut Context<Self>,
     ) {
         cx.notify();
-        let read = answer.map(|own| read_answer::<Tables>(&own));
-        let trouble = match &read {
-            Some(Ok(own)) if own.tables.len() == places.len() => None,
-            Some(Err(why)) => Some(why.clone()),
-            _ => Some(self.silent(cx).to_string()),
-        };
-        let mut tables = read.and_then(Result::ok).unwrap_or_default().tables.into_iter();
+        let read = answer.map_or_else(|| Err(self.silent(cx)), |own| heard(&own));
+        let trouble = read.as_ref().err().map(ToString::to_string);
+        let read = read.unwrap_or_default();
+        let mut tables = read["tables"].as_array().into_iter().flatten().map(Table::read);
         // A later change of the question can come before the answer, and asks again.
         self.read = if trouble.is_some() { String::new() } else { question };
         for place in places {
@@ -749,10 +754,9 @@ impl FitView {
     /// Reads the answer to a step. Without one, the fit has ended.
     fn step(&mut self, answer: Option<String>, cx: &mut Context<Self>) -> Option<Step> {
         cx.notify();
-        let why = match answer.map(|own| read_answer::<Step>(&own)) {
-            Some(Ok(own)) if own.ok => return Some(own),
-            Some(Ok(own)) => said(&own.messages),
-            Some(Err(why)) => why.into(),
+        let why = match answer.map(|own| heard(&own)) {
+            Some(Ok(own)) => return Some(Step::read(&own)),
+            Some(Err(why)) => why,
             None => self.silent(cx),
         };
         if let Some(own) = &mut self.fit {
