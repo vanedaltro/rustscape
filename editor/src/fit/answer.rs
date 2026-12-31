@@ -166,6 +166,8 @@ pub struct Step {
     /// At the begin.
     pub units: Vec<String>,
     pub series: Vec<Series>,
+    /// Why the model as it is has no curves.
+    pub failed: Option<String>,
     pub done: bool,
     /// How often all runs were computed.
     pub evaluations: usize,
@@ -187,6 +189,7 @@ impl Step {
         Self {
             units: list(&own["units"], text),
             series: list(&own["series"], Series::read),
+            failed: maybe(&own["failed"]),
             done: own["done"].as_bool() == Some(true),
             evaluations: count(&own["evaluations"]),
             sum: own["sum"].as_f64(),
@@ -217,7 +220,7 @@ impl Parameter {
     }
 }
 
-/// What was measured of a variable, and what the model computes with the first values.
+/// What was measured of a variable, and what the model computes as it is.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Series {
     pub trial: String,

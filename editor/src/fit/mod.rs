@@ -74,9 +74,11 @@ pub fn is_table(name: &str) -> bool {
     ["csv", "tsv", "txt", "dat", "asc"].contains(&&*end(name))
 }
 
-/// The name of a file without its folders.
-fn last(path: &str) -> &str {
-    path.rsplit(['/', '\\']).next().unwrap_or(path)
+/// Whether two paths can be those of one file, of which one says more about its folders.
+/// Browsers say nothing about them.
+fn is_same(one: &str, other: &str) -> bool {
+    let [one, other] = [one, other].map(|own| format!("/{}", own.replace('\\', "/")));
+    one.ends_with(&other) || other.ends_with(&one)
 }
 
 /// A field of the question.
@@ -113,6 +115,8 @@ struct Fit {
     asked: Asked,
     units: Vec<String>,
     series: Rc<Vec<Series>>,
+    /// Why there are no curves of the model as it is.
+    failed: Option<String>,
     progress: Step,
     /// The last step, when the fit has ended.
     done: Option<Rc<Step>>,
@@ -313,7 +317,11 @@ impl FitView {
         self.trials = trials.into_iter().map(sheet).collect();
         let open = std::mem::take(&mut self.tables);
         for (name, own) in open.iter() {
-            self.place(name, own);
+            if let Ok(Some(file)) = self.named(name)
+                && (file == name || self.tables.get(&file).is_none())
+            {
+                self.tables.insert(file, own.clone());
+            }
         }
         self.read = String::new();
         (self.picking, self.refused) = (None, None);
@@ -332,43 +340,59 @@ impl FitView {
         cx.notify();
     }
 
-    /// Gives a table to all trials that name it. The result is whether there is one.
-    fn place(&mut self, name: &str, own: &Shape) -> bool {
-        let is_exact = self.trials.iter().any(|trial| trial.own.file == name);
-        let mut found = false;
-        for trial in &mut self.trials {
-            let file = &trial.own.file;
-            if file == name || !is_exact && last(file) == last(name) {
-                self.tables.insert(file.clone(), own.clone());
-                trial.table = None;
-                found = true;
-            }
+    /// The name that trials have for a table, if there is one. The error is that several
+    /// could mean it.
+    fn named(&self, name: &str) -> Result<Option<String>, String> {
+        let files = || self.trials.iter().map(|own| &own.own.file);
+        if files().any(|own| own == name) {
+            return Ok(Some(name.to_owned()));
         }
-        found
+        let mut found: Vec<&String> = files().filter(|own| is_same(own, name)).collect();
+        found.dedup();
+        match &found[..] {
+            [] => Ok(None),
+            [one] => Ok(Some((*one).clone())),
+            [one, other, ..] => Err(format!(
+                "{name} can be {one} and {other}. Open a zip file with their folders and the \
+                 question"
+            )),
+        }
     }
 
-    /// Takes tables that somebody has opened. Those that no trial names become trials.
+    /// Takes tables that somebody has opened. Those that no trial names become trials. After
+    /// an error, everything is as before.
     pub fn take_tables(
         &mut self,
         tables: Given,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<(), String> {
-        let new: usize = tables.iter().map(|own| own.1.len()).sum();
-        if self.tables.size() + new > LARGEST {
-            let (size, most) = ((self.tables.size() + new).div_ceil(1 << 20), LARGEST >> 20);
+        let mut new = Shapes::default();
+        for (name, bytes) in tables {
+            let file = self.named(&name)?.unwrap_or(name);
+            if new.get(&file).is_some() {
+                return Err(format!("Two of these files are the table {file}"));
+            }
+            new.insert(file, Shape::new(bytes));
+        }
+        // Another table with the same name comes in place of the first one.
+        let all = self.tables.with(&new);
+        if all.size() > LARGEST {
+            let (size, most) = (all.size().div_ceil(1 << 20), LARGEST >> 20);
             return Err(format!(
                 "The tables have {size} MB, and the editor takes {most} MB. The command \
                  `rustscape fit MODEL --problem FILE` has no such limit"
             ));
         }
-        for (name, bytes) in tables {
-            let own = Shape::new(bytes);
-            if !self.place(&name, &own) {
-                let trial =
-                    Trial::new(&name).map(&mut |text: &String| Self::field(text, window, cx));
-                self.trials.push(Sheet { own: trial, table: None, more: false });
-                self.place(&name, &own);
+        self.tables = all;
+        for (name, _) in new.iter() {
+            let mut is_named = false;
+            for own in self.trials.iter_mut().filter(|own| own.own.file == name) {
+                (own.table, is_named) = (None, true);
+            }
+            if !is_named {
+                let own = Trial::new(name).map(&mut |text: &String| Self::field(text, window, cx));
+                self.trials.push(Sheet { own, table: None, more: false });
             }
         }
         self.read = String::new();
@@ -466,8 +490,8 @@ impl FitView {
     /// Forgets the answer if it is not about what is seen now.
     fn verify(&mut self, cx: &mut Context<Self>) {
         if self.fit.as_ref().is_some_and(|own| own.asked != self.asked(cx)) {
+            self.gone = self.fit.as_ref().is_some_and(|own| own.trouble.is_none());
             self.leave(cx);
-            self.gone = true;
         }
     }
 
@@ -650,9 +674,11 @@ impl FitView {
         let mut texts = texts.written(&|_| None).columns;
         let mut columns = Vec::new();
         for column in table.columns.iter().take(COLUMNS) {
-            let found = texts.iter().enumerate().find_map(|(number, own)| {
-                Some((number, Use::read(own, &column.key, &column.title)?))
-            });
+            // A name of several columns is none of them.
+            let is_one = table.columns.iter().filter(|own| own.title == column.title).count() < 2;
+            let title = if is_one { &column.title } else { &column.key };
+            let found = (texts.iter().enumerate())
+                .find_map(|(number, own)| Some((number, Use::read(own, &column.key, title)?)));
             let own = match found {
                 Some((number, own)) => {
                     texts.remove(number);
@@ -697,7 +723,7 @@ impl FitView {
         if self.is_fitting() {
             return;
         }
-        (self.wants, self.refused, self.gone) = (None, self.trouble.clone(), false);
+        (self.wants, self.refused, self.gone) = (None, None, false);
         cx.notify();
         if self.trouble.is_some() {
             return;
@@ -745,6 +771,7 @@ impl FitView {
             asked,
             units: Vec::new(),
             series: Rc::default(),
+            failed: None,
             progress: Step::default(),
             done: None,
             trouble: None,
@@ -772,7 +799,7 @@ impl FitView {
     fn begun(&mut self, answer: Option<String>, cx: &mut Context<Self>) -> bool {
         let Some(step) = self.step(answer, cx) else { return false };
         if let Some(own) = &mut self.fit {
-            (own.units, own.series) = (step.units, Rc::new(step.series));
+            (own.units, own.series, own.failed) = (step.units, Rc::new(step.series), step.failed);
         }
         true
     }

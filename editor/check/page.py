@@ -1908,7 +1908,7 @@ def compare(question, said):
 
 
 # The view of fits: its button, and what is always at the same place in it.
-FIT, PASTE, BEGIN_FIT, END_FIT, SAVE_FIT = (966, 22), (906, 68), (961, 68), (1107, 68), (1293, 68)
+FIT, PASTE, BEGIN_FIT, COMPARE_FIT, END_FIT, SAVE_FIT = (966, 22), (906, 68), (961, 68), (1018, 68), (1107, 68), (1293, 68)
 # In a view with one table and no answer: what its columns are, and the button for a parameter.
 FIRST_COLUMN, SECOND_COLUMN, THIRD_COLUMN, THIRD_UNIT, ADD_UNKNOWN = (900, 202), (900, 256), (900, 310), (1365, 310), (1380, 346)
 # The lowest value of the first parameter then, and the button below a pasted table.
@@ -2064,6 +2064,12 @@ def fit(visit):
     wanted = {"vary": ["tau = 1 .. 60 min"], "trials": [trial]}
     own.wait(lambda: own.question() == wanted, f"another question: {own.question()}", 20)
     assert own.acts("check")[-1][1]["trials"] == [{"columns": [None] * 3, "rest": None}], own.acts("check")[-1]
+    # First only the curves of the model as it is, which nobody fits.
+    mouse.click(*COMPARE_FIT)
+    own.wait(lambda: own.acts("drop"), "nothing was compared")
+    begun = own.acts("begin")[-1][1]
+    assert begun["series"][0]["before"][0] == 90 and begun["failed"] is None and not own.acts("advance"), begun
+    visit.picture("m3-compared")
     answer = own.begin("m3-tea")
     own.same("tea", tea, {"measured.csv": table}, answer)
     assert "1 missing" in answer["text"], answer["text"]

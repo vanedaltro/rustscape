@@ -113,7 +113,9 @@ pub fn chart(
             let below = point(at, area.bottom() + px(9.0));
             label(&text, below, Place::Middle, 10.0, soft, window, cx);
         }
-        for own in ticks(low, high, f64::from(f32::from(area.size.height)) / 30.0) {
+        // The small chart needs more than one, or nobody knows how large its values are.
+        let apart = if kind == Kind::Rest { 16.0 } else { 30.0 };
+        for own in ticks(low, high, f64::from(f32::from(area.size.height)) / apart) {
             let at = place((span.0, own));
             window.paint_quad(fill(Bounds::new(at, size(area.size.width, px(1.0))), grid));
             let beside = at - point(px(6.0), px(0.0));

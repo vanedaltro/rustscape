@@ -242,7 +242,7 @@ impl FitView {
         let mut others = Vec::new();
         for (number, choice) in ["dates", "clock"].into_iter().enumerate() {
             let Some(value) = given.and_then(|own| own.get(choice)?.as_str()) else { continue };
-            let own = Button::new(id("other", trial, number))
+            let own = Button::new(id("reading", trial, number))
                 .xsmall()
                 .icon(IconName::Close)
                 .label(format!("{choice}: {value}"))
@@ -506,8 +506,15 @@ impl FitView {
                 }
             }
         }
-        for own in &own.others {
-            all.push(note(format!("As in the file: {own}"), cx).into_any_element());
+        for (k, own) in own.others.iter().enumerate() {
+            let remove = Button::new(id("other", number, k))
+                .ghost()
+                .xsmall()
+                .icon(IconName::Close)
+                .accessibility_label("Leave this line out")
+                .on_click(pressed(cx, Box::new(move |own, _, cx| own.remove_other(number, k, cx))));
+            let text = note(format!("As in the file: {own}"), cx);
+            all.push(h_flex().gap_2().child(text).child(remove).into_any_element());
         }
         // Nobody has made a mistake yet if nobody has said anything.
         let is_new = own.others.is_empty()
@@ -536,6 +543,16 @@ impl FitView {
                 cx.emit(Wish::Table(name.clone(), bytes.clone()));
             }),
         )))
+    }
+
+    /// Leaves out a line of the question that is about no column that is shown.
+    pub(super) fn remove_other(&mut self, trial: usize, number: usize, cx: &mut Context<Self>) {
+        if let Some(own) = self.trials.get_mut(trial)
+            && number < own.own.others.len()
+        {
+            own.own.others.remove(number);
+            self.changed(cx);
+        }
     }
 
     pub(super) fn remove_trial(&mut self, number: usize, cx: &mut Context<Self>) {

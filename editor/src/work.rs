@@ -333,7 +333,10 @@ fn unpacked(name: &str, bytes: Vec<u8>) -> Result<Given, String> {
     };
     let inside = without_folder(inside);
     if inside.is_empty() {
-        return Err(format!("{name} has no file whose name ends in .scape, and no CAD file"));
+        return Err(format!(
+            "{name} has no file whose name ends in .scape, no CAD file, and no table with a \
+             question about it"
+        ));
     }
     Ok(inside)
 }

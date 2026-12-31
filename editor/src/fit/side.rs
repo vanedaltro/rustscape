@@ -128,7 +128,6 @@ impl FitView {
         let mut all: Vec<AnyElement> = wrong
             .map(|own| div().text_color(danger).child(own.clone()).into_any_element())
             .collect();
-        all.dedup_by_key(|_| self.trouble == self.refused);
         if self.wants.is_some() {
             all.push(note("Reading the model and the tables", cx).into_any_element());
         }
@@ -175,6 +174,10 @@ impl FitView {
     /// The curves of all variables that were measured.
     fn curves(own: &Fit, cx: &Context<Self>) -> Vec<AnyElement> {
         let mut all = Vec::new();
+        if let Some(why) = &own.failed {
+            let text = format!("The model as it is has no curves. {why}");
+            all.push(div().text_color(cx.theme().danger).child(text).into_any_element());
+        }
         let is_one = own.asked.trials < 2;
         let mut last = None;
         for (number, series) in own.series.iter().enumerate().take(CHARTS) {

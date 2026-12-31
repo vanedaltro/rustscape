@@ -159,7 +159,8 @@ impl Helper {
             Event::Broken(trouble) => {
                 if trouble.ended {
                     self.engine = None;
-                    if !self.given.is_empty() {
+                    // A fit is about its tables, and says nothing without them.
+                    if !self.given.is_empty() && self.kind != Kind::Fit {
                         self.refused = Some(self.given.clone());
                     }
                 }
@@ -175,7 +176,8 @@ impl Helper {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::{Check, Drawing, Subject, read_answer};
+    use crate::document::Shape;
+    use crate::engine::{Check, Drawing, Subject, Trouble, read_answer};
     use gpui::{AppContext as _, TestAppContext};
 
     fn subject(text: &str) -> Subject {
@@ -202,6 +204,19 @@ mod tests {
             queue.answered(number, String::new());
         }
         assert_eq!(order, [4, 3]);
+    }
+
+    #[gpui::test]
+    fn only_a_fit_keeps_the_files_with_which_an_engine_ended(cx: &mut TestAppContext) {
+        for (kind, is_without) in [(Kind::Usual, true), (Kind::Fit, false)] {
+            let helper = cx.new(|_| Helper::of_kind(kind, 0));
+            helper.update(cx, |own, cx| {
+                own.given.insert("a.csv".to_owned(), Shape::new(b"t\n1\n".to_vec()));
+                let trouble = Trouble { ended: true, ..Trouble::default() };
+                own.hear(Event::Broken(trouble), cx);
+                assert_eq!((own.is_without_shapes(), own.trouble().is_some()), (is_without, true));
+            });
+        }
     }
 
     #[gpui::test]

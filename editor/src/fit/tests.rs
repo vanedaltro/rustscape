@@ -337,3 +337,155 @@ fn a_pasted_table_is_read_and_a_fit_can_be_ended(cx: &mut TestAppContext) {
     });
     assert!(desk.fit().text.contains("hide each other"));
 }
+
+const TWICE: &str = r#"{"vary": ["R = 1 .. 100 K/W"], "trials": [
+    {"file": "one/log.csv", "columns": ["time = time_s in s", "surface = surface_degC in degC"]},
+    {"file": "two/log.csv", "columns": ["time = time_s in s", "surface = surface_degC in degC"]}]}"#;
+
+#[gpui::test]
+fn a_table_goes_only_to_the_trial_that_means_it(cx: &mut TestAppContext) {
+    let mut desk = open(cx);
+    desk.model(COOLING);
+    desk.fitter(|own, window, cx| own.take(TWICE, window, cx).unwrap());
+    let mut take = |files: &[(&str, &str)]| {
+        desk.fitter(|own, window, cx| {
+            let taken = own.take_tables(given(files), window, cx);
+            let all = own.tables.iter().map(|own| (own.0.to_owned(), own.1.bytes().to_vec()));
+            (taken, all.collect::<Vec<_>>())
+        })
+    };
+    // Nobody knows which of them this is.
+    let (taken, all) = take(&[("log.csv", CELLS[0].1)]);
+    assert!(taken.unwrap_err().contains("one/log.csv and two/log.csv") && all.is_empty());
+    // Browsers say nothing about folders, so two files can have one name.
+    let (taken, all) = take(&[("new.csv", CELLS[0].1), ("new.csv", CELLS[1].1)]);
+    assert!(taken.unwrap_err().contains("new.csv") && all.is_empty());
+    let both = [("two/log.csv", CELLS[1].1), ("rest/one/log.csv", CELLS[0].1)];
+    let expected = given(&[("one/log.csv", CELLS[0].1), ("two/log.csv", CELLS[1].1)]);
+    assert_eq!(take(&both), (Ok(()), expected));
+    // One of another folder is another table.
+    let (taken, all) = take(&[("three/log.csv", CELLS[2].1)]);
+    assert_eq!((taken, all.len()), (Ok(()), 3));
+    assert_eq!(desk.fitter(|own, _, _| own.trials.len()), 3);
+}
+
+#[gpui::test]
+fn a_large_table_can_be_opened_again(cx: &mut TestAppContext) {
+    let mut desk = open(cx);
+    let large = |digit: u8| vec![("large.csv".to_owned(), vec![digit; LARGEST / 3 * 2])];
+    desk.fitter(|own, window, cx| {
+        own.take_tables(large(b'1'), window, cx).unwrap();
+        own.take_tables(large(b'2'), window, cx).unwrap();
+        assert_eq!((own.trials.len(), own.tables.size()), (1, LARGEST / 3 * 2));
+        let other = vec![("other.csv".to_owned(), vec![b'1'; LARGEST / 2])];
+        assert!(own.take_tables(other, window, cx).is_err());
+        assert_eq!(own.trials.len(), 1, "what does not fit changes nothing");
+        own.remove_trial(0, cx);
+    });
+}
+
+#[gpui::test]
+fn columns_with_one_name_are_never_chosen_silently(cx: &mut TestAppContext) {
+    let mut desk = open(cx);
+    desk.model(COOLING);
+    let question = r#"{"vary": ["R"], "trials": [{"file": "a.csv",
+        "columns": ["time = t", "surface = T"]}]}"#;
+    desk.drop_files(&[("a.json", question), ("a.csv", "t [s];T;T\n0;1;2\n1;3;4\n2;3;4\n")]);
+    desk.read_all();
+    desk.fitter(|own, _, cx| {
+        let trial = &own.trials[0].own;
+        let names = trial.columns.iter().map(|own| own.name.input.read(cx).value().to_string());
+        assert_eq!(names.collect::<Vec<_>>(), ["time", "", ""]);
+        assert_eq!(trial.others, ["surface = T"]);
+    });
+    desk.fit_is(|own, cx| own.mistakes(cx).1[0].1.is_some());
+    let why = desk.fitter(|own, _, cx| own.mistakes(cx).1[0].1.clone().unwrap());
+    assert!(why.contains("2 columns"), "{why}");
+    // Somebody can take the line away and choose a column.
+    desk.fit_drawn();
+    desk.fitter(|own, _, cx| {
+        own.remove_other(0, 0, cx);
+        assert!(own.trials[0].own.others.is_empty() && !own.file(cx).contains("= T"));
+    });
+}
+
+#[gpui::test]
+fn only_what_was_there_is_gone_and_a_failed_run_has_a_reason(cx: &mut TestAppContext) {
+    let mut desk = open(cx);
+    desk.model("component burst\n  parameters\n    k = {1, '1/s'};\n  end\n  variables\n    x = {value = 1, priority = priority.high};\n  end\n  equations\n    der(x) == k*x^2;\n  end\nend\n");
+    let question = r#"{"vary": ["k = 0.01 .. 2 1/s from 0.1 1/s"], "trials": [{"file": "a.csv",
+        "columns": ["time = t", "x = x"]}]}"#;
+    desk.drop_files(&[("a.json", question), ("a.csv", "t [s],x\n0,1\n1,1.11\n2,1.25\n3,1.43\n")]);
+    desk.read_all();
+    desk.fitter(|own, _, cx| own.begin(false, cx));
+    desk.fit_is(|own, _| own.fit.is_some() && !own.is_fitting());
+    let why = desk.fitter(|own, _, _| own.fit.as_ref().unwrap().failed.clone());
+    assert!(why.is_some_and(|own| own.contains("a.csv")));
+    desk.fit_drawn();
+    assert!((desk.fit().values[0].value - 0.1).abs() < 1e-3);
+    desk.fitter(|own, _, cx| {
+        own.trials[0].own.only_checks = true;
+        own.changed(cx);
+        assert!(own.fit.is_none() && own.gone);
+    });
+    // Without an answer, there is none that could be gone.
+    desk.fitter(|own, _, cx| own.begin(true, cx));
+    desk.fit_is(|own, _| own.fit.as_ref().is_some_and(|own| own.trouble.is_some()));
+    desk.fitter(|own, _, cx| {
+        own.trials[0].own.only_checks = false;
+        own.changed(cx);
+        assert!(own.fit.is_none() && !own.gone);
+    });
+    // What is said about a text with a mistake goes with it, so it is said only once.
+    desk.model("component burst\n  parameters\n    k = ;\n  end\nend\n");
+    desk.drop_files(&[("a.json", question), ("a.csv", "t [s],x\n0,1\n1,1.11\n")]);
+    desk.fitter(|own, _, cx| own.begin(true, cx));
+    desk.fit_is(|own, _| own.trouble.is_some() && own.wants.is_none());
+    desk.fitter(|own, _, cx| {
+        own.begin(true, cx);
+        assert_eq!(own.refused, None);
+    });
+}
+
+#[gpui::test]
+fn values_of_parts_and_temperatures_keep_their_units(cx: &mut TestAppContext) {
+    let mut desk = open(cx);
+    let text = "component charging
+  components
+    supply = foundation.electrical.sources.dc_voltage(v0 = {1, 'V'});
+    ground = foundation.electrical.elements.reference();
+    R = foundation.electrical.elements.resistor(R = {2, 'kOhm'});
+    C = foundation.electrical.elements.capacitor(c = {100, 'uF'}, vc = {value = {0, 'V'}, priority = priority.high});
+  end
+  connections
+    connect(supply.p, R.p);
+    connect(R.n, C.p);
+    connect(supply.n, C.n, ground.V);
+  end
+end
+";
+    let mut table = String::from("t [s],v [V]\n");
+    for k in 0..30 {
+        let time = 0.02 * f64::from(k);
+        writeln!(table, "{time:.2},{:.6}", 1.0 - (-time / 0.15).exp()).unwrap();
+    }
+    let parts = r#"{"vary": ["R.R = 0.1 .. 10 kOhm"], "trials": [{"file": "a.csv", "columns":
+        ["time = t", "C.v = v"]}]}"#;
+    let warm = r#"{"vary": ["start = 30 .. 50 degC"], "trials": [{"file": "a.csv", "columns":
+        ["time = time_s in s", "surface = surface_degC in degC"], "set": ["R = 17.2 K/W"]}]}"#;
+    for (text, question, table, before, unit, near) in [
+        (text, parts, &*table, "R = {2, 'kOhm'}", "kOhm", 1.5),
+        (COOLING, warm, CELLS[0].1, "start = {43, 'degC'}", "degC", 43.9),
+    ] {
+        desk.model(text);
+        desk.drop_files(&[("a.json", question), ("a.csv", table)]);
+        let value = desk.fit().values[0].value;
+        assert!((value / near - 1.0).abs() < 0.02, "{value}");
+        desk.fitter(|own, _, cx| own.write(cx));
+        desk.until(|own, _| own.now() != text && own.is_checked() && !own.is_changing());
+        let name = before.split(' ').next().unwrap();
+        assert_eq!(desk.now(), text.replace(before, &format!("{name} = {{{value}, '{unit}'}}")));
+        desk.undo();
+        assert_eq!(desk.now(), text);
+    }
+}
