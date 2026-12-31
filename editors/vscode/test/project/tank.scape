@@ -1,0 +1,8 @@
+component tank
+  variables
+    level = {value = {1, 'm'}, priority = priority.high};
+  end
+  equations
+    der(level) == {-1, 'mm/s'};
+  end
+end

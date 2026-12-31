@@ -74,6 +74,10 @@ impl Refusal {
     pub const INTERNAL: i32 = -32603;
     /// Nothing was asked for that is possible now.
     pub const FAILED: i32 = -32803;
+    /// Somebody gave the request up.
+    pub const CANCELLED: i32 = -32800;
+    /// A file changed, so that an answer would be about another one.
+    pub const CHANGED: i32 = -32801;
     /// The first request must be `initialize`.
     pub const NOT_READY: i32 = -32002;
     /// The server is about to end.

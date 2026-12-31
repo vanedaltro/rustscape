@@ -59,6 +59,29 @@ async function run() {
   await other.edit((edit) => edit.delete(new vscode.Range(word, word.translate(0, 1))));
   await until("that message to go", () => vscode.languages.getDiagnostics(compare).length === 0);
 
+  // A failed test stands at its limit until the file changes.
+  const tests = vscode.Uri.joinPath(folder, "tank.test.toml");
+  const limits = await vscode.workspace.openTextDocument(tests);
+  const third = await vscode.window.showTextDocument(limits);
+  const lenses = await until("commands above the tests", async () => {
+    const all = await vscode.commands.executeCommand("vscode.executeCodeLensProvider", tests, 10);
+    return all.length > 0 && all;
+  });
+  const { command } = lenses.find((own) => own.command.title.startsWith("Run test"));
+  const report = await vscode.commands.executeCommand(command.command, ...command.arguments);
+  assert.equal(report.failed, 1, report.text);
+  const [failed] = await until("the failure", () => {
+    const all = vscode.languages.getDiagnostics(tests);
+    return all.length > 0 && all;
+  });
+  assert.equal(failed.code, "failed-test");
+  assert.match(failed.message, /^wanted at least 0\.95 m, but got 0\.94 m/);
+  assert.equal(failed.range.start.line, find(limits, "level >=").line);
+  assert.equal((await vscode.commands.executeCommand("rustscape.runTestsOfFile")).failed, 1);
+  await third.edit((edit) => edit.insert(find(limits, "0.95"), "0.9 m # "));
+  await until("the failure to go", () => vscode.languages.getDiagnostics(tests).every((own) => own.code !== "failed-test"));
+  await vscode.commands.executeCommand("undo");
+
   // The folder names a library of native code in its settings, without effect.
   const settings = vscode.workspace.getConfiguration("rustscape");
   assert.deepEqual(settings.get("osdiLibraries"), []);

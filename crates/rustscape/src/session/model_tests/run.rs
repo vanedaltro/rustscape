@@ -185,6 +185,8 @@ pub(super) struct Job<'a> {
     /// The line and column of the check whose curve somebody wants to see.
     pub wanted: Option<(u32, u32)>,
     pub curve: Option<TestCurve>,
+    /// Looks only for mistakes in the test and in the model, without a run.
+    pub dry: bool,
 }
 
 /// What a run needs.
@@ -244,7 +246,7 @@ impl<'a> Job<'a> {
         run: &'a mut TestRun,
     ) -> Self {
         let (keep, written, wanted, curve) = (Keep::Nowhere, None, None, None);
-        Self { bench, test, case, stop, thread: 0, run, keep, written, wanted, curve }
+        Self { bench, test, case, stop, thread: 0, run, keep, written, wanted, curve, dry: false }
     }
 
     pub fn work(&mut self) {
@@ -412,6 +414,9 @@ impl<'a> Job<'a> {
                 return Err(errors.into());
             }
         };
+        if self.dry {
+            return Ok(());
+        }
         let measures: Vec<Measure> = limits.iter().map(|own| own.limit.measure.clone()).collect();
         let is_variable = |name: &str| compiled.variables().iter().any(|own| own.name == name);
         let mut constant: Vec<String> = measures.iter().map(|own| own.variable.clone()).collect();

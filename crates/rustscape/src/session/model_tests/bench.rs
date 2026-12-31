@@ -162,6 +162,29 @@ impl TestBench {
         }
     }
 
+    /// Looks for mistakes in a test without running it: in the model, in values, in limits
+    /// and in curves, with the messages of [`run`](Self::run). There are none for a test
+    /// that wants an error, since its mistakes can be what it wants. What only a run can
+    /// find, such as a missing stored curve, is not said.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no test or no case with this position.
+    #[must_use]
+    pub fn check(&self, test: usize, case: Option<usize>) -> Vec<Diagnostic> {
+        let test = &self.file.tests[test];
+        if test.error.is_some() {
+            return Vec::new();
+        }
+        let case = case.map(|case| &test.cases[case]);
+        let mut run = TestRun::new(test, case.map(|case| &*case.name));
+        let stop = Stop::default();
+        let mut job = Job::new(self, test, case, &stop, &mut run);
+        job.dry = true;
+        job.work();
+        run.messages
+    }
+
     /// What the limits and curves of a test can be about: the variables, inputs and
     /// parameters of its component with their units.
     ///

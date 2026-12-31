@@ -151,12 +151,27 @@ impl Client {
 
     /// The whole answer to a request.
     pub fn answer(&mut self, method: &str, params: Value) -> Value {
+        let id = self.ask(method, params);
+        self.answer_to(id)
+    }
+
+    /// Sends a request without waiting, and gives its number.
+    pub fn ask(&mut self, method: &str, params: Value) -> u64 {
         self.requests += 1;
         let id = self.requests;
         self.send(&json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }));
+        id
+    }
+
+    pub fn answer_to(&mut self, id: u64) -> Value {
+        self.until(|message| message["id"] == id && message.get("method").is_none())
+    }
+
+    /// Waits for a message.
+    pub fn until(&mut self, fits: impl Fn(&Value) -> bool) -> Value {
         loop {
             let message = self.next();
-            if message["id"] == id && message.get("method").is_none() {
+            if fits(&message) {
                 return message;
             }
         }

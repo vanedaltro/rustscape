@@ -13,6 +13,7 @@ use rustscape::step::Vocabulary;
 use rustscape::{Diagnostic, Guest, Origin, Severity};
 use serde_json::Value;
 
+use crate::bench::{is_stored, is_test};
 use crate::jobs::{Done, Job, LARGEST, Read, Reading, WHOLE};
 use crate::parts::{Parts, Unit};
 use crate::report::Reporter;
@@ -108,6 +109,9 @@ pub struct Project {
     /// How often all files were read. The numbers of results begin anew with it,
     /// so the result of a job counts only if this is still the same.
     pub loads: u64,
+    /// How often a model, a stored curve or a package has changed. What tests found
+    /// before is old then.
+    pub edits: u64,
     /// The files with all changes.
     pub files: Snapshot,
     /// The texts in the editor, which count more than the stored ones.
@@ -133,6 +137,16 @@ pub struct Project {
 /// Whether a path is that of a file that directories are searched for.
 fn is_model(path: &str) -> bool {
     is_scape(path) || is_program(path)
+}
+
+/// Whether the results of tests can depend on a file.
+fn matters(path: &str) -> bool {
+    let name = Path::new(path).file_name().map(std::ffi::OsStr::to_string_lossy);
+    is_model(path)
+        || is_included(path)
+        || is_stored(path)
+        || Netlist::is_netlist(path)
+        || name.is_some_and(|name| name == "rustscape.toml" || name == "rustscape.lock")
 }
 
 /// Whether a path is that of a program or of a file that programs usually
@@ -198,6 +212,7 @@ impl Project {
         };
         self.changes += 1;
         self.loads += 1;
+        self.edits += 1;
         (self.stale, self.programs, self.wholes) = Default::default();
         (self.unreadable, self.failed) = Default::default();
         let mut programs = Vec::new();
@@ -283,8 +298,23 @@ impl Project {
 
     /// Takes the text that the editor shows.
     pub fn write(&mut self, path: &str, text: Text) {
+        let is_same = || self.text(path).is_some_and(|old| old.source() == text.source());
+        if matters(path) && !is_same() {
+            self.edits += 1;
+        }
         self.open.insert(path.to_owned(), text.clone());
         self.enter(path, text);
+    }
+
+    /// The directories whose files make up the project.
+    #[must_use]
+    pub fn roots(&self) -> &[PathBuf] {
+        &self.settings.roots
+    }
+
+    /// All texts in the editor on which tests can depend.
+    pub fn open_texts(&self) -> impl Iterator<Item = (&String, &Text)> {
+        self.open.iter().filter(|(path, _)| matters(path) || is_test(path))
     }
 
     /// Goes back to the stored text.
@@ -323,11 +353,24 @@ impl Project {
     }
 
     fn reread_file(&mut self, path: &str) {
+        if self.open.contains_key(path) || !is_scape(path) {
+            self.edits += u64::from(matters(path) && !self.open.contains_key(path));
+            return self.reread_known(path);
+        }
+        let old = self.files.text(path);
+        self.reread_known(path);
+        let new = self.files.text(path);
+        if old.as_ref().map(Text::source) != new.as_ref().map(Text::source) {
+            self.edits += 1;
+        }
+    }
+
+    fn reread_known(&mut self, path: &str) {
         if self.settings.others().any(|other| other == Path::new(path)) {
             self.load(self.settings.clone());
             return;
         }
-        if self.open.contains_key(path) {
+        if self.open.contains_key(path) || is_test(path) || is_stored(path) {
             return;
         }
         self.unreadable.remove(path);
@@ -371,7 +414,9 @@ impl Project {
             self.files.files.set(path, text.source());
         } else {
             self.files.unsaved.insert(path.to_owned(), text);
-            self.touch_programs(path);
+            if !is_test(path) && !is_stored(path) {
+                self.touch_programs(path);
+            }
         }
     }
 
@@ -523,6 +568,9 @@ impl Project {
             return files.file(path).is_some()
                 && files.result(path).is_none()
                 && !self.failed.contains(path);
+        }
+        if is_test(path) {
+            return false;
         }
         let part_of = |key: &String| {
             key == path || self.files.programs.get(key).is_none_or(|p| p.texts.contains_key(path))

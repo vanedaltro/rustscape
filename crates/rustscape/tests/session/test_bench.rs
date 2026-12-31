@@ -215,3 +215,25 @@ fn names_of_a_model_are_known() {
         assert!(names.contains(&own), "{names:?}");
     }
 }
+
+#[test]
+fn a_check_finds_the_same_mistakes_without_a_run() {
+    let text = format!(
+        "{TESTS}[[test]]\nname = 'a value'\ncases = ['a: load = 1', 'b: lod = 1']\nlimits = ['T >= 0 K']\n"
+    );
+    let files = in_memory(&[("heater.scape", HEATER), ("heater.test.toml", &text)]);
+    let bench = TestBench::open("heater.test.toml", files.clone()).unwrap();
+    let mut count = 0;
+    for (test, case) in all(&bench) {
+        let run = bench.run(test, case, &Stop::default()).unwrap();
+        let found = bench.check(test, case);
+        // Stored curves are missing, which only a run sees, and errors can be wanted.
+        let is_mistake = run.checks.is_empty();
+        assert_eq!(found, if is_mistake { run.messages } else { Vec::new() }, "{test} {case:?}");
+        count += usize::from(is_mistake);
+    }
+    assert_eq!(count, 2);
+    let files = in_memory(&[("heater.test.toml", TESTS)]);
+    let bench = TestBench::open("heater.test.toml", files).unwrap();
+    assert_eq!(bench.check(0, Some(0))[0].code.as_deref(), Some("unknown-name"));
+}

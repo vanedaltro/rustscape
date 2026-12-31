@@ -11,6 +11,7 @@
 //! one. Names are followed on the syntax trees alone, so that files with
 //! mistakes have answers as well.
 
+mod bench;
 mod complete;
 mod format;
 mod hover;

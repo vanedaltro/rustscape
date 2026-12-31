@@ -84,6 +84,13 @@ pub struct ModelTest {
     pub message: Option<TestText>,
 }
 
+impl ModelTest {
+    /// The keys that only a test has.
+    pub const KEYS: &'static [&'static str] = &TEST_KEYS;
+    /// The keys that say how a test runs, in a test or for all of them.
+    pub const SETTINGS: &'static [&'static str] = &SETTING_KEYS;
+}
+
 /// The tests of a model, from a file such as `motor.test.toml` beside
 /// `motor.scape`. `docs/model-tests.md` describes the file.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -314,6 +321,10 @@ fn placed(file: &str, text: &str, (line, column): (u32, u32), mut own: Diagnosti
 }
 
 impl ModelTests {
+    /// The keys that stand before the first test, besides those of
+    /// [`ModelTest::SETTINGS`], which count for all tests there.
+    pub const KEYS: &'static [&'static str] = &FILE_KEYS;
+
     /// Reads a file with tests.
     ///
     /// # Errors
