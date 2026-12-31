@@ -131,6 +131,9 @@ enum Request {
     /// Asks why a run did what it did.
     #[cfg(feature = "why")]
     Why { action: crate::why::Action },
+    /// Runs the tests that stand beside models.
+    #[cfg(feature = "tests")]
+    Tests { action: crate::model_tests::Action },
     /// Asks about a radio circuit.
     #[cfg(feature = "radio")]
     Radio { action: crate::radio::Action },
@@ -259,6 +262,11 @@ pub struct Engine {
     pub(crate) fitting: Option<crate::fit::Fitting>,
     #[cfg(feature = "why")]
     pub(crate) asking: crate::why::Asking,
+    #[cfg(feature = "tests")]
+    pub(crate) testing: Option<crate::model_tests::Testing>,
+    /// Ends tests from another thread.
+    #[cfg(feature = "tests")]
+    pub(crate) stop: Option<rustscape::analysis::Stop>,
     /// The last state that repeats.
     #[cfg(feature = "radio")]
     pub(crate) state: Option<rustscape::session::SteadyState>,
@@ -316,6 +324,10 @@ impl Engine {
             fitting: None,
             #[cfg(feature = "why")]
             asking: crate::why::Asking::new(),
+            #[cfg(feature = "tests")]
+            testing: None,
+            #[cfg(feature = "tests")]
+            stop: None,
             #[cfg(feature = "radio")]
             state: None,
         }
@@ -438,6 +450,8 @@ impl Engine {
             Request::Fit { action } => self.fit(action),
             #[cfg(feature = "why")]
             Request::Why { action } => self.why(action),
+            #[cfg(feature = "tests")]
+            Request::Tests { action } => self.tests(action),
             #[cfg(feature = "radio")]
             Request::Radio { action } => self.radio(action),
         }
@@ -478,6 +492,19 @@ impl Engine {
             return Err(error.help("give it a time or a condition").into());
         }
         Ok((project, model))
+    }
+
+    /// A project with what the models of a page can use besides their own files, without
+    /// what these define themselves.
+    #[cfg(feature = "tests")]
+    pub(crate) fn library(&mut self, files: &Files) -> Project {
+        let mut project = Project::new();
+        project.use_words(self.editor.words());
+        let packed = self.packages.values().flatten();
+        for (path, text) in packed.filter(|own| !files.contains_key(own.0)) {
+            project.add_text(path, text);
+        }
+        project
     }
 
     /// The units that the text of a model has for parameters of its parts.

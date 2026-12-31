@@ -3,7 +3,8 @@
 
 use rustscape::analysis::Stop;
 use rustscape::session::{
-    FileReport, LimitAxis, Project, TestBench, TestFiles, TestReport, TestRun, TestStatus,
+    FileReport, LimitAxis, Project, TestBench, TestCheck, TestFiles, TestReport, TestRun,
+    TestStatus,
 };
 
 use super::model_tests::{Folder, HEATER};
@@ -25,6 +26,10 @@ fn all(bench: &TestBench) -> Vec<(usize, Option<usize>)> {
         cases.chain(own.cases.is_empty().then_some(None)).map(move |case| (test, case))
     });
     runs.collect()
+}
+
+fn place(check: &TestCheck) -> (u32, u32) {
+    (check.line, check.column)
 }
 
 fn report(bench: &TestBench) -> TestReport {
@@ -85,7 +90,8 @@ fn a_check_has_the_curve_that_it_is_about() {
     let stop = Stop::default();
     let run = bench.run(0, Some(1), &stop).unwrap();
     assert_eq!(run.messages[0].code.as_deref(), Some("no-stored-curve"));
-    let curve = |run: &TestRun, check: usize| bench.curve(0, Some(1), &run.checks[check], &stop);
+    let curve =
+        |run: &TestRun, check: usize| bench.curve(0, Some(1), place(&run.checks[check]), &stop);
     let limit = curve(&run, 0).unwrap().unwrap();
     assert_eq!(
         (&limit.check, limit.axis, &*limit.unit),
@@ -111,7 +117,7 @@ fn a_check_has_the_curve_that_it_is_about() {
     let bench = TestBench::open("heater.test.toml", files).unwrap();
     let run = bench.run(0, Some(1), &stop).unwrap();
     let check = run.checks.iter().find(|own| own.first.is_some()).unwrap();
-    let own = bench.curve(0, Some(1), check, &stop).unwrap().unwrap();
+    let own = bench.curve(0, Some(1), place(check), &stop).unwrap().unwrap();
     let stored = own.stored.unwrap();
     assert_eq!(
         (&own.check, stored.values[0], stored.near, stored.near_time),
@@ -127,15 +133,15 @@ fn what_has_no_curve_says_so() {
     let stop = Stop::default();
     let run = bench.run(4, None, &stop).unwrap();
     assert_eq!(run.status, TestStatus::Failed);
-    let error = bench.curve(4, None, &run.checks[0], &stop).unwrap_err();
+    let error = bench.curve(4, None, place(&run.checks[0]), &stop).unwrap_err();
     assert!(error.message().contains("`tau` does not change"), "{error}");
     let run = bench.run(3, None, &stop).unwrap();
-    let error = bench.curve(3, None, &run.checks[0], &stop).unwrap_err();
-    assert!(error.message().contains("`singular` has no curve"), "{error}");
+    let error = bench.curve(3, None, place(&run.checks[0]), &stop).unwrap_err();
+    assert!(error.message().contains("no curve for line 20"), "{error}");
     let stop = Stop::default();
     stop.stop();
     assert_eq!(bench.run(0, Some(0), &stop), None);
-    assert_eq!(bench.curve(4, None, &run.checks[0], &stop).unwrap(), None);
+    assert_eq!(bench.curve(4, None, place(&run.checks[0]), &stop).unwrap(), None);
 }
 
 #[test]

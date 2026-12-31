@@ -9,6 +9,10 @@ use super::file::{ModelTests, TestText};
 use crate::language::syntax::Profile;
 use crate::{Diagnostic, Origin};
 
+/// Whether there is a disk at all. In the engine for the pages there is none, and without
+/// this the compiler would keep the code that reads packages.
+const HAS_DISK: bool = !cfg!(all(target_family = "wasm", target_os = "unknown"));
+
 /// The files that tests need: those on the disk, or texts that a program has. An
 /// editor gives them the texts that nobody has saved yet.
 ///
@@ -112,7 +116,7 @@ impl TestFiles {
 
     /// Whether nothing is read from the disk.
     pub(super) fn is_in_memory(&self) -> bool {
-        self.base.is_some()
+        !HAS_DISK || self.base.is_some()
     }
 
     /// A path that can be compared with others.
@@ -123,14 +127,14 @@ impl TestFiles {
     pub(super) fn read(&self, path: &Path) -> io::Result<String> {
         match self.texts.get(&tidy(path)) {
             Some(text) => Ok(text.clone()),
-            None if self.base.is_some() => Err(io::ErrorKind::NotFound.into()),
+            None if self.is_in_memory() => Err(io::ErrorKind::NotFound.into()),
             None => std::fs::read_to_string(path),
         }
     }
 
     /// The files in a directory.
     pub(super) fn inside(&self, directory: &Path) -> Vec<PathBuf> {
-        if self.base.is_some() {
+        if self.is_in_memory() {
             let is_inside = |path: &&PathBuf| path.parent() == Some(directory);
             return self.texts.keys().filter(is_inside).cloned().collect();
         }

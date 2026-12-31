@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 
 use super::super::{Channel, CompileOptions, DesignCase, Error, Outcome, Project, find_package};
 use super::file::{ModelTest, ModelTests, TestCase, TestText, plain};
-use super::report::{TestCheck, TestRun};
+use super::report::TestRun;
 use super::run::{Job, about, wrong};
 use super::shown::TestCurve;
 use super::source::{Shortened, TestFiles};
@@ -126,8 +126,9 @@ impl TestBench {
         (!stop.is_stopped()).then_some((run, written))
     }
 
-    /// Runs a test once more to show the curve of a check that it gave, such as one
-    /// that failed. There is nothing if somebody stopped it.
+    /// Runs a test once more to show the curve of one of its checks, such as one that
+    /// failed. `place` is the line and the column of that [check](super::TestCheck). There is
+    /// nothing if somebody stopped it.
     ///
     /// # Errors
     ///
@@ -141,14 +142,14 @@ impl TestBench {
         &self,
         test: usize,
         case: Option<usize>,
-        check: &TestCheck,
+        place: (u32, u32),
         stop: &Stop,
     ) -> Outcome<Option<TestCurve>> {
         let test = &self.file.tests[test];
         let case = case.map(|case| &test.cases[case]);
         let mut run = TestRun::new(test, case.map(|case| &*case.name));
         let mut job = Job::new(self, test, case, stop, &mut run);
-        job.wanted = Some((check.line, check.column));
+        job.wanted = Some(place);
         job.work();
         let curve = job.curve.take();
         if stop.is_stopped() {
@@ -157,7 +158,7 @@ impl TestBench {
         match curve {
             Some(own) => Ok(Some(own)),
             None if !run.messages.is_empty() => Err(run.messages.into()),
-            None => Err(wrong(format!("`{}` has no curve", check.text))),
+            None => Err(wrong(format!("there is no curve for line {}", place.0))),
         }
     }
 
