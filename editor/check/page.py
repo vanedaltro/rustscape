@@ -659,6 +659,10 @@ def fields(visit):
         new = f"{value * (2 if value.is_integer() else 1.01):.6g}"
         keys.type(new)
         keys.press("Enter")
+        # The last change was the new part, until the page has passed on the value.
+        end = time.perf_counter() + 30
+        while visit.answers("change")[-1][0]["action"].get("parameter") != parameter and time.perf_counter() < end:
+            page.wait_for_timeout(20)
         visit.settle()
         answer = visit.answers("change")[-1]
         assert answer[0]["action"].get("parameter") == parameter, (name, parameter, answer[0]["action"])
@@ -1353,6 +1357,24 @@ def live(visit):
     assert visit.last("results")[0]["why"] == "asked"
 
 
+def open_part(visit, place, is_open):
+    """Opens a part with a double click.
+
+    gpui compares the times at which it hears of the clicks. On a busy computer more than its 0.4 s can be between
+    them, and they only select the part. Then somebody clicks again, and so does this.
+    """
+    for _ in range(5):
+        visit.settle()
+        visit.page.mouse.dblclick(*place)
+        end = time.perf_counter() + 10
+        while time.perf_counter() < end:
+            if is_open():
+                return
+            visit.page.wait_for_timeout(50)
+        print("  a double click only selected the part")
+    raise AssertionError("no double click opened the part")
+
+
 def parts(visit):
     """A part is opened and changed, one of a package becomes an own one, and all of it is one history."""
     page, mouse, keys = visit.page, visit.page.mouse, visit.page.keyboard
@@ -1362,8 +1384,8 @@ def parts(visit):
     stop_after(visit, "1 s")
     current = lambda results: next(own["last"] for own in results["columns"] if own["name"] == "inside.lamp.i")
     assert abs(current(visit.run("results")) - 2) < 1e-9
-    mouse.dblclick(*INSIDE)
-    visit.reads(CHAMBER.__eq__)
+    open_part(visit, INSIDE, lambda: visit.text() == CHAMBER)
+    visit.settle()
     visit.picture("p1-inside")
     lamp = next(own for own in visit.answers("sheet")[-1][1]["sheet"]["blocks"] if own["name"] == "lamp")
     assert lamp["fixed"] is None, lamp
@@ -1387,8 +1409,8 @@ def parts(visit):
     mouse.click(*BACK)
     visit.reads(ROOM.__eq__)
 
-    mouse.dblclick(*PACK)
-    visit.until("seen.said.some((own) => own.request?.includes('\"component\":\"battery.packs.module\"'))")
+    asked = "seen.said.some((own) => own.request?.includes('\"component\":\"battery.packs.module\"'))"
+    open_part(visit, PACK, lambda: page.evaluate(asked))
     visit.settle()
     visit.picture("p3-library")
     mouse.click(*COPY)
