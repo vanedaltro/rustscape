@@ -312,7 +312,7 @@ If no design keeps all limits, the answer is the one that comes closest, with th
 
 ## Parameters from measurements
 
-`rustscape fit` finds the values of parameters with which a model follows measurements, and says how certain they are. [A tutorial](tutorial/measurement.md) does this with a public measurement of battery cells. Here a spreadsheet has written the temperatures of a pot of tea and of the room, with decimal commas and one gap:
+`rustscape fit` finds the values of parameters with which a model follows measurements, and says how certain they are. [A tutorial](tutorial/measurement.md) does this with a public measurement of battery cells, and the [model editor](model-editor.md#fit-to-measurements) has the same with curves and without a command. Here a spreadsheet has written the temperatures of a pot of tea and of the room, with decimal commas and one gap:
 
 ```csv
 Zeit (min);Tee (°C);Raum
