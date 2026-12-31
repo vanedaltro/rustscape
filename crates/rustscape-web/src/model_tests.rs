@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use rustscape::Diagnostic;
 use rustscape::analysis::Stop;
 use rustscape::session::{
-    FileReport, Outcome, TestBench, TestCheck, TestCurve, TestFiles, TestRun,
+    Channel, FileReport, Outcome, TestBench, TestCheck, TestCurve, TestFiles, TestRun,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -37,6 +37,9 @@ enum Act {
     Update,
     /// Runs a test once more and gives the curve that the check at a place is about.
     Curve,
+    /// Writes a first file with a test for a component, which the model passes as it is.
+    /// The answer has its `text`.
+    First,
     /// Forgets the files.
     Drop,
 }
@@ -46,7 +49,7 @@ enum Act {
 #[serde(deny_unknown_fields)]
 pub struct Action {
     act: Act,
-    /// All files by their paths, for [`Act::Open`].
+    /// All files by their paths, for [`Act::Open`] and [`Act::First`].
     #[serde(default)]
     files: Files,
     /// The path of a file with tests.
@@ -59,6 +62,14 @@ pub struct Action {
     /// The line and the column of a check.
     #[serde(default)]
     place: (u32, u32),
+    /// For [`Act::First`]: the full name of the component, when its runs end, and the
+    /// variables that somebody looks at.
+    #[serde(default)]
+    component: String,
+    #[serde(default)]
+    stop: String,
+    #[serde(default)]
+    names: Vec<String>,
 }
 
 /// The files of a project with tests.
@@ -215,6 +226,55 @@ fn curve(own: &TestCurve) -> Value {
     })
 }
 
+/// A number with two digits that is above another one by about a tenth.
+fn above(value: f64) -> f64 {
+    let own = if value == 0.0 { 1.0 } else { value + 0.1 * value.abs() };
+    format!("{own:.1e}").parse().unwrap_or(own)
+}
+
+/// A file with one test, whose limits are these.
+fn written(component: &str, stop: &str, limits: &[String]) -> String {
+    let word = |own: &str| Value::from(own).to_string();
+    let limits: Vec<String> = limits.iter().map(|own| format!("  {},\n", word(own))).collect();
+    format!(
+        "component = {}\nstop = {}\n\n[[test]]\nname = \"stays in its limits\"\nlimits = [\n{}]\n",
+        word(component),
+        word(stop),
+        limits.concat()
+    )
+}
+
+/// The first test of a model. Its limits are a little above what comes now.
+fn first(files: &TestFiles, component: &str, stop: &str, names: &[String]) -> Outcome<Value> {
+    const PATH: &str = "first.test.toml";
+    let open = |limits: &[String]| {
+        let mut files = files.clone();
+        files.insert(PATH, written(component, stop, limits));
+        TestBench::open(PATH, files)
+    };
+    let known = open(&["max(x) <= 0".to_owned()])?.names(0)?;
+    let is_wanted = |own: &&Channel| names.contains(&own.name);
+    let mut wanted: Vec<&Channel> = known.iter().filter(is_wanted).take(2).collect();
+    if wanted.is_empty() {
+        wanted = known.iter().take(5).collect();
+    }
+    let limit = |own: &Channel, value: f64| {
+        let unit = if own.unit == "1" { String::new() } else { format!(" {}", own.unit) };
+        format!("max({}) <= {value}{unit}", own.name)
+    };
+    let limits: Vec<String> = wanted.iter().map(|own| limit(own, 0.0)).collect();
+    let run = open(&limits)?.run(0, None, &Stop::default());
+    let run = run.ok_or_else(|| invalid("the test was stopped"))?;
+    let found = wanted.iter().zip(&run.checks);
+    let found = found.filter_map(|(own, check)| Some(limit(own, above(check.value?))));
+    let limits: Vec<String> = found.take(2).collect();
+    if limits.is_empty() {
+        let none = || invalid("the model has no variable for a first limit");
+        return Err(if run.messages.is_empty() { none() } else { run.messages.into() });
+    }
+    Ok(json!({"ok": true, "text": written(component, stop, &limits)}))
+}
+
 impl Engine {
     /// Ends tests from another thread, also in the middle of one, for as long as this
     /// engine lives. A page ends the whole engine instead.
@@ -224,8 +284,8 @@ impl Engine {
     }
 
     pub(crate) fn tests(&mut self, action: Action) -> Outcome<Value> {
-        let Action { act, files, path, test, case, place } = action;
-        if matches!(act, Act::Open) {
+        let Action { act, files, path, test, case, place, component, stop, names } = action;
+        if matches!(act, Act::Open | Act::First) {
             // The memory of the last ones is needed.
             self.testing = None;
             let mut own = TestFiles::in_memory(self.library(&files));
@@ -233,6 +293,9 @@ impl Engine {
                 files.keys().filter(|own| has_tests(own)).map(|own| (own.into(), own)).collect();
             for (path, text) in &files {
                 own.insert(path, text);
+            }
+            if matches!(act, Act::First) {
+                return first(&own, &component, &stop, &names);
             }
             let own =
                 Testing { files: own, bench: None, stop: self.stop.clone().unwrap_or_default() };

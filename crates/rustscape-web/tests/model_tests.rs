@@ -237,6 +237,27 @@ fn water_has_tests_too() {
 }
 
 #[test]
+fn the_first_test_of_a_model_passes() {
+    let mut engine = Engine::new();
+    let first = |engine: &mut Engine, text: &str, names: &[&str]| {
+        let action = json!({"act": "first", "files": {"heater.scape": text},
+            "component": "heater", "stop": "3 s", "names": names});
+        ask(engine, &action)
+    };
+    for names in [&["T"][..], &[]] {
+        let own = first(&mut engine, HEATER, names);
+        let text = own["text"].as_str().unwrap_or_else(|| panic!("{own}"));
+        assert!(names.is_empty() || text.contains("  \"max(T) <= 45 degC\",\n"), "{text}");
+        let all = files(&[("heater.scape", HEATER), ("heater.test.toml", text)]);
+        let (_, _, runs) = same("first", &all);
+        assert_eq!(runs[0]["status"], "passed", "{text}{}", runs[0]);
+    }
+    let own = first(&mut engine, &HEATER.replace("late = 0", "late = 1 +"), &[]);
+    assert_eq!(own["ok"], false, "{own}");
+    assert!(own["messages"][0]["places"][0]["line"].is_u64(), "{own}");
+}
+
+#[test]
 fn many_tests_run_one_after_the_other() {
     let mut tests = "stop = '30 s'\n".to_owned();
     for own in 0..200 {
