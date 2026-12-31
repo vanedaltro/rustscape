@@ -277,3 +277,45 @@ fn two_hundred_tests_run_and_keys_choose_them(cx: &mut TestAppContext) {
     desk.cx.simulate_keystrokes("end escape");
     assert_eq!(desk.tested(|own, _, _| own.chosen.clone()), None);
 }
+
+#[gpui::test]
+fn a_question_about_the_old_list_is_about_the_same_test(cx: &mut TestAppContext) {
+    let mut desk = open(cx);
+    let one = |name: &str, most: u32| {
+        format!("[[test]]\nname = '{name}'\nlimits = ['max(T) <= {most} degC']\n")
+    };
+    let head = "component = 'heater'\nstop = '30 s'\n";
+    let first = [head, &one("a", 90), &one("b", 91), &one("c", 92)].concat();
+    let second = [head, &one("last", 40)].concat();
+    let files = [("heater.scape", HEATER), ("a.test.toml", &*first), ("b.test.toml", &*second)];
+    desk.open_tests(work(&files));
+    desk.view_is(|own| own.tests.len() == 4);
+    assert_eq!(desk.test(Which::All), ["failed"; 4]);
+    let last = ("b.test.toml".to_owned(), "last".to_owned());
+    let place =
+        |file: &str| Place { file: file.to_owned(), line: 1, column: 1, text: String::new() };
+    desk.tested(|own, _, cx| own.go(&place("a.test.toml"), cx));
+    desk.until(|own, _| own.is_test());
+    // Two tests go. Before the list is read again, somebody asks for a curve of a result
+    // that still counts.
+    desk.rewrite(&[one("b", 91), one("c", 92)].concat(), "");
+    let states = ["failed (old)", "failed (old)", "failed (old)", "failed"];
+    assert_eq!(desk.states(), states);
+    let report = desk.tested(|own, _, _| own.report());
+    assert_eq!(report.matches("this result is old").count(), 3, "{report}");
+    assert!(report.ends_with("4 tests: 0 passed, 4 failed (3 old)\n"), "{report}");
+    desk.tested(|own, _, cx| own.select(Some(Chosen::Test(last.clone())), cx));
+    let curve = desk.curve();
+    assert_eq!((curve.limits[1], &*curve.name), (Some(40.0), "max(T) <= 40 degC"));
+    assert_eq!(desk.tested(|own, _, _| own.tests.len()), 2);
+}
+
+#[gpui::test]
+fn tests_with_one_title_have_their_own_results(cx: &mut TestAppContext) {
+    let mut desk = open(cx);
+    let tests = "stop = '30 s'\n[[test]]\nname = 'a / b'\nlimits = ['max(T) <= 80 degC']\n\
+         [[test]]\nname = 'a'\ncases = ['b: load = 0.5']\nlimits = ['max(T) <= 80 degC']\n";
+    desk.open_tests(work(&[("heater.scape", HEATER), ("heater.test.toml", tests)]));
+    desk.view_is(|own| own.tests.len() == 2);
+    assert_eq!(desk.test(Which::All), ["failed", "passed"]);
+}

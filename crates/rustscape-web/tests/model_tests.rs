@@ -353,3 +353,18 @@ fn damaged_and_missing_things_are_said_as_the_command_says_them() {
         "{own:?} {wanted:?}"
     );
 }
+
+#[test]
+fn libraries_in_the_project_count_as_for_the_command() {
+    let pair = "component pair\n components\n  a = heater;\n end\nend\n";
+    let test = "library = ['parts', 'parts/heater.scape']\n[[test]]\nname = 'a'\nlimits = ['max(a.T) <= 70 degC']\n";
+    let own = files(&[
+        ("parts/heater.scape", HEATER),
+        ("top/pair.scape", pair),
+        ("top/pair.test.toml", &test.replace("'parts", "'../parts")),
+        ("pair.scape", pair),
+        ("pair.test.toml", test),
+    ]);
+    let (report, _, _) = same("library", &own);
+    assert!(report.to_text().contains("2 tests: 0 passed, 2 failed"), "{}", report.to_text());
+}

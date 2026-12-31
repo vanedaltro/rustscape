@@ -119,7 +119,7 @@ A project without tests has the button **Add a first test**. It runs the model o
 - **Run all** runs every test; **Run** beside a file or a test runs only that. **Run what did not pass** appears after a failure. While tests run, the same button ends them, also in the middle of a long one.
 - The list says for each test whether it passed, failed, could not run, or did not run yet. Choose one to see its part of the report. A button such as **motor.test.toml line 9** goes to that line in the text: to a limit, a misspelt name or a mistake in the file.
 - A test that failed shows its curve. For a limit, a line shows the limit and a point the value that broke it. For a stored curve, you see the run, the stored curve with its tolerance, and where the run left it first and was farthest away. Other curves of the test have a button too.
-- A change of a model, of the tests or of a stored curve makes results old, and the list says so. No curve is shown for an old result. A change while tests run ends them.
+- A change of a model, of the tests or of a stored curve makes results old, and the list and the report say so. No curve is shown for an old result. A change while tests run ends them.
 
 Tests are edited as text. The buttons with lines open their file, and so does the menu above the diagram that also has your own components. There are no proposals for names in it yet.
 
@@ -127,7 +127,7 @@ Tests are edited as text. The buttons with lines open their file, and so does th
 
 Tests and stored curves belong to the project: the browser keeps them, and a file that you save is a `.zip` with them, in the folders that `rustscape test` expects. A link leaves them out, and the editor says so. To bring stored curves into a browser, open such a `.zip`, since a browser does not say in which folder a single file was. The program for the desktop reads the folder beside a file with tests that you open.
 
-The first run loads the engine for tests, which is the one for [Why](#why-a-curve-does-that). Tests run one after the other. In Chromium, Firefox and WebKit, the numbers were those of the command on the same computer, to the last digit. Between kinds of computers the last digits can differ; a test whose tolerances follow [the advice](model-tests.md#stored-curves) does not notice it. Tests in the editor cannot use `library` and `verilog`, and read only models in Scape.
+The first run loads the engine for tests, which is the one for [Why](#why-a-curve-does-that). Tests run one after the other. In Chromium, Firefox and WebKit, the numbers were those of the command on the same computer, to the last digit. Between kinds of computers the last digits can differ; a test whose tolerances follow [the advice](model-tests.md#stored-curves) does not notice it. Tests in the editor read only models in Scape, so they cannot use `verilog`, and `library` names only files and folders of the open project.
 
 ## Radio circuits
 

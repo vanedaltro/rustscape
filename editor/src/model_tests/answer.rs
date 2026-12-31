@@ -133,7 +133,11 @@ pub fn files(answer: &Value) -> Vec<Listed> {
         let path = text(&own["path"]);
         let mut tests = Vec::new();
         for (number, own) in (0..).zip(list(&own["tests"])) {
-            let mut add = |title: String, case: Option<u64>, stored: &Value| {
+            let mut add = |mut title: String, case: Option<u64>, stored: &Value| {
+                // `a / b` can be a test, or the case `b` of the test `a`.
+                if tests.iter().any(|own: &Test| own.title == title) {
+                    title = format!("{title} (line {})", spot(own).0);
+                }
                 let stored = stored.as_str().map(str::to_owned);
                 tests.push(Test {
                     path: path.clone(),

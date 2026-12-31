@@ -374,3 +374,25 @@ fn results_go_with_a_folder_that_disappears() {
     client.wait("only/a.test.toml", |_, list| list.is_empty());
     assert_eq!(client.end(), Some(0));
 }
+
+#[test]
+fn a_file_with_tests_is_no_program() {
+    let mut client = project("tests-questions");
+    client.open(FILE);
+    client.wait(FILE, |_, list| !list.is_empty());
+    for (word, number) in [("max(T)", 0), ("stop", 0), ("load", 1), ("error", 2)] {
+        let place = client.at(FILE, word, number);
+        for method in ["hover", "definition", "references", "prepareRename"] {
+            let mut place = place.clone();
+            place["context"] = json!({ "includeDeclaration": true });
+            let answer = client.answer(&format!("textDocument/{method}"), place)["result"].take();
+            let is_empty = answer.is_null() || answer.as_array().is_some_and(Vec::is_empty);
+            assert!(is_empty, "{method} {word}: {answer}");
+        }
+        let mut place = place.clone();
+        place["newName"] = "other".into();
+        let answer = client.answer("textDocument/rename", place);
+        assert!(answer["result"].is_null(), "{answer}");
+    }
+    assert_eq!(client.end(), Some(0));
+}

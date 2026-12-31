@@ -81,6 +81,13 @@ struct Ended {
     old: bool,
 }
 
+impl Ended {
+    /// A line for the report below a result that is old.
+    fn mark(&self) -> &'static str {
+        if self.old { "      this result is old, since a file changed after it\n" } else { "" }
+    }
+}
+
 /// Something that the engine has to do.
 #[derive(Clone, Debug, PartialEq)]
 enum Step {
@@ -480,8 +487,12 @@ impl TestsView {
     fn take(&mut self, listed: Vec<Listed>, cx: &App) {
         self.basis = self.wanted.clone();
         self.ready = true;
-        self.tests = listed.iter().flat_map(|own| own.tests.clone()).collect();
+        let tests = listed.iter().flat_map(|own| own.tests.clone()).collect();
+        let old = std::mem::replace(&mut self.tests, tests);
         self.listed = listed;
+        // What was asked for in the old list has another number now, or is gone.
+        let todo = std::mem::take(&mut self.todo);
+        self.todo = todo.into_iter().filter_map(|own| self.renumbered(own, &old)).collect();
         let tests = &self.tests;
         let is_there =
             |(path, title): &Key| tests.iter().any(|own| own.path == *path && own.title == *title);
@@ -502,6 +513,17 @@ impl TestsView {
         if std::mem::take(&mut self.then) {
             self.todo.push_back(Step::Choose(Which::All));
         }
+    }
+
+    /// A step for the present list that was meant for an old one.
+    fn renumbered(&self, step: Step, old: &[Test]) -> Option<Step> {
+        let new = |number: usize| self.number(&key(old.get(number)?));
+        Some(match step {
+            Step::Run(own) => Step::Run(new(own)?),
+            Step::Update(own) => Step::Update(new(own)?),
+            Step::Curve(own, spot) => Step::Curve(new(own)?, spot),
+            own => own,
+        })
     }
 
     fn end(&mut self, number: usize, answer: Answer) {
@@ -598,7 +620,8 @@ impl TestsView {
     /// The report of a file, as `rustscape test` gives it.
     fn report_of(&self, file: &Listed) -> String {
         let ended = file.tests.iter().filter_map(|own| self.ended.get(&key(own)));
-        ended.map(|own| &*own.answer.text).chain([&*file.text]).collect()
+        let lines = |own: &Ended| [own.answer.text.clone(), own.mark().to_owned()].concat();
+        ended.map(lines).chain([file.text.clone()]).collect()
     }
 
     /// How many tests passed, failed, could not run, and did not run yet.
@@ -623,6 +646,10 @@ impl TestsView {
         }
         if rest > 0 {
             text.push(format!(" ({rest} did not run yet)"));
+        }
+        let old = self.ended.values().filter(|own| own.old).count();
+        if old > 0 {
+            text.push(format!(" ({old} old)"));
         }
         text.concat()
     }
