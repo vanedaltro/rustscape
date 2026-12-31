@@ -172,6 +172,38 @@ fn texts_that_nobody_saved_count_more_than_files() {
 }
 
 #[test]
+fn unsaved_texts_count_whatever_the_way_to_the_models() {
+    let limit = "[[test]]\nname = 'a'\nlimits = ['max(T) <= 60 degC']\n";
+    let up = format!("models = '../models'\n{limit}");
+    let library = format!("component = 'heater'\nlibrary = ['../models/heater.scape']\n{limit}");
+    let folder = Folder::new(
+        "ways",
+        &[
+            ("models/heater.scape", HEATER),
+            ("tests/heater.test.toml", &up),
+            ("tests/other.test.toml", &library),
+            ("tests/cooler.test.toml", &up),
+        ],
+    );
+    let run = |files: &TestFiles, name: &str| {
+        let bench = TestBench::open(folder.0.join(name), files.clone()).unwrap();
+        bench.run(0, None, &Stop::default()).unwrap()
+    };
+    for name in ["tests/heater.test.toml", "tests/other.test.toml"] {
+        assert_eq!(run(&TestFiles::on_disk(), name).status, TestStatus::Failed);
+    }
+    let mut files = TestFiles::on_disk();
+    files.insert(folder.0.join("models/heater.scape"), HEATER.replace("80, 'K'", "8, 'K'"));
+    // This one is in no file yet.
+    let cooler = HEATER.replace("heater", "cooler").replace("80, 'K'", "8, 'K'");
+    files.insert(folder.0.join("models/cooler.scape"), cooler);
+    for name in ["tests/heater.test.toml", "tests/other.test.toml", "tests/cooler.test.toml"] {
+        let own = run(&files, name);
+        assert_eq!(own.status, TestStatus::Passed, "{own:?}");
+    }
+}
+
+#[test]
 fn names_begin_where_the_file_says_so() {
     let part = "component pair\n components\n  a = parts.heater;\n end\nend\n";
     let mut files = in_memory(&[

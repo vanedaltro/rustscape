@@ -325,3 +325,52 @@ fn names_and_keys_are_proposed() {
     assert!(found.contains(&"trapezoidal".to_owned()));
     assert_eq!(client.end(), Some(0));
 }
+
+#[test]
+fn tests_in_another_folder_see_the_models_as_they_are_written() {
+    let tests = "models = \"../models\"\nstop = \"30 s\"\n[[test]]\nname = \"cool\"\nlimits = [\"max(T) <= 80 degC\"]\n";
+    let files = [("models/heater.scape", HEATER), ("tests/heater.test.toml", tests)];
+    let mut client = start(Client::with_arguments(&Client::directory("tests-apart", &files), &[]));
+    let file = "tests/heater.test.toml";
+    client.open("models/heater.scape");
+    // Nobody saves this change.
+    client.change("models/heater.scape", 2, &HEATER.replace("load*80", "load*8"));
+    let answer = run(&mut client, &json!([]));
+    assert_eq!(answer["passed"], 1, "{answer}");
+    client.change("models/heater.scape", 3, &HEATER.replace("load*80", "lod*80"));
+    client.open(file);
+    let list = client.wait(file, |_, list| !list.is_empty());
+    assert_eq!(codes(&list), ["unknown-name"]);
+    // A run finds the same mistake, which is still said once.
+    let answer = run(&mut client, &json!([]));
+    assert_eq!(answer["broken"], 1, "{answer}");
+    let params = json!({ "textDocument": { "uri": client.uri(file) } });
+    client.request("textDocument/codeLens", params);
+    let (_, list) = &client.shown[&client.uri(file)];
+    assert_eq!(list.len(), 1, "{list:?}");
+    assert_eq!(client.end(), Some(0));
+}
+
+#[test]
+fn results_go_with_a_folder_that_disappears() {
+    let mut client = project("tests-folders");
+    let is_failed = |list: &[Value]| codes(list).contains(&"failed-test");
+    let gone = |client: &mut Client, path: &str| {
+        fs::remove_dir_all(client.directory.join(path)).unwrap();
+        // Editors tell only about the folder.
+        let changes = json!([{ "uri": client.uri(path), "type": 3 }]);
+        client.notify("workspace/didChangeWatchedFiles", json!({ "changes": changes }));
+    };
+    run(&mut client, &json!([]));
+    client.wait(FILE, |_, list| is_failed(list));
+    gone(&mut client, "heater.test");
+    client.wait(FILE, |_, list| !is_failed(list));
+    fs::create_dir_all(client.directory.join("only")).unwrap();
+    let alone = "component = \"foundation.electrical.elements.resistor\"\n[[test]]\nname = \"a\"\nlimits = [\"R <= 0 Ohm\"]\n";
+    fs::write(client.directory.join("only/a.test.toml"), alone).unwrap();
+    run(&mut client, &json!([]));
+    client.wait("only/a.test.toml", |_, list| !list.is_empty());
+    gone(&mut client, "only");
+    client.wait("only/a.test.toml", |_, list| list.is_empty());
+    assert_eq!(client.end(), Some(0));
+}

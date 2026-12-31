@@ -346,6 +346,8 @@ impl Project {
             for file in &files {
                 self.reread_file(file);
             }
+            // The curves of tests are in a folder such as `motor.test`.
+            self.edits += u64::from(directory.extension().is_some_and(|own| own == "test"));
         }
         if !is_directory {
             self.reread_file(path);

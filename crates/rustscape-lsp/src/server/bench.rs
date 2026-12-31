@@ -113,7 +113,9 @@ impl Server<'_> {
 
     /// Looks again at a file that changed outside of the editor.
     pub(super) fn reread(&mut self, path: &str) {
-        if is_test(path) && !self.documents.contains_key(path) {
+        // A folder that is gone says nothing about what was in it.
+        let went = self.tests.benches.forget_missing(path);
+        if went || is_test(path) && !self.documents.contains_key(path) {
             self.tests.end(|_| true, Why::Changed);
             self.tests.benches.forget(path);
         }

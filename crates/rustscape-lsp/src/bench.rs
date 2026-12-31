@@ -258,6 +258,15 @@ impl Benches {
         is_old
     }
 
+    /// The results of files below a folder that are not there any more are old. Says whether
+    /// there were some.
+    pub fn forget_missing(&mut self, folder: &str) -> bool {
+        let is_gone =
+            |path: &String| Path::new(path).starts_with(folder) && !Path::new(path).is_file();
+        let gone: Vec<String> = self.ended.keys().filter(|path| is_gone(path)).cloned().collect();
+        gone.iter().filter(|path| self.forget(path)).count() > 0
+    }
+
     /// Follows changes of models and curves, after which every result is old. Says whether
     /// some went, or nothing without a change.
     pub fn follow(&mut self, edits: u64) -> Option<bool> {

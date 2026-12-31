@@ -123,6 +123,19 @@ fn open_verilog(path: &Path) -> Outcome<()> {
     }
 }
 
+/// The path that a file has when somebody looks for it in `root`, which is a directory or
+/// a file. There are many ways to one file, such as `tests/../models/tank.scape`.
+fn below(root: &Path, path: &Path) -> Option<PathBuf> {
+    if path.starts_with(root) {
+        return Some(path.to_owned());
+    }
+    let whole = root.canonicalize().ok()?;
+    // The file itself is perhaps not there yet.
+    let own = path.parent()?.canonicalize().ok()?.join(path.file_name()?);
+    let rest = own.strip_prefix(whole).ok()?;
+    Some(if rest.as_os_str().is_empty() { root.to_owned() } else { root.join(rest) })
+}
+
 impl Project {
     /// A project with only the built-in library.
     #[must_use]
@@ -405,16 +418,27 @@ impl Project {
         self.forget();
     }
 
+    /// Gives the files the texts that count more than theirs.
     fn covered(&self, files: Files, libraries: &[PathBuf]) -> Files {
-        let roots = || self.paths.iter().chain(libraries);
-        let own = |own: &&(PathBuf, String)| roots().any(|root| own.0.starts_with(root));
-        let (old, new): (Vec<_>, Vec<_>) =
-            self.changed.iter().filter(own).partition(|(path, _)| path.is_file());
-        let name = |path: &Path| path.to_string_lossy().into_owned();
-        let files =
-            new.into_iter().fold(files, |files, (path, text)| files.source(name(path), text));
-        old.into_iter()
-            .fold(files, |files, (path, text)| files.with_text(&name(path), text).unwrap_or(files))
+        let mut files = files;
+        // New files first, since they need all files to be read again.
+        let mut old = Vec::new();
+        for (path, text) in &self.changed {
+            let roots = self.paths.iter().chain(libraries);
+            let mut names: Vec<PathBuf> = roots.filter_map(|root| below(root, path)).collect();
+            names.sort();
+            names.dedup();
+            let shown = |path: &PathBuf| path.to_string_lossy().into_owned();
+            if path.is_file() {
+                old.extend(names.iter().map(|own| (shown(own), text)));
+            } else if let Some(own) = names.first() {
+                files = files.source(shown(own), text);
+            }
+        }
+        old.into_iter().fold(files, |files, (path, text)| {
+            let new = files.with_text(&path, text);
+            new.unwrap_or(files)
+        })
     }
 
     /// Adds a simulation unit of FMI 2.0 or 3.0 as a component, which gets the
@@ -549,7 +573,7 @@ impl Project {
             .mechanics(self.words.clone());
         let files = self.paths.iter().chain(libraries).fold(files, Files::root);
         let files = self.texts.iter().fold(files, |files, (path, text)| files.source(path, text));
-        let files = self.covered(files, libraries);
+        let files = if HERE { self.covered(files, libraries) } else { files };
         let units = self.units.iter().filter(|_| HERE);
         let files = units.fold(files, |files, unit| {
             // The place in messages.
