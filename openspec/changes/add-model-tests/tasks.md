@@ -4,7 +4,7 @@
 
 - [x] 1.1 Add the file of tests with limits, cases, stored curves and wanted errors, with messages that name the line of a mistake
 - [x] 1.2 Add `rustscape test` with parallel runs, a choice by name, `--update` and exit codes, and verify it with tests that must fail
-- [ ] 1.3 Write results as JUnit XML and as notes for GitHub, and verify them in a workflow of this repository
+- [x] 1.3 Write results as JUnit XML and as notes for GitHub, and verify them in a workflow of this repository
 - [x] 1.4 Offer the tests in Rust and Python, and verify that they give the same results as the command
 
 ## 2. Changes
