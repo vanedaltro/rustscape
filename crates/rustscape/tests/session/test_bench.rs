@@ -104,6 +104,10 @@ fn a_check_has_the_curve_that_it_is_about() {
     assert!(limit.times.len() > 200 && limit.values[0] == 20.0);
     let time = curve(&run, 1).unwrap().unwrap();
     assert_eq!((time.axis, &*time.unit, &*time.check.unit), (LimitAxis::Time, "degC", "s"));
+    let (at, level) = time.point.unwrap();
+    assert!((at - run.checks[1].value.unwrap()).abs() < 1e-9 && (level - 60.0).abs() < 1e-9);
+    assert_eq!((time.limits, limit.limits), ((None, Some(5.0)), (None, Some(80.0))));
+    assert_eq!(limit.point.unwrap().1, value);
     assert!((time.level.unwrap() - 60.0).abs() < 1e-9 && time.check.upper == Some(5.0));
     assert_eq!(curve(&run, 2).unwrap().unwrap().axis, LimitAxis::Neither);
 

@@ -452,7 +452,7 @@ impl<'a> Job<'a> {
             let kept = own.limit.is_kept(compiled.inner(), reading.value, stop);
             let check = limit_check(own, *reading, kept);
             if self.is_wanted(own.place) {
-                self.curve = Some(shown::of_limit(own, &check, &names, &run)?);
+                self.curve = Some(shown::of_limit(own, (&check, reading.value), &names, &run)?);
             }
             checks.push(check);
         }

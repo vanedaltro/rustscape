@@ -49,14 +49,15 @@ use crate::engine::{
     Subject, read_answer,
 };
 use crate::scape;
-pub use files::File;
-pub use files::twice;
+pub use files::{File, TESTS, is_stored, twice};
 use files::{Jumps, Level, Stand, defining, innermost};
 pub use shapes::{LARGEST, Shape, Shapes, density, end, is_shape, named, plain};
 use span::Step;
 
 /// How long nobody may have typed before the text is looked at.
 const PAUSE: Duration = Duration::from_millis(300);
+/// Why a file with tests has no diagram.
+const UNDRAWN: &str = "This is a file of the tests, which has no diagram";
 /// The text of a new model.
 pub const EMPTY: &str = "component model\nend\n";
 
@@ -150,7 +151,7 @@ pub struct Document {
     now: String,
     version: u64,
     path: String,
-    /// All files of the model. That of the one in the text editor is `now`.
+    /// All files of the model and of its tests. That of the one in the text editor is `now`.
     files: Vec<File>,
     open: usize,
     levels: Vec<Level>,
@@ -297,11 +298,13 @@ impl Document {
 
     /// The texts of all files but one, by their paths.
     fn others_than(&self, number: usize) -> BTreeMap<String, String> {
-        let others = self.files().into_iter().enumerate().filter(|own| own.0 != number);
-        others.map(|(_, own)| (own.path, own.text)).collect()
+        let all = self.files.iter().enumerate();
+        let others = all.filter(|(at, own)| *at != number && own.is_model());
+        let text = |at| if at == self.open { &self.now } else { &self.files[at].text };
+        others.map(|(at, own)| (own.path.clone(), text(at).clone())).collect()
     }
 
-    /// All files of the model. The first one runs.
+    /// All files of the model, and those of its tests. The first one runs.
     pub fn files(&self) -> Vec<File> {
         let mut files = self.files.clone();
         files[self.open] = File { path: self.path.clone(), text: self.now.clone() };
@@ -316,7 +319,14 @@ impl Document {
 
     /// Whether somebody has changed the model since it was opened or saved.
     pub fn is_changed(&self) -> bool {
-        self.shapes != self.clean.1 || self.files() != self.clean.0
+        // Stored curves can be long, so nothing is copied for this.
+        self.shapes != self.clean.1
+            || self.files.len() != self.clean.0.len()
+            || self.files[self.open].path != self.clean.0[self.open].path
+            || self.now != self.clean.0[self.open].text
+            || self.files.iter().zip(&self.clean.0).enumerate().any(|(at, (own, clean))| {
+                at != self.open && own != clean
+            })
     }
 
     /// The CAD files of the model.
@@ -371,6 +381,17 @@ impl Document {
 
     /// Asks what is wrong with the text and what its diagram is.
     fn look(&mut self, cx: &mut Context<Self>) {
+        if !self.files[self.open].is_model() {
+            // The panel with the tests says what is wrong with it.
+            self.undrawn = Some((self.version, UNDRAWN.into()));
+            self.messages.clear();
+            self.checked = Some(self.version);
+            self.mark(cx);
+            cx.emit(News::Messages);
+            cx.emit(News::Diagram);
+            self.go_on(cx);
+            return;
+        }
         // A change through the diagram has brought the diagram along.
         if !self.is_current() {
             self.draw(cx);
@@ -508,7 +529,17 @@ impl Document {
 
     /// The names of the own components beside the model.
     pub fn own(&self) -> Vec<String> {
-        self.files().iter().skip(1).map(File::name).collect()
+        self.files.iter().skip(1).filter(|own| own.is_model()).map(File::name).collect()
+    }
+
+    /// The names of the files with tests, which can be opened in the same way.
+    pub fn tests(&self) -> Vec<String> {
+        self.files.iter().filter(|own| own.has_tests()).map(File::name).collect()
+    }
+
+    /// Whether the text editor has a file of the tests.
+    pub fn is_test(&self) -> bool {
+        !self.files[self.open].is_model()
     }
 
     /// The components whose diagrams can be shown besides the own ones: those of
@@ -620,7 +651,7 @@ impl Document {
                 cx.emit(News::Said(text.into()));
             } else {
                 let shapes = own.shapes.clone();
-                own.jump(Stand { files, open, levels, shapes }, window, cx);
+                own.jump(Stand { files, open, levels, shapes }, false, window, cx);
             }
             own.show_wanted(window, cx);
         });
@@ -650,7 +681,8 @@ impl Document {
     }
 
     /// Goes to another file or another model, as one step for undo.
-    fn jump(&mut self, after: Stand, window: &mut Window, cx: &mut Context<Self>) {
+    /// `leaves` says that it is another model.
+    fn jump(&mut self, after: Stand, leaves: bool, window: &mut Window, cx: &mut Context<Self>) {
         let before = Stand {
             files: self.files(),
             open: self.open,
@@ -663,7 +695,7 @@ impl Document {
                 text.replace_all(after.text().to_owned(), window, cx);
                 text.end_undo_group();
             });
-            self.jumps.add(before, after.clone());
+            self.jumps.add(before, after.clone(), leaves);
         }
         self.adopt(after, cx);
     }
@@ -784,7 +816,7 @@ impl Document {
         let open = innermost(&files, &levels);
         let name = files[open].name();
         let shapes = self.shapes.clone();
-        self.jump(Stand { files, open, levels, shapes }, window, cx);
+        self.jump(Stand { files, open, levels, shapes }, false, window, cx);
         format!("{name} is your own component now").into()
     }
 
@@ -812,6 +844,9 @@ impl Document {
 
     /// Why the diagram cannot be changed, also not a moment later.
     fn unchangeable(&self) -> Option<SharedString> {
+        if self.is_test() {
+            return Some(format!("{UNDRAWN}. Go back to the model to change it").into());
+        }
         if self.component.is_some() {
             return Some(
                 "This component is only to look at. Make your own copy to change it".into(),
@@ -955,7 +990,7 @@ impl Document {
             cx.emit(News::Opened);
             own.clean = (if saved { files.clone() } else { Vec::new() }, shapes.clone());
             own.run.clear();
-            own.jump(Stand { files, open: 0, levels: Vec::new(), shapes }, window, cx);
+            own.jump(Stand { files, open: 0, levels: Vec::new(), shapes }, true, window, cx);
         });
     }
 
@@ -1019,13 +1054,57 @@ impl Document {
                 number => vec![Level { component: files[number].name(), part: None }],
             };
             let is_same = own.shapes != shapes && files == own.files();
-            own.jump(Stand { files, open: number, levels, shapes }, window, cx);
+            own.jump(Stand { files, open: number, levels, shapes }, false, window, cx);
             if is_same {
                 let text = "Took the new file. The text stays the same, so undo does not \
                             bring the old file back";
                 cx.emit(News::Said(text.into()));
             }
         });
+    }
+
+    /// Adds files of tests to the model and opens the first one of them, which is one step
+    /// for undo. One takes the place of another with its path.
+    pub fn add_tests(&mut self, new: Vec<File>, cx: &mut Context<Self>) {
+        self.soon(cx, move |own, window, cx| {
+            let mut files = own.files();
+            let first = new.iter().find(|own| own.has_tests()).or(new.first());
+            let Some(first) = first.map(|own| own.path.clone()) else { return };
+            for new in new {
+                match files.iter_mut().find(|own| own.path == new.path) {
+                    Some(own) => *own = new,
+                    None => files.push(new),
+                }
+            }
+            let open = files.iter().position(|own| own.path == first).unwrap_or(0);
+            let levels = vec![Level { component: files[open].name(), part: None }];
+            let shapes = own.shapes.clone();
+            own.jump(Stand { files, open, levels, shapes }, false, window, cx);
+        });
+    }
+
+    /// Gives a file with stored curves another content, or takes it away. This is no step
+    /// for undo unless it is in the text editor, since that text stays the same.
+    pub fn put(
+        &mut self,
+        path: &str,
+        text: Option<&str>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.path == path {
+            if let Some(text) = text {
+                let edit = Step::between(&self.now, text).edit(text);
+                self.write(&[edit.into_iter().collect()], window, cx);
+            }
+            return;
+        }
+        self.jumps.put(path, text);
+        let (files, levels) = (std::mem::take(&mut self.files), Vec::new());
+        let mut stand = Stand { files, open: self.open, levels, shapes: Shapes::default() };
+        stand.put(path, text);
+        (self.files, self.open) = (stand.files, stand.open);
+        cx.emit(News::Messages);
     }
 
     /// Writes edits into the text as one step for undo.
@@ -1099,6 +1178,9 @@ impl Document {
     pub fn state(&self) -> SharedString {
         if let Some(trouble) = &self.trouble {
             return trouble.clone();
+        }
+        if self.is_test() {
+            return "A file of the tests. The panel Tests says what is wrong with it".into();
         }
         if self.checked.is_none() {
             return "Loading the help for the text".into();

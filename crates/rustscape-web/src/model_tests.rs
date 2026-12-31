@@ -205,6 +205,8 @@ fn curve(own: &TestCurve) -> Value {
         "unit": own.unit,
         "axis": own.axis.name(),
         "level": own.level,
+        "limits": own.limits,
+        "point": own.point,
         "run": points(&own.times, &own.values),
         "stored": own.stored.as_ref().map(|own| points(&own.times, &own.values)),
         "near": own.stored.as_ref().map(|own| (own.near, own.near_time)),
@@ -214,10 +216,11 @@ fn curve(own: &TestCurve) -> Value {
 }
 
 impl Engine {
-    /// Lets another thread end tests, also in the middle of a run. A page ends the whole
-    /// engine instead.
-    pub fn end_tests_with(&mut self, stop: Stop) {
-        self.stop = Some(stop);
+    /// Ends tests from another thread, also in the middle of one, for as long as this
+    /// engine lives. A page ends the whole engine instead.
+    pub fn end_of_tests(&mut self) -> impl Fn() + Send + 'static {
+        let stop = self.stop.get_or_insert_default().clone();
+        move || stop.stop()
     }
 
     pub(crate) fn tests(&mut self, action: Action) -> Outcome<Value> {

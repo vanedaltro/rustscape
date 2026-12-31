@@ -4,7 +4,6 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use rustscape::analysis::Stop;
 use rustscape::session::{TestOptions, TestReport, run_tests};
 use rustscape_web::Engine;
 use serde_json::{Value, json};
@@ -179,6 +178,7 @@ fn a_curve_shows_the_failure_and_stored_ones_are_given_and_not_written() {
     };
     let curve = ask(&mut engine, &asked("curve"));
     assert_eq!(curve["ok"], true, "{curve}");
+    assert_eq!(curve["point"], Value::Null);
     assert!(curve["stored"]["values"].as_array().unwrap().len() > 10);
     assert!(curve["largest"][0].as_f64().unwrap() > 1.0 && curve["near"][0] == 0.1, "{curve}");
     let updated = ask(&mut engine, &asked("update"));
@@ -241,9 +241,10 @@ fn many_tests_run_one_after_the_other() {
     let mut tests = "stop = '30 s'\n".to_owned();
     for own in 0..200 {
         let limits = "limits = ['max(T) <= 30 degC']";
-        tests +=
-            &format!("[[test]]\nname = 'number {own}'\nset = ['load = 0.{own:03}']\n{limits}\n");
+        let name = format!("name = 'number {own}'\nset = ['load = 0.{own:03}']");
+        tests = [&*tests, "[[test]]\n", &name, "\n", limits, "\n"].concat();
     }
+
     let own = files(&[("heater.scape", HEATER), ("heater.test.toml", &tests)]);
     let (report, _, _) = same("many", &own);
     let failed = report.runs().filter(|own| !own.status.is_good()).count();
@@ -262,13 +263,12 @@ fn another_thread_ends_a_test() {
             "stop = '1e9 s'\n[[test]]\nname = 'long'\nlimits = ['max(x) <= 2']\n",
         ),
     ]);
-    let stop = Stop::default();
     let mut engine = Engine::new();
-    engine.end_tests_with(stop.clone());
+    let end = engine.end_of_tests();
     let (heard, begun) = std::sync::mpsc::channel();
     let thread = std::thread::spawn(move || {
         begun.recv().unwrap();
-        stop.stop();
+        end();
     });
     ask(&mut engine, &json!({"act": "open", "files": own}));
     heard.send(()).unwrap();

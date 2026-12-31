@@ -59,6 +59,11 @@ pub struct TestCurve {
     pub unit: String,
     /// What the limits of the check are about.
     pub axis: LimitAxis,
+    /// The lower and the upper limit on that axis: values in the unit of the curve, or
+    /// times in seconds.
+    pub limits: (Option<f64>, Option<f64>),
+    /// The time and the value that the check measured, if it is a point of the curve.
+    pub point: Option<(f64, f64)>,
     /// The value that a measure such as `reaches(x, 3 m)` looks for.
     pub level: Option<f64>,
     /// The stored curve, for a check about one.
@@ -81,7 +86,7 @@ pub(super) fn column(run: &Simulation, name: &str) -> Outcome<(Vec<f64>, Vec<f64
 /// The curve that a limit is about.
 pub(super) fn of_limit(
     own: &OwnLimit<'_>,
-    check: &TestCheck,
+    (check, came): (&TestCheck, Option<f64>),
     names: &Names,
     run: &Simulation,
 ) -> Outcome<TestCurve> {
@@ -110,8 +115,17 @@ pub(super) fn of_limit(
         MeasureKind::Reaches { level, .. } => Some(scale.show(*level)),
         _ => None,
     };
+    let (limits, point) = match axis {
+        LimitAxis::Value => {
+            let is_end = matches!(kind, MeasureKind::End);
+            let time = check.time.or(times.last().copied().filter(|_| is_end));
+            ((check.lower, check.upper), time.zip(check.value))
+        }
+        LimitAxis::Time => ((own.limit.lower, own.limit.upper), came.zip(level)),
+        LimitAxis::Neither => ((None, None), None),
+    };
     let (check, unit) = (check.clone(), scale.unit.clone());
-    Ok(TestCurve { check, times, values, unit, axis, level, stored: None })
+    Ok(TestCurve { check, times, values, unit, axis, limits, point, level, stored: None })
 }
 
 /// A curve beside the stored one.
@@ -134,6 +148,8 @@ pub(super) fn of_curve(
         values: show(run.values),
         unit: own.scale.unit.clone(),
         axis: LimitAxis::Neither,
+        limits: (None, None),
+        point: None,
         level: None,
         stored: Some(stored),
     }

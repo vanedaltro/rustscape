@@ -165,6 +165,7 @@ impl Shell {
         {
             Ok(Some(Opened::Work(work))) => self.propose(work, window, cx),
             Ok(Some(Opened::Shapes(shapes))) => self.take_shapes(&shapes, window, cx),
+            Ok(Some(Opened::Tests(files))) => self.propose_tests(files, window, cx),
             Ok(Some(Opened::Question(text))) => self.propose_question(text, window, cx),
             Ok(Some(Opened::Fit(question, tables))) => {
                 self.propose_fit(question.as_deref(), tables, window, cx);
@@ -495,7 +496,8 @@ impl Shell {
         match work {
             // The address of this tab can have the model that is open anyway.
             Ok(work)
-                if work.files == self.document.read(cx).files()
+                // Tests are in no link, and those that are here stay.
+                if work.models().eq(self.work(cx).models())
                     && work.settings == self.work(cx).settings => {}
             Ok(work) => self.propose(work, window, cx),
             Err(why) => self.tell_somebody(why, cx),
