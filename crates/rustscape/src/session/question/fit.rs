@@ -432,7 +432,7 @@ impl FitQuestion {
     }
 
     /// Like [`fit`](Self::fit), but tells after each computation of all runs how far the
-    /// search has come, as [`fit_with`] does.
+    /// search has come, as [`crate::session::fit_with`] does.
     ///
     /// # Errors
     ///
