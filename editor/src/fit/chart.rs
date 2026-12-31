@@ -148,7 +148,8 @@ pub fn chart(
         };
         at.x += label(&text, at, Place::Left, 11.0, ink, window, cx) + px(16.0);
         if own.used.contains('f') {
-            at = meaning(("measured", at), soft, full, window, cx);
+            let text = if kind == Kind::Rest { "measured less computed" } else { "measured" };
+            at = meaning((text, at), soft, full, window, cx);
         }
         if own.used.contains('c') {
             at = meaning(("only checks", at), soft, ring, window, cx);

@@ -198,18 +198,9 @@ impl FitView {
         all
     }
 
-    /// The answer of the command line, with what somebody can do with it.
-    fn found(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let Some(answer) = self.answer() else { return Vec::new() };
-        let mut all = Vec::new();
-        for own in &answer.messages {
-            let help = own.help.as_ref().map_or_default(|own| format!("; {own}"));
-            let text = format!("{}{help}", own.text);
-            let is_warning = own.severity != "note";
-            let line = if is_warning { cx.theme().warning } else { cx.theme().border };
-            all.push(div().pl_2().border_l_2().border_color(line).child(text).into_any_element());
-        }
-        let lines = answer.text.lines().map(|own| {
+    /// A part of the answer of the command line.
+    fn lines(text: &str) -> AnyElement {
+        let lines = text.trim_end().lines().map(|own| {
             let is_head = !own.starts_with(' ') && !own.is_empty();
             // Spaces at the begin show what belongs together.
             let deep = own.len() - own.trim_start().len();
@@ -221,14 +212,33 @@ impl FitView {
                 .when(is_head, |own| own.font_weight(FontWeight::SEMIBOLD))
                 .child(own.trim_start().to_owned())
         });
-        all.push(v_flex().font_family(FONT).children(lines.collect::<Vec<_>>()).into_any_element());
+        v_flex().font_family(FONT).children(lines.collect::<Vec<_>>()).into_any_element()
+    }
+
+    /// The answer with what somebody can do with it. What was found comes before the
+    /// curves, and how well it fits after them.
+    fn found(&self, curves: Vec<AnyElement>, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let Some(answer) = self.answer() else { return curves };
+        let mut all = Vec::new();
+        let cut = answer.text.find("\nMeasurements:").map_or(answer.text.len(), |own| own + 1);
+        let (found, rest) = answer.text.split_at(cut);
+        for own in &answer.messages {
+            let help = own.help.as_ref().map_or_default(|own| format!("; {own}"));
+            let text = format!("{}{help}", own.text);
+            let is_warning = own.severity != "note";
+            let line = if is_warning { cx.theme().warning } else { cx.theme().border };
+            all.push(div().pl_2().border_l_2().border_color(line).child(text).into_any_element());
+        }
+        all.insert(0, Self::lines(found));
         let take = Button::new("fit-take")
             .small()
             .label("Take the values into the text")
             .tooltip("As one step that undo takes back. The answer then is about the earlier text, and goes.")
             .disabled(self.taking.is_busy())
             .on_click(pressed(cx, Box::new(|own, _, cx| own.write(cx))));
-        all.push(h_flex().pt_1().child(take).into_any_element());
+        all.push(h_flex().py_1().child(take).into_any_element());
+        all.extend(curves);
+        all.push(Self::lines(rest));
         all
     }
 }
@@ -253,9 +263,9 @@ impl Render for FitView {
         let mut answer = Vec::new();
         if let Some(own) = &self.fit {
             answer.extend(Self::progress(own, cx));
-            answer.extend(Self::curves(own, cx));
+            let curves = Self::curves(own, cx);
+            answer.extend(self.found(curves, cx));
         }
-        answer.extend(self.found(cx));
         let answer = v_flex().flex_1().min_w(px(HALF)).gap_1().children(answer);
         // Where only one of them has room, the answer comes first.
         let all = h_flex()

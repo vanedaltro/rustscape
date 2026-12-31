@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use super::answer::{Column, Table};
 use super::question::Use;
-use super::{COLUMNS, Field, FitView, PASTED, Wish, pressed};
+use super::{COLUMNS, Field, FitView, PASTED, Sheet, Wish, pressed};
 use crate::design::{Known, quantity};
 use crate::form::{self, note};
 use crate::results::number;
@@ -362,7 +362,7 @@ impl FitView {
         let border = match (&wrong, name.is_empty()) {
             (Some(_), _) => cx.theme().danger,
             (None, true) => cx.theme().border,
-            (None, false) => cx.theme().ring,
+            (None, false) => cx.theme().primary,
         };
         v_flex()
             .gap_1()
@@ -376,9 +376,11 @@ impl FitView {
             .into_any_element()
     }
 
-    /// Fields for spans, values and texts that are gaps.
+    /// Fields for spans, values and texts that are gaps: all of them, or those with a text
+    /// and the one where somebody writes.
     fn details(&self, number: usize, cx: &gpui::App) -> Vec<AnyElement> {
-        let Some(own) = self.trials.get(number).map(|own| &own.own) else { return Vec::new() };
+        let Some(sheet) = self.trials.get(number) else { return Vec::new() };
+        let own = &sheet.own;
         let all = [
             ("Run begins at", &own.start, "a time of the table, or first"),
             ("Only check", &own.check, "8 .. 10 min; 20 min .."),
@@ -388,20 +390,18 @@ impl FitView {
         ];
         let row = |(title, own, hint): (&'static str, &Field, &'static str)| {
             let is_empty = own.input.read(cx).value().is_empty();
+            if is_empty && !sheet.more && self.picking != Some(own.input.entity_id()) {
+                return None;
+            }
             let field = Self::input(own, title, is_empty.then_some(hint), 100.0);
             let title = div().flex_none().w(px(96.0)).child(title);
-            h_flex().gap_2().child(title).child(field).into_any_element()
+            Some(h_flex().gap_2().child(title).child(field).into_any_element())
         };
-        all.into_iter().map(row).collect()
+        all.into_iter().filter_map(row).collect()
     }
 
-    fn trial(
-        &self,
-        number: usize,
-        (columns, rest): (Vec<Option<String>>, Option<String>),
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let Some(sheet) = self.trials.get(number) else { return div().into_any_element() };
+    /// The name of a table, what it is for, and what can be done with it.
+    fn heading(&self, number: usize, sheet: &Sheet, cx: &mut Context<Self>) -> AnyElement {
         let own = &sheet.own;
         let purposes: Vec<SharedString> = vec!["for the fit".into(), "only for checking".into()];
         let now: SharedString = purposes[usize::from(own.only_checks)].clone();
@@ -437,25 +437,29 @@ impl FitView {
             .on_click(pressed(cx, Box::new(move |own, _, cx| own.remove_trial(number, cx))));
         let name =
             own.name.as_ref().map_or(own.file.clone(), |name| format!("{name}: {}", own.file));
-        let mut all = vec![
-            h_flex()
-                .gap_2()
-                .flex_wrap()
-                .child(div().font_weight(FontWeight::SEMIBOLD).child(name))
-                .child(purpose)
-                .child(more)
-                .children(own.file.starts_with(PASTED).then(|| self.keep(&own.file, cx)).flatten())
-                .child(remove)
-                .into_any_element(),
-        ];
+        h_flex()
+            .gap_2()
+            .flex_wrap()
+            .child(div().font_weight(FontWeight::SEMIBOLD).child(name))
+            .child(purpose)
+            .child(more)
+            .children(own.file.starts_with(PASTED).then(|| self.keep(&own.file, cx)).flatten())
+            .child(remove)
+            .into_any_element()
+    }
+
+    fn trial(
+        &self,
+        number: usize,
+        (columns, rest): (Vec<Option<String>>, Option<String>),
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let Some(sheet) = self.trials.get(number) else { return div().into_any_element() };
+        let own = &sheet.own;
+        let mut all = vec![self.heading(number, sheet, cx)];
         let danger = cx.theme().danger;
         let bad = |text: String| div().text_color(danger).child(text).into_any_element();
-        // Something that is not empty stays to be seen.
-        let fields = [&own.start, &own.check, &own.leave_out, &own.set, &own.missing];
-        let is_used = fields.iter().any(|own| !own.input.read(cx).value().is_empty());
-        if sheet.more || is_used {
-            all.extend(self.details(number, cx));
-        }
+        all.extend(self.details(number, cx));
         match &sheet.table {
             _ if !self.is_there(own) => {
                 let open = Button::new(id("open", number, 0))
@@ -499,7 +503,16 @@ impl FitView {
         for own in &own.others {
             all.push(note(format!("As in the file: {own}"), cx).into_any_element());
         }
-        all.extend(rest.map(bad));
+        // Nobody has made a mistake yet if nobody has said anything.
+        let is_new = own.others.is_empty()
+            && own.columns.iter().all(|own| own.name.input.read(cx).value().is_empty());
+        let hint = "Say what the columns are. A name with a question mark is a proposal: press it \
+                    to use it.";
+        all.extend(rest.map(
+            |own| {
+                if is_new { note(hint, cx).into_any_element() } else { bad(own) }
+            },
+        ));
         v_flex().gap_2().children(all).into_any_element()
     }
 
