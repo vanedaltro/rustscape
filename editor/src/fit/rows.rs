@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 
 use super::answer::{Column, Table};
 use super::question::Use;
-use super::{COLUMNS, Field, FitView, PASTED, Wish};
+use super::{COLUMNS, Field, FitView, PASTED, Wish, pressed};
 use crate::design::{Known, quantity};
 use crate::form::{self, note};
 use crate::results::number;
@@ -103,11 +103,14 @@ impl FitView {
     ) -> Button {
         let input = own.input.clone();
         Button::new(id).outline().xsmall().label(format!("{text}?")).tooltip(about).on_click(
-            cx.listener(move |view, _, window, cx| {
-                input.update(cx, |own, cx| own.set_value(text.clone(), window, cx));
-                view.picking = None;
-                view.changed(cx);
-            }),
+            pressed(
+                cx,
+                Box::new(move |view, window, cx| {
+                    input.update(cx, |own, cx| own.set_value(text.clone(), window, cx));
+                    view.picking = None;
+                    view.changed(cx);
+                }),
+            ),
         )
     }
 
@@ -126,10 +129,13 @@ impl FitView {
             .xsmall()
             .icon(IconName::Close)
             .accessibility_label("Leave this parameter out")
-            .on_click(cx.listener(move |own, _, _, cx| {
-                own.vary.remove(number);
-                own.changed(cx);
-            }));
+            .on_click(pressed(
+                cx,
+                Box::new(move |own, _, cx| {
+                    own.vary.remove(number);
+                    own.changed(cx);
+                }),
+            ));
         let first = h_flex()
             .gap_2()
             .child(Self::input(&own.name, "Name of a parameter", None, 110.0))
@@ -235,9 +241,12 @@ impl FitView {
                 .icon(IconName::Close)
                 .label(format!("{choice}: {value}"))
                 .tooltip("Take this answer back")
-                .on_click(cx.listener(move |own, _, _, cx| {
-                    own.answer_reading(trial, choice, None, cx);
-                }));
+                .on_click(pressed(
+                    cx,
+                    Box::new(move |own, _, cx| {
+                        own.answer_reading(trial, choice, None, cx);
+                    }),
+                ));
             others.push(own);
         }
         let all =
@@ -265,9 +274,12 @@ impl FitView {
                 Button::new(id("answer", trial, 100 * number + k))
                     .xsmall()
                     .label(format!("{}: {shown}", own.choice))
-                    .on_click(cx.listener(move |view, _, _, cx| {
-                        view.answer_reading(trial, &choice, Some(json!(value)), cx);
-                    }))
+                    .on_click(pressed(
+                        cx,
+                        Box::new(move |view, _, cx| {
+                            view.answer_reading(trial, &choice, Some(json!(value)), cx);
+                        }),
+                    ))
             });
             let row = h_flex().gap_2().flex_wrap().children(buttons.collect::<Vec<_>>());
             let own = v_flex()
@@ -408,18 +420,21 @@ impl FitView {
             .tooltip(
                 "When the run begins, what is left out or only checks, and values of this trial",
             )
-            .on_click(cx.listener(move |own, _, _, cx| {
-                if let Some(own) = own.trials.get_mut(number) {
-                    own.more = !own.more;
-                }
-                cx.notify();
-            }));
+            .on_click(pressed(
+                cx,
+                Box::new(move |own, _, cx| {
+                    if let Some(own) = own.trials.get_mut(number) {
+                        own.more = !own.more;
+                    }
+                    cx.notify();
+                }),
+            ));
         let remove = Button::new(id("close", number, 0))
             .ghost()
             .xsmall()
             .icon(IconName::Close)
             .accessibility_label("Leave this table out")
-            .on_click(cx.listener(move |own, _, _, cx| own.remove_trial(number, cx)));
+            .on_click(pressed(cx, Box::new(move |own, _, cx| own.remove_trial(number, cx))));
         let name =
             own.name.as_ref().map_or(own.file.clone(), |name| format!("{name}: {}", own.file));
         let mut all = vec![
@@ -446,7 +461,7 @@ impl FitView {
                 let open = Button::new(id("open", number, 0))
                     .xsmall()
                     .label("Open it")
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(Wish::Choose)));
+                    .on_click(pressed(cx, Box::new(|_, _, cx| cx.emit(Wish::Choose))));
                 let text = "This table is not open. The editor does not keep measurements.";
                 all.push(h_flex().gap_2().flex_wrap().child(text).child(open).into_any_element());
             }
@@ -496,9 +511,12 @@ impl FitView {
             .xsmall()
             .label("Save the table")
             .tooltip("The command needs it as a file beside the question");
-        Some(own.on_click(cx.listener(move |_, _, _, cx| {
-            cx.emit(Wish::Table(name.clone(), bytes.clone()));
-        })))
+        Some(own.on_click(pressed(
+            cx,
+            Box::new(move |_, _, cx| {
+                cx.emit(Wish::Table(name.clone(), bytes.clone()));
+            }),
+        )))
     }
 
     pub(super) fn remove_trial(&mut self, number: usize, cx: &mut Context<Self>) {
@@ -550,7 +568,7 @@ impl FitView {
             .xsmall()
             .icon(IconName::Plus)
             .label("Parameter")
-            .on_click(cx.listener(|own, _, window, cx| own.add_unknown(window, cx)));
+            .on_click(pressed(cx, Box::new(|own, window, cx| own.add_unknown(window, cx))));
         all.push(
             h_flex()
                 .pt_2()

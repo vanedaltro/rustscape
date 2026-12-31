@@ -19,8 +19,8 @@ use std::time::Duration;
 
 use futures::channel::oneshot;
 use gpui::{
-    AnyWindowHandle, AppContext as _, Context, Entity, EntityId, EventEmitter, Focusable as _,
-    SharedString, Subscription, Task, Window,
+    AnyWindowHandle, App, AppContext as _, ClickEvent, Context, Entity, EntityId, EventEmitter,
+    Focusable as _, SharedString, Subscription, Task, Window,
 };
 use gpui_component::input::{InputEvent, InputState, TextareaState};
 use serde_json::{Value, json};
@@ -97,12 +97,16 @@ struct Sheet {
 #[derive(Clone, Debug, PartialEq)]
 struct Asked {
     plan: Result<Plan, String>,
-    question: Written,
+    /// The uncertain parameters, and the whole question as its file.
+    vary: Vec<String>,
+    /// How many trials there are.
+    trials: usize,
+    question: String,
     tables: Shapes,
 }
 
 /// The places of trials whose tables are read, and how they are.
-type Wanted = (Vec<usize>, Vec<WrittenTrial>);
+type Wanted = (Vec<usize>, String);
 
 /// A fit, or only a comparison.
 struct Fit {
@@ -150,7 +154,7 @@ pub struct FitView {
     trouble: Option<SharedString>,
     checks: Checks,
     /// What the last tables were read for.
-    read: Vec<WrittenTrial>,
+    read: String,
     asking: Task<()>,
     checking: Task<()>,
     /// What begins as soon as the model and the tables are read: a fit, or only the curves.
@@ -171,6 +175,17 @@ fn said(messages: &[Message]) -> SharedString {
     let help = messages.first().and_then(|own| own.help.clone());
     let why = reason(messages.to_vec());
     help.map_or(why.clone(), |help| format!("{why}; {help}")).into()
+}
+
+/// What a click does to the view.
+type Act = Box<dyn Fn(&mut FitView, &mut Window, &mut Context<FitView>)>;
+
+type Heard = Box<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
+/// Hears clicks on a button. As one type for all buttons it takes far less room in the
+/// page than a listener for each.
+fn pressed(cx: &Context<FitView>, act: Act) -> Heard {
+    Box::new(cx.listener(move |own, _, window, cx| act(own, window, cx)))
 }
 
 impl FitView {
@@ -202,7 +217,7 @@ impl FitView {
             known: None,
             trouble: None,
             checks: Checks::default(),
-            read: Vec::new(),
+            read: String::new(),
             asking: Task::ready(()),
             checking: Task::ready(()),
             wants: None,
@@ -292,7 +307,7 @@ impl FitView {
         for (name, own) in open.iter() {
             self.place(name, own);
         }
-        self.read = Vec::new();
+        self.read = String::new();
         (self.picking, self.refused) = (None, None);
         self.changed(cx);
         Ok(())
@@ -348,7 +363,7 @@ impl FitView {
                 self.place(&name, &own);
             }
         }
-        self.read = Vec::new();
+        self.read = String::new();
         self.changed(cx);
         Ok(())
     }
@@ -430,7 +445,14 @@ impl FitView {
             pace: None,
             ..own
         });
-        Asked { plan, question: self.written(cx), tables: self.tables.clone() }
+        let question = self.written(cx);
+        Asked {
+            plan,
+            trials: question.trials.len(),
+            question: question.file(),
+            vary: question.vary,
+            tables: self.tables.clone(),
+        }
     }
 
     /// Forgets the answer if it is not about what is seen now.
@@ -448,7 +470,7 @@ impl FitView {
             // A step can take long, and the engine hears nothing until its end. It also
             // had other questions, which are asked again.
             self.helper.update(cx, |own, _| own.end());
-            (self.asking, self.named, self.read) = (Task::ready(()), None, Vec::new());
+            (self.asking, self.named, self.read) = (Task::ready(()), None, String::new());
             self.look(cx);
             self.check(cx);
         }
@@ -569,20 +591,20 @@ impl FitView {
                 trials.push(WrittenTrial { file, reading, ..WrittenTrial::default() });
             }
         }
-        if trials.is_empty() || trials == self.read {
+        let question = json!({"trials": trials}).to_string();
+        if trials.is_empty() || question == self.read {
             return None;
         }
-        let question = json!({"trials": trials}).to_string();
         let action = json!({"act": "tables", "question": question});
         // The engine keeps the CAD files of the model.
         let shapes = self.document.read(cx).model().shapes.with(&self.tables);
-        Some(((places, trials), self.ask(action, shapes, cx)))
+        Some(((places, question), self.ask(action, shapes, cx)))
     }
 
     /// Shows how the tables are understood.
     fn shown(
         &mut self,
-        (places, trials): Wanted,
+        (places, question): Wanted,
         answer: Option<String>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -596,7 +618,7 @@ impl FitView {
         };
         let mut tables = read.and_then(Result::ok).unwrap_or_default().tables.into_iter();
         // A later change of the question can come before the answer, and asks again.
-        self.read = if trouble.is_some() { Vec::new() } else { trials };
+        self.read = if trouble.is_some() { String::new() } else { question };
         for place in places {
             let table = match &trouble {
                 None => tables.next().unwrap_or_default(),
@@ -689,7 +711,7 @@ impl FitView {
             }
         };
         let shapes = plan.model.shapes.with(&asked.tables);
-        let action = json!({"act": "begin", "plan": plan, "question": asked.question.file()});
+        let action = json!({"act": "begin", "plan": plan, "question": asked.question});
         let wanted = self.ask(action, shapes.clone(), cx);
         let task = cx.spawn(async move |own, cx| {
             let answer = wanted.await.ok();

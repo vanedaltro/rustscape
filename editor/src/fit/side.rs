@@ -11,7 +11,7 @@ use gpui_component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v
 use gpui_kit_assets::IconName;
 
 use super::chart::{Kind, chart};
-use super::{Fit, FitView, Wish};
+use super::{Fit, FitView, Wish, pressed};
 use crate::design::quantity;
 use crate::form::note;
 use crate::theme::FONT;
@@ -37,7 +37,7 @@ impl FitView {
                     .icon(IconName::File)
                     .label("Open a table")
                     .tooltip("A text such as CSV, or a file with a question. You can also drop it.")
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(Wish::Choose))),
+                    .on_click(pressed(cx, Box::new(|_, _, cx| cx.emit(Wish::Choose)))),
             )
             .child(
                 Button::new("fit-paste")
@@ -45,7 +45,7 @@ impl FitView {
                     .icon(IconName::ClipboardPaste)
                     .label("Paste")
                     .tooltip("Paste cells of a spreadsheet, or a text")
-                    .on_click(cx.listener(|own, _, window, cx| own.show_paste(window, cx))),
+                    .on_click(pressed(cx, Box::new(FitView::show_paste))),
             )
             .child(
                 Button::new("fit-begin")
@@ -54,7 +54,7 @@ impl FitView {
                     .label("Fit")
                     .tooltip("Finds the uncertain parameters")
                     .disabled(busy)
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(Wish::Begin(true)))),
+                    .on_click(pressed(cx, Box::new(|_, _, cx| cx.emit(Wish::Begin(true))))),
             )
             .child(
                 Button::new("fit-compare")
@@ -62,7 +62,7 @@ impl FitView {
                     .label("Compare")
                     .tooltip("Shows the curves of the model as it is with the measurement")
                     .disabled(busy)
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(Wish::Begin(false)))),
+                    .on_click(pressed(cx, Box::new(|_, _, cx| cx.emit(Wish::Begin(false))))),
             )
             .child(
                 Button::new("fit-end")
@@ -75,7 +75,7 @@ impl FitView {
                         "Keeps the best parameters so far"
                     })
                     .disabled(!self.is_fitting())
-                    .on_click(cx.listener(|own, _, _, cx| own.halt(cx))),
+                    .on_click(pressed(cx, Box::new(|own, _, cx| own.halt(cx)))),
             )
             .child(div().flex_1())
             .child(
@@ -85,14 +85,17 @@ impl FitView {
                     .label("Save the question")
                     .tooltip("As a file that the command reads: rustscape fit MODEL --problem FILE")
                     .disabled(is_empty)
-                    .on_click(cx.listener(|own, _, _, cx| cx.emit(Wish::Save(own.file(cx))))),
+                    .on_click(pressed(
+                        cx,
+                        Box::new(|own, _, cx| cx.emit(Wish::Save(own.file(cx)))),
+                    )),
             )
             .child(
                 Button::new("fit-close")
                     .small()
                     .label("Close")
                     .tooltip("Back to the diagram. A fit goes on.")
-                    .on_click(cx.listener(|own, _, _, cx| own.show(false, cx))),
+                    .on_click(pressed(cx, Box::new(|own, _, cx| own.show(false, cx)))),
             )
     }
 
@@ -112,7 +115,7 @@ impl FitView {
         let read = Button::new("fit-read")
             .small()
             .label("Read it")
-            .on_click(cx.listener(|own, _, window, cx| own.take_pasted(window, cx)));
+            .on_click(pressed(cx, Box::new(FitView::take_pasted)));
         let text = "Paste the cells with their names above them.";
         let line = h_flex().gap_2().child(read).child(note(text, cx));
         Some(v_flex().gap_1().child(field).child(line).into_any_element())
@@ -155,7 +158,7 @@ impl FitView {
             (false, count) => format!("{count} computations of all runs up to now"),
         };
         all.push(div().child(text).into_any_element());
-        let vary = &own.asked.question.vary;
+        let vary = &own.asked.vary;
         for ((text, value), unit) in vary.iter().zip(&progress.now).zip(&own.units) {
             let name = text.split(['=', ' ']).next().unwrap_or_default();
             let text = format!("{name} = {}", quantity(*value, unit));
@@ -171,7 +174,7 @@ impl FitView {
     /// The curves of all variables that were measured.
     fn curves(own: &Fit, cx: &Context<Self>) -> Vec<AnyElement> {
         let mut all = Vec::new();
-        let is_one = own.asked.question.trials.len() < 2;
+        let is_one = own.asked.trials < 2;
         let mut last = None;
         for (number, series) in own.series.iter().enumerate().take(CHARTS) {
             if !is_one && last != Some(&series.trial) {
@@ -224,7 +227,7 @@ impl FitView {
             .label("Take the values into the text")
             .tooltip("As one step that undo takes back. The answer then is about the earlier text, and goes.")
             .disabled(self.taking.is_busy())
-            .on_click(cx.listener(|own, _, _, cx| own.write(cx)));
+            .on_click(pressed(cx, Box::new(|own, _, cx| own.write(cx))));
         all.push(h_flex().pt_1().child(take).into_any_element());
         all
     }

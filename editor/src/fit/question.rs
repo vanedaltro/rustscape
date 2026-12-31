@@ -57,14 +57,14 @@ pub struct Problem<T> {
 }
 
 /// The file.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[derive(Debug, Default, Serialize)]
 pub struct Written {
     pub vary: Vec<String>,
     pub trials: Vec<WrittenTrial>,
 }
 
 /// A trial of the file. What is empty is left out.
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[derive(Debug, Default, Serialize)]
 pub struct WrittenTrial {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
