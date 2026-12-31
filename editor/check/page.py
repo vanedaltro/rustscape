@@ -1498,7 +1498,7 @@ def files(visit):
     }""", [CHAMBER])
     visit.leave()
     visit.reads(CHAMBER.__eq__)
-    visit.give({"notes.txt": b"no model"})
+    visit.give({"notes.doc": b"no model"})
     visit.picture("w6-no-model")
     assert visit.text() == CHAMBER
     mouse.click(*FILE)
@@ -2156,10 +2156,14 @@ def fit(visit):
     if own.asks():
         visit.leave()
     visit.reads(SLOW.__eq__)
+    # A click before the view is drawn meets nothing, and the first engine for fits takes its time.
     mouse.click(*FIT)
+    own.wait(lambda: own.acts("names"), "nobody knows the names of the model")
     page.wait_for_timeout(500)
+    field = {"x": 640, "y": 100, "width": 600, "height": 80}
+    before = visit.shot(clip=field)
     mouse.click(*PASTE)
-    page.wait_for_timeout(300)
+    own.wait(lambda: visit.shot(clip=field) != before, "there is no field for a table")
     keys.insert_text("time [s]\tx\n0\t1\n1\t0.5\n2\t0.4\n3\t0.2\n")
     visit.picture("m13-pasted")
     mouse.click(*READ_IT)
