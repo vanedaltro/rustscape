@@ -4,6 +4,8 @@
 //! page has given to the engine. A fit goes on in steps, between which the page hears
 //! somebody who wants to end it. The answer is that of the command line.
 
+use std::collections::BTreeMap;
+
 use rustscape::Diagnostic;
 use rustscape::analysis::FitOptions;
 use rustscape::session::{
@@ -38,7 +40,8 @@ enum Act {
     Begin,
     /// Computes all runs once more. The answer has the field `done`.
     Advance,
-    /// Ends the fit with the best parameters so far.
+    /// Ends the fit with the best parameters so far. The answer has them as `values` in the
+    /// units that the text has.
     Finish,
     /// Forgets the fit.
     Drop,
@@ -61,6 +64,9 @@ pub struct Action {
 pub struct Fitting {
     question: FitQuestion,
     search: FitSearch,
+    /// The units that the text has for parameters of its parts, by their full names.
+    /// Answers have those of the declarations.
+    written: BTreeMap<String, String>,
 }
 
 fn invalid(text: &str) -> rustscape::session::Error {
@@ -143,6 +149,7 @@ impl Engine {
     fn begin_fit(&mut self, plan: &Plan, texts: &FitTexts) -> Outcome<Value> {
         self.fitting = None;
         let (_, model) = self.model(&plan.text, &plan.files, &plan.parameters, &[])?;
+        let written = self.written_units(&plan.text, &plan.files, model.name());
         let run = Options { energy: false, ..plan.options()? };
         let mut load = |file: &str| self.table_of(file);
         let question =
@@ -180,7 +187,7 @@ impl Engine {
             "units": question.units(),
             "series": series.collect::<Vec<_>>()
         });
-        self.fitting = Some(Fitting { question, search });
+        self.fitting = Some(Fitting { question, search, written });
         Ok(answer)
     }
 
@@ -201,16 +208,26 @@ impl Engine {
                 "values": values
             }));
         }
-        let Fitting { question, search } = own;
+        let Fitting { question, search, written } = own;
         let options = FitOptions::default();
         let found = question.found(search.finish()?, options.confidence);
         let after = question.trials().iter().zip(&found.trials).flat_map(|(trial, found)| {
             let all = trial.series.iter().enumerate();
             all.map(|(k, own)| found.get(k).map(|found| shown(own, found))).collect::<Vec<_>>()
         });
+        let units = question.units();
+        let values = found.fit.parameters.iter().zip(&units).enumerate().map(|(k, (own, unit))| {
+            let there = written.get(&own.name).and_then(|unit| {
+                let value = question.parameter_in(k, own.value, unit).ok()?;
+                Some((value, unit))
+            });
+            let (value, unit) = there.unwrap_or((question.parameter(k, own.value), unit));
+            json!({"name": own.name, "value": value, "unit": unit})
+        });
         Ok(json!({
             "ok": true,
             "done": true,
+            "values": values.collect::<Vec<_>>(),
             "after": after.collect::<Vec<_>>(),
             "text": question.write(&found, AnswerFormat::Text),
             "answer": question.write(&found, AnswerFormat::Json),

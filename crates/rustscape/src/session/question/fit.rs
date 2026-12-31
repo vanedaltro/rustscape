@@ -15,7 +15,7 @@ use crate::analysis::{DesignValues, FitOptions, FitProgress, Measurement, Patter
 use crate::compiler::InputDerivative;
 use crate::session::{
     CompileOptions, Error, Fit, FitSearch, MeasuredTable, Model, Options, Outcome, Simulation,
-    TableReading,
+    TableReading, quantity,
 };
 use crate::{Diagnostic, VariableKind};
 
@@ -399,6 +399,21 @@ impl FitQuestion {
     #[must_use]
     pub fn parameter(&self, position: usize, value: f64) -> f64 {
         self.scales[position].show(value)
+    }
+
+    /// A value of a parameter in another unit, such as the one that a text has.
+    ///
+    /// # Errors
+    ///
+    /// Fails if this is no unit, or one of another dimension.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no parameter with this position.
+    pub fn parameter_in(&self, position: usize, value: f64, unit: &str) -> Outcome<f64> {
+        let own = quantity::parse(&self.scales[position].unit)?;
+        let name = &self.unknowns[position].name;
+        Ok(quantity::from_si(name, &own, value, Some(unit))?)
     }
 
     /// The trials with what was measured.

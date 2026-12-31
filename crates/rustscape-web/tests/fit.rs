@@ -275,3 +275,35 @@ fn a_question_that_cannot_begin_has_a_reason() {
     }
     assert_eq!(ask(&mut engine, &json!({"act": "drop"}))["ok"], true);
 }
+
+#[test]
+fn values_come_in_the_units_of_the_text() {
+    let text = "component charging
+  components
+    supply = foundation.electrical.sources.dc_voltage(v0 = {1, 'V'});
+    ground = foundation.electrical.elements.reference();
+    R = foundation.electrical.elements.resistor(R = {2, 'kOhm'});
+    C = foundation.electrical.elements.capacitor(c = {100, 'uF'}, vc = {value = {0, 'V'}, priority = priority.high});
+  end
+  connections
+    connect(supply.p, R.p);
+    connect(R.n, C.p);
+    connect(supply.n, C.n, ground.V);
+  end
+end
+";
+    let mut table = String::from("t [s],v [V]\n");
+    for k in 0..30 {
+        let time = 0.02 * f64::from(k);
+        writeln!(table, "{time:.2},{:.6}", 1.0 - (-time / 0.15).exp()).unwrap();
+    }
+    let question = r#"{"vary": ["R.R = 0.1 .. 10 kOhm"], "trials":
+        [{"file": "a.csv", "columns": ["time = t", "C.v = v"]}]}"#;
+    let mut engine = with(&[("a.csv", &table)]);
+    let begun = begin(&mut engine, text, question);
+    assert_eq!(begun["ok"], true, "{begun}");
+    assert_eq!(begun["units"], json!(["Ohm"]));
+    let own = &end(&mut engine).0["values"][0];
+    assert_eq!((&own["name"], &own["unit"]), (&json!("R.R"), &json!("kOhm")));
+    assert!((own["value"].as_f64().unwrap() - 1.5).abs() < 1e-3, "{own}");
+}

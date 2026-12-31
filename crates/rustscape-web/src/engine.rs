@@ -480,6 +480,19 @@ impl Engine {
         Ok((project, model))
     }
 
+    /// The units that the text of a model has for parameters of its parts.
+    #[cfg(feature = "fit")]
+    pub(crate) fn written_units(
+        &mut self,
+        text: &str,
+        files: &Files,
+        name: &str,
+    ) -> BTreeMap<String, String> {
+        let path = format!("{name}.scape");
+        let own = Subject { path, text: text.to_owned(), files: files.clone() };
+        self.editor.units(&self.packages, &own, name)
+    }
+
     pub(crate) fn compile(
         &mut self,
         text: &str,
