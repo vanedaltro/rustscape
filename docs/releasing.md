@@ -14,7 +14,7 @@ Only the owner can do this:
 | crates.io | A token that may add and update crates | Secret `CARGO_REGISTRY_TOKEN` |
 | PyPI | A trusted publisher for the project `rustscape`: this repository, workflow `publish.yml`, environment `release` | nothing |
 | LuaRocks | A key for uploads | Secret `LUAROCKS_API_KEY` |
-| Marketplace of Visual Studio Code | A publisher with the name in `editors/vscode/package.json`, `rustscape`, and a token for it. If the name is taken, change it there | Secret `VSCE_PAT` |
+| Marketplace of Visual Studio Code | Nothing for 0.1.0: the job `marketplace` in `publish.yml` is turned off. Later, a publisher with the name in `editors/vscode/package.json`, `rustscape`. If the name is taken, change it there | nothing. Tokens for all organisations [end on 27 January 2027](https://code.visualstudio.com/api/working-with-extensions/publishing-extension), so the job has to change first |
 
 Look whether the names of the crates are still free: `cargo xtask release publish` lists them.
 

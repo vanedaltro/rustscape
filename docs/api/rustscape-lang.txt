@@ -1,5 +1,18 @@
+#[non_exhaustive] pub enum rustscape_lang::model::Shape
 #[non_exhaustive] pub enum rustscape_lang::syntax::ErrorCode
 #[non_exhaustive] pub enum rustscape_lang::syntax::SyntaxKind
+#[non_exhaustive] pub struct rustscape_lang::model::Fact
+impl core::clone::Clone for rustscape_lang::model::Built
+impl core::clone::Clone for rustscape_lang::model::Check
+impl core::clone::Clone for rustscape_lang::model::ChosenFault
+impl core::clone::Clone for rustscape_lang::model::Described
+impl core::clone::Clone for rustscape_lang::model::ExternalFunction
+impl core::clone::Clone for rustscape_lang::model::Fact
+impl core::clone::Clone for rustscape_lang::model::Facts
+impl core::clone::Clone for rustscape_lang::model::Nature
+impl core::clone::Clone for rustscape_lang::model::Shape
+impl core::clone::Clone for rustscape_lang::model::Supplied
+impl core::clone::Clone for rustscape_lang::model::Workspace
 impl core::clone::Clone for rustscape_lang::syntax::ErrorCode
 impl core::clone::Clone for rustscape_lang::syntax::FormatError
 impl core::clone::Clone for rustscape_lang::syntax::Parse
@@ -28,18 +41,22 @@ impl core::clone::Clone for rustscape_lang::syntax::ast::EnumerationMember
 impl core::clone::Clone for rustscape_lang::syntax::ast::Equation
 impl core::clone::Clone for rustscape_lang::syntax::ast::Expr
 impl core::clone::Clone for rustscape_lang::syntax::ast::ExprKind
+impl core::clone::Clone for rustscape_lang::syntax::ast::Fault
 impl core::clone::Clone for rustscape_lang::syntax::ast::File
 impl core::clone::Clone for rustscape_lang::syntax::ast::ForSection
 impl core::clone::Clone for rustscape_lang::syntax::ast::ForStatement
 impl core::clone::Clone for rustscape_lang::syntax::ast::Function
 impl core::clone::Clone for rustscape_lang::syntax::ast::Import
 impl core::clone::Clone for rustscape_lang::syntax::ast::InitialMode
+impl core::clone::Clone for rustscape_lang::syntax::ast::MechanismSection
 impl core::clone::Clone for rustscape_lang::syntax::ast::Member
 impl core::clone::Clone for rustscape_lang::syntax::ast::MemberClass
 impl core::clone::Clone for rustscape_lang::syntax::ast::MemberSection
 impl core::clone::Clone for rustscape_lang::syntax::ast::Mode
 impl core::clone::Clone for rustscape_lang::syntax::ast::ModeChart
 impl core::clone::Clone for rustscape_lang::syntax::ast::Name
+impl core::clone::Clone for rustscape_lang::syntax::ast::NamedStatement
+impl core::clone::Clone for rustscape_lang::syntax::ast::PartClass
 impl core::clone::Clone for rustscape_lang::syntax::ast::Path
 impl core::clone::Clone for rustscape_lang::syntax::ast::Section
 impl core::clone::Clone for rustscape_lang::syntax::ast::Statement
@@ -62,6 +79,9 @@ impl core::clone::Clone for rustscape_lang::value::UnaryOperator
 impl core::clone::Clone for rustscape_lang::value::UnitRule
 impl core::clone::Clone for rustscape_lang::value::Value
 impl core::clone::Clone for rustscape_lang::value::Varying
+impl core::cmp::Eq for rustscape_lang::model::ChosenFault
+impl core::cmp::Eq for rustscape_lang::model::ExternalFunction
+impl core::cmp::Eq for rustscape_lang::model::Shape
 impl core::cmp::Eq for rustscape_lang::syntax::ErrorCode
 impl core::cmp::Eq for rustscape_lang::syntax::FormatError
 impl core::cmp::Eq for rustscape_lang::syntax::Profile
@@ -76,6 +96,7 @@ impl core::cmp::Eq for rustscape_lang::syntax::ast::Edition
 impl core::cmp::Eq for rustscape_lang::syntax::ast::Import
 impl core::cmp::Eq for rustscape_lang::syntax::ast::MemberClass
 impl core::cmp::Eq for rustscape_lang::syntax::ast::Name
+impl core::cmp::Eq for rustscape_lang::syntax::ast::PartClass
 impl core::cmp::Eq for rustscape_lang::syntax::ast::Path
 impl core::cmp::Eq for rustscape_lang::syntax::ast::UnaryOperator
 impl core::cmp::Eq for rustscape_lang::value::BinaryOperator
@@ -87,6 +108,13 @@ impl core::cmp::Eq for rustscape_lang::value::TimeOperator
 impl core::cmp::Eq for rustscape_lang::value::UnaryOperator
 impl core::cmp::Eq for rustscape_lang::value::UnitRule
 impl core::cmp::Eq for rustscape_lang::value::Varying
+impl core::cmp::PartialEq for rustscape_lang::model::ChosenFault
+impl core::cmp::PartialEq for rustscape_lang::model::Described
+impl core::cmp::PartialEq for rustscape_lang::model::ExternalFunction
+impl core::cmp::PartialEq for rustscape_lang::model::Fact
+impl core::cmp::PartialEq for rustscape_lang::model::Facts
+impl core::cmp::PartialEq for rustscape_lang::model::Nature
+impl core::cmp::PartialEq for rustscape_lang::model::Shape
 impl core::cmp::PartialEq for rustscape_lang::syntax::ErrorCode
 impl core::cmp::PartialEq for rustscape_lang::syntax::FormatError
 impl core::cmp::PartialEq for rustscape_lang::syntax::Profile
@@ -114,18 +142,22 @@ impl core::cmp::PartialEq for rustscape_lang::syntax::ast::EnumerationMember
 impl core::cmp::PartialEq for rustscape_lang::syntax::ast::Equation
 impl core::cmp::PartialEq for rustscape_lang::syntax::ast::Expr
 impl core::cmp::PartialEq for rustscape_lang::syntax::ast::ExprKind
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::Fault
 impl core::cmp::PartialEq for rustscape_lang::syntax::ast::File
 impl core::cmp::PartialEq for rustscape_lang::syntax::ast::ForSection
 impl core::cmp::PartialEq for rustscape_lang::syntax::ast::ForStatement
 impl core::cmp::PartialEq for rustscape_lang::syntax::ast::Function
 impl core::cmp::PartialEq for rustscape_lang::syntax::ast::Import
 impl core::cmp::PartialEq for rustscape_lang::syntax::ast::InitialMode
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::MechanismSection
 impl core::cmp::PartialEq for rustscape_lang::syntax::ast::Member
 impl core::cmp::PartialEq for rustscape_lang::syntax::ast::MemberClass
 impl core::cmp::PartialEq for rustscape_lang::syntax::ast::MemberSection
 impl core::cmp::PartialEq for rustscape_lang::syntax::ast::Mode
 impl core::cmp::PartialEq for rustscape_lang::syntax::ast::ModeChart
 impl core::cmp::PartialEq for rustscape_lang::syntax::ast::Name
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::NamedStatement
+impl core::cmp::PartialEq for rustscape_lang::syntax::ast::PartClass
 impl core::cmp::PartialEq for rustscape_lang::syntax::ast::Path
 impl core::cmp::PartialEq for rustscape_lang::syntax::ast::Section
 impl core::cmp::PartialEq for rustscape_lang::syntax::ast::Statement
@@ -151,11 +183,25 @@ impl core::convert::From<bool> for rustscape_lang::value::Value
 impl core::convert::From<f64> for rustscape_lang::value::Value
 impl core::convert::From<rustscape_lang::value::Member> for rustscape_lang::value::Value
 impl core::convert::From<rustscape_lang::value::Problem> for rustscape_ir::diagnostic::Diagnostic
+impl core::default::Default for rustscape_lang::model::Facts
 impl core::default::Default for rustscape_lang::model::Project
+impl core::default::Default for rustscape_lang::model::Workspace
 impl core::default::Default for rustscape_lang::syntax::Span
 impl core::error::Error for rustscape_lang::syntax::FormatError
 impl core::error::Error for rustscape_lang::value::Problem
+impl core::fmt::Debug for rustscape_lang::model::Built
+impl core::fmt::Debug for rustscape_lang::model::Check
+impl core::fmt::Debug for rustscape_lang::model::Checked
+impl core::fmt::Debug for rustscape_lang::model::ChosenFault
+impl core::fmt::Debug for rustscape_lang::model::Described
+impl core::fmt::Debug for rustscape_lang::model::ExternalFunction
+impl core::fmt::Debug for rustscape_lang::model::Fact
+impl core::fmt::Debug for rustscape_lang::model::Facts
+impl core::fmt::Debug for rustscape_lang::model::Nature
 impl core::fmt::Debug for rustscape_lang::model::Project
+impl core::fmt::Debug for rustscape_lang::model::Shape
+impl core::fmt::Debug for rustscape_lang::model::Supplied
+impl core::fmt::Debug for rustscape_lang::model::Workspace
 impl core::fmt::Debug for rustscape_lang::syntax::ErrorCode
 impl core::fmt::Debug for rustscape_lang::syntax::FormatError
 impl core::fmt::Debug for rustscape_lang::syntax::Parse
@@ -186,18 +232,22 @@ impl core::fmt::Debug for rustscape_lang::syntax::ast::EnumerationMember
 impl core::fmt::Debug for rustscape_lang::syntax::ast::Equation
 impl core::fmt::Debug for rustscape_lang::syntax::ast::Expr
 impl core::fmt::Debug for rustscape_lang::syntax::ast::ExprKind
+impl core::fmt::Debug for rustscape_lang::syntax::ast::Fault
 impl core::fmt::Debug for rustscape_lang::syntax::ast::File
 impl core::fmt::Debug for rustscape_lang::syntax::ast::ForSection
 impl core::fmt::Debug for rustscape_lang::syntax::ast::ForStatement
 impl core::fmt::Debug for rustscape_lang::syntax::ast::Function
 impl core::fmt::Debug for rustscape_lang::syntax::ast::Import
 impl core::fmt::Debug for rustscape_lang::syntax::ast::InitialMode
+impl core::fmt::Debug for rustscape_lang::syntax::ast::MechanismSection
 impl core::fmt::Debug for rustscape_lang::syntax::ast::Member
 impl core::fmt::Debug for rustscape_lang::syntax::ast::MemberClass
 impl core::fmt::Debug for rustscape_lang::syntax::ast::MemberSection
 impl core::fmt::Debug for rustscape_lang::syntax::ast::Mode
 impl core::fmt::Debug for rustscape_lang::syntax::ast::ModeChart
 impl core::fmt::Debug for rustscape_lang::syntax::ast::Name
+impl core::fmt::Debug for rustscape_lang::syntax::ast::NamedStatement
+impl core::fmt::Debug for rustscape_lang::syntax::ast::PartClass
 impl core::fmt::Debug for rustscape_lang::syntax::ast::Path
 impl core::fmt::Debug for rustscape_lang::syntax::ast::Section
 impl core::fmt::Debug for rustscape_lang::syntax::ast::Statement
@@ -232,7 +282,9 @@ impl core::hash::Hash for rustscape_lang::syntax::Span
 impl core::hash::Hash for rustscape_lang::syntax::SyntaxKind
 impl core::hash::Hash for rustscape_lang::syntax::ast::BinaryOperator
 impl core::hash::Hash for rustscape_lang::syntax::ast::MemberClass
+impl core::hash::Hash for rustscape_lang::syntax::ast::PartClass
 impl core::hash::Hash for rustscape_lang::syntax::ast::UnaryOperator
+impl core::marker::Copy for rustscape_lang::model::Shape
 impl core::marker::Copy for rustscape_lang::syntax::ErrorCode
 impl core::marker::Copy for rustscape_lang::syntax::Profile
 impl core::marker::Copy for rustscape_lang::syntax::Span
@@ -240,6 +292,7 @@ impl core::marker::Copy for rustscape_lang::syntax::SyntaxKind
 impl core::marker::Copy for rustscape_lang::syntax::Token
 impl core::marker::Copy for rustscape_lang::syntax::ast::BinaryOperator
 impl core::marker::Copy for rustscape_lang::syntax::ast::MemberClass
+impl core::marker::Copy for rustscape_lang::syntax::ast::PartClass
 impl core::marker::Copy for rustscape_lang::syntax::ast::UnaryOperator
 impl core::marker::Copy for rustscape_lang::value::BinaryOperator
 impl core::marker::Copy for rustscape_lang::value::Function
@@ -249,7 +302,19 @@ impl core::marker::Copy for rustscape_lang::value::TimeOperator
 impl core::marker::Copy for rustscape_lang::value::UnaryOperator
 impl core::marker::Copy for rustscape_lang::value::UnitRule
 impl core::marker::Copy for rustscape_lang::value::Varying
+impl core::marker::Send for rustscape_lang::model::Built
+impl core::marker::Send for rustscape_lang::model::Check
+impl core::marker::Send for rustscape_lang::model::Checked
+impl core::marker::Send for rustscape_lang::model::ChosenFault
+impl core::marker::Send for rustscape_lang::model::Described
+impl core::marker::Send for rustscape_lang::model::ExternalFunction
+impl core::marker::Send for rustscape_lang::model::Fact
+impl core::marker::Send for rustscape_lang::model::Facts
+impl core::marker::Send for rustscape_lang::model::Nature
 impl core::marker::Send for rustscape_lang::model::Project
+impl core::marker::Send for rustscape_lang::model::Shape
+impl core::marker::Send for rustscape_lang::model::Supplied
+impl core::marker::Send for rustscape_lang::model::Workspace
 impl core::marker::Send for rustscape_lang::syntax::ErrorCode
 impl core::marker::Send for rustscape_lang::syntax::FormatError
 impl core::marker::Send for rustscape_lang::syntax::Parse
@@ -278,18 +343,22 @@ impl core::marker::Send for rustscape_lang::syntax::ast::EnumerationMember
 impl core::marker::Send for rustscape_lang::syntax::ast::Equation
 impl core::marker::Send for rustscape_lang::syntax::ast::Expr
 impl core::marker::Send for rustscape_lang::syntax::ast::ExprKind
+impl core::marker::Send for rustscape_lang::syntax::ast::Fault
 impl core::marker::Send for rustscape_lang::syntax::ast::File
 impl core::marker::Send for rustscape_lang::syntax::ast::ForSection
 impl core::marker::Send for rustscape_lang::syntax::ast::ForStatement
 impl core::marker::Send for rustscape_lang::syntax::ast::Function
 impl core::marker::Send for rustscape_lang::syntax::ast::Import
 impl core::marker::Send for rustscape_lang::syntax::ast::InitialMode
+impl core::marker::Send for rustscape_lang::syntax::ast::MechanismSection
 impl core::marker::Send for rustscape_lang::syntax::ast::Member
 impl core::marker::Send for rustscape_lang::syntax::ast::MemberClass
 impl core::marker::Send for rustscape_lang::syntax::ast::MemberSection
 impl core::marker::Send for rustscape_lang::syntax::ast::Mode
 impl core::marker::Send for rustscape_lang::syntax::ast::ModeChart
 impl core::marker::Send for rustscape_lang::syntax::ast::Name
+impl core::marker::Send for rustscape_lang::syntax::ast::NamedStatement
+impl core::marker::Send for rustscape_lang::syntax::ast::PartClass
 impl core::marker::Send for rustscape_lang::syntax::ast::Path
 impl core::marker::Send for rustscape_lang::syntax::ast::Section
 impl core::marker::Send for rustscape_lang::syntax::ast::Statement
@@ -312,7 +381,19 @@ impl core::marker::Send for rustscape_lang::value::UnaryOperator
 impl core::marker::Send for rustscape_lang::value::UnitRule
 impl core::marker::Send for rustscape_lang::value::Value
 impl core::marker::Send for rustscape_lang::value::Varying
+impl core::marker::Sync for rustscape_lang::model::Built
+impl core::marker::Sync for rustscape_lang::model::Check
+impl core::marker::Sync for rustscape_lang::model::Checked
+impl core::marker::Sync for rustscape_lang::model::ChosenFault
+impl core::marker::Sync for rustscape_lang::model::Described
+impl core::marker::Sync for rustscape_lang::model::ExternalFunction
+impl core::marker::Sync for rustscape_lang::model::Fact
+impl core::marker::Sync for rustscape_lang::model::Facts
+impl core::marker::Sync for rustscape_lang::model::Nature
 impl core::marker::Sync for rustscape_lang::model::Project
+impl core::marker::Sync for rustscape_lang::model::Shape
+impl core::marker::Sync for rustscape_lang::model::Supplied
+impl core::marker::Sync for rustscape_lang::model::Workspace
 impl core::marker::Sync for rustscape_lang::syntax::ErrorCode
 impl core::marker::Sync for rustscape_lang::syntax::FormatError
 impl core::marker::Sync for rustscape_lang::syntax::Parse
@@ -341,18 +422,22 @@ impl core::marker::Sync for rustscape_lang::syntax::ast::EnumerationMember
 impl core::marker::Sync for rustscape_lang::syntax::ast::Equation
 impl core::marker::Sync for rustscape_lang::syntax::ast::Expr
 impl core::marker::Sync for rustscape_lang::syntax::ast::ExprKind
+impl core::marker::Sync for rustscape_lang::syntax::ast::Fault
 impl core::marker::Sync for rustscape_lang::syntax::ast::File
 impl core::marker::Sync for rustscape_lang::syntax::ast::ForSection
 impl core::marker::Sync for rustscape_lang::syntax::ast::ForStatement
 impl core::marker::Sync for rustscape_lang::syntax::ast::Function
 impl core::marker::Sync for rustscape_lang::syntax::ast::Import
 impl core::marker::Sync for rustscape_lang::syntax::ast::InitialMode
+impl core::marker::Sync for rustscape_lang::syntax::ast::MechanismSection
 impl core::marker::Sync for rustscape_lang::syntax::ast::Member
 impl core::marker::Sync for rustscape_lang::syntax::ast::MemberClass
 impl core::marker::Sync for rustscape_lang::syntax::ast::MemberSection
 impl core::marker::Sync for rustscape_lang::syntax::ast::Mode
 impl core::marker::Sync for rustscape_lang::syntax::ast::ModeChart
 impl core::marker::Sync for rustscape_lang::syntax::ast::Name
+impl core::marker::Sync for rustscape_lang::syntax::ast::NamedStatement
+impl core::marker::Sync for rustscape_lang::syntax::ast::PartClass
 impl core::marker::Sync for rustscape_lang::syntax::ast::Path
 impl core::marker::Sync for rustscape_lang::syntax::ast::Section
 impl core::marker::Sync for rustscape_lang::syntax::ast::Statement
@@ -375,7 +460,19 @@ impl core::marker::Sync for rustscape_lang::value::UnaryOperator
 impl core::marker::Sync for rustscape_lang::value::UnitRule
 impl core::marker::Sync for rustscape_lang::value::Value
 impl core::marker::Sync for rustscape_lang::value::Varying
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::model::Built
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::model::Check
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::model::Checked
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::model::ChosenFault
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::model::Described
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::model::ExternalFunction
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::model::Fact
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::model::Facts
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::model::Nature
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::model::Project
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::model::Shape
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::model::Supplied
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::model::Workspace
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ErrorCode
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::FormatError
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::Parse
@@ -404,18 +501,22 @@ impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::En
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Equation
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Expr
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::ExprKind
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Fault
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::File
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::ForSection
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::ForStatement
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Function
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Import
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::InitialMode
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::MechanismSection
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Member
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::MemberClass
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::MemberSection
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Mode
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::ModeChart
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Name
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::NamedStatement
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::PartClass
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Path
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Section
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::syntax::ast::Statement
@@ -438,7 +539,19 @@ impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::value::UnaryOpe
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::value::UnitRule
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::value::Value
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::value::Varying
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::model::Built
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::model::Check
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::model::Checked
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::model::ChosenFault
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::model::Described
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::model::ExternalFunction
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::model::Fact
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::model::Facts
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::model::Nature
 impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::model::Project
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::model::Shape
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::model::Supplied
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::model::Workspace
 impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ErrorCode
 impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::FormatError
 impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::Parse
@@ -467,18 +580,22 @@ impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Enume
 impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Equation
 impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Expr
 impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::ExprKind
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Fault
 impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::File
 impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::ForSection
 impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::ForStatement
 impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Function
 impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Import
 impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::InitialMode
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::MechanismSection
 impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Member
 impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::MemberClass
 impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::MemberSection
 impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Mode
 impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::ModeChart
 impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Name
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::NamedStatement
+impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::PartClass
 impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Path
 impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Section
 impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::ast::Statement
@@ -501,7 +618,11 @@ impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::value::UnaryOperat
 impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::value::UnitRule
 impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::value::Value
 impl core::panic::unwind_safe::UnwindSafe for rustscape_lang::value::Varying
+impl rustscape_lang::model::Check
+impl rustscape_lang::model::Checked
+impl rustscape_lang::model::Facts
 impl rustscape_lang::model::Project
+impl rustscape_lang::model::Workspace
 impl rustscape_lang::syntax::ErrorCode
 impl rustscape_lang::syntax::Parse
 impl rustscape_lang::syntax::Profile
@@ -531,6 +652,18 @@ impl<'a> core::marker::UnsafeUnpin for rustscape_lang::value::Evaluator<'a>
 impl<'a> core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::value::Evaluator<'a>
 impl<'a> core::panic::unwind_safe::UnwindSafe for rustscape_lang::value::Evaluator<'a>
 impl<'a> rustscape_lang::value::Evaluator<'a>
+impl<'p> core::clone::Clone for rustscape_lang::model::Listing<'p>
+impl<'p> core::fmt::Debug for rustscape_lang::model::Listing<'p>
+impl<'p> core::marker::Copy for rustscape_lang::model::Listing<'p>
+impl<'p> core::marker::Forget for rustscape_lang::model::Listing<'p>
+impl<'p> core::marker::Freeze for rustscape_lang::model::Listing<'p>
+impl<'p> core::marker::Move for rustscape_lang::model::Listing<'p>
+impl<'p> core::marker::Send for rustscape_lang::model::Listing<'p>
+impl<'p> core::marker::Sync for rustscape_lang::model::Listing<'p>
+impl<'p> core::marker::Unpin for rustscape_lang::model::Listing<'p>
+impl<'p> core::marker::UnsafeUnpin for rustscape_lang::model::Listing<'p>
+impl<'p> core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::model::Listing<'p>
+impl<'p> core::panic::unwind_safe::UnwindSafe for rustscape_lang::model::Listing<'p>
 impl<'t> core::clone::Clone for rustscape_lang::syntax::SyntaxElement<'t>
 impl<'t> core::clone::Clone for rustscape_lang::syntax::SyntaxNode<'t>
 impl<'t> core::clone::Clone for rustscape_lang::syntax::SyntaxToken<'t>
@@ -568,6 +701,31 @@ impl<'t> core::panic::unwind_safe::UnwindSafe for rustscape_lang::syntax::Syntax
 impl<'t> rustscape_lang::syntax::SyntaxElement<'t>
 impl<'t> rustscape_lang::syntax::SyntaxNode<'t>
 impl<'t> rustscape_lang::syntax::SyntaxToken<'t>
+impl<'w> core::clone::Clone for rustscape_lang::model::File<'w>
+impl<'w> core::clone::Clone for rustscape_lang::model::Reference<'w>
+impl<'w> core::fmt::Debug for rustscape_lang::model::File<'w>
+impl<'w> core::fmt::Debug for rustscape_lang::model::Reference<'w>
+impl<'w> core::marker::Copy for rustscape_lang::model::File<'w>
+impl<'w> core::marker::Copy for rustscape_lang::model::Reference<'w>
+impl<'w> core::marker::Forget for rustscape_lang::model::File<'w>
+impl<'w> core::marker::Forget for rustscape_lang::model::Reference<'w>
+impl<'w> core::marker::Freeze for rustscape_lang::model::File<'w>
+impl<'w> core::marker::Freeze for rustscape_lang::model::Reference<'w>
+impl<'w> core::marker::Move for rustscape_lang::model::File<'w>
+impl<'w> core::marker::Move for rustscape_lang::model::Reference<'w>
+impl<'w> core::marker::Send for rustscape_lang::model::File<'w>
+impl<'w> core::marker::Send for rustscape_lang::model::Reference<'w>
+impl<'w> core::marker::Sync for rustscape_lang::model::File<'w>
+impl<'w> core::marker::Sync for rustscape_lang::model::Reference<'w>
+impl<'w> core::marker::Unpin for rustscape_lang::model::File<'w>
+impl<'w> core::marker::Unpin for rustscape_lang::model::Reference<'w>
+impl<'w> core::marker::UnsafeUnpin for rustscape_lang::model::File<'w>
+impl<'w> core::marker::UnsafeUnpin for rustscape_lang::model::Reference<'w>
+impl<'w> core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::model::File<'w>
+impl<'w> core::panic::unwind_safe::RefUnwindSafe for rustscape_lang::model::Reference<'w>
+impl<'w> core::panic::unwind_safe::UnwindSafe for rustscape_lang::model::File<'w>
+impl<'w> core::panic::unwind_safe::UnwindSafe for rustscape_lang::model::Reference<'w>
+impl<'w> rustscape_lang::model::File<'w>
 impl<T: core::clone::Clone> core::clone::Clone for rustscape_lang::syntax::ast::Block<T>
 impl<T: core::clone::Clone> core::clone::Clone for rustscape_lang::syntax::ast::Clause<T>
 impl<T: core::clone::Clone> core::clone::Clone for rustscape_lang::syntax::ast::Conditional<T>
@@ -644,6 +802,8 @@ pub const rustscape_lang::syntax::EDITIONS: [u32; 1]
 pub const rustscape_lang::syntax::MAX_CHAIN: usize
 pub const rustscape_lang::syntax::MAX_HEIGHT: usize
 pub const rustscape_lang::value::DEFAULT_ELEMENT_LIMIT: usize
+pub enum rustscape_lang::model::Nature
+pub enum rustscape_lang::model::Reference<'w>
 pub enum rustscape_lang::syntax::FormatError
 pub enum rustscape_lang::syntax::Profile
 pub enum rustscape_lang::syntax::SyntaxElement<'t>
@@ -651,6 +811,7 @@ pub enum rustscape_lang::syntax::ast::BinaryOperator
 pub enum rustscape_lang::syntax::ast::Definition
 pub enum rustscape_lang::syntax::ast::ExprKind
 pub enum rustscape_lang::syntax::ast::MemberClass
+pub enum rustscape_lang::syntax::ast::PartClass
 pub enum rustscape_lang::syntax::ast::Section
 pub enum rustscape_lang::syntax::ast::Statement
 pub enum rustscape_lang::syntax::ast::Target
@@ -664,15 +825,111 @@ pub enum rustscape_lang::value::UnitRule
 pub enum rustscape_lang::value::Value
 pub enum rustscape_lang::value::Varying
 pub fn rustscape_ir::diagnostic::Diagnostic::from(rustscape_lang::value::Problem) -> Self
+pub fn rustscape_lang::model::Built::clone(&self) -> Self
+pub fn rustscape_lang::model::Built::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::model::Check::clone(&self) -> Self
+pub fn rustscape_lang::model::Check::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::model::Check::run(&self) -> rustscape_lang::model::Checked
+pub fn rustscape_lang::model::Checked::balance(&self) -> core::option::Option<isize>
+pub fn rustscape_lang::model::Checked::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::model::Checked::revision(&self) -> u64
+pub fn rustscape_lang::model::Checked::shape(&self) -> rustscape_lang::model::Shape
+pub fn rustscape_lang::model::ChosenFault::clone(&self) -> Self
+pub fn rustscape_lang::model::ChosenFault::eq(&self, &Self) -> bool
+pub fn rustscape_lang::model::ChosenFault::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::model::Described::clone(&self) -> Self
+pub fn rustscape_lang::model::Described::eq(&self, &Self) -> bool
+pub fn rustscape_lang::model::Described::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::model::ExternalFunction::clone(&self) -> Self
+pub fn rustscape_lang::model::ExternalFunction::eq(&self, &Self) -> bool
+pub fn rustscape_lang::model::ExternalFunction::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::model::Fact::clone(&self) -> Self
+pub fn rustscape_lang::model::Fact::eq(&self, &Self) -> bool
+pub fn rustscape_lang::model::Fact::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::model::Facts::clone(&self) -> Self
+pub fn rustscape_lang::model::Facts::default() -> Self
+pub fn rustscape_lang::model::Facts::eq(&self, &Self) -> bool
+pub fn rustscape_lang::model::Facts::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::model::Facts::member(&self, &str) -> core::option::Option<&rustscape_lang::model::Fact>
+pub fn rustscape_lang::model::Facts::name(&self, rustscape_lang::syntax::Span) -> core::option::Option<&rustscape_lang::model::Fact>
+pub fn rustscape_lang::model::File<'w>::ast(self) -> &'w rustscape_lang::syntax::ast::File
+pub fn rustscape_lang::model::File<'w>::clone(&self) -> Self
+pub fn rustscape_lang::model::File<'w>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::model::File<'w>::interface(self) -> core::option::Option<&'w rustscape_ir::foreign::Interface>
+pub fn rustscape_lang::model::File<'w>::is_builtin(self) -> bool
+pub fn rustscape_lang::model::File<'w>::mentions(self, &str) -> bool
+pub fn rustscape_lang::model::File<'w>::name(self) -> &'w str
+pub fn rustscape_lang::model::File<'w>::parse(self) -> &'w rustscape_lang::syntax::Parse
+pub fn rustscape_lang::model::File<'w>::path(self) -> &'w str
+pub fn rustscape_lang::model::Listing<'p>::clone(&self) -> Self
+pub fn rustscape_lang::model::Listing<'p>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::model::Nature::clone(&self) -> Self
+pub fn rustscape_lang::model::Nature::eq(&self, &Self) -> bool
+pub fn rustscape_lang::model::Nature::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::model::Project::build(&self, &str, &[(&str, &str)]) -> core::result::Result<core::option::Option<rustscape_lang::model::Built>, alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
 pub fn rustscape_lang::model::Project::check(&self) -> alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>
 pub fn rustscape_lang::model::Project::components(&self) -> alloc::vec::Vec<alloc::string::String>
 pub fn rustscape_lang::model::Project::default() -> Self
+pub fn rustscape_lang::model::Project::external(self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>, alloc::vec::Vec<rustscape_lang::model::ExternalFunction>) -> Self
 pub fn rustscape_lang::model::Project::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::model::Project::foreign(self, impl rustscape_ir::foreign::Guest + 'static) -> Self
+pub fn rustscape_lang::model::Project::listing(&self, &str) -> core::option::Option<rustscape_lang::model::Listing<'_>>
+pub fn rustscape_lang::model::Project::listings(&self) -> impl core::iter::traits::iterator::Iterator<Item = rustscape_lang::model::Listing<'_>>
+pub fn rustscape_lang::model::Project::mechanics(self, alloc::rcs::arc::Arc<dyn rustscape_ir::mechanics::Mechanics>) -> Self
+pub fn rustscape_lang::model::Project::members(&self, &[&str]) -> alloc::vec::Vec<core::option::Option<alloc::collections::btree::map::BTreeMap<alloc::string::String, rustscape_lang::model::Described>>>
 pub fn rustscape_lang::model::Project::model(&self, &str, &[(&str, &str)]) -> core::result::Result<rustscape_ir::model::Model, alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape_lang::model::Project::model_with_faults(&self, &str, &[(&str, &str)], &[&str]) -> core::result::Result<(rustscape_ir::model::Model, alloc::vec::Vec<rustscape_lang::model::ChosenFault>), alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
 pub fn rustscape_lang::model::Project::new() -> Self
+pub fn rustscape_lang::model::Project::outputs(&self, &str, &[(&str, &str)]) -> alloc::vec::Vec<alloc::string::String>
+pub fn rustscape_lang::model::Project::resolve(&self, &str, &rustscape_lang::syntax::ast::Path) -> core::option::Option<alloc::string::String>
 pub fn rustscape_lang::model::Project::root(self, impl core::convert::Into<std::path::PathBuf>) -> Self
 pub fn rustscape_lang::model::Project::source(self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn rustscape_lang::model::Project::supplied(self, &str, &[&str], &str) -> core::result::Result<Self, rustscape_ir::diagnostic::Diagnostic>
+pub fn rustscape_lang::model::Project::supplier(self, alloc::rcs::arc::Arc<dyn rustscape_lang::model::Supplier>) -> Self
 pub fn rustscape_lang::model::Project::with_line(&self, rustscape_ir::diagnostic::Diagnostic) -> rustscape_ir::diagnostic::Diagnostic
+pub fn rustscape_lang::model::Project::with_text(&self, &str, &str) -> core::option::Option<Self>
+pub fn rustscape_lang::model::Project::words(&self) -> &[rustscape_ir::mechanics::Word]
+pub fn rustscape_lang::model::Reference<'w>::clone(&self) -> Self
+pub fn rustscape_lang::model::Reference<'w>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::model::Shape::clone(&self) -> Self
+pub fn rustscape_lang::model::Shape::eq(&self, &Self) -> bool
+pub fn rustscape_lang::model::Shape::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::model::Supplied::clone(&self) -> Self
+pub fn rustscape_lang::model::Supplied::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::model::Supplier::open(&self, &std::path::Path) -> core::result::Result<alloc::vec::Vec<rustscape_lang::model::Supplied>, alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape_lang::model::Supplier::parse(&self, &str, &str) -> core::result::Result<alloc::vec::Vec<rustscape_lang::model::Supplied>, alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape_lang::model::Supplier::reads(&self, &std::path::Path) -> bool
+pub fn rustscape_lang::model::Supply::build(&self, &mut rustscape_ir::model::Library, rustscape_ir::graph::DomainId, &str, &alloc::collections::btree::map::BTreeMap<alloc::string::String, f64>) -> core::result::Result<(rustscape_ir::graph::ComponentId, alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>), alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape_lang::model::Supply::explain(&self, rustscape_ir::diagnostic::Diagnostic) -> rustscape_ir::diagnostic::Diagnostic
+pub fn rustscape_lang::model::Workspace::accept(&mut self, rustscape_lang::model::Checked) -> bool
+pub fn rustscape_lang::model::Workspace::add_external(&mut self, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>, alloc::vec::Vec<rustscape_lang::model::ExternalFunction>)
+pub fn rustscape_lang::model::Workspace::check(&self, &str) -> core::option::Option<rustscape_lang::model::Check>
+pub fn rustscape_lang::model::Workspace::children(&self, &str) -> alloc::collections::btree::set::BTreeSet<alloc::string::String>
+pub fn rustscape_lang::model::Workspace::clone(&self) -> Self
+pub fn rustscape_lang::model::Workspace::default() -> Self
+pub fn rustscape_lang::model::Workspace::defining(&self, &str) -> impl core::iter::traits::iterator::Iterator<Item = rustscape_lang::model::File<'_>>
+pub fn rustscape_lang::model::Workspace::facts(&self, &str) -> rustscape_lang::model::Facts
+pub fn rustscape_lang::model::Workspace::file(&self, &str) -> core::option::Option<rustscape_lang::model::File<'_>>
+pub fn rustscape_lang::model::Workspace::files(&self) -> impl core::iter::traits::iterator::Iterator<Item = rustscape_lang::model::File<'_>>
+pub fn rustscape_lang::model::Workspace::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::model::Workspace::found(&self) -> alloc::vec::Vec<(core::option::Option<&str>, rustscape_ir::diagnostic::Diagnostic)>
+pub fn rustscape_lang::model::Workspace::has_changed_since(&self, &str, u64) -> bool
+pub fn rustscape_lang::model::Workspace::is_extended(&self, &str) -> bool
+pub fn rustscape_lang::model::Workspace::is_namespace(&self, &str) -> bool
+pub fn rustscape_lang::model::Workspace::messages(&self) -> alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>
+pub fn rustscape_lang::model::Workspace::model(&self, &str) -> core::result::Result<rustscape_ir::model::Model, alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape_lang::model::Workspace::modeller(&self, &str, usize) -> impl core::ops::function::Fn() -> core::result::Result<rustscape_ir::model::Model, alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>> + core::marker::Send + 'static
+pub fn rustscape_lang::model::Workspace::new() -> Self
+pub fn rustscape_lang::model::Workspace::open(&[std::path::PathBuf]) -> Self
+pub fn rustscape_lang::model::Workspace::paths(&self) -> impl core::iter::traits::iterator::Iterator<Item = &str>
+pub fn rustscape_lang::model::Workspace::pending(&self) -> alloc::vec::Vec<alloc::string::String>
+pub fn rustscape_lang::model::Workspace::remove(&mut self, &str)
+pub fn rustscape_lang::model::Workspace::resolve(&self, &str, &rustscape_lang::syntax::ast::Path) -> core::option::Option<(rustscape_lang::model::Reference<'_>, usize)>
+pub fn rustscape_lang::model::Workspace::result(&self, &str) -> core::option::Option<&rustscape_lang::model::Checked>
+pub fn rustscape_lang::model::Workspace::revision(&self) -> u64
+pub fn rustscape_lang::model::Workspace::set(&mut self, &str, &str) -> bool
+pub fn rustscape_lang::model::Workspace::set_foreign(&mut self, alloc::vec::Vec<alloc::rcs::arc::Arc<dyn rustscape_ir::foreign::Guest>>)
+pub fn rustscape_lang::model::Workspace::set_mechanics(&mut self, alloc::rcs::arc::Arc<dyn rustscape_ir::mechanics::Mechanics>)
 pub fn rustscape_lang::syntax::ErrorCode::clone(&self) -> Self
 pub fn rustscape_lang::syntax::ErrorCode::eq(&self, &Self) -> bool
 pub fn rustscape_lang::syntax::ErrorCode::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -808,6 +1065,9 @@ pub fn rustscape_lang::syntax::ast::Expr::fmt(&self, &mut core::fmt::Formatter<'
 pub fn rustscape_lang::syntax::ast::ExprKind::clone(&self) -> Self
 pub fn rustscape_lang::syntax::ast::ExprKind::eq(&self, &Self) -> bool
 pub fn rustscape_lang::syntax::ast::ExprKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::Fault::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::Fault::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::Fault::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub fn rustscape_lang::syntax::ast::File::clone(&self) -> Self
 pub fn rustscape_lang::syntax::ast::File::eq(&self, &Self) -> bool
 pub fn rustscape_lang::syntax::ast::File::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -829,6 +1089,9 @@ pub fn rustscape_lang::syntax::ast::InitialMode::fmt(&self, &mut core::fmt::Form
 pub fn rustscape_lang::syntax::ast::Let<T>::clone(&self) -> Self
 pub fn rustscape_lang::syntax::ast::Let<T>::eq(&self, &Self) -> bool
 pub fn rustscape_lang::syntax::ast::Let<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::MechanismSection::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::MechanismSection::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::MechanismSection::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub fn rustscape_lang::syntax::ast::Member::clone(&self) -> Self
 pub fn rustscape_lang::syntax::ast::Member::eq(&self, &Self) -> bool
 pub fn rustscape_lang::syntax::ast::Member::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -848,6 +1111,13 @@ pub fn rustscape_lang::syntax::ast::ModeChart::fmt(&self, &mut core::fmt::Format
 pub fn rustscape_lang::syntax::ast::Name::clone(&self) -> Self
 pub fn rustscape_lang::syntax::ast::Name::eq(&self, &Self) -> bool
 pub fn rustscape_lang::syntax::ast::Name::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::NamedStatement::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::NamedStatement::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::NamedStatement::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::PartClass::clone(&self) -> Self
+pub fn rustscape_lang::syntax::ast::PartClass::eq(&self, &Self) -> bool
+pub fn rustscape_lang::syntax::ast::PartClass::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_lang::syntax::ast::PartClass::hash<__H: core::hash::Hasher>(&self, &mut __H)
 pub fn rustscape_lang::syntax::ast::Path::clone(&self) -> Self
 pub fn rustscape_lang::syntax::ast::Path::eq(&self, &Self) -> bool
 pub fn rustscape_lang::syntax::ast::Path::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -996,6 +1266,45 @@ pub mod rustscape_lang::model
 pub mod rustscape_lang::syntax
 pub mod rustscape_lang::syntax::ast
 pub mod rustscape_lang::value
+pub rustscape_lang::model::Built::component: rustscape_ir::graph::ComponentId
+pub rustscape_lang::model::Built::library: rustscape_ir::model::Library
+pub rustscape_lang::model::Built::members: alloc::collections::btree::map::BTreeMap<alloc::string::String, rustscape_lang::model::Described>
+pub rustscape_lang::model::ChosenFault::call: core::option::Option<alloc::string::String>
+pub rustscape_lang::model::ChosenFault::name: alloc::string::String
+pub rustscape_lang::model::ChosenFault::text: alloc::string::String
+pub rustscape_lang::model::Described::class: rustscape_lang::syntax::ast::MemberClass
+pub rustscape_lang::model::Described::nature: rustscape_lang::model::Nature
+pub rustscape_lang::model::Described::public: bool
+pub rustscape_lang::model::Described::size: alloc::vec::Vec<usize>
+pub rustscape_lang::model::ExternalFunction::arguments: usize
+pub rustscape_lang::model::ExternalFunction::host: alloc::string::String
+pub rustscape_lang::model::ExternalFunction::name: alloc::string::String
+pub rustscape_lang::model::ExternalFunction::partials: alloc::vec::Vec<core::option::Option<usize>>
+pub rustscape_lang::model::Fact::size: alloc::vec::Vec<usize>
+pub rustscape_lang::model::Fact::unit: core::option::Option<rustscape_units::unit::Unit>
+pub rustscape_lang::model::Fact::value: core::option::Option<alloc::string::String>
+pub rustscape_lang::model::Listing::builtin: bool
+pub rustscape_lang::model::Listing::file: &'p rustscape_lang::syntax::ast::File
+pub rustscape_lang::model::Listing::name: &'p str
+pub rustscape_lang::model::Listing::parse: &'p rustscape_lang::syntax::Parse
+pub rustscape_lang::model::Listing::path: &'p str
+pub rustscape_lang::model::Nature::Choice(alloc::string::String)
+pub rustscape_lang::model::Nature::Node(alloc::string::String)
+pub rustscape_lang::model::Nature::Number(rustscape_units::unit::Unit)
+pub rustscape_lang::model::Nature::Parts(alloc::vec::Vec<alloc::string::String>)
+pub rustscape_lang::model::Nature::Text
+pub rustscape_lang::model::Nature::Truth
+pub rustscape_lang::model::Reference::File(rustscape_lang::model::File<'w>)
+pub rustscape_lang::model::Reference::Local
+pub rustscape_lang::model::Reference::Namespace
+pub rustscape_lang::model::Shape::Complete
+pub rustscape_lang::model::Shape::Open
+pub rustscape_lang::model::Shape::Other
+pub rustscape_lang::model::Supplied::name: alloc::string::String
+pub rustscape_lang::model::Supplied::nodes: alloc::vec::Vec<alloc::string::String>
+pub rustscape_lang::model::Supplied::origin: rustscape_ir::diagnostic::Origin
+pub rustscape_lang::model::Supplied::parameters: alloc::vec::Vec<(alloc::string::String, core::option::Option<f64>)>
+pub rustscape_lang::model::Supplied::source: alloc::rcs::arc::Arc<dyn rustscape_lang::model::Supply>
 pub rustscape_lang::syntax::ErrorCode::AmbiguousEquation
 pub rustscape_lang::syntax::ErrorCode::InvalidCharacter
 pub rustscape_lang::syntax::ErrorCode::InvalidEncoding
@@ -1051,6 +1360,7 @@ pub rustscape_lang::syntax::SyntaxKind::Branch
 pub rustscape_lang::syntax::SyntaxKind::BranchSection
 pub rustscape_lang::syntax::SyntaxKind::Call
 pub rustscape_lang::syntax::SyntaxKind::Caret
+pub rustscape_lang::syntax::SyntaxKind::ChangeSection
 pub rustscape_lang::syntax::SyntaxKind::Clause
 pub rustscape_lang::syntax::SyntaxKind::Colon
 pub rustscape_lang::syntax::SyntaxKind::Comma
@@ -1087,6 +1397,8 @@ pub rustscape_lang::syntax::SyntaxKind::Error
 pub rustscape_lang::syntax::SyntaxKind::EventSection
 pub rustscape_lang::syntax::SyntaxKind::ExpressionStatement
 pub rustscape_lang::syntax::SyntaxKind::Extends
+pub rustscape_lang::syntax::SyntaxKind::Fault
+pub rustscape_lang::syntax::SyntaxKind::FaultSection
 pub rustscape_lang::syntax::SyntaxKind::Field
 pub rustscape_lang::syntax::SyntaxKind::File
 pub rustscape_lang::syntax::SyntaxKind::ForKeyword
@@ -1129,6 +1441,7 @@ pub rustscape_lang::syntax::SyntaxKind::ModeChartSection
 pub rustscape_lang::syntax::SyntaxKind::ModeSection
 pub rustscape_lang::syntax::SyntaxKind::Name
 pub rustscape_lang::syntax::SyntaxKind::Named
+pub rustscape_lang::syntax::SyntaxKind::NamedStatement
 pub rustscape_lang::syntax::SyntaxKind::Newline
 pub rustscape_lang::syntax::SyntaxKind::Not
 pub rustscape_lang::syntax::SyntaxKind::NotEqual
@@ -1212,6 +1525,7 @@ pub rustscape_lang::syntax::ast::Comment::text: alloc::string::String
 pub rustscape_lang::syntax::ast::Component::attributes: alloc::vec::Vec<rustscape_lang::syntax::ast::Attribute>
 pub rustscape_lang::syntax::ast::Component::base: core::option::Option<rustscape_lang::syntax::ast::Base>
 pub rustscape_lang::syntax::ast::Component::description: alloc::vec::Vec<rustscape_lang::syntax::ast::Comment>
+pub rustscape_lang::syntax::ast::Component::mechanism: bool
 pub rustscape_lang::syntax::ast::Component::name: rustscape_lang::syntax::ast::Name
 pub rustscape_lang::syntax::ast::Component::sections: alloc::vec::Vec<rustscape_lang::syntax::ast::Section>
 pub rustscape_lang::syntax::ast::Component::span: rustscape_lang::syntax::Span
@@ -1233,6 +1547,7 @@ pub rustscape_lang::syntax::ast::Domain::span: rustscape_lang::syntax::Span
 pub rustscape_lang::syntax::ast::Edition::span: rustscape_lang::syntax::Span
 pub rustscape_lang::syntax::ast::Edition::year: u32
 pub rustscape_lang::syntax::ast::Enumeration::base: core::option::Option<rustscape_lang::syntax::ast::Path>
+pub rustscape_lang::syntax::ast::Enumeration::description: alloc::vec::Vec<rustscape_lang::syntax::ast::Comment>
 pub rustscape_lang::syntax::ast::Enumeration::members: alloc::vec::Vec<rustscape_lang::syntax::ast::EnumerationMember>
 pub rustscape_lang::syntax::ast::Enumeration::methods: alloc::vec::Vec<rustscape_lang::syntax::ast::Function>
 pub rustscape_lang::syntax::ast::Enumeration::name: rustscape_lang::syntax::ast::Name
@@ -1270,6 +1585,12 @@ pub rustscape_lang::syntax::ast::ExprKind::Reference
 pub rustscape_lang::syntax::ast::ExprKind::Text(alloc::string::String)
 pub rustscape_lang::syntax::ast::ExprKind::Transpose(alloc::boxed::Box<rustscape_lang::syntax::ast::Expr>)
 pub rustscape_lang::syntax::ast::ExprKind::Unary(rustscape_lang::syntax::ast::UnaryOperator, alloc::boxed::Box<rustscape_lang::syntax::ast::Expr>)
+pub rustscape_lang::syntax::ast::Fault::changes: alloc::vec::Vec<rustscape_lang::syntax::ast::Assignment>
+pub rustscape_lang::syntax::ast::Fault::description: alloc::vec::Vec<rustscape_lang::syntax::ast::Comment>
+pub rustscape_lang::syntax::ast::Fault::equations: alloc::vec::Vec<rustscape_lang::syntax::ast::Block<rustscape_lang::syntax::ast::Statement>>
+pub rustscape_lang::syntax::ast::Fault::name: rustscape_lang::syntax::ast::Name
+pub rustscape_lang::syntax::ast::Fault::parameters: alloc::vec::Vec<rustscape_lang::syntax::ast::Member>
+pub rustscape_lang::syntax::ast::Fault::span: rustscape_lang::syntax::Span
 pub rustscape_lang::syntax::ast::File::definition: core::option::Option<rustscape_lang::syntax::ast::Definition>
 pub rustscape_lang::syntax::ast::File::edition: core::option::Option<rustscape_lang::syntax::ast::Edition>
 pub rustscape_lang::syntax::ast::File::enumerations: alloc::vec::Vec<rustscape_lang::syntax::ast::Enumeration>
@@ -1285,6 +1606,7 @@ pub rustscape_lang::syntax::ast::ForStatement::range: rustscape_lang::syntax::as
 pub rustscape_lang::syntax::ast::ForStatement::span: rustscape_lang::syntax::Span
 pub rustscape_lang::syntax::ast::ForStatement::statements: alloc::vec::Vec<rustscape_lang::syntax::ast::Statement>
 pub rustscape_lang::syntax::ast::Function::body: alloc::vec::Vec<rustscape_lang::syntax::ast::Statement>
+pub rustscape_lang::syntax::ast::Function::description: alloc::vec::Vec<rustscape_lang::syntax::ast::Comment>
 pub rustscape_lang::syntax::ast::Function::inputs: alloc::vec::Vec<rustscape_lang::syntax::ast::Name>
 pub rustscape_lang::syntax::ast::Function::name: rustscape_lang::syntax::ast::Name
 pub rustscape_lang::syntax::ast::Function::outputs: alloc::vec::Vec<rustscape_lang::syntax::ast::Name>
@@ -1299,6 +1621,9 @@ pub rustscape_lang::syntax::ast::InitialMode::span: rustscape_lang::syntax::Span
 pub rustscape_lang::syntax::ast::Let::definitions: alloc::vec::Vec<rustscape_lang::syntax::ast::Statement>
 pub rustscape_lang::syntax::ast::Let::items: alloc::vec::Vec<T>
 pub rustscape_lang::syntax::ast::Let::span: rustscape_lang::syntax::Span
+pub rustscape_lang::syntax::ast::MechanismSection::class: rustscape_lang::syntax::ast::PartClass
+pub rustscape_lang::syntax::ast::MechanismSection::members: alloc::vec::Vec<rustscape_lang::syntax::ast::Member>
+pub rustscape_lang::syntax::ast::MechanismSection::span: rustscape_lang::syntax::Span
 pub rustscape_lang::syntax::ast::Member::comment: core::option::Option<rustscape_lang::syntax::ast::Comment>
 pub rustscape_lang::syntax::ast::Member::span: rustscape_lang::syntax::Span
 pub rustscape_lang::syntax::ast::Member::target: rustscape_lang::syntax::ast::Target
@@ -1325,6 +1650,15 @@ pub rustscape_lang::syntax::ast::ModeChart::span: rustscape_lang::syntax::Span
 pub rustscape_lang::syntax::ast::ModeChart::transitions: alloc::vec::Vec<rustscape_lang::syntax::ast::Transition>
 pub rustscape_lang::syntax::ast::Name::span: rustscape_lang::syntax::Span
 pub rustscape_lang::syntax::ast::Name::text: alloc::string::String
+pub rustscape_lang::syntax::ast::NamedStatement::name: rustscape_lang::syntax::ast::Name
+pub rustscape_lang::syntax::ast::NamedStatement::span: rustscape_lang::syntax::Span
+pub rustscape_lang::syntax::ast::NamedStatement::statement: rustscape_lang::syntax::ast::Statement
+pub rustscape_lang::syntax::ast::PartClass::Bodies
+pub rustscape_lang::syntax::ast::PartClass::Constraints
+pub rustscape_lang::syntax::ast::PartClass::Contacts
+pub rustscape_lang::syntax::ast::PartClass::Joints
+pub rustscape_lang::syntax::ast::PartClass::Ports
+pub rustscape_lang::syntax::ast::PartClass::Sensors
 pub rustscape_lang::syntax::ast::Path::names: alloc::vec::Vec<rustscape_lang::syntax::ast::Name>
 pub rustscape_lang::syntax::ast::Path::span: rustscape_lang::syntax::Span
 pub rustscape_lang::syntax::ast::Section::Annotations(rustscape_lang::syntax::ast::Block<rustscape_lang::syntax::ast::Annotation>)
@@ -1332,9 +1666,11 @@ pub rustscape_lang::syntax::ast::Section::Branches(rustscape_lang::syntax::ast::
 pub rustscape_lang::syntax::ast::Section::Connections(rustscape_lang::syntax::ast::Block<rustscape_lang::syntax::ast::Connect>)
 pub rustscape_lang::syntax::ast::Section::Equations(rustscape_lang::syntax::ast::Block<rustscape_lang::syntax::ast::Statement>)
 pub rustscape_lang::syntax::ast::Section::Events(rustscape_lang::syntax::ast::Block<rustscape_lang::syntax::ast::When>)
+pub rustscape_lang::syntax::ast::Section::Faults(rustscape_lang::syntax::ast::Block<rustscape_lang::syntax::ast::Fault>)
 pub rustscape_lang::syntax::ast::Section::For(rustscape_lang::syntax::ast::ForSection)
 pub rustscape_lang::syntax::ast::Section::Function(rustscape_lang::syntax::ast::Function)
 pub rustscape_lang::syntax::ast::Section::If(rustscape_lang::syntax::ast::Conditional<rustscape_lang::syntax::ast::Section>)
+pub rustscape_lang::syntax::ast::Section::Mechanism(rustscape_lang::syntax::ast::MechanismSection)
 pub rustscape_lang::syntax::ast::Section::Members(rustscape_lang::syntax::ast::MemberSection)
 pub rustscape_lang::syntax::ast::Section::ModeCharts(rustscape_lang::syntax::ast::Block<rustscape_lang::syntax::ast::ModeChart>)
 pub rustscape_lang::syntax::ast::Statement::Assert(rustscape_lang::syntax::ast::Assert)
@@ -1344,6 +1680,7 @@ pub rustscape_lang::syntax::ast::Statement::Expression(rustscape_lang::syntax::a
 pub rustscape_lang::syntax::ast::Statement::For(rustscape_lang::syntax::ast::ForStatement)
 pub rustscape_lang::syntax::ast::Statement::If(rustscape_lang::syntax::ast::Conditional<rustscape_lang::syntax::ast::Statement>)
 pub rustscape_lang::syntax::ast::Statement::Let(rustscape_lang::syntax::ast::Let<rustscape_lang::syntax::ast::Statement>)
+pub rustscape_lang::syntax::ast::Statement::Named(alloc::boxed::Box<rustscape_lang::syntax::ast::NamedStatement>)
 pub rustscape_lang::syntax::ast::Target::Element(rustscape_lang::syntax::ast::Name, alloc::vec::Vec<rustscape_lang::syntax::ast::Argument>)
 pub rustscape_lang::syntax::ast::Target::List(alloc::vec::Vec<core::option::Option<rustscape_lang::syntax::ast::Name>>)
 pub rustscape_lang::syntax::ast::Target::Name(rustscape_lang::syntax::ast::Name)
@@ -1440,7 +1777,18 @@ pub rustscape_lang::value::Varying::Allowed::discontinuous: bool
 pub rustscape_lang::value::Varying::Allowed::lowering: rustscape_lang::value::Lowering
 pub rustscape_lang::value::Varying::Allowed::restriction: core::option::Option<&'static str>
 pub rustscape_lang::value::Varying::Never
+pub struct rustscape_lang::model::Built
+pub struct rustscape_lang::model::Check
+pub struct rustscape_lang::model::Checked
+pub struct rustscape_lang::model::ChosenFault
+pub struct rustscape_lang::model::Described
+pub struct rustscape_lang::model::ExternalFunction
+pub struct rustscape_lang::model::Facts
+pub struct rustscape_lang::model::File<'w>(_)
+pub struct rustscape_lang::model::Listing<'p>
 pub struct rustscape_lang::model::Project
+pub struct rustscape_lang::model::Supplied
+pub struct rustscape_lang::model::Workspace
 pub struct rustscape_lang::syntax::Parse
 pub struct rustscape_lang::syntax::Span
 pub struct rustscape_lang::syntax::SyntaxError
@@ -1467,6 +1815,7 @@ pub struct rustscape_lang::syntax::ast::Enumeration
 pub struct rustscape_lang::syntax::ast::EnumerationMember
 pub struct rustscape_lang::syntax::ast::Equation
 pub struct rustscape_lang::syntax::ast::Expr
+pub struct rustscape_lang::syntax::ast::Fault
 pub struct rustscape_lang::syntax::ast::File
 pub struct rustscape_lang::syntax::ast::ForSection
 pub struct rustscape_lang::syntax::ast::ForStatement
@@ -1474,11 +1823,13 @@ pub struct rustscape_lang::syntax::ast::Function
 pub struct rustscape_lang::syntax::ast::Import
 pub struct rustscape_lang::syntax::ast::InitialMode
 pub struct rustscape_lang::syntax::ast::Let<T>
+pub struct rustscape_lang::syntax::ast::MechanismSection
 pub struct rustscape_lang::syntax::ast::Member
 pub struct rustscape_lang::syntax::ast::MemberSection
 pub struct rustscape_lang::syntax::ast::Mode
 pub struct rustscape_lang::syntax::ast::ModeChart
 pub struct rustscape_lang::syntax::ast::Name
+pub struct rustscape_lang::syntax::ast::NamedStatement
 pub struct rustscape_lang::syntax::ast::Path
 pub struct rustscape_lang::syntax::ast::Transition
 pub struct rustscape_lang::syntax::ast::When
@@ -1491,3 +1842,5 @@ pub struct rustscape_lang::value::Member
 pub struct rustscape_lang::value::Problem
 pub struct rustscape_lang::value::Quantity
 pub struct rustscape_lang::value::TimeOperator
+pub trait rustscape_lang::model::Supplier: core::fmt::Debug + core::marker::Send + core::marker::Sync + core::panic::unwind_safe::RefUnwindSafe
+pub trait rustscape_lang::model::Supply: core::fmt::Debug + core::marker::Send + core::marker::Sync + core::panic::unwind_safe::RefUnwindSafe

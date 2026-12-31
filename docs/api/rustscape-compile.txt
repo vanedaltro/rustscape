@@ -1,21 +1,33 @@
+#[non_exhaustive] pub enum rustscape_compile::PhasorKind
+#[non_exhaustive] pub struct rustscape_compile::PhasorPart
 impl core::clone::Clone for rustscape_compile::Block
 impl core::clone::Clone for rustscape_compile::ChartPlan
 impl core::clone::Clone for rustscape_compile::Check
+impl core::clone::Clone for rustscape_compile::Clock
 impl core::clone::Clone for rustscape_compile::DelayPlan
+impl core::clone::Clone for rustscape_compile::EnergyPlan
 impl core::clone::Clone for rustscape_compile::Entry
 impl core::clone::Clone for rustscape_compile::EventPlan
 impl core::clone::Clone for rustscape_compile::InputDerivative
 impl core::clone::Clone for rustscape_compile::IntegralPlan
+impl core::clone::Clone for rustscape_compile::LimitPlan
 impl core::clone::Clone for rustscape_compile::Mode
+impl core::clone::Clone for rustscape_compile::NoisePlan
 impl core::clone::Clone for rustscape_compile::NominalSource
 impl core::clone::Clone for rustscape_compile::Options
+impl core::clone::Clone for rustscape_compile::Phasor
+impl core::clone::Clone for rustscape_compile::PhasorKind
+impl core::clone::Clone for rustscape_compile::PhasorPart
+impl core::clone::Clone for rustscape_compile::Phasors
 impl core::clone::Clone for rustscape_compile::RampPlan
 impl core::clone::Clone for rustscape_compile::Runtime
+impl core::clone::Clone for rustscape_compile::SamplerPlan
 impl core::clone::Clone for rustscape_compile::Selection
 impl core::clone::Clone for rustscape_compile::SlewPlan
 impl core::clone::Clone for rustscape_compile::Stage
 impl core::clone::Clone for rustscape_compile::State
 impl core::clone::Clone for rustscape_compile::Statistics
+impl core::clone::Clone for rustscape_compile::StimulusPlan
 impl core::clone::Clone for rustscape_compile::Subject
 impl core::clone::Clone for rustscape_compile::Symbol
 impl core::clone::Clone for rustscape_compile::SymbolId
@@ -23,9 +35,16 @@ impl core::clone::Clone for rustscape_compile::SymbolKind
 impl core::clone::Clone for rustscape_compile::System
 impl core::clone::Clone for rustscape_compile::Target
 impl core::clone::Clone for rustscape_compile::TransitionPlan
+impl core::clone::Clone for rustscape_compile::native::Acceleration
+impl core::clone::Clone for rustscape_compile::native::Cost
+impl core::clone::Clone for rustscape_compile::native::Fast
+impl core::clone::Clone for rustscape_compile::native::Listing
+impl core::clone::Clone for rustscape_compile::native::Operand
+impl core::clone::Clone for rustscape_compile::native::Step
 impl core::clone::Clone for rustscape_compile::structure::Incidence
 impl core::clone::Clone for rustscape_compile::structure::Matching
 impl core::cmp::Eq for rustscape_compile::Block
+impl core::cmp::Eq for rustscape_compile::Clock
 impl core::cmp::Eq for rustscape_compile::Entry
 impl core::cmp::Eq for rustscape_compile::Mode
 impl core::cmp::Eq for rustscape_compile::NominalSource
@@ -36,6 +55,7 @@ impl core::cmp::Eq for rustscape_compile::Statistics
 impl core::cmp::Eq for rustscape_compile::Symbol
 impl core::cmp::Eq for rustscape_compile::SymbolId
 impl core::cmp::Eq for rustscape_compile::SymbolKind
+impl core::cmp::Eq for rustscape_compile::native::Cost
 impl core::cmp::Eq for rustscape_compile::structure::Incidence
 impl core::cmp::Eq for rustscape_compile::structure::Matching
 impl core::cmp::Ord for rustscape_compile::Mode
@@ -44,21 +64,31 @@ impl core::cmp::Ord for rustscape_compile::SymbolId
 impl core::cmp::PartialEq for rustscape_compile::Block
 impl core::cmp::PartialEq for rustscape_compile::ChartPlan
 impl core::cmp::PartialEq for rustscape_compile::Check
+impl core::cmp::PartialEq for rustscape_compile::Clock
 impl core::cmp::PartialEq for rustscape_compile::DelayPlan
+impl core::cmp::PartialEq for rustscape_compile::EnergyPlan
 impl core::cmp::PartialEq for rustscape_compile::Entry
 impl core::cmp::PartialEq for rustscape_compile::EventPlan
 impl core::cmp::PartialEq for rustscape_compile::InputDerivative
 impl core::cmp::PartialEq for rustscape_compile::IntegralPlan
+impl core::cmp::PartialEq for rustscape_compile::LimitPlan
 impl core::cmp::PartialEq for rustscape_compile::Mode
+impl core::cmp::PartialEq for rustscape_compile::NoisePlan
 impl core::cmp::PartialEq for rustscape_compile::NominalSource
 impl core::cmp::PartialEq for rustscape_compile::Options
+impl core::cmp::PartialEq for rustscape_compile::Phasor
+impl core::cmp::PartialEq for rustscape_compile::PhasorKind
+impl core::cmp::PartialEq for rustscape_compile::PhasorPart
+impl core::cmp::PartialEq for rustscape_compile::Phasors
 impl core::cmp::PartialEq for rustscape_compile::RampPlan
 impl core::cmp::PartialEq for rustscape_compile::Runtime
+impl core::cmp::PartialEq for rustscape_compile::SamplerPlan
 impl core::cmp::PartialEq for rustscape_compile::Selection
 impl core::cmp::PartialEq for rustscape_compile::SlewPlan
 impl core::cmp::PartialEq for rustscape_compile::Stage
 impl core::cmp::PartialEq for rustscape_compile::State
 impl core::cmp::PartialEq for rustscape_compile::Statistics
+impl core::cmp::PartialEq for rustscape_compile::StimulusPlan
 impl core::cmp::PartialEq for rustscape_compile::Subject
 impl core::cmp::PartialEq for rustscape_compile::Symbol
 impl core::cmp::PartialEq for rustscape_compile::SymbolId
@@ -66,6 +96,12 @@ impl core::cmp::PartialEq for rustscape_compile::SymbolKind
 impl core::cmp::PartialEq for rustscape_compile::System
 impl core::cmp::PartialEq for rustscape_compile::Target
 impl core::cmp::PartialEq for rustscape_compile::TransitionPlan
+impl core::cmp::PartialEq for rustscape_compile::native::Acceleration
+impl core::cmp::PartialEq for rustscape_compile::native::Cost
+impl core::cmp::PartialEq for rustscape_compile::native::Fast
+impl core::cmp::PartialEq for rustscape_compile::native::Listing
+impl core::cmp::PartialEq for rustscape_compile::native::Operand
+impl core::cmp::PartialEq for rustscape_compile::native::Step
 impl core::cmp::PartialEq for rustscape_compile::structure::Incidence
 impl core::cmp::PartialEq for rustscape_compile::structure::Matching
 impl core::cmp::PartialOrd for rustscape_compile::Mode
@@ -74,25 +110,39 @@ impl core::cmp::PartialOrd for rustscape_compile::SymbolId
 impl core::default::Default for rustscape_compile::Options
 impl core::default::Default for rustscape_compile::Runtime
 impl core::default::Default for rustscape_compile::Statistics
+impl core::default::Default for rustscape_compile::native::Acceleration
+impl core::default::Default for rustscape_compile::native::Cost
+impl core::default::Default for rustscape_compile::native::Fast
+impl core::default::Default for rustscape_compile::native::Listing
 impl core::fmt::Debug for rustscape_compile::Block
 impl core::fmt::Debug for rustscape_compile::ChartPlan
 impl core::fmt::Debug for rustscape_compile::Check
+impl core::fmt::Debug for rustscape_compile::Clock
 impl core::fmt::Debug for rustscape_compile::CompiledModel
 impl core::fmt::Debug for rustscape_compile::DelayPlan
+impl core::fmt::Debug for rustscape_compile::EnergyPlan
 impl core::fmt::Debug for rustscape_compile::Entry
 impl core::fmt::Debug for rustscape_compile::EventPlan
 impl core::fmt::Debug for rustscape_compile::InputDerivative
 impl core::fmt::Debug for rustscape_compile::IntegralPlan
+impl core::fmt::Debug for rustscape_compile::LimitPlan
 impl core::fmt::Debug for rustscape_compile::Mode
+impl core::fmt::Debug for rustscape_compile::NoisePlan
 impl core::fmt::Debug for rustscape_compile::NominalSource
 impl core::fmt::Debug for rustscape_compile::Options
+impl core::fmt::Debug for rustscape_compile::Phasor
+impl core::fmt::Debug for rustscape_compile::PhasorKind
+impl core::fmt::Debug for rustscape_compile::PhasorPart
+impl core::fmt::Debug for rustscape_compile::Phasors
 impl core::fmt::Debug for rustscape_compile::RampPlan
 impl core::fmt::Debug for rustscape_compile::Runtime
+impl core::fmt::Debug for rustscape_compile::SamplerPlan
 impl core::fmt::Debug for rustscape_compile::Selection
 impl core::fmt::Debug for rustscape_compile::SlewPlan
 impl core::fmt::Debug for rustscape_compile::Stage
 impl core::fmt::Debug for rustscape_compile::State
 impl core::fmt::Debug for rustscape_compile::Statistics
+impl core::fmt::Debug for rustscape_compile::StimulusPlan
 impl core::fmt::Debug for rustscape_compile::Subject
 impl core::fmt::Debug for rustscape_compile::Symbol
 impl core::fmt::Debug for rustscape_compile::SymbolId
@@ -100,13 +150,22 @@ impl core::fmt::Debug for rustscape_compile::SymbolKind
 impl core::fmt::Debug for rustscape_compile::System
 impl core::fmt::Debug for rustscape_compile::Target
 impl core::fmt::Debug for rustscape_compile::TransitionPlan
+impl core::fmt::Debug for rustscape_compile::Whole
+impl core::fmt::Debug for rustscape_compile::native::Acceleration
+impl core::fmt::Debug for rustscape_compile::native::Cost
+impl core::fmt::Debug for rustscape_compile::native::Fast
+impl core::fmt::Debug for rustscape_compile::native::Listing
+impl core::fmt::Debug for rustscape_compile::native::Operand
+impl core::fmt::Debug for rustscape_compile::native::Step
 impl core::fmt::Debug for rustscape_compile::structure::Incidence
 impl core::fmt::Debug for rustscape_compile::structure::Matching
 impl core::fmt::Display for rustscape_compile::Statistics
 impl core::hash::Hash for rustscape_compile::Mode
 impl core::hash::Hash for rustscape_compile::SymbolId
+impl core::marker::Copy for rustscape_compile::Clock
 impl core::marker::Copy for rustscape_compile::InputDerivative
 impl core::marker::Copy for rustscape_compile::NominalSource
+impl core::marker::Copy for rustscape_compile::PhasorKind
 impl core::marker::Copy for rustscape_compile::Stage
 impl core::marker::Copy for rustscape_compile::State
 impl core::marker::Copy for rustscape_compile::Symbol
@@ -114,25 +173,37 @@ impl core::marker::Copy for rustscape_compile::SymbolId
 impl core::marker::Copy for rustscape_compile::SymbolKind
 impl core::marker::Copy for rustscape_compile::Target
 impl core::marker::Copy for rustscape_compile::TransitionPlan
+impl core::marker::Copy for rustscape_compile::native::Cost
+impl core::marker::Copy for rustscape_compile::native::Operand
 impl core::marker::Send for rustscape_compile::Block
 impl core::marker::Send for rustscape_compile::ChartPlan
 impl core::marker::Send for rustscape_compile::Check
+impl core::marker::Send for rustscape_compile::Clock
 impl core::marker::Send for rustscape_compile::CompiledModel
 impl core::marker::Send for rustscape_compile::DelayPlan
+impl core::marker::Send for rustscape_compile::EnergyPlan
 impl core::marker::Send for rustscape_compile::Entry
 impl core::marker::Send for rustscape_compile::EventPlan
 impl core::marker::Send for rustscape_compile::InputDerivative
 impl core::marker::Send for rustscape_compile::IntegralPlan
+impl core::marker::Send for rustscape_compile::LimitPlan
 impl core::marker::Send for rustscape_compile::Mode
+impl core::marker::Send for rustscape_compile::NoisePlan
 impl core::marker::Send for rustscape_compile::NominalSource
 impl core::marker::Send for rustscape_compile::Options
+impl core::marker::Send for rustscape_compile::Phasor
+impl core::marker::Send for rustscape_compile::PhasorKind
+impl core::marker::Send for rustscape_compile::PhasorPart
+impl core::marker::Send for rustscape_compile::Phasors
 impl core::marker::Send for rustscape_compile::RampPlan
 impl core::marker::Send for rustscape_compile::Runtime
+impl core::marker::Send for rustscape_compile::SamplerPlan
 impl core::marker::Send for rustscape_compile::Selection
 impl core::marker::Send for rustscape_compile::SlewPlan
 impl core::marker::Send for rustscape_compile::Stage
 impl core::marker::Send for rustscape_compile::State
 impl core::marker::Send for rustscape_compile::Statistics
+impl core::marker::Send for rustscape_compile::StimulusPlan
 impl core::marker::Send for rustscape_compile::Subject
 impl core::marker::Send for rustscape_compile::Symbol
 impl core::marker::Send for rustscape_compile::SymbolId
@@ -140,27 +211,44 @@ impl core::marker::Send for rustscape_compile::SymbolKind
 impl core::marker::Send for rustscape_compile::System
 impl core::marker::Send for rustscape_compile::Target
 impl core::marker::Send for rustscape_compile::TransitionPlan
+impl core::marker::Send for rustscape_compile::Whole
+impl core::marker::Send for rustscape_compile::native::Acceleration
+impl core::marker::Send for rustscape_compile::native::Cost
+impl core::marker::Send for rustscape_compile::native::Fast
+impl core::marker::Send for rustscape_compile::native::Listing
+impl core::marker::Send for rustscape_compile::native::Operand
+impl core::marker::Send for rustscape_compile::native::Step
 impl core::marker::Send for rustscape_compile::structure::Incidence
 impl core::marker::Send for rustscape_compile::structure::Matching
 impl core::marker::Sync for rustscape_compile::Block
 impl core::marker::Sync for rustscape_compile::ChartPlan
 impl core::marker::Sync for rustscape_compile::Check
+impl core::marker::Sync for rustscape_compile::Clock
 impl core::marker::Sync for rustscape_compile::CompiledModel
 impl core::marker::Sync for rustscape_compile::DelayPlan
+impl core::marker::Sync for rustscape_compile::EnergyPlan
 impl core::marker::Sync for rustscape_compile::Entry
 impl core::marker::Sync for rustscape_compile::EventPlan
 impl core::marker::Sync for rustscape_compile::InputDerivative
 impl core::marker::Sync for rustscape_compile::IntegralPlan
+impl core::marker::Sync for rustscape_compile::LimitPlan
 impl core::marker::Sync for rustscape_compile::Mode
+impl core::marker::Sync for rustscape_compile::NoisePlan
 impl core::marker::Sync for rustscape_compile::NominalSource
 impl core::marker::Sync for rustscape_compile::Options
+impl core::marker::Sync for rustscape_compile::Phasor
+impl core::marker::Sync for rustscape_compile::PhasorKind
+impl core::marker::Sync for rustscape_compile::PhasorPart
+impl core::marker::Sync for rustscape_compile::Phasors
 impl core::marker::Sync for rustscape_compile::RampPlan
 impl core::marker::Sync for rustscape_compile::Runtime
+impl core::marker::Sync for rustscape_compile::SamplerPlan
 impl core::marker::Sync for rustscape_compile::Selection
 impl core::marker::Sync for rustscape_compile::SlewPlan
 impl core::marker::Sync for rustscape_compile::Stage
 impl core::marker::Sync for rustscape_compile::State
 impl core::marker::Sync for rustscape_compile::Statistics
+impl core::marker::Sync for rustscape_compile::StimulusPlan
 impl core::marker::Sync for rustscape_compile::Subject
 impl core::marker::Sync for rustscape_compile::Symbol
 impl core::marker::Sync for rustscape_compile::SymbolId
@@ -168,27 +256,44 @@ impl core::marker::Sync for rustscape_compile::SymbolKind
 impl core::marker::Sync for rustscape_compile::System
 impl core::marker::Sync for rustscape_compile::Target
 impl core::marker::Sync for rustscape_compile::TransitionPlan
+impl core::marker::Sync for rustscape_compile::Whole
+impl core::marker::Sync for rustscape_compile::native::Acceleration
+impl core::marker::Sync for rustscape_compile::native::Cost
+impl core::marker::Sync for rustscape_compile::native::Fast
+impl core::marker::Sync for rustscape_compile::native::Listing
+impl core::marker::Sync for rustscape_compile::native::Operand
+impl core::marker::Sync for rustscape_compile::native::Step
 impl core::marker::Sync for rustscape_compile::structure::Incidence
 impl core::marker::Sync for rustscape_compile::structure::Matching
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::Block
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::ChartPlan
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::Check
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::Clock
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::CompiledModel
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::DelayPlan
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::EnergyPlan
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::Entry
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::EventPlan
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::InputDerivative
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::IntegralPlan
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::LimitPlan
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::Mode
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::NoisePlan
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::NominalSource
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::Options
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::Phasor
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::PhasorKind
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::PhasorPart
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::Phasors
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::RampPlan
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::Runtime
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::SamplerPlan
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::Selection
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::SlewPlan
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::Stage
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::State
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::Statistics
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::StimulusPlan
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::Subject
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::Symbol
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::SymbolId
@@ -196,27 +301,43 @@ impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::SymbolKind
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::System
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::Target
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::TransitionPlan
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::Whole
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::native::Acceleration
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::native::Cost
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::native::Listing
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::native::Operand
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::native::Step
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::structure::Incidence
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_compile::structure::Matching
 impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::Block
 impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::ChartPlan
 impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::Check
+impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::Clock
 impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::CompiledModel
 impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::DelayPlan
+impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::EnergyPlan
 impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::Entry
 impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::EventPlan
 impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::InputDerivative
 impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::IntegralPlan
+impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::LimitPlan
 impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::Mode
+impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::NoisePlan
 impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::NominalSource
 impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::Options
+impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::Phasor
+impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::PhasorKind
+impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::PhasorPart
+impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::Phasors
 impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::RampPlan
 impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::Runtime
+impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::SamplerPlan
 impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::Selection
 impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::SlewPlan
 impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::Stage
 impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::State
 impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::Statistics
+impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::StimulusPlan
 impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::Subject
 impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::Symbol
 impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::SymbolId
@@ -224,12 +345,24 @@ impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::SymbolKind
 impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::System
 impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::Target
 impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::TransitionPlan
+impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::Whole
+impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::native::Acceleration
+impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::native::Cost
+impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::native::Listing
+impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::native::Operand
+impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::native::Step
 impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::structure::Incidence
 impl core::panic::unwind_safe::UnwindSafe for rustscape_compile::structure::Matching
 impl rustscape_compile::CompiledModel
 impl rustscape_compile::Mode
+impl rustscape_compile::Phasor
+impl rustscape_compile::PhasorKind
+impl rustscape_compile::Phasors
+impl rustscape_compile::Runtime
 impl rustscape_compile::SymbolId
 impl rustscape_compile::System
+impl rustscape_compile::Whole
+impl rustscape_compile::native::Acceleration
 impl rustscape_compile::structure::Incidence
 impl rustscape_compile::structure::Matching
 impl rustscape_ir::evaluate::Environment<f64> for rustscape_compile::Point<'_>
@@ -250,6 +383,8 @@ pub enum rustscape_compile::Selection
 pub enum rustscape_compile::Stage
 pub enum rustscape_compile::Subject
 pub enum rustscape_compile::SymbolKind
+pub enum rustscape_compile::native::Operand
+pub enum rustscape_compile::native::Step
 pub fn rustscape_compile::Block::clone(&self) -> Self
 pub fn rustscape_compile::Block::eq(&self, &Self) -> bool
 pub fn rustscape_compile::Block::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -259,6 +394,9 @@ pub fn rustscape_compile::ChartPlan::fmt(&self, &mut core::fmt::Formatter<'_>) -
 pub fn rustscape_compile::Check::clone(&self) -> Self
 pub fn rustscape_compile::Check::eq(&self, &Self) -> bool
 pub fn rustscape_compile::Check::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_compile::Clock::clone(&self) -> Self
+pub fn rustscape_compile::Clock::eq(&self, &Self) -> bool
+pub fn rustscape_compile::Clock::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub fn rustscape_compile::CompiledModel::active_modes(&self, &rustscape_compile::Mode) -> alloc::vec::Vec<usize>
 pub fn rustscape_compile::CompiledModel::adjustable(&self) -> &[(alloc::string::String, f64)]
 pub fn rustscape_compile::CompiledModel::conditions(&self) -> &[rustscape_ir::graph::ExprId]
@@ -269,8 +407,10 @@ pub fn rustscape_compile::CompiledModel::graph(&self) -> &rustscape_ir::graph::G
 pub fn rustscape_compile::CompiledModel::is_unknown(&self, rustscape_compile::SymbolId) -> bool
 pub fn rustscape_compile::CompiledModel::mode(&self, impl core::ops::function::FnMut(&rustscape_ir::graph::Graph, rustscape_ir::graph::ExprId) -> bool) -> rustscape_compile::Mode
 pub fn rustscape_compile::CompiledModel::model(&self) -> &rustscape_ir::model::Model
+pub fn rustscape_compile::CompiledModel::modes(&self, usize) -> (alloc::vec::Vec<rustscape_compile::Mode>, bool)
 pub fn rustscape_compile::CompiledModel::modes_analysed(&self) -> usize
 pub fn rustscape_compile::CompiledModel::name(&self, rustscape_compile::SymbolId) -> alloc::string::String
+pub fn rustscape_compile::CompiledModel::phasors(&self) -> core::option::Option<&rustscape_compile::Phasors>
 pub fn rustscape_compile::CompiledModel::residuals(&self) -> alloc::vec::Vec<rustscape_ir::graph::ExprId>
 pub fn rustscape_compile::CompiledModel::runtime(&self) -> &rustscape_compile::Runtime
 pub fn rustscape_compile::CompiledModel::scaling(&self, rustscape_compile::SymbolId) -> (f64, rustscape_compile::NominalSource)
@@ -280,9 +420,14 @@ pub fn rustscape_compile::CompiledModel::symbol_at(&self, usize) -> rustscape_co
 pub fn rustscape_compile::CompiledModel::symbol_count(&self) -> usize
 pub fn rustscape_compile::CompiledModel::symbol_info(&self, rustscape_compile::SymbolId) -> rustscape_compile::Symbol
 pub fn rustscape_compile::CompiledModel::system(&self, &rustscape_compile::Mode) -> core::result::Result<alloc::rcs::arc::Arc<rustscape_compile::System>, alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape_compile::CompiledModel::whole(&self) -> core::result::Result<rustscape_compile::Whole, alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape_compile::CompiledModel::with_clocks(&self) -> core::option::Option<(Self, alloc::vec::Vec<rustscape_compile::Clock>)>
 pub fn rustscape_compile::DelayPlan::clone(&self) -> Self
 pub fn rustscape_compile::DelayPlan::eq(&self, &Self) -> bool
 pub fn rustscape_compile::DelayPlan::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_compile::EnergyPlan::clone(&self) -> Self
+pub fn rustscape_compile::EnergyPlan::eq(&self, &Self) -> bool
+pub fn rustscape_compile::EnergyPlan::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub fn rustscape_compile::Entry::clone(&self) -> Self
 pub fn rustscape_compile::Entry::eq(&self, &Self) -> bool
 pub fn rustscape_compile::Entry::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -295,6 +440,9 @@ pub fn rustscape_compile::InputDerivative::fmt(&self, &mut core::fmt::Formatter<
 pub fn rustscape_compile::IntegralPlan::clone(&self) -> Self
 pub fn rustscape_compile::IntegralPlan::eq(&self, &Self) -> bool
 pub fn rustscape_compile::IntegralPlan::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_compile::LimitPlan::clone(&self) -> Self
+pub fn rustscape_compile::LimitPlan::eq(&self, &Self) -> bool
+pub fn rustscape_compile::LimitPlan::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub fn rustscape_compile::Mode::clone(&self) -> Self
 pub fn rustscape_compile::Mode::cmp(&self, &Self) -> core::cmp::Ordering
 pub fn rustscape_compile::Mode::eq(&self, &Self) -> bool
@@ -302,6 +450,9 @@ pub fn rustscape_compile::Mode::fmt(&self, &mut core::fmt::Formatter<'_>) -> cor
 pub fn rustscape_compile::Mode::hash<__H: core::hash::Hasher>(&self, &mut __H)
 pub fn rustscape_compile::Mode::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
 pub fn rustscape_compile::Mode::truth(&self) -> &[core::option::Option<bool>]
+pub fn rustscape_compile::NoisePlan::clone(&self) -> Self
+pub fn rustscape_compile::NoisePlan::eq(&self, &Self) -> bool
+pub fn rustscape_compile::NoisePlan::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub fn rustscape_compile::NominalSource::clone(&self) -> Self
 pub fn rustscape_compile::NominalSource::eq(&self, &Self) -> bool
 pub fn rustscape_compile::NominalSource::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -309,6 +460,24 @@ pub fn rustscape_compile::Options::clone(&self) -> Self
 pub fn rustscape_compile::Options::default() -> Self
 pub fn rustscape_compile::Options::eq(&self, &Self) -> bool
 pub fn rustscape_compile::Options::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_compile::Phasor::clone(&self) -> Self
+pub fn rustscape_compile::Phasor::eq(&self, &Self) -> bool
+pub fn rustscape_compile::Phasor::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_compile::Phasor::new(f64) -> Self
+pub fn rustscape_compile::PhasorKind::clone(&self) -> Self
+pub fn rustscape_compile::PhasorKind::ending(&self) -> &'static str
+pub fn rustscape_compile::PhasorKind::eq(&self, &Self) -> bool
+pub fn rustscape_compile::PhasorKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_compile::PhasorPart::clone(&self) -> Self
+pub fn rustscape_compile::PhasorPart::eq(&self, &Self) -> bool
+pub fn rustscape_compile::PhasorPart::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_compile::Phasors::clone(&self) -> Self
+pub fn rustscape_compile::Phasors::eq(&self, &Self) -> bool
+pub fn rustscape_compile::Phasors::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_compile::Phasors::frequency(&self) -> f64
+pub fn rustscape_compile::Phasors::original_name(&self, rustscape_ir::graph::VariableId, &str) -> core::option::Option<alloc::string::String>
+pub fn rustscape_compile::Phasors::part(&self, rustscape_ir::graph::VariableId) -> core::option::Option<&rustscape_compile::PhasorPart>
+pub fn rustscape_compile::Phasors::parts(&self) -> impl core::iter::traits::iterator::Iterator<Item = &rustscape_compile::PhasorPart>
 pub fn rustscape_compile::Point<'_>::atom(&self, &rustscape_ir::graph::Graph, &rustscape_ir::graph::Op, u32) -> f64
 pub fn rustscape_compile::Point<'_>::call(&self, rustscape_ir::graph::HostId, &[f64]) -> f64
 pub fn rustscape_compile::Point<'a>::clone(&self) -> Self
@@ -318,7 +487,11 @@ pub fn rustscape_compile::RampPlan::fmt(&self, &mut core::fmt::Formatter<'_>) ->
 pub fn rustscape_compile::Runtime::clone(&self) -> Self
 pub fn rustscape_compile::Runtime::default() -> Self
 pub fn rustscape_compile::Runtime::eq(&self, &Self) -> bool
+pub fn rustscape_compile::Runtime::expressions(&self) -> alloc::vec::Vec<rustscape_ir::graph::ExprId>
 pub fn rustscape_compile::Runtime::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_compile::SamplerPlan::clone(&self) -> Self
+pub fn rustscape_compile::SamplerPlan::eq(&self, &Self) -> bool
+pub fn rustscape_compile::SamplerPlan::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub fn rustscape_compile::Selection::clone(&self) -> Self
 pub fn rustscape_compile::Selection::cmp(&self, &Self) -> core::cmp::Ordering
 pub fn rustscape_compile::Selection::eq(&self, &Self) -> bool
@@ -337,6 +510,9 @@ pub fn rustscape_compile::Statistics::clone(&self) -> Self
 pub fn rustscape_compile::Statistics::default() -> Self
 pub fn rustscape_compile::Statistics::eq(&self, &Self) -> bool
 pub fn rustscape_compile::Statistics::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_compile::StimulusPlan::clone(&self) -> Self
+pub fn rustscape_compile::StimulusPlan::eq(&self, &Self) -> bool
+pub fn rustscape_compile::StimulusPlan::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub fn rustscape_compile::Subject::clone(&self) -> Self
 pub fn rustscape_compile::Subject::eq(&self, &Self) -> bool
 pub fn rustscape_compile::Subject::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -354,13 +530,16 @@ pub fn rustscape_compile::SymbolKind::clone(&self) -> Self
 pub fn rustscape_compile::SymbolKind::eq(&self, &Self) -> bool
 pub fn rustscape_compile::SymbolKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub fn rustscape_compile::System::blocks(&self) -> &[rustscape_compile::Block]
+pub fn rustscape_compile::System::choice_varies(&self) -> bool
 pub fn rustscape_compile::System::clone(&self) -> Self
 pub fn rustscape_compile::System::constraints(&self) -> &[rustscape_ir::graph::ExprId]
 pub fn rustscape_compile::System::derivative(&self, rustscape_compile::SymbolId) -> core::option::Option<rustscape_compile::SymbolId>
+pub fn rustscape_compile::System::differentiated(&self) -> impl core::iter::traits::iterator::Iterator<Item = (core::option::Option<&rustscape_ir::model::Equation>, u32)>
 pub fn rustscape_compile::System::eliminated(&self) -> &[(rustscape_compile::SymbolId, rustscape_ir::graph::ExprId)]
 pub fn rustscape_compile::System::eq(&self, &Self) -> bool
 pub fn rustscape_compile::System::equations(&self) -> &[rustscape_ir::graph::ExprId]
 pub fn rustscape_compile::System::express(&self, &[rustscape_ir::graph::ExprId]) -> (rustscape_ir::graph::Graph, alloc::vec::Vec<rustscape_ir::graph::ExprId>)
+pub fn rustscape_compile::System::express_in(&self, &mut rustscape_ir::graph::Graph, &[rustscape_ir::graph::ExprId]) -> alloc::vec::Vec<rustscape_ir::graph::ExprId>
 pub fn rustscape_compile::System::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub fn rustscape_compile::System::graph(&self) -> &rustscape_ir::graph::Graph
 pub fn rustscape_compile::System::has_choice(&self) -> bool
@@ -381,7 +560,46 @@ pub fn rustscape_compile::Target::fmt(&self, &mut core::fmt::Formatter<'_>) -> c
 pub fn rustscape_compile::TransitionPlan::clone(&self) -> Self
 pub fn rustscape_compile::TransitionPlan::eq(&self, &Self) -> bool
 pub fn rustscape_compile::TransitionPlan::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_compile::Whole::derivative(&self, rustscape_compile::SymbolId) -> core::option::Option<rustscape_compile::SymbolId>
+pub fn rustscape_compile::Whole::eliminated(&self) -> &[(rustscape_compile::SymbolId, rustscape_ir::graph::ExprId)]
+pub fn rustscape_compile::Whole::equations(&self) -> alloc::vec::Vec<rustscape_ir::graph::ExprId>
+pub fn rustscape_compile::Whole::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_compile::Whole::graph(&self) -> &rustscape_ir::graph::Graph
+pub fn rustscape_compile::Whole::name(&self, rustscape_compile::SymbolId) -> alloc::string::String
+pub fn rustscape_compile::Whole::notes(&self) -> &[rustscape_ir::diagnostic::Diagnostic]
+pub fn rustscape_compile::Whole::source(&self, usize) -> core::option::Option<&rustscape_ir::model::Equation>
+pub fn rustscape_compile::Whole::symbol(&self, rustscape_compile::SymbolId) -> rustscape_compile::Symbol
+pub fn rustscape_compile::Whole::symbol_at(&self, usize) -> rustscape_compile::SymbolId
+pub fn rustscape_compile::Whole::symbol_count(&self) -> usize
+pub fn rustscape_compile::Whole::unknowns(&self) -> &[rustscape_compile::SymbolId]
 pub fn rustscape_compile::compile(&rustscape_ir::model::Model, &rustscape_compile::Options) -> core::result::Result<rustscape_compile::CompiledModel, alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape_compile::native::Acceleration::clone(&self) -> Self
+pub fn rustscape_compile::native::Acceleration::default() -> Self
+pub fn rustscape_compile::native::Acceleration::eq(&self, &Self) -> bool
+pub fn rustscape_compile::native::Acceleration::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_compile::native::Acceleration::translate(&mut self, &dyn rustscape_compile::native::Accelerator, &rustscape_compile::native::Listing) -> core::option::Option<alloc::rcs::arc::Arc<dyn rustscape_compile::native::Native>>
+pub fn rustscape_compile::native::Accelerator::compile(&self, &rustscape_compile::native::Listing) -> core::result::Result<alloc::rcs::arc::Arc<dyn rustscape_compile::native::Native>, rustscape_ir::diagnostic::Diagnostic>
+pub fn rustscape_compile::native::Cost::clone(&self) -> Self
+pub fn rustscape_compile::native::Cost::default() -> Self
+pub fn rustscape_compile::native::Cost::eq(&self, &Self) -> bool
+pub fn rustscape_compile::native::Cost::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_compile::native::Fast::clone(&self) -> Self
+pub fn rustscape_compile::native::Fast::default() -> Self
+pub fn rustscape_compile::native::Fast::eq(&self, &Self) -> bool
+pub fn rustscape_compile::native::Fast::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_compile::native::Listing::clone(&self) -> Self
+pub fn rustscape_compile::native::Listing::default() -> Self
+pub fn rustscape_compile::native::Listing::eq(&self, &Self) -> bool
+pub fn rustscape_compile::native::Listing::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_compile::native::Native::cost(&self) -> rustscape_compile::native::Cost
+pub fn rustscape_compile::native::Native::room(&self) -> usize
+pub fn rustscape_compile::native::Native::run(&self, &[&[f64]], &mut [f64], core::option::Option<rustscape_compile::Host<'_>>)
+pub fn rustscape_compile::native::Operand::clone(&self) -> Self
+pub fn rustscape_compile::native::Operand::eq(&self, &Self) -> bool
+pub fn rustscape_compile::native::Operand::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_compile::native::Step::clone(&self) -> Self
+pub fn rustscape_compile::native::Step::eq(&self, &Self) -> bool
+pub fn rustscape_compile::native::Step::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub fn rustscape_compile::simplify(&mut rustscape_ir::graph::Graph, &rustscape_ir::graph::Op) -> core::option::Option<rustscape_ir::graph::ExprId>
 pub fn rustscape_compile::structure::Incidence::alternating(&self, &[core::option::Option<usize>], usize) -> (alloc::vec::Vec<usize>, alloc::vec::Vec<usize>)
 pub fn rustscape_compile::structure::Incidence::blocks(&self, &rustscape_compile::structure::Matching) -> alloc::vec::Vec<alloc::vec::Vec<usize>>
@@ -395,6 +613,7 @@ pub fn rustscape_compile::structure::Matching::eq(&self, &Self) -> bool
 pub fn rustscape_compile::structure::Matching::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub fn rustscape_compile::structure::Matching::size(&self) -> usize
 pub mod rustscape_compile
+pub mod rustscape_compile::native
 pub mod rustscape_compile::structure
 pub rustscape_compile::Block::assigned: alloc::vec::Vec<(rustscape_compile::SymbolId, rustscape_ir::graph::ExprId)>
 pub rustscape_compile::Block::equations: alloc::vec::Vec<usize>
@@ -409,6 +628,8 @@ pub rustscape_compile::Check::condition: rustscape_ir::graph::ExprId
 pub rustscape_compile::Check::fixed: bool
 pub rustscape_compile::Check::stage: rustscape_compile::Stage
 pub rustscape_compile::Check::subject: rustscape_compile::Subject
+pub rustscape_compile::Clock::equation: usize
+pub rustscape_compile::Clock::symbol: rustscape_compile::SymbolId
 pub rustscape_compile::DelayPlan::delay: rustscape_ir::graph::ExprId
 pub rustscape_compile::DelayPlan::history: core::option::Option<rustscape_ir::graph::ExprId>
 pub rustscape_compile::DelayPlan::input: rustscape_ir::graph::ExprId
@@ -417,29 +638,59 @@ pub rustscape_compile::DelayPlan::maximum: rustscape_ir::graph::ExprId
 pub rustscape_compile::DelayPlan::of: rustscape_compile::SymbolId
 pub rustscape_compile::DelayPlan::origin: rustscape_ir::diagnostic::Origin
 pub rustscape_compile::DelayPlan::output: rustscape_compile::SymbolId
+pub rustscape_compile::EnergyPlan::kind: rustscape_ir::model::EnergyKind
+pub rustscape_compile::EnergyPlan::origin: rustscape_ir::diagnostic::Origin
+pub rustscape_compile::EnergyPlan::owner: alloc::string::String
+pub rustscape_compile::EnergyPlan::rates: alloc::vec::Vec<rustscape_compile::SymbolId>
+pub rustscape_compile::EnergyPlan::value: rustscape_ir::graph::ExprId
+pub rustscape_compile::EnergyPlan::waves: alloc::vec::Vec<rustscape_ir::graph::ExprId>
 pub rustscape_compile::Entry::name: alloc::string::String
 pub rustscape_compile::Entry::origin: rustscape_ir::diagnostic::Origin
+pub rustscape_compile::EventPlan::initial: bool
+pub rustscape_compile::EventPlan::messages: alloc::vec::Vec<rustscape_ir::message::Message>
 pub rustscape_compile::EventPlan::origin: rustscape_ir::diagnostic::Origin
 pub rustscape_compile::EventPlan::otherwise: bool
+pub rustscape_compile::EventPlan::stop: core::option::Option<rustscape_ir::model::Stop>
+pub rustscape_compile::EventPlan::then: bool
 pub rustscape_compile::EventPlan::trigger: rustscape_ir::model::Trigger
 pub rustscape_compile::EventPlan::updates: alloc::vec::Vec<(rustscape_compile::SymbolId, rustscape_ir::graph::ExprId)>
 pub rustscape_compile::InputDerivative::Filtered(f64)
 pub rustscape_compile::InputDerivative::Supplied
 pub rustscape_compile::InputDerivative::Zero
+pub rustscape_compile::IntegralPlan::anchored: bool
 pub rustscape_compile::IntegralPlan::initial: rustscape_ir::graph::ExprId
 pub rustscape_compile::IntegralPlan::moving: bool
 pub rustscape_compile::IntegralPlan::origin: rustscape_ir::diagnostic::Origin
 pub rustscape_compile::IntegralPlan::output: rustscape_compile::SymbolId
 pub rustscape_compile::IntegralPlan::reset: core::option::Option<rustscape_ir::graph::ExprId>
+pub rustscape_compile::IntegralPlan::restart: core::option::Option<rustscape_ir::graph::ExprId>
+pub rustscape_compile::LimitPlan::argument: rustscape_ir::graph::ExprId
+pub rustscape_compile::LimitPlan::before: rustscape_compile::SymbolId
+pub rustscape_compile::LimitPlan::limited: rustscape_ir::graph::ExprId
+pub rustscape_compile::LimitPlan::proposed: rustscape_compile::SymbolId
+pub rustscape_compile::NoisePlan::kind: rustscape_ir::analog::NoiseKind
+pub rustscape_compile::NoisePlan::label: alloc::string::String
+pub rustscape_compile::NoisePlan::origin: rustscape_ir::diagnostic::Origin
+pub rustscape_compile::NoisePlan::owner: alloc::string::String
+pub rustscape_compile::NoisePlan::symbol: rustscape_compile::SymbolId
 pub rustscape_compile::NominalSource::Table
 pub rustscape_compile::NominalSource::Unit
 pub rustscape_compile::NominalSource::Variable
 pub rustscape_compile::Options::adjustable: alloc::vec::Vec<alloc::string::String>
 pub rustscape_compile::Options::input_derivatives: alloc::collections::btree::map::BTreeMap<alloc::string::String, rustscape_compile::InputDerivative>
 pub rustscape_compile::Options::nominals: alloc::vec::Vec<(f64, rustscape_units::unit::Unit)>
+pub rustscape_compile::Options::phasor: core::option::Option<rustscape_compile::Phasor>
 pub rustscape_compile::Options::pivot_tolerance: f64
 pub rustscape_compile::Options::share_flows: bool
 pub rustscape_compile::Options::tearing: bool
+pub rustscape_compile::Phasor::frequency: f64
+pub rustscape_compile::Phasor::rotating: alloc::vec::Vec<alloc::string::String>
+pub rustscape_compile::PhasorKind::Imaginary
+pub rustscape_compile::PhasorKind::Mean
+pub rustscape_compile::PhasorKind::Offset(f64)
+pub rustscape_compile::PhasorKind::Real
+pub rustscape_compile::PhasorPart::kind: rustscape_compile::PhasorKind
+pub rustscape_compile::PhasorPart::name: alloc::string::String
 pub rustscape_compile::Point::host: core::option::Option<rustscape_compile::Host<'a>>
 pub rustscape_compile::Point::parameters: &'a [f64]
 pub rustscape_compile::Point::symbols: &'a [f64]
@@ -449,17 +700,31 @@ pub rustscape_compile::RampPlan::fall: rustscape_ir::graph::ExprId
 pub rustscape_compile::RampPlan::input: rustscape_ir::graph::ExprId
 pub rustscape_compile::RampPlan::origin: rustscape_ir::diagnostic::Origin
 pub rustscape_compile::RampPlan::output: rustscape_compile::SymbolId
+pub rustscape_compile::RampPlan::proportional: bool
 pub rustscape_compile::RampPlan::rise: rustscape_ir::graph::ExprId
 pub rustscape_compile::Runtime::charts: alloc::vec::Vec<rustscape_compile::ChartPlan>
 pub rustscape_compile::Runtime::checks: alloc::vec::Vec<rustscape_compile::Check>
 pub rustscape_compile::Runtime::delays: alloc::vec::Vec<rustscape_compile::DelayPlan>
+pub rustscape_compile::Runtime::energies: alloc::vec::Vec<rustscape_compile::EnergyPlan>
 pub rustscape_compile::Runtime::events: alloc::vec::Vec<rustscape_compile::EventPlan>
 pub rustscape_compile::Runtime::initial_equations: alloc::vec::Vec<(rustscape_ir::graph::ExprId, usize)>
 pub rustscape_compile::Runtime::inputs: alloc::collections::btree::map::BTreeMap<alloc::string::String, rustscape_compile::SymbolId>
 pub rustscape_compile::Runtime::integrals: alloc::vec::Vec<rustscape_compile::IntegralPlan>
+pub rustscape_compile::Runtime::limits: alloc::vec::Vec<rustscape_compile::LimitPlan>
+pub rustscape_compile::Runtime::noises: alloc::vec::Vec<rustscape_compile::NoisePlan>
+pub rustscape_compile::Runtime::phases: alloc::vec::Vec<rustscape_compile::SymbolId>
 pub rustscape_compile::Runtime::ramps: alloc::vec::Vec<rustscape_compile::RampPlan>
+pub rustscape_compile::Runtime::samplers: alloc::vec::Vec<rustscape_compile::SamplerPlan>
 pub rustscape_compile::Runtime::slews: alloc::vec::Vec<rustscape_compile::SlewPlan>
+pub rustscape_compile::Runtime::step_bounds: alloc::vec::Vec<(rustscape_ir::graph::ExprId, rustscape_ir::diagnostic::Origin)>
+pub rustscape_compile::Runtime::stimuli: alloc::vec::Vec<rustscape_compile::StimulusPlan>
 pub rustscape_compile::Runtime::targets: alloc::vec::Vec<rustscape_compile::Target>
+pub rustscape_compile::SamplerPlan::denominator: alloc::vec::Vec<rustscape_ir::graph::ExprId>
+pub rustscape_compile::SamplerPlan::input: rustscape_ir::graph::ExprId
+pub rustscape_compile::SamplerPlan::numerator: alloc::vec::Vec<rustscape_ir::graph::ExprId>
+pub rustscape_compile::SamplerPlan::origin: rustscape_ir::diagnostic::Origin
+pub rustscape_compile::SamplerPlan::output: rustscape_compile::SymbolId
+pub rustscape_compile::SamplerPlan::period: rustscape_ir::graph::ExprId
 pub rustscape_compile::Selection::Dummies(alloc::collections::btree::set::BTreeSet<rustscape_compile::SymbolId>)
 pub rustscape_compile::Selection::Projection
 pub rustscape_compile::SlewPlan::fall: rustscape_ir::graph::ExprId
@@ -482,6 +747,10 @@ pub rustscape_compile::Statistics::equations: alloc::vec::Vec<rustscape_compile:
 pub rustscape_compile::Statistics::loops: alloc::vec::Vec<alloc::vec::Vec<rustscape_compile::Entry>>
 pub rustscape_compile::Statistics::states: alloc::vec::Vec<rustscape_compile::Entry>
 pub rustscape_compile::Statistics::variables: alloc::vec::Vec<rustscape_compile::Entry>
+pub rustscape_compile::StimulusPlan::analysis: alloc::string::String
+pub rustscape_compile::StimulusPlan::magnitude: rustscape_ir::graph::ExprId
+pub rustscape_compile::StimulusPlan::phase: rustscape_ir::graph::ExprId
+pub rustscape_compile::StimulusPlan::symbol: rustscape_compile::SymbolId
 pub rustscape_compile::Subject::Assertion(usize)
 pub rustscape_compile::Subject::Query
 pub rustscape_compile::Subject::Query::index: usize
@@ -502,6 +771,29 @@ pub rustscape_compile::TransitionPlan::condition: rustscape_ir::graph::ExprId
 pub rustscape_compile::TransitionPlan::from: rustscape_ir::graph::ModeId
 pub rustscape_compile::TransitionPlan::through: core::option::Option<rustscape_ir::graph::ModeId>
 pub rustscape_compile::TransitionPlan::to: rustscape_ir::graph::ModeId
+pub rustscape_compile::native::Acceleration::cost: rustscape_compile::native::Cost
+pub rustscape_compile::native::Acceleration::notes: alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>
+pub rustscape_compile::native::Acceleration::programs: usize
+pub rustscape_compile::native::Acceleration::refused: usize
+pub rustscape_compile::native::Cost::bytes: usize
+pub rustscape_compile::native::Cost::steps: usize
+pub rustscape_compile::native::Cost::time: core::time::Duration
+pub rustscape_compile::native::Listing::results: alloc::vec::Vec<(rustscape_compile::native::Operand, u32)>
+pub rustscape_compile::native::Listing::scratch: u32
+pub rustscape_compile::native::Listing::steps: alloc::vec::Vec<rustscape_compile::native::Step>
+pub rustscape_compile::native::Listing::tables: alloc::vec::Vec<rustscape_ir::table::Table>
+pub rustscape_compile::native::Operand::Constant(f64)
+pub rustscape_compile::native::Operand::Given(u32, u32)
+pub rustscape_compile::native::Operand::Place(u32)
+pub rustscape_compile::native::Operand::Step(u32)
+pub rustscape_compile::native::Step::Binary(rustscape_ir::graph::BinaryOp, rustscape_compile::native::Operand, rustscape_compile::native::Operand)
+pub rustscape_compile::native::Step::Call(rustscape_ir::graph::HostId, alloc::vec::Vec<rustscape_compile::native::Operand>)
+pub rustscape_compile::native::Step::CallDifference(rustscape_ir::graph::HostId, usize, alloc::vec::Vec<rustscape_compile::native::Operand>)
+pub rustscape_compile::native::Step::Draw(rustscape_ir::draw::Draw, alloc::vec::Vec<rustscape_compile::native::Operand>)
+pub rustscape_compile::native::Step::Inside(u32, alloc::vec::Vec<rustscape_compile::native::Operand>)
+pub rustscape_compile::native::Step::Lookup(u32, rustscape_ir::table::Partial, alloc::vec::Vec<rustscape_compile::native::Operand>)
+pub rustscape_compile::native::Step::Select(rustscape_compile::native::Operand, rustscape_compile::native::Operand, rustscape_compile::native::Operand)
+pub rustscape_compile::native::Step::Unary(rustscape_ir::graph::UnaryOp, rustscape_compile::native::Operand)
 pub rustscape_compile::structure::Incidence::columns: usize
 pub rustscape_compile::structure::Incidence::rows: alloc::vec::Vec<alloc::vec::Vec<usize>>
 pub rustscape_compile::structure::Matching::columns: alloc::vec::Vec<core::option::Option<usize>>
@@ -509,24 +801,39 @@ pub rustscape_compile::structure::Matching::rows: alloc::vec::Vec<core::option::
 pub struct rustscape_compile::Block
 pub struct rustscape_compile::ChartPlan
 pub struct rustscape_compile::Check
+pub struct rustscape_compile::Clock
 pub struct rustscape_compile::CompiledModel
 pub struct rustscape_compile::DelayPlan
+pub struct rustscape_compile::EnergyPlan
 pub struct rustscape_compile::Entry
 pub struct rustscape_compile::EventPlan
 pub struct rustscape_compile::IntegralPlan
+pub struct rustscape_compile::LimitPlan
 pub struct rustscape_compile::Mode(_)
+pub struct rustscape_compile::NoisePlan
 pub struct rustscape_compile::Options
+pub struct rustscape_compile::Phasor
+pub struct rustscape_compile::Phasors
 pub struct rustscape_compile::Point<'a>
 pub struct rustscape_compile::RampPlan
 pub struct rustscape_compile::Runtime
+pub struct rustscape_compile::SamplerPlan
 pub struct rustscape_compile::SlewPlan
 pub struct rustscape_compile::State
 pub struct rustscape_compile::Statistics
+pub struct rustscape_compile::StimulusPlan
 pub struct rustscape_compile::Symbol
 pub struct rustscape_compile::SymbolId(_)
 pub struct rustscape_compile::System
 pub struct rustscape_compile::Target
 pub struct rustscape_compile::TransitionPlan
+pub struct rustscape_compile::Whole
+pub struct rustscape_compile::native::Acceleration
+pub struct rustscape_compile::native::Cost
+pub struct rustscape_compile::native::Fast(pub core::option::Option<alloc::rcs::arc::Arc<dyn rustscape_compile::native::Native>>)
+pub struct rustscape_compile::native::Listing
 pub struct rustscape_compile::structure::Incidence
 pub struct rustscape_compile::structure::Matching
+pub trait rustscape_compile::native::Accelerator: core::fmt::Debug + core::marker::Send + core::marker::Sync
+pub trait rustscape_compile::native::Native: core::fmt::Debug + core::marker::Send + core::marker::Sync
 pub type rustscape_compile::Host<'a> = &'a dyn core::ops::function::Fn(rustscape_ir::graph::HostId, &[f64]) -> f64

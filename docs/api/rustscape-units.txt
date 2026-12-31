@@ -110,6 +110,7 @@ pub fn rustscape_units::Dimension::base(rustscape_units::Base) -> Self
 pub fn rustscape_units::Dimension::clone(&self) -> Self
 pub fn rustscape_units::Dimension::deserialize<__D>(__D) -> core::result::Result<Self, <__D as serde_core::de::Deserializer>::Error> where __D: serde_core::de::Deserializer<'de>
 pub fn rustscape_units::Dimension::eq(&self, &Self) -> bool
+pub fn rustscape_units::Dimension::exponent(&self, rustscape_units::Base) -> rustscape_units::Ratio
 pub fn rustscape_units::Dimension::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub fn rustscape_units::Dimension::hash<__H: core::hash::Hasher>(&self, &mut __H)
 pub fn rustscape_units::Dimension::is_none(&self) -> bool
@@ -135,6 +136,7 @@ pub fn rustscape_units::Registry::define(&mut self, &str, f64, &str) -> core::re
 pub fn rustscape_units::Registry::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub fn rustscape_units::Registry::parse(&self, &str) -> core::result::Result<rustscape_units::Unit, rustscape_units::UnitError>
 pub fn rustscape_units::Registry::standard() -> Self
+pub fn rustscape_units::Registry::symbols(&self) -> impl core::iter::traits::iterator::Iterator<Item = (&str, &str)>
 pub fn rustscape_units::Symbol::clone(&self) -> Self
 pub fn rustscape_units::Symbol::eq(&self, &Self) -> bool
 pub fn rustscape_units::Symbol::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result

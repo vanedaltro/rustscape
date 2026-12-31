@@ -124,7 +124,29 @@ jobs:
           run-id: ${{ inputs.run }}
           github-token: ${{ github.token }}
       - run: cargo xtask release verify
-      - run: sudo apt-get update && sudo apt-get install --yes luarocks lua-dkjson
+      # Ubuntu has LuaRocks 3.8.0, and its makers ask for 3.12 or newer since the
+      # security incident of September 2026. lua-sec is for encrypted connections.
+      - run: sudo apt-get update && sudo apt-get install --yes lua5.4 liblua5.4-dev lua-dkjson lua-sec lua-socket make unzip
+      - name: Install LuaRocks from its release at GitHub
+        run: |
+          curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location --output "$RUNNER_TEMP/luarocks.tar.gz" \
+            "https://github.com/luarocks/luarocks/releases/download/v$LUAROCKS/luarocks-$LUAROCKS.tar.gz"
+          echo "$SHA256  $RUNNER_TEMP/luarocks.tar.gz" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/luarocks.tar.gz" -C "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP/luarocks-$LUAROCKS"
+          ./configure --with-lua-include=/usr/include/lua5.4
+          make
+          sudo make install
+        env:
+          LUAROCKS: 3.12.2
+          SHA256: b0e0c85205841ddd7be485f53d6125766d18a81d226588d2366931e9a1484492
+      - name: Look at the installed program before it gets the key
+        run: |
+          test "$(command -v luarocks)" = /usr/local/bin/luarocks
+          luarocks --version | tee version.txt
+          grep -qF "3.12.2" version.txt
+          lua5.4 -e 'require("ssl.https"); require("dkjson")'
+          luarocks lint "target/release-files/rustscape-$VERSION-1.rockspec"
       - name: Upload the package description
         run: |
           if luarocks search --porcelain rustscape | cut -f 1,2 | grep -qx "rustscape	$VERSION-1"; then
@@ -135,7 +157,10 @@ jobs:
         env:
           KEY: ${{ secrets.LUAROCKS_API_KEY }}
 
+  # Not a part of 0.1.0: there is no publisher yet, and the tokens that this job
+  # uses end on 27 January 2027. The files `.vsix` are at the page of the release.
   marketplace:
+    if: false
     needs: crates
     runs-on: ubuntu-24.04
     environment: release

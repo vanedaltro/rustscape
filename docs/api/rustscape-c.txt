@@ -1,0 +1,629 @@
+RUSTSCAPE_STATUS_OK 0
+RUSTSCAPE_STATUS_ERROR 1
+RUSTSCAPE_STATUS_INVALID_ARGUMENT 2
+RUSTSCAPE_STATUS_INTERNAL 3
+struct rustscape_error_info: size_t size; const char *code; const char *message; const char *text; const char *file; uint32_t line; uint32_t column; const char *help; double time; int32_t has_original; int32_t original_status; void *original
+rustscape_status rustscape_last_error(rustscape_error **error);
+const char *rustscape_last_error_text(void);
+void rustscape_clear_last_error(void);
+rustscape_status rustscape_error_get(const rustscape_error *error, rustscape_error_info *info);
+rustscape_status rustscape_error_messages(const rustscape_error *error, rustscape_messages **messages);
+rustscape_status rustscape_error_release(rustscape_error *error);
+RUSTSCAPE_ABI_MAJOR 1
+RUSTSCAPE_ABI_MINOR 2
+rustscape_status rustscape_abi_version(uint32_t *major, uint32_t *minor);
+int32_t rustscape_abi_is_compatible(uint32_t major, uint32_t minor);
+const char *rustscape_version(void);
+RUSTSCAPE_SEVERITY_NOTE 0
+RUSTSCAPE_SEVERITY_WARNING 1
+RUSTSCAPE_SEVERITY_ERROR 2
+struct rustscape_message: size_t size; int32_t severity; const char *code; const char *message; const char *help; const char *excerpt; const char *text; size_t place_count
+struct rustscape_place: size_t size; const char *file; uint32_t line; uint32_t column; const char *text
+rustscape_status rustscape_messages_count(const rustscape_messages *messages, size_t *count);
+rustscape_status rustscape_messages_get(const rustscape_messages *messages, size_t index, rustscape_message *message);
+rustscape_status rustscape_messages_place(const rustscape_messages *messages, size_t index, size_t position, rustscape_place *place);
+rustscape_status rustscape_messages_release(rustscape_messages *messages);
+struct rustscape_channel: size_t size; const char *name; const char *unit; const char *si_unit
+struct rustscape_signature: size_t size; const char *name; size_t argument_count; const char *result
+struct rustscape_matrix: size_t size; size_t rows; size_t columns; const double *values
+rustscape_status rustscape_names_count(const rustscape_names *names, size_t *count);
+rustscape_status rustscape_names_get(const rustscape_names *names, size_t index, const char **name);
+rustscape_status rustscape_names_release(rustscape_names *names);
+rustscape_status rustscape_channels_count(const rustscape_channels *channels, size_t *count);
+rustscape_status rustscape_channels_get(const rustscape_channels *channels, size_t index, rustscape_channel *channel);
+rustscape_status rustscape_channels_release(rustscape_channels *channels);
+rustscape_status rustscape_signatures_count(const rustscape_signatures *signatures, size_t *count);
+rustscape_status rustscape_signatures_get(const rustscape_signatures *signatures, size_t index, rustscape_signature *signature);
+rustscape_status rustscape_signatures_argument(const rustscape_signatures *signatures, size_t index, size_t position, const char **unit);
+rustscape_status rustscape_signatures_release(rustscape_signatures *signatures);
+typedef int32_t (*rustscape_time_function)(void *user, double time, double *result);
+typedef int32_t (*rustscape_equation_function)(void *user, const double *arguments, size_t count, double *result);
+typedef int32_t (*rustscape_progress_function)(void *user, size_t finished, size_t count);
+typedef int32_t (*rustscape_search_function)(void *user, const rustscape_search_progress *progress);
+typedef int32_t (*rustscape_sample_function)(void *user, rustscape_simulation *simulation, double *outputs, size_t count);
+typedef void (*rustscape_release_function)(void *object);
+struct rustscape_input_function: size_t size; rustscape_time_function value; rustscape_time_function rate; void *user; rustscape_release_function release; double every; int32_t continuous; const char *unit
+rustscape_status rustscape_callback_error(const char *message, void *object, rustscape_release_function release);
+rustscape_status rustscape_input_function_init(rustscape_input_function *function, size_t size);
+struct rustscape_compile_options: size_t size; const char *const *adjustable; size_t adjustable_count; const char *const *input_derivative_names; const char *const *input_derivative_values; size_t input_derivative_count; double phasor; const char *const *rotating; size_t rotating_count
+struct rustscape_options: size_t size; double stop; double rtol; double atol; const char *method; double max_step; const char *const *record; size_t record_count; const char *const *without; size_t without_count; double interval; int32_t events; int32_t conserve_impulses; int32_t energy; uint64_t memory_limit; int64_t threads
+struct rustscape_unknowns: size_t size; const char *const *names; const double *guesses; const double *lower; const double *upper; size_t count
+rustscape_status rustscape_compile_options_init(rustscape_compile_options *options, size_t size);
+rustscape_status rustscape_options_init(rustscape_options *options, size_t size);
+rustscape_status rustscape_unknowns_init(rustscape_unknowns *unknowns, size_t size);
+rustscape_status rustscape_seconds(const char *text, double *seconds);
+rustscape_status rustscape_hertz(const char *text, double *hertz);
+rustscape_status rustscape_project_new(rustscape_project **project);
+rustscape_status rustscape_project_open(const char *path, rustscape_project **project);
+rustscape_status rustscape_project_from_text(const char *path, const char *text, rustscape_project **project);
+rustscape_status rustscape_project_add_path(rustscape_project *project, const char *path);
+rustscape_status rustscape_project_add_library(rustscape_project *project, const char *path);
+rustscape_status rustscape_project_add_verilog(rustscape_project *project, const char *path);
+rustscape_status rustscape_project_add_discipline(rustscape_project *project, const char *name, const char *domain);
+rustscape_status rustscape_project_add_robot(rustscape_project *project, const char *path);
+rustscape_status rustscape_project_add_robot_with_meshes(rustscape_project *project, const char *path, const char *meshes);
+rustscape_status rustscape_project_set_simulator_value(rustscape_project *project, const char *name, double value);
+rustscape_status rustscape_project_set_dialect(rustscape_project *project, const char *name);
+rustscape_status rustscape_project_add_function(rustscape_project *project, const char *name, const char *const *arguments, size_t count, const char *result);
+rustscape_status rustscape_project_add_text(rustscape_project *project, const char *path, const char *text);
+rustscape_status rustscape_project_components(const rustscape_project *project, rustscape_names **names);
+rustscape_status rustscape_project_check(const rustscape_project *project, rustscape_messages **messages);
+rustscape_status rustscape_project_model(const rustscape_project *project, const char *component, const char *const *names, const char *const *values, size_t count, rustscape_model **model);
+rustscape_status rustscape_project_release(rustscape_project *project);
+struct rustscape_assembly_options: size_t size; const char *name; const char *file; double density; const char *const *parts; const char *const *masses; size_t mass_count
+struct rustscape_assembly_part: size_t size; const char *name; const char *problem; size_t body_count; size_t solid_count; double volume; double volume_error; double mass; const double *centre; const double *inertia
+struct rustscape_assembly_feature: size_t size; const char *kind; const double *position; const double *axis; double radius; double length; double area
+struct rustscape_assembly_body: size_t size; const char *name; const char *path; const char *part; const double *position; const double *rotation
+struct rustscape_assembly_joint: size_t size; const char *kind; const char *confidence; const char *reason; const char *first; const char *second; int32_t clear; int32_t reserved; const double *position; const double *axis; size_t other_count
+struct rustscape_assembly_change: size_t size; const char *kind; const char *text; size_t body_count
+rustscape_status rustscape_assembly_open(const char *path, rustscape_assembly **assembly);
+rustscape_status rustscape_assembly_from_text(const char *name, const char *text, rustscape_assembly **assembly);
+rustscape_status rustscape_assembly_warnings(const rustscape_assembly *assembly, rustscape_messages **messages);
+rustscape_status rustscape_assembly_release(rustscape_assembly *assembly);
+rustscape_status rustscape_assembly_options_init(rustscape_assembly_options *options, size_t size);
+rustscape_status rustscape_assembly_list_parts(const rustscape_assembly *assembly, const rustscape_assembly_options *options, rustscape_assembly_parts **parts);
+rustscape_status rustscape_assembly_parts_count(const rustscape_assembly_parts *parts, size_t *count);
+rustscape_status rustscape_assembly_parts_get(const rustscape_assembly_parts *parts, size_t index, rustscape_assembly_part *part);
+rustscape_status rustscape_assembly_parts_body(const rustscape_assembly_parts *parts, size_t index, size_t body, const char **name);
+rustscape_status rustscape_assembly_parts_release(rustscape_assembly_parts *parts);
+rustscape_status rustscape_assembly_list_features(const rustscape_assembly *assembly, const char *part, rustscape_assembly_features **features);
+rustscape_status rustscape_assembly_features_count(const rustscape_assembly_features *features, size_t *count);
+rustscape_status rustscape_assembly_features_get(const rustscape_assembly_features *features, size_t index, rustscape_assembly_feature *feature);
+rustscape_status rustscape_assembly_features_release(rustscape_assembly_features *features);
+rustscape_status rustscape_assembly_list_bodies(const rustscape_assembly *assembly, rustscape_assembly_bodies **bodies);
+rustscape_status rustscape_assembly_bodies_count(const rustscape_assembly_bodies *bodies, size_t *count);
+rustscape_status rustscape_assembly_bodies_get(const rustscape_assembly_bodies *bodies, size_t index, rustscape_assembly_body *body);
+rustscape_status rustscape_assembly_bodies_release(rustscape_assembly_bodies *bodies);
+rustscape_status rustscape_assembly_list_joints(const rustscape_assembly *assembly, rustscape_assembly_joints **joints, rustscape_messages **notes);
+rustscape_status rustscape_assembly_joints_count(const rustscape_assembly_joints *joints, size_t *count);
+rustscape_status rustscape_assembly_joints_get(const rustscape_assembly_joints *joints, size_t index, rustscape_assembly_joint *joint);
+rustscape_status rustscape_assembly_joints_other(const rustscape_assembly_joints *joints, size_t index, size_t other, const char **kind);
+rustscape_status rustscape_assembly_joints_release(rustscape_assembly_joints *joints);
+rustscape_status rustscape_assembly_write(const rustscape_assembly *assembly, const rustscape_assembly_options *options, rustscape_assembly_text **text);
+rustscape_status rustscape_assembly_accept(const rustscape_assembly *assembly, const char *old, const size_t *joints, const char *const *kinds, const char *const *names, size_t count, const char *base, rustscape_assembly_text **text);
+rustscape_status rustscape_assembly_accept_clear(const rustscape_assembly *assembly, const char *old, const char *base, rustscape_assembly_text **text);
+rustscape_status rustscape_assembly_update(const rustscape_assembly *assembly, const char *old, const rustscape_assembly_options *options, rustscape_assembly_text **text);
+rustscape_status rustscape_assembly_text_get(const rustscape_assembly_text *text, const char **own);
+rustscape_status rustscape_assembly_text_messages(const rustscape_assembly_text *text, rustscape_messages **messages);
+rustscape_status rustscape_assembly_text_change_count(const rustscape_assembly_text *text, size_t *count);
+rustscape_status rustscape_assembly_text_change(const rustscape_assembly_text *text, size_t index, rustscape_assembly_change *change);
+rustscape_status rustscape_assembly_text_change_body(const rustscape_assembly_text *text, size_t index, size_t body, const char **name);
+rustscape_status rustscape_assembly_text_release(rustscape_assembly_text *text);
+rustscape_status rustscape_model_name(const rustscape_model *model, const char **name);
+rustscape_status rustscape_model_warnings(const rustscape_model *model, rustscape_messages **messages);
+rustscape_status rustscape_model_parameters(const rustscape_model *model, rustscape_channels **parameters);
+rustscape_status rustscape_model_compile(const rustscape_model *model, const rustscape_compile_options *options, rustscape_compiled **compiled);
+rustscape_status rustscape_model_release(rustscape_model *model);
+rustscape_status rustscape_compiled_name(const rustscape_compiled *compiled, const char **name);
+rustscape_status rustscape_compiled_inputs(const rustscape_compiled *compiled, rustscape_channels **inputs);
+rustscape_status rustscape_compiled_parameters(const rustscape_compiled *compiled, rustscape_channels **parameters);
+rustscape_status rustscape_compiled_variables(const rustscape_compiled *compiled, rustscape_channels **variables);
+rustscape_status rustscape_compiled_functions(const rustscape_compiled *compiled, rustscape_signatures **functions);
+rustscape_status rustscape_compiled_check(const rustscape_compiled *compiled, rustscape_messages **messages);
+rustscape_status rustscape_compiled_to_si(const rustscape_compiled *compiled, const char *name, double value, const char *unit, double *result);
+rustscape_status rustscape_compiled_from_si(const rustscape_compiled *compiled, const char *name, double value, const char *unit, double *result);
+rustscape_status rustscape_compiled_simulate(const rustscape_compiled *compiled, const rustscape_options *options, rustscape_simulation **simulation);
+rustscape_status rustscape_compiled_release(rustscape_compiled *compiled);
+RUSTSCAPE_PROGRESS_REACHED 0
+RUSTSCAPE_PROGRESS_CANCELLED 1
+RUSTSCAPE_PROGRESS_PAUSED 2
+RUSTSCAPE_PROGRESS_FINISHED 3
+rustscape_status rustscape_simulation_set(rustscape_simulation *simulation, const char *name, double value, const char *unit);
+rustscape_status rustscape_simulation_set_ramp(rustscape_simulation *simulation, const char *name, double value, double rate, const char *unit);
+rustscape_status rustscape_simulation_set_input_function(rustscape_simulation *simulation, const char *name, const rustscape_input_function *function);
+rustscape_status rustscape_simulation_set_function(rustscape_simulation *simulation, const char *name, rustscape_equation_function function, void *user, rustscape_release_function release);
+rustscape_status rustscape_simulation_start(rustscape_simulation *simulation);
+rustscape_status rustscape_simulation_advance_to(rustscape_simulation *simulation, double time, int32_t *progress);
+rustscape_status rustscape_simulation_advance_by(rustscape_simulation *simulation, double time, int32_t *progress);
+rustscape_status rustscape_simulation_run(rustscape_simulation *simulation, int32_t *progress);
+rustscape_status rustscape_simulation_finish(rustscape_simulation *simulation);
+rustscape_status rustscape_simulation_time(const rustscape_simulation *simulation, double *time);
+rustscape_status rustscape_simulation_is_started(const rustscape_simulation *simulation, int32_t *started);
+rustscape_status rustscape_simulation_value(const rustscape_simulation *simulation, const char *name, const char *unit, double *value);
+rustscape_status rustscape_simulation_snapshot(const rustscape_simulation *simulation, rustscape_snapshot **snapshot);
+rustscape_status rustscape_simulation_restore(rustscape_simulation *simulation, const rustscape_snapshot *snapshot);
+rustscape_status rustscape_snapshot_release(rustscape_snapshot *snapshot);
+rustscape_status rustscape_simulation_canceller(const rustscape_simulation *simulation, rustscape_canceller **canceller);
+rustscape_status rustscape_canceller_new(rustscape_canceller **canceller);
+rustscape_status rustscape_canceller_cancel(rustscape_canceller *canceller);
+rustscape_status rustscape_canceller_release(rustscape_canceller *canceller);
+rustscape_status rustscape_simulation_results(const rustscape_simulation *simulation, rustscape_results **results);
+rustscape_status rustscape_simulation_save_view(const rustscape_simulation *simulation, const char *path, const char *const *plots, size_t plot_count, const char *title);
+rustscape_status rustscape_simulation_energy(const rustscape_simulation *simulation, rustscape_energy **energy);
+rustscape_status rustscape_simulation_summary(const rustscape_simulation *simulation, rustscape_summary **summary);
+rustscape_status rustscape_simulation_warnings(const rustscape_simulation *simulation, rustscape_messages **messages);
+rustscape_status rustscape_simulation_release(rustscape_simulation *simulation);
+RUSTSCAPE_LEVEL_OUTPUT 0
+RUSTSCAPE_LEVEL_INFO 1
+RUSTSCAPE_LEVEL_WARNING 2
+RUSTSCAPE_LEVEL_ERROR 3
+RUSTSCAPE_LEVEL_FATAL 4
+struct rustscape_model_message: size_t size; double time; int32_t level; uint32_t line; const char *file; const char *text
+rustscape_status rustscape_simulation_take_messages(rustscape_simulation *simulation, rustscape_model_messages **messages);
+rustscape_status rustscape_model_messages_count(const rustscape_model_messages *messages, size_t *count);
+rustscape_status rustscape_model_messages_get(const rustscape_model_messages *messages, size_t index, rustscape_model_message *message);
+rustscape_status rustscape_model_messages_release(rustscape_model_messages *messages);
+RUSTSCAPE_UNITS_DECLARED 0
+RUSTSCAPE_UNITS_SI 1
+struct rustscape_mode_change: size_t size; double time; const char *chart; const char *from; const char *to
+rustscape_status rustscape_results_model(const rustscape_results *results, const char **name);
+rustscape_status rustscape_results_count(const rustscape_results *results, size_t *count);
+rustscape_status rustscape_results_columns(const rustscape_results *results, rustscape_channels **columns);
+rustscape_status rustscape_results_times(const rustscape_results *results, const double **values, size_t *count);
+rustscape_status rustscape_results_column(const rustscape_results *results, const char *name, const double **values, size_t *count);
+rustscape_status rustscape_results_column_at(const rustscape_results *results, size_t index, const double **values, size_t *count);
+rustscape_status rustscape_results_values(const rustscape_results *results, const char *name, const char *unit, double *values, size_t capacity, size_t *count);
+rustscape_status rustscape_results_phasor_frequency(const rustscape_results *results, double *frequency);
+rustscape_status rustscape_results_amplitude(const rustscape_results *results, const char *name, const char *unit, double *values, size_t capacity, size_t *count);
+rustscape_status rustscape_results_phase(const rustscape_results *results, const char *name, double *values, size_t capacity, size_t *count);
+rustscape_status rustscape_results_waveform(const rustscape_results *results, const char *name, const char *unit, const double *times, size_t count, double *values);
+rustscape_status rustscape_results_modes(const rustscape_results *results, const char *name, rustscape_names **modes);
+rustscape_status rustscape_results_mode_change_count(const rustscape_results *results, size_t *count);
+rustscape_status rustscape_results_mode_change(const rustscape_results *results, size_t index, rustscape_mode_change *change);
+rustscape_status rustscape_results_event_count(const rustscape_results *results, size_t *count);
+rustscape_status rustscape_results_event(const rustscape_results *results, size_t index, size_t *before, size_t *after);
+rustscape_status rustscape_results_save(const rustscape_results *results, const char *path, int32_t units);
+rustscape_status rustscape_results_release(rustscape_results *results);
+struct rustscape_coupler: size_t size; const char *name; double error; double largest
+struct rustscape_split_place: size_t size; const char *component; const char *coupler; int32_t together; double delay_time; double error; double largest; double gain
+rustscape_status rustscape_model_run_split(const rustscape_model *model, const rustscape_compile_options *compiling, const rustscape_options *running, rustscape_split **split);
+rustscape_status rustscape_split_results(const rustscape_split *split, rustscape_results **results);
+rustscape_status rustscape_split_count(const rustscape_split *split, size_t *count);
+rustscape_status rustscape_split_get(const rustscape_split *split, size_t index, rustscape_coupler *coupler);
+rustscape_status rustscape_split_warnings(const rustscape_split *split, rustscape_messages **messages);
+rustscape_status rustscape_split_text(const rustscape_split *split, const char **text);
+rustscape_status rustscape_split_release(rustscape_split *split);
+rustscape_status rustscape_model_places_to_split(const rustscape_model *model, const rustscape_compile_options *compiling, const rustscape_options *running, rustscape_split_places **places);
+rustscape_status rustscape_split_places_count(const rustscape_split_places *places, size_t *count);
+rustscape_status rustscape_split_places_get(const rustscape_split_places *places, size_t index, rustscape_split_place *place);
+rustscape_status rustscape_split_places_text(const rustscape_split_places *places, const char **text);
+rustscape_status rustscape_split_places_release(rustscape_split_places *places);
+struct rustscape_energy_account: size_t size; const char *component; int32_t resolved; double absorbed; double supplied; double stored; double dissipated; double unresolved; double exchanged; double lost; double gained; double lowest; double mismatch; double heat
+struct rustscape_work: size_t size; double time; uint64_t steps; uint64_t rejected_steps; uint64_t newton_iterations; uint64_t factorisations; uint64_t events; double elapsed
+struct rustscape_event_source: size_t size; uint64_t count; const char *component; const char *text
+rustscape_status rustscape_energy_count(const rustscape_energy *energy, size_t *count);
+rustscape_status rustscape_energy_get(const rustscape_energy *energy, size_t index, rustscape_energy_account *account);
+rustscape_status rustscape_energy_total(const rustscape_energy *energy, rustscape_energy_account *account);
+rustscape_status rustscape_energy_text(const rustscape_energy *energy, const char **text);
+rustscape_status rustscape_energy_release(rustscape_energy *energy);
+rustscape_status rustscape_summary_get(const rustscape_summary *summary, rustscape_work *work);
+rustscape_status rustscape_summary_source_count(const rustscape_summary *summary, size_t *count);
+rustscape_status rustscape_summary_source(const rustscape_summary *summary, size_t index, rustscape_event_source *source);
+rustscape_status rustscape_summary_text(const rustscape_summary *summary, const char **text);
+rustscape_status rustscape_summary_release(rustscape_summary *summary);
+struct rustscape_answer: size_t size; const char *question; const char *name; const char *component; const char *unit; const char *si_unit; const char *determination; double from; double to; double before; double after; double remainder; int32_t doubtful; int32_t solved; size_t reason_count
+struct rustscape_reason: size_t size; const char *kind; const char *name; const char *component; const char *place; const char *file; uint32_t line; uint32_t column; double value; double time; uint64_t count; size_t variable_count; uint32_t level; uint32_t reserved
+rustscape_status rustscape_simulation_explain_value(const rustscape_simulation *simulation, const char *name, double time, rustscape_explanation **explanation);
+rustscape_status rustscape_simulation_explain_change(const rustscape_simulation *simulation, const char *name, double from, double to, rustscape_explanation **explanation);
+rustscape_status rustscape_simulation_explain_slow(const rustscape_simulation *simulation, double from, double to, rustscape_explanation **explanation);
+rustscape_status rustscape_explanation_get(const rustscape_explanation *explanation, rustscape_answer *answer);
+rustscape_status rustscape_explanation_reason_count(const rustscape_explanation *explanation, size_t *count);
+rustscape_status rustscape_explanation_reason(const rustscape_explanation *explanation, size_t index, rustscape_reason *reason);
+rustscape_status rustscape_explanation_variable(const rustscape_explanation *explanation, size_t reason, size_t index, const char **name);
+rustscape_status rustscape_explanation_text(const rustscape_explanation *explanation, const char **text);
+rustscape_status rustscape_explanation_json(const rustscape_explanation *explanation, const char **json);
+rustscape_status rustscape_explanation_release(rustscape_explanation *explanation);
+RUSTSCAPE_ANALYSIS_OPERATING_POINT 0
+RUSTSCAPE_ANALYSIS_TRANSIENT 1
+RUSTSCAPE_ANALYSIS_FREQUENCY 2
+RUSTSCAPE_ANALYSIS_NOISE 3
+struct rustscape_trim_request: size_t size; const char *const *fixed_names; const double *fixed_values; size_t fixed_count; const char *const *moving; size_t moving_count; const rustscape_unknowns *free
+struct rustscape_equation: size_t size; const char *component; const char *text; int32_t satisfied; double error; double relative_error
+struct rustscape_quantity: size_t size; const char *name; const char *unit; double value
+rustscape_status rustscape_simulation_operating_point(const rustscape_simulation *simulation, rustscape_simulation **rest, rustscape_point **report);
+rustscape_status rustscape_simulation_operating_point_for(const rustscape_simulation *simulation, int32_t analysis, rustscape_simulation **rest, rustscape_point **report);
+rustscape_status rustscape_trim_request_init(rustscape_trim_request *request, size_t size);
+rustscape_status rustscape_simulation_trim(const rustscape_simulation *simulation, const rustscape_trim_request *request, rustscape_simulation **rest, rustscape_point **report);
+rustscape_status rustscape_point_is_satisfied(const rustscape_point *point, int32_t *satisfied);
+rustscape_status rustscape_point_equation_count(const rustscape_point *point, size_t *count);
+rustscape_status rustscape_point_equation(const rustscape_point *point, size_t index, rustscape_equation *equation);
+rustscape_status rustscape_point_rate_count(const rustscape_point *point, size_t *count);
+rustscape_status rustscape_point_rate(const rustscape_point *point, size_t index, rustscape_quantity *rate);
+rustscape_status rustscape_point_release(rustscape_point *point);
+RUSTSCAPE_STATE_MATRIX_A 0
+RUSTSCAPE_STATE_MATRIX_B 1
+RUSTSCAPE_STATE_MATRIX_C 2
+RUSTSCAPE_STATE_MATRIX_D 3
+RUSTSCAPE_STATE_MATRIX_E 4
+rustscape_status rustscape_simulation_linearise(const rustscape_simulation *simulation, const char *const *inputs, size_t input_count, const char *const *outputs, size_t output_count, rustscape_linear **linear);
+rustscape_status rustscape_linear_warnings(const rustscape_linear *linear, rustscape_messages **messages);
+rustscape_status rustscape_linear_poles(const rustscape_linear *linear, double *real, double *imaginary, size_t capacity, size_t *count);
+rustscape_status rustscape_linear_zeros(const rustscape_linear *linear, const char *output, const char *input, double *real, double *imaginary, size_t capacity, size_t *count);
+rustscape_status rustscape_linear_frequency_response(const rustscape_linear *linear, const char *output, const char *input, const double *frequencies, size_t count, double *real, double *imaginary, double *gain_db, double *phase);
+rustscape_status rustscape_linear_release(rustscape_linear *linear);
+rustscape_status rustscape_linear_state_space(const rustscape_linear *linear, rustscape_state_space **space);
+rustscape_status rustscape_state_space_states(const rustscape_state_space *space, rustscape_channels **list);
+rustscape_status rustscape_state_space_inputs(const rustscape_state_space *space, rustscape_channels **list);
+rustscape_status rustscape_state_space_outputs(const rustscape_state_space *space, rustscape_channels **list);
+rustscape_status rustscape_state_space_matrix(const rustscape_state_space *space, int32_t which, rustscape_matrix *matrix);
+rustscape_status rustscape_state_space_release(rustscape_state_space *space);
+rustscape_status rustscape_linear_descriptor(const rustscape_linear *linear, rustscape_descriptor **descriptor);
+rustscape_status rustscape_descriptor_variables(const rustscape_descriptor *descriptor, rustscape_channels **list);
+rustscape_status rustscape_descriptor_matrix(const rustscape_descriptor *descriptor, int32_t which, rustscape_matrix *matrix);
+rustscape_status rustscape_descriptor_release(rustscape_descriptor *descriptor);
+rustscape_status rustscape_logarithmic(double from, double to, uint32_t per_decade, double *frequencies, size_t capacity, size_t *count);
+struct rustscape_noise_source: size_t size; const char *component; const char *label; const double *values; size_t value_count
+rustscape_status rustscape_simulation_noise(const rustscape_simulation *simulation, const char *output, const char *input, const double *frequencies, size_t count, rustscape_noise **noise);
+rustscape_status rustscape_simulation_noise_total(const rustscape_simulation *simulation, const char *output, double lowest, double highest, double *rms, rustscape_noise **noise);
+rustscape_status rustscape_noise_channels(const rustscape_noise *noise, rustscape_channels **list);
+rustscape_status rustscape_noise_density(const rustscape_noise *noise, const double **values, size_t *count);
+rustscape_status rustscape_noise_input_density(const rustscape_noise *noise, const double **values, size_t *count);
+rustscape_status rustscape_noise_source_count(const rustscape_noise *noise, size_t *count);
+rustscape_status rustscape_noise_get_source(const rustscape_noise *noise, size_t index, rustscape_noise_source *source);
+rustscape_status rustscape_noise_release(rustscape_noise *noise);
+rustscape_status rustscape_simulation_stimulated(const rustscape_simulation *simulation, const char *output, const char *analysis, const double *frequencies, size_t count, double *real, double *imaginary, double *gain_db, double *phase);
+RUSTSCAPE_DISTRIBUTION_KIND_UNIFORM 0
+RUSTSCAPE_DISTRIBUTION_KIND_NORMAL 1
+RUSTSCAPE_DISTRIBUTION_KIND_LOG_NORMAL 2
+struct rustscape_distribution: int32_t kind; double centre; double deviation; double lower; double upper
+rustscape_status rustscape_design_grid(const char *const *names, const double *const *values, const size_t *value_counts, size_t name_count, rustscape_design **design);
+rustscape_status rustscape_design_list(const char *const *names, size_t name_count, const double *rows, size_t row_count, rustscape_design **design);
+rustscape_status rustscape_design_random(uint64_t seed, size_t sample_count, const char *const *names, const rustscape_distribution *distributions, size_t name_count, rustscape_design **design);
+rustscape_status rustscape_design_count(const rustscape_design *design, size_t *count);
+rustscape_status rustscape_design_sample(const rustscape_design *design, size_t index, double *values, size_t capacity, size_t *count);
+rustscape_status rustscape_design_release(rustscape_design *design);
+RUSTSCAPE_SAMPLE_OUTCOME_DONE 0
+RUSTSCAPE_SAMPLE_OUTCOME_FAILED 1
+RUSTSCAPE_SAMPLE_OUTCOME_CANCELLED 2
+struct rustscape_sweep_options: size_t size; size_t threads; int32_t keep; const rustscape_canceller *canceller; rustscape_progress_function progress; void *user
+struct rustscape_sample: size_t size; int32_t outcome; const double *values; size_t value_count; const double *outputs; size_t output_count
+rustscape_status rustscape_sweep_options_init(rustscape_sweep_options *options, size_t size);
+rustscape_status rustscape_simulation_sweep(const rustscape_simulation *simulation, const rustscape_design *design, const char *const *outputs, size_t output_count, const rustscape_sweep_options *options, rustscape_samples **samples);
+rustscape_status rustscape_simulation_sweep_with(const rustscape_simulation *simulation, const rustscape_design *design, rustscape_sample_function compute, void *user, size_t output_count, const rustscape_sweep_options *options, rustscape_samples **samples);
+rustscape_status rustscape_samples_count(const rustscape_samples *samples, size_t *count);
+rustscape_status rustscape_samples_get(const rustscape_samples *samples, size_t index, rustscape_sample *sample);
+rustscape_status rustscape_samples_error(const rustscape_samples *samples, size_t index, rustscape_error **error);
+rustscape_status rustscape_samples_results(const rustscape_samples *samples, size_t index, rustscape_results **results);
+rustscape_status rustscape_samples_release(rustscape_samples *samples);
+struct rustscape_fault: size_t size; const char *name; const char *description; int32_t grows; int32_t reserved; size_t parameter_count
+struct rustscape_fault_change: size_t size; const char *fault; double time; int32_t began; int32_t reserved
+struct rustscape_fault_study: size_t size; const char *component; const char *const *names; const char *const *values; size_t value_count; const char *const *cases; size_t case_count; const char *const *outputs; size_t output_count
+struct rustscape_fault_case: size_t size; const char *faults; double began; double ended; const double *values; size_t value_count; int32_t outcome; int32_t reserved
+rustscape_status rustscape_project_model_with_faults(const rustscape_project *project, const char *component, const char *const *names, const char *const *values, size_t count, const char *const *faults, size_t fault_count, rustscape_model **model);
+rustscape_status rustscape_model_faults(const rustscape_model *model, rustscape_faults **faults);
+rustscape_status rustscape_faults_count(const rustscape_faults *faults, size_t *count);
+rustscape_status rustscape_faults_get(const rustscape_faults *faults, size_t index, rustscape_fault *fault);
+rustscape_status rustscape_faults_parameter(const rustscape_faults *faults, size_t index, size_t parameter, const char **name, const char **value, const char **description);
+rustscape_status rustscape_faults_release(rustscape_faults *faults);
+rustscape_status rustscape_simulation_start_fault(rustscape_simulation *simulation, const char *fault);
+rustscape_status rustscape_simulation_end_fault(rustscape_simulation *simulation, const char *fault);
+rustscape_status rustscape_simulation_fault_changes(const rustscape_simulation *simulation, rustscape_fault_changes **changes);
+rustscape_status rustscape_fault_changes_count(const rustscape_fault_changes *changes, size_t *count);
+rustscape_status rustscape_fault_changes_get(const rustscape_fault_changes *changes, size_t index, rustscape_fault_change *change);
+rustscape_status rustscape_fault_changes_release(rustscape_fault_changes *changes);
+rustscape_status rustscape_fault_study_init(rustscape_fault_study *study, size_t size);
+rustscape_status rustscape_project_fault_study(const rustscape_project *project, const rustscape_fault_study *study, const rustscape_compile_options *compile, const rustscape_options *run, const rustscape_sweep_options *sweep, rustscape_fault_table **table);
+rustscape_status rustscape_fault_table_outputs(const rustscape_fault_table *table, rustscape_channels **outputs);
+rustscape_status rustscape_fault_table_count(const rustscape_fault_table *table, size_t *count);
+rustscape_status rustscape_fault_table_get(const rustscape_fault_table *table, size_t index, rustscape_fault_case *run);
+rustscape_status rustscape_fault_table_changes(const rustscape_fault_table *table, size_t index, rustscape_fault_changes **changes);
+rustscape_status rustscape_fault_table_error(const rustscape_fault_table *table, size_t index, rustscape_error **error);
+rustscape_status rustscape_fault_table_results(const rustscape_fault_table *table, size_t index, rustscape_results **results);
+rustscape_status rustscape_fault_table_csv(const rustscape_fault_table *table, int32_t units, const char **text);
+rustscape_status rustscape_fault_table_json(const rustscape_fault_table *table, int32_t units, const char **text);
+rustscape_status rustscape_fault_table_text(const rustscape_fault_table *table, int32_t units, const char **text);
+rustscape_status rustscape_fault_table_release(rustscape_fault_table *table);
+RUSTSCAPE_RUN_STATE_RUNNING 0
+RUSTSCAPE_RUN_STATE_PAUSED 1
+RUSTSCAPE_RUN_STATE_RESTING 2
+struct rustscape_watch_options: size_t size; const char *const *variables; size_t variable_count; double rate; double pace; int32_t paused; int32_t reserved
+struct rustscape_moment: size_t size; double time; double behind; uint64_t number; int32_t state; int32_t reserved
+struct rustscape_input_change: size_t size; const char *name; double time; double value
+rustscape_status rustscape_watch_options_init(rustscape_watch_options *options, size_t size);
+rustscape_status rustscape_simulation_watch(rustscape_simulation *simulation, const rustscape_watch_options *options, rustscape_watch **watch);
+rustscape_status rustscape_watch_bodies(const rustscape_watch *watch, rustscape_names **names);
+rustscape_status rustscape_watch_variables(const rustscape_watch *watch, rustscape_channels **variables);
+rustscape_status rustscape_watch_latest(const rustscape_watch *watch, rustscape_picture **picture);
+rustscape_status rustscape_watch_wait(const rustscape_watch *watch, double seconds, rustscape_picture **picture);
+rustscape_status rustscape_watch_is_over(const rustscape_watch *watch, int32_t *over);
+rustscape_status rustscape_watch_pause(rustscape_watch *watch);
+rustscape_status rustscape_watch_resume(rustscape_watch *watch);
+rustscape_status rustscape_watch_is_paused(const rustscape_watch *watch, int32_t *paused);
+rustscape_status rustscape_watch_set_pace(rustscape_watch *watch, double pace);
+rustscape_status rustscape_watch_pace(const rustscape_watch *watch, double *pace);
+rustscape_status rustscape_watch_set(rustscape_watch *watch, const char *name, double value, const char *unit);
+rustscape_status rustscape_watch_release(rustscape_watch *watch);
+rustscape_status rustscape_picture_moment(const rustscape_picture *picture, rustscape_moment *moment);
+rustscape_status rustscape_picture_places(const rustscape_picture *picture, const double **values, size_t *count);
+rustscape_status rustscape_picture_values(const rustscape_picture *picture, const double **values, size_t *count);
+rustscape_status rustscape_picture_release(rustscape_picture *picture);
+rustscape_status rustscape_simulation_advance_for(rustscape_simulation *simulation, double time, double seconds, int32_t *done, int32_t *progress);
+rustscape_status rustscape_simulation_changes(const rustscape_simulation *simulation, rustscape_input_changes **changes);
+rustscape_status rustscape_input_changes_new(const double *times, const char *const *names, const double *values, size_t count, rustscape_input_changes **changes);
+rustscape_status rustscape_input_changes_read(const char *text, rustscape_input_changes **changes);
+rustscape_status rustscape_input_changes_text(const rustscape_input_changes *changes, const char **text);
+rustscape_status rustscape_input_changes_count(const rustscape_input_changes *changes, size_t *count);
+rustscape_status rustscape_input_changes_get(const rustscape_input_changes *changes, size_t index, rustscape_input_change *change);
+rustscape_status rustscape_input_changes_release(rustscape_input_changes *changes);
+rustscape_status rustscape_simulation_repeat(rustscape_simulation *simulation, const rustscape_input_changes *changes);
+rustscape_status rustscape_simulation_sensitivities(const rustscape_simulation *simulation, const char *const *outputs, size_t output_count, const char *const *parameters, size_t parameter_count, const double *times, size_t time_count, rustscape_sensitivities **sensitivities);
+rustscape_status rustscape_sensitivities_values(const rustscape_sensitivities *sensitivities, rustscape_matrix *values);
+rustscape_status rustscape_sensitivities_slopes(const rustscape_sensitivities *sensitivities, size_t time_index, rustscape_matrix *slopes);
+rustscape_status rustscape_sensitivities_of(const rustscape_sensitivities *sensitivities, const char *output, const char *parameter, double *slopes, size_t capacity, size_t *count);
+rustscape_status rustscape_sensitivities_outputs(const rustscape_sensitivities *sensitivities, rustscape_channels **outputs);
+rustscape_status rustscape_sensitivities_parameters(const rustscape_sensitivities *sensitivities, rustscape_channels **parameters);
+rustscape_status rustscape_sensitivities_warnings(const rustscape_sensitivities *sensitivities, rustscape_messages **messages);
+rustscape_status rustscape_sensitivities_release(rustscape_sensitivities *sensitivities);
+struct rustscape_measurement: const rustscape_simulation *simulation; const char *output; const double *times; const double *values; size_t count; double deviation
+struct rustscape_fit_options: size_t size; size_t evaluations; double tolerance; double confidence
+struct rustscape_estimate: size_t size; const char *name; const char *unit; int32_t is_at_bound; double value; double deviation; double lower; double upper
+struct rustscape_fit_outcome: size_t size; int32_t converged; double sum_of_squares; size_t evaluations
+struct rustscape_residual: size_t size; size_t measurement; double time; double measured; double computed
+rustscape_status rustscape_fit_options_init(rustscape_fit_options *options, size_t size);
+rustscape_status rustscape_fit_run(const rustscape_measurement *measurements, size_t measurement_count, const rustscape_unknowns *unknowns, const rustscape_fit_options *options, rustscape_fit **fit);
+rustscape_status rustscape_fit_parameter_count(const rustscape_fit *fit, size_t *count);
+rustscape_status rustscape_fit_parameter(const rustscape_fit *fit, size_t index, rustscape_estimate *estimate);
+rustscape_status rustscape_fit_covariance(const rustscape_fit *fit, rustscape_matrix *covariance);
+rustscape_status rustscape_fit_get(const rustscape_fit *fit, rustscape_fit_outcome *outcome);
+rustscape_status rustscape_fit_residual_count(const rustscape_fit *fit, size_t *count);
+rustscape_status rustscape_fit_residual(const rustscape_fit *fit, size_t index, rustscape_residual *residual);
+rustscape_status rustscape_fit_warnings(const rustscape_fit *fit, rustscape_messages **messages);
+rustscape_status rustscape_fit_release(rustscape_fit *fit);
+RUSTSCAPE_MEASURE_KIND_END 0
+RUSTSCAPE_MEASURE_KIND_LARGEST 1
+RUSTSCAPE_MEASURE_KIND_SMALLEST 2
+RUSTSCAPE_MEASURE_KIND_MEAN 3
+RUSTSCAPE_MEASURE_KIND_INTEGRAL 4
+RUSTSCAPE_MEASURE_KIND_REACHES 5
+RUSTSCAPE_WAY_EITHER 0
+RUSTSCAPE_WAY_RISING 1
+RUSTSCAPE_WAY_FALLING 2
+RUSTSCAPE_OVER_WORST 0
+RUSTSCAPE_OVER_MEAN 1
+RUSTSCAPE_OVER_CASE 2
+RUSTSCAPE_ENDING_COMPLETE 0
+RUSTSCAPE_ENDING_SETTLED 1
+RUSTSCAPE_ENDING_RUNS_USED 2
+RUSTSCAPE_ENDING_STOPPED 3
+RUSTSCAPE_COVERAGE_SEARCHED 0
+RUSTSCAPE_COVERAGE_ALL 1
+RUSTSCAPE_COVERAGE_EACH 2
+struct rustscape_measure: size_t size; const char *name; int32_t kind; int32_t way; double level
+struct rustscape_search_progress: size_t size; size_t runs; size_t failed; double goal; const double *design; size_t design_count; int32_t is_found; int32_t kept
+struct rustscape_optimise_options: size_t size; size_t starts; uint64_t seed; size_t runs; size_t combinations; size_t points; double tolerance; size_t threads; const rustscape_canceller *canceller; rustscape_search_function progress; void *user
+struct rustscape_optimum_summary: size_t size; size_t design_count; size_t parameter_count; size_t goal_count; size_t limit_count; size_t case_count; size_t combinations; size_t starts; size_t reached; size_t runs; size_t failed; size_t failure_count; const size_t *conflict; size_t conflict_count; int32_t ending; int32_t coverage
+struct rustscape_design_parameter: size_t size; const char *name; const char *unit; const char *part; double value; const double *slopes; size_t slope_count; size_t neighbour_count; int32_t range_end; int32_t reserved
+struct rustscape_design_neighbour: size_t size; double value; const char *part; const double *goals; size_t goal_count; int32_t kept; int32_t reserved
+struct rustscape_design_goal: size_t size; double value; const double *values; const double *times; size_t case_count; int64_t case_index
+struct rustscape_design_limit: size_t size; const char *text; const double *values; const double *times; size_t case_count; size_t case_index; double margin; double price; int32_t kept; int32_t decides
+struct rustscape_failed_design: size_t size; const double *values; size_t value_count; size_t case_index
+rustscape_status rustscape_measure_init(rustscape_measure *measure, size_t size, const char *name, int32_t kind);
+rustscape_status rustscape_design_problem_new(rustscape_design_problem **problem);
+rustscape_status rustscape_design_problem_between(rustscape_design_problem *problem, const char *name, double lower, double upper);
+rustscape_status rustscape_design_problem_whole(rustscape_design_problem *problem, const char *name, int64_t lower, int64_t upper);
+rustscape_status rustscape_design_problem_list(rustscape_design_problem *problem, const char *name, const double *values, size_t count);
+rustscape_status rustscape_design_problem_part(rustscape_design_problem *problem, const char *name, const char *part, const char *const *names, const double *values, size_t count, const char *const *setting_names, const char *const *settings, size_t setting_count);
+rustscape_status rustscape_design_problem_guess(rustscape_design_problem *problem, const char *name, double value);
+rustscape_status rustscape_design_problem_goal(rustscape_design_problem *problem, const rustscape_measure *measure, int32_t large, int32_t over, const char *case_name);
+rustscape_status rustscape_design_problem_limit(rustscape_design_problem *problem, const rustscape_measure *measure, double lower, double upper, double tolerance, const char *case_name);
+rustscape_status rustscape_design_problem_case(rustscape_design_problem *problem, const char *case_name, const char *const *names, const double *values, size_t count);
+rustscape_status rustscape_design_problem_release(rustscape_design_problem *problem);
+rustscape_status rustscape_optimise_options_init(rustscape_optimise_options *options, size_t size);
+rustscape_status rustscape_simulation_optimise(const rustscape_simulation *simulation, const rustscape_design_problem *problem, const rustscape_optimise_options *options, rustscape_optimum **optimum);
+rustscape_status rustscape_project_optimise(const rustscape_project *project, const char *component, const char *const *names, const char *const *values, size_t count, const rustscape_design_problem *problem, const rustscape_compile_options *compile, const rustscape_options *run, const rustscape_optimise_options *options, rustscape_optimum **optimum);
+rustscape_status rustscape_optimum_get(const rustscape_optimum *optimum, rustscape_optimum_summary *summary);
+rustscape_status rustscape_optimum_is_kept(const rustscape_optimum *optimum, size_t design, int32_t *kept);
+rustscape_status rustscape_optimum_parameter(const rustscape_optimum *optimum, size_t design, size_t index, rustscape_design_parameter *parameter);
+rustscape_status rustscape_optimum_neighbour(const rustscape_optimum *optimum, size_t design, size_t parameter, size_t index, rustscape_design_neighbour *neighbour);
+rustscape_status rustscape_optimum_goal(const rustscape_optimum *optimum, size_t design, size_t index, rustscape_design_goal *goal);
+rustscape_status rustscape_optimum_limit(const rustscape_optimum *optimum, size_t design, size_t index, rustscape_design_limit *limit);
+rustscape_status rustscape_optimum_failure(const rustscape_optimum *optimum, size_t index, rustscape_failed_design *failure, rustscape_messages **messages);
+rustscape_status rustscape_optimum_notes(const rustscape_optimum *optimum, rustscape_messages **messages);
+rustscape_status rustscape_optimum_text(const rustscape_optimum *optimum, const char **text);
+rustscape_status rustscape_optimum_release(rustscape_optimum *optimum);
+struct rustscape_digital_options: size_t size; double stop; const char *const *record; size_t record_count; const char *const *without; size_t without_count
+struct rustscape_digital_signal: size_t size; const char *name; const char *kind; uint32_t width; int32_t is_signed; int32_t is_vector; int32_t is_array; int64_t first; int64_t last; int64_t first_element; int64_t last_element
+rustscape_status rustscape_project_is_digital(const rustscape_project *project, int32_t *digital);
+rustscape_status rustscape_project_digital(const rustscape_project *project, const char *module, const char *const *names, const char *const *values, size_t count, rustscape_digital_model **model);
+rustscape_status rustscape_digital_model_warnings(const rustscape_digital_model *model, rustscape_messages **messages);
+rustscape_status rustscape_digital_model_release(rustscape_digital_model *model);
+rustscape_status rustscape_digital_options_init(rustscape_digital_options *options, size_t size);
+rustscape_status rustscape_digital_model_simulate(const rustscape_digital_model *model, const rustscape_digital_options *options, rustscape_digital **run);
+rustscape_status rustscape_digital_advance_to(rustscape_digital *run, double time, int32_t *progress);
+rustscape_status rustscape_digital_advance_by(rustscape_digital *run, double time, int32_t *progress);
+rustscape_status rustscape_digital_run(rustscape_digital *run, int32_t *progress);
+rustscape_status rustscape_digital_time(const rustscape_digital *run, double *time);
+rustscape_status rustscape_digital_next_time(const rustscape_digital *run, double *time);
+rustscape_status rustscape_digital_precision(const rustscape_digital *run, double *precision);
+rustscape_status rustscape_digital_value(const rustscape_digital *run, const char *name, double *value);
+rustscape_status rustscape_digital_bits(const rustscape_digital *run, const char *name, char *bits, size_t capacity, size_t *length);
+rustscape_status rustscape_digital_set(rustscape_digital *run, const char *name, double value);
+rustscape_status rustscape_digital_set_bits(rustscape_digital *run, const char *name, const char *bits);
+rustscape_status rustscape_digital_undrive(rustscape_digital *run, const char *name);
+rustscape_status rustscape_digital_take_messages(rustscape_digital *run, rustscape_model_messages **messages);
+rustscape_status rustscape_digital_canceller(const rustscape_digital *run, rustscape_canceller **canceller);
+rustscape_status rustscape_digital_take_snapshot(rustscape_digital *run, rustscape_digital_snapshot **snapshot);
+rustscape_status rustscape_digital_restore(rustscape_digital *run, const rustscape_digital_snapshot *snapshot);
+rustscape_status rustscape_digital_snapshot_release(rustscape_digital_snapshot *snapshot);
+rustscape_status rustscape_digital_save(const rustscape_digital *run, const char *path);
+rustscape_status rustscape_digital_release(rustscape_digital *run);
+rustscape_status rustscape_digital_get_signals(const rustscape_digital *run, rustscape_digital_signals **signals);
+rustscape_status rustscape_digital_signals_count(const rustscape_digital_signals *signals, size_t *count);
+rustscape_status rustscape_digital_signals_get(const rustscape_digital_signals *signals, size_t index, rustscape_digital_signal *signal);
+rustscape_status rustscape_digital_signals_release(rustscape_digital_signals *signals);
+rustscape_status rustscape_digital_trace(const rustscape_digital *run, const char *name, rustscape_trace **trace);
+rustscape_status rustscape_trace_times(const rustscape_trace *trace, const double **values, size_t *count);
+rustscape_status rustscape_trace_values(const rustscape_trace *trace, const double **values, size_t *count);
+rustscape_status rustscape_trace_bits(const rustscape_trace *trace, size_t index, const char **bits);
+rustscape_status rustscape_trace_release(rustscape_trace *trace);
+struct rustscape_end: size_t size; const char *kind; const char *name; double low; double high
+struct rustscape_mixed_options: size_t size; int32_t detailed; const char *rules
+struct rustscape_converter: size_t size; const char *path; const char *module; const char *rule; const char *flow; const char *analog; const char *digital; const char *above; size_t below_count; size_t parameter_count
+struct rustscape_edge: uint64_t time; size_t pin; int32_t level
+rustscape_status rustscape_links_new(rustscape_links **links);
+rustscape_status rustscape_links_add(rustscape_links *links, const rustscape_end *from, const rustscape_end *to);
+rustscape_status rustscape_links_release(rustscape_links *links);
+rustscape_status rustscape_project_is_mixed(const rustscape_project *project, int32_t *mixed);
+rustscape_status rustscape_mixed_options_init(rustscape_mixed_options *options, size_t size);
+rustscape_status rustscape_project_mixed(const rustscape_project *project, const char *module, const char *const *names, const char *const *values, size_t count, const rustscape_mixed_options *options, const rustscape_links *links, const rustscape_compile_options *compile, rustscape_mixed_model **model);
+rustscape_status rustscape_model_couple(const rustscape_model *model, const rustscape_digital_model *digital, const rustscape_links *links, const rustscape_compile_options *compile, rustscape_mixed_model **mixed);
+rustscape_status rustscape_mixed_model_analog(const rustscape_mixed_model *model, rustscape_compiled **analog);
+rustscape_status rustscape_mixed_model_digital(const rustscape_mixed_model *model, rustscape_digital_model **digital);
+rustscape_status rustscape_mixed_model_pins(const rustscape_mixed_model *model, rustscape_names **pins);
+rustscape_status rustscape_mixed_model_warnings(const rustscape_mixed_model *model, rustscape_messages **messages);
+rustscape_status rustscape_mixed_model_release(rustscape_mixed_model *model);
+rustscape_status rustscape_mixed_model_converters(const rustscape_mixed_model *model, rustscape_converters **converters);
+rustscape_status rustscape_converters_count(const rustscape_converters *converters, size_t *count);
+rustscape_status rustscape_converters_get(const rustscape_converters *converters, size_t index, rustscape_converter *converter);
+rustscape_status rustscape_converters_below(const rustscape_converters *converters, size_t index, size_t position, const char **net);
+rustscape_status rustscape_converters_parameter(const rustscape_converters *converters, size_t index, size_t position, const char **name, const char **value);
+rustscape_status rustscape_converters_release(rustscape_converters *converters);
+rustscape_status rustscape_mixed_model_simulate(const rustscape_mixed_model *model, const rustscape_options *options, rustscape_mixed **run);
+rustscape_status rustscape_mixed_start(rustscape_mixed *run);
+rustscape_status rustscape_mixed_advance_to(rustscape_mixed *run, double time, int32_t *progress);
+rustscape_status rustscape_mixed_advance_by(rustscape_mixed *run, double time, int32_t *progress);
+rustscape_status rustscape_mixed_run(rustscape_mixed *run, int32_t *progress);
+rustscape_status rustscape_mixed_finish(rustscape_mixed *run);
+rustscape_status rustscape_mixed_time(const rustscape_mixed *run, double *time);
+rustscape_status rustscape_mixed_set(rustscape_mixed *run, const char *name, double value, const char *unit);
+rustscape_status rustscape_mixed_set_ramp(rustscape_mixed *run, const char *name, double value, double rate, const char *unit);
+rustscape_status rustscape_mixed_set_input_function(rustscape_mixed *run, const char *name, const rustscape_input_function *function);
+rustscape_status rustscape_mixed_set_function(rustscape_mixed *run, const char *name, rustscape_equation_function function, void *user, rustscape_release_function release);
+rustscape_status rustscape_mixed_value(const rustscape_mixed *run, const char *name, const char *unit, double *value);
+rustscape_status rustscape_mixed_get_signals(const rustscape_mixed *run, rustscape_digital_signals **signals);
+rustscape_status rustscape_mixed_digital_value(const rustscape_mixed *run, const char *name, double *value);
+rustscape_status rustscape_mixed_digital_bits(const rustscape_mixed *run, const char *name, char *bits, size_t capacity, size_t *length);
+rustscape_status rustscape_mixed_set_digital(rustscape_mixed *run, const char *name, double value);
+rustscape_status rustscape_mixed_set_digital_bits(rustscape_mixed *run, const char *name, const char *bits);
+rustscape_status rustscape_mixed_undrive_digital(rustscape_mixed *run, const char *name);
+rustscape_status rustscape_mixed_exchange(rustscape_mixed *run, const rustscape_edge *edges, size_t count, uint64_t until, rustscape_edges **changed);
+rustscape_status rustscape_edges_count(const rustscape_edges *edges, size_t *count);
+rustscape_status rustscape_edges_get(const rustscape_edges *edges, size_t index, rustscape_edge *edge);
+rustscape_status rustscape_edges_release(rustscape_edges *edges);
+rustscape_status rustscape_mixed_level(const rustscape_mixed *run, size_t pin, int32_t *level);
+rustscape_status rustscape_mixed_record_digital(rustscape_mixed *run, const char *const *record, size_t record_count, const char *const *without, size_t without_count);
+rustscape_status rustscape_mixed_trace(const rustscape_mixed *run, const char *name, rustscape_trace **trace);
+rustscape_status rustscape_mixed_save_digital(const rustscape_mixed *run, const char *path);
+rustscape_status rustscape_mixed_results(const rustscape_mixed *run, rustscape_results **results);
+rustscape_status rustscape_mixed_save_view(const rustscape_mixed *run, const char *path, const char *const *plots, size_t plot_count, const char *title);
+rustscape_status rustscape_mixed_energy(const rustscape_mixed *run, rustscape_energy **energy);
+rustscape_status rustscape_mixed_summary(const rustscape_mixed *run, rustscape_summary **summary);
+rustscape_status rustscape_mixed_warnings(const rustscape_mixed *run, rustscape_messages **messages);
+rustscape_status rustscape_mixed_take_messages(rustscape_mixed *run, rustscape_model_messages **messages);
+rustscape_status rustscape_mixed_canceller(const rustscape_mixed *run, rustscape_canceller **canceller);
+rustscape_status rustscape_mixed_take_snapshot(const rustscape_mixed *run, rustscape_mixed_snapshot **snapshot);
+rustscape_status rustscape_mixed_restore(rustscape_mixed *run, const rustscape_mixed_snapshot *snapshot);
+rustscape_status rustscape_mixed_snapshot_release(rustscape_mixed_snapshot *snapshot);
+rustscape_status rustscape_mixed_release(rustscape_mixed *run);
+struct rustscape_netlist_options: size_t size; const char *dialect; const char *const *libraries; size_t library_count; const char *const *parameter_names; const char *const *parameter_values; size_t parameter_count
+rustscape_status rustscape_netlist_options_init(rustscape_netlist_options *options, size_t size);
+rustscape_status rustscape_netlist_open(const char *path, const rustscape_netlist_options *options, rustscape_netlist **netlist);
+rustscape_status rustscape_netlist_from_text(const char *name, const char *text, const rustscape_netlist_options *options, rustscape_netlist **netlist);
+rustscape_status rustscape_netlist_title(const rustscape_netlist *netlist, const char **title);
+rustscape_status rustscape_netlist_warnings(const rustscape_netlist *netlist, rustscape_messages **messages);
+rustscape_status rustscape_netlist_analyses(const rustscape_netlist *netlist, rustscape_names **names);
+rustscape_status rustscape_netlist_model(const rustscape_netlist *netlist, size_t analysis, rustscape_model **model);
+rustscape_status rustscape_netlist_run(const rustscape_netlist *netlist, size_t analysis, const rustscape_options *options, rustscape_table **table);
+rustscape_status rustscape_netlist_simulate(const rustscape_netlist *netlist, size_t analysis, const rustscape_options *options, rustscape_simulation **simulation);
+rustscape_status rustscape_netlist_release(rustscape_netlist *netlist);
+rustscape_status rustscape_table_size(const rustscape_table *table, size_t *columns, size_t *rows);
+rustscape_status rustscape_table_head(const rustscape_table *table, size_t index, const char **name, const char **unit);
+rustscape_status rustscape_table_column(const rustscape_table *table, const char *name, const double **values, size_t *count);
+rustscape_status rustscape_table_warnings(const rustscape_table *table, rustscape_messages **messages);
+rustscape_status rustscape_table_save(const rustscape_table *table, const char *path);
+rustscape_status rustscape_table_release(rustscape_table *table);
+struct rustscape_stability: size_t size; double frequency; double k; double delta; double mu; double mu_source; double available_gain; double stable_gain
+struct rustscape_noise_parameters: size_t size; double frequency; double figure; double minimum_figure; double minimum; double best_source_real; double best_source_imaginary; double resistance
+struct rustscape_touchstone_options: size_t size; const char *version; const char *parameter; const char *format; const char *unit; size_t digits
+struct rustscape_time_options: size_t size; double error; size_t poles; double gain
+struct rustscape_time_model_info: size_t size; const char *text; double error; double worst; size_t states; const double *delays; size_t delay_count
+struct rustscape_radio_file: const char *component; const rustscape_network *network; int32_t hold; int32_t reserved; double temperature
+struct rustscape_part_temperature: const char *component; double temperature
+struct rustscape_radio_options: size_t size; const rustscape_radio_file *files; size_t file_count; int32_t noise; int32_t group_delay; double temperature; const rustscape_part_temperature *temperatures; size_t temperature_count
+rustscape_status rustscape_network_open(const char *path, rustscape_network **network);
+rustscape_status rustscape_network_from_text(const char *name, const char *text, rustscape_network **network);
+rustscape_status rustscape_network_from_matrices(const double *frequencies, size_t frequency_count, const double *reference_real, const double *reference_imaginary, size_t port_count, const char *parameter, const double *real, const double *imaginary, rustscape_network **network);
+rustscape_status rustscape_network_release(rustscape_network *network);
+rustscape_status rustscape_network_port_count(const rustscape_network *network, size_t *count);
+rustscape_status rustscape_network_port_name(const rustscape_network *network, size_t index, const char **name);
+rustscape_status rustscape_network_frequencies(const rustscape_network *network, const double **frequencies, size_t *count);
+rustscape_status rustscape_network_references(const rustscape_network *network, double *real, double *imaginary, size_t capacity, size_t *count);
+rustscape_status rustscape_network_element(const rustscape_network *network, const char *parameter, size_t to, size_t from, double *real, double *imaginary, size_t capacity, size_t *count);
+rustscape_status rustscape_network_decibels(const rustscape_network *network, size_t to, size_t from, double *decibels, size_t capacity, size_t *count);
+rustscape_status rustscape_network_group_delay(const rustscape_network *network, size_t to, size_t from, double *delays, size_t capacity, size_t *count);
+rustscape_status rustscape_network_largest_gains(const rustscape_network *network, double *gains, size_t capacity, size_t *count);
+rustscape_status rustscape_network_list_stability(const rustscape_network *network, rustscape_stability_list **stability);
+rustscape_status rustscape_stability_list_count(const rustscape_stability_list *stability, size_t *count);
+rustscape_status rustscape_stability_list_get(const rustscape_stability_list *stability, size_t index, rustscape_stability *point);
+rustscape_status rustscape_stability_list_release(rustscape_stability_list *stability);
+rustscape_status rustscape_network_list_noise(const rustscape_network *network, size_t to, size_t from, rustscape_noise_list **noise);
+rustscape_status rustscape_noise_list_count(const rustscape_noise_list *noise, size_t *count);
+rustscape_status rustscape_noise_list_get(const rustscape_noise_list *noise, size_t index, rustscape_noise_parameters *point);
+rustscape_status rustscape_noise_list_release(rustscape_noise_list *noise);
+rustscape_status rustscape_network_renormalised(const rustscape_network *network, const double *reference_real, const double *reference_imaginary, size_t reference_count, rustscape_network **result);
+rustscape_status rustscape_network_then(const rustscape_network *network, const rustscape_network *next, rustscape_network **result);
+rustscape_status rustscape_network_warnings(const rustscape_network *network, rustscape_messages **messages);
+rustscape_status rustscape_touchstone_options_init(rustscape_touchstone_options *options, size_t size);
+rustscape_status rustscape_network_text(const rustscape_network *network, const rustscape_touchstone_options *options, char *text, size_t capacity, size_t *length);
+rustscape_status rustscape_network_save(const rustscape_network *network, const char *path, const rustscape_touchstone_options *options);
+rustscape_status rustscape_time_options_init(rustscape_time_options *options, size_t size);
+rustscape_status rustscape_network_over_time(const rustscape_network *network, const char *name, const rustscape_time_options *options, rustscape_time_model **model);
+rustscape_status rustscape_time_model_get(const rustscape_time_model *model, rustscape_time_model_info *info);
+rustscape_status rustscape_time_model_release(rustscape_time_model *model);
+rustscape_status rustscape_radio_options_init(rustscape_radio_options *options, size_t size);
+rustscape_status rustscape_simulation_s_parameters(const rustscape_simulation *simulation, const double *frequencies, size_t count, const rustscape_radio_options *options, rustscape_network **network);
+struct rustscape_board: size_t size; double permittivity; double height; double thickness; double loss_tangent; double conductivity; double roughness
+struct rustscape_line_losses: size_t size; double resistance; double skin; double conductance; double loss_tangent; double frequency
+struct rustscape_line_info: size_t size; const char *kind; size_t conductor_count; double width; double gap; double open_end
+struct rustscape_line_wave: size_t size; double impedance; double permittivity; double conductor; double dielectric; double wavelength
+struct rustscape_line_options: size_t size; double highest; double at; double error; size_t poles
+rustscape_status rustscape_board_init(rustscape_board *board, size_t size, double permittivity, double height);
+rustscape_status rustscape_line_on_board(const char *kind, const rustscape_board *board, double width, double gap, rustscape_line **line);
+rustscape_status rustscape_line_with_impedances(const char *kind, const rustscape_board *board, const double *impedances, size_t count, double frequency, rustscape_line **line);
+rustscape_status rustscape_line_losses_init(rustscape_line_losses *losses, size_t size);
+rustscape_status rustscape_line_uniform(const double *impedances, const double *permittivities, size_t count, const rustscape_line_losses *losses, rustscape_line **line);
+rustscape_status rustscape_line_release(rustscape_line *line);
+rustscape_status rustscape_line_get(const rustscape_line *line, rustscape_line_info *info);
+rustscape_status rustscape_line_wave_at(const rustscape_line *line, double frequency, size_t index, rustscape_line_wave *wave);
+rustscape_status rustscape_line_warnings(const rustscape_line *line, double lowest, double highest, rustscape_messages **messages);
+rustscape_status rustscape_line_network(const rustscape_line *line, double length, const double *frequencies, size_t frequency_count, const double *reference_real, const double *reference_imaginary, size_t reference_count, rustscape_network **network);
+rustscape_status rustscape_line_options_init(rustscape_line_options *options, size_t size, double highest);
+rustscape_status rustscape_line_over_time(const rustscape_line *line, const char *name, double length, const rustscape_line_options *options, rustscape_time_model **model);
+struct rustscape_drive: const char *input; double amplitude; double frequency; double phase; double mean
+struct rustscape_periodic_request: size_t size; const double *tones; size_t tone_count; const uint32_t *harmonics; size_t harmonic_count; const rustscape_drive *drives; size_t drive_count; const char *oscillation; uint32_t order; uint32_t iterations; double tolerance; uint32_t points; uint32_t reserved
+struct rustscape_periodic_accuracy: size_t size; double omitted; const char *omitted_variable; double truncation; const char *truncation_variable; double aliasing; const char *aliasing_variable; double highest; const char *highest_variable; double residual
+struct rustscape_followed: size_t size; double first; const char *first_variable; double last; const char *last_variable
+rustscape_status rustscape_periodic_request_init(rustscape_periodic_request *request, size_t size);
+rustscape_status rustscape_simulation_periodic_state(const rustscape_simulation *simulation, const rustscape_periodic_request *request, rustscape_periodic_state **state);
+rustscape_status rustscape_periodic_state_release(rustscape_periodic_state *state);
+rustscape_status rustscape_periodic_state_tones(const rustscape_periodic_state *state, const double **tones, size_t *count);
+rustscape_status rustscape_periodic_state_product_count(const rustscape_periodic_state *state, size_t *count);
+rustscape_status rustscape_periodic_state_product(const rustscape_periodic_state *state, size_t index, int32_t *a, int32_t *b, double *frequency);
+rustscape_status rustscape_periodic_state_names(const rustscape_periodic_state *state, rustscape_names **names);
+rustscape_status rustscape_periodic_state_unit(const rustscape_periodic_state *state, const char *name, char *unit, size_t capacity, size_t *length);
+rustscape_status rustscape_periodic_state_spectrum(const rustscape_periodic_state *state, const char *name, const char *unit, double *real, double *imaginary, size_t capacity, size_t *count);
+rustscape_status rustscape_periodic_state_amplitude(const rustscape_periodic_state *state, const char *name, int32_t a, int32_t b, const char *unit, double *real, double *imaginary);
+rustscape_status rustscape_periodic_state_value(const rustscape_periodic_state *state, const char *name, double time, const char *unit, double *value);
+rustscape_status rustscape_periodic_state_waveform(const rustscape_periodic_state *state, const char *name, const char *unit, uint32_t points, double *times, double *values);
+rustscape_status rustscape_periodic_state_power(const rustscape_periodic_state *state, const char *across, const char *through, double *power, size_t capacity, size_t *count);
+rustscape_status rustscape_periodic_state_gain(const rustscape_periodic_state *state, const char *output, int32_t output_a, int32_t output_b, const char *input, int32_t input_a, int32_t input_b, double *real, double *imaginary);
+rustscape_status rustscape_periodic_state_accuracy(const rustscape_periodic_state *state, rustscape_periodic_accuracy *accuracy);
+rustscape_status rustscape_periodic_state_warnings(const rustscape_periodic_state *state, rustscape_messages **messages);
+rustscape_status rustscape_simulation_follow_periodic(const rustscape_simulation *simulation, const rustscape_periodic_state *state, uint32_t periods, rustscape_followed *followed);
+struct rustscape_unit_options: size_t size; const char *kind; double step; double tolerance; const char *const *outputs; size_t output_count; int32_t isolate; const char *host; double time_limit
+struct rustscape_export_options: size_t size; const char *kinds; const char *name; const char *const *outputs; size_t output_count; const char *const *runtimes; size_t runtime_count
+rustscape_status rustscape_unit_options_init(rustscape_unit_options *options, size_t size);
+rustscape_status rustscape_project_add_unit(rustscape_project *project, const char *path, const char *name, const rustscape_unit_options *options, rustscape_messages **notes);
+rustscape_status rustscape_export_options_init(rustscape_export_options *options, size_t size);
+rustscape_status rustscape_model_export_unit(const rustscape_model *model, const char *path, const rustscape_export_options *options, const rustscape_compile_options *compile, const rustscape_options *run, rustscape_messages **notes);
+rustscape_status rustscape_object_count(size_t *count);

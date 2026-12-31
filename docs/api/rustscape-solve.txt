@@ -1,108 +1,306 @@
+#[non_exhaustive] pub enum rustscape_solve::Activity
+#[non_exhaustive] pub enum rustscape_solve::Glance
+impl core::clone::Clone for rustscape_solve::ActiveCondition
+impl core::clone::Clone for rustscape_solve::Activity
+impl core::clone::Clone for rustscape_solve::Analysis
+impl core::clone::Clone for rustscape_solve::AskedVariable
+impl core::clone::Clone for rustscape_solve::Assignment
 impl core::clone::Clone for rustscape_solve::Cancel
+impl core::clone::Clone for rustscape_solve::CauseKind
+impl core::clone::Clone for rustscape_solve::ChangeCause
 impl core::clone::Clone for rustscape_solve::Complex
+impl core::clone::Clone for rustscape_solve::ComponentProfile
+impl core::clone::Clone for rustscape_solve::Determination
+impl core::clone::Clone for rustscape_solve::EventOutcome
 impl core::clone::Clone for rustscape_solve::EventSource
+impl core::clone::Clone for rustscape_solve::ExplainedChange
+impl core::clone::Clone for rustscape_solve::ExplainedValue
+impl core::clone::Clone for rustscape_solve::FailedIteration
+impl core::clone::Clone for rustscape_solve::Failure
 impl core::clone::Clone for rustscape_solve::Free
+impl core::clone::Clone for rustscape_solve::Glance
 impl core::clone::Clone for rustscape_solve::InputFunction
+impl core::clone::Clone for rustscape_solve::Layout
+impl core::clone::Clone for rustscape_solve::LinkedGroup
+impl core::clone::Clone for rustscape_solve::LinkingEquation
 impl core::clone::Clone for rustscape_solve::Method
+impl core::clone::Clone for rustscape_solve::MissedTarget
 impl core::clone::Clone for rustscape_solve::ModeChange
+impl core::clone::Clone for rustscape_solve::ModelMessage
 impl core::clone::Clone for rustscape_solve::Progress
+impl core::clone::Clone for rustscape_solve::RunProfile
 impl core::clone::Clone for rustscape_solve::RunStatistics
+impl core::clone::Clone for rustscape_solve::RunTimes
+impl core::clone::Clone for rustscape_solve::Said
 impl core::clone::Clone for rustscape_solve::Sampling
+impl core::clone::Clone for rustscape_solve::SavedExchange
 impl core::clone::Clone for rustscape_solve::Settings
+impl core::clone::Clone for rustscape_solve::SlowStretch
 impl core::clone::Clone for rustscape_solve::Snapshot
 impl core::clone::Clone for rustscape_solve::Start
+impl core::clone::Clone for rustscape_solve::StartCause
+impl core::clone::Clone for rustscape_solve::StartProblem
+impl core::clone::Clone for rustscape_solve::StepLimit
 impl core::clone::Clone for rustscape_solve::Trace
 impl core::clone::Clone for rustscape_solve::Trim
+impl core::clone::Clone for rustscape_solve::ValueEquation
+impl core::clone::Clone for rustscape_solve::ValueTerm
+impl core::clone::Clone for rustscape_solve::Work
 impl core::clone::Clone for rustscape_solve::linear::Pattern
 impl core::clone::Clone for rustscape_solve::linear::Singular
 impl core::clone::Clone for rustscape_solve::tape::Tape
+impl core::cmp::Eq for rustscape_solve::ActiveCondition
+impl core::cmp::Eq for rustscape_solve::Activity
+impl core::cmp::Eq for rustscape_solve::Analysis
+impl core::cmp::Eq for rustscape_solve::CauseKind
+impl core::cmp::Eq for rustscape_solve::ComponentProfile
+impl core::cmp::Eq for rustscape_solve::Determination
 impl core::cmp::Eq for rustscape_solve::EventSource
+impl core::cmp::Eq for rustscape_solve::FailedIteration
+impl core::cmp::Eq for rustscape_solve::Layout
 impl core::cmp::Eq for rustscape_solve::Method
 impl core::cmp::Eq for rustscape_solve::Progress
+impl core::cmp::Eq for rustscape_solve::RunProfile
 impl core::cmp::Eq for rustscape_solve::RunStatistics
+impl core::cmp::Eq for rustscape_solve::RunTimes
+impl core::cmp::Eq for rustscape_solve::StartProblem
+impl core::cmp::Eq for rustscape_solve::StepLimit
+impl core::cmp::Eq for rustscape_solve::Work
 impl core::cmp::Eq for rustscape_solve::linear::Pattern
 impl core::cmp::Eq for rustscape_solve::linear::Singular
+impl core::cmp::Ord for rustscape_solve::CauseKind
+impl core::cmp::PartialEq for rustscape_solve::ActiveCondition
+impl core::cmp::PartialEq for rustscape_solve::Activity
+impl core::cmp::PartialEq for rustscape_solve::Analysis
+impl core::cmp::PartialEq for rustscape_solve::AskedVariable
+impl core::cmp::PartialEq for rustscape_solve::Assignment
+impl core::cmp::PartialEq for rustscape_solve::CauseKind
+impl core::cmp::PartialEq for rustscape_solve::ChangeCause
 impl core::cmp::PartialEq for rustscape_solve::Complex
+impl core::cmp::PartialEq for rustscape_solve::ComponentProfile
+impl core::cmp::PartialEq for rustscape_solve::Determination
+impl core::cmp::PartialEq for rustscape_solve::EventOutcome
 impl core::cmp::PartialEq for rustscape_solve::EventSource
+impl core::cmp::PartialEq for rustscape_solve::ExplainedChange
+impl core::cmp::PartialEq for rustscape_solve::ExplainedValue
+impl core::cmp::PartialEq for rustscape_solve::FailedIteration
 impl core::cmp::PartialEq for rustscape_solve::Free
+impl core::cmp::PartialEq for rustscape_solve::Glance
+impl core::cmp::PartialEq for rustscape_solve::Layout
+impl core::cmp::PartialEq for rustscape_solve::LinkedGroup
+impl core::cmp::PartialEq for rustscape_solve::LinkingEquation
 impl core::cmp::PartialEq for rustscape_solve::Method
+impl core::cmp::PartialEq for rustscape_solve::MissedTarget
 impl core::cmp::PartialEq for rustscape_solve::ModeChange
+impl core::cmp::PartialEq for rustscape_solve::ModelMessage
 impl core::cmp::PartialEq for rustscape_solve::Progress
+impl core::cmp::PartialEq for rustscape_solve::RunProfile
 impl core::cmp::PartialEq for rustscape_solve::RunStatistics
+impl core::cmp::PartialEq for rustscape_solve::RunTimes
 impl core::cmp::PartialEq for rustscape_solve::Sampling
 impl core::cmp::PartialEq for rustscape_solve::Settings
+impl core::cmp::PartialEq for rustscape_solve::SlowStretch
 impl core::cmp::PartialEq for rustscape_solve::Start
+impl core::cmp::PartialEq for rustscape_solve::StartCause
+impl core::cmp::PartialEq for rustscape_solve::StartProblem
+impl core::cmp::PartialEq for rustscape_solve::StepLimit
 impl core::cmp::PartialEq for rustscape_solve::Trace
 impl core::cmp::PartialEq for rustscape_solve::Trim
+impl core::cmp::PartialEq for rustscape_solve::ValueEquation
+impl core::cmp::PartialEq for rustscape_solve::ValueTerm
+impl core::cmp::PartialEq for rustscape_solve::Work
 impl core::cmp::PartialEq for rustscape_solve::linear::Pattern
 impl core::cmp::PartialEq for rustscape_solve::linear::Singular
 impl core::cmp::PartialEq for rustscape_solve::tape::Tape
+impl core::cmp::PartialOrd for rustscape_solve::CauseKind
 impl core::convert::From<f64> for rustscape_solve::Complex
+impl core::default::Default for rustscape_solve::Analysis
 impl core::default::Default for rustscape_solve::Cancel
 impl core::default::Default for rustscape_solve::Complex
 impl core::default::Default for rustscape_solve::RunStatistics
+impl core::default::Default for rustscape_solve::RunTimes
+impl core::default::Default for rustscape_solve::Said
 impl core::default::Default for rustscape_solve::Settings
 impl core::default::Default for rustscape_solve::Start
 impl core::default::Default for rustscape_solve::Trim
+impl core::default::Default for rustscape_solve::Work
+impl core::error::Error for rustscape_solve::Failure
+impl core::fmt::Debug for rustscape_solve::ActiveCondition
+impl core::fmt::Debug for rustscape_solve::Activity
+impl core::fmt::Debug for rustscape_solve::Analysis
+impl core::fmt::Debug for rustscape_solve::AskedVariable
+impl core::fmt::Debug for rustscape_solve::Assignment
 impl core::fmt::Debug for rustscape_solve::Cancel
+impl core::fmt::Debug for rustscape_solve::CauseKind
+impl core::fmt::Debug for rustscape_solve::ChangeCause
 impl core::fmt::Debug for rustscape_solve::Complex
+impl core::fmt::Debug for rustscape_solve::ComponentProfile
+impl core::fmt::Debug for rustscape_solve::Determination
+impl core::fmt::Debug for rustscape_solve::EventOutcome
 impl core::fmt::Debug for rustscape_solve::EventSource
+impl core::fmt::Debug for rustscape_solve::ExplainedChange
+impl core::fmt::Debug for rustscape_solve::ExplainedValue
+impl core::fmt::Debug for rustscape_solve::FailedIteration
+impl core::fmt::Debug for rustscape_solve::Failure
 impl core::fmt::Debug for rustscape_solve::Free
+impl core::fmt::Debug for rustscape_solve::Glance
 impl core::fmt::Debug for rustscape_solve::InputFunction
+impl core::fmt::Debug for rustscape_solve::Layout
+impl core::fmt::Debug for rustscape_solve::LinkedGroup
+impl core::fmt::Debug for rustscape_solve::LinkingEquation
 impl core::fmt::Debug for rustscape_solve::Method
+impl core::fmt::Debug for rustscape_solve::MissedTarget
 impl core::fmt::Debug for rustscape_solve::ModeChange
+impl core::fmt::Debug for rustscape_solve::ModelMessage
 impl core::fmt::Debug for rustscape_solve::Progress
+impl core::fmt::Debug for rustscape_solve::RunProfile
 impl core::fmt::Debug for rustscape_solve::RunStatistics
+impl core::fmt::Debug for rustscape_solve::RunTimes
+impl core::fmt::Debug for rustscape_solve::Said
 impl core::fmt::Debug for rustscape_solve::Sampling
+impl core::fmt::Debug for rustscape_solve::SavedExchange
 impl core::fmt::Debug for rustscape_solve::Settings
+impl core::fmt::Debug for rustscape_solve::SlowStretch
 impl core::fmt::Debug for rustscape_solve::Snapshot
 impl core::fmt::Debug for rustscape_solve::Start
+impl core::fmt::Debug for rustscape_solve::StartCause
+impl core::fmt::Debug for rustscape_solve::StartProblem
+impl core::fmt::Debug for rustscape_solve::StepLimit
 impl core::fmt::Debug for rustscape_solve::Trace
 impl core::fmt::Debug for rustscape_solve::Trim
+impl core::fmt::Debug for rustscape_solve::ValueEquation
+impl core::fmt::Debug for rustscape_solve::ValueTerm
+impl core::fmt::Debug for rustscape_solve::Work
 impl core::fmt::Debug for rustscape_solve::linear::Pattern
 impl core::fmt::Debug for rustscape_solve::linear::Singular
 impl core::fmt::Debug for rustscape_solve::tape::Tape
+impl core::fmt::Display for rustscape_solve::AskedVariable
 impl core::fmt::Display for rustscape_solve::Complex
+impl core::fmt::Display for rustscape_solve::ExplainedChange
+impl core::fmt::Display for rustscape_solve::ExplainedValue
+impl core::fmt::Display for rustscape_solve::Failure
+impl core::fmt::Display for rustscape_solve::RunProfile
+impl core::fmt::Display for rustscape_solve::RunTimes
+impl core::fmt::Display for rustscape_solve::SlowStretch
+impl core::marker::Copy for rustscape_solve::Activity
+impl core::marker::Copy for rustscape_solve::Analysis
+impl core::marker::Copy for rustscape_solve::CauseKind
 impl core::marker::Copy for rustscape_solve::Complex
+impl core::marker::Copy for rustscape_solve::Determination
+impl core::marker::Copy for rustscape_solve::EventOutcome
+impl core::marker::Copy for rustscape_solve::Glance
 impl core::marker::Copy for rustscape_solve::Method
 impl core::marker::Copy for rustscape_solve::Progress
 impl core::marker::Copy for rustscape_solve::RunStatistics
+impl core::marker::Copy for rustscape_solve::RunTimes
 impl core::marker::Copy for rustscape_solve::Sampling
+impl core::marker::Copy for rustscape_solve::StartProblem
+impl core::marker::Copy for rustscape_solve::Work
 impl core::marker::Copy for rustscape_solve::linear::Singular
+impl core::marker::Send for rustscape_solve::ActiveCondition
+impl core::marker::Send for rustscape_solve::Activity
+impl core::marker::Send for rustscape_solve::Analysis
+impl core::marker::Send for rustscape_solve::AskedVariable
+impl core::marker::Send for rustscape_solve::Assignment
 impl core::marker::Send for rustscape_solve::Cancel
+impl core::marker::Send for rustscape_solve::CauseKind
+impl core::marker::Send for rustscape_solve::ChangeCause
 impl core::marker::Send for rustscape_solve::Complex
+impl core::marker::Send for rustscape_solve::ComponentProfile
+impl core::marker::Send for rustscape_solve::Determination
+impl core::marker::Send for rustscape_solve::EventOutcome
 impl core::marker::Send for rustscape_solve::EventSource
+impl core::marker::Send for rustscape_solve::Exchange
+impl core::marker::Send for rustscape_solve::ExplainedChange
+impl core::marker::Send for rustscape_solve::ExplainedValue
+impl core::marker::Send for rustscape_solve::FailedIteration
+impl core::marker::Send for rustscape_solve::Failure
 impl core::marker::Send for rustscape_solve::Free
+impl core::marker::Send for rustscape_solve::Glance
 impl core::marker::Send for rustscape_solve::InputFunction
+impl core::marker::Send for rustscape_solve::Layout
+impl core::marker::Send for rustscape_solve::LinkedGroup
+impl core::marker::Send for rustscape_solve::LinkingEquation
 impl core::marker::Send for rustscape_solve::Method
+impl core::marker::Send for rustscape_solve::MissedTarget
 impl core::marker::Send for rustscape_solve::ModeChange
+impl core::marker::Send for rustscape_solve::ModelMessage
+impl core::marker::Send for rustscape_solve::MomentRecorder
+impl core::marker::Send for rustscape_solve::Pieces
 impl core::marker::Send for rustscape_solve::Progress
+impl core::marker::Send for rustscape_solve::RunProfile
 impl core::marker::Send for rustscape_solve::RunStatistics
+impl core::marker::Send for rustscape_solve::RunTimes
+impl core::marker::Send for rustscape_solve::Said
 impl core::marker::Send for rustscape_solve::Sampling
+impl core::marker::Send for rustscape_solve::SavedExchange
 impl core::marker::Send for rustscape_solve::Settings
 impl core::marker::Send for rustscape_solve::Simulator
+impl core::marker::Send for rustscape_solve::SlowStretch
 impl core::marker::Send for rustscape_solve::Snapshot
+impl core::marker::Send for rustscape_solve::SpanRecorder
 impl core::marker::Send for rustscape_solve::Start
+impl core::marker::Send for rustscape_solve::StartCause
+impl core::marker::Send for rustscape_solve::StartProblem
+impl core::marker::Send for rustscape_solve::StepLimit
 impl core::marker::Send for rustscape_solve::Trace
 impl core::marker::Send for rustscape_solve::Trim
+impl core::marker::Send for rustscape_solve::ValueEquation
+impl core::marker::Send for rustscape_solve::ValueTerm
+impl core::marker::Send for rustscape_solve::Work
+impl core::marker::Send for rustscape_solve::WorkRecorder
 impl core::marker::Send for rustscape_solve::linear::Pattern
 impl core::marker::Send for rustscape_solve::linear::Singular
 impl core::marker::Send for rustscape_solve::tape::Tape
+impl core::marker::Sync for rustscape_solve::ActiveCondition
+impl core::marker::Sync for rustscape_solve::Activity
+impl core::marker::Sync for rustscape_solve::Analysis
+impl core::marker::Sync for rustscape_solve::AskedVariable
+impl core::marker::Sync for rustscape_solve::Assignment
 impl core::marker::Sync for rustscape_solve::Cancel
+impl core::marker::Sync for rustscape_solve::CauseKind
+impl core::marker::Sync for rustscape_solve::ChangeCause
 impl core::marker::Sync for rustscape_solve::Complex
+impl core::marker::Sync for rustscape_solve::ComponentProfile
+impl core::marker::Sync for rustscape_solve::Determination
+impl core::marker::Sync for rustscape_solve::EventOutcome
 impl core::marker::Sync for rustscape_solve::EventSource
+impl core::marker::Sync for rustscape_solve::ExplainedChange
+impl core::marker::Sync for rustscape_solve::ExplainedValue
+impl core::marker::Sync for rustscape_solve::FailedIteration
+impl core::marker::Sync for rustscape_solve::Failure
 impl core::marker::Sync for rustscape_solve::Free
+impl core::marker::Sync for rustscape_solve::Glance
 impl core::marker::Sync for rustscape_solve::InputFunction
+impl core::marker::Sync for rustscape_solve::Layout
+impl core::marker::Sync for rustscape_solve::LinkedGroup
+impl core::marker::Sync for rustscape_solve::LinkingEquation
 impl core::marker::Sync for rustscape_solve::Method
+impl core::marker::Sync for rustscape_solve::MissedTarget
 impl core::marker::Sync for rustscape_solve::ModeChange
+impl core::marker::Sync for rustscape_solve::ModelMessage
+impl core::marker::Sync for rustscape_solve::MomentRecorder
 impl core::marker::Sync for rustscape_solve::Progress
+impl core::marker::Sync for rustscape_solve::RunProfile
 impl core::marker::Sync for rustscape_solve::RunStatistics
+impl core::marker::Sync for rustscape_solve::RunTimes
+impl core::marker::Sync for rustscape_solve::Said
 impl core::marker::Sync for rustscape_solve::Sampling
+impl core::marker::Sync for rustscape_solve::SavedExchange
 impl core::marker::Sync for rustscape_solve::Settings
+impl core::marker::Sync for rustscape_solve::SlowStretch
 impl core::marker::Sync for rustscape_solve::Snapshot
+impl core::marker::Sync for rustscape_solve::SpanRecorder
 impl core::marker::Sync for rustscape_solve::Start
+impl core::marker::Sync for rustscape_solve::StartCause
+impl core::marker::Sync for rustscape_solve::StartProblem
+impl core::marker::Sync for rustscape_solve::StepLimit
 impl core::marker::Sync for rustscape_solve::Trace
 impl core::marker::Sync for rustscape_solve::Trim
+impl core::marker::Sync for rustscape_solve::ValueEquation
+impl core::marker::Sync for rustscape_solve::ValueTerm
+impl core::marker::Sync for rustscape_solve::Work
+impl core::marker::Sync for rustscape_solve::WorkRecorder
 impl core::marker::Sync for rustscape_solve::linear::Pattern
 impl core::marker::Sync for rustscape_solve::linear::Singular
 impl core::marker::Sync for rustscape_solve::tape::Tape
@@ -115,44 +313,123 @@ impl core::ops::arith::Mul<f64> for rustscape_solve::Complex
 impl core::ops::arith::Neg for rustscape_solve::Complex
 impl core::ops::arith::Sub for rustscape_solve::Complex
 impl core::ops::arith::SubAssign for rustscape_solve::Complex
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::ActiveCondition
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::Activity
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::Analysis
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::AskedVariable
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::Assignment
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::Cancel
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::CauseKind
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::ChangeCause
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::Complex
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::ComponentProfile
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::Determination
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::EventOutcome
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::EventSource
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::ExplainedChange
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::ExplainedValue
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::FailedIteration
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::Failure
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::Free
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::Glance
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::Layout
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::LinkedGroup
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::LinkingEquation
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::Method
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::MissedTarget
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::ModeChange
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::ModelMessage
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::MomentRecorder
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::Progress
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::RunProfile
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::RunStatistics
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::RunTimes
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::Said
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::Sampling
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::Settings
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::SlowStretch
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::SpanRecorder
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::Start
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::StartCause
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::StartProblem
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::StepLimit
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::Trace
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::Trim
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::ValueEquation
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::ValueTerm
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::Work
+impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::WorkRecorder
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::linear::Pattern
 impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::linear::Singular
-impl core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::tape::Tape
+impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::ActiveCondition
+impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::Activity
+impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::Analysis
+impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::AskedVariable
+impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::Assignment
 impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::Cancel
+impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::CauseKind
+impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::ChangeCause
 impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::Complex
+impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::ComponentProfile
+impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::Determination
+impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::EventOutcome
 impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::EventSource
+impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::ExplainedChange
+impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::ExplainedValue
+impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::FailedIteration
+impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::Failure
 impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::Free
+impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::Glance
+impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::Layout
+impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::LinkedGroup
+impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::LinkingEquation
 impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::Method
+impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::MissedTarget
 impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::ModeChange
+impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::ModelMessage
+impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::MomentRecorder
 impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::Progress
+impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::RunProfile
 impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::RunStatistics
+impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::RunTimes
+impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::Said
 impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::Sampling
 impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::Settings
+impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::SlowStretch
+impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::SpanRecorder
 impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::Start
+impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::StartCause
+impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::StartProblem
+impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::StepLimit
 impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::Trace
 impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::Trim
+impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::ValueEquation
+impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::ValueTerm
+impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::Work
+impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::WorkRecorder
 impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::linear::Pattern
 impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::linear::Singular
-impl core::panic::unwind_safe::UnwindSafe for rustscape_solve::tape::Tape
+impl rustscape_solve::Activity
+impl rustscape_solve::AskedVariable
 impl rustscape_solve::Cancel
+impl rustscape_solve::CauseKind
 impl rustscape_solve::Complex
+impl rustscape_solve::Determination
+impl rustscape_solve::Exchange
+impl rustscape_solve::ExplainedChange
+impl rustscape_solve::ExplainedValue
 impl rustscape_solve::InputFunction
+impl rustscape_solve::Layout
+impl rustscape_solve::MomentRecorder
+impl rustscape_solve::Pieces
+impl rustscape_solve::RunProfile
+impl rustscape_solve::RunTimes
 impl rustscape_solve::Simulator
+impl rustscape_solve::SpanRecorder
 impl rustscape_solve::Trace
 impl rustscape_solve::Trim
+impl rustscape_solve::Work
+impl rustscape_solve::WorkRecorder
 impl rustscape_solve::linear::Dense
 impl rustscape_solve::linear::Pattern
 impl rustscape_solve::linear::Scalar for f64
@@ -218,17 +495,59 @@ impl<T> core::panic::unwind_safe::RefUnwindSafe for rustscape_solve::linear::Spa
 impl<T> core::panic::unwind_safe::UnwindSafe for rustscape_solve::linear::Dense<T> where T: core::panic::unwind_safe::UnwindSafe
 impl<T> core::panic::unwind_safe::UnwindSafe for rustscape_solve::linear::Sparse<T> where T: core::panic::unwind_safe::UnwindSafe
 pub const fn rustscape_solve::Complex::new(f64, f64) -> Self
+pub const rustscape_solve::Activity::ALL: [Self; 10]
 pub const rustscape_solve::Complex::I: Self
+pub enum rustscape_solve::Analysis
+pub enum rustscape_solve::CauseKind
+pub enum rustscape_solve::Determination
 pub enum rustscape_solve::Method
 pub enum rustscape_solve::Progress
 pub enum rustscape_solve::Sampling
 pub enum rustscape_solve::Start
+pub enum rustscape_solve::StartProblem
 pub fn f64::is_finite(self) -> bool
 pub fn f64::size(self) -> f64
+pub fn rustscape_solve::ActiveCondition::clone(&self) -> Self
+pub fn rustscape_solve::ActiveCondition::eq(&self, &Self) -> bool
+pub fn rustscape_solve::ActiveCondition::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_solve::Activity::clone(&self) -> Self
+pub fn rustscape_solve::Activity::eq(&self, &Self) -> bool
+pub fn rustscape_solve::Activity::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_solve::Activity::name(self) -> &'static str
+pub fn rustscape_solve::Analysis::clone(&self) -> Self
+pub fn rustscape_solve::Analysis::default() -> Self
+pub fn rustscape_solve::Analysis::eq(&self, &Self) -> bool
+pub fn rustscape_solve::Analysis::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_solve::AskedVariable::clone(&self) -> Self
+pub fn rustscape_solve::AskedVariable::difference(&self, f64) -> alloc::string::String
+pub fn rustscape_solve::AskedVariable::eq(&self, &Self) -> bool
+pub fn rustscape_solve::AskedVariable::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_solve::AskedVariable::shown(&self, f64) -> alloc::string::String
+pub fn rustscape_solve::Assignment::clone(&self) -> Self
+pub fn rustscape_solve::Assignment::eq(&self, &Self) -> bool
+pub fn rustscape_solve::Assignment::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub fn rustscape_solve::Cancel::cancel(&self)
 pub fn rustscape_solve::Cancel::clone(&self) -> Self
 pub fn rustscape_solve::Cancel::default() -> Self
 pub fn rustscape_solve::Cancel::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_solve::Cancel::take(&self) -> bool
+pub fn rustscape_solve::CauseKind::clone(&self) -> Self
+pub fn rustscape_solve::CauseKind::cmp(&self, &Self) -> core::cmp::Ordering
+pub fn rustscape_solve::CauseKind::eq(&self, &Self) -> bool
+pub fn rustscape_solve::CauseKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_solve::CauseKind::name(self) -> &'static str
+pub fn rustscape_solve::CauseKind::partial_cmp(&self, &Self) -> core::option::Option<core::cmp::Ordering>
+pub fn rustscape_solve::ChangeCause::clone(&self) -> Self
+pub fn rustscape_solve::ChangeCause::eq(&self, &Self) -> bool
+pub fn rustscape_solve::ChangeCause::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_solve::Companion::accept(&self, f64, rustscape_solve::Read<'_>) -> core::result::Result<bool, rustscape_ir::diagnostic::Diagnostic>
+pub fn rustscape_solve::Companion::begin(&self)
+pub fn rustscape_solve::Companion::can_stop(&self) -> bool
+pub fn rustscape_solve::Companion::horizon(&self, f64, rustscape_solve::Read<'_>) -> core::result::Result<f64, rustscape_ir::diagnostic::Diagnostic>
+pub fn rustscape_solve::Companion::mark(&self) -> rustscape_solve::Place
+pub fn rustscape_solve::Companion::rewind(&self, &rustscape_solve::Place) -> core::result::Result<(), rustscape_ir::diagnostic::Diagnostic>
+pub fn rustscape_solve::Companion::said(&self) -> rustscape_solve::Said
+pub fn rustscape_solve::Companion::started(&self, f64, rustscape_solve::Read<'_>) -> core::result::Result<(), rustscape_ir::diagnostic::Diagnostic>
 pub fn rustscape_solve::Complex::abs(self) -> f64
 pub fn rustscape_solve::Complex::add(self, Self) -> Self
 pub fn rustscape_solve::Complex::add_assign(&mut self, Self)
@@ -249,87 +568,224 @@ pub fn rustscape_solve::Complex::neg(self) -> Self
 pub fn rustscape_solve::Complex::size(self) -> f64
 pub fn rustscape_solve::Complex::sub(self, Self) -> Self
 pub fn rustscape_solve::Complex::sub_assign(&mut self, Self)
+pub fn rustscape_solve::ComponentProfile::clone(&self) -> Self
+pub fn rustscape_solve::ComponentProfile::eq(&self, &Self) -> bool
+pub fn rustscape_solve::ComponentProfile::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_solve::Determination::clone(&self) -> Self
+pub fn rustscape_solve::Determination::eq(&self, &Self) -> bool
+pub fn rustscape_solve::Determination::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_solve::Determination::name(self) -> &'static str
+pub fn rustscape_solve::EventOutcome::clone(&self) -> Self
+pub fn rustscape_solve::EventOutcome::eq(&self, &Self) -> bool
+pub fn rustscape_solve::EventOutcome::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub fn rustscape_solve::EventSource::clone(&self) -> Self
 pub fn rustscape_solve::EventSource::eq(&self, &Self) -> bool
 pub fn rustscape_solve::EventSource::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_solve::Exchange::complete_step(&mut self) -> core::result::Result<bool, alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape_solve::Exchange::derivatives(&mut self) -> core::result::Result<alloc::vec::Vec<f64>, alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape_solve::Exchange::event(&mut self) -> core::result::Result<rustscape_solve::EventOutcome, alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape_solve::Exchange::indicator_count(&self) -> usize
+pub fn rustscape_solve::Exchange::indicators(&mut self) -> core::result::Result<alloc::vec::Vec<f64>, alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape_solve::Exchange::new(alloc::rcs::arc::Arc<rustscape_compile::compiled::CompiledModel>, rustscape_solve::Settings, rustscape_solve::Layout) -> core::result::Result<Self, alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape_solve::Exchange::restore(&mut self, &rustscape_solve::SavedExchange) -> core::result::Result<(), alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape_solve::Exchange::run(&self) -> &rustscape_solve::Simulator
+pub fn rustscape_solve::Exchange::run_mut(&mut self) -> &mut rustscape_solve::Simulator
+pub fn rustscape_solve::Exchange::save(&self) -> rustscape_solve::SavedExchange
+pub fn rustscape_solve::Exchange::set_input(&mut self, &str, core::option::Option<f64>, core::option::Option<f64>) -> core::result::Result<(), rustscape_ir::diagnostic::Diagnostic>
+pub fn rustscape_solve::Exchange::set_states(&mut self, &[f64])
+pub fn rustscape_solve::Exchange::set_time(&mut self, f64)
+pub fn rustscape_solve::Exchange::sizes(&self) -> alloc::vec::Vec<f64>
+pub fn rustscape_solve::Exchange::solve(&mut self) -> core::result::Result<(), alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape_solve::Exchange::start(&mut self) -> core::result::Result<(), alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape_solve::Exchange::states(&self) -> &[f64]
+pub fn rustscape_solve::Exchange::value(&mut self, usize) -> core::result::Result<f64, alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape_solve::ExplainedChange::change(&self) -> f64
+pub fn rustscape_solve::ExplainedChange::clone(&self) -> Self
+pub fn rustscape_solve::ExplainedChange::eq(&self, &Self) -> bool
+pub fn rustscape_solve::ExplainedChange::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_solve::ExplainedValue::clone(&self) -> Self
+pub fn rustscape_solve::ExplainedValue::eq(&self, &Self) -> bool
+pub fn rustscape_solve::ExplainedValue::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_solve::ExplainedValue::is_incomplete(&self) -> bool
+pub fn rustscape_solve::FailedIteration::clone(&self) -> Self
+pub fn rustscape_solve::FailedIteration::eq(&self, &Self) -> bool
+pub fn rustscape_solve::FailedIteration::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_solve::Failure::clone(&self) -> Self
+pub fn rustscape_solve::Failure::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub fn rustscape_solve::Free::clone(&self) -> Self
 pub fn rustscape_solve::Free::eq(&self, &Self) -> bool
 pub fn rustscape_solve::Free::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_solve::Glance::clone(&self) -> Self
+pub fn rustscape_solve::Glance::eq(&self, &Self) -> bool
+pub fn rustscape_solve::Glance::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub fn rustscape_solve::InputFunction::clone(&self) -> Self
 pub fn rustscape_solve::InputFunction::continuous(rustscape_solve::TimeFunction) -> Self
 pub fn rustscape_solve::InputFunction::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub fn rustscape_solve::InputFunction::sampled(f64, rustscape_solve::TimeFunction) -> Self
 pub fn rustscape_solve::InputFunction::shifted(self, f64) -> Self
+pub fn rustscape_solve::InputFunction::through(&[(f64, f64)]) -> core::result::Result<Self, rustscape_ir::diagnostic::Diagnostic>
 pub fn rustscape_solve::InputFunction::with_rate(self, rustscape_solve::TimeFunction) -> Self
+pub fn rustscape_solve::Layout::clone(&self) -> Self
+pub fn rustscape_solve::Layout::eq(&self, &Self) -> bool
+pub fn rustscape_solve::Layout::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_solve::Layout::new(&rustscape_compile::compiled::CompiledModel) -> core::result::Result<Self, alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape_solve::LinkedGroup::clone(&self) -> Self
+pub fn rustscape_solve::LinkedGroup::eq(&self, &Self) -> bool
+pub fn rustscape_solve::LinkedGroup::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_solve::LinkingEquation::clone(&self) -> Self
+pub fn rustscape_solve::LinkingEquation::eq(&self, &Self) -> bool
+pub fn rustscape_solve::LinkingEquation::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub fn rustscape_solve::Method::clone(&self) -> Self
 pub fn rustscape_solve::Method::eq(&self, &Self) -> bool
 pub fn rustscape_solve::Method::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_solve::MissedTarget::clone(&self) -> Self
+pub fn rustscape_solve::MissedTarget::eq(&self, &Self) -> bool
+pub fn rustscape_solve::MissedTarget::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub fn rustscape_solve::ModeChange::clone(&self) -> Self
 pub fn rustscape_solve::ModeChange::eq(&self, &Self) -> bool
 pub fn rustscape_solve::ModeChange::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_solve::ModelMessage::clone(&self) -> Self
+pub fn rustscape_solve::ModelMessage::eq(&self, &Self) -> bool
+pub fn rustscape_solve::ModelMessage::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub fn rustscape_solve::Moment<'a>::clone(&self) -> Self
 pub fn rustscape_solve::Moment<'a>::evaluate(&self, &rustscape_ir::graph::Graph, &[rustscape_ir::graph::ExprId]) -> alloc::vec::Vec<f64>
 pub fn rustscape_solve::Moment<'a>::mode(&self) -> &'a rustscape_compile::compiled::Mode
 pub fn rustscape_solve::Moment<'a>::parameters(&self) -> &'a [f64]
 pub fn rustscape_solve::Moment<'a>::system(&self) -> &'a alloc::rcs::arc::Arc<rustscape_compile::system::System>
 pub fn rustscape_solve::Moment<'a>::values(&self) -> &'a [f64]
+pub fn rustscape_solve::MomentRecorder::begin(&self, &rustscape_solve::Simulator)
+pub fn rustscape_solve::MomentRecorder::new(&mut rustscape_solve::Simulator, &str, f64) -> Self
+pub fn rustscape_solve::MomentRecorder::watcher(&self) -> rustscape_solve::Watcher
+pub fn rustscape_solve::Pieces::advance_with<T: core::marker::Send>(&mut self, f64, usize, &mut [T], impl core::ops::function::Fn(&mut rustscape_solve::Simulator, &mut T, f64) -> core::result::Result<rustscape_solve::Progress, alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>> + core::marker::Sync) -> core::result::Result<rustscape_solve::Progress, alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape_solve::Pieces::new(alloc::vec::Vec<rustscape_solve::Simulator>, &[rustscape_ir::divide::Passage]) -> core::result::Result<Self, alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape_solve::Pieces::runs(&self) -> &[rustscape_solve::Simulator]
+pub fn rustscape_solve::Pieces::runs_mut(&mut self) -> &mut [rustscape_solve::Simulator]
+pub fn rustscape_solve::Pieces::start(&mut self, &rustscape_solve::Start) -> core::result::Result<(), alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape_solve::Pieces::time(&self) -> f64
+pub fn rustscape_solve::Pieces::window(&self) -> f64
 pub fn rustscape_solve::Progress::clone(&self) -> Self
 pub fn rustscape_solve::Progress::eq(&self, &Self) -> bool
 pub fn rustscape_solve::Progress::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_solve::RunProfile::by_events(&self) -> alloc::vec::Vec<&rustscape_solve::ComponentProfile>
+pub fn rustscape_solve::RunProfile::clone(&self) -> Self
+pub fn rustscape_solve::RunProfile::eq(&self, &Self) -> bool
+pub fn rustscape_solve::RunProfile::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub fn rustscape_solve::RunStatistics::clone(&self) -> Self
 pub fn rustscape_solve::RunStatistics::default() -> Self
 pub fn rustscape_solve::RunStatistics::eq(&self, &Self) -> bool
 pub fn rustscape_solve::RunStatistics::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_solve::RunTimes::clone(&self) -> Self
+pub fn rustscape_solve::RunTimes::default() -> Self
+pub fn rustscape_solve::RunTimes::eq(&self, &Self) -> bool
+pub fn rustscape_solve::RunTimes::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_solve::RunTimes::of(&self, rustscape_solve::Activity) -> core::time::Duration
+pub fn rustscape_solve::RunTimes::total(&self) -> core::time::Duration
+pub fn rustscape_solve::Said::clone(&self) -> Self
+pub fn rustscape_solve::Said::default() -> Self
+pub fn rustscape_solve::Said::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub fn rustscape_solve::Sample<'a>::clone(&self) -> Self
 pub fn rustscape_solve::Sampling::clone(&self) -> Self
 pub fn rustscape_solve::Sampling::eq(&self, &Self) -> bool
 pub fn rustscape_solve::Sampling::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_solve::SavedExchange::clone(&self) -> Self
+pub fn rustscape_solve::SavedExchange::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub fn rustscape_solve::Settings::clone(&self) -> Self
 pub fn rustscape_solve::Settings::default() -> Self
 pub fn rustscape_solve::Settings::eq(&self, &Self) -> bool
 pub fn rustscape_solve::Settings::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_solve::Simulator::acceleration(&self) -> &rustscape_compile::native::Acceleration
 pub fn rustscape_solve::Simulator::active_mode(&self, &str) -> core::option::Option<&str>
+pub fn rustscape_solve::Simulator::add_companion(&mut self, alloc::rcs::arc::Arc<dyn rustscape_solve::Companion>)
 pub fn rustscape_solve::Simulator::advance(&mut self, f64) -> core::result::Result<rustscape_solve::Progress, alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
 pub fn rustscape_solve::Simulator::advance_with(&mut self, f64, &mut rustscape_solve::Receive<'_>) -> core::result::Result<rustscape_solve::Progress, alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape_solve::Simulator::begin_at(&mut self, f64) -> core::result::Result<(), rustscape_ir::diagnostic::Diagnostic>
 pub fn rustscape_solve::Simulator::canceller(&self) -> rustscape_solve::Cancel
+pub fn rustscape_solve::Simulator::changed_inputs(&self) -> alloc::vec::Vec<(alloc::string::String, f64)>
 pub fn rustscape_solve::Simulator::check_host(&self) -> core::result::Result<(), alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape_solve::Simulator::enable_profile(&mut self)
+pub fn rustscape_solve::Simulator::enable_times(&mut self)
+pub fn rustscape_solve::Simulator::enter_small_signals(&mut self) -> core::result::Result<(), alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape_solve::Simulator::event_shift(&self) -> &[f64]
 pub fn rustscape_solve::Simulator::event_sources(&self) -> alloc::vec::Vec<rustscape_solve::EventSource>
+pub fn rustscape_solve::Simulator::explain_change(&self, &rustscape_solve::SpanRecorder) -> core::result::Result<rustscape_solve::ExplainedChange, alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape_solve::Simulator::explain_start(&mut self, &rustscape_solve::Start) -> alloc::vec::Vec<rustscape_solve::StartCause>
+pub fn rustscape_solve::Simulator::explain_value(&self, &str, &rustscape_solve::MomentRecorder) -> core::result::Result<rustscape_solve::ExplainedValue, alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape_solve::Simulator::finish(&mut self) -> core::result::Result<(), alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape_solve::Simulator::follow_peaks(&mut self, &[&str])
 pub fn rustscape_solve::Simulator::follow_sensitivities(&mut self, &[&str]) -> core::result::Result<(), alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape_solve::Simulator::forget_messages(&mut self, usize)
 pub fn rustscape_solve::Simulator::input(&self, &str) -> core::option::Option<f64>
 pub fn rustscape_solve::Simulator::input_function(&self, &str) -> core::option::Option<&rustscape_solve::InputFunction>
 pub fn rustscape_solve::Simulator::is_current(&self) -> bool
+pub fn rustscape_solve::Simulator::is_finished(&self) -> bool
+pub fn rustscape_solve::Simulator::messages(&self) -> &[rustscape_solve::ModelMessage]
 pub fn rustscape_solve::Simulator::model(&self) -> &rustscape_compile::compiled::CompiledModel
 pub fn rustscape_solve::Simulator::moment(&self) -> core::option::Option<rustscape_solve::Moment<'_>>
 pub fn rustscape_solve::Simulator::new(alloc::rcs::arc::Arc<rustscape_compile::compiled::CompiledModel>, rustscape_solve::Settings) -> core::result::Result<Self, alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
 pub fn rustscape_solve::Simulator::operating_point(&self) -> rustscape_solve::OperatingPoint
 pub fn rustscape_solve::Simulator::parameter(&self, &str) -> core::option::Option<f64>
+pub fn rustscape_solve::Simulator::peak(&self, &str) -> core::option::Option<f64>
+pub fn rustscape_solve::Simulator::present_slopes(&self) -> &[alloc::vec::Vec<f64>]
+pub fn rustscape_solve::Simulator::proceed(&mut self, f64, &mut rustscape_solve::Receive<'_>) -> core::result::Result<core::option::Option<rustscape_solve::Progress>, alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape_solve::Simulator::profile(&self) -> core::option::Option<rustscape_solve::RunProfile>
 pub fn rustscape_solve::Simulator::record(&mut self, &[&str], rustscape_solve::Sampling) -> core::result::Result<(), alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape_solve::Simulator::rest_again(&mut self) -> core::result::Result<(), alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape_solve::Simulator::rest_near(&mut self, &rustscape_solve::OperatingPoint) -> core::result::Result<(), alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
 pub fn rustscape_solve::Simulator::restore(&mut self, &rustscape_solve::Snapshot) -> core::result::Result<(), alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
 pub fn rustscape_solve::Simulator::sensitivity(&self, &str, &str) -> core::option::Option<f64>
+pub fn rustscape_solve::Simulator::set_accelerator(&mut self, alloc::rcs::arc::Arc<dyn rustscape_compile::native::Accelerator>)
+pub fn rustscape_solve::Simulator::set_analysis(&mut self, rustscape_solve::Analysis)
+pub fn rustscape_solve::Simulator::set_companion(&mut self, alloc::rcs::arc::Arc<dyn rustscape_solve::Companion>)
 pub fn rustscape_solve::Simulator::set_host_functions(&mut self, rustscape_solve::HostFunctions)
+pub fn rustscape_solve::Simulator::set_initial(&mut self, &str, f64) -> core::result::Result<(), rustscape_ir::diagnostic::Diagnostic>
 pub fn rustscape_solve::Simulator::set_input(&mut self, &str, f64) -> core::result::Result<(), rustscape_ir::diagnostic::Diagnostic>
 pub fn rustscape_solve::Simulator::set_input_function(&mut self, &str, rustscape_solve::InputFunction) -> core::result::Result<(), rustscape_ir::diagnostic::Diagnostic>
 pub fn rustscape_solve::Simulator::set_input_ramp(&mut self, &str, f64, f64) -> core::result::Result<(), rustscape_ir::diagnostic::Diagnostic>
 pub fn rustscape_solve::Simulator::set_parameter(&mut self, &str, f64) -> core::result::Result<(), rustscape_ir::diagnostic::Diagnostic>
 pub fn rustscape_solve::Simulator::set_tally(&mut self, usize, rustscape_solve::Tally)
+pub fn rustscape_solve::Simulator::set_threads(&mut self, usize)
+pub fn rustscape_solve::Simulator::set_watcher(&mut self, core::option::Option<rustscape_solve::Watcher>)
 pub fn rustscape_solve::Simulator::settings(&self) -> &rustscape_solve::Settings
+pub fn rustscape_solve::Simulator::slopes_during(&self, f64, &[f64]) -> alloc::vec::Vec<alloc::vec::Vec<f64>>
 pub fn rustscape_solve::Simulator::snapshot(&self) -> rustscape_solve::Snapshot
 pub fn rustscape_solve::Simulator::start(&mut self, &rustscape_solve::Start) -> core::result::Result<(), alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
 pub fn rustscape_solve::Simulator::statistics(&self) -> rustscape_solve::RunStatistics
 pub fn rustscape_solve::Simulator::step(&mut self, f64) -> core::result::Result<f64, alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
 pub fn rustscape_solve::Simulator::symbol(&self, &str) -> core::option::Option<usize>
+pub fn rustscape_solve::Simulator::take_messages(&mut self) -> alloc::vec::Vec<rustscape_solve::ModelMessage>
+pub fn rustscape_solve::Simulator::threads(&self) -> usize
 pub fn rustscape_solve::Simulator::time(&self) -> f64
+pub fn rustscape_solve::Simulator::times(&self) -> core::option::Option<rustscape_solve::RunTimes>
 pub fn rustscape_solve::Simulator::totals(&self) -> &[f64]
 pub fn rustscape_solve::Simulator::trace(&self) -> &rustscape_solve::Trace
 pub fn rustscape_solve::Simulator::trim(&mut self, &rustscape_solve::Trim) -> core::result::Result<(), alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
 pub fn rustscape_solve::Simulator::value(&self, &str) -> core::option::Option<f64>
+pub fn rustscape_solve::Simulator::value_at(&self, rustscape_compile::scalar::SymbolId) -> f64
+pub fn rustscape_solve::Simulator::values_during(&self, f64) -> alloc::vec::Vec<f64>
+pub fn rustscape_solve::Simulator::values_within(&self, f64) -> core::option::Option<alloc::vec::Vec<f64>>
 pub fn rustscape_solve::Simulator::warnings(&self) -> &[rustscape_ir::diagnostic::Diagnostic]
+pub fn rustscape_solve::SlowStretch::clone(&self) -> Self
+pub fn rustscape_solve::SlowStretch::eq(&self, &Self) -> bool
+pub fn rustscape_solve::SlowStretch::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub fn rustscape_solve::Snapshot::clone(&self) -> Self
 pub fn rustscape_solve::Snapshot::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_solve::SpanRecorder::begin(&self, &rustscape_solve::Simulator)
+pub fn rustscape_solve::SpanRecorder::has_failed(&self) -> bool
+pub fn rustscape_solve::SpanRecorder::new(&mut rustscape_solve::Simulator, &str, f64, f64) -> core::result::Result<Self, alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape_solve::SpanRecorder::watcher(&self) -> rustscape_solve::Watcher
 pub fn rustscape_solve::Start::clone(&self) -> Self
 pub fn rustscape_solve::Start::default() -> Self
 pub fn rustscape_solve::Start::eq(&self, &Self) -> bool
 pub fn rustscape_solve::Start::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_solve::StartCause::clone(&self) -> Self
+pub fn rustscape_solve::StartCause::eq(&self, &Self) -> bool
+pub fn rustscape_solve::StartCause::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_solve::StartProblem::clone(&self) -> Self
+pub fn rustscape_solve::StartProblem::eq(&self, &Self) -> bool
+pub fn rustscape_solve::StartProblem::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_solve::StepLimit::clone(&self) -> Self
+pub fn rustscape_solve::StepLimit::eq(&self, &Self) -> bool
+pub fn rustscape_solve::StepLimit::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub fn rustscape_solve::Trace::clone(&self) -> Self
 pub fn rustscape_solve::Trace::eq(&self, &Self) -> bool
 pub fn rustscape_solve::Trace::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -342,6 +798,23 @@ pub fn rustscape_solve::Trim::fmt(&self, &mut core::fmt::Formatter<'_>) -> core:
 pub fn rustscape_solve::Trim::free(self, &str) -> Self
 pub fn rustscape_solve::Trim::free_within(self, &str, f64, f64) -> Self
 pub fn rustscape_solve::Trim::moving(self, &str) -> Self
+pub fn rustscape_solve::ValueEquation::clone(&self) -> Self
+pub fn rustscape_solve::ValueEquation::eq(&self, &Self) -> bool
+pub fn rustscape_solve::ValueEquation::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_solve::ValueTerm::clone(&self) -> Self
+pub fn rustscape_solve::ValueTerm::eq(&self, &Self) -> bool
+pub fn rustscape_solve::ValueTerm::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_solve::Work::attempts(&self) -> u64
+pub fn rustscape_solve::Work::clone(&self) -> Self
+pub fn rustscape_solve::Work::default() -> Self
+pub fn rustscape_solve::Work::eq(&self, &Self) -> bool
+pub fn rustscape_solve::Work::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub fn rustscape_solve::WorkRecorder::look(&mut self, &rustscape_solve::Simulator)
+pub fn rustscape_solve::WorkRecorder::new(&mut rustscape_solve::Simulator, f64, f64) -> core::result::Result<Self, alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape_solve::WorkRecorder::stretch(&self, &rustscape_solve::Simulator) -> core::result::Result<rustscape_solve::SlowStretch, alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
+pub fn rustscape_solve::interruptible<T>(impl core::ops::function::Fn() -> core::result::Result<(), rustscape_ir::diagnostic::HostError> + 'static, impl core::ops::function::FnOnce() -> T) -> T
+pub fn rustscape_solve::is_interrupted() -> bool
+pub fn rustscape_solve::is_interruptible() -> bool
 pub fn rustscape_solve::linear::Dense::new(rustscape_solve::linear::Pattern) -> Self
 pub fn rustscape_solve::linear::Dense<T>::factor(&mut self, &[T]) -> core::result::Result<(), rustscape_solve::linear::Singular>
 pub fn rustscape_solve::linear::Dense<T>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -367,7 +840,9 @@ pub fn rustscape_solve::linear::Sparse<T>::fmt(&self, &mut core::fmt::Formatter<
 pub fn rustscape_solve::linear::Sparse<T>::solve(&mut self, &mut [T])
 pub fn rustscape_solve::linear::Sparse<T>::with_pattern(rustscape_solve::linear::Pattern) -> core::result::Result<Self, rustscape_solve::linear::Singular>
 pub fn rustscape_solve::linear::solver(rustscape_solve::linear::Pattern) -> core::result::Result<alloc::boxed::Box<dyn rustscape_solve::linear::LinearSolver>, rustscape_solve::linear::Singular>
+pub fn rustscape_solve::poll(f64) -> core::result::Result<(), alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>>
 pub fn rustscape_solve::tape::Inputs<'a>::clone(&self) -> Self
+pub fn rustscape_solve::tape::Tape::accelerate(&mut self, &dyn rustscape_compile::native::Accelerator, &mut rustscape_compile::native::Acceleration)
 pub fn rustscape_solve::tape::Tape::clone(&self) -> Self
 pub fn rustscape_solve::tape::Tape::eq(&self, &Self) -> bool
 pub fn rustscape_solve::tape::Tape::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -378,31 +853,135 @@ pub fn rustscape_solve::tape::Tape::run(&self, &rustscape_solve::tape::Inputs<'_
 pub mod rustscape_solve
 pub mod rustscape_solve::linear
 pub mod rustscape_solve::tape
+pub rustscape_solve::ActiveCondition::holds: bool
+pub rustscape_solve::ActiveCondition::text: core::option::Option<alloc::string::String>
+pub rustscape_solve::Activity::Analysis
+pub rustscape_solve::Activity::Control
+pub rustscape_solve::Activity::Equations
+pub rustscape_solve::Activity::Events
+pub rustscape_solve::Activity::Factorisation
+pub rustscape_solve::Activity::Recording
+pub rustscape_solve::Activity::Slopes
+pub rustscape_solve::Activity::Solution
+pub rustscape_solve::Activity::Start
+pub rustscape_solve::Activity::States
+pub rustscape_solve::Analysis::Frequency
+pub rustscape_solve::Analysis::Noise
+pub rustscape_solve::Analysis::OperatingPoint
+pub rustscape_solve::Analysis::Transient
+pub rustscape_solve::AskedVariable::component: alloc::string::String
+pub rustscape_solve::AskedVariable::name: alloc::string::String
+pub rustscape_solve::AskedVariable::size: f64
+pub rustscape_solve::AskedVariable::unit: rustscape_units::unit::Unit
+pub rustscape_solve::Assignment::component: alloc::string::String
+pub rustscape_solve::Assignment::description: alloc::string::String
+pub rustscape_solve::Assignment::origin: rustscape_ir::diagnostic::Origin
+pub rustscape_solve::Assignment::time: f64
+pub rustscape_solve::CauseKind::Event
+pub rustscape_solve::CauseKind::Input
+pub rustscape_solve::CauseKind::Parameter
+pub rustscape_solve::CauseKind::Signal
+pub rustscape_solve::CauseKind::State
+pub rustscape_solve::CauseKind::Time
+pub rustscape_solve::ChangeCause::component: alloc::string::String
+pub rustscape_solve::ChangeCause::contribution: f64
+pub rustscape_solve::ChangeCause::count: u64
+pub rustscape_solve::ChangeCause::kind: rustscape_solve::CauseKind
+pub rustscape_solve::ChangeCause::name: alloc::string::String
+pub rustscape_solve::ChangeCause::origin: rustscape_ir::diagnostic::Origin
+pub rustscape_solve::ChangeCause::time: core::option::Option<f64>
 pub rustscape_solve::Complex::im: f64
 pub rustscape_solve::Complex::re: f64
+pub rustscape_solve::ComponentProfile::component: alloc::string::String
+pub rustscape_solve::ComponentProfile::conditions: alloc::vec::Vec<rustscape_solve::EventSource>
+pub rustscape_solve::ComponentProfile::variables: alloc::vec::Vec<(alloc::string::String, u64)>
+pub rustscape_solve::ComponentProfile::work: rustscape_solve::Work
+pub rustscape_solve::Determination::Equation
+pub rustscape_solve::Determination::Event
+pub rustscape_solve::Determination::Group
+pub rustscape_solve::Determination::Input
+pub rustscape_solve::Determination::Parameter
+pub rustscape_solve::Determination::Signal
+pub rustscape_solve::Determination::State
+pub rustscape_solve::EventOutcome::next: core::option::Option<f64>
+pub rustscape_solve::EventOutcome::sizes_changed: bool
+pub rustscape_solve::EventOutcome::values_changed: bool
 pub rustscape_solve::EventSource::component: alloc::string::String
 pub rustscape_solve::EventSource::count: u64
 pub rustscape_solve::EventSource::description: alloc::string::String
 pub rustscape_solve::EventSource::origin: rustscape_ir::diagnostic::Origin
+pub rustscape_solve::ExplainedChange::after: f64
+pub rustscape_solve::ExplainedChange::before: f64
+pub rustscape_solve::ExplainedChange::causes: alloc::vec::Vec<rustscape_solve::ChangeCause>
+pub rustscape_solve::ExplainedChange::doubtful: bool
+pub rustscape_solve::ExplainedChange::from: f64
+pub rustscape_solve::ExplainedChange::quantity: rustscape_solve::AskedVariable
+pub rustscape_solve::ExplainedChange::remainder: f64
+pub rustscape_solve::ExplainedChange::to: f64
+pub rustscape_solve::ExplainedValue::conditions: alloc::vec::Vec<rustscape_solve::ActiveCondition>
+pub rustscape_solve::ExplainedValue::determination: rustscape_solve::Determination
+pub rustscape_solve::ExplainedValue::equation: core::option::Option<rustscape_solve::ValueEquation>
+pub rustscape_solve::ExplainedValue::event: core::option::Option<rustscape_solve::Assignment>
+pub rustscape_solve::ExplainedValue::group: core::option::Option<rustscape_solve::LinkedGroup>
+pub rustscape_solve::ExplainedValue::origin: rustscape_ir::diagnostic::Origin
+pub rustscape_solve::ExplainedValue::quantity: rustscape_solve::AskedVariable
+pub rustscape_solve::ExplainedValue::rate: core::option::Option<alloc::boxed::Box<rustscape_solve::ExplainedValue>>
+pub rustscape_solve::ExplainedValue::remainder: f64
+pub rustscape_solve::ExplainedValue::solved: bool
+pub rustscape_solve::ExplainedValue::terms: alloc::vec::Vec<rustscape_solve::ValueTerm>
+pub rustscape_solve::ExplainedValue::time: f64
+pub rustscape_solve::ExplainedValue::value: f64
+pub rustscape_solve::FailedIteration::count: u64
+pub rustscape_solve::FailedIteration::equation: core::option::Option<(alloc::string::String, core::option::Option<alloc::string::String>, rustscape_ir::diagnostic::Origin)>
+pub rustscape_solve::FailedIteration::variables: alloc::vec::Vec<alloc::string::String>
 pub rustscape_solve::Free::bounds: (f64, f64)
 pub rustscape_solve::Free::guess: core::option::Option<f64>
 pub rustscape_solve::Free::name: alloc::string::String
+pub rustscape_solve::Glance::After
+pub rustscape_solve::Glance::Back
+pub rustscape_solve::Glance::Before
+pub rustscape_solve::Glance::Step
+pub rustscape_solve::Glance::Step::start: f64
+pub rustscape_solve::Layout::names: alloc::vec::Vec<alloc::string::String>
+pub rustscape_solve::Layout::numbered: bool
+pub rustscape_solve::LinkedGroup::count: usize
+pub rustscape_solve::LinkedGroup::shares: alloc::vec::Vec<(alloc::string::String, f64)>
+pub rustscape_solve::LinkedGroup::variables: alloc::vec::Vec<alloc::string::String>
+pub rustscape_solve::LinkingEquation::differentiated: bool
+pub rustscape_solve::LinkingEquation::initial: bool
+pub rustscape_solve::LinkingEquation::origin: rustscape_ir::diagnostic::Origin
+pub rustscape_solve::LinkingEquation::owner: alloc::string::String
+pub rustscape_solve::LinkingEquation::text: core::option::Option<alloc::string::String>
 pub rustscape_solve::Method::BackwardEuler
 pub rustscape_solve::Method::Bdf
 pub rustscape_solve::Method::Bdf::max_order: usize
 pub rustscape_solve::Method::Trapezoidal
+pub rustscape_solve::MissedTarget::closest: f64
+pub rustscape_solve::MissedTarget::name: alloc::string::String
+pub rustscape_solve::MissedTarget::origin: rustscape_ir::diagnostic::Origin
+pub rustscape_solve::MissedTarget::wanted: f64
 pub rustscape_solve::ModeChange::chart: alloc::string::String
 pub rustscape_solve::ModeChange::from: core::option::Option<alloc::string::String>
 pub rustscape_solve::ModeChange::time: f64
 pub rustscape_solve::ModeChange::to: alloc::string::String
+pub rustscape_solve::ModelMessage::level: rustscape_ir::message::Level
+pub rustscape_solve::ModelMessage::origin: rustscape_ir::diagnostic::Origin
+pub rustscape_solve::ModelMessage::text: alloc::string::String
+pub rustscape_solve::ModelMessage::time: f64
 pub rustscape_solve::Progress::Cancelled
+pub rustscape_solve::Progress::Finished
+pub rustscape_solve::Progress::Paused
 pub rustscape_solve::Progress::Reached
+pub rustscape_solve::RunProfile::components: alloc::vec::Vec<rustscape_solve::ComponentProfile>
+pub rustscape_solve::RunProfile::other: rustscape_solve::Work
 pub rustscape_solve::RunStatistics::elapsed: core::time::Duration
 pub rustscape_solve::RunStatistics::events: u64
 pub rustscape_solve::RunStatistics::factorisations: u64
 pub rustscape_solve::RunStatistics::newton_iterations: u64
 pub rustscape_solve::RunStatistics::rejected_steps: u64
 pub rustscape_solve::RunStatistics::steps: u64
+pub rustscape_solve::Said::messages: alloc::vec::Vec<rustscape_solve::ModelMessage>
+pub rustscape_solve::Said::stop: core::option::Option<rustscape_ir::model::Stop>
 pub rustscape_solve::Sample::host: core::option::Option<rustscape_compile::scalar::Host<'a>>
 pub rustscape_solve::Sample::parameters: &'a [f64]
 pub rustscape_solve::Sample::time: f64
@@ -419,9 +998,33 @@ pub rustscape_solve::Settings::max_step: core::option::Option<f64>
 pub rustscape_solve::Settings::method: rustscape_solve::Method
 pub rustscape_solve::Settings::micro_step_limit: usize
 pub rustscape_solve::Settings::relative_tolerance: f64
+pub rustscape_solve::SlowStretch::conditions: alloc::vec::Vec<rustscape_solve::EventSource>
+pub rustscape_solve::SlowStretch::failed: alloc::vec::Vec<rustscape_solve::FailedIteration>
+pub rustscape_solve::SlowStretch::from: f64
+pub rustscape_solve::SlowStretch::limits: alloc::vec::Vec<rustscape_solve::StepLimit>
+pub rustscape_solve::SlowStretch::mean_step: f64
+pub rustscape_solve::SlowStretch::mean_step_before: core::option::Option<f64>
+pub rustscape_solve::SlowStretch::profile: rustscape_solve::RunProfile
+pub rustscape_solve::SlowStretch::to: f64
+pub rustscape_solve::SlowStretch::work: rustscape_solve::Work
 pub rustscape_solve::Start::From(rustscape_solve::OperatingPoint)
 pub rustscape_solve::Start::Steady
 pub rustscape_solve::Start::Targets
+pub rustscape_solve::StartCause::equations: alloc::vec::Vec<rustscape_solve::LinkingEquation>
+pub rustscape_solve::StartCause::limited: alloc::vec::Vec<alloc::string::String>
+pub rustscape_solve::StartCause::message: rustscape_ir::diagnostic::Diagnostic
+pub rustscape_solve::StartCause::problem: rustscape_solve::StartProblem
+pub rustscape_solve::StartCause::targets: alloc::vec::Vec<rustscape_solve::MissedTarget>
+pub rustscape_solve::StartCause::values: alloc::vec::Vec<(alloc::string::String, f64)>
+pub rustscape_solve::StartProblem::Equations
+pub rustscape_solve::StartProblem::Other
+pub rustscape_solve::StartProblem::Search
+pub rustscape_solve::StartProblem::Targets
+pub rustscape_solve::StartProblem::Undefined
+pub rustscape_solve::StepLimit::component: alloc::string::String
+pub rustscape_solve::StepLimit::count: u64
+pub rustscape_solve::StepLimit::origin: rustscape_ir::diagnostic::Origin
+pub rustscape_solve::StepLimit::variable: alloc::string::String
 pub rustscape_solve::Trace::changes: alloc::vec::Vec<rustscape_solve::ModeChange>
 pub rustscape_solve::Trace::names: alloc::vec::Vec<alloc::string::String>
 pub rustscape_solve::Trace::times: alloc::vec::Vec<f64>
@@ -429,37 +1032,84 @@ pub rustscape_solve::Trace::values: alloc::vec::Vec<alloc::vec::Vec<f64>>
 pub rustscape_solve::Trim::fixed: alloc::vec::Vec<(alloc::string::String, f64)>
 pub rustscape_solve::Trim::free: alloc::vec::Vec<rustscape_solve::Free>
 pub rustscape_solve::Trim::moving: alloc::vec::Vec<alloc::string::String>
+pub rustscape_solve::ValueEquation::component: alloc::string::String
+pub rustscape_solve::ValueEquation::differentiated: bool
+pub rustscape_solve::ValueEquation::origin: rustscape_ir::diagnostic::Origin
+pub rustscape_solve::ValueEquation::text: core::option::Option<alloc::string::String>
+pub rustscape_solve::ValueTerm::component: alloc::string::String
+pub rustscape_solve::ValueTerm::origin: rustscape_ir::diagnostic::Origin
+pub rustscape_solve::ValueTerm::text: core::option::Option<alloc::string::String>
+pub rustscape_solve::ValueTerm::value: f64
+pub rustscape_solve::ValueTerm::variables: alloc::vec::Vec<(alloc::string::String, f64)>
+pub rustscape_solve::Work::events: u64
+pub rustscape_solve::Work::newton_iterations: u64
+pub rustscape_solve::Work::rejected_steps: u64
+pub rustscape_solve::Work::steps: u64
 pub rustscape_solve::linear::Singular::column: usize
 pub rustscape_solve::tape::Inputs::fixed: &'a [f64]
 pub rustscape_solve::tape::Inputs::host: core::option::Option<rustscape_compile::scalar::Host<'a>>
 pub rustscape_solve::tape::Inputs::parameters: &'a [f64]
 pub rustscape_solve::tape::Inputs::symbols: &'a [f64]
 pub rustscape_solve::tape::Inputs::time: f64
+pub struct rustscape_solve::ActiveCondition
+pub struct rustscape_solve::AskedVariable
+pub struct rustscape_solve::Assignment
 pub struct rustscape_solve::Cancel(_)
+pub struct rustscape_solve::ChangeCause
 pub struct rustscape_solve::Complex
+pub struct rustscape_solve::ComponentProfile
+pub struct rustscape_solve::EventOutcome
 pub struct rustscape_solve::EventSource
+pub struct rustscape_solve::Exchange
+pub struct rustscape_solve::ExplainedChange
+pub struct rustscape_solve::ExplainedValue
+pub struct rustscape_solve::FailedIteration
+pub struct rustscape_solve::Failure(pub rustscape_ir::diagnostic::Diagnostic)
 pub struct rustscape_solve::Free
 pub struct rustscape_solve::InputFunction
+pub struct rustscape_solve::Layout
+pub struct rustscape_solve::LinkedGroup
+pub struct rustscape_solve::LinkingEquation
+pub struct rustscape_solve::MissedTarget
 pub struct rustscape_solve::ModeChange
+pub struct rustscape_solve::ModelMessage
 pub struct rustscape_solve::Moment<'a>
+pub struct rustscape_solve::MomentRecorder(_)
+pub struct rustscape_solve::Pieces
+pub struct rustscape_solve::RunProfile
 pub struct rustscape_solve::RunStatistics
+pub struct rustscape_solve::RunTimes(_)
+pub struct rustscape_solve::Said
 pub struct rustscape_solve::Sample<'a>
+pub struct rustscape_solve::SavedExchange
 pub struct rustscape_solve::Settings
 pub struct rustscape_solve::Simulator
+pub struct rustscape_solve::SlowStretch
 pub struct rustscape_solve::Snapshot
+pub struct rustscape_solve::SpanRecorder(_)
+pub struct rustscape_solve::StartCause
+pub struct rustscape_solve::StepLimit
 pub struct rustscape_solve::Trace
 pub struct rustscape_solve::Trim
+pub struct rustscape_solve::ValueEquation
+pub struct rustscape_solve::ValueTerm
+pub struct rustscape_solve::Work
+pub struct rustscape_solve::WorkRecorder
 pub struct rustscape_solve::linear::Dense<T>
 pub struct rustscape_solve::linear::Pattern
 pub struct rustscape_solve::linear::Singular
 pub struct rustscape_solve::linear::Sparse<T>
 pub struct rustscape_solve::tape::Inputs<'a>
 pub struct rustscape_solve::tape::Tape
+pub trait rustscape_solve::Companion: core::marker::Send + core::marker::Sync
 pub trait rustscape_solve::linear::LinearSolver<T: rustscape_solve::linear::Scalar>: core::marker::Send
 pub trait rustscape_solve::linear::Scalar: core::marker::Copy + core::fmt::Debug + core::default::Default + core::cmp::PartialEq + core::marker::Send + core::ops::arith::Add<Output = Self> + core::ops::arith::Sub<Output = Self> + core::ops::arith::Mul<Output = Self> + core::ops::arith::Mul<f64, Output = Self> + core::ops::arith::Div<Output = Self> + core::ops::arith::AddAssign + core::ops::arith::SubAssign + core::ops::arith::DivAssign
 pub type rustscape_solve::Complex::Output = rustscape_solve::Complex
 pub type rustscape_solve::HostFunctions = alloc::rcs::arc::Arc<(dyn core::ops::function::Fn(rustscape_ir::graph::HostId, &[f64], f64) -> core::result::Result<f64, rustscape_ir::diagnostic::HostError> + core::marker::Send + core::marker::Sync)>
 pub type rustscape_solve::OperatingPoint = alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::vec::Vec<f64>>
+pub type rustscape_solve::Place = alloc::rcs::arc::Arc<(dyn core::any::Any + core::marker::Send + core::marker::Sync)>
+pub type rustscape_solve::Read<'a> = &'a dyn core::ops::function::Fn(&str) -> f64
 pub type rustscape_solve::Receive<'a> = (dyn core::ops::function::FnMut(&mut rustscape_solve::Trace) -> core::result::Result<(), alloc::vec::Vec<rustscape_ir::diagnostic::Diagnostic>> + 'a)
 pub type rustscape_solve::Tally = alloc::rcs::arc::Arc<(dyn core::ops::function::Fn(&[rustscape_solve::Sample<'_>], &mut [f64]) + core::marker::Send + core::marker::Sync)>
 pub type rustscape_solve::TimeFunction = alloc::rcs::arc::Arc<(dyn core::ops::function::Fn(f64) -> core::result::Result<f64, rustscape_ir::diagnostic::HostError> + core::marker::Send + core::marker::Sync)>
+pub type rustscape_solve::Watcher = alloc::boxed::Box<(dyn core::ops::function::FnMut(&rustscape_solve::Simulator, rustscape_solve::Glance) + core::marker::Send + core::marker::Sync)>
