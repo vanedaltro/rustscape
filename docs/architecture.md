@@ -111,7 +111,7 @@ Whoever runs a model in a browser loads the engine, so its size is a cost for ev
 | `run/engine.wasm` | What most models need, and CAD files | For the first run or question | 2.4 MB | 7.4 MB |
 | `run/analyses.wasm` | The same, bodies in water, and analyses such as the search for the best design | For a model or a question that needs it | 2.6 MB | 8.1 MB |
 | `run/radio.wasm` | What most models need, bodies in water, S-parameters and states that repeat with the solver of Ohmic | For a question about a radio circuit in the model editor, and by nothing else | 2.9 MB | 8.8 MB |
-| `run/why.wasm` | What most models need, bodies in water, and why a run did what it did | For a question about a curve in the model editor, and by nothing else | 2.6 MB | 8.0 MB |
+| `run/why.wasm` | What most models need, bodies in water, why a run did what it did, and tests of models | For a question about a curve or for tests in the model editor, and by nothing else | 2.7 MB | 8.3 MB |
 | `run/fit.wasm` | What most models need, bodies in water, tables with measurements and fits | For a question about measurements in the model editor, and by nothing else | 2.6 MB | 8.1 MB |
 
 The limits in `xtask/src/site/mod.rs` count bytes with gzip, because that is what a visitor loads. A tool that makes the file smaller but harder to compress does not help: `wasm-opt` was tried and did that. If a limit is reached, move code; do not raise the limit. Where new code goes:
@@ -123,6 +123,7 @@ The limits in `xtask/src/site/mod.rs` count bytes with gzip, because that is wha
 | Runs a model very often or for hours, as the energy of a year does | In neither engine | A feature of the facade that `rustscape-web` does not name, as `site` |
 | Answers a question that somebody asks on purpose | In the larger engine | A request of its own in `rustscape-web` behind the feature `analyses` |
 | Says why a run did what it did | In the engine for that | An action of the request `why` in `crates/rustscape-web/src/why.rs`, behind the feature `why` |
+| Runs or shows tests of models | In the engine for reasons | An action of the request `tests` in `crates/rustscape-web/src/model_tests.rs`, behind the feature `tests` |
 | Reads measurements or fits a model to them | In the engine for that | An action of the request `fit` in `crates/rustscape-web/src/fit.rs`, behind the feature `fit` |
 | Answers a question about radio circuits | In the engine for them | An action of the request `radio` in `crates/rustscape-web/src/radio`, behind the feature `radio` |
 | Is a text or a table that only the page shows | In a file beside the page | As `catalogue.json` and the packages |
@@ -137,6 +138,8 @@ S-parameters have no room in the larger engine: with them it had 2,719,706 bytes
 Explanations of runs did not fit into the larger engine either: with them it had 2,730,835 bytes, after everything that made them smaller. So `run/why.wasm` is made in the same way, for a worker with the name `why`. Most of that code is in `rustscape-solve`, which is compiled for speed. Its functions in `why` and those in `profile.rs` that only answer questions have `#[inline]`: the compiler then makes them in the crate that calls them, which is compiled for size. This halves them and leaves the code of a run as it was. Keep to it for new functions there, and sort with `largest_first`, since each list that is sorted in another way adds several kilobytes.
 
 Fits to measurements are the third of this kind. With them the larger engine had 2,720,465 bytes and that for explanations 2,703,471, both above the 2,700,000 that they may have, so `run/fit.wasm` belongs to a worker with the name `fit`. A fit goes on in steps, each a request of its own with one computation of all runs, because a worker hears nothing before it has answered. The answers of both kinds have the texts of the command line, so the editor needs no second copy of them.
+
+Tests of models are the exception: they have no file of their own. With them the larger engine had 2,714,879 bytes and that for fits 2,702,753, but that for explanations 2,692,873, so they are there. There are about 7,000 bytes left in it. The next larger addition there needs a file of its own for the tests, which is one more line in `xtask/src/site/mod.rs` and in the names of `site/run/worker.js`. The worker already has a name of its own, `tests`, so that a long test does not hold up a question about a curve. The first measurement was 45 kB larger, because a file with tests can belong to a package: `HAS_DISK` in `crates/rustscape/src/session/model_tests/source.rs` keeps the code for packages out where there is no disk.
 
 The features `foreign` and `water` are on by default. Crates of this repository that need them name them, because the workspace turns default features off. `cargo xtask site compare` runs a model of each kind and fails if the usual engine lacks something for a model without water.
 

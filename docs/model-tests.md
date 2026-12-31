@@ -147,6 +147,14 @@ Tests run at the same time on all cores, or on as many as `--threads` says. The 
 | 2 | There is no test, or an argument is wrong |
 | 3 | No test failed, but at least one could not run, for example because of a mistake in its file or in the model |
 
+## In an editor
+
+The [model editor](model-editor.md#tests) shows the tests of a project, runs them, and draws the curve of a test that failed. It adds a first test to a model that has none.
+
+[Other editors](editors.md#tests-of-models) show mistakes in files with tests while you type and failures at their lines, and Visual Studio Code has a command above each test that runs it.
+
+Both have the report of `rustscape test`. The language server computes exactly the same numbers. In a browser, the last digits can differ.
+
 ## For every change on GitHub
 
 This workflow runs the tests for every proposed change. Put it into `.github/workflows/models.yml`:
@@ -227,3 +235,5 @@ Commits are only read. The files, the index and the branches of the repository s
 ## In programs
 
 `rustscape::session` has `run_tests`, `find_tests`, `Project::difference` and `Project::add_revision`. The [Python package](bindings/python.md#tests-of-models) has the same. Their results have the names, lines and numbers of the reports as values.
+
+`TestBench` in Rust is for programs that show tests while somebody writes them. It runs one test at a time, also with texts that are in no file yet, looks for mistakes without a run, and gives the curve of a check. Texts of Verilog-A and netlists always count as they are stored.

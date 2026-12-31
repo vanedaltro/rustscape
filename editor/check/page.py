@@ -3048,7 +3048,13 @@ def model_tests(visit):
     files = {"heater.scape": HEATER, "heater.test.toml": 'stop = "30 s"\n' + "".join(one.format(k) for k in range(200))}
     listed = own.open(files, 200)
     page.evaluate("() => { seen.gaps = []; let old = performance.now(); const next = () => { const now = performance.now(); seen.gaps.push(now - old); old = now; requestAnimationFrame(next); }; requestAnimationFrame(next); }")
-    answer = own.run(200)
+    # The page counts by itself, since long answers to this program would hold it up.
+    ended = "seen.heard.filter((own) => own.kind === 'answer' && own.text.includes('\"checks\"')).length"
+    before, count = page.evaluate(ended), len(own.acts("run"))
+    page.evaluate("seen.gaps = []")
+    mouse.click(*RUN_TESTS)
+    visit.until(f"{ended} >= {before + 200}", seconds=300)
+    answer = [one[1] for one in own.acts("run")[count:]]
     longest = max(page.evaluate("seen.gaps"))
     own.same(files, listed, answer)
     visit.picture("tests16-many")

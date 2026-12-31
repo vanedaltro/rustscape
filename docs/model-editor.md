@@ -32,6 +32,7 @@ The text has all of this too: each part has its line below `components`, and eac
 - **Faults:** for the selected part, [how it fails](faults.md), when, and how strongly. The curve with the fault is drawn beside the healthy one. This belongs to the window and does not change the text.
 - **Best design:** choose what may change, a goal and limits, and the editor [searches the best values](#the-best-design) and writes them into the text.
 - **Fit to measurements:** open a table, say what its columns are and which parameters are uncertain, and the editor [finds their values](#fit-to-measurements) and says how certain they are.
+- **Tests:** the editor [runs the tests](#tests) that stand beside the model, and shows the curve of one that failed.
 - **Parts inside parts:** a double click opens a part that consists of others, or a mechanism. Parts of the library are only to look at; **Make my own copy** turns one into a component of yours, which the model then uses.
 
 The text is the model. It is an ordinary [Scape](language/reference.md) file, and the command line, the libraries and [other editors](editors.md) read it. The place of a block is kept in the comment of its line, as in `% Load at(2, 1) turn(90)`; no other file belongs to it. A diagram also shows some things that can only be changed in the text, such as loops and parts under conditions. Bodies and joints of a mechanism can be moved, turned and set in the diagram, but added, removed and connected only in the text.
@@ -109,6 +110,25 @@ The question belongs to the model, as that for the best design: the browser keep
 
 The editor takes tables with up to 16 MB, shows the first 40 columns, and fits up to 100,000 measured values. For more, save the question and use the command, which has no such limits. The probability of the intervals is always 95 % here, and a fit uses the tolerances and the method from **Settings**. It uses no faults of parts that you have chosen.
 
+## Tests
+
+**Tests**, in the line at the top, shows all [tests of the model](model-tests.md) that the open project has, from files such as `motor.test.toml`, and runs them. The words, the numbers and their order are those of `rustscape test`.
+
+A project without tests has the button **Add a first test**. It runs the model once and writes a file with limits a little above what the model reaches now. They pass, and say nothing yet about what you want: change them in the text. You can also open a file with tests, or drop it on the page. It joins the model that is open.
+
+- **Run all** runs every test; **Run** beside a file or a test runs only that. **Run what did not pass** appears after a failure. While tests run, the same button ends them, also in the middle of a long one.
+- The list says for each test whether it passed, failed, could not run, or did not run yet. Choose one to see its part of the report. A button such as **motor.test.toml line 9** goes to that line in the text: to a limit, a misspelt name or a mistake in the file.
+- A test that failed shows its curve. For a limit, a line shows the limit and a point the value that broke it. For a stored curve, you see the run, the stored curve with its tolerance, and where the run left it first and was farthest away. Other curves of the test have a button too.
+- A change of a model, of the tests or of a stored curve makes results old, and the list says so. No curve is shown for an old result. A change while tests run ends them.
+
+Tests are edited as text. The buttons with lines open their file, and so does the menu above the diagram that also has your own components. There are no proposals for names in it yet.
+
+**Stored curves** change only when you ask. **Store the curves** writes those that are missing. **Replace the stored curves** first says which file changes and how far the run is away from it. Undo does not bring the old curves back, since no text changes. The button **Put the old curves back** does, until you open another model or close or reload the page.
+
+Tests and stored curves belong to the project: the browser keeps them, and a file that you save is a `.zip` with them, in the folders that `rustscape test` expects. A link leaves them out, and the editor says so. To bring stored curves into a browser, open such a `.zip`, since a browser does not say in which folder a single file was. The program for the desktop reads the folder beside a file with tests that you open.
+
+The first run loads the engine for tests, which is the one for [Why](#why-a-curve-does-that). Tests run one after the other. The values can differ from those of the command in the last digits, because a browser computes some functions in another way; a test whose tolerances follow [the advice](model-tests.md#stored-curves) does not notice it. Tests in the editor cannot use `library` and `verilog`, and read only models in Scape.
+
 ## Radio circuits
 
 **Radio**, in the line at the top, takes the place of the diagram and has two pages. Their numbers are those of [`rustscape radio`](radio.md) and [`rustscape periodic`](periodic.md).
@@ -176,6 +196,9 @@ On a Mac, use Cmd where the table says Ctrl, except for proposals.
 | Curves | Enter | Ask why about the first curve |
 | Curves | Escape | Choose nothing, then close the answer |
 | Answer beside the curves | Backspace, Escape | Go back to the last question, close the answer |
+| List of tests | Up, down, Home, End | Choose a test or a file |
+| List of tests | Enter | Run what is chosen, or everything |
+| List of tests | Escape | Choose nothing, which shows the whole report |
 | Pictures of radio circuits | Left, right | Move the marker by one frequency, and with Shift by ten |
 | Pictures of radio circuits | Home, End | Move the marker to the first or the last frequency |
 
@@ -183,7 +206,7 @@ In the diagram, the wheel moves the view, and with Ctrl it zooms. Dragging with 
 
 ## Files
 
-The menu **File** opens and saves models. A model of one component is a file that ends in `.scape`. One with components of your own, such as copies of parts, with CAD files or with a question for the best design or a fit is a `.zip` with all of them. You can also drop files on the page. **Examples** has models of each field, among them a [robot arm from a CAD file](cad.md#a-robot-to-begin-with). Results can be saved as comma-separated values.
+The menu **File** opens and saves models. A model of one component is a file that ends in `.scape`. One with components of your own, such as copies of parts, with CAD files, with [tests](#tests) or with a question for the best design or a fit is a `.zip` with all of them. You can also drop files on the page. **Examples** has models of each field, among them a [robot arm from a CAD file](cad.md#a-robot-to-begin-with). Results can be saved as comma-separated values.
 
 A browser keeps the last work of each tab by itself, so it is there again after a reload or a crash; the menu **File** lists earlier work. This is no replacement for a file: when the storage of the browser is full, the oldest work goes first, and deleting the data of the site deletes all of it. The program for the desktop does not keep anything by itself, but asks before it closes.
 
@@ -197,7 +220,7 @@ The program for the desktop contains the engine and all packages, and needs no n
 
 ## Browsers, phones and screen readers
 
-The page needs WebGPU or WebGL 2, which current versions of Chrome, Firefox and Safari have. It loads about 5 MB for the editor and 3 MB for the engine, and only when you open it; no other page of the site loads any of it. The search for the best design and models with [bodies in water](multibody.md#bodies-in-water) need a larger engine with another 3 MB, which is loaded when you first open **Best design** or such a model. Questions about [radio circuits](#radio-circuits) have an engine of their own, also with 3 MB, which is loaded with the first **Compute** or the first wave for an input, and so do questions about [why a curve does something](#why-a-curve-does-that) and [fits to measurements](#fit-to-measurements).
+The page needs WebGPU or WebGL 2, which current versions of Chrome, Firefox and Safari have. It loads about 5 MB for the editor and 3 MB for the engine, and only when you open it; no other page of the site loads any of it. The search for the best design and models with [bodies in water](multibody.md#bodies-in-water) need a larger engine with another 3 MB, which is loaded when you first open **Best design** or such a model. Questions about [radio circuits](#radio-circuits) have an engine of their own, also with 3 MB, which is loaded with the first **Compute** or the first wave for an input, and so do questions about [why a curve does something](#why-a-curve-does-that) and [fits to measurements](#fit-to-measurements). [Tests](#tests) use that for questions about a curve.
 
 It is made for a computer with a mouse or a touchpad. On a phone, and in a window narrower than 700 pixels, it loads nothing large at first: it says that it needs more room, and offers the page with the text editor. You can still open it there. Of touch, only the questions about [a curve](#why-a-curve-does-that) were tried.
 
@@ -235,6 +258,7 @@ A workflow of the project builds the program for Linux, macOS and Windows, and l
 ## Limits
 
 - In a browser, a search for the best design computes one run at a time, and so does a fit. The desktop program uses all processors and gives the same answer.
+- Tests run one at a time, and there are no forms and no proposals for their text.
 - Faults that you have chosen are not a part of that search. A search needs a model without mistakes, also at the values that the text has now.
 - Faults cannot be written into the text of the model from here.
 - While a run goes on, its motion cannot be played back; the accounts of energy and the messages come at its end.
