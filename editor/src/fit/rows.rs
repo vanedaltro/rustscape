@@ -78,7 +78,7 @@ impl FitView {
         let all = form::fitting(all, &search);
         // Without a letter, the key does not choose what nobody asked for.
         let first = all.first()?.name.clone();
-        self.offers.replace(Some((line, Some(first).filter(|_| !search.is_empty()))));
+        self.offers.replace(Some((line, (!search.is_empty()).then_some(first))));
         Some(form::offers(&all, &own.input, cx, |view, cx| {
             view.picking = None;
             view.changed(cx);
@@ -462,8 +462,8 @@ impl FitView {
                 }
                 all.push(self.understood(number, table, cx));
                 all.extend(Self::questions(number, table, cx));
-                let mut names = vec![Known { name: "time".to_owned(), ..Known::default() }];
-                names[0].unit = "s".to_owned();
+                let time = ("time".to_owned(), "s".to_owned());
+                let mut names = vec![Known { name: time.0, unit: time.1, ..Known::default() }];
                 names.extend(self.names.inputs.iter().chain(&self.names.variables).cloned());
                 let both = table.columns.iter().zip(&own.columns).zip(columns);
                 for (k, (both, why)) in both.enumerate() {

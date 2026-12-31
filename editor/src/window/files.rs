@@ -167,7 +167,7 @@ impl Shell {
             Ok(Some(Opened::Shapes(shapes))) => self.take_shapes(&shapes, window, cx),
             Ok(Some(Opened::Question(text))) => self.propose_question(text, window, cx),
             Ok(Some(Opened::Fit(question, tables))) => {
-                self.propose_fit(question, tables, window, cx);
+                self.propose_fit(question.as_deref(), tables, window, cx);
             }
             Ok(None) => {}
             Err(why) => self.tell_somebody(why, cx),
@@ -216,7 +216,7 @@ impl Shell {
     /// no file, somebody is asked before another one takes its place.
     fn propose_fit(
         &mut self,
-        question: Option<String>,
+        question: Option<&str>,
         tables: Given,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -224,11 +224,11 @@ impl Shell {
         let fit = self.fit.read(cx);
         let now = fit.file(cx);
         let is_saved = now.is_empty() || self.measured == fit.mark();
-        let Some(text) = question.clone().filter(|own| !is_saved && *own != now) else {
-            self.take_fit(question.as_deref(), tables, window, cx);
+        let Some(text) = question.filter(|own| !is_saved && *own != now) else {
+            self.take_fit(question, tables, window, cx);
             return;
         };
-        let shell = cx.weak_entity();
+        let (shell, text) = (cx.weak_entity(), text.to_owned());
         window.open_alert_dialog(cx, move |dialog, _, _| {
             let (shell, text, tables) = (shell.clone(), text.clone(), tables.clone());
             dialog

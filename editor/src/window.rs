@@ -248,12 +248,10 @@ impl Shell {
             Parameters::new(document, diagram, catalogue, faults.clone(), window, cx)
         });
         let parts = cx.new(|cx| PartsView::new(document.clone(), window, cx));
-        let question = work.settings.get(design::KEY).map_or("", String::as_str);
         let views = (document.clone(), settings.clone(), faults.clone());
-        let (design, asked, wrong) = Self::designs(question, views, window, cx);
+        let (design, asked, wrong) = Self::designs(&work.settings, views, window, cx);
         let radio = Self::radios(&work.settings, document.clone(), window, cx);
-        let views = (document.clone(), settings.clone());
-        let (fit, measured, unread) = Self::fits(&work.settings, views, window, cx);
+        let (fit, measured, unread) = Self::fits(&work.settings, &document, &settings, window, cx);
         let sides = Which::BOTH
             .map(|_| Side { runner: cx.new(|_| Runner::default()), messages: Vec::new() });
         let inputs = cx.new(|_| Inputs::default());
@@ -280,11 +278,7 @@ impl Shell {
         ];
         heard.extend(Self::hear_runs(&sides, window, cx));
         heard.extend(Self::hear_views(&parts, &design, window, cx));
-        heard.extend(Self::hear_answers(&radio, &results, cx));
-        heard.push(cx.observe(&fit, |_, _, cx| cx.notify()));
-        heard.push(cx.subscribe_in(&fit, window, |own, _, wish, window, cx| {
-            own.hear_fit(wish, window, cx);
-        }));
+        heard.extend(Self::hear_answers(&radio, &results, &fit, window, cx));
         Self {
             diagram,
             document,
@@ -344,12 +338,13 @@ impl Shell {
     /// The view of the best design with the question that belongs to the model, what
     /// the file of the model has of it, and why it cannot be read.
     fn designs(
-        question: &str,
+        own: &crate::work::Settings,
         (document, settings, faults): (Entity<Document>, Entity<Settings>, Entity<Faults>),
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> (Entity<DesignView>, String, Option<SharedString>) {
         let design = cx.new(|cx| DesignView::new(document, settings, faults, cx));
+        let question = own.get(design::KEY).map_or("", String::as_str);
         let taken = design.update(cx, |own, cx| own.take(question, window, cx));
         let asked = design.read(cx).mark(cx);
         (design, asked, taken.err().map(Into::into))
@@ -373,11 +368,12 @@ impl Shell {
     /// why it cannot be read.
     fn fits(
         settings: &crate::work::Settings,
-        (document, own): (Entity<Document>, Entity<Settings>),
+        document: &Entity<Document>,
+        own: &Entity<Settings>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> (Entity<FitView>, u64, Option<SharedString>) {
-        let fit = cx.new(|cx| FitView::new(document, own, window, cx));
+        let fit = cx.new(|cx| FitView::new(document.clone(), own.clone(), window, cx));
         let question = settings.get(fit::KEY).map_or("", String::as_str);
         let taken = fit.update(cx, |own, cx| own.take(question, window, cx));
         let mark = fit.read(cx).mark();
@@ -405,13 +401,19 @@ impl Shell {
     fn hear_answers(
         radio: &Entity<RadioView>,
         results: &Entity<ResultsView>,
+        fit: &Entity<FitView>,
+        window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> [Subscription; 3] {
+    ) -> [Subscription; 5] {
         let why = results.read(cx).why().clone();
         [
             cx.observe(radio, |_, _, cx| cx.notify()),
             cx.subscribe(radio, |own, _, wish, cx| own.hear_radio(wish, cx)),
             cx.subscribe(&why, |own, _, wish, cx| own.hear_why(wish, cx)),
+            cx.observe(fit, |_, _, cx| cx.notify()),
+            cx.subscribe_in(fit, window, |own, _, wish, window, cx| {
+                own.hear_fit(wish, window, cx);
+            }),
         ]
     }
 

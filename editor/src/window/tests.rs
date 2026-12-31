@@ -444,7 +444,7 @@ fn somebody_is_asked_before_changes_are_left(cx: &mut TestAppContext) {
     assert_eq!(desk.now(), first);
     assert_eq!(desk.shell(|own, _, cx| own.work(cx)), again);
     // Files that are no models change nothing.
-    desk.shell(|own, window, cx| own.take_files(Ok(given(&[("a.txt", "x")])), window, cx));
+    desk.shell(|own, window, cx| own.take_files(Ok(given(&[("a.doc", "x")])), window, cx));
     assert!(desk.shell(|own, _, cx| own.said(cx)).contains(".scape"));
     assert_eq!(desk.now(), first);
 }

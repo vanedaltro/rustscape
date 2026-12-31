@@ -98,14 +98,11 @@ impl FitView {
 
     /// Shows the field for a pasted table, or no longer.
     pub(super) fn show_paste(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.paste = match self.paste.take() {
-            Some(_) => None,
-            None => {
-                let own = cx.new(|cx| TextareaState::new(window, cx));
-                own.update(cx, |own, cx| own.focus(window, cx));
-                Some(own)
-            }
-        };
+        if self.paste.take().is_none() {
+            let own = cx.new(|cx| TextareaState::new(window, cx));
+            own.update(cx, |own, cx| own.focus(window, cx));
+            self.paste = Some(own);
+        }
         cx.notify();
     }
 
@@ -172,7 +169,7 @@ impl FitView {
     }
 
     /// The curves of all variables that were measured.
-    fn curves(&self, own: &Fit, cx: &Context<Self>) -> Vec<AnyElement> {
+    fn curves(own: &Fit, cx: &Context<Self>) -> Vec<AnyElement> {
         let mut all = Vec::new();
         let is_one = own.asked.question.trials.len() < 2;
         let mut last = None;
@@ -253,7 +250,7 @@ impl Render for FitView {
         let mut answer = Vec::new();
         if let Some(own) = &self.fit {
             answer.extend(Self::progress(own, cx));
-            answer.extend(self.curves(own, cx));
+            answer.extend(Self::curves(own, cx));
         }
         answer.extend(self.found(cx));
         let answer = v_flex().flex_1().min_w(px(HALF)).gap_1().children(answer);

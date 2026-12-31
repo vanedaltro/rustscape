@@ -97,11 +97,11 @@ pub struct Step {
     /// The answer of the command line.
     pub text: String,
     /// The parameters at the end, in the units of the text.
-    pub values: Vec<Value>,
+    pub values: Vec<Parameter>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
-pub struct Value {
+pub struct Parameter {
     pub name: String,
     pub value: f64,
     pub unit: String,
