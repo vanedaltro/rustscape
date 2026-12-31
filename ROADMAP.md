@@ -36,6 +36,8 @@ The motion of mechanisms while a model runs, `add-live-view`, and large networks
 
 **Radio circuits,** `add-rf-analysis` (XL), bring S-parameters, Touchstone files, transmission lines and harmonic balance. A [trial](openspec/changes/add-rf-analysis/design.md#result-of-the-trial) with the methods in [Ohmic](https://github.com/CyberdyneCorp/ohmic), a circuit simulator in Rust, gave a filter and a mixer the same answers as this engine and as published ones, so the rest builds on it. S-parameters, noise figures, Touchstone files, lines, microstrips and harmonic balance with Ohmic are there on the command line and in all languages, with [three designs](docs/radio-design.md) as a guide, and the model editor shows S-parameters on a Smith chart and spectra. A comparison with the original papers on microstrips is still open. They are not a part of 0.1.
 
+**Electric drives for aircraft,** `add-electric-propulsion` (L), are planned: motors, speed controllers, batteries and propellers of quadcopters, electric aeroplanes and VTOL drones, with their losses, temperatures and flight time. rustscape does not become a flight simulator: [rustaerial](https://github.com/vanedaltro/rustaerial) flies whole aircraft, and gets curves and simple parameters from here. The drives are not a part of 0.1.
+
 ## Dependencies
 
 ```mermaid
@@ -87,6 +89,8 @@ graph TD
   mb2 --> wave[add-wave-energy]
   packs --> wave
   best --> wave
+  parts --> prop[add-electric-propulsion]
+  meas --> prop
 ```
 
 Bindings come before Verilog-A by decision, so every host language is served early.
@@ -108,7 +112,7 @@ A release ships when all its scenarios have passing tests, `openspec validate --
 | 0.7 | A digitally controlled buck converter and a SAR converter run end to end |
 | 0.8 | Mass and energy close for a hydraulic, a cooling, a pneumatic and a refrigeration system |
 | 0.9 | Median editor feedback under 100 ms on 1,000 files |
-| After 0.1 | Published design problems reach their known optimum with the same answer in every language; a saved notebook shows diagram, curves and motion without a network; an explanation adds up to the change that it explains; a fit in the editor and with the command gives the same values; a model test that must fail does so in a workflow |
+| After 0.1 | The account of a flight closes for an electric drive, and its simple parameters state their error; published design problems reach their known optimum with the same answer in every language; a saved notebook shows diagram, curves and motion without a network; an explanation adds up to the change that it explains; a fit in the editor and with the command gives the same values; a model test that must fail does so in a workflow |
 | 1.0 | Two consecutive minor releases without a breaking change; compatibility report published |
 
 ## Largest risks
