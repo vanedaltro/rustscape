@@ -20,6 +20,7 @@ mod running;
 #[cfg(feature = "water")]
 mod sea;
 mod small_signals;
+mod test_bench;
 mod verilog;
 mod view;
 mod why;

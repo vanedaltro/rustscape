@@ -1,21 +1,21 @@
 //! Running tests.
 
 use std::collections::BTreeSet;
-use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
 use std::time::Instant;
 
 use super::super::question::{Names, Scale, in_case, quantity, short};
 use super::super::{
-    CompileOptions, CompiledModel, DesignCase, Error, Limit, Measure, MeasureKind, Model, Options,
-    Outcome, Project, Reading, Simulation, find_package, seconds,
+    CompileOptions, CompiledModel, Error, Limit, Measure, MeasureKind, Model, Options, Outcome,
+    Reading, Simulation, seconds,
 };
+use super::bench::{Keep, TestBench, case_names};
 use super::curve::{Curve, Difference, Stored, compare};
-use super::file::{ModelTest, ModelTests, TestCase, TestText, find_tests, plain};
+use super::file::{ModelTest, TestCase, TestText, find_tests};
 use super::report::{CheckKind, FileReport, TestCheck, TestReport, TestRun, TestStatus, slashes};
+use super::shown::{self, TestCurve};
+use super::source::TestFiles;
 use crate::analysis::{Observer, Progress, Stop, SweepOptions, in_parallel};
-use crate::packages::Project as Package;
 use crate::{Diagnostic, Origin, Severity, VariableKind};
 
 /// How many values a stored curve has if the test does not say it.
@@ -77,7 +77,8 @@ pub fn run_tests(paths: &[impl AsRef<Path>], options: &TestOptions) -> Outcome<T
         let help = "their files have names such as `motor.test.toml`";
         return Err(Diagnostic::error("no-tests", text).help(help).into());
     }
-    let opened: Vec<_> = files.into_iter().map(|path| (path.clone(), Bench::open(path))).collect();
+    let open = |path: PathBuf| (path.clone(), TestBench::open(path, TestFiles::on_disk()));
+    let opened: Vec<_> = files.into_iter().map(open).collect();
     let mut jobs = Vec::new();
     let mut report = TestReport::default();
     for (position, (path, bench)) in opened.iter().enumerate() {
@@ -85,7 +86,7 @@ pub fn run_tests(paths: &[impl AsRef<Path>], options: &TestOptions) -> Outcome<T
         match bench {
             Err(error) => own.messages = error.messages().to_vec(),
             Ok(bench) => {
-                for test in &bench.file.tests {
+                for test in &bench.tests().tests {
                     let cases = test.cases.iter().map(Some);
                     let one = test.cases.is_empty().then_some(None);
                     for case in cases.chain(one) {
@@ -115,7 +116,9 @@ pub fn run_tests(paths: &[impl AsRef<Path>], options: &TestOptions) -> Outcome<T
         let began = Instant::now();
         let mut run = TestRun::new(test, case.map(|case| &*case.name));
         if !options.list {
-            let mut job = Job { bench, test, case, options, thread, run: &mut run };
+            let keep = if options.update { Keep::Disk } else { Keep::Nowhere };
+            let new = Job::new(bench, test, case, &options.stop, &mut run);
+            let mut job = Job { thread, keep, ..new };
             job.work();
             run.seconds = began.elapsed().as_secs_f64();
         }
@@ -140,158 +143,48 @@ fn is_chosen(path: &Path, test: &ModelTest, case: Option<&TestCase>, names: &[St
     names.is_empty() || names.iter().any(|name| title.contains(name.as_str()))
 }
 
-/// The names of the cases, to find them at the ends of texts.
-fn case_names(test: &ModelTest) -> Vec<DesignCase> {
-    test.cases.iter().map(|case| DesignCase::new(&case.name, &[])).collect()
-}
-
 /// Whether a text such as `T within 1 K in heavy` is about a case, and the text
 /// without it.
-fn about<'t>(place: &'t TestText, test: &ModelTest, case: Option<&TestCase>) -> Option<&'t str> {
+pub(super) fn about<'t>(
+    place: &'t TestText,
+    test: &ModelTest,
+    case: Option<&TestCase>,
+) -> Option<&'t str> {
     let (rest, own) = in_case(&place.text, &case_names(test));
     own.is_none_or(|own| case.is_some_and(|case| case.name == own)).then_some(rest)
 }
 
-/// A file with tests and the project that they share.
-struct Bench {
-    file: ModelTests,
-    project: OnceLock<Outcome<Project>>,
-    /// The root of the names if it is not the file with the model.
-    root: PathBuf,
-    /// What stands in front of the name of a component beside the file.
-    inside: Vec<String>,
-}
-
-impl Bench {
-    fn open(path: PathBuf) -> Outcome<Self> {
-        let file = ModelTests::open(path)?;
-        let mut own = Self {
-            root: file.directory().to_owned(),
-            file,
-            project: OnceLock::new(),
-            inside: Vec::new(),
-        };
-        if let Some(models) = &own.file.models {
-            own.root = own.file.directory().join(&models.text);
-        } else if let Some(models) = own.models_of_package() {
-            own.root = models;
-        }
-        let whole = |path: &Path| path.canonicalize().ok();
-        if let (Some(root), Some(here)) = (whole(&own.root), whole(own.file.directory()))
-            && let Ok(rest) = here.strip_prefix(&root)
-        {
-            let parts = rest.iter().map(OsStr::to_string_lossy);
-            own.inside = parts.map(|part| part.trim_start_matches('+').to_owned()).collect();
-        }
-        Ok(own)
-    }
-
-    /// The directory with the models of the package, if the file is in it.
-    fn models_of_package(&self) -> Option<PathBuf> {
-        let models = Package::open(find_package(&self.file.path)?).ok()?.models();
-        let inside = self.file.path.canonicalize().ok()?.starts_with(models.canonicalize().ok()?);
-        inside.then_some(models)
-    }
-
-    fn project(&self) -> Outcome<&Project> {
-        self.project.get_or_init(|| self.make()).as_ref().map_err(Clone::clone)
-    }
-
-    /// The program in Verilog-A beside the file that has its name.
-    fn program(&self) -> Option<PathBuf> {
-        let path = self.file.directory().join(format!("{}.va", self.file.stem()));
-        path.is_file().then_some(path)
-    }
-
-    fn make(&self) -> Outcome<Project> {
-        let here = self.file.directory();
-        let mut project = match self.program() {
-            Some(program) if self.file.models.is_none() => Project::open(program)?,
-            _ => Project::open(&self.root).map_err(|error| match &self.file.models {
-                Some(place) => self.placed(place, &error),
-                None => error,
-            })?,
-        };
-        project.add_packages_around(&self.file.path)?;
-        for own in &self.file.libraries {
-            let added = project.add_library(here.join(&own.text));
-            added.map_err(|error| self.placed(own, &error))?;
-        }
-        for own in &self.file.verilog {
-            let added = project.add_verilog(here.join(&own.text));
-            added.map_err(|error| self.placed(own, &error))?;
-        }
-        Ok(project)
-    }
-
-    /// The component of a test.
-    fn component(&self, test: &ModelTest) -> String {
-        if let Some(own) = &test.settings.component {
-            return own.text.clone();
-        }
-        let mut parts = self.inside.clone();
-        parts.push(self.file.stem().to_owned());
-        parts.join(".")
-    }
-
-    fn placed(&self, place: &TestText, error: &Error) -> Error {
-        let messages = error.messages().iter().cloned();
-        messages.map(|own| self.file.placed(place, own)).collect::<Vec<_>>().into()
-    }
-
-    /// The file with the stored curves of a run.
-    fn stored(&self, test: &ModelTest, case: Option<&TestCase>) -> PathBuf {
-        let case = case.map_or_else(String::new, |case| format!(".{}", plain(&case.name)));
-        self.file.curves().join(format!("{}{case}.csv", plain(&test.name)))
-    }
-
-    /// Stored curves that no test uses, for example since it has another name.
-    fn unused(&self) -> Vec<PathBuf> {
-        let mut used = BTreeSet::new();
-        for test in &self.file.tests {
-            let cases = test.cases.iter().map(Some);
-            for case in cases.chain(test.cases.is_empty().then_some(None)) {
-                if test.curves.iter().any(|text| about(text, test, case).is_some()) {
-                    used.insert(self.stored(test, case));
-                }
-            }
-        }
-        let entries = std::fs::read_dir(self.file.curves()).into_iter().flatten().flatten();
-        let files = entries.map(|entry| entry.path());
-        let mut found: Vec<PathBuf> = files
-            .filter(|path| path.extension().is_some_and(|own| own == "csv"))
-            .filter(|path| !used.contains(path))
-            .collect();
-        found.sort();
-        found
-    }
-}
-
 /// A limit with what is needed to show it.
-struct OwnLimit<'t> {
+pub(super) struct OwnLimit<'t> {
     place: &'t TestText,
-    limit: Limit,
-    scale: Scale,
+    pub limit: Limit,
+    pub scale: Scale,
 }
 
 /// A curve that must stay near a stored one.
-struct OwnCurve<'t> {
+pub(super) struct OwnCurve<'t> {
     place: &'t TestText,
     name: String,
-    scale: Scale,
+    pub scale: Scale,
     /// How far values may be away, in SI units, and times in seconds.
-    value: f64,
-    time: f64,
+    pub value: f64,
+    pub time: f64,
 }
 
 /// One run of a test.
-struct Job<'a> {
-    bench: &'a Bench,
+pub(super) struct Job<'a> {
+    bench: &'a TestBench,
     test: &'a ModelTest,
     case: Option<&'a TestCase>,
-    options: &'a TestOptions,
-    thread: usize,
+    stop: &'a Stop,
+    pub thread: usize,
     run: &'a mut TestRun,
+    pub keep: Keep,
+    /// The file with stored curves and its new content, for [`Keep::Job`].
+    pub written: Option<(PathBuf, String)>,
+    /// The line and column of the check whose curve somebody wants to see.
+    pub wanted: Option<(u32, u32)>,
+    pub curve: Option<TestCurve>,
 }
 
 /// What a run needs.
@@ -301,7 +194,7 @@ struct Built {
     inputs: Vec<(String, String)>,
 }
 
-fn wrong(text: impl Into<String>) -> Error {
+pub(super) fn wrong(text: impl Into<String>) -> Error {
     Diagnostic::error("invalid-test", text).into()
 }
 
@@ -342,8 +235,29 @@ fn own_curve<'t>(place: &'t TestText, text: &str, names: &Names) -> Outcome<OwnC
     Ok(OwnCurve { place, name: name.to_owned(), scale: names.scale(name)?, value, time })
 }
 
-impl Job<'_> {
-    fn work(&mut self) {
+impl<'a> Job<'a> {
+    pub fn new(
+        bench: &'a TestBench,
+        test: &'a ModelTest,
+        case: Option<&'a TestCase>,
+        stop: &'a Stop,
+        run: &'a mut TestRun,
+    ) -> Self {
+        let (keep, written, wanted, curve) = (Keep::Nowhere, None, None, None);
+        Self { bench, test, case, stop, thread: 0, run, keep, written, wanted, curve }
+    }
+
+    pub fn work(&mut self) {
+        self.judge();
+        self.bench.restore(&mut self.run.messages);
+    }
+
+    /// Whether somebody wants to see the curve of a check.
+    fn is_wanted(&self, place: &TestText) -> bool {
+        self.wanted == Some((place.line, place.column))
+    }
+
+    fn judge(&mut self) {
         if let Some(wanted) = &self.test.error {
             self.wanted_error(wanted);
         } else if let Err(error) = self.measured() {
@@ -441,7 +355,7 @@ impl Job<'_> {
         options
     }
 
-    fn limits(&self, names: &Names) -> Outcome<Vec<OwnLimit<'_>>> {
+    fn limits(&self, names: &Names) -> Outcome<Vec<OwnLimit<'a>>> {
         let (cases, mut found) = (case_names(self.test), Vec::new());
         let mut errors = Vec::new();
         for place in &self.test.limits {
@@ -454,20 +368,18 @@ impl Job<'_> {
             }) {
                 Ok((scale, limit)) => {
                     let mistakes = limit.mistakes().into_iter();
-                    errors.extend(
-                        mistakes.map(|own| {
-                            self.bench.file.placed(place, own.with_code("invalid-test"))
-                        }),
-                    );
+                    errors.extend(mistakes.map(|own| {
+                        self.bench.tests().placed(place, own.with_code("invalid-test"))
+                    }));
                     found.push(OwnLimit { place, limit, scale });
                 }
-                Err(error) => errors.push(self.bench.file.placed(place, error)),
+                Err(error) => errors.push(self.bench.tests().placed(place, error)),
             }
         }
         if errors.is_empty() { Ok(found) } else { Err(errors.into()) }
     }
 
-    fn curves(&self, names: &Names, compiled: &CompiledModel) -> Outcome<Vec<OwnCurve<'_>>> {
+    fn curves(&self, names: &Names, compiled: &CompiledModel) -> Outcome<Vec<OwnCurve<'a>>> {
         let (mut found, mut errors) = (Vec::new(), Vec::new());
         let variables = compiled.variables();
         for place in &self.test.curves {
@@ -515,10 +427,16 @@ impl Job<'_> {
                     return Err(self.at(own.place)(wrong(text)));
                 }
             }
-            let options = CompileOptions { adjustable: constant, ..CompileOptions::default() };
+            let adjustable = constant.clone();
+            let options = CompileOptions { adjustable, ..CompileOptions::default() };
             compiled = model.compile(&options)?;
         }
+        let shown = limits.iter().find(|own| self.is_wanted(own.place));
+        if let Some(own) = shown.filter(|own| constant.contains(&own.limit.measure.variable)) {
+            return Err(shown::constant(own).into());
+        }
         let mut record: Vec<String> = curves.iter().map(|own| own.name.clone()).collect();
+        record.extend(shown.map(|own| own.limit.measure.variable.clone()));
         record.sort();
         record.dedup();
         let options = self.settings(record, &compiled);
@@ -532,25 +450,18 @@ impl Job<'_> {
         let mut checks = Vec::new();
         for (own, reading) in limits.iter().zip(&readings) {
             let kept = own.limit.is_kept(compiled.inner(), reading.value, stop);
-            checks.push(limit_check(own, *reading, kept));
+            let check = limit_check(own, *reading, kept);
+            if self.is_wanted(own.place) {
+                self.curve = Some(shown::of_limit(own, &check, &names, &run)?);
+            }
+            checks.push(check);
         }
         let mut messages = Vec::new();
         if !curves.is_empty() {
-            let results = run.results();
-            let mut times = results.times()?.to_vec();
-            // The end need not be a multiple of the interval.
-            let end = Some(run.time()).filter(|end| times.last().is_none_or(|last| last < end));
-            times.extend(end);
-            let mut values = Vec::new();
-            for own in &curves {
-                let mut column = results.column(&own.name)?.to_vec();
-                if end.is_some() {
-                    column.push(run.value(&own.name, None)?);
-                }
-                values.push(column);
-            }
+            let columns = curves.iter().map(|own| shown::column(&run, &own.name));
+            let columns = columns.collect::<Outcome<Vec<_>>>()?;
             let columns: Vec<Curve<'_>> =
-                values.iter().map(|values| Curve { times: &times, values }).collect();
+                columns.iter().map(|(times, values)| Curve { times, values }).collect();
             self.compare(&names, &curves, &columns, &mut checks, &mut messages);
         }
         self.run.checks = checks;
@@ -578,8 +489,7 @@ impl Job<'_> {
 
     fn advance(&self, run: &mut Simulation) -> Outcome<()> {
         let canceller = run.canceller();
-        let stop = &self.options.stop;
-        while stop.during(self.thread, canceller.clone(), || run.run())?
+        while self.stop.during(self.thread, canceller.clone(), || run.run())?
             == crate::solver::Progress::Paused
         {}
         Ok(())
@@ -587,7 +497,7 @@ impl Job<'_> {
 
     /// Compares curves with the stored ones, or stores them.
     fn compare(
-        &self,
+        &mut self,
         names: &Names,
         curves: &[OwnCurve<'_>],
         runs: &[Curve<'_>],
@@ -596,7 +506,7 @@ impl Job<'_> {
     ) {
         let path = self.bench.stored(self.test, self.case);
         let shown = slashes(&path);
-        let stored = match std::fs::read_to_string(&path) {
+        let stored = match self.bench.read(&path) {
             Ok(text) => Stored::read(&text)
                 .map_err(|problem| format!("`{shown}` cannot be read: {problem}")),
             Err(problem) if problem.kind() == std::io::ErrorKind::NotFound => {
@@ -605,7 +515,9 @@ impl Job<'_> {
             Err(problem) => Err(format!("cannot open `{shown}`: {problem}")),
         };
         let mut differences = Vec::new();
+        let mut beside = None;
         for (own, run) in curves.iter().zip(runs) {
+            let is_wanted = self.is_wanted(own.place);
             let found = stored.as_ref().map_err(Clone::clone).and_then(|stored| {
                 let column = stored.columns.iter().find(|(name, ..)| *name == own.name);
                 let (_, unit, values) =
@@ -613,17 +525,30 @@ impl Job<'_> {
                 let mut values = values.clone();
                 names.values_in(&own.name, unit, &mut values).map_err(|error| error.message)?;
                 let stored = Curve { times: &stored.times, values: &values };
-                Ok(compare(stored, *run, own.value, own.time))
+                let found = compare(stored, *run, own.value, own.time);
+                if is_wanted {
+                    beside = Some(shown::of_curve(own, &curve_check(own, &found), *run, stored));
+                }
+                Ok(found)
             });
             differences.push(found);
         }
+        self.curve = self.curve.take().or(beside);
         let is_same = |own: &Result<Difference, String>| *own == Ok(Difference::default());
         // Values that are no numbers are never equal to themselves.
         let more = stored.as_ref().is_ok_and(|stored| {
             stored.columns.iter().any(|(name, ..)| curves.iter().all(|own| own.name != *name))
         });
-        let update = self.options.update && (more || !differences.iter().all(is_same));
-        if update && let Err(problem) = store(&path, curves, runs) {
+        let update = self.keep != Keep::Nowhere && (more || !differences.iter().all(is_same));
+        let stored_now = match self.keep {
+            _ if !update => Ok(()),
+            Keep::Disk => store(&path, &content(curves, runs)),
+            _ => {
+                self.written = Some((path.clone(), content(curves, runs)));
+                Ok(())
+            }
+        };
+        if let Err(problem) = stored_now {
             let text = format!("cannot write `{shown}`: {problem}");
             messages.push(Diagnostic::error("unwritable", text));
             return;
@@ -643,7 +568,7 @@ impl Job<'_> {
                 Err(problem) => {
                     let error = Diagnostic::error("no-stored-curve", problem)
                         .help("`rustscape test --update` stores the curves of this run");
-                    messages.push(self.bench.file.placed(own.place, error));
+                    messages.push(self.bench.tests().placed(own.place, error));
                 }
             }
         }
@@ -671,7 +596,7 @@ impl Job<'_> {
             self.run.checks.push(check);
             return;
         }
-        let file = self.bench.file.path.display().to_string();
+        let file = self.bench.tests().path.display().to_string();
         if same.is_empty() && (is_about_values(&error) || is_about(&error, &file)) {
             // The test is wrong, and not the model.
             self.run.messages = error.messages().to_vec();
@@ -700,7 +625,8 @@ impl Job<'_> {
     }
 }
 
-fn store(path: &Path, curves: &[OwnCurve<'_>], runs: &[Curve<'_>]) -> std::io::Result<()> {
+/// What the file with stored curves gets.
+fn content(curves: &[OwnCurve<'_>], runs: &[Curve<'_>]) -> String {
     let mut own = Stored::default();
     for (curve, run) in curves.iter().zip(runs) {
         if own.columns.iter().any(|(name, ..)| *name == curve.name) {
@@ -710,10 +636,14 @@ fn store(path: &Path, curves: &[OwnCurve<'_>], runs: &[Curve<'_>]) -> std::io::R
         let values = run.values.iter().map(|value| curve.scale.show(*value)).collect();
         own.columns.push((curve.name.clone(), curve.scale.unit.clone(), values));
     }
+    own.write()
+}
+
+fn store(path: &Path, content: &str) -> std::io::Result<()> {
     if let Some(directory) = path.parent() {
         std::fs::create_dir_all(directory)?;
     }
-    std::fs::write(path, own.write())
+    std::fs::write(path, content)
 }
 
 /// `at 3.2 s`, if there is a time.

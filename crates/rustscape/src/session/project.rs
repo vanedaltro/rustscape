@@ -45,6 +45,8 @@ pub struct Project {
     paths: Vec<PathBuf>,
     libraries: Vec<PathBuf>,
     texts: Vec<(String, String)>,
+    /// Texts that count more than the files on the disk with these paths.
+    changed: Vec<(PathBuf, String)>,
     /// Files in Verilog-A whose modules the components use.
     modules: Vec<PathBuf>,
     /// Disciplines with their domains.
@@ -396,6 +398,25 @@ impl Project {
         self.forget();
     }
 
+    /// Takes this text for a file in Scape below one of the directories, whether that
+    /// file is on the disk or not.
+    pub(super) fn change_text(&mut self, path: impl Into<PathBuf>, text: impl Into<String>) {
+        self.changed.push((path.into(), text.into()));
+        self.forget();
+    }
+
+    fn covered(&self, files: Files, libraries: &[PathBuf]) -> Files {
+        let roots = || self.paths.iter().chain(libraries);
+        let own = |own: &&(PathBuf, String)| roots().any(|root| own.0.starts_with(root));
+        let (old, new): (Vec<_>, Vec<_>) =
+            self.changed.iter().filter(own).partition(|(path, _)| path.is_file());
+        let name = |path: &Path| path.to_string_lossy().into_owned();
+        let files =
+            new.into_iter().fold(files, |files, (path, text)| files.source(name(path), text));
+        old.into_iter()
+            .fold(files, |files, (path, text)| files.with_text(&name(path), text).unwrap_or(files))
+    }
+
     /// Adds a simulation unit of FMI 2.0 or 3.0 as a component, which gets the
     /// given name or that of the file. It can be used alone or as a part of
     /// others. Its variables become inputs, outputs and parameters.
@@ -528,6 +549,7 @@ impl Project {
             .mechanics(self.words.clone());
         let files = self.paths.iter().chain(libraries).fold(files, Files::root);
         let files = self.texts.iter().fold(files, |files, (path, text)| files.source(path, text));
+        let files = self.covered(files, libraries);
         let units = self.units.iter().filter(|_| HERE);
         let files = units.fold(files, |files, unit| {
             // The place in messages.

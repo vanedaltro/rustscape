@@ -261,8 +261,9 @@ pub use mixed::{
     Edge, End, Link, MixedModel, MixedOptions, MixedSimulation, MixedSnapshot, Written,
 };
 pub use model_tests::{
-    CheckKind, Deviation, FileReport, ModelTest, ModelTests, TestCase, TestCheck, TestOptions,
-    TestReport, TestRun, TestSettings, TestStatus, TestText, find_tests, run_tests,
+    CheckKind, Deviation, FileReport, LimitAxis, ModelTest, ModelTests, StoredCurve, TestBench,
+    TestCase, TestCheck, TestCurve, TestFiles, TestOptions, TestReport, TestRun, TestSettings,
+    TestStatus, TestText, find_tests, run_tests,
 };
 pub use netlist::{Column, Computed, Netlist, Table, dialect};
 pub use optimise::{DesignSearch, DesignStudy, RunFunction};
