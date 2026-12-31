@@ -246,7 +246,7 @@ fn a_long_measurement_names_the_command() {
         r#"{"vary": ["slope"], "trials": [{"file": "v.csv", "columns": ["time = t", "v = v"]}]}"#;
     let answer = begin(&mut engine, WRONG, question);
     let own = &answer["messages"][0];
-    assert_eq!(own["code"], "too-many-values", "{answer}");
+    assert_eq!(own["code"], "too-large", "{answer}");
     assert!(own["help"].as_str().unwrap().contains("rustscape fit"));
 }
 

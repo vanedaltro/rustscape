@@ -531,7 +531,10 @@ impl FitView {
                         own.named = None;
                         let why = own.silent(cx);
                         let why = why.trim_end_matches('.');
-                        Some(format!("Nothing is known about the model. {why}. Close this view and open it to try again."))
+                        Some(format!(
+                            "Nothing is known about the model. {why}. Close this view and open \
+                             it to try again."
+                        ))
                     }
                 };
                 own.trouble = trouble.map(Into::into);

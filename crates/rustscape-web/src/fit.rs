@@ -142,7 +142,7 @@ impl Engine {
         let own = self.files.iter().find(|own| own.0 == file).map(|own| own.1.to_vec());
         own.ok_or_else(|| {
             let text = format!("the table `{file}` is not open");
-            Diagnostic::error("missing-file", text).into()
+            Diagnostic::error("invalid-request", text).into()
         })
     }
 
@@ -160,7 +160,7 @@ impl Engine {
             let text = format!("these are {count} measured values, and a page takes {MOST}");
             let help = "save the question, and use `rustscape fit MODEL --problem FILE`, which has \
                         no such limit, or measure less often";
-            return Err(Diagnostic::error("too-many-values", text).help(help).into());
+            return Err(Diagnostic::error("too-large", text).help(help).into());
         }
         let search = question.search(&FitOptions::default())?;
         let first = search.progress().values;
@@ -170,12 +170,15 @@ impl Engine {
             let mut computed = computed.into_iter();
             let all = trial.series.iter().map(move |own| {
                 let points = own.points.iter();
+                let times: Vec<f64> = points.clone().map(|own| own.time).collect();
+                let measured: Vec<f64> =
+                    points.clone().map(|point| own.show(point.measured)).collect();
                 json!({
                     "trial": trial.name,
                     "name": own.variable,
                     "unit": own.unit(),
-                    "times": points.clone().map(|own| own.time).collect::<Vec<_>>(),
-                    "measured": points.clone().map(|point| own.show(point.measured)).collect::<Vec<_>>(),
+                    "times": times,
+                    "measured": measured,
                     "used": points.map(|own| &own.used.name()[..1]).collect::<String>(),
                     "before": computed.next().map(|found| shown(own, &found))
                 })

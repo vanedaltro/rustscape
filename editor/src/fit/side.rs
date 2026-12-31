@@ -133,7 +133,8 @@ impl FitView {
             all.push(note("Reading the model and the tables", cx).into_any_element());
         }
         if self.gone {
-            let text = "The earlier answer is gone, because the text, the question or a table is another one now.";
+            let text = "The earlier answer is gone, because the text, the question or a table is \
+                        another one now.";
             all.push(note(text, cx).into_any_element());
         }
         all
@@ -230,10 +231,12 @@ impl FitView {
             all.push(div().pl_2().border_l_2().border_color(line).child(text).into_any_element());
         }
         all.insert(0, Self::lines(found));
+        let about = "As one step that undo takes back. The answer then is about the earlier text, \
+                     and goes.";
         let take = Button::new("fit-take")
             .small()
             .label("Take the values into the text")
-            .tooltip("As one step that undo takes back. The answer then is about the earlier text, and goes.")
+            .tooltip(about)
             .disabled(self.taking.is_busy())
             .on_click(pressed(cx, Box::new(|own, _, cx| own.write(cx))));
         all.push(h_flex().py_1().child(take).into_any_element());
