@@ -167,12 +167,18 @@ impl FitView {
     fn reading(
         &self,
         (trial, choice): (usize, &'static str),
-        found: &str,
+        (table, found): (&Table, &str),
         all: &[(&str, Value)],
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let given = self.trials.get(trial).and_then(|own| own.own.reading.get(choice));
-        let mut titles = vec![SharedString::from(format!("as found: {found}"))];
+        let is_asked = table.questions.iter().any(|own| own.choice == choice);
+        let found = match (&table.trouble, is_asked) {
+            (Some(_), _) => "not known".to_owned(),
+            (None, true) => "asked below".to_owned(),
+            (None, false) => format!("as found: {found}"),
+        };
+        let mut titles = vec![SharedString::from(found)];
         titles.extend(all.iter().map(|own| own.0.to_owned().into()));
         let now = given.map_or(titles[0].clone(), |given| {
             let known = all.iter().find(|own| {
@@ -218,16 +224,16 @@ impl FitView {
             known.map_or(own.to_owned(), |own| own.0.to_owned())
         };
         let separator =
-            self.reading((trial, "separator"), &found(&table.separator), &separators, cx);
+            self.reading((trial, "separator"), (table, &found(&table.separator)), &separators, cx);
         let decimals = [("point", json!(".")), ("comma", json!(","))];
         let found = if table.decimal == "," { "comma" } else { "point" };
-        let decimal = self.reading((trial, "decimal"), found, &decimals, cx);
+        let decimal = self.reading((trial, "decimal"), (table, found), &decimals, cx);
         let last = table.names_line.max(table.first_line).unwrap_or(1).min(LINES);
         let lines: Vec<String> = (1..=last).map(|own| format!("in line {own}")).collect();
         let mut names = vec![("none", json!(0))];
         names.extend(lines.iter().zip(1..).map(|(own, line)| (&**own, json!(line))));
         let found = table.names_line.map_or("none".to_owned(), |own| format!("in line {own}"));
-        let names = self.reading((trial, "names"), &found, &names, cx);
+        let names = self.reading((trial, "names"), (table, &found), &names, cx);
         let one = |title: &'static str, own: AnyElement| {
             h_flex().gap_1().child(note(title, cx)).child(own)
         };

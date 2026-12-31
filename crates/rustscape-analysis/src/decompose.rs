@@ -31,8 +31,8 @@ pub(crate) fn decompose(mut columns: Vec<Vec<f64>>) -> Decomposition {
                 }
                 settled = false;
                 let ratio = (bb - aa) / (2.0 * ab);
-                let tangent = ratio.signum() / (ratio.abs() + ratio.hypot(1.0));
-                let cosine = tangent.hypot(1.0).recip();
+                let tangent = ratio.signum() / (ratio.abs() + libm::hypot(ratio, 1.0));
+                let cosine = libm::hypot(tangent, 1.0).recip();
                 let sine = cosine * tangent;
                 turn(&mut columns, first, second, (cosine, sine));
                 turn(&mut right, first, second, (cosine, sine));

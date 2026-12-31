@@ -562,7 +562,7 @@ impl FitSearch {
                     let at = times.partition_point(|other| *other < time);
                     let computed = found.values[at][row];
                     result.errors.push((computed - measured) / scale);
-                    result.extent = result.extent.hypot(computed / scale);
+                    result.extent = libm::hypot(result.extent, computed / scale);
                     for (k, column) in result.columns.iter_mut().enumerate() {
                         column.push(found.slopes[at][(row, k)] / scale);
                     }
