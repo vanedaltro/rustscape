@@ -31,6 +31,7 @@ The text has all of this too: each part has its line below `components`, and eac
 - **Why:** choose a moment or a stretch of a curve, and ask [why the run did that](#why-a-curve-does-that).
 - **Faults:** for the selected part, [how it fails](faults.md), when, and how strongly. The curve with the fault is drawn beside the healthy one. This belongs to the window and does not change the text.
 - **Best design:** choose what may change, a goal and limits, and the editor [searches the best values](#the-best-design) and writes them into the text.
+- **Fit to measurements:** open a table, say what its columns are and which parameters are uncertain, and the editor [finds their values](#fit-to-measurements) and says how certain they are.
 - **Parts inside parts:** a double click opens a part that consists of others, or a mechanism. Parts of the library are only to look at; **Make my own copy** turns one into a component of yours, which the model then uses.
 
 The text is the model. It is an ordinary [Scape](language/reference.md) file, and the command line, the libraries and [other editors](editors.md) read it. The place of a block is kept in the comment of its line, as in `% Load at(2, 1) turn(90)`; no other file belongs to it. A diagram also shows some things that can only be changed in the text, such as loops and parts under conditions. Bodies and joints of a mechanism can be moved, turned and set in the diagram, but added, removed and connected only in the text.
@@ -84,6 +85,29 @@ With two goals, you get a curve of compromises: designs of which none is better 
 - **Take it into the text** writes all values of the design into the model, as one step for undo. An input has its value from outside and not from the text, and a part inside another part has a text of its own; the editor says so and changes nothing.
 
 The question belongs to the model: the browser keeps it, a link has it, and a file that you save becomes a `.zip` with it. **Save the question** gives it alone, for `rustscape optimise model.scape --problem model.json --stop "3 s"`. **File**, then **Open**, takes such a file, also without a model for the one that is open. It asks before it replaces a question that you did not save. Choices between parts with several values each are written in that file and not here, but the editor shows them and searches with them.
+
+## Fit to measurements
+
+**Fit**, in the line at the top, finds the values of parameters with which the model follows a measurement. It does the same as [`rustscape fit`](command-line.md#parameters-from-measurements), with the same answer and the same warnings; that page explains how tables are read and what an answer means. [A tutorial](tutorial/measurement.md) has a public measurement with which you can try it.
+
+1. **Open a table**: a text such as CSV. You can also drop it on the page, or choose **Paste** for cells of a spreadsheet. The measurement stays on your computer and [is sent nowhere](#privacy).
+2. Look at how it was understood: what separates the columns, what begins the decimals, where the names are, and for each column its lowest and highest value and its gaps. The menus change that. If something has two meanings, such as `1,234`, the editor asks and does not guess.
+3. Say what each column **is**: `time`, a variable that the model shall follow, or an input that takes its values from the table. Columns that you leave empty are not used. A button such as **surface?** is a proposal from the name of the column, and one such as **degC?** is a proposal for its unit; nothing is used before you press it. A unit that does not fit is refused beside its column. After **+-** you can say how large the errors of a measurement are, which matters if there are several.
+4. Below **Uncertain parameters**, add what the measurement shall tell. A range such as 1 to 100 K/W helps; without one, any value is allowed. **start at** says where the search begins, if that is not the value of the model.
+5. **Compare** shows the measurement and the model as it is, and **Fit** finds the parameters.
+
+**Spans and values** has what fewer tables need: when the run begins, spans that only check the answer or are left out, values that hold for this table alone, and texts that stand for gaps. With several tables, each one can be for the fit or **only for checking**.
+
+You see how often all runs were computed and the values so far. **End the fit** keeps them; if a single run takes long, a second click gives up without an answer. You can edit the text meanwhile, but a change ends the fit.
+
+The answer begins with the values and the interval of each. If the measurement does not determine a parameter, or if several hide each other, it names them. Below are the curves: points are measured values, rings are those that only check, and the two lines are the model before and after the fit. If what is left between the measurement and the model is not random, it has a picture of its own, since then the model is wrong in some way and the intervals are too narrow. The errors of the values for the fit and of those for checking are separate lines at the end.
+
+- **Take the values into the text** writes all of them into the model, in the units that they had there, as one step for undo. The answer then goes, because it was about the earlier text. The same happens after any other change of the model, the question or a table: no answer is shown for something that it does not belong to.
+- **Save the question** gives a file for `rustscape fit model.scape --problem question.json`, with the names of the tables but not their values. **Open a table** and **File**, then **Open**, take such a file too. If its tables have the same name in different folders, open a `.zip` with the question and the folders, since a browser does not say where a single file was.
+
+The question belongs to the model, as that for the best design: the browser keeps it, and a file that you save becomes a `.zip` with it. The tables are in neither. After a reload, the editor names those that you have to open again, and a pasted table can be saved as a file. A link has neither the question nor the table.
+
+The editor takes tables with up to 16 MB, shows the first 40 columns, and fits up to 100,000 measured values. For more, save the question and use the command, which has no such limits. The probability of the intervals is always 95 % here, and a fit uses the tolerances and the method from **Settings**. It uses no faults of parts that you have chosen.
 
 ## Radio circuits
 
@@ -159,7 +183,7 @@ In the diagram, the wheel moves the view, and with Ctrl it zooms. Dragging with 
 
 ## Files
 
-The menu **File** opens and saves models. A model of one component is a file that ends in `.scape`. One with components of your own, such as copies of parts, with CAD files or with a question for the best design is a `.zip` with all of them. You can also drop files on the page. **Examples** has models of each field, among them a [robot arm from a CAD file](cad.md#a-robot-to-begin-with). Results can be saved as comma-separated values.
+The menu **File** opens and saves models. A model of one component is a file that ends in `.scape`. One with components of your own, such as copies of parts, with CAD files or with a question for the best design or a fit is a `.zip` with all of them. You can also drop files on the page. **Examples** has models of each field, among them a [robot arm from a CAD file](cad.md#a-robot-to-begin-with). Results can be saved as comma-separated values.
 
 A browser keeps the last work of each tab by itself, so it is there again after a reload or a crash; the menu **File** lists earlier work. This is no replacement for a file: when the storage of the browser is full, the oldest work goes first, and deleting the data of the site deletes all of it. The program for the desktop does not keep anything by itself, but asks before it closes.
 
@@ -167,13 +191,13 @@ A **link** contains the whole model with its settings, so whoever has the link h
 
 ## Privacy
 
-The page and its engine run on your computer. The page asks only its own site for files, which are the program, its fonts and the packages; its rules for the browser forbid every other host. Your model is in none of these requests. A link has the model behind its `#`, a part of the address that browsers do not send. The work that the browser keeps stays in this browser. There are no accounts and no statistics. As with any page, the server that hosts it sees that somebody loaded it.
+The page and its engine run on your computer. The page asks only its own site for files, which are the program, its fonts and the packages; its rules for the browser forbid every other host. Your model is in none of these requests. A link has the model behind its `#`, a part of the address that browsers do not send. The work that the browser keeps stays in this browser. Tables with measurements are not even kept there: they are gone when you close or reload the page. There are no accounts and no statistics. As with any page, the server that hosts it sees that somebody loaded it.
 
 The program for the desktop contains the engine and all packages, and needs no network.
 
 ## Browsers, phones and screen readers
 
-The page needs WebGPU or WebGL 2, which current versions of Chrome, Firefox and Safari have. It loads about 5 MB for the editor and 3 MB for the engine, and only when you open it; no other page of the site loads any of it. The search for the best design and models with [bodies in water](multibody.md#bodies-in-water) need a larger engine with another 3 MB, which is loaded when you first open **Best design** or such a model. Questions about [radio circuits](#radio-circuits) have an engine of their own, also with 3 MB, which is loaded with the first **Compute** or the first wave for an input, and so do questions about [why a curve does something](#why-a-curve-does-that).
+The page needs WebGPU or WebGL 2, which current versions of Chrome, Firefox and Safari have. It loads about 5 MB for the editor and 3 MB for the engine, and only when you open it; no other page of the site loads any of it. The search for the best design and models with [bodies in water](multibody.md#bodies-in-water) need a larger engine with another 3 MB, which is loaded when you first open **Best design** or such a model. Questions about [radio circuits](#radio-circuits) have an engine of their own, also with 3 MB, which is loaded with the first **Compute** or the first wave for an input, and so do questions about [why a curve does something](#why-a-curve-does-that) and [fits to measurements](#fit-to-measurements).
 
 It is made for a computer with a mouse or a touchpad. On a phone, and in a window narrower than 700 pixels, it loads nothing large at first: it says that it needs more room, and offers the page with the text editor. You can still open it there. Of touch, only the questions about [a curve](#why-a-curve-does-that) were tried.
 
@@ -210,7 +234,7 @@ A workflow of the project builds the program for Linux, macOS and Windows, and l
 
 ## Limits
 
-- In a browser, a search for the best design computes one run at a time. The desktop program uses all processors and gives the same answer.
+- In a browser, a search for the best design computes one run at a time, and so does a fit. The desktop program uses all processors and gives the same answer.
 - Faults that you have chosen are not a part of that search. A search needs a model without mistakes, also at the values that the text has now.
 - Faults cannot be written into the text of the model from here.
 - While a run goes on, its motion cannot be played back; the accounts of energy and the messages come at its end.

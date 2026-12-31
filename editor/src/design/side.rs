@@ -232,7 +232,7 @@ impl DesignView {
                 .small()
                 .label("Take it into the text")
                 .tooltip("Writes the values into the model, as one step that undo takes back")
-                .disabled(self.taking.is_some())
+                .disabled(self.taking.is_busy())
                 .on_click(cx.listener(|own, _, _, cx| own.write(cx))),
         )
     }

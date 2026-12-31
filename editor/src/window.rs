@@ -20,6 +20,7 @@ use crate::diagram::{Chosen, DiagramView};
 use crate::document::{Document, File, News, Shapes};
 use crate::engine::{Message, Plan, Wish};
 use crate::faults::{Faults, part};
+use crate::fit::{self, FitView};
 use crate::inputs::{Given, Inputs};
 use crate::palette::{Palette, Picked};
 use crate::parameters::{Parameters, Wanted};
@@ -54,6 +55,8 @@ enum Wait {
     Run,
     Search,
     Radio,
+    /// A fit, or only the curves of the model and of a measurement.
+    Fit(bool),
     Save,
     #[cfg(any(test, target_family = "wasm"))]
     Share,
@@ -65,7 +68,7 @@ impl Wait {
         match self {
             Self::Run => "run",
             Self::Search => "searched",
-            Self::Radio => "computed",
+            Self::Radio | Self::Fit(_) => "computed",
             Self::Save => "saved",
             #[cfg(any(test, target_family = "wasm"))]
             Self::Share => "linked",
@@ -142,6 +145,10 @@ pub struct Shell {
     asked: String,
     /// Radio circuits, which can be in place of the diagram too.
     radio: Entity<RadioView>,
+    /// Fits to measurements, in place of the diagram in the same way.
+    fit: Entity<FitView>,
+    /// What marks the question for it that is in a file.
+    measured: u64,
     /// The design whose values the last run had in place of those in the text.
     tries: Option<SharedString>,
     _heard: Vec<Subscription>,
@@ -176,6 +183,12 @@ impl Shell {
     #[cfg(test)]
     pub fn radio(&self) -> &Entity<RadioView> {
         &self.radio
+    }
+
+    /// The view of fits to measurements.
+    #[cfg(test)]
+    pub fn fit(&self) -> &Entity<FitView> {
+        &self.fit
     }
 
     #[cfg(test)]
@@ -235,10 +248,10 @@ impl Shell {
             Parameters::new(document, diagram, catalogue, faults.clone(), window, cx)
         });
         let parts = cx.new(|cx| PartsView::new(document.clone(), window, cx));
-        let question = work.settings.get(design::KEY).map_or("", String::as_str);
         let views = (document.clone(), settings.clone(), faults.clone());
-        let (design, asked, wrong) = Self::designs(question, views, window, cx);
+        let (design, asked, wrong) = Self::designs(&work.settings, views, window, cx);
         let radio = Self::radios(&work.settings, document.clone(), window, cx);
+        let (fit, measured, unread) = Self::fits(&work.settings, &document, &settings, window, cx);
         let sides = Which::BOTH
             .map(|_| Side { runner: cx.new(|_| Runner::default()), messages: Vec::new() });
         let inputs = cx.new(|_| Inputs::default());
@@ -265,7 +278,7 @@ impl Shell {
         ];
         heard.extend(Self::hear_runs(&sides, window, cx));
         heard.extend(Self::hear_views(&parts, &design, window, cx));
-        heard.extend(Self::hear_answers(&radio, &results, cx));
+        heard.extend(Self::hear_answers(&radio, &results, &fit, window, cx));
         Self {
             diagram,
             document,
@@ -280,7 +293,7 @@ impl Shell {
             sides,
             compares: false,
             waits: None,
-            said: wrong.or_else(|| kept.said(&lost)),
+            said: wrong.or(unread).or_else(|| kept.said(&lost)),
             ran: Vec::new(),
             examples: Vec::new(),
             opening: None,
@@ -293,6 +306,8 @@ impl Shell {
             design,
             asked,
             radio,
+            fit,
+            measured,
             tries: None,
             _heard: heard,
         }
@@ -323,12 +338,13 @@ impl Shell {
     /// The view of the best design with the question that belongs to the model, what
     /// the file of the model has of it, and why it cannot be read.
     fn designs(
-        question: &str,
+        own: &crate::work::Settings,
         (document, settings, faults): (Entity<Document>, Entity<Settings>, Entity<Faults>),
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> (Entity<DesignView>, String, Option<SharedString>) {
         let design = cx.new(|cx| DesignView::new(document, settings, faults, cx));
+        let question = own.get(design::KEY).map_or("", String::as_str);
         let taken = design.update(cx, |own, cx| own.take(question, window, cx));
         let asked = design.read(cx).mark(cx);
         (design, asked, taken.err().map(Into::into))
@@ -346,6 +362,22 @@ impl Shell {
             radio.update(cx, |view, cx| view.take(own, window, cx));
         }
         radio
+    }
+
+    /// The view of fits with the question that belongs to the model, what marks it, and
+    /// why it cannot be read.
+    fn fits(
+        settings: &crate::work::Settings,
+        document: &Entity<Document>,
+        own: &Entity<Settings>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (Entity<FitView>, u64, Option<SharedString>) {
+        let fit = cx.new(|cx| FitView::new(document.clone(), own.clone(), window, cx));
+        let question = settings.get(fit::KEY).map_or("", String::as_str);
+        let taken = fit.update(cx, |own, cx| own.take(question, window, cx));
+        let mark = fit.read(cx).mark();
+        (fit, mark, taken.err().map(Into::into))
     }
 
     /// Hears the views that can be in place of the diagram.
@@ -369,13 +401,19 @@ impl Shell {
     fn hear_answers(
         radio: &Entity<RadioView>,
         results: &Entity<ResultsView>,
+        fit: &Entity<FitView>,
+        window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> [Subscription; 3] {
+    ) -> [Subscription; 5] {
         let why = results.read(cx).why().clone();
         [
             cx.observe(radio, |_, _, cx| cx.notify()),
             cx.subscribe(radio, |own, _, wish, cx| own.hear_radio(wish, cx)),
             cx.subscribe(&why, |own, _, wish, cx| own.hear_why(wish, cx)),
+            cx.observe(fit, |_, _, cx| cx.notify()),
+            cx.subscribe_in(fit, window, |own, _, wish, window, cx| {
+                own.hear_fit(wish, window, cx);
+            }),
         ]
     }
 
@@ -465,6 +503,44 @@ impl Shell {
         self.radio.update(cx, RadioView::compute);
     }
 
+    /// Does what somebody wants who fits a model to measurements.
+    fn hear_fit(&mut self, wish: &fit::Wish, window: &mut Window, cx: &mut Context<Self>) {
+        match wish {
+            fit::Wish::Say(said) => self.said = Some(said.clone()),
+            fit::Wish::Changed => self.keep(cx),
+            fit::Wish::Begin(finds) => {
+                // A value whose field was not left yet belongs to the model too.
+                self.commit(cx);
+                if self.document.read(cx).is_changing() {
+                    self.waits = Some(Wait::Fit(*finds));
+                    self.said = Some("Waiting for the last change".into());
+                } else {
+                    self.fit_to(*finds, cx);
+                }
+            }
+            fit::Wish::Save(text) => {
+                let name = format!("{}-fit.json", self.document.read(cx).name());
+                Self::give(&name, "application/json", text.clone().into_bytes(), cx);
+            }
+            fit::Wish::Table(name, bytes) => Self::give(name, "text/csv", bytes.clone(), cx),
+            fit::Wish::Choose => Self::choose_files(window, cx),
+        }
+        cx.notify();
+    }
+
+    fn fit_to(&mut self, finds: bool, cx: &mut Context<Self>) {
+        (self.waits, self.said) = (None, None);
+        self.fit.update(cx, |own, cx| own.begin(finds, cx));
+    }
+
+    /// Shows fits to measurements in place of the diagram, or no longer.
+    fn look_at_fit(&mut self, open: bool, cx: &mut Context<Self>) {
+        if open {
+            self.show_diagram(cx);
+        }
+        self.fit.update(cx, |own, cx| own.show(open, cx));
+    }
+
     /// Shows the search for the best design in place of the diagram, or no longer.
     fn look_for_design(&mut self, open: bool, cx: &mut Context<Self>) {
         if open {
@@ -491,6 +567,9 @@ impl Shell {
         }
         if self.radio.read(cx).is_open() {
             self.radio.update(cx, |own, cx| own.show(false, cx));
+        }
+        if self.fit.read(cx).is_open() {
+            self.fit.update(cx, |own, cx| own.show(false, cx));
         }
     }
 
@@ -580,6 +659,7 @@ impl Shell {
             Some(Wait::Run) => self.start(cx),
             Some(Wait::Search) => self.search(cx),
             Some(Wait::Radio) => self.compute(cx),
+            Some(Wait::Fit(finds)) => self.fit_to(finds, cx),
             Some(Wait::Save) => self.save_model(cx),
             #[cfg(any(test, target_family = "wasm"))]
             Some(Wait::Share) => self.share(cx),
@@ -997,6 +1077,8 @@ impl Shell {
         let design = self.design.read(cx);
         let (designs, searches) = (design.is_open(), design.is_searching());
         let radios = self.radio.read(cx).is_open();
+        let fit = self.fit.read(cx);
+        let (fits, fitting) = (fit.is_open(), fit.is_fitting());
         let button = |id: &'static str, title: &'static str, open: bool| {
             Button::new(id).ghost().small().label(title).selected(open)
         };
@@ -1008,6 +1090,9 @@ impl Shell {
             button("radio", "Radio", radios)
                 .tooltip("S-parameters on a Smith chart, and spectra of states that repeat")
                 .on_click(cx.listener(move |own, _, _, cx| own.look_at_radio(!radios, cx))),
+            button("fit", if fitting { "Fitting" } else { "Fit" }, fits)
+                .tooltip("Finds the parameters with which the model follows a measurement")
+                .on_click(cx.listener(move |own, _, _, cx| own.look_at_fit(!fits, cx))),
         ]
     }
 
@@ -1129,6 +1214,8 @@ impl Render for Shell {
             h_resizable("upper-design").child(left).child(middle.child(self.design.clone()))
         } else if self.radio.read(cx).is_open() {
             h_resizable("upper-radio").child(left).child(middle.child(self.radio.clone()))
+        } else if self.fit.read(cx).is_open() {
+            h_resizable("upper-fit").child(left).child(middle.child(self.fit.clone()))
         } else {
             h_resizable("upper")
                 .child(left)

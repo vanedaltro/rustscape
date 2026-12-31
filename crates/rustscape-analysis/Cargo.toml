@@ -14,13 +14,13 @@ exclude.workspace = true
 [features]
 # Waves between the ports of a radio circuit. Without it, engines for the pages
 # stay as small as they are.
-rf = ["dep:libm"]
+rf = []
 # Means from a time on, cases with weights and models of their own: what a year at
 # a site needs. The engines for the pages do without it for the same reason.
 site = []
 
 [dependencies]
-libm = { workspace = true, optional = true }
+libm.workspace = true
 rustscape-compile.workspace = true
 rustscape-ir.workspace = true
 rustscape-solve.workspace = true

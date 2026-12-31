@@ -4,8 +4,8 @@ Needs `cargo xtask site editor` and Playwright with the browsers:
 python editor/check/page.py [FOLDER [BROWSER ...]], where FOLDER gets pictures
 and BROWSER is chromium, webgpu (Chromium with it), firefox or webkit. With
 SITE=target/site it uses the editor of the whole site, and with
-RUSTSCAPE_COMMAND=target/release/rustscape it compares a search, radio circuits and
-explanations with that program.
+RUSTSCAPE_COMMAND=target/release/rustscape it compares a search, fits, radio
+circuits and explanations with that program.
 CHECKS="motion water" does only the checks with these names.
 """
 
@@ -273,7 +273,7 @@ class Visit:
           const done = new Set(seen.heard.filter((own) => own.kind === 'answer').map((own) => own.id));
           const open = seen.said.map((own, at) => [own, at]).filter(([own]) => own.do === 'ask' && !done.has(own.id)
             // One about a radio circuit or a run says nothing about the text, and has no answer if somebody gave up.
-            && !['radio', 'why'].includes(JSON.parse(own.request).do));
+            && !['radio', 'why', 'fit'].includes(JSON.parse(own.request).do));
           return open.every(([own, at]) => at >= before && own.request.includes('"catalogue"'));
         }""", self.page.evaluate("seen.said.length"), 120)
 
@@ -1498,7 +1498,7 @@ def files(visit):
     }""", [CHAMBER])
     visit.leave()
     visit.reads(CHAMBER.__eq__)
-    visit.give({"notes.txt": b"no model"})
+    visit.give({"notes.doc": b"no model"})
     visit.picture("w6-no-model")
     assert visit.text() == CHAMBER
     mouse.click(*FILE)
@@ -1905,6 +1905,295 @@ def compare(question, said):
         done = subprocess.run([ROOT / command, "optimise", "positioner.scape", *more], cwd=folder, capture_output=True, text=True)
     assert done.stdout.strip() == said.strip(), (done.stderr, done.stdout, said)
     return ", and is the same with the command line"
+
+
+# The view of fits: its button, and what is always at the same place in it.
+FIT, PASTE, BEGIN_FIT, COMPARE_FIT, END_FIT, SAVE_FIT = (966, 22), (906, 68), (961, 68), (1018, 68), (1107, 68), (1293, 68)
+# In a view with one table and no answer: what its columns are, and the button for a parameter.
+FIRST_COLUMN, SECOND_COLUMN, THIRD_COLUMN, THIRD_UNIT, ADD_UNKNOWN = (900, 202), (900, 256), (900, 310), (1365, 310), (1380, 346)
+# The lowest value of the first parameter then, and the button below a pasted table.
+LOWEST_VALUE, READ_IT = (720, 398), (660, 208)
+# With an answer of one parameter and one warning, and the answer to what `1,234` is.
+TAKE_FIT, COMMA = (1122, 211), (676, 206)
+LOADS_FIT = "/run/fit.wasm"
+# Its temperature never comes to rest, so what is left of the measurement has a pattern.
+WRONG = """component cooling
+  parameters
+    rate = {0.01, 'K/s'};
+  end
+  variables
+    surface = {value = {43.6, 'degC'}, priority = priority.high};
+  end
+  equations
+    der(surface) == -rate;
+  end
+end
+"""
+# It needs so many steps that somebody can end its fit.
+SLOW = """component slow
+  parameters
+    rate = {1e4, '1/s'};
+  end
+  variables
+    x = {value = 1, priority = priority.high};
+    y = {value = 0, priority = priority.high};
+  end
+  equations
+    der(x) == rate*y;
+    der(y) == -rate*x;
+  end
+end
+"""
+
+
+class Fit:
+    """Questions about measurements, as somebody opens them and presses the buttons."""
+
+    def __init__(self, visit):
+        self.visit, self.page, self.compared = visit, visit.page, 0
+
+    def acts(self, act):
+        return [own for own in self.visit.answers("fit") if own[0]["action"]["act"] == act]
+
+    def wait(self, right, why, seconds=120):
+        end = time.perf_counter() + seconds
+        while not right():
+            assert time.perf_counter() < end, why
+            self.page.wait_for_timeout(100)
+
+    def ends(self):
+        """The answers of fits that came to their end, and the reasons of those that have none."""
+        steps = [own for own in self.visit.answers("fit") if own[0]["action"]["act"] in ("begin", "advance", "finish")]
+        return [own[1] for own in steps if own[1].get("done") or not own[1]["ok"]]
+
+    def question(self):
+        """The question as it was checked last."""
+        asked = self.acts("check")
+        return json.loads(asked[-1][0]["action"]["question"]) if asked else {}
+
+    def open(self, files, wanted):
+        """Opens files, and waits until the question is checked."""
+        self.visit.give({name: own if isinstance(own, bytes) else own.encode() for name, own in files.items()})
+        self.page.wait_for_timeout(1200)
+        texts = [own for name, own in files.items() if name.endswith(".scape")]
+        if any(name.endswith((".scape", ".json")) for name in files) and self.asks():
+            self.visit.leave()
+        if texts:
+            self.visit.reads(texts[0].__eq__)
+        self.wait(lambda: self.question().get("trials") == wanted["trials"], "the question is not checked")
+
+    def asks(self):
+        """Whether the editor asks if changes may go: the window is darker then."""
+        script, given = pixels(self.visit.shot(), {"x": 1300, "y": 700, "width": 1, "height": 1})
+        return max(map(int, next(iter(self.page.evaluate(script, given))).split(","))) < 245
+
+    def begin(self, name=None):
+        """Fits, and gives the answer."""
+        count, steps = len(self.ends()), len(self.acts("begin"))
+        self.page.mouse.click(*BEGIN_FIT)
+        self.wait(lambda: len(self.acts("begin")) > steps, "no fit began")
+        self.wait(lambda: len(self.ends()) > count, "a fit has no end")
+        if name:
+            self.visit.picture(name)
+        return self.ends()[-1]
+
+    def same(self, name, model, tables, answer):
+        """Compares an answer with the command line, whose numbers have the same bits."""
+        command = os.environ.get("RUSTSCAPE_COMMAND")
+        if not command:
+            return
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, f"{name}.scape").write_text(model)
+            Path(folder, "question.json").write_text(self.acts("begin")[-1][0]["action"]["question"])
+            for file, own in tables.items():
+                Path(folder, file).write_bytes(own if isinstance(own, bytes) else own.encode())
+            both = []
+            for form in ("json", "text"):
+                more = ["--problem", "question.json", "--format", form]
+                done = subprocess.run([ROOT / command, "fit", f"{name}.scape", *more], cwd=folder, capture_output=True, text=True)
+                both.append(done.stdout.strip())
+        assert both == [answer["answer"].strip(), answer["text"].strip()], (done.stderr, both, answer)
+        warnings = [own["message"] for own in json.loads(both[0])["notes"]]
+        assert warnings == [own["text"] for own in answer["messages"]], (warnings, answer["messages"])
+        self.compared += 1
+
+
+def fit(visit):
+    """Fits models to measurements: a table read by hand, four answers as the command has them, and what can go wrong."""
+    page, own = visit.page, Fit(visit)
+    mouse, keys = page.mouse, page.keyboard
+    tutorial = ROOT / "docs/tutorial/measurement"
+    cooling, rest = ((tutorial / name).read_text() for name in ("cooling.scape", "rest.json"))
+    cells = {f"cell-{k}.csv": (tutorial / f"cell-{k}.csv").read_bytes() for k in (2, 3, 4)}
+    guide = (ROOT / "docs/command-line.md").read_text().split("## Parameters from measurements")[1]
+    table = guide.split("```csv\n")[1].split("```")[0]
+    tea = guide.split("```scape\n")[1].split("```")[0]
+    loaded = lambda: any(one.endswith(LOADS_FIT) for one in visit.requests)
+
+    # A table with decimal commas, a gap and a measured input. Somebody says with the keys what its columns are.
+    enter(visit)
+    visit.give({"tea.scape": tea.encode()})
+    visit.reads(tea.__eq__)
+    assert not loaded(), "nobody needs the engine for fits yet"
+    visit.give({"measured.csv": table.encode()})
+    own.wait(lambda: own.acts("tables"), "the table was not read")
+    found = own.acts("tables")[-1][1]["tables"][0]
+    assert (found["separator"], found["decimal"], found["rows"], found["columns"][1]["missing"]) == (";", ",", 11, 1), found
+    page.wait_for_timeout(500)
+    visit.picture("m1-table")
+    for place, name in ((FIRST_COLUMN, "time"), (SECOND_COLUMN, "T"), (THIRD_COLUMN, "room")):
+        mouse.click(*place)
+        keys.type(name)
+        page.wait_for_timeout(200)
+    keys.press("Tab")
+    keys.type("degC")
+    own.wait(lambda: own.acts("check") and own.acts("check")[-1][1]["trials"] == [{"columns": [None] * 3, "rest": None}], "the columns have mistakes")
+    page.wait_for_timeout(300)
+    mouse.click(*ADD_UNKNOWN)
+    page.wait_for_timeout(200)
+    keys.type("ta")
+    page.wait_for_timeout(300)
+    visit.picture("m2-names")
+    keys.press("Enter")
+    page.wait_for_timeout(300)
+    mouse.click(*LOWEST_VALUE)
+    keys.type("1")
+    keys.press("Tab")
+    keys.type("60")
+    trial = {"file": "measured.csv", "columns": ["time = Zeit", "T = Tee", "room = Raum in degC"]}
+    wanted = {"vary": ["tau = 1 .. 60 min"], "trials": [trial]}
+    own.wait(lambda: own.question() == wanted, f"another question: {own.question()}", 20)
+    assert own.acts("check")[-1][1]["trials"] == [{"columns": [None] * 3, "rest": None}], own.acts("check")[-1]
+    # First only the curves of the model as it is, which nobody fits.
+    mouse.click(*COMPARE_FIT)
+    own.wait(lambda: own.acts("drop"), "nothing was compared")
+    begun = own.acts("begin")[-1][1]
+    assert begun["series"][0]["before"][0] == 90 and begun["failed"] is None and not own.acts("advance"), begun
+    visit.picture("m3-compared")
+    answer = own.begin("m3-tea")
+    own.same("tea", tea, {"measured.csv": table}, answer)
+    assert "1 missing" in answer["text"], answer["text"]
+
+    # The question of the tutorial with its public measurement. Values go into the text and back.
+    question = json.loads(rest)
+    wanted = {**question, "trials": [{k: v for k, v in one.items() if v != "fit"} for one in question["trials"]]}
+    own.open({"cooling.scape": cooling, "rest.json": rest, **cells}, wanted)
+    answer = own.begin("m4-cells")
+    own.same("cooling", cooling, cells, answer)
+    assert answer["patterns"] == [True, False, False] and answer["text"].strip() in (ROOT / "docs/tutorial/measurement.md").read_text(), answer["text"]
+    mouse.click(*THEME)
+    visit.picture("m5-cells-dark")
+    page.set_viewport_size({"width": 1000, "height": 640})
+    visit.picture("m6-small-dark")
+    page.set_viewport_size({"width": 390, "height": 800})
+    visit.picture("m6-telephone-dark")
+    page.set_viewport_size(SIZE)
+    page.wait_for_timeout(300)
+    mouse.click(*THEME)
+    mouse.click(*TAKE_FIT)
+    value = answer["values"][0]["value"]
+    taken = cooling.replace("{5, 'K/W'}", f"{{{value!r}, 'K/W'}}")
+    visit.reads(taken.__eq__)
+    visit.picture("m7-taken")
+    mouse.click(*TEXT)
+    keys.press("ControlOrMeta+z")
+    visit.reads(cooling.__eq__)
+
+    # The question can be saved. The tables are in no file and not in what the page keeps.
+    with page.expect_download() as wait_for:
+        mouse.click(*SAVE_FIT)
+    assert json.loads(Path(wait_for.value.path()).read_text()) == wanted
+    name, both = visit.saved()
+    with zipfile.ZipFile(io.BytesIO(both)) as packed:
+        assert name == "cooling.zip" and sorted(packed.namelist()) == ["cooling-fit.json", "cooling.scape"], packed.namelist()
+    kept = "Object.values(localStorage).join()"
+    visit.until(f"/saved[^a-z]*true/.test({kept})")
+    assert "Seegrid" not in page.evaluate(kept) and "0.16998" not in page.evaluate(kept), "measurements are kept"
+    page.reload()
+    visit.drawn()
+    mouse.click(*FIT)
+    page.wait_for_timeout(1000)
+    visit.picture("m8-not-open")
+    visit.give(cells)
+    own.wait(lambda: own.question() == wanted, "the question is gone")
+    assert own.begin()["answer"] == answer["answer"], "the same question has the same answer"
+
+    # Two parameters of which only the product is known, and a model that is wrong.
+    trial = wanted["trials"][0]
+    hidden = {"vary": ["R = 1 .. 100 K/W", "C = 10 .. 500 J/K", "start = 30 .. 50 degC"], "trials": [{k: trial[k] for k in ("file", "columns")}]}
+    own.open({"cooling.scape": cooling, "hidden.json": json.dumps(hidden), "cell-2.csv": cells["cell-2.csv"]}, hidden)
+    answer = own.begin("m9-hidden")
+    own.same("cooling", cooling, cells, answer)
+    assert "R and C hide each other" in answer["text"], answer["text"]
+    wrong = {"vary": ["rate"], "trials": [{"file": "cell-2.csv", "columns": trial["columns"][:2]}]}
+    own.open({"cooling.scape": WRONG, "wrong.json": json.dumps(wrong), "cell-2.csv": cells["cell-2.csv"]}, wrong)
+    answer = own.begin("m10-wrong")
+    own.same("cooling", WRONG, cells, answer)
+    assert answer["patterns"] == [True], answer
+
+    # What has two meanings is asked, and damaged files have a reason.
+    page.reload()
+    visit.drawn()
+    visit.give({"empty.scape": b"component empty\nend\n"})
+    if own.asks():
+        visit.leave()
+    visit.reads("component empty\nend\n".__eq__)
+    count = len(own.acts("tables"))
+    visit.give({"two.csv": b"t [s];x\n0;1,234\n1;2,345\n"})
+    own.wait(lambda: len(own.acts("tables")) > count, "the table was not read")
+    assert own.acts("tables")[-1][1]["tables"][0]["questions"][0]["choice"] == "decimal"
+    page.wait_for_timeout(500)
+    visit.picture("m11-asked")
+    mouse.click(*COMMA)
+    own.wait(lambda: json.loads(own.acts("tables")[-1][0]["action"]["question"])["trials"][0].get("reading") == {"decimal": ","}, "no answer was taken")
+    assert not own.acts("tables")[-1][1]["tables"][0]["questions"]
+    dice = random.Random(5)
+    damaged = {"nothing.csv": b"", "noise.csv": dice.randbytes(3000), "half.csv": cells["cell-2.csv"][:-9] + b'"', "wide.csv": b"1," * 3000, "zeros.csv": bytes(500)}
+    visit.give(damaged)
+    own.wait(lambda: len(own.acts("tables")[-1][1].get("tables", [])) == 6, "damaged tables were not read")
+    page.wait_for_timeout(500)
+    visit.picture("m12-damaged")
+
+    # Cells of a spreadsheet that somebody pastes. Then a fit that takes long: its end, and giving up.
+    page.reload()
+    visit.drawn()
+    visit.give({"slow.scape": SLOW.encode()})
+    page.wait_for_timeout(1200)
+    if own.asks():
+        visit.leave()
+    visit.reads(SLOW.__eq__)
+    # A click before the view is drawn meets nothing, and the first engine for fits takes its time.
+    mouse.click(*FIT)
+    own.wait(lambda: own.acts("names"), "nobody knows the names of the model")
+    page.wait_for_timeout(500)
+    field = {"x": 640, "y": 100, "width": 600, "height": 80}
+    before = visit.shot(clip=field)
+    mouse.click(*PASTE)
+    own.wait(lambda: visit.shot(clip=field) != before, "there is no field for a table")
+    keys.insert_text("time [s]\tx\n0\t1\n1\t0.5\n2\t0.4\n3\t0.2\n")
+    visit.picture("m13-pasted")
+    mouse.click(*READ_IT)
+    own.wait(lambda: own.acts("tables"), "the pasted table was not read")
+    slow = {"vary": ["rate = 1e3 .. 1e5 1/s"], "trials": [{"file": "pasted.csv", "columns": ["time = time", "x = x"]}]}
+    own.open({"slow.json": json.dumps(slow)}, slow)
+    begun = len(own.acts("begin"))
+    mouse.click(*BEGIN_FIT)
+    own.wait(lambda: len(own.acts("begin")) > begun, "no fit began", 240)
+    page.wait_for_timeout(300)
+    visit.picture("m14-goes-on")
+    mouse.click(*END_FIT)
+    own.wait(lambda: own.ends() or own.acts("finish"), "a fit cannot be ended", 240)
+    visit.picture("m15-ended")
+    count = len(own.ends())
+    mouse.click(*BEGIN_FIT)
+    page.wait_for_timeout(500)
+    mouse.click(*END_FIT)
+    mouse.click(*END_FIT)
+    page.wait_for_timeout(1500)
+    assert len(own.ends()) == count, "the fit was given up"
+    visit.picture("m16-given-up")
+    said = f", {own.compared} answers as the command line has them" if own.compared else ""
+    print(f"  measurements have their parameters{said}")
 
 
 # The view of radio circuits: its button, its two pages, and what is at the same places in both.
@@ -2583,7 +2872,7 @@ def main():
         for name in sys.argv[2:] or ["chromium", "webgpu", "firefox", "webkit"]:
             browser = launch(playwright, name)
             print(f"{name} {browser.version}")
-            works = (loading, replaced, parts, files, storage, link, cad, robot, design, radio, spectrum, why, why_touched, runs, motion, water, sea, sea_page, live, build, fields, lambda own: help_with_text(own, first), lambda own: check(own, first), without_graphics, with_failures)
+            works = (loading, replaced, parts, files, storage, link, cad, robot, design, fit, radio, spectrum, why, why_touched, runs, motion, water, sea, sea_page, live, build, fields, lambda own: help_with_text(own, first), lambda own: check(own, first), without_graphics, with_failures)
             wanted = os.environ.get("CHECKS", "").split()
             for work in works:
                 if wanted and work.__name__ not in wanted:
@@ -2607,6 +2896,9 @@ def main():
                     wrong += 1
                 if work not in (why, why_touched) and any(own.endswith(LOADS_WHY) for own in visit.requests):
                     print("  the engine for explanations was loaded, and nobody asked for one")
+                    wrong += 1
+                if work is not fit and any(own.endswith(LOADS_FIT) for own in visit.requests):
+                    print("  the engine for fits was loaded, and nobody asked for one")
                     wrong += 1
                 for own in (*visit.trouble, *(f"request: {own}" for own in foreign)):
                     print(f"  {own}")

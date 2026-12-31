@@ -147,7 +147,7 @@ impl Trial {
             return Err("the window has another model than the file".to_owned());
         }
         let (_, _, now) =
-            Work::packed(&now, &shapes, "").ok_or("the model is too large for a file")?;
+            Work::packed(&now, &shapes, ["", ""]).ok_or("the model is too large for a file")?;
         let place = |own: std::io::Error| format!("{}: {own}", self.copy.display());
         std::fs::write(&self.copy, now).map_err(place)?;
         report.push(format!("tried in {:.1} s", begin.elapsed().as_secs_f64()));

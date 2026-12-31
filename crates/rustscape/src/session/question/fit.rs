@@ -2,6 +2,7 @@
 
 mod answer;
 mod chance;
+mod check;
 mod trial;
 
 use std::collections::BTreeMap;
@@ -13,13 +14,14 @@ use super::{Names, Read, Scale, badly_written, wrong};
 use crate::analysis::{DesignValues, FitOptions, FitProgress, Measurement, Pattern, Unknown};
 use crate::compiler::InputDerivative;
 use crate::session::{
-    CompileOptions, Error, Fit, MeasuredTable, Model, Options, Outcome, Simulation, TableReading,
-    fit_with,
+    CompileOptions, Error, Fit, FitSearch, MeasuredTable, Model, Options, Outcome, Simulation,
+    TableReading, quantity,
 };
 use crate::{Diagnostic, VariableKind};
 
 #[cfg(feature = "site")]
 pub(in crate::session) use chance::of_ratio as chance_of_ratio;
+pub use check::{FitChecks, TrialChecks};
 pub use trial::{FitInput, FitPoint, FitSeries, FitTrial, PointUse};
 
 /// A file with measurements and what to do with it, as texts.
@@ -399,6 +401,21 @@ impl FitQuestion {
         self.scales[position].show(value)
     }
 
+    /// A value of a parameter in another unit, such as the one that a text has.
+    ///
+    /// # Errors
+    ///
+    /// Fails if this is no unit, or one of another dimension.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no parameter with this position.
+    pub fn parameter_in(&self, position: usize, value: f64, unit: &str) -> Outcome<f64> {
+        let own = quantity::parse(&self.scales[position].unit)?;
+        let name = &self.unknowns[position].name;
+        Ok(quantity::from_si(name, &own, value, Some(unit))?)
+    }
+
     /// The trials with what was measured.
     #[must_use]
     pub fn trials(&self) -> &[FitTrial] {
@@ -415,7 +432,7 @@ impl FitQuestion {
     }
 
     /// Like [`fit`](Self::fit), but tells after each computation of all runs how far the
-    /// search has come, as [`fit_with`] does.
+    /// search has come, as [`crate::session::fit_with`] does.
     ///
     /// # Errors
     ///
@@ -425,24 +442,62 @@ impl FitQuestion {
         options: &FitOptions,
         report: &mut dyn FnMut(&FitProgress) -> ControlFlow<()>,
     ) -> Outcome<FoundFit> {
-        // The position in the question of each trial and measurement of the fit.
-        let mut places = Vec::new();
-        let mut given: Vec<(&Simulation, Vec<Measurement>)> = Vec::new();
-        for (k, trial) in self.trials.iter().enumerate() {
-            let own: Vec<(usize, Measurement)> = trial.measurements().collect();
-            if !own.is_empty() {
-                places.push((k, own.iter().map(|(series, _)| *series).collect::<Vec<_>>()));
-                given.push((&trial.run, own.into_iter().map(|(_, own)| own).collect()));
+        let mut search = self.search(options)?;
+        while search.advance()? {
+            if report(&search.progress()).is_break() {
+                break;
             }
         }
-        let fit = fit_with(&given, &self.unknowns, options, report)?;
+        Ok(self.found(search.finish()?, options.confidence))
+    }
+
+    /// The same search in steps. What it finds becomes an answer with
+    /// [`found`](Self::found).
+    ///
+    /// # Errors
+    ///
+    /// Fails if something is not valid.
+    pub fn search(&self, options: &FitOptions) -> Outcome<FitSearch> {
+        let given: Vec<(&Simulation, Vec<Measurement>)> = (self.trials.iter())
+            .map(|trial| (&trial.run, trial.measurements().map(|(_, own)| own).collect()))
+            .filter(|(_, own): &(_, Vec<_>)| !own.is_empty())
+            .collect();
+        FitSearch::new(&given, &self.unknowns, options)
+    }
+
+    /// What the model computes in a trial with some values of the parameters, in SI units
+    /// and in the order of the question. Parameters without one stay as the model has them.
+    /// What is not random or fails the check is known only in the [answer](Self::found).
+    ///
+    /// # Errors
+    ///
+    /// Fails if the run fails.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no trial with this position.
+    pub fn compute(&self, trial: usize, values: &[f64]) -> Outcome<Vec<FittedSeries>> {
+        let names = self.unknowns.iter().map(|own| &*own.name);
+        compute(&self.trials[trial], names.zip(values.iter().copied()))
+    }
+
+    /// The answer that belongs to what a [search](Self::search) for this question has
+    /// found. `confidence` is that of its options.
+    #[must_use]
+    pub fn found(&self, fit: Fit, confidence: f64) -> FoundFit {
+        // The position in the question of each trial and measurement of the fit.
+        let places = self.trials.iter().enumerate().map(|(k, trial)| {
+            (k, trial.measurements().map(|(series, _)| series).collect::<Vec<_>>())
+        });
+        let places: Vec<_> = places.filter(|(_, own)| !own.is_empty()).collect();
         let mut notes = self.notes.clone();
         let code = |own: &Diagnostic| own.code.as_deref() == Some("not-random");
         // These name trials by a position that is not that of the question.
         notes.extend(fit.warnings.iter().filter(|own| !code(own)).cloned());
+        let values: Vec<f64> = fit.parameters.iter().map(|own| own.value).collect();
         let mut trials: Vec<Vec<FittedSeries>> = Vec::new();
         for (k, trial) in self.trials.iter().enumerate() {
-            let mut own = match compute(trial, &fit) {
+            let mut own = match self.compute(k, &values) {
                 Ok(own) => own,
                 Err(error) => {
                     let text = format!(
@@ -478,7 +533,7 @@ impl FitQuestion {
                 notes.extend(self.remarks(trial, series, own, fitted));
             }
         }
-        Ok(FoundFit { fit, confidence: options.confidence, trials, notes })
+        FoundFit { fit, confidence, trials, notes }
     }
 
     /// The error of each variable in all that the fit has seen.
@@ -536,11 +591,14 @@ impl FitQuestion {
     }
 }
 
-/// Runs a trial with the parameters that were found.
-fn compute(trial: &FitTrial, fit: &Fit) -> Result<Vec<FittedSeries>, Error> {
+/// Runs a trial with some values of parameters in SI units.
+fn compute<'n>(
+    trial: &FitTrial,
+    values: impl Iterator<Item = (&'n str, f64)>,
+) -> Result<Vec<FittedSeries>, Error> {
     let mut run = trial.run.duplicate()?;
-    for own in &fit.parameters {
-        run.set(&own.name, own.value, None)?;
+    for (name, value) in values {
+        run.set(name, value, None)?;
     }
     let stop = run.options().stop;
     let points = trial.series.iter().flat_map(|own| &own.points);

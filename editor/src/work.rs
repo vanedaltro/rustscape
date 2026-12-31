@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::document::{File, LARGEST, Shape, Shapes, end, is_shape, plain};
+use crate::fit::{is_meant, is_table};
 use crate::save::Given;
 use crate::scape;
 use crate::zip;
@@ -35,6 +36,9 @@ pub struct Work {
     /// Those that the browser had no longer, with what would find them.
     #[serde(skip)]
     pub lost: Ids,
+    /// Measurements that came with the model. They are kept nowhere.
+    #[serde(skip)]
+    pub tables: Given,
 }
 
 /// What somebody has given to be opened.
@@ -45,6 +49,8 @@ pub enum Opened {
     Shapes(Shapes),
     /// Nothing but a question about the best design of the model that is open.
     Question(String),
+    /// Tables with measurements, and a question about them if there is one.
+    Fit(Option<String>, Given),
 }
 
 /// Names of CAD files with what finds their contents in the storage of a browser.
@@ -80,6 +86,7 @@ impl Work {
             saved: true,
             shapes: Shapes::default(),
             lost: Ids::new(),
+            tables: Given::new(),
         }
     }
 
@@ -119,7 +126,8 @@ impl Work {
         serde_json::to_string(&own).unwrap_or_default()
     }
 
-    /// What a link has. It cannot carry CAD files. The page that runs models reads the same links.
+    /// What a link has. It cannot carry CAD files, and what somebody asks about their
+    /// measurements stays with them. The page that runs models reads the same links.
     #[cfg(any(test, target_family = "wasm"))]
     pub fn plan(&self) -> String {
         let (model, others) = (&self.files[0], &self.files[1..]);
@@ -131,6 +139,7 @@ impl Work {
             show: self.show.clone(),
             ..Plan::default()
         };
+        plan.more.remove(crate::fit::KEY);
         let mut take = |name: &str| plan.more.remove(name).unwrap_or_default();
         (plan.stop, plan.rtol, plan.every) = (take("stop"), take("rtol"), take("interval"));
         if plan.rtol.is_empty() {
@@ -161,21 +170,23 @@ impl Work {
             saved: true,
             shapes: Shapes::default(),
             lost: Ids::new(),
+            tables: Given::new(),
         })
     }
 
-    /// The name and the contents of a file with all of it.
-    /// `question` is that about the best design, or empty.
+    /// The name and the contents of a file with all of it. The questions are that about the
+    /// best design and that about measurements, or empty.
     pub fn packed(
         files: &[File],
         shapes: &Shapes,
-        question: &str,
+        [question, fit]: [&str; 2],
     ) -> Option<(String, &'static str, Vec<u8>)> {
         let name = files[0].name();
         let last = name.rsplit('.').next().unwrap_or("model");
         if let [one] = files
             && shapes.is_empty()
             && question.is_empty()
+            && fit.is_empty()
         {
             return Some((format!("{last}.scape"), "text/plain", one.text.clone().into_bytes()));
         }
@@ -183,48 +194,23 @@ impl Work {
         let shapes = shapes.iter().map(|(path, own)| (path, &**own.bytes()));
         let name = format!("{last}.json");
         let question = (!question.is_empty()).then_some((&*name, question.as_bytes()));
-        let all = texts.chain(shapes).chain(question);
+        let own = format!("{last}-fit.json");
+        let fit = (!fit.is_empty()).then_some((&*own, fit.as_bytes()));
+        let all = texts.chain(shapes).chain(question).chain(fit);
         Some((format!("{last}.zip"), "application/zip", zip::write(all)?))
     }
 
-    /// Reads files that somebody has given: models, CAD files, a question about the
-    /// best design, and zip files with all of them.
+    /// Reads files that somebody has given: models, CAD files, questions about the best
+    /// design and about measurements with their tables, and zip files with all of them.
     ///
     /// The error is why this is not possible, in words.
     pub fn given(given: Given) -> Result<Opened, String> {
         let mut files: Vec<File> = Vec::new();
         let mut shapes = Shapes::default();
-        let mut question = None;
+        let (mut question, mut fit, mut tables) = (None, None, Given::new());
         for (name, bytes) in given {
             let is_zip = bytes.starts_with(b"PK");
-            let inside = if is_zip {
-                let is_wanted = |own: &str| {
-                    (is_model(own) || is_shape(own) || is_question(own))
-                        && !own.starts_with("__MACOSX/")
-                };
-                let mut inside = zip::read(&bytes, is_wanted)
-                    .ok_or_else(|| format!("{name} is damaged, or has more than a model"))?;
-                // Folders have such files for many programs.
-                inside.retain(|own| !is_question(&own.0) || crate::design::is_meant(&own.1));
-                inside
-            } else if is_model(&name) {
-                vec![(String::new(), bytes)]
-            } else if is_shape(&name) {
-                vec![(plain(&name), bytes)]
-            } else if is_question(&name) {
-                vec![(name.clone(), bytes)]
-            } else {
-                return Err(format!(
-                    "{name} is no model and no CAD file. The editor reads .scape, .zip, .json, \
-                     .step, .stp, .stl, .obj, .gltf and .glb"
-                ));
-            };
-            let inside = without_folder(inside);
-            if inside.is_empty() {
-                return Err(format!(
-                    "{name} has no file whose name ends in .scape, and no CAD file"
-                ));
-            }
+            let inside = unpacked(&name, bytes)?;
             for (path, bytes) in inside {
                 if is_shape(&path) {
                     if shapes.get(&path).is_some() {
@@ -233,15 +219,25 @@ impl Work {
                     shapes.insert(path, Shape::new(bytes));
                     continue;
                 }
+                if is_table(&path) {
+                    tables.push((path, bytes));
+                    continue;
+                }
+                let is_fit = is_question(&path) && is_meant(&bytes);
                 let text = String::from_utf8(bytes).map_err(|_| format!("{name} is no text"))?;
                 if is_question(&path) {
-                    match crate::design::is_question(&text) {
+                    let (own, read) = if is_fit {
+                        (&mut fit, crate::fit::is_question(&text))
+                    } else {
+                        (&mut question, crate::design::is_question(&text))
+                    };
+                    match read {
                         Err(why) if is_zip => return Err(format!("{path} in {name}: {why}")),
                         Err(why) => return Err(format!("{name}: {why}")),
-                        Ok(()) if question.is_some() => {
+                        Ok(()) if own.is_some() => {
                             return Err("Two of these files have a question".to_owned());
                         }
-                        Ok(()) => question = Some(text),
+                        Ok(()) => *own = Some(text),
                     }
                     continue;
                 }
@@ -260,6 +256,13 @@ impl Work {
         }
         if shapes.size() > LARGEST {
             return Err(too_large(&shapes));
+        }
+        if files.is_empty() && (fit.is_some() || !tables.is_empty()) {
+            if !shapes.is_empty() || question.is_some() {
+                let text = "Open tables with measurements alone, or together with a model";
+                return Err(text.to_owned());
+            }
+            return Ok(Opened::Fit(fit, tables));
         }
         if files.is_empty()
             && shapes.is_empty()
@@ -285,6 +288,7 @@ impl Work {
         files.insert(0, first);
         let mut settings = Self::one(&files[0].text, "", &[]).settings;
         settings.extend(question.map(|own| (crate::design::KEY.to_owned(), own)));
+        settings.extend(fit.map(|own| (crate::fit::KEY.to_owned(), own)));
         Ok(Opened::Work(Self {
             files,
             settings,
@@ -292,8 +296,49 @@ impl Work {
             show: Vec::new(),
             shapes,
             lost: Ids::new(),
+            tables,
         }))
     }
+}
+
+/// The files in one that somebody has given, which is one itself or a zip file.
+fn unpacked(name: &str, bytes: Vec<u8>) -> Result<Given, String> {
+    let inside = if bytes.starts_with(b"PK") {
+        let is_wanted = |own: &str| {
+            (is_model(own) || is_shape(own) || is_question(own) || is_table(own))
+                && !own.starts_with("__MACOSX/")
+        };
+        let mut inside = zip::read(&bytes, is_wanted)
+            .ok_or_else(|| format!("{name} is damaged, or has more than a model"))?;
+        // Folders have such files for many programs.
+        let is_fit = |own: &(String, Vec<u8>)| is_question(&own.0) && is_meant(&own.1);
+        let has_fit = inside.iter().any(is_fit);
+        inside.retain(|own| {
+            is_table(&own.0) && has_fit
+                || !is_table(&own.0) && !is_question(&own.0)
+                || is_question(&own.0) && (is_fit(own) || crate::design::is_meant(&own.1))
+        });
+        inside
+    } else if is_model(name) {
+        vec![(String::new(), bytes)]
+    } else if is_shape(name) {
+        vec![(plain(name), bytes)]
+    } else if is_question(name) || is_table(name) {
+        vec![(name.to_owned(), bytes)]
+    } else {
+        return Err(format!(
+            "{name} is no model, no CAD file and no table. The editor reads .scape, .zip, \
+             .json, .step, .stp, .stl, .obj, .gltf, .glb, .csv, .tsv, .txt, .dat and .asc"
+        ));
+    };
+    let inside = without_folder(inside);
+    if inside.is_empty() {
+        return Err(format!(
+            "{name} has no file whose name ends in .scape, no CAD file, and no table with a \
+             question about it"
+        ));
+    }
+    Ok(inside)
 }
 
 /// Why the editor does not take so many bytes.
@@ -306,7 +351,7 @@ fn is_model(name: &str) -> bool {
     end(name) == "scape"
 }
 
-/// Whether a file can have a question about the best design.
+/// Whether a file can have a question.
 fn is_question(name: &str) -> bool {
     end(name) == "json"
 }
@@ -474,12 +519,34 @@ mod tests {
     }
 
     #[test]
+    fn measurements_come_alone_or_with_a_model() {
+        let fit = r#"{"trials": [{"file": "b.csv"}]}"#;
+        let files = |all: &[(&str, &str)]| -> Given {
+            all.iter().map(|own| (own.0.to_owned(), own.1.as_bytes().to_vec())).collect()
+        };
+        let own = Work::given(files(&[("b.csv", "t;x"), ("q.json", fit)])).unwrap();
+        assert_eq!(own, Opened::Fit(Some(fit.to_owned()), files(&[("b.csv", "t;x")])));
+        let model = ("a/a.scape", "component a\nend\n");
+        let all = [model, ("a/b.csv", "t;x"), ("a/q.json", fit), ("a/other.json", "{}")];
+        let zip = |all: &[(&str, &str)]| {
+            zip::write(all.iter().map(|own| (own.0, own.1.as_bytes()))).unwrap()
+        };
+        let own = work(vec![("a.zip".to_owned(), zip(&all))]).unwrap();
+        assert_eq!((&*own.settings[crate::fit::KEY], &*own.tables[0].0), (fit, "b.csv"));
+        // A table that belongs to no question is one of the many files of a folder.
+        let own = work(vec![("a.zip".to_owned(), zip(&all[..2]))]).unwrap();
+        assert!(own.tables.is_empty() && !own.settings.contains_key(crate::fit::KEY));
+        let own = files(&[("b.csv", "t;x"), ("c.stl", "solid")]);
+        assert!(Work::given(own).unwrap_err().contains("alone"));
+    }
+
+    #[test]
     fn cad_files_belong_to_a_model() {
         let text = "mechanism a\n bodies\n  b = mesh('cad/b.stl', mass = {1, 'kg'});\n end\nend\n";
         let zip = zip::write([("x/a.scape", text.as_bytes()), ("x/cad/b.stl", b"solid")]).unwrap();
         let own = work(vec![("x.zip".into(), zip)]).unwrap();
         assert_eq!((own.files.len(), &*own.shapes.names()), (1, "cad/b.stl"));
-        let (name, _, bytes) = Work::packed(&own.files, &own.shapes, "").unwrap();
+        let (name, _, bytes) = Work::packed(&own.files, &own.shapes, ["", ""]).unwrap();
         assert_eq!((&*name, work(vec![(name.clone(), bytes)]).unwrap()), ("a.zip", own.clone()));
         // What is kept has only their names, and says which ones are lost.
         let kept = own.text();
@@ -508,15 +575,15 @@ mod tests {
         assert_eq!(stop_of("component a\n  % Run: 2 ms\nend\n"), "2 ms");
         let paths: Vec<&str> = own.files.iter().map(|own| &*own.path).collect();
         assert_eq!(paths, ["motor.scape", "gear.scape"]);
-        let (name, _, bytes) = Work::packed(&own.files, &own.shapes, "").unwrap();
+        let (name, _, bytes) = Work::packed(&own.files, &own.shapes, ["", ""]).unwrap();
         assert_eq!(name, "motor.zip");
         assert_eq!(work(vec![(name, bytes)]).unwrap(), own);
-        let (name, _, bytes) = Work::packed(&own.files[1..], &own.shapes, "").unwrap();
+        let (name, _, bytes) = Work::packed(&own.files[1..], &own.shapes, ["", ""]).unwrap();
         assert_eq!((&*name, &*bytes), ("gear.scape", TWO[0].as_bytes()));
         // Folders stay a part of the names.
         let mut own = own;
         own.files[1].path = "parts/gear.scape".to_owned();
-        let (name, _, bytes) = Work::packed(&own.files, &own.shapes, "").unwrap();
+        let (name, _, bytes) = Work::packed(&own.files, &own.shapes, ["", ""]).unwrap();
         assert_eq!(work(vec![(name, bytes)]).unwrap().files[1].name(), "parts.gear");
     }
 
@@ -524,7 +591,7 @@ mod tests {
     fn a_question_belongs_to_its_model() {
         let question = "{\n  \"goals\": [\n    \"smallest x\"\n  ]\n}\n";
         let own = given(&[("a.scape", TWO[0])]).unwrap();
-        let (name, _, bytes) = Work::packed(&own.files, &own.shapes, question).unwrap();
+        let (name, _, bytes) = Work::packed(&own.files, &own.shapes, [question, ""]).unwrap();
         assert_eq!(name, "gear.zip");
         let mut wanted = own.clone();
         wanted.settings.insert(crate::design::KEY.to_owned(), question.to_owned());
@@ -560,7 +627,7 @@ mod tests {
     #[test]
     fn other_files_are_refused_with_a_reason() {
         let why = |all: &[(&str, &str)]| given(all).unwrap_err();
-        assert!(why(&[("a.txt", "x")]).contains(".scape"));
+        assert!(why(&[("a.doc", "x")]).contains(".scape"));
         assert!(why(&[("a.zip", "PK\x03\x04")]).contains("damaged"));
         assert!(why(&[("a.scape", TWO[0]), ("b.scape", TWO[0])]).contains("define gear"));
         let empty = zip::write([("readme", &b"x"[..])]).unwrap();

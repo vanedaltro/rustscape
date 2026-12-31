@@ -406,15 +406,15 @@ fn a_design_goes_from_a_part_into_the_model_and_into_no_other(cx: &mut TestAppCo
     look(&mut desk);
     let other = motor.replace("component motor", "component other");
     desk.asks(|own, _, _| {
-        own.waiting = own.acts(&own.chosen().unwrap()).ok();
-        assert!(own.waiting.is_some());
+        let acts = own.acts(&own.chosen().unwrap()).unwrap();
+        own.taking.wait(acts);
     });
     let shell = desk.shell.clone();
     let work = Work::one(&other, "1 s", &[]);
     desk.cx.update(|_, cx| shell.update(cx, |own, cx| own.replace(work, cx)));
     desk.until(|own, _| own.name() == "other" && own.is_checked() && own.is_current());
     assert_eq!(desk.now(), other);
-    assert!(desk.asks(|own, _, _| own.waiting.is_none() && own.taking.is_none()));
+    assert!(desk.asks(|own, _, _| own.taking.is_idle()));
 }
 
 #[gpui::test]

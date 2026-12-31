@@ -52,7 +52,7 @@ pub(crate) fn patterns(residuals: &[Residual], precision: f64) -> Vec<Pattern> {
     let series: Vec<&[Residual]> = residuals.chunk_by(same).collect();
     #[allow(clippy::cast_precision_loss)]
     let chance = CHANCE / (2.0 * series.len() as f64);
-    let limit = (-2.0 * chance.ln()).sqrt();
+    let limit = (-2.0 * libm::log(chance)).sqrt();
     let find = |own: &&[Residual]| {
         let mut own = own.to_vec();
         own.sort_by(|a, b| a.time.total_cmp(&b.time));
@@ -86,10 +86,10 @@ pub(crate) fn patterns(residuals: &[Residual], precision: f64) -> Vec<Pattern> {
 fn at_most(count: usize, all: usize) -> f64 {
     // Each term from the one before it, as logarithms, since the first ones are tiny.
     let mut term = -(all as f64) * std::f64::consts::LN_2;
-    let mut sum = term.exp();
+    let mut sum = libm::exp(term);
     for k in 1..=count {
-        term += ((all - k + 1) as f64 / k as f64).ln();
-        sum += term.exp();
+        term += libm::log((all - k + 1) as f64 / k as f64);
+        sum += libm::exp(term);
     }
     sum
 }

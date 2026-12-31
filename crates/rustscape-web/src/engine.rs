@@ -125,6 +125,9 @@ enum Request {
     /// Works on a search for the best design.
     #[cfg(feature = "analyses")]
     Design { action: crate::design::Action },
+    /// Works on a fit to measurements.
+    #[cfg(feature = "fit")]
+    Fit { action: crate::fit::Action },
     /// Asks why a run did what it did.
     #[cfg(feature = "why")]
     Why { action: crate::why::Action },
@@ -248,10 +251,12 @@ pub struct Engine {
     editor: Editor,
     run: Option<Run>,
     /// CAD files, by the paths with which texts name them.
-    files: rustscape::multibody::Files,
+    pub(crate) files: rustscape::multibody::Files,
     cad: Cad,
     #[cfg(feature = "analyses")]
     pub(crate) search: Option<crate::design::Search>,
+    #[cfg(feature = "fit")]
+    pub(crate) fitting: Option<crate::fit::Fitting>,
     #[cfg(feature = "why")]
     pub(crate) asking: crate::why::Asking,
     /// The last state that repeats.
@@ -307,6 +312,8 @@ impl Engine {
             cad: Cad::new(),
             #[cfg(feature = "analyses")]
             search: None,
+            #[cfg(feature = "fit")]
+            fitting: None,
             #[cfg(feature = "why")]
             asking: crate::why::Asking::new(),
             #[cfg(feature = "radio")]
@@ -427,6 +434,8 @@ impl Engine {
             Request::Cad { path, action } => self.cad.answer(&self.files, &path, action),
             #[cfg(feature = "analyses")]
             Request::Design { action } => self.design(action),
+            #[cfg(feature = "fit")]
+            Request::Fit { action } => self.fit(action),
             #[cfg(feature = "why")]
             Request::Why { action } => self.why(action),
             #[cfg(feature = "radio")]
@@ -469,6 +478,19 @@ impl Engine {
             return Err(error.help("give it a time or a condition").into());
         }
         Ok((project, model))
+    }
+
+    /// The units that the text of a model has for parameters of its parts.
+    #[cfg(feature = "fit")]
+    pub(crate) fn written_units(
+        &mut self,
+        text: &str,
+        files: &Files,
+        name: &str,
+    ) -> BTreeMap<String, String> {
+        let path = format!("{name}.scape");
+        let own = Subject { path, text: text.to_owned(), files: files.clone() };
+        self.editor.units(&self.packages, &own, name)
     }
 
     pub(crate) fn compile(

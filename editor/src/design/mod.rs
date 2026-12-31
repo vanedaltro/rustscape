@@ -9,7 +9,7 @@
 
 mod answer;
 mod curve;
-mod problem;
+pub mod problem;
 mod rows;
 mod side;
 #[cfg(test)]
@@ -31,7 +31,9 @@ use crate::document::{Document, News};
 use crate::engine::{Helper, Kind, Message, Model, Plan, Question, read_answer, reason};
 use crate::faults::Faults;
 use crate::settings::Settings;
-use answer::{Answer, Checks, Design, Names, Progress, Step, Units};
+use crate::taking::{Taking, act};
+use answer::{Answer, Checks, Design, Progress, Step, Units};
+pub use answer::{Known, Names, quantity, title};
 use problem::{Problem, Written};
 
 /// The name of the question among the settings that are kept with a model.
@@ -169,11 +171,8 @@ pub struct DesignView {
     search: Option<Search>,
     /// The design that is shown.
     design: usize,
-    /// The number of the change that takes a design into the text.
-    taking: Option<u64>,
-    /// The changes for that while the window goes back to the model from a part of
-    /// it.
-    waiting: Option<Vec<Value>>,
+    /// A design on its way into the text.
+    taking: Taking,
     /// Where the curve of compromises is.
     bounds: Rc<Cell<Bounds<Pixels>>>,
     _heard: Vec<Subscription>,
@@ -216,8 +215,7 @@ impl DesignView {
             refused: None,
             search: None,
             design: 0,
-            taking: None,
-            waiting: None,
+            taking: Taking::default(),
             bounds: Rc::default(),
             _heard: heard,
         }
@@ -240,31 +238,15 @@ impl DesignView {
     }
 
     fn follow(&mut self, news: &News, cx: &mut Context<Self>) {
-        match news {
-            // What was wanted of the earlier model is not for this one.
-            News::Opened => (self.waiting, self.taking) = (None, None),
-            // The window did not go to the model, and nobody expects it later.
-            News::Said(why) if self.waiting.take().is_some() => {
-                cx.emit(Wish::Say(format!("The design is not in the text. {why}").into()));
-            }
-            _ => {}
-        }
-        if self.document.read(cx).is_model()
-            && let Some(acts) = self.waiting.take()
-        {
-            self.change(acts, cx);
-        }
-        match news {
-            News::Messages => self.look(cx),
-            News::Done { number, .. } if self.taking == Some(*number) => {
-                self.taking = None;
-                cx.emit(Wish::Say("The design is in the text. Undo takes it back".into()));
-            }
-            News::Refused { number, why } if self.taking == Some(*number) => {
-                self.taking = None;
-                cx.emit(Wish::Say(format!("The design is not in the text. {why}").into()));
-            }
-            _ => return,
+        if let Some(done) = self.taking.hear(news, &self.document, cx) {
+            cx.emit(Wish::Say(match done {
+                Ok(()) => "The design is in the text. Undo takes it back".into(),
+                Err(why) => format!("The design is not in the text. {why}").into(),
+            }));
+        } else if matches!(news, News::Messages) {
+            self.look(cx);
+        } else {
+            return;
         }
         cx.notify();
     }
@@ -671,7 +653,7 @@ impl DesignView {
 
     /// The changes of the text that make it have the values of the design.
     fn acts(&self, design: &Design) -> Result<Vec<Value>, String> {
-        let act = |(name, text): (String, String)| {
+        let one = |(name, text): (String, String)| {
             // Only a number with a unit is written with it.
             let (value, unit) = match problem::split(&text) {
                 Some((number, unit)) if !unit.is_empty() => (number.to_owned(), Some(unit)),
@@ -682,39 +664,20 @@ impl DesignView {
                     "{name} is an input, whose value comes from outside and not from the text"
                 ));
             }
-            match name.split_once('.') {
-                None if !name.contains('(') => {
-                    Ok(json!({"act": "value", "parameter": name, "value": value, "unit": unit}))
-                }
-                Some((block, parameter)) if !name.contains('(') && !parameter.contains('.') => {
-                    Ok(json!({"act": "set", "block": block, "parameter": parameter,
-                        "value": value, "unit": unit}))
-                }
-                _ => Err(format!("{name} is not in this text, but in that of a part inside of it")),
-            }
+            act(&name, &value, unit)
         };
-        self.values(design).into_iter().map(act).collect()
+        self.values(design).into_iter().map(one).collect()
     }
 
     /// Writes the values of the design into the text, as one step for undo.
     fn write(&mut self, cx: &mut Context<Self>) {
         let Some(design) = self.chosen() else { return };
         match self.acts(&design) {
-            // The design is about the model, also if a part of it is open.
-            Ok(acts) if !self.document.read(cx).is_model() => {
-                self.waiting = Some(acts);
-                self.document.update(cx, |own, cx| own.up(0, cx));
-            }
-            Ok(acts) => self.change(acts, cx),
+            Ok(acts) => self.taking.begin(acts, &self.document, cx),
             Err(why) => {
                 cx.emit(Wish::Say(format!("The design is not in the text. {why}").into()));
             }
         }
         cx.notify();
-    }
-
-    fn change(&mut self, acts: Vec<Value>, cx: &mut Context<Self>) {
-        let acts = acts.into_iter().map(Into::into).collect();
-        self.taking = Some(self.document.update(cx, |own, cx| own.change(acts, cx)));
     }
 }

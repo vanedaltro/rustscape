@@ -9,8 +9,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use common::{close, experiment, near, q, single, text, tight};
 use rustscape_analysis::{
-    Distribution, Draws, Experiment, FitOptions, FitProgress, Measurement, Trial, Unknown, fit,
-    fit_with, sensitivities,
+    Distribution, Draws, Experiment, FitOptions, FitProgress, FitSearch, Measurement, Trial,
+    Unknown, fit, fit_with, sensitivities,
 };
 use rustscape_ir::{Expr, HostError, Model, Operator, Priority, UnaryOp};
 use rustscape_solve::{InputFunction, Start};
@@ -375,6 +375,15 @@ fn progress_changes_nothing_and_can_end_a_fit() {
     let (first, last) = (&seen[0], seen.last().unwrap());
     assert_eq!((first.values[0], last.values[0]), (500.0, alone.parameters[0].value));
     assert_eq!(last.sum_of_squares, alone.sum_of_squares);
+
+    // The same in steps, for somebody who has other work between them.
+    let mut search = FitSearch::new(trials.to_vec(), &unknowns, &options).unwrap();
+    let mut steps = Vec::new();
+    while search.advance().unwrap() {
+        steps.push(search.progress());
+    }
+    assert!(steps == seen && !search.advance().unwrap());
+    assert_eq!(search.finish().unwrap(), alone);
 
     for count in 1..3 {
         let mut stop = |own: &FitProgress| match own.evaluations {

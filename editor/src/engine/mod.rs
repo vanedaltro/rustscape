@@ -9,7 +9,8 @@
 //! [`Question`] about the text, also during a long run. [`Helper`] keeps the
 //! second one and the questions that wait for it. Analyses such as the search for
 //! the best design have an engine of their own, which starts with the first one, and
-//! so have questions about radio circuits and about why a run did what it did.
+//! so have questions about radio circuits and about why a run did what it did, and fits
+//! to measurements.
 
 mod helper;
 #[cfg(not(target_family = "wasm"))]
@@ -46,6 +47,8 @@ pub enum Kind {
     Radio,
     /// One that says why a run did what it did, with a file of its own too.
     Why,
+    /// One that fits parameters to measurements, in the same way.
+    Fit,
 }
 
 /// What to run, in the form of a request of `rustscape-web`. What is not given

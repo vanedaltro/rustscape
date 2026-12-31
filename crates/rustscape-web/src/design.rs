@@ -4,15 +4,15 @@
 //! answers. How long a step takes is for the page to say, which has a clock.
 
 use rustscape::session::{
-    AnswerFormat, Channel, CompileOptions, DesignQuestion, DesignSearch, DesignStudy, DesignTexts,
-    Model, OptimiseOptions, Options, Outcome, SearchStep,
+    AnswerFormat, DesignQuestion, DesignSearch, DesignStudy, DesignTexts, OptimiseOptions, Options,
+    Outcome, SearchStep,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::editor::Files;
 use crate::engine::{Engine, Plan};
-use crate::reply;
+use crate::names::names;
 
 /// What the page can ask about designs.
 #[derive(Debug, Deserialize)]
@@ -175,35 +175,4 @@ impl Engine {
         self.search = Some(Search { question, search });
         Ok(json!({"ok": true, "name": model.name(), "units": units}))
     }
-}
-
-fn names(model: &Model) -> Outcome<Value> {
-    let own = &model.equations().parameters;
-    let is_built = |name: &str| own.iter().any(|own| own.name == name && own.structural);
-    let channels = model.parameters();
-    let free: Vec<&str> =
-        channels.iter().map(|own| own.name.as_str()).filter(|name| !is_built(name)).collect();
-    // The values that others follow from are known only if they can change.
-    let compiled = model
-        .compile(&CompileOptions::adjustable(&free))
-        .or_else(|_| model.compile(&CompileOptions::default()))?;
-    let run = compiled.simulate(&Options::until(0.0))?;
-    let list = |all: &[Channel], built: &dyn Fn(&str) -> bool| -> Value {
-        let one = |own: &Channel| {
-            let value = run.value(&own.name, Some(&own.unit)).ok();
-            let value = value.filter(|value| value.is_finite());
-            json!({"name": own.name, "unit": own.unit, "value": value, "built": built(&own.name)})
-        };
-        all.iter().map(one).collect()
-    };
-    let inputs = compiled.inputs();
-    let mut variables = compiled.variables();
-    variables.retain(|own| inputs.iter().all(|input| input.name != own.name));
-    Ok(json!({
-        "ok": true,
-        "name": model.name(),
-        "parameters": list(&channels, &is_built),
-        "inputs": list(&inputs, &|_| false),
-        "variables": reply::columns(&variables, |_| None)
-    }))
 }

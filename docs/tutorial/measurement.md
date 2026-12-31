@@ -140,6 +140,12 @@ warning[not-random]: what is left of `surface` in `cell-2.csv` is not random
 
 The error for cell 3 is twice as large, and that for cell 4 is a little larger. The command warns about such an error only if it is more than twice as large, and too large for chance. But it warns that the model does not follow even the cell that it was fitted to.
 
+## The same in the model editor
+
+The [model editor](../model-editor.md#fit-to-measurements) does all of this without a command. Open `cooling.scape` there, then `rest.json` together with the three tables, and choose **Fit**. The numbers and the warning are the same. The curves show at once what the next part finds in a file: what is left for cell 2 is a curve and not noise. **Take the values into the text** writes the new `R` into the model.
+
+To begin with only a table instead, open `cell-2.csv`. The editor shows how it was understood, and proposes what its columns are; press **time?**, **surface?** and **chamber?**, and then the proposals for their units.
+
 ## What the model does not explain
 
 `--curves curves.csv` writes the measured and the computed values side by side. They show what is left:

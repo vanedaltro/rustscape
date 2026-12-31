@@ -170,6 +170,28 @@ impl Editor {
         }
     }
 
+    /// The units that a text gives to parameters of its parts, as in `R = {1, 'kOhm'}`,
+    /// by their full names.
+    #[cfg(feature = "fit")]
+    pub fn units(
+        &mut self,
+        packages: &Packages,
+        own: &Subject,
+        component: &str,
+    ) -> BTreeMap<String, String> {
+        let Ok(sheet) = self.read(packages, own, component) else { return BTreeMap::new() };
+        let all = sheet.diagram.blocks.iter().zip(&sheet.blocks);
+        let all = all.flat_map(|(block, text)| {
+            text.settings.iter().filter_map(|own| {
+                let quoted = own.value.strip_suffix('}')?.trim_end();
+                let quote = quoted.chars().next_back().filter(|own| ['\'', '"'].contains(own))?;
+                let unit = quoted.strip_suffix(quote)?.rsplit_once(quote)?.1;
+                Some((format!("{}.{}", block.name, own.name), unit.to_owned()))
+            })
+        });
+        all.collect()
+    }
+
     /// The diagram of a component, by its name or of the text itself.
     pub fn sheet(&mut self, packages: &Packages, own: &Subject, component: &str) -> Value {
         match self.read(packages, own, component) {

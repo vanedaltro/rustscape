@@ -222,7 +222,7 @@ pub fn split(text: &str) -> Option<(&str, &str)> {
 }
 
 /// A number with this unit if it has none.
-fn with(text: &str, unit: Option<&str>) -> String {
+pub fn with(text: &str, unit: Option<&str>) -> String {
     match (split(text), unit) {
         (Some((number, "")), Some(unit)) if unit != "1" => format!("{number} {unit}"),
         _ => text.trim().to_owned(),
@@ -237,7 +237,7 @@ pub fn usual(last: &str, declared: Option<&str>) -> Option<String> {
 }
 
 /// Two values with a sign between them. The unit stands once if both have it.
-fn both(low: &str, high: &str, unit: Option<&str>) -> String {
+pub fn both(low: &str, high: &str, unit: Option<&str>) -> String {
     let (low, high) = (with(low, usual(high, unit).as_deref()), with(high, unit));
     match (split(&low), split(&high)) {
         (Some((number, own)), Some((_, other))) if own == other => format!("{number} .. {high}"),
@@ -246,7 +246,7 @@ fn both(low: &str, high: &str, unit: Option<&str>) -> String {
 }
 
 /// The two ends of `1 .. 40 kOhm`, each with its unit.
-fn ends(text: &str) -> Option<(String, String)> {
+pub fn ends(text: &str) -> Option<(String, String)> {
     let (low, high) = text.split_once("..")?;
     let unit = split(high).map(|own| own.1).filter(|own| !own.is_empty());
     Some((with(low, unit), high.trim().to_owned()))

@@ -1,9 +1,12 @@
 //! The standard normal and Student's t distributions.
+//!
+//! The functions are those of `libm`, so that an interval has the same bits on every system
+//! and in a page.
 
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 
 fn density(x: f64) -> f64 {
-    (-x * x / 2.0).exp() / TAU.sqrt()
+    libm::exp(-x * x / 2.0) / TAU.sqrt()
 }
 
 /// The probability of a value below `x`.
@@ -35,7 +38,7 @@ pub(crate) fn quantile(part: f64) -> f64 {
     if part > 0.5 {
         return -quantile(1.0 - part);
     }
-    solve(-39.0, 0.0, |x| (below(x) / part).ln(), |x| density(x) / below(x))
+    solve(-39.0, 0.0, |x| libm::log(below(x) / part), |x| density(x) / below(x))
 }
 
 /// The zero of an increasing function between two bounds, by Newton's method
@@ -69,8 +72,8 @@ fn solve(
 /// `t`, from the finite sums for whole degrees of freedom (Abramowitz and
 /// Stegun, 26.7.3 and 26.7.4).
 fn student_within(t: f64, freedom: u32) -> f64 {
-    let angle = (t / f64::from(freedom).sqrt()).atan();
-    let (sine, cosine) = angle.sin_cos();
+    let angle = libm::atan(t / f64::from(freedom).sqrt());
+    let (sine, cosine) = libm::sincos(angle);
     let square = cosine * cosine;
     let is_odd = freedom % 2 == 1;
     let (mut term, mut k) = if is_odd { (cosine, 1.0) } else { (1.0, 0.0) };
@@ -91,13 +94,13 @@ pub(crate) fn student(probability: f64, freedom: usize) -> f64 {
     let wide = quantile(f64::midpoint(1.0, probability));
     if freedom > 10_000 {
         // The first correction for many degrees of freedom.
-        return wide + (wide.powi(3) + wide) / (4.0 * f64::from(freedom));
+        return wide + (wide * wide * wide + wide) / (4.0 * f64::from(freedom));
     }
     if freedom == 0 {
         return f64::INFINITY;
     }
     if freedom == 1 {
-        return (probability * PI / 2.0).tan();
+        return libm::tan(probability * PI / 2.0);
     }
     let mut high = 2.0 * wide;
     while student_within(high, freedom) < probability && high < 1e12 {
@@ -148,5 +151,10 @@ mod tests {
         }
         near(student(0.99, 5), 4.032_14, 3e-6);
         assert_eq!(student(0.95, 0), f64::INFINITY);
+        // The functions of the system would change the last digits from one to another.
+        let bits = [1, 7, 30].map(|own| student(0.95, own).to_bits());
+        let wanted =
+            [4_623_342_575_419_149_599, 4_612_507_079_249_189_659, 4_611_781_207_536_611_049];
+        assert_eq!(bits, wanted);
     }
 }
