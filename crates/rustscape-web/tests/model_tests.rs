@@ -238,15 +238,13 @@ fn water_has_tests_too() {
 
 #[test]
 fn many_tests_run_one_after_the_other() {
-    let tests: String = (0..200)
-        .map(|own| {
-            format!("[[test]]\nname = 'number {own}'\nset = ['load = 0.{own:03}']\nlimits = ['max(T) <= 30 degC']\n")
-        })
-        .collect();
-    let own = files(&[
-        ("heater.scape", HEATER),
-        ("heater.test.toml", &format!("stop = '30 s'\n{tests}")),
-    ]);
+    let mut tests = "stop = '30 s'\n".to_owned();
+    for own in 0..200 {
+        let limits = "limits = ['max(T) <= 30 degC']";
+        tests +=
+            &format!("[[test]]\nname = 'number {own}'\nset = ['load = 0.{own:03}']\n{limits}\n");
+    }
+    let own = files(&[("heater.scape", HEATER), ("heater.test.toml", &tests)]);
     let (report, _, _) = same("many", &own);
     let failed = report.runs().filter(|own| !own.status.is_good()).count();
     assert!((1..200).contains(&failed), "{failed}");
