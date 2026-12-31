@@ -14,5 +14,5 @@
 
 ## 3. Use
 
-- [ ] 3.1 Show and run the tests of a project in the model editor and through the language server, and verify it in all browsers
+- [x] 3.1 Show and run the tests of a project in the model editor and through the language server, and verify it in all browsers
 - [x] 3.2 Add tests to the examples of the documentation, and a guide with the workflow for GitHub

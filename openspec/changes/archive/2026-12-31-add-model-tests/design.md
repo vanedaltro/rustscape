@@ -24,6 +24,8 @@ The search for the best design has measures of a run and limits for them, in sev
 - **Three kinds of test:** a limit for a measure, a curve that must stay near a stored one, and a model that must fail with a stated error.
 - **Stored curves are written only on request** with `--update`, and the tolerance is a part of the test. Curves are compared at their own times and not row by row, so another step size is no failure.
 - **Tests run in parallel** and in a fixed order of the report.
+- **Tests in the page share the engine for explanations,** `run/why.wasm`, since the larger engine and the one for fits had no room. They have a worker of their own, so a long test does not hold up a question.
+- **The language server checks while somebody types and runs only on request.** For a mistake it builds the model without a run, so a missing stored curve is said only after a run. It writes no files and therefore stores no curves.
 - **Differences of diagrams** compare models by the names of their parts and connections, not lines of text. Moved parts, changed values, and new and removed parts look different from each other.
 
 ## Risks / Trade-offs

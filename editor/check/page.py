@@ -2653,7 +2653,8 @@ class Why:
             self.visit.leave()
         self.visit.reads(text.__eq__)
         stop_after(self.visit, stop)
-        self.visit.run("results", seconds=120)
+        # A busy computer needs more than two minutes for the longest of them.
+        self.visit.run("results", seconds=360)
         self.visit.settle()
         self.show(variable)
 

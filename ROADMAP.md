@@ -26,11 +26,11 @@ The motion of mechanisms while a model runs, `add-live-view`, and large networks
 
 **More common parts are built, too,** `add-common-parts` (XL): mechanics, piping and electronic circuits.
 
-**Then come three features that help with a model that exists already,** before the rest of the parts and the mechanics. They do not need each other, and the first two are built:
+**Then come three features that help with a model that exists already,** before the rest of the parts and the mechanics. They do not need each other, and all are built:
 
 - `explain-results` (L) says why a value, a spike or a slow stretch happened, by parts, equations and events, on the command line, in all languages and at the curves of the model editor.
 - `add-measurement-fitting` (M) fits a model to a table of measurements, with intervals for what it finds and a check with other data, in the model editor and with the command `rustscape fit`.
-- `add-model-tests` (M) keeps what must hold for a model beside it, checks it with a command, and shows what changed between two versions.
+- `add-model-tests` (M) keeps what must hold for a model beside it, checks it with the command `rustscape test`, in the model editor and in editors for code, and shows what changed between two versions.
 
 **Then come wave energy converters,** `add-wave-energy` (XL): waves, floating bodies, moorings, and converters with their power take-off, as in WEC-Sim but without MATLAB. A [trial with a sphere](openspec/changes/archive/2026-12-30-add-wave-energy/design.md#result-of-the-trial) agrees with the exact linear answer within 1 percent. Waves, files with coefficients, the memory of the water, and added mass, buoyancy, the forces of waves, drag and currents for mechanisms are built, and the converter RM3 moves up and down as in WEC-Sim. The package `marine` has a generator and hydraulics that take the power, with damping, reactive control and latching. Moorings hold bodies as matrices, as tables, or as lines that move and touch the seabed. The energy of a year for a site and the best setting for it are computed on the command line, and a [tutorial](docs/tutorial/wave-energy.md) goes from the wave to the grid. The views of motions show the sea and the mooring lines.
 
