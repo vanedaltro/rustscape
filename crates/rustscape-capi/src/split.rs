@@ -92,7 +92,7 @@ pub struct rustscape_coupler {
     pub size: usize,
     /// The name of the coupler, which belongs to the run.
     pub name: Text,
-    /// The largest value of its variables `gap`, in SI units.
+    /// The largest value of its variables that begin with `gap_`, in SI units.
     pub error: f64,
     /// The largest value of the same kind at its ends.
     pub largest: f64,

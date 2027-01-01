@@ -28,8 +28,9 @@ pub struct CouplerError {
     /// The hierarchical name of the coupler.
     pub coupler: String,
     /// How much of what enters at one end did not leave at the other, or how far the
-    /// values at its two ends differed, in the SI unit of its variable `gap`. Zero for
-    /// a line in which waves travel, whose equations are exact.
+    /// values at its two ends differed, in the SI unit of its variables whose
+    /// names begin with `gap_`. Zero for a line in which waves travel, whose equations
+    /// are exact.
     pub error: f64,
     /// The largest value of the same kind at its ends.
     pub largest: f64,

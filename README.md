@@ -109,7 +109,7 @@ time [s],rotor.w [rad/s]
 0.5,235.294
 ```
 
-The theory agrees: the speed settles at `supply*K / (K^2 + R*drag)`, which is 235.294 rad/s.
+The numbers are rounded here. The theory agrees: the speed settles at `supply*K / (K^2 + R*drag)`, which is 235.294 rad/s.
 
 Add `--energy` to see where the energy went, or `--set "supply=24 V"` to change a parameter.
 

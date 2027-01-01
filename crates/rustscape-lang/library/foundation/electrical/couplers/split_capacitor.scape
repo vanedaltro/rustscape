@@ -7,9 +7,10 @@ component split_capacitor
 % Assumptions: it is a line in which waves travel, so that it also has a small
 % inductance 4*delay_time^2/c between its ports. That is the error of this
 % coupler. It grows with the square of `delay_time`, never adds energy, and
-% shows as `gap`, the difference between the voltage of one port now and that of
-% the other a time `delay_time` ago. Without the error, both would be equal. If
-% it exceeds `limit`, the run stops.
+% shows as `gap_p` and `gap_n`, one for each port: the difference between the
+% voltage of this port now and that of the other a time `delay_time` ago.
+% Without the error, both would be equal. If one of them exceeds `limit`, the
+% run stops.
 % Equations: v1 - z*i1 = s1 and delay_time*der(s1) = v2(t - delay_time) + z*i2(t
 % - delay_time) - s1, and the same with 1 and 2 exchanged, where z =
 % 2*delay_time/c. The lag of s1 is half of the way of a wave, and smooths jumps

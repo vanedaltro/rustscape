@@ -21,7 +21,6 @@ The parser finds these in the text of a file.
 | `invalid-name` | A name has a character that names cannot have |
 | `invalid-number` | A number cannot be read |
 | `invalid-target` | The left side of `=` cannot be given a value |
-| `lost-assignment` | An event sets a variable that the statements before it calculate again for every solution; a warning |
 | `misplaced` | Something stands where it is not allowed |
 | `missing-else` | A conditional value or equation has no `else` |
 | `missing-end` | A block has no `end` |
@@ -408,6 +407,7 @@ The front end for [Verilog-A](verilog-a.md) has these. Several codes have the sa
 | `invalid-range` | The limits of a range make no sense or contradict an earlier declaration |
 | `invalid-target` | Something cannot be given a value here |
 | `invalid-value` | An operation or argument is not possible with this value |
+| `lost-assignment` | An event sets a variable that the statements before it calculate again for every solution; a warning |
 | `misplaced` | Something stands where it is not allowed |
 | `misplaced-contribution` | A contribution stands where it would not hold at all times |
 | `misplaced-operator` | An operator with a memory stands where it would not run at every point |
@@ -419,7 +419,7 @@ The front end for [Verilog-A](verilog-a.md) has these. Several codes have the sa
 | `no-discipline` | A net has no discipline, so it has neither potential nor flow |
 | `no-domain` | A net that meets a component in Scape has a discipline without a domain |
 | `no-paramset` | None of the paramsets with one name fits an instance |
-| `not-available` | A later release will bring this |
+| `not-available` | This is missing so far, or only a netlist can have it |
 | `not-constant` | A value must be known before the simulation |
 | `parameter-range` | A parameter has a value that its declaration forbids |
 | `recursive-function` | A function calls itself |

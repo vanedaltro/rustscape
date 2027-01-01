@@ -35,9 +35,9 @@ A path is a model file or a directory. A directory is the root of the names in i
 
 If a path lies in a directory with `rustscape.toml`, the packages that this file names can be used as well, once they are installed. The directory itself stands for the models in it.
 
-Except for `fmt`, `doc`, `diagram` and `diff`, the commands for models also take files in [Verilog-A](language/verilog-a.md), which end in `.va`. Each is a program of its own. `COMPONENT` is then a module, `--library` a directory for included files, and what the program displays in `run` goes to standard error.
+Except for `fmt`, `doc`, `diagram`, `diff` and `export`, the commands for models also take files in [Verilog-A](language/verilog-a.md), which end in `.va`. Each is a program of its own. `COMPONENT` is then a module, `--library` a directory for included files, and what the program displays in `run` goes to standard error.
 
-Modules in Verilog-A that belong to a project are given with `--verilog FILE.va`, also several times. Then components can use them, and `COMPONENT` can be a module. `--discipline NAME=DOMAIN` names the domain for a discipline that has none of its own. [Both languages in one project](language/verilog-a.md#both-languages-in-one-project) has the rules.
+Modules in Verilog-A that belong to a project are given with `--verilog FILE.va`, also several times. Then components can use them, and `COMPONENT` can be a module. `export` and `site` do not have this option. `--discipline NAME=DOMAIN` names the domain for a discipline that has none of its own. [Both languages in one project](language/verilog-a.md#both-languages-in-one-project) has the rules.
 
 A robot in URDF is given with `--robot FILE.urdf`, also several times. Components can use it under the name of the robot, with [a port for each driven joint](multibody.md#robots-from-files). `--meshes FOLDER` says where the files of its meshes are; without it, they are left out.
 
@@ -56,9 +56,9 @@ Files in Verilog-AMS with a digital and an analog part end in `.vams`. `run` wri
 
 With `--phasor "50 Hz"`, `run` and `export` compute [amplitudes](phasors.md) instead of waves, and `--rotating NAME` names angles that turn with the network, also several times. A column `load.i` becomes `load.i.re` and `load.i.im`.
 
-`rustscape run` also takes a [SPICE netlist](spice.md): a file that ends in `.cir`, `.ckt`, `.net`, `.sp`, `.spi`, `.spice` or `.cki`. It runs the analysis of the netlist, or the one that `--analysis` names, by its kind (`op`, `dc`, `ac`, `tran`) or its number. `--dialect` says which program it was written for, `--set load=4k7` changes a parameter of `.param` or the temperature `temp`, and `--library` allows including files from a directory.
+`rustscape run` also takes a [SPICE netlist](spice.md): a file that ends in `.cir`, `.ckt`, `.net`, `.sp`, `.spi`, `.spice` or `.cki`. It runs the analysis of the netlist, or the one that `--analysis` names, by its kind (`op`, `dc`, `ac`, `tran`) or its number. `--dialect` says which program it was written for, `--set load=4.7k` changes a parameter of `.param` or the temperature `temp`, and `--library` allows including files from a directory.
 
-For all commands, the subcircuits of netlists below a directory, or of a netlist given with `--library`, are [components for models](spice.md#subcircuits-in-scape). `--dialect` counts for them too.
+For all commands, the subcircuits of netlists below a directory, or of a netlist given with `--library`, are [components for models](spice.md#subcircuits-in-scape). `--dialect` counts for them too in `run`, `check`, `faults`, `optimise`, `fit`, `radio`, `periodic`, `realtime` and `generate`. The other commands read them in the dialect of ngspice.
 
 `run --watch` serves its page [to this computer only](live-view.md#who-can-see-the-page). Only `rustscape package install` and `update` use the network, and only if a package is on it; `--offline` prevents that. Programs can do the same with the same options from [several languages](bindings.md).
 

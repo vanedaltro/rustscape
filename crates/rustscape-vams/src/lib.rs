@@ -5,8 +5,8 @@
 //! [`model::Design`]: all instances, the nodes that connect them, and the
 //! statements of the analog blocks with resolved names and explicit types.
 //!
-//! What only the digital part of the language has is parsed and then rejected
-//! with an error that names the release that will bring it.
+//! What only the digital part of the language has is parsed, and is an error in
+//! a file that ends in `.va`. Files that end in `.vams` can have it.
 //!
 //! ```
 //! use rustscape_vams::Project;

@@ -28,7 +28,7 @@ Co-Simulation is the recommended kind. By default a unit has both, if the model 
 
 **States in Model Exchange.** The unit solves simultaneous equations itself, and the tool sees only independent states. Two inertias on one shaft have one speed. If the states depend on the position, as in a pendulum described by `x` and `y`, they are called `state(1)`, `state(2)` and so on. The unit then chooses at events what they stand for, and tells the tool that their values changed. A state that another mode takes away, as when a clutch locks, stays in the list and follows from the others.
 
-**Programs in Verilog-A** begin at their operating point, and units at their initial values. So a program in a `.va` file of its own is refused; add it with `--verilog` and export a component or module of that project. If a model ends its run with `$finish`, the unit asks the tool to end, too. What it displays is not passed on.
+**Programs in Verilog-A** begin at their operating point, and units at their initial values. So a program in a `.va` file of its own is refused, and `rustscape export` has no option for modules in Verilog-A. A program in Rust, C, C++, Python or Lua can add the file to a project with `add_verilog`, and export a component or module of that project. If a model ends its run with `$finish`, the unit asks the tool to end, too. What it displays is not passed on.
 
 **Events in Co-Simulation** happen inside a step, at their exact time. The tool sees only the values at the end of the step.
 

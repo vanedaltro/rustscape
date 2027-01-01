@@ -106,7 +106,7 @@ A program with one thread, such as a game, advances the run in parts with `advan
 
 ## Limits
 
-- Runs of digital Verilog, mixed runs and SPICE netlists cannot be watched yet.
+- Runs of digital Verilog and mixed runs cannot be watched yet. The command line cannot show a SPICE netlist either, but a program can watch the simulation that `simulate` of a netlist gives.
 - With a pace, the results of a run are up to one step ahead of the picture.
 - Ramps, input functions and functions of the equations that a program sets during a run are not among the noted changes. Set them again before you repeat the run.
 - If a program has returned to a snapshot during a run, its list of changes repeats the run except for rounding.

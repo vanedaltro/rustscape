@@ -8,9 +8,10 @@ component split_mass
 % Assumptions: it is a line in which waves travel, so that it also has an
 % inertia of the heat flow 4*delay_time^2/(mass*sp_heat). That is the error of
 % this coupler. It grows with the square of `delay_time`, never adds energy, and
-% shows as `gap`, the difference between the temperature of one port now and
-% that of the other a time `delay_time` ago. Without the error, both would be
-% equal. If it exceeds `limit`, the run stops.
+% shows as `gap_A` and `gap_B`, one for each port: the difference between the
+% temperature of this port now and that of the other a time `delay_time` ago.
+% Without the error, both would be equal. If one of them exceeds `limit`, the
+% run stops.
 % Equations: T1 - z*Q1 = s1 and delay_time*der(s1) = T2(t - delay_time) + z*Q2(t
 % - delay_time) - s1, and the same with 1 and 2 exchanged, where z =
 % 2*delay_time/(mass*sp_heat). The lag of s1 is half of the way of a wave, and

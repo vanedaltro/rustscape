@@ -793,7 +793,7 @@ impl<'t> Unit<'_, 't> {
             F::Clog2 | F::Rtoi | F::Itor | F::Simparam => Ok(()),
             _ if before && random => {
                 let message = format!("`{text}` is not available before the simulation yet");
-                let help = "a later part of `add-verilog-a` will bring random parameters";
+                let help = "parameters cannot have random values so far; give a number";
                 Err(self.error_help(place, "not-available", message, help))
             }
             _ if before => {

@@ -2311,9 +2311,16 @@ class Radio:
         (start or (lambda: self.click(COMPUTE)))()
         return self.wait(act, count)
 
+    def open(self, *places):
+        """Opens the view of radio circuits or one of its pages. A busy computer draws late, and a click before that is lost."""
+        # The button that gives up is there with the view, and the first field is another one on each page.
+        seen = {RADIO: {"x": 970, "y": 58, "width": 74, "height": 20}, SPECTRUM: {"x": 628, "y": 84, "width": 130, "height": 20}}
+        for place in places:
+            self.changes(lambda: self.click(place), seen[place])
+
     def changes(self, act, clip):
         """Whether a picture is another one after this. It waits as long as it is the same."""
-        before, end = self.visit.shot(clip=clip), time.perf_counter() + 10
+        before, end = self.visit.shot(clip=clip), time.perf_counter() + 60
         act()
         while (after := self.visit.shot(clip=clip)) == before:
             assert time.perf_counter() < end, "the picture stays as it is"
@@ -2353,7 +2360,7 @@ def radio(visit):
     enter(visit)
     visit.run("results")
     visit.settle()
-    own.click(RADIO)
+    own.open(RADIO)
     visit.picture("r0-empty")
     assert not own.loaded() and not own.said("names"), "neither a run nor the view needs the engine for radio circuits"
     compared = 0
@@ -2422,7 +2429,7 @@ def radio(visit):
     visit.requests.clear()
     page.reload()
     visit.drawn()
-    own.click(RADIO)
+    own.open(RADIO)
     page.wait_for_timeout(500)
     assert not own.loaded(), "a question that was kept needs no engine yet"
     visit.picture("r5-kept")
@@ -2507,8 +2514,7 @@ def spectrum(visit):
     enter(visit)
     model(visit, "packs/rf/examples/mixer_with_a_diode.scape")
     mixer = {"mixer_with_a_diode": (ROOT / "packs/rf/examples/mixer_with_a_diode.scape").read_text()}
-    own.click(RADIO)
-    own.click(SPECTRUM)
+    own.open(RADIO, SPECTRUM)
     visit.picture("s1-empty")
     assert not own.loaded(), "the page of spectra needs nothing before it is asked"
     own.write(TONE, "2.4 GHz", "2.3 GHz", "1,16", "17")
@@ -2556,7 +2562,7 @@ def spectrum(visit):
     visit.give({f"{one}.scape": files[one].encode() for one in ("amplifier", "fet")})
     visit.leave()
     visit.reads(files["amplifier"].__eq__)
-    own.click(SPECTRUM)
+    own.open(SPECTRUM)
     count = len(own.said("names")) + 1
     own.write(TONE, "2.4 GHz", "", "8", "")
     own.click(ADD_WAVE)
@@ -2578,7 +2584,7 @@ def spectrum(visit):
     visit.give({f"{one}.scape": files[one].encode() for one in ("mixer", "schottky")})
     visit.leave()
     visit.reads(files["mixer"].__eq__)
-    own.click(SPECTRUM)
+    own.open(SPECTRUM)
     count = len(own.said("names")) + 1
     own.write(TONE, "2.4 GHz", "2.3 GHz", "1,16", "17")
     own.click(ADD_WAVE)

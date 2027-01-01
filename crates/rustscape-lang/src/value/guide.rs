@@ -10,7 +10,7 @@ const HEAD: &str = "\
 <!-- Generated from the table in crates/rustscape-lang/src/value/functions/table.rs.
      To update it, run: UPDATE_GUIDE=1 cargo test -p rustscape-lang --test guide -->
 
-Declarations, sizes and the arguments of other constants are computed before a simulation starts. They may use the functions on this page and no others.
+Declarations, sizes and the arguments of other constants are computed before a simulation starts. They may use the functions on this page and [functions of your own](reference.md#functions), and no others.
 
 ## General rules
 

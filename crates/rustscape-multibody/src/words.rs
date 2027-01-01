@@ -1144,9 +1144,13 @@ fn results(class: ItemClass, name: &str) -> Vec<(String, String)> {
             along(&mut add, "f", force);
             add("power", "What it takes from the body");
         }
-        (ItemClass::Contact, "mooring" | "mooring_table") => {
+        (ItemClass::Contact, "mooring") => {
             add("energy", "What it stores");
             add("power", "What its damping takes from the body");
+        }
+        (ItemClass::Contact, "mooring_table") => {
+            add("energy", "What it stores");
+            add("power", "Always zero, as it has no damping");
         }
         (ItemClass::Contact, "mooring_line") => {
             for axis in AXES_NAMED {

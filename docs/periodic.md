@@ -80,7 +80,7 @@ The code `no-periodic-state` says that the solver found none. There may be one a
 ## What it cannot know
 
 - **Other states.** A circuit with hysteresis, or an oscillator that also has a point of rest, has several. The method finds one of them, and does not know of the others.
-- **Whether a real system stays there.** A state can satisfy the equations and still be left at the smallest push, as a pencil on its tip. `follow` starts a run over time in the state: `first` and `last` say how far it has moved in the first and in the last period. If it grows, the state is unstable. If it does not, the run may have been too short.
+- **Whether a real system stays there.** A state can satisfy the equations and still be left at the smallest push, as a pencil on its tip. `follow_periodic` of the simulation, or `--follow` on the command line, starts a run over time in the state: `first` and `last` say how far it has moved in the first and in the last period. If it grows, the state is unstable. If it does not, the run may have been too short.
 - **Other periods.** A circuit that answers with half the frequency of its source is found only if a tone has that half.
 
 ## How it was checked

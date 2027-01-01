@@ -8,8 +8,9 @@ component split_inductor
 % Assumptions: it is a line in which waves travel, so that it also has a small
 % capacitance 4*delay_time^2/l to the ground. That is the error of this coupler.
 % It grows with the square of `delay_time`, never adds energy, and shows as
-% `gap`, the current that is on its way: without the error, what enters at one
-% end would leave at the other at once. If it exceeds `limit`, the run stops.
+% `gap_p` and `gap_n`, one for each port: the current that is on its way.
+% Without the error, what enters at one end would leave at the other at once. If
+% one of them exceeds `limit`, the run stops.
 % Equations: v1 - z*i1 = s1 and delay_time*der(s1) = v2(t - delay_time) + z*i2(t
 % - delay_time) - s1, and the same with 1 and 2 exchanged, where z =
 % l/(2*delay_time). The lag of s1 is half of the way of a wave, and smooths

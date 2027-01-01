@@ -80,7 +80,7 @@ An axis has no direction of its own, so z is the one whose largest component is 
 
 A cylinder keeps its frame if a program writes it as two halves, in other units or with another origin. If the feature is gone, the error names the frame and lists the nearest features of the same kind with their distances. If several are equally near, that is an error too, and no guess is made.
 
-`part.spots(near, within)` goes the other way: it lists the features that are not farther from a place than `within`, with their frames, the most exact kind first. So a program can offer what is there when somebody points at a part. `part.patches()` has the triangles face by face, with their colours, to draw them.
+`part.spots(near, within)` goes the other way: of each kind it gives the nearest feature that is not farther from a place than `within`, if it is clear which one that is. Each comes with its frame, the most exact kind first. So a program can offer what is there when somebody points at a part. `part.patches()` has the triangles face by face, with their colours, to draw them.
 
 ## Parts in the language
 

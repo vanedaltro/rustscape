@@ -26,7 +26,7 @@ An item that will go is marked `#[deprecated]` with its replacement for at least
 
 ## How it is checked
 
-`docs/api` has a listing of everything that was public in the last release, with one file for each crate. The first listing, 0.0.0, is the interface before any release.
+`docs/api` has a listing of everything that was public in the last release, with one file for each crate. The first listing is that of 0.1.0.
 
 ```sh
 cargo xtask api

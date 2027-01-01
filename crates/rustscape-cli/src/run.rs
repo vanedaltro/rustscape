@@ -197,7 +197,7 @@ digital ones. What the program displays goes to standard error.
 
 A SPICE netlist (`.cir`, `.ckt`, `.net`, `.sp`, `.spi`, `.spice`, `.cki`) runs its
 own analysis. `--set` then changes a parameter of `.param` or `temp`, as in
-`--set load=4k7`.
+`--set load=4.7k`.
 
 Results go to the file or to standard output, messages to standard error. The
 tables of `--energy`, `--summary` and `--profile` go to standard output if the results do not,

@@ -35,7 +35,7 @@ Directories are namespaces. With the root `models`, the file `models/pumps/gear.
 | `.cir`, `.ckt`, `.net`, `.sp`, `.spi`, `.spice`, `.cki` | A SPICE netlist, whose subcircuits are [components with electrical nodes](../spice.md#subcircuits-in-scape). The file itself is a namespace: `parts/amps.cir` with `.subckt bipolar` defines `parts.amps.bipolar` |
 | `.osdi` | A library of [compiled compact models](../osdi.md). It is used only if its file is named, never because it lies in a directory |
 
-Names below `foundation` belong to the built-in library, which is this project's own work: electrical, three-phase, magnetic, mechanical and thermal domains with their elements, sources, sensors and converters, signal blocks, parts for isothermal and thermal liquids, and the first parts for gases. [The library](../library/README.md) describes every part. Any other name below `foundation` is an error that says the item is not available yet. Names below `simscape` belong to the built-in options, such as `simscape.enum.interpolation.linear`.
+Names below `foundation` belong to the built-in library, which is this project's own work: electrical, three-phase, magnetic, mechanical and thermal domains with their elements, sources, sensors and converters, signal blocks, and parts for isothermal and thermal liquids, gases, moist air and two-phase fluids. [The library](../library/README.md) describes every part. Any other name below `foundation` is an error that says the item is not available yet. Names below `simscape` belong to the built-in options, such as `simscape.enum.interpolation.linear`.
 
 A file refers to other definitions by their full names, or imports them:
 

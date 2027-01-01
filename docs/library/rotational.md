@@ -155,7 +155,7 @@ Example: [A drum that winds up a rope](#a-drum-that-winds-up-a-rope)
 
 ### `spacer`
 
-**Rotational spacer.** A rigid part that keeps two points at a fixed distance.
+**Rotational spacer.** A rigid part that keeps a fixed angle between its two ends.
 
 **Assumptions:** the part is rigid and has no mass.
 
