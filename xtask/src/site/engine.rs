@@ -137,7 +137,7 @@ impl Command {
         fs::remove_file(&path).map_err(|problem| at(&path, &problem))?;
         match ended {
             Ok(()) => Ok(true),
-            Err(said) if needs_others(&said) => Ok(false),
+            Err(said) if needs_others(&said, text) => Ok(false),
             Err(said) => Err(format!("the model `{name}` does not run: {}", said.trim_end())),
         }
     }
@@ -156,18 +156,29 @@ impl Command {
 }
 
 /// Whether a model failed only because its circuit, another part or a file is
-/// not there.
-fn needs_others(said: &str) -> bool {
+/// not there. Only the first component runs. If it has ports of its own, nothing
+/// is connected to them here, so it may also find no state to start from.
+fn needs_others(said: &str, text: &str) -> bool {
     let codes = ["no-reference", "unknown-name", "unreadable-file"];
+    let is_part = first(text).any(|line| line.trim() == "nodes");
     let first = said.lines().find_map(|line| line.strip_prefix("error[")?.split_once(']'));
-    first.is_some_and(|(code, _)| codes.contains(&code))
+    first.is_some_and(|(code, _)| codes.contains(&code) || (is_part && code == "no-start"))
+}
+
+/// What follows `component` or `mechanism` in a line that begins one.
+fn begins(line: &str) -> Option<&str> {
+    line.strip_prefix("component ").or_else(|| line.strip_prefix("mechanism "))
+}
+
+/// The lines of the first component or mechanism after the one with its name.
+fn first(text: &str) -> impl Iterator<Item = &str> {
+    let lines = text.lines().skip_while(|line| begins(line).is_none()).skip(1);
+    lines.take_while(|line| begins(line).is_none())
 }
 
 /// The name of the first component or mechanism.
 fn name(text: &str) -> Option<&str> {
-    let rest = text.lines().find_map(|line| {
-        line.strip_prefix("component ").or_else(|| line.strip_prefix("mechanism "))
-    })?;
+    let rest = text.lines().find_map(begins)?;
     let end = rest.find(|own: char| !own.is_alphanumeric() && own != '_').unwrap_or(rest.len());
     Some(&rest[..end]).filter(|own| !own.is_empty())
 }
@@ -188,11 +199,19 @@ mod tests {
 
     #[test]
     fn a_part_of_a_model_is_told_from_a_mistake() {
-        assert!(needs_others("warning[x]: y\nerror[no-reference]: this network has none\n"));
-        assert!(needs_others("error[unknown-name]: nothing is called `heat` here"));
-        assert!(!needs_others("error[unknown-section]: `jointz` is not a section"));
-        assert!(!needs_others("it did not end within 20 s"));
-        assert!(!needs_others("error[unit-mismatch]: a\nerror[no-reference]: b"));
+        let needs = |said: &str| needs_others(said, "component lamp\nend\n");
+        assert!(needs("warning[x]: y\nerror[no-reference]: this network has none\n"));
+        assert!(needs("error[unknown-name]: nothing is called `heat` here"));
+        assert!(!needs("error[unknown-section]: `jointz` is not a section"));
+        assert!(!needs("it did not end within 20 s"));
+        assert!(!needs("error[unit-mismatch]: a\nerror[no-reference]: b"));
+        // Only a part with open ports may find no start, and only if it is the one that runs.
+        let start = "error[no-start]: no consistent values were found to start from";
+        assert!(!needs(start));
+        let (whole, part) = ("component lamp\nend\n", "component wire\n    nodes\n    end\nend\n");
+        assert!(needs_others(start, part));
+        assert!(needs_others(start, &format!("% A wire\n{part}{whole}")));
+        assert!(!needs_others(start, &format!("{whole}{part}")));
     }
 
     #[test]

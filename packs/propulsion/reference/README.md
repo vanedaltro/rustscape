@@ -10,6 +10,7 @@ Uses: battery 0.1.0, driveline 0.1.0, electrical 0.1.0, electronics 0.1.0, vehic
 
 ## Guides
 
+- [Simple models for flight simulators](guides/simple-models.md)
 - [Electric propulsion](guides/start.md)
 
 ## [propulsion.air](propulsion.air.md)
@@ -73,6 +74,23 @@ Uses: battery 0.1.0, driveline 0.1.0, electrical 0.1.0, electronics 0.1.0, vehic
 | [`ending`](propulsion.motors.md#ending) | Current of a winding that is switched off |
 | [`running_losses`](propulsion.motors.md#running_losses) | Losses of a motor that turns |
 
+## [propulsion.simple](propulsion.simple.md)
+
+| Name | Meaning |
+| --- | --- |
+| [`battery`](propulsion.simple.md#battery) | Battery of a flight simulator |
+| [`motor`](propulsion.simple.md#motor) | Motor and controller of a flight simulator |
+
+## [propulsion.tables](propulsion.tables.md)
+
+| Name | Meaning |
+| --- | --- |
+| [`held`](propulsion.tables.md#held) | Each point of a list several times |
+| [`holding`](propulsion.tables.md#holding) | Times at which points of a table begin and end |
+| [`load_pulses`](propulsion.tables.md#load_pulses) | Current that discharges a battery in pulses |
+| [`motor_points`](propulsion.tables.md#motor_points) | Points for the map of a motor |
+| [`propeller_stand`](propulsion.tables.md#propeller_stand) | Stand that measures a propeller |
+
 ## [Examples](examples.md)
 
 - [A pack at 20 times its capacity](examples.md#a-pack-at-20-times-its-capacity)
@@ -88,7 +106,13 @@ Uses: battery 0.1.0, driveline 0.1.0, electrical 0.1.0, electronics 0.1.0, vehic
 - [Twenty minutes with a quadcopter](examples.md#twenty-minutes-with-a-quadcopter)
 - [A quadcopter that is asked for too much](examples.md#a-quadcopter-that-is-asked-for-too-much)
 - [Hovering in thin air](examples.md#hovering-in-thin-air)
+- [Half an hour to compare two simulators](examples.md#half-an-hour-to-compare-two-simulators)
 - [From a vertical start to cruise and back](examples.md#from-a-vertical-start-to-cruise-and-back)
 - [Motor that warms up under its propeller](examples.md#motor-that-warms-up-under-its-propeller)
 - [The same propeller at sea level and at 3000 m](examples.md#the-same-propeller-at-sea-level-and-at-3000-m)
 - [A propeller that brakes an aircraft in a dive](examples.md#a-propeller-that-brakes-an-aircraft-in-a-dive)
+- [Simple battery with the current of a table](examples.md#simple-battery-with-the-current-of-a-table)
+- [Simple motor at the points of a table](examples.md#simple-motor-at-the-points-of-a-table)
+- [Discharge of a pack with two currents](examples.md#discharge-of-a-pack-with-two-currents)
+- [Map of a motor with its controller](examples.md#map-of-a-motor-with-its-controller)
+- [Coefficients of a propeller as a table](examples.md#coefficients-of-a-propeller-as-a-table)

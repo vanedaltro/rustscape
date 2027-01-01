@@ -17,7 +17,7 @@ The system SHALL write the discharge of a battery, the map of a motor with its c
 The system SHALL find the speed for each volt, the resistance and the current without load of a simple motor, and the resistance of a simple battery, from runs or measurements of a drive, and SHALL state how certain they are.
 
 #### Scenario: Known values
-- **WHEN** the curves come from the simple model itself
+- **WHEN** the curves come from the simple model itself, and the solver has a relative tolerance of 1e-9 and an absolute one of 1e-11, as in the command for the battery in the documentation
 - **THEN** its values are found within 1e-6 relative
 
 #### Scenario: Error that is left

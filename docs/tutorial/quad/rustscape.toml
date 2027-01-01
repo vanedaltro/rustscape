@@ -1,0 +1,7 @@
+[package]
+name = "quad"
+version = "0.1.0"
+models = "."
+
+[dependencies]
+propulsion = { version = "0.1", path = "../../../packs/propulsion" }

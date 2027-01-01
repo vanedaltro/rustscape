@@ -1,0 +1,3 @@
+component four_cells < propulsion.batteries.polymer_pack(series = 4, capacity = {6, 'A*hr'}, discharge_rate = 25)
+    % The battery, filled from the data sheet
+end

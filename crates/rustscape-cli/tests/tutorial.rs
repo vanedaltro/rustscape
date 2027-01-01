@@ -228,15 +228,21 @@ fn the_measurement_is_that_of_the_package() {
 /// The page about the wave energy converter, and a copy of its files that finds the
 /// packages.
 fn converter() -> (String, Directory) {
+    with_packages("wave-energy.md", "rm3", 3)
+}
+
+/// A page, and a copy of the project in its folder, whose packages are installed.
+fn with_packages(name: &str, folder: &str, packages: usize) -> (String, Directory) {
     let here = Directory::new();
-    copy(&repository().join("docs/tutorial/rm3"), &here.0.join("rm3"));
+    copy(&repository().join("docs/tutorial").join(folder), &here.0.join(folder));
     let packs = repository().join("packs").display().to_string().replace('\\', "/");
     // Windows begins the full names of paths with this.
     let packs = packs.trim_start_matches("//?/");
-    let project = here.read("rm3/rustscape.toml");
-    assert_eq!(project.matches("../../../packs/").count(), 3);
-    here.write("rm3/rustscape.toml", project.replace("../../../packs", packs));
-    let page = page("wave-energy.md");
+    let manifest = format!("{folder}/rustscape.toml");
+    let project = here.read(&manifest);
+    assert_eq!(project.matches("../../../packs/").count(), packages);
+    here.write(&manifest, project.replace("../../../packs", packs));
+    let page = page(name);
     let install = blocks(&page, "sh").remove(0).1;
     here.run(&words(install.trim_end())[1..]).with(0);
     (page, here)
@@ -262,17 +268,22 @@ fn a_wave_energy_converter_does_what_is_shown() {
 
 #[test]
 fn the_files_of_the_wave_energy_converter_are_those_of_the_text() {
-    let page = page("wave-energy.md");
+    shows_its_files("wave-energy.md", "rm3");
+}
+
+/// Fails if a file of a project is not on its page, or a block of the page is no file.
+fn shows_its_files(name: &str, folder: &str) {
+    let page = page(name);
     let shown = ["scape", "toml", "csv"].map(|tag| blocks(&page, tag)).concat();
     let mut count = 0;
-    for entry in std::fs::read_dir(repository().join("docs/tutorial/rm3")).unwrap() {
+    for entry in std::fs::read_dir(repository().join("docs/tutorial").join(folder)).unwrap() {
         let path = entry.unwrap().path();
         let name = path.file_name().unwrap().to_str().unwrap().to_owned();
         // Written by the commands of the page, if somebody followed it here.
         if [".rustscape", "rustscape.lock", "water.scape", "plane.scape"].contains(&&*name) {
             continue;
         }
-        assert!(page.contains(&format!("`rm3/{name}`")), "{name} is not named");
+        assert!(page.contains(&format!("`{folder}/{name}`")), "{name} is not named");
         if ["rm3.h5", "LICENSE", "ORIGIN.txt"].contains(&&*name) {
             continue;
         }
@@ -535,6 +546,289 @@ fn the_coefficients_are_those_of_wec_sim() {
             same(own.excitation[0][row][k].im, &format!("f_{name}_im"));
         }
     }
+}
+
+/// The page about the quadcopter.
+#[test]
+fn a_quadcopter_does_what_is_shown() {
+    let (page, here) = with_packages("quadcopter.md", "quad", 1);
+    assert_eq!(follow(&page, &here), 10);
+}
+
+#[test]
+fn the_files_of_the_quadcopter_are_those_of_the_text() {
+    shows_its_files("quadcopter.md", "quad");
+}
+
+/// The propeller of the quadcopter in still air: thrust in N and power in W at a speed in rad/s.
+fn still_air(w: f64) -> (f64, f64) {
+    let (turns, diameter) = (w / std::f64::consts::TAU, 0.305_f64);
+    let push = 1.225 * turns.powi(2) * diameter.powi(4);
+    (0.105 * push, 0.042 * push * turns * diameter)
+}
+
+/// Runs a model of the quadcopter and gives the columns of its table.
+fn fly(here: &Directory, command: &str) -> HashMap<String, Vec<f64>> {
+    columns(&here.run(&words(&format!("run quad {command}"))).with(0).output)
+}
+
+/// What the text works out by hand from the data sheets, beside the run.
+#[test]
+fn one_drive_agrees_with_the_data_sheets() {
+    let (page, here) = with_packages("quadcopter.md", "quad", 1);
+    let rpm = std::f64::consts::PI / 30.0;
+    let (thrust, power) = still_air(5000.0 * rpm);
+    says(&page, &format!("gives {thrust:.2} N and takes {power:.1} W at 5000 rpm"));
+
+    let names = ["pack.current", "pack.v", "wire.v", "drive.w", "drive.current"];
+    let more = names.map(|name| format!("--record {name}")).join(" ");
+    let own = fly(
+        &here,
+        &format!(
+            "one_drive --stop \"1 s\" --interval \"1 s\" {more} \
+            --record propeller.thrust --record propeller.torque --record propeller.power"
+        ),
+    );
+    let last = |name: &str| own[name][1];
+    let w = last("drive.w");
+    says(&page, &format!("{w:.0} rad/s or {:.0} rpm", w / rpm));
+    let (thrust, power) = still_air(w);
+    let row = |text: &str| says(&page, text);
+    row(&format!("| {thrust:.2} N | {:.2} N |", last("propeller.thrust")));
+    let torque = power / w;
+    row(&format!("| {torque:.3} N m | {:.3} N m |", last("propeller.torque")));
+    // Volts for each rad/s, and a straight line through both currents without load.
+    let k = 1.0 / (650.0 * rpm);
+    row(&format!("are {:.1} rad/(V s)", 1.0 / k));
+    let alone = 0.5 + (w * k - 10.0) * 0.2 / 10.0;
+    row(&format!("and {alone:.2} A without load at {:.0} V", w * k));
+    let (by_hand, current) = (torque / k + alone, last("drive.current"));
+    row(&format!("| {by_hand:.2} A | {current:.2} A |"));
+    assert!((by_hand / current - 1.0).abs() < 0.01);
+    let (volts, supply) = (w * k + 0.096 * current, last("pack.v") - last("wire.v"));
+    row(&format!("and {current:.2} A through 96 mOhm | {volts:.2} V"));
+    row(&format!("| {:.2} V, half of {supply:.2} V |", supply / 2.0));
+    row(&format!("{:.2} V are missing by hand", supply / 2.0 - volts));
+    let given = last("pack.current") * last("pack.v");
+    let taken = last("propeller.power");
+    row(&format!("gives {given:.1} W, and the propeller takes {taken:.1} W"));
+    row(&format!("of them: {:.0} %", 100.0 * taken / given));
+
+    let own = fly(
+        &here,
+        "one_drive --set throttle.c=1 --stop \"300 s\" --interval \"1 s\" \
+        --record propeller.thrust --record drive.motor.T_winding",
+    );
+    let most = own["propeller.thrust"][100];
+    let quarter = 2.0 * 9.81 / 4.0;
+    row(&format!("gives {most:.1} N, and a quarter of the weight of 2 kg is {quarter:.1} N"));
+    row(&format!("That is {:.1} times as much", most / quarter));
+    let warm = largest(&own["drive.motor.T_winding"]) - 273.15;
+    row(&format!("The winding gets {warm:.0} °C warm"));
+}
+
+/// The account of the mission, and its temperatures.
+#[test]
+fn the_account_of_the_quadcopter_is_that_of_the_run() {
+    let (page, here) = with_packages("quadcopter.md", "quad", 1);
+    let own = fly(
+        &here,
+        "mission --stop \"1210 s\" --interval \"10 s\" --record \"craft.*\" \
+        --record craft.drive.controller.current",
+    );
+    let last = |name: &str| *own[&format!("craft.{name}")].last().unwrap();
+    let cells = last("E_cells");
+    let mut sum = 0.0;
+    for (text, names) in [
+        ("`E_wake`", &["E_wake"][..]),
+        ("`E_winding`", &["E_winding"]),
+        ("`E_iron` and `E_bearings`", &["E_iron", "E_bearings"]),
+        ("`E_equipment`", &["E_equipment"]),
+        ("`E_switching` and `E_wires`", &["E_conduction", "E_switching", "E_wires"]),
+        ("`E_battery`", &["E_battery"]),
+        ("`E_pull`", &["E_pull"]),
+    ] {
+        let part: f64 = names.iter().map(|name| last(name)).sum();
+        says(&page, &format!("{text} | {part:.2} | {:.1} % |", 100.0 * part / cells));
+        sum += part;
+    }
+    assert!((sum / cells - 1.0).abs() < 1e-4, "{sum} {cells}");
+    says(&page, &format!("`E_cells` | {cells:.2} | 100 % |"));
+    let motors: f64 = ["E_winding", "E_iron", "E_bearings"].into_iter().map(last).sum();
+    says(&page, &format!("would save {:.0} % of the energy", 100.0 * motors / cells));
+    says(&page, &format!("is left: {:.0} %", 100.0 * last("soc")));
+    says(&page, &format!("step 4 had {:.0} %", 100.0 * last("soc")));
+    assert!(own["craft.missing"].iter().all(|missing| *missing < 0.01 * 19.6));
+    for name in ["T_motor", "T_controller", "T_battery"] {
+        let most = largest(&own[&format!("craft.{name}")]) - 273.15;
+        says(&page, &format!("`craft.{name}` | {most:.1} °C |"));
+    }
+    // While it hovers.
+    let current = own["craft.drive.controller.current"][60];
+    says(&page, &format!("carries only {current:.0} A of its 22 A"));
+    // The climb lifts nothing but the air: thrust times speed, with ramps of 2 s.
+    let climb = (20.0 * 20.6 * 3.0 + 2.0 * 2.0 * 20.1 * 1.5) / 3600.0;
+    assert!((last("E_pull") / climb - 1.0).abs() < 0.02, "{} {climb}", last("E_pull"));
+    let own = fly(
+        &here,
+        "mission --set \"craft.offset=20 K\" --stop \"1210 s\" --interval \"10 s\" \
+        --record craft.T_motor",
+    );
+    let most = largest(&own["craft.T_motor"]) - 273.15;
+    says(&page, &format!("the motors reach {most:.0} °C"));
+}
+
+/// How long the quadcopter hovers: in the run, by estimates, with less weight, and with a
+/// weak cell.
+#[test]
+fn the_flight_times_on_the_page_are_those_of_the_runs() {
+    let (page, here) = with_packages("quadcopter.md", "quad", 1);
+    let record = "--record craft.flight_time --record craft.time_left --record craft.current \
+        --record craft.missing";
+    let hover = format!("hover --stop \"1700 s\" --interval \"100 s\" {record}");
+    let own = fly(&here, &hover);
+    let time = own["craft.flight_time"][17];
+    says(&page, &format!("**The flight ends after {time:.0} s,**"));
+    says(&page, &format!("| Run | {time:.0} s |"));
+    let current = own["craft.current"][1];
+    let simple = 6.0 * 3600.0 / current;
+    says(&page, &format!("6 A\\*hr/{current:.2} A | {simple:.0} s |"));
+    for at in [1_u8, 9] {
+        let left = 100.0 * f64::from(at) + own["craft.time_left"][usize::from(at)];
+        says(&page, &format!("`time_left` after {at}00 s | {left:.0} s |"));
+        assert!(left > time && left < simple);
+    }
+    says(&page, &format!("{:.1} N of 19.6 N are missing", own["craft.missing"][17]));
+
+    let text = here.read("quad/hover.scape");
+    assert_eq!(text.matches("19.6").count(), 1);
+    here.write("quad/hover.scape", text.replace("19.6", "17.64"));
+    let light = fly(&here, &hover.replace("1700 s", "2200 s"))["craft.flight_time"][22];
+    says(&page, &format!("lasts {light:.0} s and not {time:.0} s"));
+    here.write("quad/hover.scape", text);
+
+    let compare = |model: &str, stop: &str, show: &str| -> [f64; 2] {
+        let command = format!(
+            "faults quad {model} --set craft.separate_cells=true --stop \"{stop}\" \
+            --show {show} --fault craft.pack.cell(3).weak --format csv"
+        );
+        let output = here.run(&words(&command)).with(0).output;
+        let value = |line: &str| line.split(',').nth(4).unwrap().parse().unwrap();
+        let values: Vec<f64> = output.lines().skip(1).map(value).collect();
+        values.try_into().unwrap()
+    };
+    let [whole, weak] = compare("hover", "1700 s", "craft.flight_time");
+    says(&page, &format!("The flight is {:.0} % shorter", 100.0 * (1.0 - weak / whole)));
+    let [_, least] = compare("hover", "1700 s", "min(craft.pack.cell_v)");
+    says(&page, &format!("the weak one falls to {least:.1} V"));
+    let [whole, weak] = compare("mission", "1210 s", "craft.soc").map(|own| 100.0 * own);
+    says(&page, &format!("with {weak:.0} % in the weakest cell instead of {whole:.0} %"));
+}
+
+/// The found numbers leave the errors that the page shows, and every change of one of them
+/// leaves more. The equations of the simple models are solved here.
+#[test]
+fn the_numbers_for_a_flight_simulator_are_the_best_ones() {
+    let (page, here) = with_packages("quadcopter.md", "quad", 1);
+    let shown = |name: &str| -> f64 {
+        let start = format!("  {name} = ");
+        let line = page.lines().find_map(|line| line.strip_prefix(&*start)).unwrap();
+        line.split_whitespace().next().unwrap().parse().unwrap()
+    };
+    // A fit counts each error relative to the largest value of its variable.
+    let left = |found: &[f64], known: &[f64]| {
+        let errors: Vec<f64> = found.iter().zip(known).map(|(a, b)| a - b).collect();
+        let squares = errors.iter().map(|own| own * own).collect::<Vec<_>>();
+        (mean(&squares).sqrt(), largest(&errors), mean(&squares) / largest(known).powi(2))
+    };
+    let least = |best: &[f64], cost: &dyn Fn(&[f64]) -> f64| {
+        for k in 0..best.len() {
+            for change in [-0.02, 0.02] {
+                let mut other = best.to_vec();
+                other[k] *= 1.0 + change;
+                assert!(cost(&other) > cost(best), "{other:?} {best:?}");
+            }
+        }
+    };
+
+    let more = ["throttle", "voltage", "speed", "current", "torque"]
+        .map(|name| format!("--record {name}"))
+        .join(" ");
+    let mut map = fly(&here, &format!("motor_map --stop \"54 s\" --interval \"1 s\" {more}"));
+    for column in map.values_mut() {
+        column.remove(0);
+    }
+    let rpm = std::f64::consts::PI / 30.0;
+    let simple = |[k_v, r, alone]: [f64; 3]| -> [Vec<f64>; 2] {
+        let k = 1.0 / (k_v * rpm);
+        let at = |row: usize| {
+            let i = map["torque"][row] / k + alone;
+            let u = map["throttle"][row];
+            [(u * map["voltage"][row] - 1e-3 * r * i) / k, u * i]
+        };
+        [0, 1].map(|which| (0..54).map(|row| at(row)[which]).collect())
+    };
+    let errors = |own: &[f64]| {
+        let [speed, current] = simple(own.try_into().unwrap());
+        [left(&speed, &map["speed"]), left(&current, &map["current"])]
+    };
+    let best = [shown("K_v"), shown("resistance"), shown("I_0")];
+    let [speed, current] = errors(&best);
+    says(&page, &format!("error {:.1} rad/s, at most {:.1} rad/s", speed.0, speed.1));
+    says(&page, &format!("error {:.3} A, at most {:.2} A", current.0, current.1));
+    least(&best, &|own| errors(own).iter().map(|own| own.2).sum());
+    says(&page, &format!("| 650 rpm/V | {:.0} rpm/V |", best[0]));
+    says(&page, &format!("| 90 mOhm | {:.0} mOhm |", best[1]));
+    says(&page, &format!("| 0.5 A | {:.2} A, hardly known |", best[2]));
+
+    // The drive of step 3 with the simple motor: the torque grows with the square of the speed.
+    let own = fly(
+        &here,
+        "one_drive --stop \"1 s\" --interval \"1 s\" --record pack.v --record wire.v \
+        --record propeller.thrust",
+    );
+    let half = 0.5 * (own["pack.v"][1] - own["wire.v"][1]);
+    let detailed = own["propeller.thrust"][1];
+    let thrust = |[k_v, r, alone]: [f64; 3]| {
+        let k = 1.0 / (k_v * rpm);
+        let (mut low, mut high) = (0.0, 1000.0);
+        for _ in 0..60 {
+            let w = f64::midpoint(low, high);
+            let i = still_air(w).1 / w / k + alone;
+            if k * w + 1e-3 * r * i < half { low = w } else { high = w }
+        }
+        still_air(low).0
+    };
+    says(&page, &format!("The detailed drive gives {detailed:.2} N"));
+    let (sheet, found) = (thrust([650.0, 90.0, 0.5]), thrust(best));
+    let part = |own: f64| 100.0 * (own / detailed - 1.0).abs();
+    says(&page, &format!("gives {sheet:.2} N, which is {:.1} % too much", part(sheet)));
+    says(&page, &format!("found {found:.2} N, which is {:.1} % too little", part(found)));
+    assert!(found < detailed && detailed < sheet);
+
+    let own = fly(
+        &here,
+        "discharge --stop \"1296 s\" --interval \"6 s\" --record current --record voltage",
+    );
+    let (current, known) = (&own["current"], &own["voltage"]);
+    // Between the rows, the fit takes straight lines too.
+    let mut soc = vec![1.0];
+    for pair in current.windows(2) {
+        soc.push(soc.last().unwrap() - 6.0 * f64::midpoint(pair[0], pair[1]) / (6.0 * 3600.0));
+    }
+    let errors = |own: &[f64]| {
+        let volts =
+            |row: usize| own[2] + (own[1] - own[2]) * soc[row] - 1e-3 * own[0] * current[row];
+        left(&(0..soc.len()).map(volts).collect::<Vec<_>>(), known)
+    };
+    let second = page.rfind("\n  resistance = ").unwrap();
+    let line = page[second..].split_whitespace().nth(2).unwrap();
+    let best = [line.parse().unwrap(), shown("full_voltage"), shown("empty_voltage")];
+    let (usual, most, _) = errors(&best);
+    says(&page, &format!("error {usual:.4} V, at most {most:.3} V"));
+    least(&best, &|own| errors(own).2);
+    says(&page, &format!("| {:.2} V and {:.2} V |", best[1], best[2]));
+    says(&page, &format!("| Resistance of the battery | | {:.1} mOhm |", best[0]));
 }
 
 #[test]

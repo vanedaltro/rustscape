@@ -127,16 +127,19 @@ fn spoken(name: &str) -> String {
     first.unwrap_or_default() + &letters.as_str().replace('_', " ")
 }
 
-/// The pages of a package: its guides, the overview, the examples, the areas.
+/// Sorts the pages of a package by their names below `reference`: its guides, of which `start.md`
+/// is the first, the overview, the examples, the areas.
+fn rank(page: &str) -> [bool; 4] {
+    let first = ["guides/start.md", "README.md", "examples.md"].map(|own| page != own);
+    [!page.starts_with("guides/"), first[0], first[1], first[2]]
+}
+
+/// The pages of a package in their order.
 fn package(name: &str) -> Result<Chapter, String> {
     let place = format!("packs/{name}/reference");
     let mut sources = Vec::new();
     markdown(Path::new(&place), &mut sources)?;
-    let rank = |own: &String| {
-        let rest = &own[place.len() + 1..];
-        (!rest.starts_with("guides/"), rest != "README.md", rest != "examples.md")
-    };
-    sources.sort_by_key(rank);
+    sources.sort_by_key(|own| rank(&own[place.len() + 1..]));
     let mut pages = Vec::new();
     for source in sources {
         let known = match &source[place.len() + 1..] {
@@ -569,6 +572,16 @@ mod tests {
         assert_eq!(own("packs/a/reference/a.b.md"), "docs/packs/a/a.b.html");
         assert_eq!(own("packs/a/docs/start.md"), own("packs/a/reference/guides/start.md"));
         assert_eq!(own("README.md"), "");
+    }
+
+    #[test]
+    fn a_package_begins_with_its_start() {
+        let order =
+            ["guides/start.md", "guides/a.md", "README.md", "examples.md", "a.md", "a.b.md"];
+        let mut pages =
+            ["README.md", "a.md", "a.b.md", "examples.md", "guides/a.md", "guides/start.md"];
+        pages.sort_by_key(|own| rank(own));
+        assert_eq!(pages, order);
     }
 
     #[test]

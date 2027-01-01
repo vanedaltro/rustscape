@@ -1,0 +1,44 @@
+component simple_battery
+    % Simple battery with the current of a table
+    % The current comes from a column of a table, and the simple battery says which voltage belongs to it. With a table of the example table_battery or of a
+    % measurement, rustscape fit finds the resistance and the ends of the straight line:
+    %
+    % rustscape fit simple_battery.scape --data battery.csv --column "time = time" --column "current = current" --column "voltage = voltage"
+    % --vary "resistance = 1 .. 200 mOhm" --vary "full_voltage = 14 .. 18 V" --vary "empty_voltage = 10 .. 16 V" --rtol 1e-9 --atol 1e-11
+    %
+    % The resistance alone can be found only if the ends of the line are right. With those below and the table of table_battery, it ends at the lower end of its range,
+    % which has no meaning. The charge stays as it is given: with another one, another end of the line gives the same voltages.
+    %
+    % Run: 1200 s
+    % Expect: voltage = 14.0 V
+
+    parameters
+        full_voltage = {16.8, 'V'};   % Voltage without current when it is full
+        empty_voltage = {12.8, 'V'};  % The same when it is empty
+        capacity = {5, 'A*hr'};       % Charge between both
+        resistance = {12, 'mOhm'};    % Resistance of the whole battery
+    end
+
+    inputs
+        current = {10, 'A'};  % Current out of the battery, i:left
+    end
+
+    outputs
+        voltage = {0, 'V'};  % Voltage at its terminals, v:right
+    end
+
+    components
+        load = foundation.electrical.sources.controlled_current;                                                                                     % at(1, 1)
+        pack = propulsion.simple.battery(full_voltage = full_voltage, empty_voltage = empty_voltage, capacity = capacity, resistance = resistance);  % at(2, 1)
+    end
+
+    connections
+        connect(current, load.iT);
+        connect(pack.p, load.p);
+        connect(pack.n, load.n, *);
+    end
+
+    equations
+        voltage == pack.v;
+    end
+end

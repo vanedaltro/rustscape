@@ -1,0 +1,56 @@
+import foundation.mechanical.sources.angular_velocity;
+import foundation.electrical.sources.dc_voltage;
+
+component table_motor
+    % Map of a motor with its controller
+    % A motor of 60 g and its controller go through 54 pairs of throttle and speed at 14.8 V, one each second, with currents of the battery from 0.2 A to 18 A. Row k of
+    % the table shows point k. The heat capacities are so large that motor and controller stay at 40 degC,
+    % a temperature in the middle of a flight.
+    %
+    % rustscape run table_motor.scape --stop "54 s" --interval "1 s" --record "*" -o motor.csv
+    % writes the table, and the example simple_motor finds the three numbers of a simple motor from it.
+    %
+    % Run: 54 s
+    % Expect: speed = 1004 rad/s
+    % Expect: torque = 0.208 N*m
+
+    parameters
+        T_motor = {313.15, 'K'};  % Temperature of motor and controller
+    end
+
+    outputs
+        throttle = 0;          % u:right
+        voltage = {0, 'V'};    % Voltage of the supply, v:right
+        speed = {0, 'rad/s'};  % Speed of the motor, w:right
+        current = {0, 'A'};    % Current from the supply, i:right
+        torque = {0, 'N*m'};   % Torque at the shaft, t:right
+    end
+
+    components
+        points = propulsion.tables.motor_points;                                                                  % at(0, 1)
+        supply = dc_voltage(v0 = {14.8, 'V'});                                                                    % at(1, 2)
+        controller = propulsion.controllers.speed_controller(C_body = {1e9, 'J/K'}, T_start = T_motor);           % at(2, 2)
+        motor = propulsion.motors.brushless(C_winding = {1e9, 'J/K'}, C_case = {1e9, 'J/K'}, T_start = T_motor);  % at(3, 2)
+        brake = angular_velocity;                                                                                 % at(4, 2)
+        air = foundation.thermal.sources.constant_temperature(T0 = {298.15, 'K'});                                % at(2, 3)
+    end
+
+    connections
+        connect(supply.p, controller.p);
+        connect(supply.n, controller.n, *);
+        connect(points.throttle, controller.throttle, throttle);
+        connect(points.speed, brake.S, speed);
+        connect(controller.s, motor.s);
+        connect(motor.h, controller.h);
+        connect(motor.R, brake.R);
+        connect(motor.C, brake.C, *);
+        connect(controller.H, motor.H, air.B);
+        connect(air.A, *);
+    end
+
+    equations
+        voltage == supply.v;
+        current == -supply.i;
+        torque == brake.t;
+    end
+end

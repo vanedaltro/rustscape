@@ -383,6 +383,7 @@ $ rustscape fmt circuit charger cooling --check
 - [Gears and a controller for a robot arm](robot-arm.md) lets the command find the best design, and explains the answer.
 - [Parameters from a measurement](measurement.md) finds the thermal resistance of a battery cell, and what the measurement does not tell.
 - [A wave energy converter](wave-energy.md) goes from the sea over two floating bodies and a generator to the grid, and to the energy of a year.
+- [A quadcopter](quadcopter.md) goes from the numbers of data sheets to the flight time, the losses, a weak cell, and the numbers for a flight simulator.
 - [A crane in a notebook](notebook.md) builds, runs, fits and improves a model in Python, with sliders for a run that goes on.
 - [Tests of models](../model-tests.md) keep a model doing what it does; the models of this tutorial have some.
 - [How models are written](../language/reference.md) explains the whole language.

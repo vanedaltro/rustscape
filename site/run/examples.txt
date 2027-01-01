@@ -56,6 +56,7 @@ packs/battery/examples/half_discharged.scape
 packs/battery/examples/weak_cell.scape
 packs/vehicle/examples/braking.scape
 packs/vehicle/examples/urban_cycle.scape
+packs/propulsion/examples/flight_quadcopter.scape | | quad.thrust, quad.soc, quad.voltage, quad.T_motor
 packs/energy/examples/small_wind_turbine.scape
 packs/energy/examples/house_day.scape
 

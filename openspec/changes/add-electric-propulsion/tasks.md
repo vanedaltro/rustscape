@@ -14,9 +14,9 @@
 
 ## 3. For other simulators
 
-- [ ] 3.1 Write curves of a drive as tables, and find the values of a simple motor and battery with the existing fit, and verify them with a drive whose values are known
-- [ ] 3.2 Give the values and tables of one drive to rustaerial, compare thrust, current and voltage of both, and publish the difference
+- [x] 3.1 Write curves of a drive as tables, and find the values of a simple motor and battery with the existing fit, and verify them with a drive whose values are known
+- [x] 3.2 Give the values and tables of one drive to rustaerial, compare thrust, current and voltage of both, and publish the difference
 
 ## 4. Use
 
-- [ ] 4.1 Write a tutorial from data sheets to the flight time, with examples in the model editor within its limits of size, and verify every number of it by a run
+- [x] 4.1 Write a tutorial from data sheets to the flight time, with examples in the model editor within its limits of size, and verify every number of it by a run

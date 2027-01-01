@@ -1,0 +1,23 @@
+component flight_to_compare
+    % Half an hour to compare two simulators
+    % An aeroplane starts, climbs to 1500 m, cruises, glides down with a third of the throttle, goes around and lands. The drive follows the throttle and not a
+    % thrust, and nothing else takes power from the battery, so another simulator can do the same with the same throttle, speed and density of the air.
+    % The page about simple models compares the result with that of a flight simulator.
+    %
+    % Run: 1900 s
+    % Expect: plane.soc = 0.429
+
+    components
+        plan = propulsion.flights.flight(times = {[0, 2, 15, 17, 400, 403, 1700, 1702, 1850, 1852, 1856, 1858, 1895, 1897, 1900], 's'}, ...
+            throttle_points = [0, 0.95, 0.95, 0.75, 0.75, 0.6, 0.6, 0.35, 0.35, 0.95, 0.95, 0.45, 0.45, 0, 0], ...
+            thrust_points = {zeros(1, 15), 'N'}, speed_points = {[0, 0, 12, 14, 14, 16, 16, 15, 15, 13, 14, 12, 10, 8, 2], 'm/s'}, ...
+            height_points = {[0, 0, 20, 30, 1500, 1500, 1500, 1500, 100, 100, 110, 110, 0, 0, 0], 'm'});         % at(1, 1)
+        plane = propulsion.drives.aeroplane(follows = propulsion.drives.goal.throttle, P_equipment = {0, 'W'});  % at(2, 1)
+    end
+
+    connections
+        connect(plan.throttle, plane.throttle);
+        connect(plan.speed, plane.speed);
+        connect(plan.height, plane.height);
+    end
+end

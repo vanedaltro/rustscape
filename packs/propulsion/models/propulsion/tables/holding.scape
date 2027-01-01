@@ -1,0 +1,8 @@
+function times = holding(count, hold)
+    % Times at which points of a table begin and end
+    % For count points that follow each other after hold, the times between which each is held: point k = 0, 1, ... from (k - 1/2) hold to (k + 1/4) hold.
+    definitions
+        k = propulsion.tables.held(0:count - 1, 2);
+        times = hold * (k + repmat([-0.5, 0.25], 1, count));
+    end
+end

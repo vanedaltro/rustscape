@@ -1,0 +1,23 @@
+component discharge
+    % The battery gives 6 A and 24 A in turn, until a tenth of its charge is left
+    outputs
+        current = {0, 'A'};  % i:right
+        voltage = {0, 'V'};  % v:right
+    end
+    components
+        pulses = propulsion.tables.load_pulses(low = {6, 'A'}, high = {24, 'A'});   % at(0, 1)
+        load = foundation.electrical.sources.controlled_current;                    % at(1, 1)
+        pack = four_cells;                                                          % at(2, 1)
+        air = foundation.thermal.sources.constant_temperature(T0 = {298.15, 'K'});  % at(2, 2)
+    end
+    connections
+        connect(pulses.current, load.iT, current);
+        connect(pack.p, load.p);
+        connect(pack.n, load.n, *);
+        connect(pack.H, air.B);
+        connect(air.A, *);
+    end
+    equations
+        voltage == pack.v;
+    end
+end

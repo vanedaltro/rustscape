@@ -1,0 +1,25 @@
+component one_drive
+    % One of the four drives at one throttle
+    components
+        pack = four_cells(soc_start = 0.9);                               % at(1, 1)
+        wire = foundation.electrical.elements.resistor(R = {3, 'mOhm'});  % at(2, 0)
+        throttle = foundation.signal.sources.constant(c = 0.5);           % at(2, 2)
+        drive = powertrain;                                               % at(3, 1)
+        propeller = propulsion.air.propeller(diameter = {305, 'mm'}, ...
+            advance = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6], ...
+            C_T = [0.105, 0.098, 0.087, 0.073, 0.054, 0.032, 0.006], ...
+            C_P = [0.042, 0.043, 0.042, 0.039, 0.033, 0.024, 0.011]);                   % at(4, 1)
+        blades = foundation.mechanical.rotational.inertia(inertia = {9e-5, 'kg*m^2'});  % at(4, 0)
+        air = foundation.thermal.sources.constant_temperature(T0 = {298.15, 'K'});      % at(3, 2)
+    end
+    connections
+        connect(pack.p, wire.p);
+        connect(wire.n, drive.p);
+        connect(pack.n, drive.n, *);
+        connect(throttle.y, drive.throttle);
+        connect(drive.R, blades.I, propeller.A);
+        connect(propeller.P, *);
+        connect(pack.H, drive.H, air.B);
+        connect(air.A, *);
+    end
+end

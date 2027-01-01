@@ -1,0 +1,32 @@
+component motor_map
+    % Motor and controller at 54 pairs of throttle and speed, as on a test stand
+    outputs
+        throttle = 0;          % u:right
+        voltage = {0, 'V'};    % v:right
+        speed = {0, 'rad/s'};  % w:right
+        current = {0, 'A'};    % Current from the supply, i:right
+        torque = {0, 'N*m'};   % t:right
+    end
+    components
+        points = propulsion.tables.motor_points(K_v = {650, 'rpm/V'}, voltage = {14.8, 'V'});  % at(0, 1)
+        supply = foundation.electrical.sources.dc_voltage(v0 = {14.8, 'V'});                   % at(1, 1)
+        drive = powertrain(T_start = {313.15, 'K'}, slower = 1e8);                             % at(2, 1)
+        brake = foundation.mechanical.sources.angular_velocity;                                % at(3, 1)
+        air = foundation.thermal.sources.constant_temperature(T0 = {298.15, 'K'});             % at(2, 2)
+    end
+    connections
+        connect(supply.p, drive.p);
+        connect(supply.n, drive.n, *);
+        connect(points.throttle, drive.throttle, throttle);
+        connect(points.speed, brake.S, speed);
+        connect(drive.R, brake.R);
+        connect(brake.C, *);
+        connect(drive.H, air.B);
+        connect(air.A, *);
+    end
+    equations
+        voltage == supply.v;
+        current == -supply.i;
+        torque == brake.t;
+    end
+end

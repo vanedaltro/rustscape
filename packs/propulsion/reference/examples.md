@@ -438,6 +438,36 @@ end
 
 After 700 s, `quad.drive.w` is 590 rad/s.
 
+## Half an hour to compare two simulators
+
+![Parts and connections](diagrams/examples.flight_to_compare.svg)
+
+```scape
+component flight_to_compare
+    % Half an hour to compare two simulators
+    % An aeroplane starts, climbs to 1500 m, cruises, glides down with a third of the throttle, goes around and lands. The drive follows the throttle and not a
+    % thrust, and nothing else takes power from the battery, so another simulator can do the same with the same throttle, speed and density of the air.
+    % The page about simple models compares the result with that of a flight simulator.
+    %
+
+    components
+        plan = propulsion.flights.flight(times = {[0, 2, 15, 17, 400, 403, 1700, 1702, 1850, 1852, 1856, 1858, 1895, 1897, 1900], 's'}, ...
+            throttle_points = [0, 0.95, 0.95, 0.75, 0.75, 0.6, 0.6, 0.35, 0.35, 0.95, 0.95, 0.45, 0.45, 0, 0], ...
+            thrust_points = {zeros(1, 15), 'N'}, speed_points = {[0, 0, 12, 14, 14, 16, 16, 15, 15, 13, 14, 12, 10, 8, 2], 'm/s'}, ...
+            height_points = {[0, 0, 20, 30, 1500, 1500, 1500, 1500, 100, 100, 110, 110, 0, 0, 0], 'm'});         % at(1, 1)
+        plane = propulsion.drives.aeroplane(follows = propulsion.drives.goal.throttle, P_equipment = {0, 'W'});  % at(2, 1)
+    end
+
+    connections
+        connect(plan.throttle, plane.throttle);
+        connect(plan.speed, plane.speed);
+        connect(plan.height, plane.height);
+    end
+end
+```
+
+After 1900 s, `plane.soc` is 0.429.
+
 ## From a vertical start to cruise and back
 
 ![Parts and connections](diagrams/examples.flight_vtol.svg)
@@ -590,3 +620,261 @@ end
 ```
 
 After 20 s, `rotor.w` is 467 rad/s and `blade.J` is 0.794 and `blade.thrust` is -0.716 N.
+
+## Simple battery with the current of a table
+
+![Parts and connections](diagrams/examples.simple_battery.svg)
+
+```scape
+component simple_battery
+    % Simple battery with the current of a table
+    % The current comes from a column of a table, and the simple battery says which voltage belongs to it. With a table of the example table_battery or of a
+    % measurement, rustscape fit finds the resistance and the ends of the straight line:
+    %
+    % rustscape fit simple_battery.scape --data battery.csv --column "time = time" --column "current = current" --column "voltage = voltage"
+    % --vary "resistance = 1 .. 200 mOhm" --vary "full_voltage = 14 .. 18 V" --vary "empty_voltage = 10 .. 16 V" --rtol 1e-9 --atol 1e-11
+    %
+    % The resistance alone can be found only if the ends of the line are right. With those below and the table of table_battery, it ends at the lower end of its range,
+    % which has no meaning. The charge stays as it is given: with another one, another end of the line gives the same voltages.
+    %
+
+    parameters
+        full_voltage = {16.8, 'V'};   % Voltage without current when it is full
+        empty_voltage = {12.8, 'V'};  % The same when it is empty
+        capacity = {5, 'A*hr'};       % Charge between both
+        resistance = {12, 'mOhm'};    % Resistance of the whole battery
+    end
+
+    inputs
+        current = {10, 'A'};  % Current out of the battery, i:left
+    end
+
+    outputs
+        voltage = {0, 'V'};  % Voltage at its terminals, v:right
+    end
+
+    components
+        load = foundation.electrical.sources.controlled_current;                                                                                     % at(1, 1)
+        pack = propulsion.simple.battery(full_voltage = full_voltage, empty_voltage = empty_voltage, capacity = capacity, resistance = resistance);  % at(2, 1)
+    end
+
+    connections
+        connect(current, load.iT);
+        connect(pack.p, load.p);
+        connect(pack.n, load.n, *);
+    end
+
+    equations
+        voltage == pack.v;
+    end
+end
+```
+
+After 1200 s, `voltage` is 14.0 V.
+
+## Simple motor at the points of a table
+
+![Parts and connections](diagrams/examples.simple_motor.svg)
+
+```scape
+component simple_motor
+    % Simple motor at the points of a table
+    % Throttle, voltage and torque come from the columns of a table, and the simple motor says which speed and current belong to them. With a table of the example
+    % table_motor or of a measurement, rustscape fit finds K_v, resistance and I_0:
+    %
+    % rustscape fit simple_motor.scape --data motor.csv --column "time = time" --column "throttle = throttle" --column "voltage = voltage"
+    % --column "torque = torque" --column "speed = speed" --column "current = current" --start "1 s"
+    % --vary "K_v = 300 .. 3000 rpm/V" --vary "resistance = 0.01 .. 1 Ohm" --vary "I_0 = 0 .. 5 A"
+    %
+    % The start leaves out the first row, in which the motor is at rest and resists with a small torque. The simple motor cannot do this if I_0 is small.
+    %
+    % At the values below, the motor carries 0.1 N*m/k + 0.6 A = 10.02 A, with k = 1/(900 rpm/V), and turns with 900 rpm/V (0.7 * 14.8 V - 0.1 Ohm * 10.02 A).
+    %
+
+    parameters
+        K_v = {900, 'rpm/V'};       % Speed for each volt without load
+        resistance = {0.1, 'Ohm'};  % Resistance of motor and controller together
+        I_0 = {0.6, 'A'};           % Current without load
+    end
+
+    inputs
+        throttle = 0.7;         % u:left
+        voltage = {14.8, 'V'};  % Voltage of the supply, v:left
+        torque = {0.1, 'N*m'};  % Torque at the shaft, t:left
+    end
+
+    outputs
+        speed = {0, 'rad/s'};  % Speed of the motor, w:right
+        current = {0, 'A'};    % Current from the supply, i:right
+    end
+
+    components
+        supply = foundation.electrical.sources.controlled_voltage;                       % at(1, 1)
+        motor = propulsion.simple.motor(K_v = K_v, resistance = resistance, I_0 = I_0);  % at(2, 1)
+        brake = foundation.mechanical.sources.torque;                                    % at(3, 1)
+    end
+
+    connections
+        connect(voltage, supply.vT);
+        connect(supply.p, motor.p);
+        connect(supply.n, motor.n, *);
+        connect(throttle, motor.throttle);
+        connect(motor.R, brake.C);
+        connect(motor.C, brake.R, *);
+        connect(torque, brake.S);
+        connect(motor.current, current);
+    end
+
+    equations
+        speed == motor.w;
+    end
+end
+```
+
+After 1 s, `speed` is 881.9 rad/s and `current` is 7.02 A.
+
+## Discharge of a pack with two currents
+
+![Parts and connections](diagrams/examples.table_battery.svg)
+
+```scape
+component table_battery
+    % Discharge of a pack with two currents
+    % Four cells of 5 A*hr give 5 A and 20 A in turn, 36 s each, until a tenth of their charge is left. The table shows the voltage over the charge, and how far it
+    % falls with the current.
+    %
+    % rustscape run table_battery.scape --stop "1296 s" --interval "6 s" --record "*" -o battery.csv
+    % writes the table, and the example simple_battery finds the numbers of a simple battery from it.
+    %
+
+    outputs
+        current = {0, 'A'};  % Current out of the battery, i:right
+        voltage = {0, 'V'};  % Voltage at its terminals, v:right
+        soc = 1;             % State of charge, soc:right
+    end
+
+    components
+        pulses = propulsion.tables.load_pulses;                                     % at(0, 1)
+        load = foundation.electrical.sources.controlled_current;                    % at(1, 1)
+        pack = propulsion.batteries.polymer_pack(series = 4);                       % at(2, 1)
+        air = foundation.thermal.sources.constant_temperature(T0 = {298.15, 'K'});  % at(2, 2)
+    end
+
+    connections
+        connect(pulses.current, load.iT, current);
+        connect(pack.p, load.p);
+        connect(pack.n, load.n, *);
+        connect(pack.H, air.B);
+        connect(air.A, *);
+        connect(pack.soc, soc);
+    end
+
+    equations
+        voltage == pack.v;
+    end
+end
+```
+
+After 1296 s, `soc` is 0.101 and `voltage` is 14.3 V.
+
+## Map of a motor with its controller
+
+![Parts and connections](diagrams/examples.table_motor.svg)
+
+```scape
+import foundation.mechanical.sources.angular_velocity;
+import foundation.electrical.sources.dc_voltage;
+
+component table_motor
+    % Map of a motor with its controller
+    % A motor of 60 g and its controller go through 54 pairs of throttle and speed at 14.8 V, one each second, with currents of the battery from 0.2 A to 18 A. Row k of
+    % the table shows point k. The heat capacities are so large that motor and controller stay at 40 degC,
+    % a temperature in the middle of a flight.
+    %
+    % rustscape run table_motor.scape --stop "54 s" --interval "1 s" --record "*" -o motor.csv
+    % writes the table, and the example simple_motor finds the three numbers of a simple motor from it.
+    %
+
+    parameters
+        T_motor = {313.15, 'K'};  % Temperature of motor and controller
+    end
+
+    outputs
+        throttle = 0;          % u:right
+        voltage = {0, 'V'};    % Voltage of the supply, v:right
+        speed = {0, 'rad/s'};  % Speed of the motor, w:right
+        current = {0, 'A'};    % Current from the supply, i:right
+        torque = {0, 'N*m'};   % Torque at the shaft, t:right
+    end
+
+    components
+        points = propulsion.tables.motor_points;                                                                  % at(0, 1)
+        supply = dc_voltage(v0 = {14.8, 'V'});                                                                    % at(1, 2)
+        controller = propulsion.controllers.speed_controller(C_body = {1e9, 'J/K'}, T_start = T_motor);           % at(2, 2)
+        motor = propulsion.motors.brushless(C_winding = {1e9, 'J/K'}, C_case = {1e9, 'J/K'}, T_start = T_motor);  % at(3, 2)
+        brake = angular_velocity;                                                                                 % at(4, 2)
+        air = foundation.thermal.sources.constant_temperature(T0 = {298.15, 'K'});                                % at(2, 3)
+    end
+
+    connections
+        connect(supply.p, controller.p);
+        connect(supply.n, controller.n, *);
+        connect(points.throttle, controller.throttle, throttle);
+        connect(points.speed, brake.S, speed);
+        connect(controller.s, motor.s);
+        connect(motor.h, controller.h);
+        connect(motor.R, brake.R);
+        connect(motor.C, brake.C, *);
+        connect(controller.H, motor.H, air.B);
+        connect(air.A, *);
+    end
+
+    equations
+        voltage == supply.v;
+        current == -supply.i;
+        torque == brake.t;
+    end
+end
+```
+
+After 54 s, `speed` is 1004 rad/s and `torque` is 0.208 N*m.
+
+## Coefficients of a propeller as a table
+
+![Parts and connections](diagrams/examples.table_propeller.svg)
+
+```scape
+component table_propeller
+    % Coefficients of a propeller as a table
+    % A propeller of 10 inches turns with 6000 rpm while the air comes faster from point to point, one each second. Thrust and power give the
+    % coefficients CT and CP at ten advance ratios J.
+    %
+    % rustscape run table_propeller.scape --stop "9 s" --interval "1 s" --record J --record "C*" -o propeller.csv
+    % writes the table.
+    %
+
+    outputs
+        J = 0;   % Advance ratio, J:right
+        CT = 0;  % Coefficient of thrust, CT:right
+        CP = 0;  % Coefficient of power, CP:right
+    end
+
+    components
+        stand = propulsion.tables.propeller_stand;                                    % at(0, 1)
+        propeller = propulsion.air.propeller(air = propulsion.air.air_source.given);  % at(1, 1)
+    end
+
+    connections
+        connect(stand.A, propeller.A);
+        connect(propeller.P, *);
+        connect(stand.wind, propeller.wind);
+        connect(propeller.thrust, stand.thrust);
+        connect(propeller.power, stand.power);
+        connect(stand.J, J);
+        connect(stand.CT, CT);
+        connect(stand.CP, CP);
+    end
+end
+```
+
+After 5 s, `J` is 0.5 and `CT` is 0.047 and `CP` is 0.033.

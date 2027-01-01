@@ -1,0 +1,35 @@
+component simple_motor
+    % The motor of a flight simulator at the points of a table
+    parameters
+        K_v = {650, 'rpm/V'};
+        resistance = {90, 'mOhm'};
+        I_0 = {0.5, 'A'};
+    end
+    inputs
+        throttle = 0.5;          % u:left
+        voltage = {14.8, 'V'};   % v:left
+        torque = {0.12, 'N*m'};  % t:left
+    end
+    outputs
+        speed = {0, 'rad/s'};  % w:right
+        current = {0, 'A'};    % Current from the supply, i:right
+    end
+    components
+        supply = foundation.electrical.sources.controlled_voltage;                       % at(1, 1)
+        motor = propulsion.simple.motor(K_v = K_v, resistance = resistance, I_0 = I_0);  % at(2, 1)
+        brake = foundation.mechanical.sources.torque;                                    % at(3, 1)
+    end
+    connections
+        connect(voltage, supply.vT);
+        connect(supply.p, motor.p);
+        connect(supply.n, motor.n, *);
+        connect(throttle, motor.throttle);
+        connect(motor.R, brake.C);
+        connect(motor.C, brake.R, *);
+        connect(torque, brake.S);
+        connect(motor.current, current);
+    end
+    equations
+        speed == motor.w;
+    end
+end

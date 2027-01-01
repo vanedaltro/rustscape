@@ -1,0 +1,53 @@
+component battery
+    % Battery of a flight simulator
+    % A battery whose voltage falls with its charge in a straight line, with one resistance. rustscape fit finds the resistance, and the ends of the line if
+    % they may be chosen, from a discharge of propulsion.batteries.polymer_pack or from measurements.
+    %
+    % Assumptions: the resistance acts at once, and depends neither on the charge nor on the temperature. All cells are equal.
+    % Equations: capacity dsoc/dt = -current and v = empty_voltage + (full_voltage - empty_voltage) soc - resistance current. These are
+    % the equations of the flight simulator rustaerial at its commit 332f89c, whose files always have 4.2 V and 3.2 V for each
+    % cell; its programs can choose others.
+    % Energy: the charge at its voltage without current counts as stored, and resistance current^2 is the output loss, which leaves the model.
+    % Limits: the line goes on below a soc of 0, and the run warns. rustaerial then gives no voltage any more.
+    % The default values are our own, for four cells of 5 A*hr.
+
+    nodes
+        p = foundation.electrical.electrical;  % +:left
+        n = foundation.electrical.electrical;  % -:right
+    end
+
+    outputs
+        soc = 1;             % State of charge, soc:top
+        current = {0, 'A'};  % Current out of the battery, i:top
+        loss = {0, 'W'};     % Power that is lost, P:top
+    end
+
+    parameters
+        full_voltage = {16.8, 'V'};   % Voltage without current when it is full
+        empty_voltage = {12.8, 'V'};  % The same when it is empty
+        capacity = {5, 'A*hr'};       % Charge between both
+        resistance = {12, 'mOhm'};    % Resistance of the whole battery
+        soc_start = 1;                % State of charge at the start
+    end
+
+    variables
+        v = {0, 'V'};                                            % Voltage of p above n
+        charge = {value = soc_start, priority = priority.high};  % State of charge
+    end
+
+    branches
+        current : n.i -> p.i;
+    end
+
+    equations
+        assert(full_voltage >= empty_voltage && empty_voltage > {0, 'V'}, 'empty_voltage must be greater than 0 V and at most full_voltage');
+        assert(capacity > {0, 'A*hr'}, 'capacity must be greater than 0 A*hr');
+        assert(resistance >= {0, 'Ohm'}, 'resistance must be 0 Ohm or more');
+        assert(soc >= -1e-6, 'the battery is empty: its charge is below 0', Action = simscape.enum.assert.action.warn);
+        v == p.v - n.v;
+        capacity * der(charge) == -current;
+        soc == charge;
+        v == empty_voltage + (full_voltage - empty_voltage) * soc - resistance * current;
+        loss == resistance * current^2;
+    end
+end

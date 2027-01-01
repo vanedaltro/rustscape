@@ -1,0 +1,13 @@
+component hover
+    % Hover at 60 m until the battery is empty, and a little longer
+    components
+        plan = propulsion.flights.flight(times = {[0, 2], 's'}, thrust_points = {[0, 19.6], 'N'}, ...
+            height_points = {[60, 60], 'm'});  % at(1, 1)
+        craft = drives;                        % at(2, 1)
+    end
+    connections
+        connect(plan.thrust, craft.demand);
+        connect(plan.speed, craft.speed);
+        connect(plan.height, craft.height);
+    end
+end

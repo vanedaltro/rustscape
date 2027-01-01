@@ -16,6 +16,7 @@ mod faulty;
 mod flights;
 mod measured;
 mod motors;
+mod reference;
 mod steps;
 
 /// The package and those that it needs.

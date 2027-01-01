@@ -1,0 +1,27 @@
+component simple_battery
+    % The battery of a flight simulator with the current of a table
+    parameters
+        full_voltage = {16.8, 'V'};
+        empty_voltage = {12.8, 'V'};
+        resistance = {12, 'mOhm'};
+    end
+    inputs
+        current = {12, 'A'};  % i:left
+    end
+    outputs
+        voltage = {0, 'V'};  % v:right
+    end
+    components
+        load = foundation.electrical.sources.controlled_current;  % at(1, 1)
+        pack = propulsion.simple.battery(full_voltage = full_voltage, empty_voltage = empty_voltage, ...
+            capacity = {6, 'A*hr'}, resistance = resistance);  % at(2, 1)
+    end
+    connections
+        connect(current, load.iT);
+        connect(pack.p, load.p);
+        connect(pack.n, load.n, *);
+    end
+    equations
+        voltage == pack.v;
+    end
+end

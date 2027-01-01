@@ -448,6 +448,45 @@ fn requests_with_mistakes_are_refused() {
     good(&mut engine, &json!({"do": "complete", "text": "\u{20ac}", "at": 1}));
 }
 
+/// The models of the tutorial about a quadcopter with the packages that the editor has.
+#[test]
+fn the_quadcopter_of_the_tutorial_is_drawn_and_flies() {
+    let mut engine = with_packages();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/tutorial/quad");
+    let mut all = BTreeMap::new();
+    files(&root, &root, &mut all);
+    assert_eq!(all.len(), 10);
+    for (path, text) in &all {
+        let mut others = all.clone();
+        others.remove(path);
+        let request = json!({"do": "messages", "text": text, "path": path, "files": others});
+        assert_eq!(good(&mut engine, &request)["messages"], json!([]), "{path}");
+        let request = json!({"do": "sheet", "text": text, "path": path, "files": others});
+        let sheet = good(&mut engine, &request)["sheet"].clone();
+        assert_eq!(sheet["editable"], true, "{path}");
+        // Every part has a place of its own. Outputs and the ground have none.
+        let blocks = sheet["blocks"].as_array().unwrap();
+        let places: Vec<String> = blocks
+            .iter()
+            .filter(|own| own["component"].as_str().is_some_and(|name| !name.is_empty()))
+            .map(|own| own["place"].to_string())
+            .collect();
+        let different: std::collections::BTreeSet<&String> = places.iter().collect();
+        assert_eq!(different.len(), places.len(), "{path}: {places:?}");
+    }
+    // The page opens these two.
+    let used = json!({"drives.scape": all["drives.scape"]});
+    let request =
+        json!({"do": "start", "text": all["mission.scape"], "files": used, "stop": "1210 s"});
+    good(&mut engine, &request);
+    while good(&mut engine, &json!({"do": "advance", "steps": 1000}))["done"] == false {}
+    let results = good(&mut engine, &json!({"do": "results"}));
+    let columns = results["columns"].as_array().unwrap();
+    let soc = columns.iter().find(|own| own["name"] == "craft.soc").unwrap();
+    let left = soc["last"].as_f64().unwrap();
+    assert!((left - 0.2923).abs() < 1e-3, "{left}");
+}
+
 /// How long the requests take with all packages, for a look by hand.
 #[test]
 #[ignore = "prints times"]

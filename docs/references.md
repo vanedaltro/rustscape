@@ -92,7 +92,9 @@ Used by the package `packs/propulsion`:
 - Measured propeller over the advance ratio: A. Zanotti, L. Menini, A. Savino, D. Grassi and L. Riccobene, Aerosp. Sci. Technol. 152, 109348 (2024), with the [data](https://doi.org/10.5281/zenodo.13939685), and A. Zanotti, A. Velo, C. Pepe, A. Savino, D. Grassi and L. Riccobene, Aerosp. Sci. Technol. 147, 109017 (2024), with the [data](https://doi.org/10.5281/zenodo.13968751), both under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes: only the rows of the propeller alone and along the flow, rounded to six digits behind the point. The copy is `packs/propulsion/data/propeller_advance.csv`.
 - Measured propellers in still air: A. P. C. Bresciani, A. Vardanyan, J. Christophe and C. Schram, von Karman Institute for Fluid Dynamics (2026), [data](https://doi.org/10.5281/zenodo.24371147) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes: two files were joined. The copy is `packs/propulsion/data/propeller_hover.csv`.
 
-`cargo xtask propulsion-data DIRECTORY` fetches these files and writes the shortened copies.
+`cargo xtask propulsion-data DIRECTORY` fetches these measurements and writes the shortened copies.
+
+- Simple motor and battery, and a flight to compare: [rustaerial](https://github.com/vanedaltro/rustaerial), a flight simulator, at commit `332f89c5a871d6ccdeffb77892f16765d38d504d`, under the MIT licence. `propulsion.simple` has its equations in our own words. `packs/propulsion/data/rustaerial/flight.csv` is what its crates computed for three sets of numbers, with the program `main.rs` beside it. No code of it is in this repository.
 
 ## Batteries
 

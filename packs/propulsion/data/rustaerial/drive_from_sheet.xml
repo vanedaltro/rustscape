@@ -1,0 +1,20 @@
+<!-- The drive of the example flight_to_compare for the flight simulator rustaerial, with the numbers of
+     the data sheets. propeller.csv is made with the example table_propeller. -->
+<mujoco model="one_drive">
+  <option timestep="0.001" gravity="0 0 0"/>
+  <custom>
+    <text name="rustaerial"><![CDATA[
+<aerial version="1">
+  <battery name="pack" cells="4" capacity="5 Ah" resistance="12.17 mOhm"/>
+  <rotor name="drive" site="nose" spin="ccw" command="throttle" diameter="0.254" inertia="5.35e-5" battery="pack">
+    <motor kv="900 rpm/V" resistance="100 mOhm" no_load_current="0.6"/>
+    <table name="C_THRUST" file="propeller.csv"/>
+    <table name="C_POWER" file="propeller.csv"/>
+  </rotor>
+</aerial>
+    ]]></text>
+  </custom>
+  <worldbody>
+    <site name="nose"/>
+  </worldbody>
+</mujoco>

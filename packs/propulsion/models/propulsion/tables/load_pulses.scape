@@ -1,0 +1,32 @@
+component load_pulses < propulsion.flights.schedule(times = reshape([1; 1] * (period * (0:2 * pulses - 1) / 2) + [0; 1] * (ramp * ones(1, 2 * pulses)), 1, 4 * pulses))
+    % Current that discharges a battery in pulses
+    % Takes two currents in turn, so that one run shows the voltage over the charge, and how far it falls with the current.
+    %
+    % Equations: current goes to low within ramp, stays there for the first half of each period, then does the same with high. After the last pulse it
+    % stays at high.
+    % Energy: has only signals, so it neither stores nor loses any.
+    % Limits: it does not see the battery, so choose currents and times that do not take more than its charge.
+    % The default values are our own, and take 90 % from a battery of 5 A*hr in 18 pulses.
+
+    parameters
+        low = {5, 'A'};      % First current of each period
+        high = {20, 'A'};    % Second current
+        period = {72, 's'};  % Time from one pulse to the next
+        ramp = {1, 's'};     % Time of each change
+        pulses = 18;         % Number of pulses
+    end
+
+    parameters(Access = private)
+        currents = [{0, 'A'}, repmat([low, low, high, high], 1, pulses)];
+    end
+
+    outputs
+        current = {0, 'A'};  % i:right
+    end
+
+    equations
+        assert(ramp > {0, 's'} && period > 2 * ramp, 'ramp must be greater than 0 s and less than half of period');
+        assert(pulses >= 1 && pulses == round(pulses), 'pulses must be a whole number of 1 or more');
+        current == tablelookup(times, currents(1:end - 1), now, extrapolation = nearest);
+    end
+end

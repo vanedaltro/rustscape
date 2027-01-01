@@ -1,0 +1,38 @@
+component table_battery
+    % Discharge of a pack with two currents
+    % Four cells of 5 A*hr give 5 A and 20 A in turn, 36 s each, until a tenth of their charge is left. The table shows the voltage over the charge, and how far it
+    % falls with the current.
+    %
+    % rustscape run table_battery.scape --stop "1296 s" --interval "6 s" --record "*" -o battery.csv
+    % writes the table, and the example simple_battery finds the numbers of a simple battery from it.
+    %
+    % Run: 1296 s
+    % Expect: soc = 0.101
+    % Expect: voltage = 14.3 V
+
+    outputs
+        current = {0, 'A'};  % Current out of the battery, i:right
+        voltage = {0, 'V'};  % Voltage at its terminals, v:right
+        soc = 1;             % State of charge, soc:right
+    end
+
+    components
+        pulses = propulsion.tables.load_pulses;                                     % at(0, 1)
+        load = foundation.electrical.sources.controlled_current;                    % at(1, 1)
+        pack = propulsion.batteries.polymer_pack(series = 4);                       % at(2, 1)
+        air = foundation.thermal.sources.constant_temperature(T0 = {298.15, 'K'});  % at(2, 2)
+    end
+
+    connections
+        connect(pulses.current, load.iT, current);
+        connect(pack.p, load.p);
+        connect(pack.n, load.n, *);
+        connect(pack.H, air.B);
+        connect(air.A, *);
+        connect(pack.soc, soc);
+    end
+
+    equations
+        voltage == pack.v;
+    end
+end

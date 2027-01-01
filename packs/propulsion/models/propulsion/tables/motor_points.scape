@@ -1,0 +1,38 @@
+component motor_points < propulsion.flights.schedule(times = [0 * hold, hold + propulsion.tables.holding(numel(throttle_points) * numel(speed_shares), hold)])
+    % Points for the map of a motor
+    % Goes through a grid of throttles and speeds, so that one run gives the map of a motor with its controller as a table. Record the run
+    % with an interval of hold: the first row is at rest, and row k after it shows point k once it has settled.
+    %
+    % Equations: point k = 1, 2, ... holds from (k - 1/2) hold to (k + 1/4) hold, and straight lines lead to the next one. For each throttle, the speed goes
+    % through speed_shares K_v throttle voltage, which are shares of the speed without load and without resistance. So the current is about
+    % throttle voltage (1 - share)/resistance, and no point asks for a speed that the motor cannot have.
+    % Energy: has only signals, so it neither stores nor loses any.
+    % Limits: hold must be long enough for the controller and the currents to settle, and the temperature of the motor should not change meanwhile:
+    % give it a very large heat capacity.
+    % The default values are our own, for a motor with 900 rpm/V and 0.1 Ohm at four cells, and lead to currents of 1 A to 28 A.
+
+    parameters
+        throttle_points = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1];  % Throttles of the map
+        speed_shares = [0.97, 0.92, 0.87, 0.82, 0.77, 0.72];            % Speeds of the map, as shares of the speed without load at each throttle
+        K_v = {900, 'rpm/V'};                                           % Speed of the motor for each volt without load
+        voltage = {14.8, 'V'};                                          % Voltage of the supply
+        hold = {1, 's'};                                                % Time from one point to the next
+    end
+
+    parameters(Access = private)
+        each_throttle = [0, propulsion.tables.held(throttle_points, 2 * numel(speed_shares))];
+        each_share = [0, repmat(propulsion.tables.held(speed_shares, 2), 1, numel(throttle_points))];
+    end
+
+    outputs
+        throttle = 0;          % u:right
+        speed = {0, 'rad/s'};  % w:right
+    end
+
+    equations
+        assert(hold > {0, 's'}, 'hold must be greater than 0 s');
+        assert(all(throttle_points >= 0) && all(throttle_points <= 1), 'throttle_points must be between 0 and 1');
+        throttle == tablelookup(times, each_throttle, now, extrapolation = nearest);
+        speed == K_v * voltage * tablelookup(times, each_throttle .* each_share, now, extrapolation = nearest);
+    end
+end

@@ -1,0 +1,15 @@
+component mission
+    % Climb to 60 m, work there until the 19th minute, and land
+    components
+        plan = propulsion.flights.flight(times = {[0, 2, 4, 24, 26, 1140, 1142, 1200, 1202], 's'}, ...
+            thrust_points = {[0, 19.6, 20.6, 20.6, 19.6, 19.6, 19, 19, 0], 'N'}, ...
+            speed_points = {[0, 0, 3, 3, 0, 0, 0, 0, 0], 'm/s'}, ...
+            height_points = {[0, 0, 3, 57, 60, 60, 59, 1, 0], 'm'});  % at(1, 1)
+        craft = drives;                                               % at(2, 1)
+    end
+    connections
+        connect(plan.thrust, craft.demand);
+        connect(plan.speed, craft.speed);
+        connect(plan.height, craft.height);
+    end
+end

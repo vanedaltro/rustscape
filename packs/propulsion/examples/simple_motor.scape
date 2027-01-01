@@ -1,0 +1,55 @@
+component simple_motor
+    % Simple motor at the points of a table
+    % Throttle, voltage and torque come from the columns of a table, and the simple motor says which speed and current belong to them. With a table of the example
+    % table_motor or of a measurement, rustscape fit finds K_v, resistance and I_0:
+    %
+    % rustscape fit simple_motor.scape --data motor.csv --column "time = time" --column "throttle = throttle" --column "voltage = voltage"
+    % --column "torque = torque" --column "speed = speed" --column "current = current" --start "1 s"
+    % --vary "K_v = 300 .. 3000 rpm/V" --vary "resistance = 0.01 .. 1 Ohm" --vary "I_0 = 0 .. 5 A"
+    %
+    % The start leaves out the first row, in which the motor is at rest and resists with a small torque. The simple motor cannot do this if I_0 is small.
+    %
+    % At the values below, the motor carries 0.1 N*m/k + 0.6 A = 10.02 A, with k = 1/(900 rpm/V), and turns with 900 rpm/V (0.7 * 14.8 V - 0.1 Ohm * 10.02 A).
+    %
+    % Run: 1 s
+    % Expect: speed = 881.9 rad/s
+    % Expect: current = 7.02 A
+
+    parameters
+        K_v = {900, 'rpm/V'};       % Speed for each volt without load
+        resistance = {0.1, 'Ohm'};  % Resistance of motor and controller together
+        I_0 = {0.6, 'A'};           % Current without load
+    end
+
+    inputs
+        throttle = 0.7;         % u:left
+        voltage = {14.8, 'V'};  % Voltage of the supply, v:left
+        torque = {0.1, 'N*m'};  % Torque at the shaft, t:left
+    end
+
+    outputs
+        speed = {0, 'rad/s'};  % Speed of the motor, w:right
+        current = {0, 'A'};    % Current from the supply, i:right
+    end
+
+    components
+        supply = foundation.electrical.sources.controlled_voltage;                       % at(1, 1)
+        motor = propulsion.simple.motor(K_v = K_v, resistance = resistance, I_0 = I_0);  % at(2, 1)
+        brake = foundation.mechanical.sources.torque;                                    % at(3, 1)
+    end
+
+    connections
+        connect(voltage, supply.vT);
+        connect(supply.p, motor.p);
+        connect(supply.n, motor.n, *);
+        connect(throttle, motor.throttle);
+        connect(motor.R, brake.C);
+        connect(motor.C, brake.R, *);
+        connect(torque, brake.S);
+        connect(motor.current, current);
+    end
+
+    equations
+        speed == motor.w;
+    end
+end

@@ -1,0 +1,35 @@
+component table_propeller
+    % Coefficients of a propeller as a table
+    % A propeller of 10 inches turns with 6000 rpm while the air comes faster from point to point, one each second. Thrust and power give the
+    % coefficients CT and CP at ten advance ratios J.
+    %
+    % rustscape run table_propeller.scape --stop "9 s" --interval "1 s" --record J --record "C*" -o propeller.csv
+    % writes the table.
+    %
+    % Run: 5 s
+    % Expect: J = 0.5
+    % Expect: CT = 0.047
+    % Expect: CP = 0.033
+
+    outputs
+        J = 0;   % Advance ratio, J:right
+        CT = 0;  % Coefficient of thrust, CT:right
+        CP = 0;  % Coefficient of power, CP:right
+    end
+
+    components
+        stand = propulsion.tables.propeller_stand;                                    % at(0, 1)
+        propeller = propulsion.air.propeller(air = propulsion.air.air_source.given);  % at(1, 1)
+    end
+
+    connections
+        connect(stand.A, propeller.A);
+        connect(propeller.P, *);
+        connect(stand.wind, propeller.wind);
+        connect(propeller.thrust, stand.thrust);
+        connect(propeller.power, stand.power);
+        connect(stand.J, J);
+        connect(stand.CT, CT);
+        connect(stand.CP, CP);
+    end
+end

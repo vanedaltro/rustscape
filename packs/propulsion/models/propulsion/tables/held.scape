@@ -1,0 +1,7 @@
+function values = held(points, count)
+    % Each point of a list several times
+    % Repeats each value of points count times in a row, so that a table over time stays at it.
+    definitions
+        values = reshape(repmat(reshape(points, 1, numel(points)), count, 1), 1, count * numel(points));
+    end
+end

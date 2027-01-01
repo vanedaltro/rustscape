@@ -1,0 +1,60 @@
+component propeller_stand < propulsion.flights.schedule(times = propulsion.tables.holding(numel(advance_points), hold))
+    % Stand that measures a propeller
+    % Turns a propeller at a constant speed, lets the air come faster from point to point, and finds its coefficients from thrust and power. So one run
+    % gives the table with J, CT and CP that flight simulators read. Connect A with the shaft of the propeller, wind with its input, and its
+    % outputs thrust and power with those of the stand. Record the run with an interval of hold.
+    %
+    % Equations: with n = speed/(2 pi) in turns for each second, wind = advance n diameter,
+    % CT = thrust/(density n^2 diameter^4) and CP = power/(density n^3 diameter^5). Point k = 0, 1, ... of advance_points holds
+    % from (k - 1/2) hold to (k + 1/4) hold, and straight lines lead to the next one.
+    % Energy: the power at A comes from outside the model.
+    % Limits: coefficients that depend on the speed of the tips hold for the speed of the stand only. Simulators take straight lines between
+    % the points, so choose those of the curves.
+    % The default values are our own, for a propeller of 10 inches.
+
+    parameters
+        advance_points = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9];  % Advance ratios at which it measures
+        diameter = {254, 'mm'};                                             % Diameter of the propeller
+        speed = {6000, 'rpm'};                                              % Speed of the shaft
+        density = {1.225, 'kg/m^3'};                                        % Density of the air
+        hold = {1, 's'};                                                    % Time from one point to the next
+    end
+
+    nodes
+        A = foundation.mechanical.rotational.rotational;  % A:right
+    end
+
+    inputs
+        thrust = {0, 'N'};  % F:right
+        power = {0, 'W'};   % P:right
+    end
+
+    outputs
+        wind = {0, 'm/s'};  % v:right
+        J = 0;              % Advance ratio, J:top
+        CT = 0;             % Coefficient of thrust, CT:top
+        CP = 0;             % Coefficient of power, CP:top
+    end
+
+    variables
+        t = {0, 'N*m'};  % Torque into the propeller
+    end
+
+    branches
+        t : * -> A.t;
+    end
+
+    parameters(Access = private)
+        n = speed / {2 * pi, 'rad'};
+    end
+
+    equations
+        assert(hold > {0, 's'} && diameter > {0, 'mm'}, 'hold and diameter must be greater than 0');
+        assert(speed > {0, 'rpm'} && density > {0, 'kg/m^3'}, 'speed and density must be greater than 0');
+        A.w == speed;
+        J == tablelookup(times, propulsion.tables.held(advance_points, 2), now, extrapolation = nearest);
+        wind == J * n * diameter;
+        CT == thrust / (density * n^2 * diameter^4);
+        CP == power / (density * n^3 * diameter^5);
+    end
+end

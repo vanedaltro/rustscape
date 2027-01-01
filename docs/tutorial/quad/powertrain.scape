@@ -1,0 +1,47 @@
+component powertrain
+    % One motor with its speed controller, filled from the data sheet
+    nodes
+        p = foundation.electrical.electrical;             % +:left
+        n = foundation.electrical.electrical;             % -:left
+        R = foundation.mechanical.rotational.rotational;  % R:right
+        H = foundation.thermal.thermal;                   % H:bottom
+    end
+    inputs
+        throttle = 0;  % u:left
+    end
+    outputs
+        w = {0, 'rad/s'};    % Speed, w:right
+        current = {0, 'A'};  % Current of the motor, i:right
+    end
+    parameters
+        K_v = {650, 'rpm/V'};     % Speed for each volt
+        R_line = {90, 'mOhm'};    % Resistance between two wires of the motor
+        T_start = {298.15, 'K'};  % Temperature at the start
+        C_body = {20, 'J/K'};     % Heat capacity of the controller
+        slower = 1;               % Makes the motor warm up so many times slower
+    end
+    parameters(Access = private)
+        [pole_pairs, R_s, L_s, K, t_hysteresis, k_eddy, t_bearing, J, C_winding, C_case, R_winding, R_case] = ...
+            propulsion.motors.data_sheet(K_v, R_line, {[10, 20], 'V'}, {[0.5, 0.7], 'A'}, {22, 'A'}, 14, {85, 'g'});
+    end
+    components
+        controller = propulsion.controllers.speed_controller(I_most = {30, 'A'}, V_low = {13.2, 'V'}, ...
+            R_on = {3, 'mOhm'}, C_body = slower * C_body, pole_pairs = pole_pairs, K_v = K_v, R_line = R_line, L_line = 2 * L_s, ...
+            T_start = T_start);  % at(1, 1)
+        motor = propulsion.motors.brushless(pole_pairs = pole_pairs, R_s = R_s, L_s = L_s, K = K, ...
+            t_hysteresis = t_hysteresis, k_eddy = k_eddy, t_bearing = t_bearing, J = J, C_winding = slower * C_winding, ...
+            C_case = slower * C_case, R_winding = R_winding, R_case = R_case, T_start = T_start);  % at(2, 1)
+    end
+    connections
+        connect(p, controller.p);
+        connect(n, controller.n);
+        connect(throttle, controller.throttle);
+        connect(controller.s, motor.s);
+        connect(motor.h, controller.h);
+        connect(motor.R, R);
+        connect(motor.C, *);
+        connect(controller.H, motor.H, H);
+        connect(motor.w, w);
+        connect(controller.current, current);
+    end
+end

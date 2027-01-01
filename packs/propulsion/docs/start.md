@@ -7,7 +7,7 @@ Electric drives for aircraft: battery, speed controller, brushless motor and pro
 propulsion = { version = "0.1", path = "../propulsion" }
 ```
 
-`rustscape package install` also installs the others.
+`rustscape package install` also installs the others. The tutorial `docs/tutorial/quadcopter.md` goes from the numbers of data sheets to the flight time of a quadcopter.
 
 ## Run a drive
 
@@ -85,6 +85,7 @@ One of the equal drives is computed and counted for all. `separate = true` compu
 | [`flight`](propulsion.flights.flight), [`vtol_flight`](propulsion.flights.vtol_flight) | Flights from a table |
 | [`propeller`](propulsion.air.propeller) | Thrust and torque from curves, which can also depend on the speed of the tips |
 | [`atmosphere`](propulsion.air.atmosphere) | The standard atmosphere, with an offset of the temperature |
+| [`motor`](propulsion.simple.motor), [`battery`](propulsion.simple.battery) | A motor and a battery as simple as in flight simulators |
 
 `H` is the air that cools a part. `T_most` and `I_most` are the largest temperature and current of each part. All losses are outputs in watts.
 
@@ -120,6 +121,10 @@ In the example, 50 ms after the start and with light blades:
 
 The cells and their leads lose another 0.4 W to 0.5 W before the terminals.
 
+## For other simulators
+
+[Simple models for flight simulators](simple-models.md) writes the curves of a battery, a motor and a propeller as tables, finds the numbers of a simple motor and battery with `rustscape fit`, and compares a flight with that of a flight simulator. With these numbers and a battery line that was fitted too, its thrust is 9 % too high at full throttle and 5 % too low in cruise.
+
 ## How it was checked
 
 The tests in `crates/rustscape/tests/pack_propulsion` compare the parts with closed forms and with calculations of their own.
@@ -133,6 +138,7 @@ The tests in `crates/rustscape/tests/pack_propulsion` compare the parts with clo
 - **Whole drive:** the energy from the cells equals the work in the air, all losses and what is stored, within 0.01 % in the three depths. In a flight of one hour at 7 N, with averages, less than 1 J of 245 kJ is missing after the terminals. The current rises while the voltage falls. At 13.2 V, after 39 minutes, the controller begins to take power away.
 - **Flights:** a calculation that goes backwards from the thrust to the battery, without the models, gives the power of hover and cruise within 0.2 %, the time of a hover within 0.6 %, and the largest thrust within 0.1 %. The account of each flight closes within 0.05 %, also in the middle, when the rotors still turn.
 - **Faults:** the thrust that is left agrees with separate calculations within 0.4 %, and the time of a flight with a weak cell within 0.7 %.
+- **Simple models:** `rustscape fit` finds the values of a simple motor and battery from their own curves within 1e-6, for the battery with smaller tolerances of the solver than the default. Over a flight of 1900 s, both give the thrust, current and voltage of the flight simulator rustaerial within 0.00002 N, A and V.
 - **Cell against a measurement:** the values of a lithium polymer cell of 6.5 A\*hr come from its discharges with 0.1, 1 and 5 times its capacity in one hour. The cell then predicts those with 2 and 9.1 times, from which nothing was used. The mean error of the voltage is 5 mV and 14 mV, the largest 14 mV and 49 mV, and the charge down to 3.0 V is right within 0.1 %. The temperature differs by up to 1.4 K from the mean of three places on the surface. The warmest place is about 6 K warmer at the highest current than the model says. All discharges began at about 26.5 °C, so this says nothing about a cold cell, charging or an old cell. The influence of the temperature that was found also contains that of the current, so do not use it for the cold. The default values were not compared: this cell has more than twice the default resistance, and much longer time constants. The data are those of S. Clark, J. C. Guldahl and J. R. Tolchard (2025), [published](https://doi.org/10.5281/zenodo.15553919) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); only some rows and columns were kept.
 - **Propeller against measurements:** curves measured in one campaign in a wind tunnel predict the same propeller in another one. At advance ratios from 0.32 to 0.75, thrust and efficiency differ by up to 2.2 %, and power by up to 0.8 %. At 0.96, where little thrust is left, the thrust differs by 8 %. In still air, the coefficients from one speed predict thrust and torque of two other propellers from 4000 to 9300 rpm within 8 %, and within 4 % on average. Curves over the speed, from every second of these speeds, predict the others within 2.1 % on average; the largest error is 8 %, where the measured torque itself jumps. This checks the equations and how well such measurements repeat. It does not predict a propeller whose curves nobody measured, and curves over the Mach number were not compared. The data are those of A. Zanotti et al. (2024), published in [two](https://doi.org/10.5281/zenodo.13939685) [parts](https://doi.org/10.5281/zenodo.13968751), and of A. P. C. Bresciani et al. (2026), [published](https://doi.org/10.5281/zenodo.24371147), all under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); only some rows were kept, and some numbers were rounded.
 
