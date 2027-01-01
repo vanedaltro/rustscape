@@ -1266,3 +1266,38 @@ fn switches_leave_the_currents_of_inductors_as_they_are() {
         close(run.value(name).unwrap(), wanted, 1e-4);
     }
 }
+
+/// The voltage `u` of a coil does not depend on the capacitor at first. Then it is
+/// that of the capacitor, which must not take the value that `u` had before.
+#[test]
+fn a_mode_that_joins_a_coil_and_a_capacitor_moves_neither() {
+    for known in [q(2.0, "V"), q(2.0, "V") + q(0.5, "V/s") * Expr::time()] {
+        let model = single(|c| {
+            let (i, v) = (c.variable("i", "A")?, c.variable("v", "V")?);
+            c.initial(&i, q(0.0, "A"), Priority::High)?;
+            c.initial(&v, q(5.0, "V"), Priority::High)?;
+            let (u, charging) = (c.variable("u", "V")?, c.variable("charging", "A")?);
+            c.equation(q(1.0, "H") * i.der(), &u)?;
+            c.equation(q(1.0, "F") * v.der(), &charging)?;
+            let mut chart = ChartBuilder::new();
+            let apart = chart.mode("apart");
+            let joined = chart.mode("joined");
+            chart.equation(apart, &u, known.clone());
+            chart.equation(apart, &charging, q(0.0, "A"));
+            chart.equation(joined, &u, -&v);
+            chart.equation(joined, &charging, &i);
+            chart.transition(apart, joined, above(Expr::time(), seconds(1.0)));
+            c.chart("switch", &chart)?;
+            Ok(())
+        });
+        let mut run = simulator(&model, tight(1e-9));
+        run.advance(1.0).unwrap();
+        let start = run.value("i").unwrap();
+        run.advance(3.0).unwrap();
+        assert!(run.warnings().is_empty(), "{}", text(run.warnings()));
+        // Both swing with 1 rad/s from where they were.
+        let (sine, cosine) = 2.0_f64.sin_cos();
+        close(run.value("i").unwrap(), start * cosine - 5.0 * sine, 1e-6);
+        close(run.value("v").unwrap(), 5.0 * cosine + start * sine, 1e-6);
+    }
+}

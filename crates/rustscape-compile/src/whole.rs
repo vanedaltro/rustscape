@@ -60,7 +60,7 @@ impl Whole {
             equations: &equations,
         };
         let simplified =
-            simplify_equations(base, &mut graph, &mut symbols, &problem, share_flows, true)?;
+            simplify_equations(base, &mut graph, &mut symbols, &problem, share_flows, true, false)?;
         Ok(Self {
             base: Arc::clone(base),
             graph,

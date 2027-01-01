@@ -107,6 +107,7 @@ pub fn compile(model: &Model, options: &Options) -> Result<CompiledModel, Vec<Di
         tearing: options.tearing,
         share_flows: options.share_flows,
         pivot_tolerance: options.pivot_tolerance,
+        switches: !conditions.is_empty(),
     };
     Ok(CompiledModel { base, settings, conditions, phasors, modes: Mutex::new(BTreeMap::new()) })
 }

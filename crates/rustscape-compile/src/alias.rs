@@ -76,6 +76,8 @@ struct Elimination<'a> {
     integrated: HashSet<SymbolId>,
     /// Whether no function of time or of events may replace these at all.
     strict: bool,
+    /// Whether the equations can change during a run.
+    switches: bool,
 }
 
 /// Unknowns with this rank are never removed.
@@ -90,6 +92,10 @@ pub(crate) const ALWAYS: u8 = u8::MAX;
 /// and something that may jump. The voltage `v` of a capacitor behind a coil
 /// with `e(t) - v = l der(i)` must stay: with `der(i)` in its place, a step of
 /// `e` would move `v`.
+///
+/// If the equations can change during a run (`switches`), nothing that may jump
+/// replaces it at all. When a mode with `v = -l der(i)` begins, `der(i)` still has
+/// its value from the mode before, and would move `v`.
 pub(crate) fn eliminate(
     graph: &mut Graph,
     symbols: &mut Symbols,
@@ -97,6 +103,7 @@ pub(crate) fn eliminate(
     hosts: &[HostFunction],
     keep: impl Fn(SymbolId) -> u8,
     integrate: bool,
+    switches: bool,
 ) -> Reduced {
     let mut result = Reduced::default();
     let mut occurrences: HashMap<SymbolId, Vec<usize>> = HashMap::new();
@@ -117,8 +124,16 @@ pub(crate) fn eliminate(
     let integrated =
         occurrences.keys().copied().filter(|base| symbols.next(*base).is_some()).collect();
     let (removed, known) = (HashMap::new(), HashMap::new());
-    let mut work =
-        Elimination { graph, symbols, hosts, removed, known, integrated, strict: integrate };
+    let mut work = Elimination {
+        graph,
+        symbols,
+        hosts,
+        removed,
+        known,
+        integrated,
+        strict: integrate,
+        switches,
+    };
     let mut queue: VecDeque<usize> = (0..equations.len()).collect();
     let mut queued = vec![true; equations.len()];
     let mut done = vec![false; equations.len()];
@@ -180,11 +195,12 @@ impl Elimination<'_> {
         }
         let varies = form.known.keys().any(|id| self.varies(*id));
         let fixed = |id: &SymbolId| {
-            // What is integrated keeps its value while the known part jumps.
+            // What is integrated keeps its value while the known part or the mode jumps.
             let steady = |other: &SymbolId| {
                 self.symbols.get(*other).order == 0 && self.integrated.contains(other)
             };
-            let loose = varies && ids.iter().any(|other| other != id && !steady(other));
+            let loose =
+                (varies || self.switches) && ids.iter().any(|other| other != id && !steady(other));
             self.integrated.contains(id) && (loose || self.strict && !form.known.is_empty())
         };
         let removable =

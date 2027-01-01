@@ -35,6 +35,8 @@ pub(crate) struct Settings {
     pub tearing: bool,
     pub share_flows: bool,
     pub pivot_tolerance: f64,
+    /// Whether the model has more than one mode.
+    pub switches: bool,
 }
 
 /// Everything about a mode that does not depend on the choice of states.
@@ -227,7 +229,7 @@ pub(crate) struct Simplified {
 
 /// Removes simple equations and checks that the others can determine the
 /// remaining unknowns. `problem` describes the equations as they were. For
-/// `integrate` see [`alias::eliminate`].
+/// `integrate` and `switches` see [`alias::eliminate`].
 pub(crate) fn simplify_equations(
     base: &Base,
     graph: &mut Graph,
@@ -235,12 +237,20 @@ pub(crate) fn simplify_equations(
     problem: &Problem,
     share_flows: bool,
     integrate: bool,
+    switches: bool,
 ) -> Result<Simplified, Vec<Diagnostic>> {
     let (model, equations) = (&base.model, problem.equations);
     let flows = flows(model, graph, symbols, equations);
     let keep = ranks(base);
-    let mut reduced =
-        alias::eliminate(graph, symbols, equations, &model.hosts, |id| keep[id.index()], integrate);
+    let mut reduced = alias::eliminate(
+        graph,
+        symbols,
+        equations,
+        &model.hosts,
+        |id| keep[id.index()],
+        integrate,
+        switches,
+    );
     let explain = |list: &[Scalar], contradiction: bool| {
         let messages = problem.structure();
         if messages.is_empty() {
@@ -316,8 +326,15 @@ pub(crate) fn analyse(
     let model = &base.model;
     let original = (graph.clone(), symbols.clone());
     let problem = Problem { model, graph: &original.0, symbols: &original.1, equations };
-    let Simplified { reduced, bases, mut notes } =
-        simplify_equations(base, &mut graph, &mut symbols, &problem, settings.share_flows, false)?;
+    let Simplified { reduced, bases, mut notes } = simplify_equations(
+        base,
+        &mut graph,
+        &mut symbols,
+        &problem,
+        settings.share_flows,
+        false,
+        settings.switches,
+    )?;
 
     let demanded = demanded(base, &graph, &symbols, equations, &original.0, &reduced);
     let parameters: Vec<f64> = base.adjustable.iter().map(|(_, value)| *value).collect();
