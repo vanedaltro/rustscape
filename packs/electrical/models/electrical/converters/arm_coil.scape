@@ -1,0 +1,44 @@
+component (Hidden = true) arm_coil
+    % Coil of an arm
+    % Limits the current that differences between the arms and the direct voltage
+    % drive. Its heat leaves through H.
+    %
+    % Assumptions: the inductance is constant, and the coils of a leg are not coupled.
+    % Equations: v = L di/dt + R i. The energy is L i^2/2, and the heat is R i^2.
+
+    parameters
+        L = {8, 'mH'};     % Inductance
+        R = {50, 'mOhm'};  % Resistance
+    end
+
+    nodes
+        p = foundation.electrical.electrical;  % +:left
+        n = foundation.electrical.electrical;  % -:right
+        H = foundation.thermal.thermal;        % H:bottom
+    end
+
+    variables
+        i = {value = {0, 'A'}, priority = priority.high};  % Current from p to n
+        loss = {0, 'W'};                                   % Heat flow out of H
+    end
+
+    intermediates(Access = private, Energy = stored)
+        field = L * i^2 / 2;
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = R * i^2;
+    end
+
+    branches
+        i : p.i -> n.i;
+        loss : * -> H.Q;
+    end
+
+    equations
+        assert(L > {0, 'H'}, 'L must be greater than 0 H');
+        assert(R >= {0, 'Ohm'}, 'R must be 0 Ohm or more');
+        p.v - n.v == L * der(i) + R * i;
+        loss == warmth;
+    end
+end

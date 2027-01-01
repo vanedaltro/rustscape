@@ -1,0 +1,34 @@
+component (Hidden = true) cell_arm < electrical.converters.cell_data
+    % Arm with cells
+    % Base of both arms of a modular multilevel converter.
+
+    nodes
+        p = foundation.electrical.electrical;  % +:left
+        n = foundation.electrical.electrical;  % -:right
+    end
+
+    inputs
+        d = 0.5;  % d:top
+    end
+
+    variables
+        i = {0, 'A'};      % Current from p to n
+        v = {0, 'V'};      % Voltage of p above n
+        v_sum = {0, 'V'};  % Sum of the voltages of all cells
+        loss = {0, 'W'};   % Heat flow out of H
+    end
+
+    intermediates(Access = protected)
+        share = if d <= 0, 0 elseif d >= 1, 1 else d end;
+    end
+
+    branches
+        i : p.i -> n.i;
+        loss : * -> H.Q;
+    end
+
+    equations
+        v == p.v - n.v;
+        loss == N * R_on * i^2;
+    end
+end

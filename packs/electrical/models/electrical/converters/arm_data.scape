@@ -1,0 +1,21 @@
+component (Hidden = true) arm_data < electrical.converters.cell_data
+    % Arms of a modular multilevel converter
+    % Base of the leg and the converter: how the arms are modelled, their coils, and
+    % the connections for direct voltage.
+
+    parameters
+        model = electrical.converters.fidelity.switching;  % Averages or pulses
+        L_arm = {8, 'mH'};                                 % Inductance of the coil of an arm
+        R_arm = {50, 'mOhm'};                              % Resistance of the coil of an arm
+        doubled = false;                                   % Do the arms of a leg switch in turn, for 2 N + 1 levels instead of N + 1?
+    end
+
+    nodes
+        p = foundation.electrical.electrical;  % +:left
+        n = foundation.electrical.electrical;  % -:left
+    end
+
+    equations
+        assert(model ~= electrical.converters.fidelity.detailed, 'model must be averaged or switching, as there are no single devices here');
+    end
+end

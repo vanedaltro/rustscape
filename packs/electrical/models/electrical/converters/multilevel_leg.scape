@@ -1,0 +1,70 @@
+component multilevel_leg < electrical.converters.arm_data
+    % Leg of a modular multilevel converter
+    % One phase: an arm of N cells with a coil from p to the phase, and another one
+    % from the phase to n. The signal u has a value from -1 to 1 and sets the average
+    % voltage of the phase above the middle of the direct voltage as a share of half
+    % the direct voltage. The capacitors of the cells replace the one between p and n.
+    %
+    % Assumptions: those of the arm that model chooses: averages or pulses. Both have
+    % the same ports. The shares of inserted cells follow u alone, without regard to
+    % the voltages of the cells or the current that circulates.
+    % Equations: the upper arm inserts the share (1 - u)/2 of its cells and the lower
+    % one (1 + u)/2. With equal cells, whose voltages add up to v_dc in each arm, the
+    % phase without a current has the voltage u v_dc/2 above the middle.
+    % With a carrier, the pulses of both arms come together if doubled is false: N
+    % cells are inserted in total at every moment, and the phase has N + 1 levels. If
+    % it is true, they come in turn and the phase has 2 N + 1 levels, but the coils
+    % take the voltage of a cell at each pulse.
+    % Energy: in the capacitors and the coils. The resistances of devices and coils
+    % give their heat to H, and there are no other losses.
+    % Limits: those of the arms. i_c swings with twice the frequency of a sine wave in
+    % u, and is large if the coils and the capacitors are near resonance, which is at
+    % the angular frequency sqrt(N (3 + 2 M^2)/(48 L_arm C)) for the amplitude M of u.
+    % The default values are typical of a converter for 10 kV and 2 MVA.
+
+    nodes
+        a = foundation.electrical.electrical;  % a:right
+    end
+
+    inputs
+        u = 0;  % u:top
+    end
+
+    components
+        shares = electrical.converters.arm_shares;                      % at(1, 2)
+        coil_u = electrical.converters.arm_coil(L = L_arm, R = R_arm);  % at(3, 1)
+        coil_l = electrical.converters.arm_coil(L = L_arm, R = R_arm);  % at(3, 3)
+    end
+
+    variables
+        i_c = {0, 'A'};  % Current that flows from p to n through both arms
+    end
+
+    if model == electrical.converters.fidelity.averaged
+        components
+            upper = electrical.converters.averaged_cell_arm(N = N, C = C, R_on = R_on, V_start = V_start, pulses = pulses, balance = balance, f_sw = f_sw, shift = shift);  % at(2, 1)
+            lower = electrical.converters.averaged_cell_arm(N = N, C = C, R_on = R_on, V_start = V_start, pulses = pulses, balance = balance, f_sw = f_sw, shift = shift);  % at(2, 3)
+        end
+    else
+        components
+            upper = electrical.converters.switching_cell_arm(N = N, C = C, R_on = R_on, V_start = V_start, pulses = pulses, balance = balance, f_sw = f_sw, shift = shift);                                           % at(2, 1)
+            lower = electrical.converters.switching_cell_arm(N = N, C = C, R_on = R_on, V_start = V_start, pulses = pulses, balance = balance, f_sw = f_sw, shift = if doubled, shift else mod(shift + 0.5, 1) end);  % at(2, 3)
+        end
+    end
+
+    connections
+        connect(u, shares.u);
+        connect(shares.upper, upper.d);
+        connect(shares.lower, lower.d);
+        connect(p, upper.p);
+        connect(upper.n, coil_u.p);
+        connect(coil_u.n, a, coil_l.p);
+        connect(coil_l.n, lower.p);
+        connect(lower.n, n);
+        connect(H, upper.H, lower.H, coil_u.H, coil_l.H);
+    end
+
+    equations
+        i_c == (coil_u.i + coil_l.i) / 2;
+    end
+end

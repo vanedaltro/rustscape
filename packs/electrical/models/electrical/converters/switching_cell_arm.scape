@@ -1,0 +1,108 @@
+component switching_cell_arm < electrical.converters.cell_arm
+    % Arm with cells and pulses
+    % One of the six arms of a modular multilevel converter: N half bridges in
+    % series, each with its own capacitor. A whole number of them is inserted, and the
+    % current flows past the others. Every change is located exactly, and every cell
+    % has its own voltage. It has the ports of averaged_cell_arm.
+    %
+    % Assumptions: the edges take no time, and there is no dead time. In each cell one
+    % device conducts with the resistance R_on. Its switching costs nothing. d is
+    % limited to the range from 0 to 1.
+    % Equations: v = sum(s_k v_k) + N R_on i and C dv_k/dt = s_k i, where s_k is 1
+    % for an inserted cell and 0 otherwise. With the carrier c between 0 and 1, the
+    % number of inserted cells is N d - c, rounded up: N carriers on top of each
+    % other give the same. Without a carrier it is N d, rounded to the nearest number.
+    % Sorting takes place at each change of this number and at the start of each
+    % period 1/f_sw. If i charges the cells, those with the lowest voltages are
+    % inserted, and otherwise those with the highest. The voltages then stay within a
+    % band of about I/(f_sw C), for the peak I of the current of the arm.
+    % Energy: the sum of C v_k^2/2 is stored, and N R_on i^2 leaves as heat through H.
+    % Limits: the diodes of the cells are not modelled, so the voltage of a cell must
+    % not be negative, and the arm cannot be blocked. Sorting does not spare the
+    % devices: a cell may switch much more often than the number of cells changes,
+    % and insertions counts how often. With a carrier, f_sw should be more than twice
+    % N times the frequency of d, or its side bands reach down to this frequency.
+    % The default values are typical of a converter for 10 kV and 2 MVA.
+
+    variables
+        v_cell = {value = V_start * ones(1, N), priority = priority.high};  % Voltage of each cell
+    end
+
+    variables(Event = true)
+        on = zeros(1, N);  % 1 for each cell that is inserted
+        count = 0;         % Number of inserted cells
+        insertions = 0;    % How often a cell was inserted so far, all together
+    end
+
+    variables(Event = true, Access = private)
+        n_carrier = 0;  % Finished periods of the carrier
+    end
+
+    parameters(Access = private)
+        % Cells with equal voltages keep the order of their numbers.
+        before = double(repmat((1:N)', 1, N) < repmat(1:N, N, 1));
+        after = double(repmat((1:N)', 1, N) > repmat(1:N, N, 1));
+    end
+
+    intermediates(Access = private, Energy = stored)
+        charge = C * sum(v_cell.^2) / 2;
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = N * R_on * i^2;
+    end
+
+    intermediates(Access = private)
+        phase = f_sw * time + shift - n_carrier;
+        % How many cells have a lower voltage than each cell
+        others = repmat(transpose(v_cell), 1, N);
+        own = repmat(v_cell, N, 1);
+        lower = sum(before .* double(others <= own) + after .* double(others < own), 1);
+    end
+
+    if pulses == electrical.converters.cell_pulses.carrier
+        intermediates(Access = private)
+            carrier = if phase < 0.5, 2 * phase else 2 - 2 * phase end;
+        end
+    else
+        intermediates(Access = private)
+            carrier = 0.5;
+        end
+    end
+
+    variables(Access = private)
+        wanted = 0;  % How many cells shall be inserted now, a whole number apart from rounding
+    end
+
+    if balance == electrical.converters.cell_balance.sorted
+        intermediates(Access = private)
+            chosen = if i >= {0, 'A'}, double(lower < wanted - 0.5) else double(lower > N - wanted - 0.5) end;
+        end
+    else
+        intermediates(Access = private)
+            chosen = double((1:N) < wanted + 0.5);
+        end
+    end
+
+    events
+        when edge(phase >= 1)
+            n_carrier = n_carrier + 1;
+        end
+        when initialevent
+            count = round(wanted);
+            on = chosen;
+        elsewhen edge(wanted > count + 0.5) || edge(wanted < count - 0.5) || edge(phase >= 1)
+            count = round(wanted);
+            on = chosen;
+            insertions = insertions + sum(chosen .* (1 - on));
+        end
+    end
+
+    equations
+        assert(min(v_cell) >= -0.01 * V_start, 'the voltage of the cells must not be negative');
+        wanted == (if share <= 0, 0 elseif share >= 1, N else ceil(N * share - carrier) end);
+        v_sum == sum(v_cell);
+        C * der(v_cell) == on * i;
+        v == sum(on .* v_cell) + N * R_on * i;
+    end
+end

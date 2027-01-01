@@ -1,0 +1,5 @@
+enumeration cell_pulses
+    % How the number of inserted cells follows a signal
+    carrier = 1  % One cell at a time switches with a triangular carrier, the others stay
+    nearest = 2  % The nearest whole number of cells, without a carrier
+end

@@ -1,0 +1,46 @@
+import foundation.electrical.sources.controlled_current;
+import foundation.thermal.sources.constant_temperature;
+import electrical.converters.*;
+
+component balance_of_cells
+    % Cells of an arm with and without balance
+    % The same current flows through three arms of five cells, which start between 1850 V and
+    % 2150 V. It is 50 A + 150 A cos(w t), and the share of inserted cells is
+    % (1 - 2/3 cos(w t))/2, so that the arms take no power in the mean. Sorting brings the cells
+    % together until they differ by less than 200 A/(2 kHz * 3 mF) = 33 V. Cells that are always
+    % inserted in the same order drift apart. The average has no single cells. The sum of their
+    % voltages is the same in all three arms, at the end of a period that of the start.
+    %
+    % Run: 40 ms
+    % Expect: average.v_sum = 10.00 kV
+    % Expect: sorted.v_sum = 10.0 kV
+    % Expect: difference = 12 V
+    % Expect: drift = 0.8 kV
+    components
+        current = foundation.signal.sources.sine(amp = {150, 'A'}, offset = {50, 'A'}, frequency = {50, 'Hz'}, shift = pi / 2);
+        share = foundation.signal.sources.sine(amp = 1 / 3, offset = 0.5, frequency = {50, 'Hz'}, shift = -pi / 2);
+        source = controlled_current;
+        average = averaged_cell_arm(N = 5, V_start = {2, 'kV'});
+        sorted = switching_cell_arm(N = 5, v_cell.value = {[1850, 1925, 2000, 2075, 2150], 'V'});
+        fixed = switching_cell_arm(N = 5, balance = cell_balance.fixed, v_cell.value = {[1850, 1925, 2000, 2075, 2150], 'V'});
+        housing = constant_temperature(T0 = {25, 'degC'});
+    end
+    variables
+        difference = {0, 'V'};  % Between the highest and the lowest cell with sorting
+        drift = {0, 'V'};       % The same without sorting
+    end
+    connections
+        connect(current.y, source.iT);
+        connect(share.y, average.d, sorted.d, fixed.d);
+        connect(source.n, average.p);
+        connect(average.n, sorted.p);
+        connect(sorted.n, fixed.p);
+        connect(fixed.n, source.p, *);
+        connect(average.H, sorted.H, fixed.H, housing.B);
+        connect(housing.A, *);
+    end
+    equations
+        difference == max(sorted.v_cell) - min(sorted.v_cell);
+        drift == max(fixed.v_cell) - min(fixed.v_cell);
+    end
+end

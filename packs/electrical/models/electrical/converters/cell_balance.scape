@@ -1,0 +1,5 @@
+enumeration cell_balance
+    % Which cells of an arm are inserted
+    sorted = 1  % Those with the lowest voltages while the current charges them, otherwise those with the highest
+    fixed = 2   % Always the first ones, so that the voltages drift apart
+end

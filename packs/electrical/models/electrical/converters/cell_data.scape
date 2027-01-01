@@ -1,0 +1,28 @@
+component (Hidden = true) cell_data
+    % Cells of a modular multilevel converter
+    % Base of the arms, the leg and the converter: how many cells there are, what
+    % they consist of, how they switch, and the port for heat.
+
+    parameters
+        N = 10;                                               % Number of cells in each arm
+        C = {3, 'mF'};                                        % Capacitance of a cell
+        R_on = {4, 'mOhm'};                                   % Resistance of the device that conducts in a cell
+        V_start = {1, 'kV'};                                  % Voltage of each cell at the start
+        pulses = electrical.converters.cell_pulses.carrier;   % How the number of inserted cells follows the signal
+        balance = electrical.converters.cell_balance.sorted;  % Which cells are inserted
+        f_sw = {2, 'kHz'};                                    % Frequency of the carrier, and of sorting the cells
+        shift = 0;                                            % Position of the carrier at the start, as a share of its period
+    end
+
+    nodes
+        H = foundation.thermal.thermal;  % H:bottom
+    end
+
+    equations
+        assert(N >= 1 && N == round(N), 'N must be a whole number of 1 or more');
+        assert(C > {0, 'F'}, 'C must be greater than 0 F');
+        assert(R_on >= {0, 'Ohm'}, 'R_on must be 0 Ohm or more');
+        assert(f_sw > {0, 'Hz'}, 'f_sw must be greater than 0 Hz');
+        assert(shift >= 0 && shift < 1, 'shift must be 0 or more and less than 1');
+    end
+end

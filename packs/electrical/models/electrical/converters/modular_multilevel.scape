@@ -1,0 +1,54 @@
+component modular_multilevel < electrical.converters.arm_data
+    % Modular multilevel converter
+    % Six arms between a direct voltage and three phases, each with N half bridges in
+    % series and a coil, as an inverter or as an active rectifier. Every half bridge
+    % has its own capacitor. The signal u has a value from -1 to 1 for each phase and
+    % sets the average voltage of the phase above the middle of the direct voltage as
+    % a share of half the direct voltage.
+    %
+    % Assumptions: those of the arm that model chooses: averages or pulses. Both have
+    % the same ports. The shares of inserted cells follow u alone, without regard to
+    % the voltages of the cells or the currents that circulate. The phases share the
+    % carriers.
+    % Equations: those of three legs, multilevel_leg. Sine waves with the amplitude M
+    % in u give phases with a peak of about M v_dc/2. For a current of the peak I,
+    % whose phase is phi behind, each arm also carries M I cos(phi)/4 as direct
+    % current. If nothing else circulates, the energy of an arm swings by
+    % v_dc I/(2 w) (1 - (M cos(phi)/2)^2)^(3/2) from its least to its largest value, at
+    % the angular frequency w.
+    % Energy: in the capacitors and the coils. The resistances of devices and coils
+    % give their heat to H, and there are no other losses.
+    % Limits: those of the leg. Without a control of its own, a current with twice the
+    % frequency circulates between the phases, which changes this swing.
+    % The default values are typical of a converter for 10 kV and 2 MVA.
+
+    nodes
+        a = foundation.electrical.three_phase;  % ~:right
+    end
+
+    inputs
+        u = [0, 0, 0];  % u:top
+    end
+
+    components
+        signals = electrical.converters.phase_signals;                                                                                                                                                                               % at(1, 2)
+        leg_a = electrical.converters.multilevel_leg(model = model, N = N, C = C, R_on = R_on, V_start = V_start, pulses = pulses, balance = balance, f_sw = f_sw, shift = shift, L_arm = L_arm, R_arm = R_arm, doubled = doubled);  % at(2, 1)
+        leg_b = electrical.converters.multilevel_leg(model = model, N = N, C = C, R_on = R_on, V_start = V_start, pulses = pulses, balance = balance, f_sw = f_sw, shift = shift, L_arm = L_arm, R_arm = R_arm, doubled = doubled);  % at(2, 2)
+        leg_c = electrical.converters.multilevel_leg(model = model, N = N, C = C, R_on = R_on, V_start = V_start, pulses = pulses, balance = balance, f_sw = f_sw, shift = shift, L_arm = L_arm, R_arm = R_arm, doubled = doubled);  % at(2, 3)
+        joined = foundation.electrical.elements.phase_splitter;                                                                                                                                                                      % at(3, 2)
+    end
+
+    connections
+        connect(u, signals.u);
+        connect(signals.a, leg_a.u);
+        connect(signals.b, leg_b.u);
+        connect(signals.c, leg_c.u);
+        connect(p, leg_a.p, leg_b.p, leg_c.p);
+        connect(n, leg_a.n, leg_b.n, leg_c.n);
+        connect(H, leg_a.H, leg_b.H, leg_c.H);
+        connect(leg_a.a, joined.a);
+        connect(leg_b.a, joined.b);
+        connect(leg_c.a, joined.c);
+        connect(joined.p, a);
+    end
+end

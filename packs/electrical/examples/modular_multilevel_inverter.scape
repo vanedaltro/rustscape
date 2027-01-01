@@ -1,0 +1,33 @@
+import foundation.electrical.sources.dc_voltage;
+import foundation.electrical.elements.three_phase_star_load;
+import foundation.thermal.sources.constant_temperature;
+
+component modular_multilevel_inverter
+    % Modular multilevel inverter with a load
+    % Six arms of ten cells make three phases with 11 levels from 10 kV. A signal of 0.9 gives a
+    % peak of about 4.5 kV. Besides the load of 14 Ohm and 12 mH, half of the 8 mH and 0.54 Ohm of
+    % an arm are in the way of the current: 4.5 kV/15.1 Ohm = 298 A. The ripple of the cells adds
+    % about 1 %, so the meter shows an effective value of 213 A.
+    %
+    % Run: 60 ms
+    % Expect: meter.A = 213 A
+    components
+        top = dc_voltage(v0 = {5, 'kV'});
+        bottom = dc_voltage(v0 = {5, 'kV'});
+        signal = electrical.signals.three_phase_sine(amp = 0.9);
+        inverter = electrical.converters.modular_multilevel(N = 10, R_arm = {0.5, 'Ohm'});
+        meter = electrical.networks.power_meter;
+        load = three_phase_star_load(R = {14, 'Ohm'}, L = {12, 'mH'});
+        housing = constant_temperature(T0 = {25, 'degC'});
+    end
+    connections
+        connect(signal.y, inverter.u);
+        connect(top.p, inverter.p);
+        connect(top.n, bottom.p, *);
+        connect(bottom.n, inverter.n);
+        connect(inverter.a, meter.p);
+        connect(meter.n, load.p);
+        connect(inverter.H, housing.B);
+        connect(housing.A, *);
+    end
+end

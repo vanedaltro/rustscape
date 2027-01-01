@@ -1,0 +1,38 @@
+component averaged_cell_arm < electrical.converters.cell_arm
+    % Arm with cells, averaged
+    % One of the six arms of a modular multilevel converter: N half bridges in
+    % series, each with its own capacitor. The share d of them is inserted, and the
+    % current flows past the others. Voltages are averages over a period of the
+    % carrier, and all cells together are one capacitor, so steps of the solver can
+    % be long and do not depend on N. It has the ports of switching_cell_arm.
+    %
+    % Assumptions: all cells have the same voltage, and N d need not be whole. In each
+    % cell one device conducts with the resistance R_on. Its switching costs nothing.
+    % d is limited to the range from 0 to 1. What describes pulses and balance has no
+    % effect here.
+    % Equations: v = d v_sum + N R_on i and (C/N) dv_sum/dt = d i, for a current i
+    % from p to n.
+    % Energy: C v_sum^2/(2 N) is stored, and N R_on i^2 leaves as heat through H.
+    % Limits: the diodes of the cells are not modelled, so the voltage of a cell must
+    % not be negative, and the arm cannot be blocked.
+    % The default values are typical of a converter for 10 kV and 2 MVA.
+
+    variables
+        v_all = {value = N * V_start, priority = priority.high};  % Voltage of the capacitor that stands for all cells
+    end
+
+    intermediates(Access = private, Energy = stored)
+        charge = C * v_all^2 / (2 * N);
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = N * R_on * i^2;
+    end
+
+    equations
+        assert(v_all >= -0.01 * N * V_start, 'the voltage of the cells must not be negative');
+        v_sum == v_all;
+        C / N * der(v_all) == share * i;
+        v == share * v_all + N * R_on * i;
+    end
+end

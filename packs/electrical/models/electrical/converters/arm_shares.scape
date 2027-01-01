@@ -1,0 +1,21 @@
+component (Hidden = true) arm_shares
+    % Shares of the cells in the two arms of a leg
+    % What one arm inserts more, the other inserts less.
+    %
+    % Assumptions: none.
+    % Equations: upper = (1 - u)/2 and lower = (1 + u)/2
+
+    inputs
+        u = 0;  % u:left
+    end
+
+    outputs
+        upper = 0.5;  % upper:right
+        lower = 0.5;  % lower:right
+    end
+
+    equations
+        upper == (1 - u) / 2;
+        lower == (1 + u) / 2;
+    end
+end
