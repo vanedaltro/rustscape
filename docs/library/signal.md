@@ -1222,7 +1222,7 @@ Example: [Choice among sensors](#choice-among-sensors)
 
 ### `sources.time_table`
 
-**Table over time.** Reads the signal from points in time, with lines or curves between them.
+**Table over time.** Reads the signal from points in time, with lines or curves between them. A step of the solver ends at every point, so that a short peak after a long rest is not missed.
 
 **Assumptions:** the times rise all the way.
 

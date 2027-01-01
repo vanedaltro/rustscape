@@ -1,6 +1,10 @@
 //! Sources, and what the units of their values are.
 
 use std::f64::consts::PI;
+use std::sync::Arc;
+
+use rustscape::compiler::{Options, compile};
+use rustscape::realtime::{Initial, Settings, Stepper, prepare};
 
 use crate::bench::{build, course, follows, unit};
 
@@ -131,4 +135,92 @@ fn a_table_supplies_values_over_time() {
     let curve =
         format!("s = time_table({table}, interpolation = simscape.enum.interpolation.smooth)");
     follows(&[&curve], &[], "s.y", &[1.0, 2.0, 4.0], shape);
+}
+
+#[test]
+fn a_short_peak_of_a_table_is_not_missed() {
+    // The area of a peak of 1 s and 20 V is 10 V s. Before it nothing happens for a long time.
+    let volts = "y_table = {[0, 0, 20, 0, 0], 'V'}";
+    let late = "t_table = {[0, 3000, 3000.5, 3001, 6000], 's'}";
+    for more in ["", ", interpolation = simscape.enum.interpolation.smooth"] {
+        let table = format!("s = time_table({late}, {volts}{more})");
+        let found = course(&[&table, "i = integrator"], &["s.y, i.u"], "i.y", &[6000.0]);
+        assert!((found[0] - 10.0).abs() < 1e-4, "{more}: {found:?}");
+    }
+    let early = "s = time_table(t_table = {[0, 1, 2, 3000, 3000.5, 3001, 6000], 's'}, \
+                 y_table = {[0, 1, 0, 0, 20, 0, 0], 'V'})";
+    let found = course(&[early, "i = integrator"], &["s.y, i.u"], "i.y", &[6000.0]);
+    assert!((found[0] - 11.0).abs() < 1e-5, "{found:?}");
+    let again = format!("s = time_table({late}, {volts}, repeats = true)");
+    let found = course(&[&again, "i = integrator"], &["s.y, i.u"], "i.y", &[5999.0, 29_000.0]);
+    assert!((found[0] - 10.0).abs() < 1e-5 && (found[1] - 50.0).abs() < 5e-5, "{found:?}");
+}
+
+#[test]
+fn a_table_that_repeats_may_begin_anywhere_and_jump() {
+    // From 1 s to 4 s it rises, and then it jumps back. It also covers the time before.
+    for first in [-7.5, -3.0, 0.0, 1.0, 2.5] {
+        let table = format!(
+            "s = time_table(t_table = {{[{first}, {}, {}], 's'}}, y_table = {{[1, 2, 7], 'V'}}, \
+             repeats = true, extrapolation = simscape.enum.extrapolation.error)",
+            first + 1.0,
+            first + 3.0
+        );
+        let shape = |t: f64| {
+            let own = (t - first).rem_euclid(3.0);
+            if own < 1.0 { 1.0 + own } else { 2.0 + 2.5 * (own - 1.0) }
+        };
+        let times = [0.0, 0.3, 1.2, 2.3, 2.9, 3.2, 4.4, 30.7, 301.1];
+        follows(&[&table], &[], "s.y", &times, shape);
+        let found = course(&[&table, "i = integrator"], &["s.y, i.u"], "i.y", &[300.0]);
+        assert!((found[0] - 1050.0).abs() < 1e-3, "{first}: {found:?}");
+    }
+}
+
+#[test]
+fn a_table_goes_on_after_its_last_point() {
+    let table = "s = time_table(t_table = {[-2, -1, 1, 2], 's'}, y_table = {[5, 0, 2, 5], 'V'}, \
+                 extrapolation = simscape.enum.extrapolation.linear)";
+    follows(&[table], &[], "s.y", &[0.0, 0.5, 1.5, 2.0, 2.5, 90.0], |t| {
+        if t < 1.0 { 1.0 + t } else { 3.0 * t - 1.0 }
+    });
+}
+
+#[test]
+fn points_of_a_table_may_be_closer_than_the_solver_can_tell() {
+    let table = "s = time_table(t_table = {[0, 1e6, 1000000.0000000002, 1000000.0000000004, 1000001], 's'}, \
+                 y_table = {[0, 0, 1, 2, 2], 'V'})";
+    let found = course(&[table], &[], "s.y", &[999_999.0, 1_000_000.5, 1_000_010.0]);
+    assert_eq!(found, [0.0, 2.0, 2.0]);
+}
+
+#[test]
+fn steps_of_fixed_length_may_pass_many_points_of_a_table() {
+    let times = [0.0, 1.0, 1.2, 1.3, 1.4, 3.0, 3.5, 5.0];
+    let values = [0.0, 4.0, -3.0, 8.0, 1.0, 1.0, 9.0, 2.0];
+    let shape = |t: f64| {
+        let k = times.iter().skip(1).take(6).filter(|time| **time <= t).count();
+        let part = (t - times[k]) / (times[k + 1] - times[k]);
+        values[k] + (values[k + 1] - values[k]) * part
+    };
+    let table = format!("t_table = {{{times:?}, 's'}}, y_table = {values:?}");
+    let once = format!("once = time_table({table})");
+    let again = format!("again = time_table({table}, repeats = true)");
+    let run = build(&[&once, &again], &[]);
+    let model = Arc::new(compile(run.model().model(), &Options::default()).unwrap());
+    // The longer ones pass the end of the table and some points in one step.
+    for step in [0.07, 0.7, 2.0, 3.3, 7.0] {
+        let plan = prepare(&model, &Settings::new(step), &Initial::default()).unwrap();
+        let mut fixed = Stepper::new(Arc::new(plan));
+        for k in 1..=20 {
+            assert!(fixed.step().is_good());
+            let time = f64::from(k) * step;
+            let own = |name: &str| fixed.value(name).unwrap();
+            let wanted = [if time < 5.0 { shape(time) } else { 2.0 }, shape(time % 5.0)];
+            let found = [own("once.y"), own("again.y")];
+            for (found, wanted) in found.iter().zip(wanted) {
+                assert!((found - wanted).abs() < 1e-9, "{step} {time}: {found} {wanted}");
+            }
+        }
+    }
 }

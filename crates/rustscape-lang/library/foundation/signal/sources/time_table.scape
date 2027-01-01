@@ -1,6 +1,8 @@
 component time_table
 % Table over time
-% Reads the signal from points in time, with lines or curves between them.
+% Reads the signal from points in time, with lines or curves between them. A step
+% of the solver ends at every point, so that a short peak after a long rest is
+% not missed.
 %
 % Assumptions: the times rise all the way.
 % Equations: y = f(time), where f goes through the points. With repeats = true,
@@ -21,13 +23,42 @@ component time_table
     y;   % y:right
   end
 
+  parameters (Access = private)
+    period = t_table(end) - t_table(1);   % Time after which it starts again
+  end
+
+  variables (Event = true, Access = private)
+    % Number of finished periods, and the number of the next point.
+    n = (if repeats, floor(-t_table(1)/period) else 0 end);
+    row = 1 + sum(double(t_table <= (if repeats, mod(-t_table(1), period) + t_table(1) else {0, 's'} end)));
+  end
+
+  intermediates (Access = private)
+    own = time - n*period;
+    next = tablelookup(1:numel(t_table), t_table, row, extrapolation = simscape.enum.extrapolation.nearest);
+    % A step that goes beyond the next point sees only its value, and is then cut there.
+    now = (if row > numel(t_table), own else min(own, next) end);
+    % What an event finds. Steps of a fixed length can pass many points, and the
+    % restart too, so both numbers follow from the time. Rounding must not make them too small.
+    periods = (if repeats, max(n + double(row == numel(t_table)), floor((time - t_table(1))/period + 1e-9)) else 0 end);
+    passed = floor(tablelookup(t_table, 1:numel(t_table), time - periods*period, extrapolation = simscape.enum.extrapolation.nearest) + 1e-9);
+  end
+
+  events
+    when edge(row <= numel(t_table) && own >= next)
+      n = periods;
+      row = max(passed, (if periods > n, 1 else row end)) + 1;
+    end
+  end
+
   if repeats
     equations
-      y == tablelookup(t_table, y_table, t_table(1) + mod(time - t_table(1), t_table(end) - t_table(1)), interpolation = interpolation, extrapolation = extrapolation);
+      % Rounding must not lead out of the table.
+      y == tablelookup(t_table, y_table, max(now, t_table(1)), interpolation = interpolation, extrapolation = extrapolation);
     end
   else
     equations
-      y == tablelookup(t_table, y_table, time, interpolation = interpolation, extrapolation = extrapolation);
+      y == tablelookup(t_table, y_table, now, interpolation = interpolation, extrapolation = extrapolation);
     end
   end
 end
