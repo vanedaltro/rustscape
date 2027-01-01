@@ -392,6 +392,40 @@ fn losses_of_a_bridge_are_heat() {
     );
 }
 
+/// With more current the overlap stays at 60 degrees and the commutation begins
+/// later by itself, up to 30 degrees. Beyond that, four thyristors conduct at
+/// times, and the voltage falls three times as fast until the mains are shorted.
+#[test]
+fn a_bridge_of_diodes_carries_more_than_its_overlap_of_60_degrees() {
+    let peak = SQRT_2 * VOLTS;
+    let reactance = W * COIL;
+    let later = |amperes: f64| {
+        // cos(x) - cos(x + 60 degrees) = sin(x + 30 degrees)
+        let x = (2.0 * reactance * amperes / peak).asin() - PI / 6.0;
+        assert!(x > 0.0 && x < PI / 6.0);
+        3.0 * peak / PI * (x.cos() + (x + PI / 3.0).cos()) / 2.0
+    };
+    let shorted = |amperes: f64| {
+        // Zero where the current is the peak of a phase across its coil.
+        9.0 / PI * (peak / 3.0_f64.sqrt() - reactance * amperes)
+    };
+    for (amperes, wanted) in [(1500.0, later(1500.0)), (1900.0, shorted(1900.0))] {
+        let load = format!(
+            "components
+               load = controlled_current;
+               set = foundation.signal.sources.ramp(slope = {{{}, 'A/s'}}, t_stop = {{20, 'ms'}});
+             end
+             connections
+               connect(set.y, load.iT); connect(b.p, load.p); connect(load.n, b.n);
+             end",
+            amperes / 20e-3
+        );
+        let bench = six(&mains(), &known(), &constant(0.0), &load);
+        let [voltage] = means(&mut bench.start(quick()), 0.1, ["area"]);
+        close(voltage, wanted, 5e-4);
+    }
+}
+
 /// Two bridges behind transformers from 10 kV, and the same sums as above.
 fn twelve(alpha: f64, values: &str, mains_coil: f64) -> Bench {
     let orders = ORDERS.map(|order| order.to_string()).join(", ");
@@ -492,6 +526,20 @@ fn twelve_pulses_with_losses_keep_their_accounts() {
     let mut run = bench.start_metered(quick());
     run.to(0.04);
     run.energy();
+}
+
+/// The leakage of the transformers must not hide a negative value.
+#[test]
+fn twelve_pulses_refuse_negative_mains() {
+    for values in ["L_mains = {-1, 'mH'}", "R_mains = {-1, 'Ohm'}"] {
+        let bench = twelve(30.0, values, 0.0);
+        let error =
+            rustscape::compiler::compile(&bench.model, &rustscape::compiler::Options::default())
+                .err()
+                .map(|errors| crate::bench::text(&errors))
+                .unwrap_or_default();
+        assert!(error.contains("L_mains and R_mains must be 0 or more"), "`{values}`: {error}");
+    }
 }
 
 #[test]

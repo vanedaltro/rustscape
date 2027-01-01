@@ -19,14 +19,18 @@ component thyristor_bridge
     % Equations: those of six thyristors, v = V_T0 + r_T i while one conducts. For a
     % steady current I and the effective voltage V between two phases, without
     % losses, v = 3 sqrt(2)/pi V cos(alpha) - 3 w L_mains I/pi on average, and the
-    % overlap mu follows from cos(alpha) - cos(alpha + mu) = 2 w L_mains I/(sqrt(2) V),
-    % as long as it is below 60 degrees.
+    % overlap mu follows from cos(alpha) - cos(alpha + mu) = 2 w L_mains I/(sqrt(2) V).
+    % Both hold as long as mu is below 60 degrees. With more current the voltage falls
+    % faster.
     % Energy: stores none; what the thyristors lose is heat that leaves through H.
     % Limits: the phases must follow each other in the order 1, 2, 3. If
     % alpha + mu leaves less than w t_q up to 180 degrees, the commutation of an
     % inverter fails, as in reality: a thyristor goes on conducting, and the direct
     % voltage changes its sign. After a sudden change of the mains the angle is right
-    % again after at most 4/3 of a period. More than 180 degrees count as 180.
+    % again after at most 4/3 of a period. More than 180 degrees count as 180. All
+    % thyristors block at the start, so coils in the mains should start without
+    % current. A load of more than some kOhm takes hardly more current than the
+    % blocking thyristors let through, which then raises the direct voltage.
     % The default values are typical of a module for 300 A at mains of 400 V.
 
     parameters

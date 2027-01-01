@@ -75,4 +75,8 @@ component twelve_pulse_bridge
         connect(lower.n, n);
         connect(H, upper.H, lower.H);
     end
+
+    equations
+        assert(L_mains >= {0, 'H'} && R_mains >= {0, 'Ohm'}, 'L_mains and R_mains must be 0 or more');
+    end
 end
