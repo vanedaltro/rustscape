@@ -7,7 +7,7 @@ component (Hidden = true) arm_data < electrical.converters.cell_data
         model = electrical.converters.fidelity.switching;  % Averages or pulses
         L_arm = {8, 'mH'};                                 % Inductance of the coil of an arm
         R_arm = {50, 'mOhm'};                              % Resistance of the coil of an arm
-        doubled = false;                                   % Do the arms of a leg switch in turn, for 2 N + 1 levels instead of N + 1?
+        doubled = false;                                   % With a carrier: do the arms of a leg switch in turn, for 2 N + 1 levels instead of N + 1?
     end
 
     nodes

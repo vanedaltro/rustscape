@@ -15,6 +15,9 @@ component multilevel_leg < electrical.converters.arm_data
     % cells are inserted in total at every moment, and the phase has N + 1 levels. If
     % it is true, they come in turn and the phase has 2 N + 1 levels, but the coils
     % take the voltage of a cell at each pulse.
+    % Without a carrier, N cells are inserted in total and the phase has N + 1 levels,
+    % whatever doubled is. If both arms ask for a whole number and a half, the lower
+    % one rounds up and the upper one down.
     % Energy: in the capacitors and the coils. The resistances of devices and coils
     % give their heat to H, and there are no other losses.
     % Limits: those of the arms. i_c swings with twice the frequency of a sine wave in
@@ -47,8 +50,8 @@ component multilevel_leg < electrical.converters.arm_data
         end
     else
         components
-            upper = electrical.converters.switching_cell_arm(N = N, C = C, R_on = R_on, V_start = V_start, pulses = pulses, balance = balance, f_sw = f_sw, shift = shift);                                           % at(2, 1)
-            lower = electrical.converters.switching_cell_arm(N = N, C = C, R_on = R_on, V_start = V_start, pulses = pulses, balance = balance, f_sw = f_sw, shift = if doubled, shift else mod(shift + 0.5, 1) end);  % at(2, 3)
+            upper = electrical.converters.switching_cell_arm(N = N, C = C, R_on = R_on, V_start = V_start, pulses = pulses, balance = balance, f_sw = f_sw, shift = shift, threshold = 0.5 + 1e-9);                                           % at(2, 1)
+            lower = electrical.converters.switching_cell_arm(N = N, C = C, R_on = R_on, V_start = V_start, pulses = pulses, balance = balance, f_sw = f_sw, shift = if doubled, shift else mod(shift + 0.5, 1) end, threshold = 0.5 - 1e-9);  % at(2, 3)
         end
     end
 

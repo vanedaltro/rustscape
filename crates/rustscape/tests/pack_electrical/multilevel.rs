@@ -190,6 +190,28 @@ fn a_signal_that_only_touches_its_carrier_inserts_nothing() {
     }
 }
 
+/// Without a carrier, both arms of a leg can ask for a whole number and a half at
+/// once, as five cells do without a signal. One of them has to round up, or the
+/// direct voltage and the cells differ by a whole cell and only the coils limit
+/// the current. Rounding of the shares must not decide either.
+#[test]
+fn a_leg_without_a_carrier_always_inserts_as_many_cells_as_an_arm_has() {
+    for (n, signals) in [(1, &[0.0][..]), (5, &[0.0, 0.4, -0.8]), (10, &[0.1, 0.3, -0.5, 0.9])] {
+        for u in signals {
+            let values = "pulses = cell_pulses.nearest";
+            let mut run = stiff_leg(n, &format!("constant(c = {u})"), values).start(quick());
+            run.to(2.3e-3);
+            let [upper, lower] = ["upper", "lower"].map(|arm| run.value(&format!("b.{arm}.count")));
+            close(upper + lower, n as f64, 1e-12);
+            let current = run.value("b.i_c");
+            assert!(current.abs() < 0.1, "{n} cells at {u}: {current} A circulate");
+            // The phase is as close to its signal as the cells allow.
+            let miss = run.value("r.v") - 5e3 * u;
+            assert!(miss.abs() < 1.001 * 10e3 / n as f64 / 2.0, "{n} cells at {u}: {miss} V");
+        }
+    }
+}
+
 /// A converter between 5 kV and -5 kV with a load in star connection, and what it
 /// is made of.
 #[derive(Clone, Copy)]
@@ -582,4 +604,9 @@ fn wrong_values_are_refused() {
         let found = error(values);
         assert!(found.contains(wanted), "`{values}`: {found}");
     }
+    let bench = driven("switching", 4, 0.0, "threshold = 1");
+    let found =
+        rustscape::compiler::compile(&bench.model, &rustscape::compiler::Options::default());
+    let found = found.map_or_else(|errors| text(&errors), |_| String::new());
+    assert!(found.contains("threshold must be greater than 0 and less than 1"), "{found}");
 }

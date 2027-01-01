@@ -11,7 +11,8 @@ component switching_cell_arm < electrical.converters.cell_arm
     % Equations: v = sum(s_k v_k) + N R_on i and C dv_k/dt = s_k i, where s_k is 1
     % for an inserted cell and 0 otherwise. With the carrier c between 0 and 1, the
     % number of inserted cells is N d - c, rounded up: N carriers on top of each
-    % other give the same. Without a carrier it is N d, rounded to the nearest number.
+    % other give the same. Without a carrier it is N d, rounded to the nearest number,
+    % or N d - threshold, rounded up, if threshold is not 0.5.
     % Sorting takes place at each change of this number and at the start of each
     % period 1/f_sw. If i charges the cells, those with the lowest voltages are
     % inserted, and otherwise those with the highest. The voltages then stay within a
@@ -23,6 +24,10 @@ component switching_cell_arm < electrical.converters.cell_arm
     % and insertions counts how often. With a carrier, f_sw should be more than twice
     % N times the frequency of d, or its side bands reach down to this frequency.
     % The default values are typical of a converter for 10 kV and 2 MVA.
+
+    parameters
+        threshold = 0.5;  % Part of a cell above which one more is inserted, without a carrier
+    end
 
     variables
         v_cell = {value = V_start * ones(1, N), priority = priority.high};  % Voltage of each cell
@@ -66,7 +71,7 @@ component switching_cell_arm < electrical.converters.cell_arm
         end
     else
         intermediates(Access = private)
-            carrier = 0.5;
+            carrier = threshold;
         end
     end
 
@@ -99,6 +104,7 @@ component switching_cell_arm < electrical.converters.cell_arm
     end
 
     equations
+        assert(threshold > 0 && threshold < 1, 'threshold must be greater than 0 and less than 1');
         assert(min(v_cell) >= -0.01 * V_start, 'the voltage of the cells must not be negative');
         wanted == (if share <= 0, 0 elseif share >= 1, N else ceil(N * share - carrier) end);
         v_sum == sum(v_cell);
