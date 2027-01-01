@@ -481,14 +481,24 @@ fn another_thread_steers_a_run() {
 fn a_program_can_look_between_parts_of_an_advance() {
     let model = driven();
     let options = Options::until(3.0);
-    let mut run = model.simulate(&options).unwrap();
-    let mut watch = run.watch(&WatchOptions { rate: 1e9, ..WatchOptions::default() }).unwrap();
-    let mut pictures = 0;
-    while run.advance_for(3.0, 1e-4).unwrap().is_none() {
-        pictures += usize::from(watch.latest().is_some());
-    }
-    assert!(pictures > 3, "{pictures}");
-    same(&plain(&model, &options), &run);
+    let wanted = plain(&model, &options);
+    let mut tries = 0;
+    let (mut run, watch) = loop {
+        let mut run = model.simulate(&options).unwrap();
+        let mut watch = run.watch(&WatchOptions { rate: 1e9, ..WatchOptions::default() }).unwrap();
+        let mut pictures = 0;
+        while run.advance_for(3.0, 1e-4).unwrap().is_none() {
+            pictures += usize::from(watch.latest().is_some());
+        }
+        same(&wanted, &run);
+        // Pictures get a small part of the time. If the computer does something else during one,
+        // this short run ends before the next.
+        if pictures > 3 {
+            break (run, watch);
+        }
+        tries += 1;
+        assert!(tries < 20, "{pictures}");
+    };
 
     watch.set_pace(Some(1e-3)).unwrap();
     let begin = Instant::now();
