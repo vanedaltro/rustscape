@@ -1,0 +1,174 @@
+import foundation.thermal.elements.mass;
+import foundation.thermal.elements.resistance;
+
+component sine_drive < propulsion.controllers.controller_base
+    % Speed controller with sine waves, and its motor
+    % A bridge, a motor with magnets and their control in the frame of the rotor. It has the throttle, limits, losses and
+    % outputs of propulsion.controllers.speed_controller, but feeds sine waves to a motor whose own voltage is a
+    % sine wave. The motor is a part of it, because with averages the two are joined in the frame of the rotor, as in
+    % vehicle.drives.traction_drive, and not by three phases. It has the losses, the two temperatures, the parameters and the outputs of
+    % propulsion.motors.brushless.
+    %
+    % Assumptions: model chooses between averages over a turn of the field, sine waves without pulses (commutation),
+    % and every pulse. All have the same ports, parameters and control. The position of the rotor is known at any
+    % time; a start without sensors is not modelled. The motor is the same along and across the magnets.
+    % Equations: those of the parts. The throttle sets the length of the voltage as a share of the longest sine
+    % waves, whose peak in a phase is half of the supply. The current along the magnets is held at zero. I_most and I_brake are
+    % peaks of the current in a phase. The motor has psi_m = 1/(sqrt(3) pole_pairs K_v), so K_v is its speed for each
+    % volt of the peak between two terminals, and R_line/2 and L_line/2 in each phase. With the same throttle it turns
+    % slower than one with six steps, by sqrt(3)/2 without load, and has 0.87 times the torque at the same limit.
+    % Losses are conduction = R_on times the squares of the currents, switching = the average of f_pwm |i| (v
+    % t_edge + 2 t_dead V_diode v/V_low) for the three phases, and buffer = R_dc times the square of the current of
+    % the capacitor. Those of the motor are copper = the resistance times the squares of the currents, with R_line/2 (1 + alpha
+    % (T_winding - T_ref)) in each phase, and iron and bearings as in propulsion.motors.running_losses. They warm up the winding
+    % and the case. The control knows the resistance of the warm winding. The limits at a low voltage and a high temperature are those of speed_controller.
+    % Energy: stores that of the capacitor, the field, the rotor and the heat of its bodies; losses of the controller leave at H
+    % and those of the motor at M, the air around it.
+    % Limits: no third harmonic is added to the waves, which would give up to 15 % more voltage. I_brake and braking = false hold
+    % as long as the motor turns slower than sqrt(3)/2 K_v v; driven faster, as by wind, it gives a current that nothing holds back,
+    % and the run warns. R_on does not change with the temperature, so give that of a warm switch. The limits of
+    % propulsion.motors.brushless hold for the motor.
+    % At throttles of 0.3 and 0.7, at the default values and 14.8 V, the three depths agree within 0.2 % in the
+    % thrust of a propeller and within 1 % in the power of the battery. At full throttle, pulses give up to 2 %
+    % less thrust and take up to 2.5 % less power, because the shortest pauses between them are lost.
+    % It was not compared with a measurement.
+    % The default values are our own, typical of a controller of 30 A for four cells in series and a motor of 60 g with 900
+    % rpm/V.
+
+    parameters
+        J = {3.5e-6, 'kg*m^2'};          % Moment of inertia of the rotor
+        w_start = {0, 'rad/s'};          % Speed at the start
+        t_hysteresis = {2.4, 'mN*m'};    % Torque of the hysteresis in the iron
+        k_eddy = {3.4e-6, 'N*m*s/rad'};  % Torque of the eddy currents for each radian per second
+        t_bearing = {0.8, 'mN*m'};       % Torque of the bearings
+        alpha = {3.93e-3, '1/K'};        % Rise of the resistance of the winding for each kelvin, as a share of R_line
+        T_ref = {293.15, 'K'};           % Temperature at which the winding has R_line
+        C_winding = {4.6, 'J/K'};        % Heat capacity of the winding
+        C_case = {24, 'J/K'};            % Heat capacity of iron, housing and magnets of the motor
+        R_winding = {0.40, 'K/W'};       % Thermal resistance from the winding to the case of the motor
+        R_case = {1.1, 'K/W'};           % Thermal resistance from the case of the motor to the air at M
+        T_winding_most = {423.15, 'K'};  % Temperature of the winding above which the run warns
+    end
+
+    parameters(Access = private)
+        R_s = R_line / 2;
+        L_s = L_line / 2;
+        T_cold = {213.15, 'K'};                         % Coldest winding
+        R_cold = R_s * (1 + alpha * (T_cold - T_ref));  % Its resistance
+        psi_m = 1 / (sqrt(3) * pole_pairs * K_v);
+        % Tables of the bridge: lines through zero, for two currents and two temperatures.
+        I_data = {[0, 100], 'A'};
+        V_switch = [0, 0; 1, 1] * {100, 'A'} * R_on;
+        E_edge = [0, 0; 0.5, 0.5] * {100, 'A'} * (V_low * t_edge + 2 * t_dead * V_diode);
+    end
+
+    nodes
+        R = foundation.mechanical.rotational.rotational;  % R:right
+        C = foundation.mechanical.rotational.rotational;  % C:right
+        M = foundation.thermal.thermal;                   % M:bottom
+    end
+
+    outputs
+        w = {0, 'rad/s'};        % Speed, w:right
+        copper = {0, 'W'};       % Losses in the winding, Pw:top
+        iron = {0, 'W'};         % Losses in the iron, Pi:top
+        bearings = {0, 'W'};     % Losses in the bearings, Pr:top
+        T_winding = {300, 'K'};  % Temperature of the winding, Tw:top
+        T_case = {300, 'K'};     % Temperature of the case of the motor, Tc:top
+    end
+
+    components
+        reference = propulsion.controllers.sine_reference(pole_pairs = pole_pairs, R_s = R_s, alpha = alpha, T_ref = T_ref, R_on = R_on, L = L_s, psi_m = psi_m, ...
+            t_v = 2 / f_pwm);  % at(2, 1)
+        controller = vehicle.control.current_controller(t_c = t_c, pole_pairs = pole_pairs, R_s = R_s + R_on, L_d = L_s, L_q = L_s, ...
+            psi_m = psi_m);                                       % at(3, 1)
+        speed = foundation.mechanical.sensors.rotational_motion;  % at(6, 1)
+        warm = foundation.thermal.sensors.heat_flow;              % at(4, 4)
+        running = propulsion.motors.running_losses(t_hysteresis = t_hysteresis, k_eddy = k_eddy, t_bearing = t_bearing);
+        winding = mass(mass = {1, 'kg'}, sp_heat = C_winding / {1, 'kg'}, T.value = T_start);
+        housing = mass(mass = {1, 'kg'}, sp_heat = C_case / {1, 'kg'}, T.value = T_start);
+        inside = resistance(resistance = R_winding);
+        outside = resistance(resistance = R_case);
+    end
+
+    if model == propulsion.controllers.detail.averages
+        components
+            bridge = vehicle.drives.averaged_inverter(f_sw = f_pwm, I_data = I_data, V_switch = V_switch, V_diode = V_switch, ...
+                E_on = E_edge, E_off = E_edge, E_rec = 0 * E_edge, V_data = V_low);  % at(4, 3)
+            motor = vehicle.drives.magnet_machine(heat_port = true, pole_pairs = pole_pairs, R_s = R_cold, L_d = L_s, L_q = L_s, ...
+                psi_m = psi_m, J = J, w_rotor.value = w_start);  % at(5, 3)
+            wires = propulsion.motors.warm_axes(R_s = R_s, alpha = alpha, T_cold = T_cold);
+            split = propulsion.controllers.bridge_losses(R_on = R_on, count = 2);  % at(5, 4)
+        end
+        connections
+            connect(controller.u, bridge.u);
+            connect(bridge.s, wires.p);
+            connect(wires.n, motor.s);
+            connect(bridge.i_dq, controller.i, reference.i, split.i);
+        end
+        equations
+            current == sqrt(2 / 3) * bridge.i(2);
+        end
+    else
+        components
+            bridge = electrical.converters.two_level(f_sw = f_pwm, I_data = I_data, V_switch = V_switch, V_diode = V_switch, ...
+                E_on = E_edge, E_off = E_edge, E_rec = 0 * E_edge, V_data = V_low, ...
+                model = if model == propulsion.controllers.detail.pulses, electrical.converters.fidelity.switching ...
+                else electrical.converters.fidelity.averaged end);  % at(4, 3)
+            motor = electrical.machines.permanent_magnet_synchronous(heat_port = true, pole_pairs = pole_pairs, R_s = R_cold, ...
+                L_d = L_s, L_q = L_s, L_0 = L_s, psi_m = psi_m, J = J, w_rotor.value = w_start);  % at(6, 3)
+            wires = propulsion.motors.warm_wires(R_s = R_s, alpha = alpha, T_cold = T_cold);
+            currents = foundation.electrical.sensors.three_phase;                  % at(5, 3)
+            frame = vehicle.drives.frame_change(pole_pairs = pole_pairs);          % at(4, 2)
+            split = propulsion.controllers.bridge_losses(R_on = R_on, count = 3);  % at(5, 4)
+        end
+        connections
+            connect(controller.u, frame.u_dq);
+            connect(frame.u, bridge.u);
+            connect(bridge.a, currents.p);
+            connect(currents.n, wires.p);
+            connect(wires.n, motor.s);
+            connect(currents.I, frame.i, split.i);
+            connect(speed.A, frame.angle);
+            connect(frame.i_dq, controller.i, reference.i);
+        end
+        equations
+            current == sqrt(2 / 3) * frame.i_dq(2);
+        end
+    end
+
+    connections
+        connect(p, bridge.p);
+        connect(n, bridge.n);
+        connect(bridge.H, warm.A);
+        connect(warm.B, body.M);
+        connect(warm.H, split.heat);
+        connect(split.conduction, conduction);
+        connect(split.switching, switching);
+        connect(wires.T, reference.T, T_winding);
+        connect(command.share, reference.share);
+        connect(command.most, reference.most);
+        connect(command.least, reference.least);
+        connect(voltage.V, reference.v_dc);
+        connect(reference.v_seen, controller.v_dc);
+        connect(speed.W, reference.w, controller.w, w);
+        connect(reference.i_ref, controller.i_ref);
+        connect(motor.R, speed.R, running.R, R);
+        connect(motor.C, speed.C, running.C, C);
+        connect(motor.H, wires.H, winding.M, inside.A);
+        connect(inside.B, running.H, housing.M, outside.A);
+        connect(outside.B, M);
+        connect(running.iron, iron);
+        connect(running.bearings, bearings);
+    end
+
+    equations
+        assert(R_cold > {0, 'Ohm'} && alpha >= {0, '1/K'}, 'alpha must be 0 1/K or more, and so small that the winding has a resistance at 213 K');
+        assert(C_winding > {0, 'J/K'} && C_case > {0, 'J/K'}, 'C_winding and C_case must be greater than 0 J/K');
+        assert(R_winding > {0, 'K/W'} && R_case > {0, 'K/W'}, 'R_winding and R_case must be greater than 0 K/W');
+        assert(T_winding <= T_winding_most, 'the winding is hotter than T_winding_most', Action = simscape.enum.assert.action.warn);
+        side == reference.side;
+        copper == motor.loss + wires.heat;
+        T_case == housing.T;
+    end
+end

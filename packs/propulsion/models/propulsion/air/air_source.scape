@@ -1,0 +1,5 @@
+enumeration air_source
+    % Where a propeller gets its air from
+    height = 0  % From the height, by the standard atmosphere
+    given = 1   % Density and speed of sound are inputs
+end

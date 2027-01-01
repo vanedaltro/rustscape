@@ -1,0 +1,70 @@
+component edge_loss
+    % Losses of switching of a bridge with pulses
+    % Takes from the supply what the edges of the pulses and the dead time cost on average. It stands beside
+    % a bridge whose switches change without losses, such as electronics.drivers.six_step_bridge.
+    %
+    % Assumptions: one half bridge is chopped at a time, and its switches conduct in turn. During an edge, the
+    % voltage and the current change in straight lines. All is spread evenly over the period.
+    % Equations: each period costs |i| (v t_edge + 2 t_dead V_diode). Without pulses, at a share |u| of 0 or 1,
+    % there are no edges; the losses fade in a straight line where the pulse or the pause is shorter
+    % than t_edge + 2 t_dead. The current from p to n is the loss divided by the voltage.
+    % Energy: stores none; all is lost and given as the signal heat.
+    % Limits: the charge of the gates, the recovery of the diodes and the capacitance of the switches are not counted, nor
+    % is the supply of the electronics. Dead time really lowers the voltage at the motor; here it takes current
+    % from the supply, which costs the same power.
+    % It was not compared with a measurement.
+    % The default values are our own, typical of small transistors for 30 V.
+
+    parameters
+        f_pwm = {24, 'kHz'};   % Frequency of the pulses
+        t_edge = {0.1, 'us'};  % Mean time of an edge: half of the time in which the voltage rises and falls
+        t_dead = {0.5, 'us'};  % Dead time, twice in each period
+        V_diode = {0.8, 'V'};  % Voltage of the diode that conducts in it
+    end
+
+    nodes
+        p = foundation.electrical.electrical;  % +:left
+        n = foundation.electrical.electrical;  % -:left
+    end
+
+    inputs
+        u = 0;         % u:left
+        i = {0, 'A'};  % i:left
+    end
+
+    outputs
+        heat = {0, 'W'};  % Losses of switching, heat:right
+    end
+
+    variables
+        i_p = {0, 'A'};  % Current from p to n
+    end
+
+    branches
+        i_p : p.i -> n.i;
+    end
+
+    intermediates(Access = private)
+        v = p.v - n.v;
+        pause = f_pwm * (t_edge + 2 * t_dead);
+        edges = min(max(min(abs(u), 1 - abs(u)), 0) / pause, 1);
+    end
+
+    intermediates(Access = private, Energy = stored)
+        nothing = {0, 'J'};
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = v * i_p;
+    end
+
+    equations
+        assert(f_pwm > {0, 'Hz'}, 'f_pwm must be greater than 0 Hz');
+        assert(t_edge > {0, 's'} && t_dead >= {0, 's'}, 't_edge must be greater than 0 s, and t_dead 0 s or more');
+        assert(V_diode >= {0, 'V'}, 'V_diode must be 0 V or more');
+        assert(pause < 0.5, 'the edges and the dead time take more than half of a period');
+        % Near 0 V the current goes to zero, so that there is no division by zero.
+        i_p == edges * f_pwm * abs(i) * (v * t_edge + 2 * t_dead * V_diode) * v / (v^2 + {10, 'mV'}^2);
+        heat == v * i_p;
+    end
+end

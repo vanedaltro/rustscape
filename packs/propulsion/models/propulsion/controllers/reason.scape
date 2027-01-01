@@ -1,0 +1,8 @@
+enumeration reason
+    % Why a speed controller gives something else than the throttle asks for
+    none = 0         % It follows the throttle
+    current = 1      % The current of the motor is at its limit
+    voltage = 2      % The voltage of the battery is too low
+    temperature = 3  % The controller is hot, so the limit of the current is lower
+    braking = 4      % The motor turns faster than the throttle asks for, and braking is off or at its limit
+end

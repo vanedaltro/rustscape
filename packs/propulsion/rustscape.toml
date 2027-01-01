@@ -1,0 +1,12 @@
+[package]
+name = "propulsion"
+version = "0.1.0"
+description = "Electric drives for aircraft, from the battery to the thrust"
+license = "MIT"
+
+[dependencies]
+battery = { version = "0.1", path = "../battery" }
+driveline = { version = "0.1", path = "../driveline" }
+electrical = { version = "0.1", path = "../electrical" }
+electronics = { version = "0.1", path = "../electronics" }
+vehicle = { version = "0.1", path = "../vehicle" }

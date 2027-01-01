@@ -1,0 +1,34 @@
+component controller_limits
+    % Full throttle from rest
+    % The throttle jumps to its end while the motor stands. The controller holds the current of the motor just below
+    % 30 A and says so with limit = 1, until the motor is fast enough that the voltage leaves less current.
+    %
+    % After 0.1 s the limit still holds: the current is 29.4 A. After 1 s the motor turns at
+    % 981 rad/s with 22.4 A, limit is 0, and the propeller pushes with 13.7 N.
+    %
+    % Run: 0.1 s
+    % Expect: controller.limit = 1
+
+    components
+        battery = foundation.electrical.sources.dc_voltage(v0 = {14.8, 'V'});          % at(1, 2)
+        throttle = foundation.signal.sources.constant(c = 1);                          % at(1, 1)
+        controller = propulsion.controllers.speed_controller(t_ramp = {20, 'ms'});     % at(2, 2)
+        motor = propulsion.motors.brushless;                                           % at(3, 2)
+        rotor = foundation.mechanical.rotational.inertia(inertia = {5e-5, 'kg*m^2'});  % at(4, 1)
+        propeller = propulsion.air.propeller;                                          % at(4, 2)
+        air = foundation.thermal.sources.constant_temperature(T0 = {25, 'degC'});      % at(3, 3)
+    end
+
+    connections
+        connect(battery.p, controller.p);
+        connect(battery.n, controller.n, *);
+        connect(throttle.y, controller.throttle);
+        connect(controller.s, motor.s);
+        connect(motor.h, controller.h);
+        connect(motor.R, rotor.I, propeller.A);
+        connect(motor.C, *);
+        connect(propeller.P, *);
+        connect(controller.H, motor.H, air.B);
+        connect(air.A, *);
+    end
+end

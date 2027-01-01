@@ -1,0 +1,20 @@
+component (Hidden = true) losses < driveline.heated(heat_port = true)
+    % Heat of a speed controller
+    % Gives the losses that other parts state as signals to the thermal port H, and
+    % measures its temperature.
+
+    inputs
+        conduction = {0, 'W'};  % c:left
+        switching = {0, 'W'};   % s:left
+        buffer = {0, 'W'};      % b:left
+    end
+
+    outputs
+        T = {300, 'K'};  % Temperature of H, T:right
+    end
+
+    equations
+        heat == conduction + switching + buffer;
+        T == H.T;
+    end
+end

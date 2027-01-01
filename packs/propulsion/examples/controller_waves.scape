@@ -1,0 +1,31 @@
+component controller_waves
+    % Sine waves between battery and propeller
+    % A controller with sine waves and its motor turn a propeller with 70 % throttle. The drive contains the motor with its
+    % losses in winding, iron and bearings, which warm it up.
+    %
+    % With sine waves, the same throttle gives less voltage than six steps do, so the motor is slower: 713 rad/s
+    % instead of 756 rad/s, and 7.2 N instead of 8.1 N.
+    %
+    % Run: 1 s
+    % Expect: drive.w = 713 rad/s
+
+    components
+        battery = foundation.electrical.sources.dc_voltage(v0 = {14.8, 'V'});          % at(1, 2)
+        throttle = foundation.signal.sources.constant(c = 0.7);                        % at(1, 1)
+        drive = propulsion.controllers.sine_drive;                                     % at(2, 2)
+        rotor = foundation.mechanical.rotational.inertia(inertia = {5e-5, 'kg*m^2'});  % at(3, 1)
+        propeller = propulsion.air.propeller;                                          % at(3, 2)
+        air = foundation.thermal.sources.constant_temperature(T0 = {25, 'degC'});      % at(2, 3)
+    end
+
+    connections
+        connect(battery.p, drive.p);
+        connect(battery.n, drive.n, *);
+        connect(throttle.y, drive.throttle);
+        connect(drive.R, rotor.I, propeller.A);
+        connect(drive.C, *);
+        connect(propeller.P, *);
+        connect(drive.H, drive.M, air.B);
+        connect(air.A, *);
+    end
+end

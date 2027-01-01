@@ -1,0 +1,6 @@
+enumeration curve_axes
+    % What the coefficients of a propeller depend on
+    advance = 0  % The advance ratio only
+    mach = 1     % The advance ratio and the Mach number of the tips
+    speed = 2    % The advance ratio and the speed of the shaft
+end

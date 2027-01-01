@@ -1,0 +1,25 @@
+component battery_climb
+    % A pack at 20 times its capacity
+    % Six cells of 5 A*hr give 100 A for two minutes, as in a long climb. Two thirds of the charge are
+    % gone, and the pack is 18 K warmer than the air.
+    %
+    % Run: 120 s
+    % Expect: pack.soc = 0.333
+    % Expect: pack.v = 21.4 V
+    % Expect: pack.T = 316.6 K
+
+    components
+        pack = propulsion.batteries.polymer_pack;                                   % at(1, 0)
+        load = foundation.electrical.sources.dc_current(i0 = {100, 'A'});           % at(0, 0)
+        ground = foundation.electrical.elements.reference;                          % at(0, 1)
+        air = foundation.thermal.sources.constant_temperature(T0 = {298.15, 'K'});  % at(1, 1)
+        zero = foundation.thermal.elements.reference;                               % at(1, 2)
+    end
+
+    connections
+        connect(pack.p, load.p);
+        connect(pack.n, load.n, ground.V);
+        connect(pack.H, air.B);
+        connect(air.A, zero.H);
+    end
+end

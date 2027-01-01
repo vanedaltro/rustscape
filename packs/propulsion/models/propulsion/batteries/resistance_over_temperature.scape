@@ -1,0 +1,8 @@
+function r = resistance_over_temperature(T, activation, steady)
+    % Resistance of a cell relative to that at 25 degC
+    % The share steady, such as that of the metal, does not change. The rest follows
+    % exp(activation * (1/T - 1/298.15 K)), as the movement of ions does.
+    definitions
+        r = steady + (1 - steady) * exp(activation * (1 ./ T - 1 / {298.15, 'K'}));
+    end
+end

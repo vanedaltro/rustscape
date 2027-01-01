@@ -1,0 +1,5 @@
+enumeration detail
+    % How closely a motor is modelled
+    turns = 1     % Averages over a turn of the field, for whole flights
+    windings = 2  % Three windings with their commutation, for some seconds
+end

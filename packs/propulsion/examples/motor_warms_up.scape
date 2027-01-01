@@ -1,0 +1,47 @@
+component motor_warms_up
+    % Motor that warms up under its propeller
+    % The parameters come from the numbers of a data sheet: 900 rpm/V, 0.1 Ohm between two terminals, 0.6 A without
+    % load at 10 V, 18 A at most, 14 magnets and 60 g. An ideal supply of 11 V feeds the motor through a bridge with
+    % six steps, and it turns a propeller of 10 inches that stands in the air.
+    %
+    % The motor takes less than its largest current, so the winding stays below the 120 degC that the filler assumes there.
+    % The hot winding has more resistance, which costs speed: the thrust falls from 8.9 N at the start to 8.7 N.
+    %
+    % Run: 400 s
+    % Expect: motor.T_winding = 339.8 K
+    % Expect: propeller.thrust = 8.65 N
+
+    parameters(Access = protected)
+        [pole_pairs, R_s, L_s, K, t_hysteresis, k_eddy, t_bearing, J, C_winding, C_case, R_winding, R_case] = ...
+            propulsion.motors.data_sheet({900, 'rpm/V'}, {0.1, 'Ohm'}, {10, 'V'}, {0.6, 'A'}, {18, 'A'}, 14, {60, 'g'});
+    end
+
+    components
+        supply = foundation.electrical.sources.dc_voltage(v0 = {11, 'V'});                                                                        % at(1, 2)
+        throttle = foundation.signal.sources.constant(c = 1);                                                                                     % at(1, 1)
+        bridge = propulsion.controllers.averaged_bridge(pole_pairs = pole_pairs, K_v = {900, 'rpm/V'}, R_line = {0.1, 'Ohm'}, L_line = 2 * L_s);  % at(2, 2)
+        motor = propulsion.motors.brushless(pole_pairs = pole_pairs, R_s = R_s, L_s = L_s, K = K, ...
+            t_hysteresis = t_hysteresis, k_eddy = k_eddy, t_bearing = t_bearing, J = J, C_winding = C_winding, ...
+            C_case = C_case, R_winding = R_winding, R_case = R_case);                   % at(3, 2)
+        propeller = propulsion.air.propeller;                                           % at(4, 2)
+        blades = foundation.mechanical.rotational.inertia(inertia = {3e-5, 'kg*m^2'});  % at(4, 1)
+        mount = foundation.mechanical.translational.reference;                          % at(5, 2)
+        frame = foundation.mechanical.rotational.reference;                             % at(4, 3)
+        air = foundation.thermal.sources.constant_temperature(T0 = {298.15, 'K'});      % at(3, 3)
+        zero = foundation.thermal.elements.reference;                                   % at(3, 4)
+        ground = foundation.electrical.elements.reference;                              % at(1, 3)
+    end
+
+    connections
+        connect(supply.p, bridge.p);
+        connect(supply.n, bridge.n, ground.V);
+        connect(throttle.y, bridge.u);
+        connect(motor.h, bridge.h);
+        connect(bridge.a, motor.s);
+        connect(motor.R, blades.I, propeller.A);
+        connect(propeller.P, mount.V);
+        connect(motor.C, frame.W);
+        connect(motor.H, air.B);
+        connect(air.A, zero.H);
+    end
+end

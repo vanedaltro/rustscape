@@ -1,0 +1,157 @@
+import foundation.electrical.elements.resistor;
+
+component polymer_cell
+    % Lithium polymer cell for high currents
+    % A flat cell in a pouch, as electric aircraft carry it, or a battery of equal ones. It is
+    % filled from its capacity and from the largest current, which discharge_rate gives as a multiple
+    % of the capacity. Resistance, mass and cooling follow from these two if nothing better is known.
+    %
+    % Assumptions: all cells are equal and have one temperature; the voltage has no hysteresis, and
+    % charging has the same resistances as discharging. The resistance is a product of one
+    % curve over the state of charge and one over the temperature. The leads have a constant resistance, and
+    % their heat goes into the air without warming the cells.
+    % Equations: those of battery.cells.cell, with R0 : R1 : R2 = at_once : fast_share : the rest and
+    % R0 + R1 + R2 = resistance * resistance_factors(soc) * r(T), where
+    % r(T) = steady_share + (1 - steady_share) * exp(activation * (1/T - 1/298.15 K)) is a table
+    % with a point each 5 K from 248.15 K to 348.15 K and stays constant outside. Each pair settles with
+    % its time constant at 298.15 K, resistance_factors = 1 and growth = 1, faster when the cell is warm and
+    % more slowly when its resistance has grown.
+    % With I as the current out of the battery, v = series * cell_v - lead_resistance * I.
+    % The temperature follows N * specific_heat * mass * der(T) = heat of the cells - (T - H.T)/cooling_resistance
+    % for N = series * parallel cells. The output heat also has the loss of the leads, lead_resistance * I^2, which neither
+    % warms the cells nor reaches H. H is the air around the battery.
+    % Charge: usable is the charge that is left until a cell reaches v_min, if current and temperature
+    % stay as they are and the slow parts have settled.
+    % Energy: stores that of the cells. All other energy leaves as heat: that of the cells through H,
+    % and that of the leads at once.
+    % Limits: the cell only warns below v_min, above v_max, above the largest current and above T_max. It
+    % neither switches off nor is damaged. An empty cell goes on too: below a soc of 0 its voltage falls in a straight line, by 0.1 V
+    % for each hundredth of the charge with the default table, and even below zero. Such numbers have no meaning, and the run warns
+    % once soc is below 0. Only currents out of the battery are compared with the largest one.
+    % Defaults: typical values of our own, not those of a product. The voltage falls by 0.4 V at the largest
+    % current, 150 W*hr weigh 1 kg at 3.7 V, and the air takes 30 W/(m^2*K) from the surface of a block
+    % with 2 kg/l, as in a slow flow.
+    % Neglected: that the resistance of real cells is larger at small currents, swelling, differences of temperature within the battery, gas and fire, and wear.
+    % Measurements: this cell was not compared with a measurement.
+
+    nodes
+        p = foundation.electrical.electrical;  % +:left
+        n = foundation.electrical.electrical;  % -:right
+        H = foundation.thermal.thermal;        % H:bottom
+    end
+
+    parameters
+        capacity = {5, 'A*hr'};                                                                                 % Charge of a cell between a soc of 0 and 1
+        discharge_rate = 30;                                                                                    % Largest current out of a cell, as a multiple of its capacity in one hour
+        series = 1;                                                                                             % Cells in series
+        parallel = 1;                                                                                           % Such rows in parallel
+        resistance = {0.4, 'V'} / (discharge_rate * capacity / {1, 'hr'});                                      % Resistance of a cell after a long time, at 25 degC and half full
+        at_once = 0.6;                                                                                          % Share of the resistance that acts at once
+        fast_share = 0.2;                                                                                       % Share of the fast pair; the slow pair has the rest
+        fast_time = {3, 's'};                                                                                   % Time constant of the fast pair
+        slow_time = {40, 's'};                                                                                  % Time constant of the slow pair
+        lead_resistance = {0, 'Ohm'};                                                                           % Resistance of leads and connector of the battery
+        soc_points = [0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1];                                 % States of charge of the tables
+        ocv = {[3.00, 3.50, 3.65, 3.72, 3.76, 3.80, 3.85, 3.91, 3.98, 4.05, 4.11, 4.19], 'V'};                  % Voltage of a cell without current, at 25 degC
+        entropy = {[-0.30, -0.25, -0.20, -0.15, -0.10, -0.05, 0, 0, 0, 0, 0, 0], 'mV/K'};                       % Change of this voltage with temperature
+        resistance_factors = [2.2, 1.6, 1.3, 1.1, 1, 1, 1, 1, 1, 1, 1, 1];                                      % Resistance relative to a cell that is half full
+        growth = 1;                                                                                             % Resistance relative to that of a new cell
+        activation = {3000, 'K'};                                                                               % How fast the resistance falls when warm: activation energy divided by the gas constant
+        steady_share = 0.3;                                                                                     % Share of the resistance that does not depend on the temperature
+        v_max = {4.2, 'V'};                                                                                     % Highest voltage of a cell
+        v_min = {3.3, 'V'};                                                                                     % Lowest voltage of a cell
+        T_max = {333.15, 'K'};                                                                                  % Highest temperature
+        soc_start = 1;                                                                                          % State of charge at the start
+        T_start = {298.15, 'K'};                                                                                % Temperature at the start
+        mass = capacity * {3.7, 'V'} / {150, 'W*hr/kg'};                                                        % Mass of a cell
+        specific_heat = {1000, 'J/(kg*K)'};                                                                     % Heat for each kilogram and kelvin
+        air_side = {30, 'W/(m^2*K)'};                                                                           % Heat that the air takes from each square metre of the surface, for the default of cooling_resistance
+        cooling_resistance = 1 / (air_side * {0.042, 'm^2'} * (series * parallel * mass / {1, 'kg'})^(2 / 3));  % From the inside of the whole battery to H
+    end
+
+    parameters(ExternalAccess = observe)
+        current_max = parallel * discharge_rate * capacity / {1, 'hr'};  % Largest current out of the battery
+        total_mass = series * parallel * mass;                           % Mass of all cells
+    end
+
+    parameters(Access = private)
+        T_points = {248.15:5:348.15, 'K'};
+        over_temperature = propulsion.batteries.resistance_over_temperature(T_points, activation, steady_share);
+        table = resistance * transpose(resistance_factors) * over_temperature;
+    end
+
+    outputs
+        soc = 1;               % State of charge, soc:top
+        cell_v = {0, 'V'};     % Voltage of one cell, vc:top
+        current = {0, 'A'};    % Current out of the battery, i:top
+        T = {298.15, 'K'};     % Temperature, T:top
+        heat = {0, 'W'};       % Heat in all cells and the leads, heat:top
+        usable = {0, 'A*hr'};  % Charge of the battery that is left until v_min at this current, left:top
+    end
+
+    variables
+        v = {0, 'V'};  % Voltage of p above n
+    end
+
+    components
+        cells = battery.cells.cell(thermal_port = true, series = series, parallel = parallel, ...
+            capacity = capacity, soc_points = soc_points, T_points = T_points, ocv = ocv, entropy = entropy, resistance_factor = growth, ...
+            R0 = at_once * table, R1 = fast_share * table, R2 = (1 - at_once - fast_share) * table, ...
+            C1 = fast_time / (fast_share * resistance), C2 = slow_time / ((1 - at_once - fast_share) * resistance), ...
+            v_max = v_max, v_min = v_min, heat_capacity = mass * specific_heat, ...
+            surface_resistance = cooling_resistance * series * parallel, ...
+            soc.value = soc_start, T.value = T_start);  % at(1, 1)
+        leads = resistor(R = lead_resistance);          % at(0, 1)
+    end
+
+    connections
+        connect(p, leads.p);
+        connect(leads.n, cells.p);
+        connect(cells.n, n);
+        connect(cells.H, H);
+    end
+
+    intermediates(Access = private)
+        each = current / parallel;
+        now = tablelookup(T_points, over_temperature, T, extrapolation = nearest);
+        settled = ocv + entropy * (T - {298.15, 'K'}) - each * resistance * growth * now * resistance_factors;
+    end
+
+    equations
+        assert(discharge_rate > 0, 'discharge_rate must be greater than 0');
+        assert(resistance > {0, 'Ohm'}, 'resistance must be greater than 0 Ohm');
+        assert(growth > 0, 'growth must be greater than 0');
+        assert(at_once > 0 && fast_share > 0 && at_once + fast_share < 1, 'at_once and fast_share must be greater than 0 and leave something for the slow pair');
+        assert(fast_time > {0, 's'} && slow_time > {0, 's'}, 'fast_time and slow_time must be greater than 0 s');
+        assert(mass > {0, 'kg'} && specific_heat > {0, 'J/(kg*K)'}, 'mass and specific_heat must be greater than 0');
+        assert(cooling_resistance > {0, 'K/W'}, 'cooling_resistance must be greater than 0 K/W');
+        assert(activation >= {0, 'K'} && steady_share >= 0 && steady_share <= 1, 'activation must be 0 K or more, and steady_share between 0 and 1');
+        assert(all(ocv(2:end) > ocv(1:end - 1)), 'ocv must rise with the charge');
+        assert(all(resistance_factors(2:end) <= resistance_factors(1:end - 1)), 'resistance_factors must not rise with the charge');
+        assert(current <= current_max * (1 + 1e-6), 'the battery gives more than its largest current', Action = simscape.enum.assert.action.warn);
+        assert(T <= T_max, 'the battery is hotter than T_max', Action = simscape.enum.assert.action.warn);
+        assert(soc >= -1e-6, 'the battery is empty: its charge is below 0, and its voltage has no meaning any more', Action = simscape.enum.assert.action.warn);
+        v == p.v - n.v;
+        soc == cells.soc;
+        cell_v == cells.cell_v;
+        current == -leads.i;
+        T == cells.T;
+        heat == cells.heat + leads.v * leads.i;
+        usable == parallel * capacity * max(soc - propulsion.batteries.empty_level(soc_points, settled, v_min), 0);
+    end
+
+    faults
+        fault aged
+            % All resistances of the cells have grown, as after many flights
+            parameters
+                factor = 2;  % Resistances relative to those before
+            end
+            changes
+                growth = growth * (1 + (factor - 1) * severity);
+            end
+            equations
+                assert(factor > 0, 'factor must be greater than 0');
+            end
+        end
+    end
+end

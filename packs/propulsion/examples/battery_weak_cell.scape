@@ -1,0 +1,24 @@
+component battery_weak_cell
+    % One weak cell in a pack
+    % The third of six cells has 80 % of the capacity and 1.5 times the resistance of the others. It
+    % becomes the emptiest and the hottest one, and ends the flight for the whole pack.
+    %
+    % Run: 200 s
+    % Expect: pack.soc = 0.306
+    % Expect: pack.usable = 0.97 A*hr
+
+    components
+        pack = propulsion.batteries.separate_cells(capacity_factors = [1, 1, 0.8, 1, 1, 1], cell_factors = [1, 1, 1.5, 1, 1, 1]);
+        load = foundation.electrical.sources.dc_current(i0 = {50, 'A'});
+        ground = foundation.electrical.elements.reference;
+        air = foundation.thermal.sources.constant_temperature(T0 = {298.15, 'K'});
+        zero = foundation.thermal.elements.reference;
+    end
+
+    connections
+        connect(pack.p, load.p);
+        connect(pack.n, load.n, ground.V);
+        connect(pack.H, air.B);
+        connect(air.A, zero.H);
+    end
+end

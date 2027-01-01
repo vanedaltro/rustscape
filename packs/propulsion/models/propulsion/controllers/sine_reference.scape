@@ -1,0 +1,63 @@
+component (Hidden = true) sine_reference
+    % Current that a drive with sine waves asks for
+    % Turns the share of the voltage that the throttle asks for into currents in the frame of the rotor, within the
+    % limits of the current.
+    %
+    % Assumptions: the transform is the power-invariant one of electrical.frames, and L_d = L_q = L. L is that of a
+    % phase of the motor, and R = R_s (1 + alpha (T - T_ref)) + R_on that of a phase with its switch.
+    % Equations: a share of 1 gives sine waves with a peak of v_dc/2 in a phase, so the voltage has the
+    % length V = share sqrt(3/2) v_dc/2. In steady state without current along d, v_d = -w_e L i_q and
+    % v_q = R i_q + w_e sqrt(3/2) psi_m. So i_q = (sqrt(V^2 - v_d^2) - w_e sqrt(3/2) psi_m)/R, between sqrt(3/2) least
+    % and sqrt(3/2) most, which are the peaks of the currents in the phases. The voltage of the supply is measured by
+    % v_seen with the time constant t_v, so that its jumps at each pulse do not reach the pulses again.
+
+    parameters
+        pole_pairs = 7;            % Number of pairs of poles
+        R_s = {50, 'mOhm'};        % Resistance of a phase of the motor at T_ref
+        alpha = {3.93e-3, '1/K'};  % Its rise for each kelvin, as a share
+        T_ref = {293.15, 'K'};     % Temperature at which it is R_s
+        R_on = {3, 'mOhm'};        % Resistance of a closed switch
+        L = {12.5, 'uH'};          % Inductance of a phase
+        psi_m = {0.875, 'mWb'};    % Peak flux of the magnets through a phase
+        t_v = {0.1, 'ms'};         % Time constant of the measured voltage
+    end
+
+    inputs
+        share = 0;           % share:left
+        most = {30, 'A'};    % most:left
+        least = {-20, 'A'};  % least:left
+        w = {0, 'rad/s'};    % w:left
+        v_dc = {15, 'V'};    % v:left
+        i = {[0, 0], 'A'};   % i:left
+        T = {300, 'K'};      % Temperature of the winding, T:left
+    end
+
+    outputs
+        v_seen = {15, 'V'};     % v:right
+        i_ref = {[0, 0], 'A'};  % ref:right
+        side = 0;               % 1 at the largest current, -1 at the least, side:right
+    end
+
+    intermediates(Access = private)
+        w_e = pole_pairs * w;
+        R = R_s * (1 + alpha * (T - T_ref)) + R_on;
+        whole = share * sqrt(3 / 2) * v_seen / 2;
+        along_q = sqrt(max(whole^2 - (w_e * L * i(2))^2, {0, 'V^2'}) + {1, 'mV'}^2) - {1, 'mV'};
+        wanted = (along_q - w_e * sqrt(3 / 2) * psi_m) / R;
+        high = sqrt(3 / 2) * most;
+        down = sqrt(3 / 2) * least;
+        % What is reported: more than 0.5 % of the supply is taken away or added.
+        slack = 0.005 * sqrt(3 / 2) * v_seen / 2 / R;
+    end
+
+    equations
+        assert(t_v > {0, 's'}, 't_v must be greater than 0 s');
+        t_v * der(v_seen) == v_dc - v_seen;
+        i_ref == [{0, 'A'}, min(max(wanted, down), high)];
+        side == (if wanted > high + slack, 1 elseif wanted < down - slack, -1 else 0 end);
+    end
+
+    equations(Initial = true)
+        v_seen == v_dc;
+    end
+end

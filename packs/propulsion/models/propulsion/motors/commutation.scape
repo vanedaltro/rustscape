@@ -1,0 +1,51 @@
+function [lost, tail, late, squares] = commutation(pole_pairs, L_s, R, w, i, e, v_m, v, V_diode)
+    % What the change of the windings means for the averages of a brushless motor
+    % A bridge with six steps moves the current from one winding to the next six times in each turn of the
+    % field. The old winding keeps a current for a while, which takes a diode. This function gives the averages that follow
+    % for a motor at the speed w, if the current i makes its torque, t_e = 2 K i. e = 2 K w is the voltage of two windings by
+    % the rotation, v_m the average voltage that the switches give them, v that of the supply, R the resistance of a winding
+    % with its switch, and L_s its inductance. i, w, e and v_m have signs; with i w < 0 the motor brakes.
+    %
+    % Results: lost is the voltage that i sees less than v_m, so v_m = e + 2 R i + lost. Its power is not heat: it goes
+    % back to the supply. tail is the average current in the diodes. The winding in the middle of a change carries
+    % |i| + late on average. squares is what the squares of the three currents have more than 2 i^2.
+    % Equations: in a step of the length T = pi/(3 pole_pairs |w|), let I be the current before the change. That of the old
+    % winding, x, ends by L_s dx/dt = -(A + |e| s (1 - 2 t/T))/3 - R x, where s is 1 for a motor that drives and -1 for one that
+    % brakes, because the voltage of this winding changes its sign within the step. Changes of the upper and the lower side take
+    % turns, with A = |v_m| + 2 V_diode and A = 2 v - |v_m| + 2 V_diode. While a motor brakes, the
+    % first of them can last for most of the step. With x known, the currents follow without further assumptions: the
+    % current of the winding that stays, less x/2, goes from I/2 to I as an exponential with the time constant L_s/R. So
+    % |i| = mean I + tail/2 - late with mean = 1 + 1/(2 (e^y - 1)) - 1/(2 y) for y = T R/L_s, where late is the
+    % average of x t/T, and |lost| = L_s I/T - R tail + 2 R late.
+    % Limits: x must end within a step. R x is taken as 0.6 R I. A winding that is open conducts again if the voltage of the
+    % motor is above that of the supply, or if it brakes near v_m = 0; this is left out.
+    % It was compared with electronics.motors.brushless, as propulsion.controllers.averaged_bridge says, and not with a
+    % measurement.
+    definitions
+        speed = sqrt(w^2 + {1, 'rad^2/s^2'});
+        T = pi * {1, 'rad'} / (3 * pole_pairs * speed);
+        y = T * R / L_s;
+        mean = 1 + exp(-y) / (2 * (1 - exp(-y))) - 1 / (2 * y);
+        k = T / (3 * L_s);
+        size = sqrt(i^2 + {1, 'mA'}^2);
+        way = i / size;  % The sign of i, without a jump
+        q = way * e;     % Above zero if the motor drives
+        near = abs(v_m) + 2 * V_diode;
+        far = 2 * v - abs(v_m) + 2 * V_diode;
+        % The current before the change: a first value, and two corrections by the current in the diodes.
+        I_1 = size / mean;
+        [x_1, l_1, s_1] = propulsion.motors.ending(I_1, near, q, y, k);
+        [x_2, l_2, s_2] = propulsion.motors.ending(I_1, far, q, y, k);
+        I_2 = max(size - (x_1 + x_2) / 4 + (l_1 + l_2) / 2, 0 * size) / mean;
+        [x_3, l_3, s_3] = propulsion.motors.ending(I_2, near, q, y, k);
+        [x_4, l_4, s_4] = propulsion.motors.ending(I_2, far, q, y, k);
+        I = max(size - (x_3 + x_4) / 4 + (l_3 + l_4) / 2, 0 * size) / mean;
+        [x_5, l_5, s_5] = propulsion.motors.ending(I, near, q, y, k);
+        [x_6, l_6, s_6] = propulsion.motors.ending(I, far, q, y, k);
+        tail = (x_5 + x_6) / 2;
+        late = (l_5 + l_6) / 2;
+        lost = way * (L_s * I / T - R * tail + 2 * R * late);
+        % The exponential from I/2 to I is taken as a straight line for its square.
+        squares = 2 * (mean * I)^2 + I^2 / 24 + 1.5 * (s_5 + s_6) / 2 - 2 * size^2;
+    end
+end

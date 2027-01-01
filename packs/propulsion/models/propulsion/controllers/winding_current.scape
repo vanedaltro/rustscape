@@ -1,0 +1,70 @@
+component (Hidden = true) winding_current
+    % Current of a motor with six steps as its controller measures it
+    % Finds from the currents out of the bridge that of the winding that carries most, positive if it drives the
+    % motor forward, and that of the half bridge with the pulses.
+    %
+    % Equations: the size of i is (|I_1| + |I_2| + |I_3|)/2. It does not jump when the current goes from one
+    % winding to the next. The sign is that of the sum of I_k (h_k - h_(k+1)), and goes from one to the
+    % other in a straight line while half of this sum is below small. chopped is the current of the
+    % winding k with h_k = 1 and h_(k+1) = 0.
+    % With sampled = true, all is measured once in each period of the pulses, in the middle of
+    % the pulse, where the current is close to its average.
+
+    parameters
+        sampled = false;      % Measure once in each period of the pulses?
+        f_pwm = {24, 'kHz'};  % Frequency of the pulses
+        small = {0.1, 'A'};   % Current above which the sign is sure
+    end
+
+    inputs
+        I = {[0, 0, 0], 'A'};  % I:left
+        h = [0, 0, 0];         % h:left
+        v = {15, 'V'};         % v:left
+    end
+
+    outputs
+        i = {0, 'A'};        % i:right
+        chopped = {0, 'A'};  % ip:right
+        v_seen = {15, 'V'};  % v:right
+    end
+
+    intermediates(Access = private)
+        sides = [h(1) - h(2), h(2) - h(3), h(3) - h(1)];
+        forward = sum(I .* sides) / 2;
+        now = sum(abs(I)) / 2 * min(max(forward / small, -1), 1);
+        upper = sum(I .* max(sides, 0));
+    end
+
+    if sampled
+        variables(Event = true, Access = private)
+            n = 0;              % Finished periods
+            i_held = {0, 'A'};  % Values at the last measurement
+            u_held = {0, 'A'};
+            v_held = {15, 'V'};
+        end
+        events
+            when edge(f_pwm * time - n >= 1)
+                n = n + 1;
+                i_held = now;
+                u_held = upper;
+                v_held = v;
+            end
+        end
+        equations
+            i == i_held;
+            chopped == u_held;
+            v_seen == v_held;
+        end
+        equations(Initial = true)
+            i_held == now;
+            u_held == upper;
+            v_held == v;
+        end
+    else
+        equations
+            i == now;
+            chopped == upper;
+            v_seen == v;
+        end
+    end
+end

@@ -1,0 +1,28 @@
+function [T, p, density, sound, viscosity] = standard(height, offset)
+    % Air at a height by the International Standard Atmosphere
+    % Gives temperature, pressure, density, speed of sound and dynamic viscosity. height counts from the level of the sea, as a
+    % ruler would measure it. offset makes the air warmer than the standard; the pressure stays that of the standard.
+    % Equations: with the height H = r height/(r + height), which corrects for the gravity that falls with the height,
+    % T_s = 288.15 K - 6.5 K/km H up to H = 11 km, and 216.65 K above. The pressure holds the weight of the air above it:
+    % p = 1013.25 hPa (T_s/288.15 K)^(g/(R 6.5 K/km)) up to 11 km, and above it falls with exp(-g (H - 11 km)/(R 216.65 K)).
+    % Then T = T_s + offset, density = p/(R T), sound = sqrt(1.4 R T), and the viscosity is by W. Sutherland
+    % 1.458e-6 kg/(m s K^0.5) T^1.5/(T + 110.4 K).
+    % The constants are those of the U.S. Standard Atmosphere, 1976, NOAA-S/T 76-1562, a work of the government of the United States, which
+    % has the same values as the international one up to 32 km.
+    % Limits: dry air from 5 km below the sea to 20 km above it. Beyond that, the lines go on without a warning.
+    definitions
+        gravity = {9.80665, 'm/s^2'};
+        R = {287.05287, 'J/(kg*K)'};
+        r = {6356766, 'm'};
+        T_0 = {288.15, 'K'};
+        fall = {6.5e-3, 'K/m'};
+        H = r * height / (r + height);
+        low = min(H, {11000, 'm'});
+        T_s = T_0 - fall * low;
+        p = {101325, 'Pa'} * (T_s / T_0)^(gravity / (R * fall)) * exp(-gravity * (H - low) / (R * T_s));
+        T = T_s + offset;
+        density = p / (R * T);
+        sound = sqrt(1.4 * R * T);
+        viscosity = {1.458e-6, 'kg/(m*s)'} * sqrt(T / {1, 'K'}) * T / (T + {110.4, 'K'});
+    end
+end

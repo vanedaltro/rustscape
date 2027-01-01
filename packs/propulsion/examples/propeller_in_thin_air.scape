@@ -1,0 +1,29 @@
+import foundation.mechanical.sources.*;
+import foundation.signal.sources.ramp;
+
+component propeller_in_thin_air
+    % The same propeller at sea level and at 3000 m
+    % Two propellers turn with 6000 rpm and do not move. One stays at sea level, and the other climbs to 3000 m in 60 s. By the table of
+    % the standard atmosphere, the density falls from 1.2250 to 0.90925 kg/m^3, and the thrust and the power with it.
+    %
+    % At rest the coefficient of thrust is 0.11, so the thrust at sea level is 0.11 * 1.225 kg/m^3 * (100/s)^2 * (0.254 m)^4 = 5.609 N, and
+    % at 3000 m it is 0.74225 times as much.
+    %
+    % Run: 70 s
+    % Expect: low.thrust = 5.609 N
+    % Expect: top.thrust = 4.163 N
+
+    components
+        climb = ramp(slope = {50, 'm/s'}, t_stop = {60, 's'});  % at(1, 2)
+        motor = constant_angular_velocity(w0 = {6000, 'rpm'});  % at(1, 1)
+        low = propulsion.air.propeller;                         % at(2, 1)
+        top = propulsion.air.propeller;                         % at(2, 2)
+    end
+
+    connections
+        connect(climb.y, top.height);
+        connect(motor.R, low.A, top.A);
+        connect(motor.C, *);
+        connect(low.P, top.P, *);
+    end
+end

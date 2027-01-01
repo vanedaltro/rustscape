@@ -1,0 +1,58 @@
+component running_losses < driveline.heated(heat_port = true)
+    % Losses of a motor that turns
+    % The torque with which iron and bearings brake the rotor R against the case C. Each makes its own heat.
+    %
+    % Assumptions: the field in the iron is that of the magnets, so the losses do not depend on the current.
+    % Turning the field in the iron once costs a fixed energy by hysteresis, and eddy currents grow with the
+    % speed. The bearings brake with a constant torque.
+    % Equations: iron = t_hysteresis |w| + k_eddy w^2 and bearings = t_bearing |w|. The constant torques turn
+    % their direction as tanh(w/slow).
+    % Energy: stores none; the torque times the speed is heat.
+    % Limits: near rest, below slow, the constant torques fade, so a stopped rotor is not held. The drag of the
+    % air on the rotor is not a part of its own; a filler that uses the current without load counts it with the
+    % iron and the bearings.
+    % It was not compared with a measurement.
+    % The default values are typical of a motor of 60 g with 900 rpm/V.
+
+    nodes
+        R = foundation.mechanical.rotational.rotational;  % R:left
+        C = foundation.mechanical.rotational.rotational;  % C:right
+    end
+
+    parameters
+        t_hysteresis = {2.4, 'mN*m'};    % Torque of the hysteresis in the iron
+        k_eddy = {3.4e-6, 'N*m*s/rad'};  % Torque of the eddy currents for each radian per second
+        t_bearing = {0.8, 'mN*m'};       % Torque of the bearings
+        slow = {1, 'rad/s'};             % Speed at which the constant torques have 76 % of their size
+    end
+
+    outputs
+        iron = {0, 'W'};      % Losses in the iron, Pi:top
+        bearings = {0, 'W'};  % Losses in the bearings, Pb:top
+    end
+
+    variables
+        w = {0, 'rad/s'};  % Speed of R relative to C
+        t = {0, 'N*m'};    % Torque from R to C
+    end
+
+    intermediates(Access = private)
+        way = tanh(w / slow);
+    end
+
+    branches
+        t : R.t -> C.t;
+    end
+
+    equations
+        assert(t_hysteresis >= {0, 'N*m'}, 't_hysteresis must be 0 N*m or more');
+        assert(k_eddy >= {0, 'N*m*s/rad'}, 'k_eddy must be 0 N*m*s/rad or more');
+        assert(t_bearing >= {0, 'N*m'}, 't_bearing must be 0 N*m or more');
+        assert(slow > {0, 'rad/s'}, 'slow must be greater than 0 rad/s');
+        w == R.w - C.w;
+        t == (t_hysteresis + t_bearing) * way + k_eddy * w;
+        iron == (t_hysteresis * way + k_eddy * w) * w;
+        bearings == t_bearing * way * w;
+        heat == iron + bearings;
+    end
+end

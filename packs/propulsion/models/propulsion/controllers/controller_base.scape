@@ -1,0 +1,109 @@
+import foundation.thermal.elements.mass;
+import foundation.thermal.elements.resistance;
+
+component (Hidden = true) controller_base
+    % What all speed controllers have in common
+    % The ports, parameters and outputs, the capacitor at the battery, the limits and the temperature.
+    %
+    % Equations: limit is the first reason that applies of temperature, current, braking and voltage. Extensions say
+    % with side which limit of the current holds.
+
+    parameters
+        model = propulsion.controllers.detail.averages;  % Averages, the currents of each winding, or every pulse
+        t_ramp = {0.2, 's'};                             % Shortest time from no throttle to all of it
+        throttle_start = 0;                              % Throttle at the start, for a run that begins while the motor turns
+        I_most = {30, 'A'};                              % Largest current of the motor
+        braking = true;                                  % May the motor be braked, with its energy going to the battery?
+        I_brake = {20, 'A'};                             % Largest current of the motor while it is braked
+        t_c = {0.5, 'ms'};                               % Time constant of the current at its limit
+        V_low = {13.2, 'V'};                             % Voltage of the battery below which the power is reduced
+        V_band = {1, 'V'};                               % Voltage below V_low at which nothing is left
+        t_voltage = {20, 'ms'};                          % Time constant of the measured voltage
+        pole_pairs = 7;                                  % Pairs of poles of the motor
+        K_v = {900, 'rpm/V'};                            % Speed of the motor for each volt without load
+        R_line = {0.1, 'Ohm'};                           % Resistance between two terminals of the motor
+        L_line = {25, 'uH'};                             % Inductance between two terminals of the motor
+        f_pwm = {24, 'kHz'};                             % Frequency of the pulses
+        R_on = {3, 'mOhm'};                              % Resistance of a closed switch, when it is warm
+        V_diode = {0.8, 'V'};                            % Voltage at which the diode of a switch conducts
+        t_edge = {0.1, 'us'};                            % Half of the time in which the voltage rises and falls in a period
+        t_dead = {0.5, 'us'};                            % Dead time, twice in each period
+        C_dc = {470, 'uF'};                              % Capacitor at the battery
+        R_dc = {20, 'mOhm'};                             % Its resistance in series
+        v_start = {15, 'V'};                             % Voltage of the capacitor at the start, used if the wires to the battery have inductance
+        T_start = {298.15, 'K'};                         % Temperature at the start
+        T_most = {373.15, 'K'};                          % Temperature above which the limit of the current falls
+        C_body = {20, 'J/K'};                            % Heat capacity of the controller
+        R_body = {6, 'K/W'};                             % Thermal resistance from the controller to the air at H
+    end
+
+    parameters(Conversion = relative)
+        T_band = {20, 'K'};  % Temperature above T_most at which no current is left
+    end
+
+    nodes
+        p = foundation.electrical.electrical;  % +:left
+        n = foundation.electrical.electrical;  % -:left
+        H = foundation.thermal.thermal;        % H:bottom
+    end
+
+    inputs
+        throttle = 0;  % throttle:left
+    end
+
+    outputs
+        conduction = {0, 'W'};  % Losses of the switches while they conduct, Pc:top
+        switching = {0, 'W'};   % Losses of the edges and the dead time, Ps:top
+        buffer = {0, 'W'};      % Losses in the capacitor, Pb:top
+        T = {300, 'K'};         % Temperature, T:top
+        current = {0, 'A'};     % Current of the motor that is compared with its limits, i:top
+        limit = 0;              % Why it does not follow the throttle, a number of propulsion.controllers.reason, limit:top
+    end
+
+    variables(Access = protected)
+        side = 0;           % 1 at the largest current, -1 at the least
+        i_slow = {0, 'A'};  % Average of the current over about 5 ms
+    end
+
+    components
+        link = propulsion.controllers.buffer_capacitor(c = C_dc, r = R_dc, vc.value = v_start, vc.priority = priority.low);  % at(1, 3)
+        voltage = foundation.electrical.sensors.voltage;                                                                     % at(1, 2)
+        command = propulsion.controllers.throttle_command(t_ramp = t_ramp, start = throttle_start, I_most = I_most, braking = braking, ...
+            I_brake = I_brake, V_low = V_low, V_band = V_band, t_voltage = t_voltage, T_most = T_most, T_band = T_band);  % at(1, 1)
+        warmth = propulsion.controllers.losses;                                                                           % at(2, 4)
+        body = mass(mass = {1, 'kg'}, sp_heat = C_body / {1, 'kg'}, T.value = T_start);                                   % at(3, 4)
+        wall = resistance(resistance = R_body);                                                                           % at(3, 5)
+    end
+
+    connections
+        connect(p, link.p, voltage.p);
+        connect(n, link.n, voltage.n);
+        connect(throttle, command.throttle);
+        connect(voltage.V, command.v);
+        connect(warmth.T, command.T, T);
+        connect(link.heat, buffer, warmth.buffer);
+        connect(warmth.H, body.M, wall.A);
+        connect(wall.B, H);
+    end
+
+    equations
+        assert(pole_pairs >= 1 && pole_pairs == round(pole_pairs), 'pole_pairs must be a whole number of 1 or more');
+        assert(K_v > {0, 'rpm/V'}, 'K_v must be greater than 0 rpm/V');
+        assert(R_line > {0, 'Ohm'} && L_line > {0, 'H'}, 'R_line and L_line must be greater than 0');
+        assert(R_on > {0, 'Ohm'} && R_dc > {0, 'Ohm'}, 'R_on and R_dc must be greater than 0 Ohm');
+        assert(C_body > {0, 'J/K'} && R_body > {0, 'K/W'}, 'C_body and R_body must be greater than 0');
+        {5, 'ms'} * der(i_slow) == current - i_slow;
+        assert(i_slow <= 1.05 * I_most && i_slow >= -1.05 * (if braking, I_brake else {0, 'A'} end) - 0.05 * I_most, ...
+            'the current of the motor is beyond its limit: it turns faster than the voltage of the supply can hold back', Action = simscape.enum.assert.action.warn);
+        limit == (if abs(side) > 0.5 && command.hot > 0.5, double(propulsion.controllers.reason.temperature) ...
+            elseif side > 0.5, double(propulsion.controllers.reason.current) ...
+            elseif side < -0.5, double(propulsion.controllers.reason.braking) ...
+            elseif command.low > 0.5, double(propulsion.controllers.reason.voltage) ...
+            else double(propulsion.controllers.reason.none) end);
+    end
+
+    equations(Initial = true)
+        link.i == {0, 'A'};  % The capacitor is charged at the start
+        i_slow == current;
+    end
+end

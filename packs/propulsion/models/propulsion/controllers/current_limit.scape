@@ -1,0 +1,64 @@
+component (Hidden = true) current_limit
+    % Limit of the current of a motor with six steps
+    % Gives the share of the supply that the throttle asks for, as long as the current stays between least and
+    % most, and otherwise the share that keeps it there.
+    %
+    % Assumptions: the control works continuously. R and L are those of the way of the current, two
+    % windings and two switches.
+    % Equations: x follows the average voltage v_m at the motor by (L/R) dx/dt = v_m - x. In steady state it is the
+    % voltage at which the present current stays. v_m is share v, but at most x + L/t_c (most - i) and at
+    % least x + L/t_c (least - i), and between -v and v. It is negative only while the motor turns backward and the
+    % current would be above most without it. At its limit, the current then goes towards
+    % most with the time constant t_c, and not beyond. While the voltage E of the
+    % motor without its resistance rises, the current stays below most by t_c/R dE/dt. u is v_m/v.
+    % side tells that the limits take away or add more than 0.5 % of the supply, on average over about 10 t_c,
+    % because the current has a ripple from the change of the windings.
+
+    parameters
+        t_c = {0.5, 'ms'};  % Time constant of the current at its limit
+        R = {106, 'mOhm'};  % Resistance of two windings and two switches
+        L = {25, 'uH'};     % Inductance of two windings
+        start = 0;          % Share at the start, when the motor turns already
+    end
+
+    inputs
+        share = 0;           % share:left
+        most = {30, 'A'};    % most:left
+        least = {-20, 'A'};  % least:left
+        i = {0, 'A'};        % i:left
+        v = {15, 'V'};       % v:left
+    end
+
+    outputs
+        u = 0;     % u:right
+        side = 0;  % 1 at the largest current, -1 at the least, side:right
+    end
+
+    variables(Access = protected)
+        x = {0, 'V'};                                          % Voltage that keeps the current
+        v_m = {0, 'V'};                                        % Average voltage between two windings
+        taken = {value = {0, 'V'}, priority = priority.high};  % Mean of what the limits take away
+    end
+
+    intermediates(Access = private)
+        wanted = share * v;
+        high = x + L / t_c * (most - i);
+        down = x + L / t_c * (least - i);
+    end
+
+    equations
+        assert(t_c > {0, 's'}, 't_c must be greater than 0 s');
+        assert(R > {0, 'Ohm'} && L > {0, 'H'}, 'R and L must be greater than 0');
+        L / R * der(x) == v_m - x;
+        v_m == min(max(min(max(wanted, down), high), -v), v);
+        % The bridge exchanges its sides where u changes its sign. Without voltage it gets a microvolt, so that rounding
+        % does not do this all the time.
+        u == (max(v_m, {1, 'uV'}) - max(-v_m - {1, 'uV'}, {0, 'V'})) / max(v, {1, 'mV'});
+        10 * t_c * der(taken) == wanted - v_m - taken;
+        side == (if taken > 0.005 * v, 1 elseif taken < -0.005 * v, -1 else 0 end);
+    end
+
+    equations(Initial = true)
+        x == start * v;
+    end
+end

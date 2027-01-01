@@ -1,0 +1,42 @@
+component atmosphere
+    % Standard atmosphere
+    % Gives the state of the air at a height, for several parts that fly together or for a display.
+    %
+    % Assumptions: dry air at rest that has the state of the International Standard Atmosphere, apart from offset.
+    % Equations: those of propulsion.air.standard.
+    % Energy: has only signals, so it neither stores nor loses any.
+    % Limits: height is that above the sea, not above the ground. The run warns below -5 km and above 20 km. Weather, which changes the
+    % density by some percent, and the water in the air, which makes it lighter by up to 2 percent, are neglected.
+    % Compared with the table of the U.S. Standard Atmosphere, 1976, which is a calculation itself: at 13 heights, all
+    % five properties are within one unit of its last digit.
+
+    inputs
+        height = {0, 'm'};  % Height above the sea, h:left
+    end
+
+    outputs
+        T = {288.15, 'K'};               % Temperature, T:right
+        p = {101325, 'Pa'};              % Pressure, p:right
+        density = {1.225, 'kg/m^3'};     % Density, rho:right
+        sound = {340.29, 'm/s'};         % Speed of sound, a:right
+        viscosity = {1.789e-5, 'Pa*s'};  % Dynamic viscosity, mu:right
+    end
+
+    parameters
+        offset = {0, 'K'};  % Temperature above that of the standard
+    end
+
+    intermediates(Access = private)
+        [T_h, p_h, density_h, sound_h, viscosity_h] = propulsion.air.standard(height, offset);
+    end
+
+    equations
+        assert(offset > {-100, 'K'} && offset < {100, 'K'}, 'offset must be between -100 K and 100 K');
+        assert(height >= {-5, 'km'} && height <= {20, 'km'}, 'the height is outside -5 km to 20 km, for which the atmosphere is made', Action = simscape.enum.assert.action.warn);
+        T == T_h;
+        p == p_h;
+        density == density_h;
+        sound == sound_h;
+        viscosity == viscosity_h;
+    end
+end

@@ -1,0 +1,23 @@
+component battery_cold_cell
+    % A cold cell under load
+    % A cell of 5 A*hr gives 50 A at -5 degC. Its resistance is more than twice that at 25 degC, so the
+    % voltage falls at once; while the cell warms up, the resistance falls again.
+    %
+    % Run: 60 s
+    % Expect: cell.cell_v = 3.82 V
+
+    components
+        cell = propulsion.batteries.polymer_cell(T_start = {268.15, 'K'});
+        load = foundation.electrical.sources.dc_current(i0 = {50, 'A'});
+        ground = foundation.electrical.elements.reference;
+        air = foundation.thermal.sources.constant_temperature(T0 = {268.15, 'K'});
+        zero = foundation.thermal.elements.reference;
+    end
+
+    connections
+        connect(cell.p, load.p);
+        connect(cell.n, load.n, ground.V);
+        connect(cell.H, air.B);
+        connect(air.A, zero.H);
+    end
+end

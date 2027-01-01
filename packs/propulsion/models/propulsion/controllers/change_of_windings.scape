@@ -1,0 +1,68 @@
+component (Hidden = true) change_of_windings
+    % What the change of the windings means for a bridge with averages
+    % Stands between a bridge and a motor that both know only averages. It takes the voltage that the change
+    % costs, and gives its power back to the supply, less the losses.
+    %
+    % Equations: with lost, tail, late and squares from propulsion.motors.commutation for the current i = (I_1 - I_2)/2, the voltage
+    % between windings 1 and 2 falls by lost. The losses are heat = V_diode tail + R_on squares, and the current from p to n
+    % is (heat - lost i)/v. winding = i with late added to its size is the mean current of the winding that a
+    % controller measures.
+    % The voltage of the rotation is e = 200 (V_3 - (V_1 + V_2)/2), because the open winding 3 of propulsion.motors.averaged_machine
+    % shows a hundredth of its flat voltage. The speed is w = K_v e.
+    % Energy: stores none; heat is lost and given as a signal.
+
+    parameters
+        pole_pairs = 7;         % Number of pairs of poles
+        K_v = {900, 'rpm/V'};   % Speed of the motor for each volt between two windings
+        R_line = {0.1, 'Ohm'};  % Resistance of two windings
+        L_line = {25, 'uH'};    % Inductance of two windings
+        R_on = {3, 'mOhm'};     % Resistance of a closed switch and of a conducting diode
+        V_diode = {0.8, 'V'};   % Voltage at which a diode begins to conduct
+    end
+
+    nodes
+        p = foundation.electrical.electrical;   % +:left
+        n = foundation.electrical.electrical;   % -:left
+        a = foundation.electrical.three_phase;  % a:left
+        s = foundation.electrical.three_phase;  % ~:right
+    end
+
+    outputs
+        winding = {0, 'A'};  % i:right
+        heat = {0, 'W'};     % heat:right
+    end
+
+    variables
+        I = {[0, 0, 0], 'A'};  % Currents from a to s
+        i_p = {0, 'A'};        % Current from p to n
+    end
+
+    branches
+        I : a.I -> s.I;
+        i_p : p.i -> n.i;
+    end
+
+    intermediates(Access = private)
+        v = p.v - n.v;
+        i = (I(1) - I(2)) / 2;
+        e = 200 * (s.V(3) - (s.V(1) + s.V(2)) / 2);
+        v_m = a.V(1) - a.V(2) + 2 * R_on * i;
+        [lost, tail, late, squares] = propulsion.motors.commutation(pole_pairs, L_line / 2, R_line / 2 + R_on, K_v * e, i, e, v_m, v, V_diode);
+    end
+
+    intermediates(Access = private, Energy = stored)
+        nothing = {0, 'J'};
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = v * i_p + lost * i;
+    end
+
+    equations
+        a.V - s.V == [lost / 2, -lost / 2, {0, 'V'}];
+        heat == V_diode * tail + R_on * squares;
+        % Near 0 V the current goes to zero, so that there is no division by zero.
+        i_p == (heat - lost * i) * v / (v^2 + {10, 'mV'}^2);
+        winding == i + late * i / sqrt(i^2 + {1, 'mA'}^2);
+    end
+end

@@ -1,0 +1,42 @@
+component (Hidden = true) warm_axes < driveline.heated(heat_port = true)
+    % Resistance that copper gains as it warms up, seen from the rotor
+    % The same as propulsion.motors.warm_wires, for currents in the frame of the rotor.
+    %
+    % Equations: both axes have R_s alpha (T - T_cold), where T is the temperature of the port H.
+    % Energy: stores none; the resistance times the squares of the currents leaves at H.
+    % Limits: T must not be below T_cold.
+
+    parameters
+        R_s = {50, 'mOhm'};        % Resistance of one winding at the temperature for which alpha holds
+        alpha = {3.93e-3, '1/K'};  % Rise of the resistance for each kelvin, as a share of R_s
+        T_cold = {213.15, 'K'};    % Temperature at which nothing is added
+    end
+
+    nodes
+        p = vehicle.drives.two_axis;  % dq:left
+        n = vehicle.drives.two_axis;  % dq:right
+    end
+
+    outputs
+        T = {300, 'K'};  % Temperature of H, T:top
+    end
+
+    variables
+        i = {[0, 0], 'A'};  % Currents from p to n
+    end
+
+    intermediates(Access = private)
+        R = R_s * alpha * (H.T - T_cold);
+    end
+
+    branches
+        i : p.i -> n.i;
+    end
+
+    equations
+        assert(H.T >= T_cold, 'the winding is colder than 213 K');
+        p.v - n.v == R * i;
+        T == H.T;
+        heat == R * sum(i.^2);
+    end
+end

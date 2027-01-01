@@ -1,0 +1,12 @@
+function level = empty_level(points, volts, lowest)
+    % State of charge at which a voltage is reached
+    % volts are the values at points, with straight lines between them, and have to rise with
+    % the points. The result stays between the first and the last point.
+    definitions
+        first = volts(1:end - 1);
+        second = volts(2:end);
+        widths = points(2:end) - points(1:end - 1);
+        % How much of each interval lies below the voltage
+        level = points(1) + sum(widths .* min(max((lowest - first) ./ (second - first), 0), 1));
+    end
+end

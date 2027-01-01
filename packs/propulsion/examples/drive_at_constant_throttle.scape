@@ -1,0 +1,46 @@
+import foundation.electrical.elements.*;
+
+component drive_at_constant_throttle
+    % Battery, controller, motor and propeller
+    % Four cells of 5 A*hr feed a motor of 60 g through wires and a controller. It turns a propeller of 10 inches that stands in the air
+    % at sea level. The throttle stays at 60 %, and each part has its own account of what it loses.
+    %
+    % The parts also show the currents of each winding, or every pulse: choose commutation or pulses for the controller and
+    % windings for the motor. They then give up to 2.5 % less thrust,
+    % and take minutes instead of a second. A whole flight needs the averages.
+    %
+    % The wires have a little inductance, which keeps the pulses out of the battery. Their current is not given at the start,
+    % so that the capacitor of the controller can begin with the voltage of the battery.
+    %
+    % Run: 1 s
+    % Expect: motor.w = 725 rad/s
+    % Expect: propeller.thrust = 7.47 N
+    % Expect: pack.current = 6.83 A
+
+    components
+        pack = propulsion.batteries.polymer_pack(series = 4, soc_start = 0.9);          % at(1, 2)
+        wire = resistor(R = {3, 'mOhm'});                                               % at(2, 1)
+        loop = inductor(l = {0.3, 'uH'}, i_L.priority = priority.none);                 % at(3, 1)
+        throttle = foundation.signal.sources.constant(c = 0.6);                         % at(3, 0)
+        controller = propulsion.controllers.speed_controller(v_start = {16.4, 'V'});    % at(4, 2)
+        motor = propulsion.motors.brushless;                                            % at(5, 2)
+        propeller = propulsion.air.propeller;                                           % at(6, 2)
+        blades = foundation.mechanical.rotational.inertia(inertia = {5e-5, 'kg*m^2'});  % at(6, 1)
+        air = foundation.thermal.sources.constant_temperature(T0 = {298.15, 'K'});      % at(4, 3)
+    end
+
+    connections
+        connect(pack.p, wire.p);
+        connect(wire.n, loop.p);
+        connect(loop.n, controller.p);
+        connect(pack.n, controller.n, *);
+        connect(throttle.y, controller.throttle);
+        connect(controller.s, motor.s);
+        connect(motor.h, controller.h);
+        connect(motor.R, blades.I, propeller.A);
+        connect(motor.C, *);
+        connect(propeller.P, *);
+        connect(pack.H, controller.H, motor.H, air.B);
+        connect(air.A, *);
+    end
+end

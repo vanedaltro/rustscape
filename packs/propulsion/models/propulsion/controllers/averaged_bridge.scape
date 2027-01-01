@@ -1,0 +1,66 @@
+component averaged_bridge
+    % Bridge with six steps for a motor with averages
+    % The bridge electronics.drivers.six_step_bridge with averages, together with what the change from one winding to the next
+    % costs. Use it with propulsion.motors.brushless and model = turns where no speed controller is wanted.
+    %
+    % Assumptions: those of electronics.drivers.six_step_bridge and of propulsion.motors.commutation. The
+    % bridge knows pole_pairs, K_v, R_line and L_line of its motor, which must be propulsion.motors.brushless with averages.
+    % Equations: those of the parts. The voltage between two windings is u v, less R_on for both switches and less what the
+    % change takes. The losses are heat = R_on times the squares of the currents and the voltage of the diodes times their current.
+    % Energy: stores none. The losses are the signal heat.
+    % Limits: compared with the three windings of the same motor at a bridge without pulses, at the default values, 14.8 V and
+    % constant speeds, the mean torque and the current of the supply differ by less than 1 % when the motor drives with 14 A to 44 A, and by
+    % less than 1.5 % when it brakes with 3 A to 20 A. A motor of 220 g with 24 poles agrees within 1.5 % and 2 %. The heat of the ripple in
+    % the winding is left out: the copper loss of the motor differs by up to 1.5 % when it drives, and is up to 6 % too small when it
+    % brakes. The losses of the bridge differ by up to 1.5 % and 7 %. Without a voltage at the motor, as at u = 0, the small
+    % current that goes back to the supply can be wrong by a seventh.
+    % It was not compared with a measurement.
+    % The default values are typical of a controller of 30 A with a motor of 60 g and 900 rpm/V.
+
+    parameters
+        pole_pairs = 7;         % Number of pairs of poles
+        K_v = {900, 'rpm/V'};   % Speed of the motor for each volt without load
+        R_line = {0.1, 'Ohm'};  % Resistance between two terminals of the motor
+        L_line = {25, 'uH'};    % Inductance between two terminals of the motor
+        R_on = {3, 'mOhm'};     % Resistance of a closed switch and of a conducting diode
+        V_diode = {0.8, 'V'};   % Voltage at which the diode of a switch conducts
+    end
+
+    nodes
+        p = foundation.electrical.electrical;   % +:left
+        n = foundation.electrical.electrical;   % -:left
+        a = foundation.electrical.three_phase;  % ~:right
+    end
+
+    inputs
+        u = 0;          % Voltage as a share of the supply, from -1 to 1, u:left
+        h = [1, 0, 1];  % Sensors of the motor, h:left
+    end
+
+    outputs
+        heat = {0, 'W'};     % Losses of switches and diodes, heat:top
+        current = {0, 'A'};  % Mean current of the motor, i:top
+    end
+
+    components
+        bridge = electronics.drivers.six_step_bridge(R_on = R_on, V_diode = V_diode, R_diode = R_on);  % at(1, 1)
+        change = propulsion.controllers.change_of_windings(pole_pairs = pole_pairs, K_v = K_v, R_line = R_line, L_line = L_line, ...
+            R_on = R_on, V_diode = V_diode);  % at(2, 1)
+    end
+
+    connections
+        connect(p, bridge.p, change.p);
+        connect(n, bridge.n, change.n);
+        connect(u, bridge.u);
+        connect(h, bridge.h);
+        connect(bridge.a, change.a);
+        connect(change.s, a);
+        connect(change.winding, current);
+    end
+
+    equations
+        assert(R_line > {0, 'Ohm'} && L_line > {0, 'H'} && R_on > {0, 'Ohm'}, 'R_line, L_line and R_on must be greater than 0');
+        assert(sum(abs(h - [1, 0, 1])) < 0.5, 'the motor has commutation, but its bridge only averages: choose model = turns for the motor, or another model for the controller');
+        heat == bridge.heat + change.heat;
+    end
+end

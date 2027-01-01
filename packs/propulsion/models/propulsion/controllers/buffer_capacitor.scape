@@ -1,0 +1,15 @@
+component (Hidden = true) buffer_capacitor < foundation.electrical.elements.capacitor
+    % Capacitor whose losses are a signal
+    % The capacitor beside the battery, which carries the pulses of the current.
+    %
+    % Equations: heat = r i^2 + g vc^2, besides those of the capacitor.
+    % Energy: that of the capacitor.
+
+    outputs
+        heat = {0, 'W'};  % Losses, heat:top
+    end
+
+    equations
+        heat == r * i^2 + g * vc^2;
+    end
+end

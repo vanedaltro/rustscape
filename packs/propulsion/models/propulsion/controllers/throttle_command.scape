@@ -1,0 +1,72 @@
+component (Hidden = true) throttle_command
+    % What a speed controller may give
+    % Turns the throttle into a share of the supply, and finds the limits of the current.
+    %
+    % Equations: ramp follows the throttle, limited to 0 to 1, by at most 1/t_ramp for each second.
+    % The measured voltage v_slow follows v by t_voltage dv_slow/dt = v - v_slow. share is ramp times a factor that falls in a
+    % straight line from 1 at V_low to 0 at V_low - V_band. most is 0.99 I_most times a factor that falls in a
+    % straight line from 1 at T_most to 0 at T_most + T_band, and least is -I_brake times
+    % the same factor, or 0 A if braking is off.
+    % The control aims at 1 % below I_most, so that the average stays below it also with the ripple of the pulses.
+    % There are no thresholds with a jump, so the limits settle and do not switch on and off.
+
+    parameters
+        t_ramp = {0.2, 's'};     % Shortest time from no throttle to all of it
+        start = 0;               % Throttle at the start
+        I_most = {30, 'A'};      % Largest current of the motor
+        braking = true;          % May the motor be braked?
+        I_brake = {20, 'A'};     % Largest current of the motor while it is braked
+        V_low = {13.2, 'V'};     % Voltage of the battery below which the power is reduced
+        V_band = {1, 'V'};       % Voltage below V_low at which nothing is left
+        t_voltage = {20, 'ms'};  % Time constant of the measured voltage
+        T_most = {373.15, 'K'};  % Temperature above which the limit of the current falls
+    end
+
+    parameters(Conversion = relative)
+        T_band = {20, 'K'};  % Temperature above T_most at which nothing is left
+    end
+
+    inputs
+        throttle = 0;    % throttle:left
+        v = {15, 'V'};   % v:left
+        T = {300, 'K'};  % T:left
+    end
+
+    outputs
+        share = 0;           % share:right
+        most = {30, 'A'};    % most:right
+        least = {-20, 'A'};  % least:right
+        low = 0;             % 1 while the voltage is too low, low:right
+        hot = 0;             % 1 while it is too hot, hot:right
+    end
+
+    variables
+        ramp = {value = start, priority = priority.high};  % Throttle after its ramp
+        v_slow = {15, 'V'};                                % Measured voltage
+    end
+
+    intermediates(Access = private)
+        cool = min(max(1 - (T - T_most) / T_band, 0), 1);
+    end
+
+    equations
+        assert(t_ramp > {0, 's'} && t_voltage > {0, 's'}, 't_ramp and t_voltage must be greater than 0 s');
+        assert(start >= 0 && start <= 1, 'the throttle at the start must be between 0 and 1');
+        assert(I_most > {0, 'A'}, 'I_most must be greater than 0 A');
+        assert(I_brake >= {0, 'A'}, 'I_brake must be 0 A or more');
+        assert(V_band > {0, 'V'} && V_low >= V_band, 'V_band must be greater than 0 V and at most V_low');
+        assert(T_band > {0, 'K'}, 'T_band must be greater than 0 K');
+        % Within a fiftieth of its end, the ramp becomes round.
+        der(ramp) == min(max(50 * (min(max(throttle, 0), 1) - ramp), -1), 1) / t_ramp;
+        t_voltage * der(v_slow) == v - v_slow;
+        share == ramp * min(max((v_slow - V_low) / V_band + 1, 0), 1);
+        most == 0.99 * I_most * cool;  % The control holds this value, and the ripple needs some room
+        least == (if braking, -I_brake * cool else {0, 'A'} end);
+        low == (if v_slow < V_low, 1 else 0 end);
+        hot == (if T > T_most, 1 else 0 end);
+    end
+
+    equations(Initial = true)
+        v_slow == v;
+    end
+end

@@ -1,0 +1,136 @@
+import foundation.thermal.elements.mass;
+import foundation.thermal.elements.resistance;
+import propulsion.motors.detail;
+
+component brushless
+    % Brushless motor for a propeller
+    % A motor with losses in the winding, the iron and the bearings, which warms up. A driver with
+    % six steps, such as electronics.drivers.six_step_bridge, feeds it at s and reads its sensors h.
+    % propulsion.motors.data_sheet finds the parameters from the numbers of a data sheet.
+    %
+    % Assumptions: with model = turns there are only averages over a turn of the field, as in
+    % propulsion.motors.averaged_machine; with windings, the three windings of
+    % electronics.motors.brushless carry their currents one after the other. Both have the same
+    % ports, parameters, losses and heat, and propulsion.controllers.averaged_bridge, which has to
+    % feed the averages, says how far they agree. The winding has one temperature, and the iron, the housing and the bearings together have
+    % another, that of the case.
+    % Equations: those of the parts. The resistance of a winding is R_s (1 + alpha (T_winding - T_ref)).
+    % Losses are copper = the resistance times the squares of the currents, iron = t_hysteresis |w| + k_eddy w^2
+    % and bearings = t_bearing |w|. Heat flows by
+    % C_winding dT_winding/dt = copper - (T_winding - T_case)/R_winding and
+    % C_case dT_case/dt = iron + bearings + (T_winding - T_case)/R_winding - (T_case - H.T)/R_case.
+    % Energy: stores that of the currents, the rotor and the two bodies; all losses leave as heat at H, the air.
+    % Limits: the field of the magnets does not fall as they warm up, the inductance does not saturate, and the
+    % losses in the iron do not grow with the current. The current has no extra loss at the surface of thick wires.
+    % R_case is that of one flow of air. With strong heating and a constant current there may be no steady
+    % temperature: then R_s alpha times the sum of the squared currents and R_winding + R_case reaches 1.
+    % The run warns if the winding becomes hotter than T_most.
+    % It was not compared with a measurement.
+    % The default values are our own, typical of a motor of 60 g with 900 rpm/V, 0.1 Ohm between two terminals, 0.6 A
+    % without load at 10 V and 18 A at most.
+
+    parameters
+        model = propulsion.motors.detail.turns;  % Averages over a turn, or three windings
+        pole_pairs = 7;                          % Number of pairs of poles
+        R_s = {50, 'mOhm'};                      % Resistance of one winding at T_ref, half of that between two terminals
+        L_s = {12.5, 'uH'};                      % Inductance of one winding, half of that between two terminals
+        K = {5.24e-3, 'V*s/rad'};                % Flat voltage of one winding for each radian per second
+        t_hysteresis = {2.4, 'mN*m'};            % Torque of the hysteresis in the iron
+        k_eddy = {3.4e-6, 'N*m*s/rad'};          % Torque of the eddy currents for each radian per second
+        t_bearing = {0.8, 'mN*m'};               % Torque of the bearings
+        J = {3.5e-6, 'kg*m^2'};                  % Moment of inertia of the rotor
+        w_start = {0, 'rad/s'};                  % Speed at the start
+        alpha = {3.93e-3, '1/K'};                % Rise of the resistance for each kelvin, as a share of R_s
+        T_ref = {293.15, 'K'};                   % Temperature at which the winding has R_s
+        C_winding = {4.6, 'J/K'};                % Heat capacity of the winding
+        C_case = {24, 'J/K'};                    % Heat capacity of iron, housing and magnets
+        R_winding = {0.40, 'K/W'};               % Thermal resistance from the winding to the case
+        R_case = {1.1, 'K/W'};                   % Thermal resistance from the case to the air at H
+        T_start = {298.15, 'K'};                 % Temperature at the start
+        T_most = {423.15, 'K'};                  % Temperature of the winding above which the run warns
+    end
+
+    parameters(Access = private)
+        T_cold = {213.15, 'K'};                         % Coldest winding
+        R_cold = R_s * (1 + alpha * (T_cold - T_ref));  % Its resistance
+    end
+
+    nodes
+        s = foundation.electrical.three_phase;            % ~:left
+        R = foundation.mechanical.rotational.rotational;  % R:right
+        C = foundation.mechanical.rotational.rotational;  % C:right
+        H = foundation.thermal.thermal;                   % H:bottom
+    end
+
+    outputs
+        h = [0, 0, 0];           % Sensors of the position, h:top
+        w = {0, 'rad/s'};        % Speed, w:right
+        current = {0, 'A'};      % Current in two windings that makes the torque, i:right
+        copper = {0, 'W'};       % Losses in the winding, Pc:top
+        iron = {0, 'W'};         % Losses in the iron, Pi:top
+        bearings = {0, 'W'};     % Losses in the bearings, Pb:top
+        T_winding = {300, 'K'};  % Temperature of the winding, Tw:top
+        T_case = {300, 'K'};     % Temperature of the case, Tc:top
+    end
+
+    components
+        running = propulsion.motors.running_losses(t_hysteresis = t_hysteresis, k_eddy = k_eddy, ...
+            t_bearing = t_bearing);                                                            % at(3, 1)
+        winding = mass(mass = {1, 'kg'}, sp_heat = C_winding / {1, 'kg'}, T.value = T_start);  % at(1, 2)
+        housing = mass(mass = {1, 'kg'}, sp_heat = C_case / {1, 'kg'}, T.value = T_start);     % at(3, 2)
+        inside = resistance(resistance = R_winding);                                           % at(2, 2)
+        outside = resistance(resistance = R_case);                                             % at(3, 3)
+    end
+
+    if model == propulsion.motors.detail.turns
+        components
+            machine = propulsion.motors.averaged_machine(R_s = R_s, alpha = alpha, T_ref = T_ref, L_s = L_s, K = K, J = J, ...
+                w_rotor.value = w_start);  % at(2, 1)
+        end
+        connections
+            connect(s, machine.s);
+        end
+        equations
+            copper == machine.loss;
+        end
+    else
+        components
+            wires = propulsion.motors.warm_wires(R_s = R_s, alpha = alpha, T_cold = T_cold);  % at(1, 1)
+            machine = electronics.motors.brushless(heat_port = true, pole_pairs = pole_pairs, R_s = R_cold, L_s = L_s, K = K, ...
+                J = J, w_rotor.value = w_start);  % at(2, 1)
+        end
+        connections
+            connect(s, wires.p);
+            connect(wires.n, machine.s);
+            connect(wires.H, machine.H);
+        end
+        equations
+            copper == machine.loss + wires.heat;
+        end
+    end
+
+    connections
+        connect(machine.h, h);
+        connect(machine.R, running.R, R);
+        connect(machine.C, running.C, C);
+        connect(machine.H, winding.M, inside.A);
+        connect(inside.B, running.H, housing.M, outside.A);
+        connect(outside.B, H);
+        connect(running.iron, iron);
+        connect(running.bearings, bearings);
+    end
+
+    equations
+        assert(pole_pairs >= 1 && pole_pairs == round(pole_pairs), 'pole_pairs must be a whole number of 1 or more');
+        assert(R_s > {0, 'Ohm'}, 'R_s must be greater than 0 Ohm');
+        assert(alpha >= {0, '1/K'}, 'alpha must be 0 1/K or more');
+        assert(R_cold > {0, 'Ohm'}, 'alpha is too large: the resistance would be negative at 213 K');
+        assert(C_winding > {0, 'J/K'} && C_case > {0, 'J/K'}, 'C_winding and C_case must be greater than 0 J/K');
+        assert(T_start >= T_cold, 'T_start must be 213.15 K or more');
+        assert(T_winding <= T_most, 'the winding is hotter than T_most', Action = simscape.enum.assert.action.warn);
+        w == machine.w;
+        current == machine.t_e / (2 * K);
+        T_winding == winding.T;
+        T_case == housing.T;
+    end
+end

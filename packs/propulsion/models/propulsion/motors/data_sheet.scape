@@ -1,0 +1,62 @@
+function [pole_pairs, R_s, L_s, K, t_hysteresis, k_eddy, t_bearing, J, C_winding, C_case, R_winding, R_case] = data_sheet(K_v, R_line, V_0, I_0, I_most, poles, mass)
+    % Motor for a propeller from the numbers of its data sheet
+    % Finds the parameters of propulsion.motors.brushless. K_v is the speed without load at the voltage V_0,
+    % divided by it, and R_line the resistance between two terminals at 20 degC. I_0 is the current without load
+    % at V_0. Both can have two values, such as {[8, 16], 'V'} and {[0.5, 0.7], 'A'}; K_v then belongs to the
+    % first. I_most is the largest current from the supply that the motor carries for long in the air of its
+    % propeller, poles the number of magnets, and mass that of the motor.
+    % Equations: R_s = R_line/2 and 2 K = (V_0 - R_line i - lost)/(K_v V_0), where lost is the small voltage that the change of the
+    % windings takes, by propulsion.motors.commutation, and i = (I_0 V_0 - losses of the diodes)/(V_0 - lost). Without load, the torque 2 K i is all that
+    % iron and bearings take. With two voltages, a straight line over the speed gives its constant part and k_eddy.
+    % What a data sheet does not say is set to typical values of our own, which can be wrong by a factor of two.
+    % Replace them where you know better: with one voltage, half of the torque without load comes from eddy
+    % currents; a quarter of the constant part comes from the bearings; L_s/R_s = 0.25 ms; the winding is a
+    % fifth of the mass, with 385 J/(kg K), and the rest has 500 J/(kg K); the diameter is
+    % 28 mm (mass/55 g)^(1/3), and J = 0.07 mass diameter^2. At I_most and the speed K_v V_0, the winding is steady at 120 degC
+    % in air of 25 degC, and a quarter of this rise lies between the winding and the case.
+    definitions
+        positive = K_v > 0 * K_v && R_line > 0 * R_line && all(V_0 > 0 * V_0) && all(I_0 > 0 * I_0) && I_most > 0 * I_most && mass > 0 * mass;
+        points = checked(numel(V_0), positive, 'K_v, R_line, V_0, I_0, I_most and mass must be greater than 0');
+        voltages = checked(V_0, points <= 2 && points == numel(I_0), 'V_0 and I_0 must both have one value, or both two');
+        currents = checked(I_0, all(R_line * I_0 < 0.5 * voltages), 'R_line and I_0 contradict each other: without load, more than half of V_0 would be lost in the winding');
+        largest = checked(I_most, all(I_most > currents), 'I_most must be greater than I_0');
+        pole_pairs = checked(poles, poles >= 2 && mod(poles, 2) == 0, 'poles must be an even number of 2 or more') / 2;
+        R_s = R_line / 2;
+        L_s = R_s * {0.25, 'ms'};
+        w_0 = K_v * voltages(1);
+        % Torque and voltage for the numbers without load: the supply gives the power (V - lost) i, which makes i larger than I_0.
+        V_diode = {0.8, 'V'};
+        [lost_1, tail_1] = propulsion.motors.commutation(pole_pairs, L_s, R_s, w_0, currents(1), voltages(1), voltages(1), voltages(1), V_diode);
+        i_0 = (currents(1) * voltages(1) - V_diode * tail_1) / (voltages(1) - lost_1);
+        lost_0 = propulsion.motors.commutation(pole_pairs, L_s, R_s, w_0, i_0, voltages(1), voltages(1), voltages(1), V_diode);
+        K = (voltages(1) - R_line * i_0 - lost_0) / (2 * w_0);
+        t_0 = 2 * K * i_0;
+        w_near = (voltages(end) - R_line * currents(end)) / (2 * K);
+        [lost_2, tail_2] = propulsion.motors.commutation(pole_pairs, L_s, R_s, w_near, currents(end), voltages(end), voltages(end), voltages(end), V_diode);
+        i_end = (currents(end) * voltages(end) - V_diode * tail_2) / (voltages(end) - lost_2);
+        lost_end = propulsion.motors.commutation(pole_pairs, L_s, R_s, w_near, i_end, voltages(end), voltages(end), voltages(end), V_diode);
+        w_end = (voltages(end) - R_line * i_end - lost_end) / (2 * K);
+        t_end = 2 * K * i_end;
+        line = if points == 1, 0.5 * t_0 / w_0 else (t_end - t_0) / (w_end - w_0) end;
+        constant = t_0 - line * w_0;
+        k_eddy = checked(line, line >= 0 * line && constant >= 0 * constant, 'V_0 and I_0 contradict each other: I_0 must grow with V_0, but not faster than in proportion to the speed');
+        t_bearing = 0.25 * constant;
+        t_hysteresis = constant - t_bearing;
+        diameter = {28, 'mm'} * (mass / {55, 'g'})^(1 / 3);
+        J = 0.07 * mass * diameter^2;
+        C_winding = 0.2 * mass * {385, 'J/(kg*K)'};
+        C_case = 0.8 * mass * {500, 'J/(kg*K)'};
+        rise = {95, 'K'};
+        R_hot = R_line * (1 + {3.93e-3, '1/K'} * {100, 'K'});
+        V_1 = 2 * K * w_0 + R_hot * largest;
+        [lost_3, tail_3] = propulsion.motors.commutation(pole_pairs, L_s, R_hot / 2, w_0, largest, 2 * K * w_0, V_1, V_1, V_diode);
+        i_3 = (largest * (V_1 + lost_3) - V_diode * tail_3) / V_1;
+        V_2 = 2 * K * w_0 + R_hot * i_3 + lost_3;
+        [lost_4, tail_4] = propulsion.motors.commutation(pole_pairs, L_s, R_hot / 2, w_0, i_3, 2 * K * w_0, V_2, V_2, V_diode);
+        V_3 = 2 * K * w_0 + R_hot * i_3 + lost_4;
+        i_most = (largest * V_3 - V_diode * tail_4) / (V_3 - lost_4);
+        copper = R_hot * i_most^2;
+        R_winding = 0.25 * rise / copper;
+        R_case = 0.75 * rise / (copper + t_0 * w_0);
+    end
+end

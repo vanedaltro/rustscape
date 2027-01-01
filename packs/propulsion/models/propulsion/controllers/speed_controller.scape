@@ -1,0 +1,109 @@
+component speed_controller < propulsion.controllers.controller_base
+    % Speed controller with six steps
+    % Feeds a brushless motor from a battery and follows a throttle from 0 to 1, which sets the average voltage
+    % between two windings as a share of the supply. It limits the current of the motor, gives less power when the
+    % voltage of the battery is low, and can brake. The output limit says why it does not follow the throttle, as a
+    % number of propulsion.controllers.reason. It is a model of what is usual, not of a product.
+    %
+    % Assumptions: model chooses between averages over the steps for whole flights, commutation with the currents
+    % of each winding but without pulses, and every pulse. All have the same ports, parameters and control. With
+    % averages, the motor must be one with averages too, such as propulsion.motors.brushless with model = turns, and
+    % otherwise one with windings, such as the same with model = windings. The sensors h of the motor tell the
+    % position; a start without sensors is not modelled, and the windings are never changed early.
+    % A motor of the wrong kind stops the run with averages, and gives a warning at the start otherwise.
+    % The switches conduct in turn, so the motor is braked when the throttle asks for less than its speed, and its
+    % energy goes to the battery. With braking = false, the control holds the current at zero instead, and
+    % the motor turns on by itself.
+    % Equations: those of the parts. The voltage of the motor is throttle times v, as long as the current stays
+    % between -I_brake and I_most. At a limit it goes there with the time constant t_c, as
+    % propulsion.controllers.current_limit describes. Below V_low, the share falls in a straight line to zero at
+    % V_low - V_band, and above T_most the limits of the current do the same over T_band.
+    % Losses are conduction = R_on times the squares of the currents and the voltage of the diodes when a winding
+    % is opened, switching = f_pwm |i| (v t_edge + 2 t_dead V_diode), and buffer = R_dc times the square of the
+    % current of the capacitor. They warm up the controller by C_body dT/dt = losses - (T - H.T)/R_body.
+    % Energy: stores that of the capacitor and the heat of its body; all losses leave as heat at H.
+    % Limits: the limit holds for the average of the current over 5 ms. When the windings change, the current swings around it. After
+    % a jump of the throttle with the default values, the largest average over any 5 ms was 1 % below the limit, over any 2 ms 1 % above it, over
+    % 1 ms 3 % above it, and the peaks 20 % above it. I_brake is passed by up to 5 % for some milliseconds after a sudden drop of the
+    % throttle, with peaks up to 15 % higher. At full speed the change must end within a step.
+    % If the motor turns backward, as a propeller in the wind can do, the limits hold as well: any throttle then brakes it with up to I_most, also
+    % with braking = false. If it turns faster than K_v v, its own voltage is above that of the supply, and nothing holds back a current of
+    % about (w/K_v - v)/R_line. The run warns if the current is beyond its limits.
+    % The control knows K_v, R_line and L_line of the motor; with wrong values, the limit is reached faster or slower, and with averages
+    % the change of the windings has a wrong size. R_on does not change with the temperature, so give that of a warm switch. The
+    % charge of the gates, the supply of the electronics and the inductance of the wires to the battery are left out. Without this
+    % inductance, pulses drive current back into the battery, and a full one warns that it is above its highest voltage: put
+    % some tenths of a microhenry between both, as the example drive_at_constant_throttle does.
+    % The inductance then leaves the start of the capacitor open: v_start sets its voltage, if the inductor gives way with
+    % i_L.priority = priority.none. Otherwise it starts empty, and a large current fills it.
+    % The depths, at the default values and with a propeller: from a throttle of 0.4 to 1, commutation differs from averages by less than 0.3 %
+    % in the thrust and in the power of the battery. Pulses differ by less than 2.5 % in the thrust and 2 % in the power at throttles of 0.3 to 0.7; at 0.6
+    % in the example, they give 2.2 % less thrust and take 1.7 % less power. With four times the frequency of the pulses, the motor loses
+    % less than half as much speed: only about five pulses fit into a step. Only pulses show the losses in the capacitor, there 0.9 W. When the motor
+    % brakes at a limit, averages and commutation agree within 1 % in the torque and 1.5 % in the power that goes back, apart from speeds below about a fifth of
+    % that without load, where this power is small and its error up to 0.3 W.
+    % It was not compared with a measurement.
+    % The default values are our own, typical of a controller of 30 A for four cells in series.
+
+    parameters(Access = private)
+        pulsed = model == propulsion.controllers.detail.pulses;
+    end
+
+    nodes
+        s = foundation.electrical.three_phase;  % ~:right
+    end
+
+    inputs
+        h = [0, 0, 0];  % h:right
+    end
+
+    components
+        limiter = propulsion.controllers.current_limit(t_c = t_c, R = R_line + 2 * R_on, L = L_line, start = throttle_start);  % at(2, 1)
+        measured = propulsion.controllers.winding_current(sampled = pulsed, f_pwm = f_pwm, small = 0.01 * I_most);             % at(3, 1)
+        edges = propulsion.controllers.edge_loss(f_pwm = f_pwm, t_edge = t_edge, t_dead = t_dead, V_diode = V_diode);          % at(2, 3)
+        currents = foundation.electrical.sensors.three_phase;                                                                  % at(4, 3)
+    end
+
+    if model == propulsion.controllers.detail.averages
+        components
+            bridge = propulsion.controllers.averaged_bridge(pole_pairs = pole_pairs, K_v = K_v, R_line = R_line, L_line = L_line, ...
+                R_on = R_on, V_diode = V_diode);  % at(3, 3)
+        end
+        connections
+            connect(bridge.current, limiter.i, current);
+        end
+    else
+        components
+            bridge = electronics.drivers.six_step_bridge(f_pwm = f_pwm, R_on = R_on, V_diode = V_diode, R_diode = R_on, ...
+                model = if pulsed, electronics.drivers.detail.pulses else electronics.drivers.detail.averages end);  % at(3, 3)
+        end
+        connections
+            connect(measured.i, limiter.i, current);
+        end
+    end
+
+    connections
+        connect(p, edges.p, bridge.p);
+        connect(n, edges.n, bridge.n);
+        connect(bridge.heat, conduction, warmth.conduction);
+        connect(bridge.a, currents.p);
+        connect(currents.n, s);
+        connect(h, bridge.h, measured.h);
+        connect(currents.I, measured.I);
+        connect(voltage.V, measured.v);
+        connect(command.share, limiter.share);
+        connect(command.most, limiter.most);
+        connect(command.least, limiter.least);
+        connect(measured.chopped, edges.i);
+        connect(measured.v_seen, limiter.v);
+        connect(limiter.u, bridge.u, edges.u);
+        connect(edges.heat, switching, warmth.switching);
+    end
+
+    equations
+        assert(~pulsed || t_c * f_pwm > 3, 't_c must be longer than three periods of the pulses, because the current is measured once in each');
+        side == limiter.side;
+        assert(model == propulsion.controllers.detail.averages || time > {0, 's'} || sum(abs(h - [1, 0, 1])) > 0.5, ...
+            'the motor seems to have only averages: choose model = windings for it, or model = averages for the controller', Action = simscape.enum.assert.action.warn);
+    end
+end

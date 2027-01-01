@@ -1,0 +1,15 @@
+function [tail, late, squares] = ending(I, A, q, y, k)
+    % Current of a winding that is switched off
+    % A helper of propulsion.motors.commutation. In the share z of a step, from 0 to 1, the current is x = I - b z - c z^2 until it is zero, with
+    % b = k (A + q) + 0.6 y I and c = -k q. tail is the average of x over the step, late that of x z, and squares
+    % that of x^2.
+    definitions
+        b = k * (A + q) + 0.6 * y * I;
+        c = -k * q;
+        root = sqrt(max(b^2 + 4 * c * I, 0 * b^2) + {1, 'uA'}^2);
+        z = min(2 * I / max(b + root, {1, 'uA'}), 1);
+        tail = I * z - b * z^2 / 2 - c * z^3 / 3;
+        late = I * z^2 / 2 - b * z^3 / 3 - c * z^4 / 4;
+        squares = I^2 * z - I * b * z^2 + (b^2 - 2 * I * c) * z^3 / 3 + b * c * z^4 / 2 + c^2 * z^5 / 5;
+    end
+end

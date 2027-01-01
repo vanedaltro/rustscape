@@ -2,8 +2,8 @@
 
 ## 1. Parts
 
-- [ ] 1.1 Implement brushless motors with loss in iron, bearings and heat, from the numbers of a data sheet, and verify speed and current without load, efficiency, temperature and energy against closed forms
-- [ ] 1.2 Implement speed controllers with throttle, limits of current and voltage, braking and losses in three depths, with six steps and with sine waves, and verify that the depths agree and the account of energy closes
+- [x] 1.1 Implement brushless motors with loss in iron, bearings and heat, from the numbers of a data sheet, and verify speed and current without load, efficiency, temperature and energy against closed forms
+- [x] 1.2 Implement speed controllers with throttle, limits of current and voltage, braking and losses in three depths, with six steps and with sine waves, and verify that the depths agree and the account of energy closes
 - [ ] 1.3 Implement lithium polymer cells for high currents and packs of them, and verify the voltage under load, heat and charge, with a public measurement if its licence allows it
 - [ ] 1.4 Implement the standard atmosphere and propellers that use it, with curves that also depend on the speed, and verify them against published tables and public measurements
 

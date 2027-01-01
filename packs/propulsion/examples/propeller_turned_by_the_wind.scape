@@ -1,0 +1,29 @@
+import foundation.mechanical.sources.constant_velocity;
+import foundation.mechanical.rotational.*;
+
+component propeller_turned_by_the_wind
+    % A propeller that brakes an aircraft in a dive
+    % The motor is off, and only the friction of its bearings is left, 1e-5 N*m*s/rad. At 15 m/s the air keeps the propeller turning
+    % that had 600 rad/s before. It slows down until the torque of the air and that of the friction are the same. The advance ratio is then
+    % between 0.7 and 0.8, where the coefficient of power falls by 0.15 (J - 0.7) from 0.01 and goes below zero, and the thrust is negative.
+    % Both torques are the same at J = 0.794, which is 15 m/s/(0.794 * 0.254 m) = 74.4 turns for each second.
+    %
+    % Run: 20 s
+    % Expect: rotor.w = 467 rad/s
+    % Expect: blade.J = 0.794
+    % Expect: blade.thrust = -0.716 N
+
+    components
+        flight = constant_velocity(v0 = {15, 'm/s'});                                                         % at(3, 1)
+        rotor = inertia(inertia = {2.5e-5, 'kg*m^2'}, w.value = {600, 'rad/s'}, w.priority = priority.high);  % at(1, 1)
+        bearing = damper(D = {1e-5, 'N*m*s/rad'});                                                            % at(1, 2)
+        blade = propulsion.air.propeller;                                                                     % at(2, 1)
+    end
+
+    connections
+        connect(rotor.J, blade.A, bearing.R);
+        connect(blade.P, flight.R);
+        connect(bearing.C, *);
+        connect(flight.C, *);
+    end
+end

@@ -1,0 +1,11 @@
+component polymer_pack < propulsion.batteries.polymer_cell(series = 6, lead_resistance = {1.5, 'mOhm'})
+    % Lithium polymer pack
+    % The same as polymer_cell, with six cells in series and with leads and a connector. All
+    % cells are equal; separate_cells computes each for itself.
+    %
+    % Assumptions, equations, energy, limits and what is neglected: those of polymer_cell. It also
+    % goes on with numbers that have no meaning when it is empty, and warns.
+    % Defaults: typical values of our own, not those of a product. 1.5 mOhm are two short leads with a
+    % connector and the joints between the cells.
+    % Measurements: this pack was not compared with a measurement.
+end

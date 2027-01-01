@@ -84,6 +84,11 @@ Used by the package `packs/vehicle`:
 - Permitted deviation of the speed: [40 CFR 1066.425 (b)](https://www.law.cornell.edu/cfr/text/40/1066.425).
 - Smallest currents for a torque and weakening of the field: general knowledge of permanent-magnet machines, in our own words. The default values are round numbers of our own, typical of a small electric car.
 
+Used by the package `packs/propulsion`:
+
+- Atmosphere: *U.S. Standard Atmosphere, 1976*, NOAA-S/T 76-1562, [NASA-TM-X-74335](https://ntrs.nasa.gov/citations/19770009539), by NOAA, NASA and the United States Air Force. It is a work of the government of the United States, which has no copyright there ([17 U.S.C. 105](https://www.law.cornell.edu/uscode/text/17/105)). The package has its equations up to 20 km, and the tests compare them with some rows of its tables.
+- Six steps, the change from one winding to the next, and thrust and power of propellers as coefficients: general knowledge, in our own words and with derivations of our own. The default values are round numbers of our own, typical of small electric aircraft, and belong to no product.
+
 ## Batteries
 
 Used by the package `packs/battery`:

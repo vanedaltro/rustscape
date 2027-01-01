@@ -1,0 +1,42 @@
+component (Hidden = true) warm_wires < driveline.heated(heat_port = true)
+    % Resistance that copper gains as it warms up
+    % Three wires in series with the windings of a machine whose own resistance is that of its coldest state.
+    %
+    % Equations: each wire has R_s alpha (T - T_cold), where T is the temperature of the port H.
+    % Energy: stores none; the resistance times the squares of the currents leaves at H.
+    % Limits: T must not be below T_cold.
+
+    parameters
+        R_s = {50, 'mOhm'};        % Resistance of one winding at the temperature for which alpha holds
+        alpha = {3.93e-3, '1/K'};  % Rise of the resistance for each kelvin, as a share of R_s
+        T_cold = {213.15, 'K'};    % Temperature at which nothing is added
+    end
+
+    nodes
+        p = foundation.electrical.three_phase;  % ~:left
+        n = foundation.electrical.three_phase;  % ~:right
+    end
+
+    outputs
+        T = {300, 'K'};  % Temperature of H, T:top
+    end
+
+    variables
+        I = {[0, 0, 0], 'A'};  % Currents from p to n
+    end
+
+    intermediates(Access = private)
+        R = R_s * alpha * (H.T - T_cold);
+    end
+
+    branches
+        I : p.I -> n.I;
+    end
+
+    equations
+        assert(H.T >= T_cold, 'the winding is colder than 213 K');
+        p.V - n.V == R * I;
+        T == H.T;
+        heat == R * sum(I.^2);
+    end
+end

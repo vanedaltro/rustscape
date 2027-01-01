@@ -1,0 +1,72 @@
+component averaged_machine < electrical.machines.machine(heat_port = true)
+    % Brushless machine without commutation
+    % The machine electronics.motors.brushless, averaged over the steps of its driver, with a resistance that
+    % rises with the temperature of the port H. All voltages and currents are constant while torque and speed
+    % are, so steps of the solver can be much longer than a turn.
+    %
+    % Assumptions: those of the machine with three windings, and a driver that always uses the two windings
+    % whose voltage is flat. They appear as windings 1 and 2, whichever they are, and winding 3 stands for the
+    % open one. Its voltage is nearly zero on average, but a driver has to see from it how fast the motor turns, as the
+    % drivers without sensors do. So it shows a hundredth of the flat voltage, which has no influence on the rest. The machine does not know what the change from one winding to the
+    % next costs: propulsion.controllers.averaged_bridge and speed_controller take it into account.
+    % Equations: V_k - v_star = R_w I_k + L_s dI_k/dt + K w f_k with f = [1, -1, 0.01], I_1 + I_2 + I_3 = 0 and
+    % R_w = R_s (1 + alpha (H.T - T_ref)). The torque is t_e = K (f_1 I_1 + f_2 I_2 + f_3 I_3), which is 2 K i with i = (I_1 - I_2)/2. The rotor
+    % obeys J dw/dt = t_e - D w - t.
+    % Sensors: h = [1, 0, 1], with which a bridge with six steps uses windings 1 and 2.
+    % Energy: stores L_s (I_1^2 + I_2^2 + I_3^2)/2 + J w^2/2; R_w times the squares of the currents
+    % and D w^2 become heat.
+    % Limits: the heat from the ripple of the current is left out. At a bridge that leaves out the change of the
+    % windings too, such as electronics.drivers.six_step_bridge, a motor of 60 g is up to 10 % too fast at full load.
+    % propulsion.controllers.averaged_bridge says how far both agree with three windings.
+    % It was not compared with a measurement, but with the machine with three windings.
+    % The default values are typical of a motor of 60 g with 900 rpm/V.
+
+    parameters
+        R_s = {50, 'mOhm'};        % Resistance of one winding at T_ref, half of that between two terminals
+        alpha = {3.93e-3, '1/K'};  % Rise of the resistance for each kelvin, as a share of R_s
+        T_ref = {293.15, 'K'};     % Temperature at which a winding has R_s
+        L_s = {12.5, 'uH'};        % Inductance of one winding, half of that between two terminals
+        K = {5.24e-3, 'V*s/rad'};  % Flat voltage of one winding for each radian per second
+    end
+
+    nodes
+        s = foundation.electrical.three_phase;  % ~:left
+    end
+
+    outputs
+        h = [1, 0, 1];  % h:top
+    end
+
+    variables
+        I = {[0, 0, 0], 'A'};                                % Currents into the windings
+        i_1 = {value = {0, 'A'}, priority = priority.high};  % Current into winding 1
+        i_2 = {value = {0, 'A'}, priority = priority.high};  % Current into winding 2
+        v_star = {0, 'V'};                                   % Potential of the point in which the windings meet
+    end
+
+    intermediates(Access = private)
+        R_w = R_s * (1 + alpha * (H.T - T_ref));
+        shape = [1, -1, 0.01];  % Voltage of each winding relative to the flat one
+    end
+
+    intermediates(Access = private, Energy = stored)
+        field = L_s * sum(I.^2) / 2;
+    end
+
+    branches
+        I : s.I -> *;
+    end
+
+    equations
+        assert(R_s > {0, 'Ohm'}, 'R_s must be greater than 0 Ohm');
+        assert(L_s > {0, 'H'}, 'L_s must be greater than 0 H');
+        assert(K > {0, 'V*s/rad'}, 'K must be greater than 0 V*s/rad');
+        h == [1, 0, 1];
+        I == [i_1, i_2, -i_1 - i_2];
+        3 * v_star == sum(s.V) - K * w * sum(shape);
+        s.V(1) - v_star == R_w * i_1 + L_s * der(i_1) + K * w;
+        s.V(2) - v_star == R_w * i_2 + L_s * der(i_2) - K * w;
+        t_e == K * sum(shape .* I);
+        P_copper == R_w * sum(I.^2);
+    end
+end

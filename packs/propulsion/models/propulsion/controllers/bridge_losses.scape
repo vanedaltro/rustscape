@@ -1,0 +1,27 @@
+component (Hidden = true) bridge_losses
+    % Losses of a bridge with sine waves, by their kinds
+    % Splits the heat of a bridge into that of conduction and that of switching.
+    %
+    % Equations: conduction = R_on times the sum of the squares of the currents, and switching is the rest. This
+    % sum is the same for the three phases and in the frame of the rotor.
+
+    parameters
+        R_on = {3, 'mOhm'};  % Resistance of a closed switch
+        count = 2;           % Number of currents, 2 in the frame of the rotor and 3 for the phases
+    end
+
+    inputs
+        heat = {0, 'W'};             % heat:left
+        i = {zeros(1, count), 'A'};  % i:left
+    end
+
+    outputs
+        conduction = {0, 'W'};  % c:right
+        switching = {0, 'W'};   % s:right
+    end
+
+    equations
+        conduction == R_on * sum(i.^2);
+        switching == heat - conduction;
+    end
+end

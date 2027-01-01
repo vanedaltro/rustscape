@@ -1,0 +1,6 @@
+enumeration detail
+    % How closely a speed controller is modelled
+    averages = 1     % Averages over the steps and the pulses, for whole flights
+    commutation = 2  % The currents of each winding without pulses, for some seconds
+    pulses = 3       % Every pulse, for some tenths of a second
+end
