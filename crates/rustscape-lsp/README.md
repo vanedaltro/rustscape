@@ -8,4 +8,4 @@ It speaks the language server protocol through its standard input and output, ne
 
 The crate is made for this program. Its interface as a library can change in every release.
 
-**This crate is not at crates.io yet.** Until then, build it from the repository.
+Each version has its [release notes](https://github.com/vanedaltro/rustscape/blob/main/docs/release-notes.md).

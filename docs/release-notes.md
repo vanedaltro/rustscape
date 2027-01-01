@@ -2,7 +2,7 @@
 
 All crates, packages and programs of a release have the same version. What a later version may change is in [stability of the interface](api-stability.md).
 
-## 0.1.0 (not released yet)
+## 0.1.0, 2027-01-01
 
 The first version. It has everything that is built so far, which is more than the [roadmap](../ROADMAP.md) planned for its first release. How well each part is tested differs, so the notes say it for each.
 

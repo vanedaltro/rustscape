@@ -32,7 +32,9 @@ In Visual Studio Code, there are also the commands `Rustscape: Run all tests of 
 
 ## Visual Studio Code
 
-The extension is in `editors/vscode`. There is no release and it is not in a marketplace yet. This makes a package for your computer that contains the server, and installs it:
+The [release](install.md) has a file that ends in `.vsix` for each system, with the server inside. `code --install-extension FILE` installs it.
+
+This makes such a package for your computer from a copy of the repository:
 
 ```sh
 just editor
@@ -43,7 +45,7 @@ This needs Node.js with `npm`, which fetches the packages that the extension use
 
 ## Other editors
 
-Any editor with support for language servers can use the program. Install it with `just install rustscape-lsp`, and let the editor start `rustscape-lsp` for files that end in `.scape`, `.ssc`, `.va` and `.vams`, and in `.test.toml` for tests.
+Any editor with support for language servers can use the program. It is in the folder of the [command line](install.md). Let the editor start `rustscape-lsp` for files that end in `.scape`, `.ssc`, `.va` and `.vams`, and in `.test.toml` for tests.
 
 Editors that show a code lens can run tests with it. Others can send the request `workspace/executeCommand` with the command `rustscape.runTests`. Its arguments are the URI of a file, the name of a test and the name of a case; each can be left out from the end, and without any, all tests in the project run. The answer comes at the end: the report of [`rustscape test --format json`](command-line.md#json), with the lines for people in `text`. `$/cancelRequest` and `window/workDoneProgress/cancel` end a run, whose request then has the error -32800. The error -32801 says that a change ended it. Failures are ordinary messages, which every editor shows.
 

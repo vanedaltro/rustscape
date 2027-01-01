@@ -228,7 +228,7 @@ The editor draws everything itself, so screen readers find little in it. The pag
 
 ## On the desktop
 
-There is no release yet. In a copy of the repository, with [Rust](https://rustup.rs), this opens the editor:
+The [release](install.md) has the program for Linux, for Windows and for Macs with Apple processors, in files that begin with `rustscape-editor-`. Unpack yours and open the program. To build it in a copy of the repository, with [Rust](https://rustup.rs), this opens the editor:
 
 ```sh
 just model-editor

@@ -47,6 +47,6 @@ The module `session` is all that most programs need. The library of parts is ins
 
 The [documentation](https://vanedaltro.github.io/rustscape/) has a tutorial, the language, the library and a gallery. The [release notes](https://github.com/vanedaltro/rustscape/blob/main/docs/release-notes.md) say what is known not to work, and the [rules for changes](https://github.com/vanedaltro/rustscape/blob/main/docs/api-stability.md) what a later release may change. It needs Rust 1.98 or later.
 
-**This crate is not at crates.io yet.** Until then, build it from the repository.
+Each version has its [release notes](https://github.com/vanedaltro/rustscape/blob/main/docs/release-notes.md).
 
 rustscape is independent of, and not endorsed by, MathWorks or Accellera. Simscape, Simulink and MATLAB are MathWorks trademarks.

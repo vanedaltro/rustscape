@@ -6,13 +6,13 @@ It needs a C11 compiler. Rust is needed only to build the library.
 
 ## Install
 
-There is no release yet, so build it in a copy of the repository:
+Unpack the file `rustscape-c-` of the [release](../install.md) for your system. Or build it in a copy of the repository:
 
 ```sh
 just c-install /opt/rustscape
 ```
 
-This builds the library and writes headers, a shared and a static library, a CMake package and a file for `pkg-config` below the given directory, which can be moved later. With CMake:
+Both give a directory with headers, a shared and a static library, a CMake package and a file for `pkg-config`, which can be moved. It is called `/opt/rustscape` here. With CMake:
 
 ```cmake
 find_package(rustscape REQUIRED)    # with -DCMAKE_PREFIX_PATH=/opt/rustscape

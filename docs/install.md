@@ -2,19 +2,65 @@
 
 rustscape runs on Linux, macOS and Windows, as a command, as a library for five languages, and as an editor.
 
-> **Version 0.1.0 is not released yet.** Its files are built and tested, but no page offers them, and nothing is on crates.io, PyPI, LuaRocks or the marketplace of Visual Studio Code. Until then, [build rustscape from its source](#from-the-source), or use it [in your browser](https://vanedaltro.github.io/rustscape/run/) without installing anything.
+> **Version 0.1.0** was released on 2027-01-01. The [release notes](release-notes.md) say what works and what is known not to work. All files are on the [page of the release](https://github.com/vanedaltro/rustscape/releases/tag/v0.1.0). You can also use rustscape [in your browser](https://vanedaltro.github.io/rustscape/run/) without installing anything.
 
-What a release will have, for Linux and macOS on x86-64 and Arm, and for Windows on x86-64:
+| For | Files at the release |
+|---|---|
+| Linux, x86-64 | `rustscape-0.1.0-x86_64-unknown-linux-gnu.tar.gz` |
+| Linux, Arm | `rustscape-0.1.0-aarch64-unknown-linux-gnu.tar.gz` |
+| macOS, Apple processors | `rustscape-0.1.0-aarch64-apple-darwin.tar.gz` |
+| macOS, Intel processors | `rustscape-0.1.0-x86_64-apple-darwin.tar.gz` |
+| Windows, x86-64 | `rustscape-0.1.0-x86_64-pc-windows-msvc.zip` |
 
-| For | What | Needs a compiler |
-|---|---|---|
-| The command line and editors | A folder with `rustscape` and `rustscape-lsp` | no |
-| Drawing models | The [model editor](model-editor.md) for the desktop, on macOS only for Arm | no |
-| Python 3.11 or later | A wheel | no |
-| C and C++ | A folder with the library, headers, a CMake package and a file for `pkg-config` | only your own |
-| Lua 5.4 and LuaJIT | A folder with the module, or a package of LuaRocks that builds it | no; the package needs Rust |
-| Rust | Crates | Rust |
-| Visual Studio Code | An extension with the language server | no |
+Other files end in the same names of systems: `rustscape-editor-` is the [model editor](model-editor.md#on-the-desktop), `rustscape-c-` the library for C and C++, and `rustscape-lua5.4-` and `rustscape-luajit-` the module for Lua. The files that end in `.whl` are for Python, and those that end in `.vsix` for Visual Studio Code.
+
+## The command line and the language server
+
+On Linux and macOS, with the name of the file for your system:
+
+```sh
+file=rustscape-0.1.0-x86_64-unknown-linux-gnu
+curl -LO https://github.com/vanedaltro/rustscape/releases/download/v0.1.0/$file.tar.gz
+tar -xzf $file.tar.gz
+cd $file
+bin/rustscape --version
+```
+
+On Windows, in PowerShell:
+
+```text
+$file = "rustscape-0.1.0-x86_64-pc-windows-msvc"
+curl.exe -LO "https://github.com/vanedaltro/rustscape/releases/download/v0.1.0/$file.zip"
+Expand-Archive "$file.zip" .
+cd $file
+bin\rustscape.exe --version
+```
+
+The folder can lie anywhere. Keep `bin` and `lib` beside each other, and add `bin` to your `PATH` to call `rustscape` without its folder.
+
+To see whether a file is the one that was tested, put `SHA256SUMS` from the release beside it:
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS         # Linux
+shasum -a 256 --check --ignore-missing SHA256SUMS     # macOS
+```
+
+In PowerShell, `Get-FileHash FILE` shows the number to compare.
+
+The programs have no signature of Apple or Microsoft. If a browser loaded the file, macOS refuses to start the programs until you allow it: `xattr -d com.apple.quarantine bin/* lib/*`. Files that `curl` loaded start at once. Windows may show a warning, where "More info" leads to "Run anyway".
+
+## Languages and editors
+
+| For | Install |
+|---|---|
+| Python | `pip install rustscape`; see [Python](bindings/python.md) |
+| Rust | `cargo add rustscape` in your project |
+| The command line from crates.io, with Rust | `cargo install --locked rustscape-cli` |
+| C and C++ | Unpack the file `rustscape-c-`; see [C](bindings/c.md#install) |
+| Lua, without a compiler | Unpack the file for your Lua, and put its folder into `LUA_CPATH`; see [Lua](bindings/lua.md#install) |
+| Lua, with Rust | `luarocks install rustscape` |
+| Visual Studio Code | `code --install-extension FILE.vsix` with the file for your system; see [editors](editors.md#visual-studio-code) |
+| Other editors | `rustscape-lsp` is in `bin` beside `rustscape` |
 
 ## Try it
 

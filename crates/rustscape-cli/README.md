@@ -12,4 +12,4 @@ A command that was built this way cannot do one thing that the finished programs
 
 The [page about the command line](https://github.com/vanedaltro/rustscape/blob/main/docs/command-line.md) describes all commands, and the [tutorial](https://github.com/vanedaltro/rustscape/blob/main/docs/tutorial/README.md) introduces them.
 
-**This crate is not at crates.io yet.** Until then, build it from the repository.
+Each version has its [release notes](https://github.com/vanedaltro/rustscape/blob/main/docs/release-notes.md).

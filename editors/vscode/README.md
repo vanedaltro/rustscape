@@ -9,7 +9,7 @@ Support for physical models in Scape (`.scape`, `.ssc`), Verilog-A (`.va`) and V
 - formatting
 - [tests of models](https://github.com/vanedaltro/rustscape/blob/main/docs/model-tests.md) in files such as `motor.test.toml`: mistakes while you type, commands above each test that run it, and failures at their lines
 
-The extension starts the program `rustscape-lsp`, which works without a network. A package that was made with `just editor` contains it. Otherwise, install it with `just install rustscape-lsp`, or set `rustscape.server.path`.
+The extension starts the program `rustscape-lsp`, which works without a network. The packages of a release contain it, as does one that was made with `just editor`. Otherwise, install it with `just install rustscape-lsp`, or set `rustscape.server.path`.
 
 [The page about editors](https://github.com/vanedaltro/rustscape/blob/main/docs/editors.md) describes the settings and the limits.
 

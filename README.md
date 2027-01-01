@@ -30,7 +30,7 @@ flowchart LR
   engine --> deploy
 ```
 
-> **Status: early.** What this page shows works and is tested. Interfaces may still change. Version 0.1.0 is being prepared: nothing is on crates.io, PyPI or LuaRocks yet, so you build it from source. The [release notes](docs/release-notes.md) name the known mistakes, and [what comes next](#what-comes-next) lists what is missing.
+> **Status: early.** What this page shows works and is tested. Interfaces may still change. Version 0.1.0 was released on 2027-01-01; its [release notes](docs/release-notes.md) name the known mistakes, and [what comes next](#what-comes-next) lists what is missing.
 
 ## One model, several kinds of physics
 
@@ -90,13 +90,13 @@ No equation is solved for anything by hand, and `{12, 'V'}` is a voltage, not on
 
 ### Run it
 
-There is no release to download yet. With [Rust](https://rustup.rs), in a copy of this repository:
+[Download it](docs/install.md) for Linux, macOS or Windows. It needs no compiler. Or build it with [Rust](https://rustup.rs):
 
 ```sh
-cargo install --locked --path crates/rustscape-cli
+cargo install --locked rustscape-cli
 ```
 
-[Installing](docs/install.md) has the other parts and what they need. Then:
+Then, in a copy of this repository:
 
 ```console
 $ rustscape run docs/examples/motor.scape --stop "0.5 s" --interval "0.1 s" --record rotor.w
@@ -145,16 +145,15 @@ for sample in motor.simulate(stop=0.5).sweep(Design.grid({"supply": [6, 12, 24]}
 24 V: 470.6 rad/s
 ```
 
-Until there is a release, build and install the package with [maturin](https://www.maturin.rs), then read the [Python guide](docs/bindings/python.md):
+Install the package, then read the [Python guide](docs/bindings/python.md):
 
 ```sh
-maturin build --release --manifest-path crates/rustscape-python/Cargo.toml --out dist
-pip install --find-links dist rustscape
+pip install rustscape
 ```
 
 ### Rust
 
-Add `rustscape = { git = "https://github.com/vanedaltro/rustscape" }` to your dependencies. Here, `cargo run -p rustscape --example motor` runs this program:
+Add the library with `cargo add rustscape`. Here, `cargo run -p rustscape --example motor` runs this program:
 
 ```rust
 use rustscape::session::{CompileOptions, Error, Options, Project};
@@ -247,7 +246,7 @@ int main(void) {
 235.3 rad/s
 ```
 
-`just c-install DIRECTORY` builds the library with a CMake package and a `pkg-config` file for both languages. The [C guide](docs/bindings/c.md) and the [C++ guide](docs/bindings/cpp.md) have the details.
+The [release](docs/install.md) has the library with a CMake package and a `pkg-config` file for both languages. The [C guide](docs/bindings/c.md) and the [C++ guide](docs/bindings/cpp.md) have the details.
 
 [Lua 5.4 and LuaJIT](docs/bindings/lua.md) work the same way. A shared test model gives the same results, bit for bit, in all these languages.
 
