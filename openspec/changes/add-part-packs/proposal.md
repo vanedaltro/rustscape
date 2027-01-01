@@ -21,6 +21,7 @@ The library has the basic parts of each domain. People who design machines look 
 ### Modified Capabilities
 
 - `driveline-pack`: more gears, couplings and loads
+- `electrical-pack`: isolated, resonant, thyristor and multilevel converters
 
 ## Impact
 
