@@ -1,0 +1,30 @@
+component (Hidden = true) isolated_ports
+    % Ports of a converter with an isolated output
+    % Base of the converters with a transformer: direct voltage at p and n, another
+    % one at o and m without a connection between both, and the port for heat.
+
+    nodes
+        p = foundation.electrical.electrical;  % +:left
+        n = foundation.electrical.electrical;  % -:left
+        o = foundation.electrical.electrical;  % out:right
+        m = foundation.electrical.electrical;  % gnd:right
+        H = foundation.thermal.thermal;        % H:bottom
+    end
+
+    variables
+        i_1 = {0, 'A'};   % Current from p to n
+        i_2 = {0, 'A'};   % Current out of o and back into m
+        loss = {0, 'W'};  % Heat flow out of H
+    end
+
+    intermediates
+        v_1 = p.v - n.v;  % Direct voltage at p and n
+        v_2 = o.v - m.v;  % Direct voltage at o and m
+    end
+
+    branches
+        i_1 : p.i -> n.i;
+        i_2 : m.i -> o.i;
+        loss : * -> H.Q;
+    end
+end

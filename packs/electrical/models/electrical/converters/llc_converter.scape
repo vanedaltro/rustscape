@@ -1,0 +1,138 @@
+component llc_converter < electrical.converters.isolated_ports
+    % Resonant converter with two coils and a capacitor (LLC)
+    % A bridge gives a square wave with the frequency f to a capacitor, a coil and a
+    % transformer whose magnetising inductance also takes part. Four diodes and a
+    % capacitor make a direct voltage of it, which is isolated from the input. The
+    % frequency sets the output: more voltage below the resonance, less above it.
+    % Every edge and every change between the diodes is located exactly.
+    %
+    % Assumptions: the switches conduct in both directions and change at once and
+    % without loss. All leakage of the transformer belongs to L_r, and it does not
+    % saturate.
+    % Equations: with N = ratio, L_r di_r/dt = v_b - v_c - R_1 i_r - v_m,
+    % C_r dv_c/dt = i_r and L_m di_m/dt = v_m. v_b is v_1 and -v_1 in turn, or v_1 and
+    % 0 with half_bridge = true. While diodes conduct, N |v_m| = v_2 + V_d + R_2 i_s with
+    % i_s = |i_r - i_m|/N; otherwise i_r = i_m. C_o dv_2/dt = i_s - i_2.
+    % At f_0 = 1/(2 pi sqrt(L_r C_r)) without losses, v_2 = N v_1 for any load, and
+    % half of it with a half bridge.
+    % The approximation by the fundamental gives, with x = f/f_0, k = L_m/L_r,
+    % Q = sqrt(L_r/C_r)/R_e and R_e = 8/pi^2 R/N^2 for a load R,
+    % v_2/(N v_1) = 1/sqrt((1 + (1 - 1/x^2)/k)^2 + Q^2 (x - 1/x)^2)
+    % (R. L. Steigerwald, A comparison of half-bridge resonant converter topologies,
+    % IEEE Transactions on Power Electronics 3, 174 (1988)).
+    % It is not exact: for k = 5 and Q from 0.1 to 0.5 it is too low below f_0 and too
+    % high above it, by up to 5 % between 0.8 f_0 and 1.2 f_0 and by up to 10 % between
+    % 0.7 f_0 and 1.5 f_0. Farther away or with more load it can miss about a quarter, and
+    % below f_0 it also misses more with hardly any load. This part follows the real
+    % waves and has no such error.
+    % Energy: stores that of both coils and both capacitors. The rest is the heat of
+    % the resistances and the diodes, which leaves through H.
+    % Limits: capacitances of the switches and the diodes are left out. A start at the
+    % resonance with an empty capacitor C_o gives a very high current; begin with a
+    % higher frequency. The voltage of o above m must not be negative. The output
+    % has no connection to the input, so it needs one to ground of its own.
+    % The default values are typical of a supply of 1 kW from 400 V to 48 V.
+
+    parameters
+        half_bridge = false;  % Is the bridge only a half one, which gives half the voltage?
+        ratio = 0.12;         % Turns of the winding at the rectifier relative to that at the bridge
+        L_r = {80, 'uH'};     % Inductance in resonance, with the leakage
+        C_r = {32, 'nF'};     % Capacitor in resonance
+        L_m = {400, 'uH'};    % Magnetising inductance, seen from the bridge
+        C_o = {100, 'uF'};    % Capacitor at the output
+        R_1 = {0.2, 'Ohm'};   % Resistance of the switches, the coil and the winding at the bridge
+        R_2 = {5, 'mOhm'};    % Resistance of the other winding and two diodes
+        V_d = {1, 'V'};       % Voltage at which two diodes in series begin to conduct
+    end
+
+    inputs
+        f = {100, 'kHz'};  % Frequency of the bridge, f:top
+    end
+
+    variables
+        i_r = {value = {0, 'A'}, priority = priority.high};  % Current of the bridge, the coil and the capacitor in resonance
+        i_m = {value = {0, 'A'}, priority = priority.high};  % Magnetising current, seen from the bridge
+        v_c = {value = {0, 'V'}, priority = priority.high};  % Voltage of the capacitor in resonance
+        v_o = {value = {0, 'V'}, priority = priority.high};  % Voltage of the capacitor at the output
+    end
+
+    variables(Access = private)
+        turns = {value = 0, priority = priority.high};  % Periods of the bridge so far
+        v_m = {0, 'V'};                                 % Voltage of the transformer, seen from the bridge
+        side = 0;                                       % 1 or -1 for the pair of diodes that conducts
+    end
+
+    variables(Event = true, Access = private)
+        n_period = 0;  % Finished periods
+    end
+
+    intermediates(Access = private)
+        phase = turns - n_period;
+        first = phase < 0.5 || phase >= 1;
+        s = if first, 1 elseif half_bridge, 0 else -1 end;
+        i_s = (i_r - i_m) / ratio;
+        v_free = (s * v_1 - v_c - R_1 * i_r) * L_m / (L_r + L_m);  % Voltage of the transformer without diodes
+        v_need = (v_o + V_d) / ratio;                              % Voltage at which diodes begin to conduct
+    end
+
+    intermediates(Access = private, Energy = stored)
+        field = L_r * i_r^2 / 2 + L_m * i_m^2 / 2 + C_r * v_c^2 / 2 + C_o * v_o^2 / 2;
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = R_1 * i_r^2 + side^2 * R_2 * i_s^2 + side * V_d * i_s;
+    end
+
+    events
+        when edge(phase >= 1)
+            n_period = n_period + 1;
+        end
+    end
+
+    modecharts(ExternalAccess = observe)
+        rectifier = modechart
+            modes
+                mode RESTS  % No diode conducts
+                    equations
+                        v_m == v_free;
+                        side == 0;
+                    end
+                end
+                mode FORWARD  % One pair conducts
+                    equations
+                        v_m == v_need + R_2 * i_s / ratio;
+                        side == 1;
+                    end
+                end
+                mode BACKWARD  % The other pair conducts
+                    equations
+                        v_m == -v_need + R_2 * i_s / ratio;
+                        side == -1;
+                    end
+                end
+            end
+            transitions
+                RESTS -> FORWARD : v_free > v_need;
+                RESTS -> BACKWARD : v_free < -v_need;
+                FORWARD -> RESTS : i_s <= {0, 'A'} && v_free < v_need;
+                BACKWARD -> RESTS : i_s >= {0, 'A'} && v_free > -v_need;
+            end
+        end
+    end
+
+    equations
+        assert(f > {0, 'Hz'}, 'f must be greater than 0 Hz');
+        assert(ratio > 0 && L_r > {0, 'H'} && L_m > {0, 'H'}, 'ratio, L_r and L_m must be greater than 0');
+        assert(C_r > {0, 'F'} && C_o > {0, 'F'}, 'C_r and C_o must be greater than 0 F');
+        assert(R_1 >= {0, 'Ohm'} && R_2 >= {0, 'Ohm'} && V_d >= {0, 'V'}, 'R_1, R_2 and V_d must be 0 or more');
+        assert(v_o > {-0.1, 'V'} - V_d, 'the voltage of o above m must not be negative');
+        der(turns) == f;
+        L_r * der(i_r) == s * v_1 - v_c - R_1 * i_r - v_m;
+        C_r * der(v_c) == i_r;
+        L_m * der(i_m) == v_m;
+        C_o * der(v_o) == side * i_s - i_2;
+        v_o == v_2;
+        i_1 == s * i_r;
+        loss == warmth;
+    end
+end

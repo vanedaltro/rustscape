@@ -1,0 +1,137 @@
+component phase_shifted_full_bridge < electrical.converters.isolated_ports
+    % Full bridge with shifted phases, transformer and rectifier
+    % Two half bridges, each of them on for half of every period, drive a transformer.
+    % The second one follows the first by the share d of half a period, and only
+    % during this share the transformer gets a voltage. Four diodes and a coil make a
+    % direct voltage of it, which is isolated from the input. Every edge and every
+    % change between the diodes is located exactly. Put a capacitor between o and m.
+    %
+    % Assumptions: the switches conduct in both directions and change at once and
+    % without loss. The magnetising current of the transformer is left out. L_s is
+    % the whole leakage, seen from p.
+    % Equations: with N = ratio, the bridge gives u v_1 with u = 1, 0 or -1, and
+    % u v_1 = R_1 i_p + L_s di_p/dt + v_t. While one pair of diodes conducts,
+    % i_p = N i_o or -N i_o, and N |v_t| = V_d + R_2 i_o + L_o di_o/dt + v_2. While all
+    % four conduct, v_t = 0. After each zero of the voltage the current i_p
+    % must first change its sign, and the output gets nothing meanwhile. For a large
+    % L_o without losses this takes the share 4 N i_o L_s f/v_1 away from d, so that
+    % v_2 = N v_1 (d - 4 N i_o L_s f/v_1) (J. A. Sabate et al., Design considerations
+    % for high-voltage high-power full-bridge zero-voltage-switched PWM converter,
+    % IEEE Applied Power Electronics Conference (1990)).
+    % Energy: stores L_s i_p^2/2 + L_o i_o^2/2. The rest is the heat of the
+    % resistances and the diodes, which leaves through H.
+    % Limits: capacitances of the switches are left out, and with them the ringing at
+    % the diodes and the losses of an edge that is not soft. d is limited to the range
+    % from 0 to 1. The output has no connection to the input, so it needs one to ground
+    % of its own.
+    % The default values are typical of a supply of 3 kW from 400 V to 48 V.
+
+    parameters
+        f = {100, 'kHz'};    % Frequency of the voltage at the transformer
+        ratio = 0.2;         % Turns of the winding at the rectifier relative to that at the bridge
+        L_s = {10, 'uH'};    % Leakage inductance, seen from the bridge
+        L_o = {10, 'uH'};    % Inductance of the coil at the output
+        R_1 = {0.1, 'Ohm'};  % Resistance of two switches and the winding at the bridge
+        R_2 = {2, 'mOhm'};   % Resistance of the other winding, two diodes and the coil
+        V_d = {1, 'V'};      % Voltage at which two diodes in series begin to conduct
+    end
+
+    inputs
+        d = 0.5;  % Share of half a period by which the second half bridge follows, d:top
+    end
+
+    variables
+        i_p = {value = {0, 'A'}, priority = priority.high};  % Current of the transformer at the bridge
+        i_o = {value = {0, 'A'}, priority = priority.high};  % Current of the coil at the output
+    end
+
+    variables(Event = true, Access = private)
+        n_period = 0;  % Finished periods
+    end
+
+    intermediates(Access = private)
+        phase = f * time - n_period;
+        late = phase - nozc(min(max(d, 0), 1)) / 2;
+        first = phase < 0.5 || phase >= 1;
+        second = (late >= 0 && late < 0.5) || late >= 1;
+        u = (if first, 1 else 0 end) - (if second, 1 else 0 end);
+        % Voltage that drives the current of both coils up, through one or the other
+        % pair of diodes, and the voltage at the rectifier that follows from it.
+        against = V_d + (R_2 + ratio^2 * R_1) * i_o + v_2;
+        up_a = ratio * u * v_1 - against;
+        up_b = -ratio * u * v_1 - against;
+        at_a = V_d + R_2 * i_o + v_2 + L_o / L_both * up_a;
+        at_b = V_d + R_2 * i_o + v_2 + L_o / L_both * up_b;
+    end
+
+    parameters(Access = private)
+        L_both = L_o + ratio^2 * L_s;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        field = L_s * i_p^2 / 2 + L_o * i_o^2 / 2;
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = R_1 * i_p^2 + R_2 * i_o^2 + V_d * i_o;
+    end
+
+    events
+        when edge(phase >= 1)
+            n_period = n_period + 1;
+        end
+    end
+
+    modecharts(ExternalAccess = observe)
+        rectifier = modechart
+            modes
+                mode RESTS  % No diode conducts
+                    equations
+                        L_s * der(i_p) == {0, 'V'};
+                        L_o * der(i_o) == {0, 'V'};
+                    end
+                end
+                mode FORWARD  % One pair conducts
+                    equations
+                        i_p == ratio * i_o;
+                        L_both * der(i_o) == up_a;
+                    end
+                end
+                mode BACKWARD  % The other pair conducts
+                    equations
+                        i_p == -ratio * i_o;
+                        L_both * der(i_o) == up_b;
+                    end
+                end
+                mode ALL  % All diodes conduct, and the transformer is shorted
+                    equations
+                        L_s * der(i_p) == u * v_1 - R_1 * i_p;
+                        L_o * der(i_o) == -V_d - R_2 * i_o - v_2;
+                    end
+                end
+            end
+            transitions
+                % A run can begin with any current of the coil.
+                RESTS -> ALL : i_o > {0, 'A'} || V_d + v_2 < {0, 'V'};
+                RESTS -> FORWARD : up_a > {0, 'V'};
+                RESTS -> BACKWARD : up_b > {0, 'V'};
+                FORWARD -> RESTS : i_o <= {0, 'A'} && up_a < {0, 'V'} && V_d + v_2 >= {0, 'V'};
+                FORWARD -> ALL : at_a < {0, 'V'};
+                BACKWARD -> RESTS : i_o <= {0, 'A'} && up_b < {0, 'V'} && V_d + v_2 >= {0, 'V'};
+                BACKWARD -> ALL : at_b < {0, 'V'};
+                ALL -> RESTS : i_o <= {0, 'A'} && V_d + v_2 > {0, 'V'};
+                ALL -> FORWARD : i_p >= ratio * i_o && at_a > {0, 'V'};
+                ALL -> BACKWARD : i_p <= -ratio * i_o && at_b > {0, 'V'};
+            end
+        end
+    end
+
+    equations
+        assert(f > {0, 'Hz'} && ratio > 0, 'f and ratio must be greater than 0');
+        assert(L_s > {0, 'H'} && L_o > {0, 'H'}, 'L_s and L_o must be greater than 0 H');
+        assert(R_1 >= {0, 'Ohm'} && R_2 >= {0, 'Ohm'} && V_d >= {0, 'V'}, 'R_1, R_2 and V_d must be 0 or more');
+        i_1 == u * i_p;
+        i_2 == i_o;
+        loss == warmth;
+    end
+end

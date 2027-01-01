@@ -1,0 +1,92 @@
+component switching_dual_active_bridge < electrical.converters.dual_active_bridge_ports
+    % Dual active bridge with pulses
+    % Two full bridges at both sides of a transformer with leakage. Each gives a
+    % square wave, and the share d of half a period by which the second one follows
+    % the first sets the power: from p to o if d is positive, and back if it is
+    % negative. Every edge is located exactly. It has the ports of
+    % averaged_dual_active_bridge. Put a capacitor between o and m.
+    %
+    % Assumptions: the switches conduct in both directions and change at once and
+    % without loss. The magnetising current of the transformer is left out.
+    % Equations: L di/dt = s_1 v_1 - s_2 v_2/N - R i with s_1 and s_2 = 1 or -1,
+    % i_1 = s_1 i and i_2 = s_2 i/N, where N = ratio and i is seen from p. In the
+    % steady state without losses, the mean power is
+    % v_1 v_2 d (1 - |d|)/(2 N f L), which is largest at d = 0.5
+    % (R. W. De Doncker, D. M. Divan and M. H. Kheraluwala, A three-phase soft-switched
+    % high-power-density DC/DC converter for high-power applications, IEEE
+    % Transactions on Industry Applications 27, 63 (1991)). I_1 and I_2 are the
+    % currents that the switches of each bridge turn off, and the larger one is the
+    % peak: (v_1 - (1 - 2 |d|) v_2/N)/(4 f L) and (v_2/N - (1 - 2 |d|) v_1)/(4 f L).
+    % The edges of a bridge can be soft only while its current is positive. So both
+    % are soft at any d if v_2 = N v_1.
+    % Energy: stores L i^2/2. The rest is the heat of R, which leaves through H.
+    % Limits: capacitances and dead time are left out, so soft edges need a little
+    % more current than 0. If d changes at once, a direct current stays in the coil and
+    % fades with L/R. With settled = false the same happens at the start. It does not
+    % change the mean power. d is limited to the range from -1 to 1. The output has
+    % no connection to the input, so it needs one to ground of its own.
+    % The default values are typical of a charger of 10 kW between two lines of 400 V.
+
+    parameters
+        settled = true;  % Does the current begin as in the steady state? Otherwise it begins with its start value
+    end
+
+    variables
+        i = {value = {0, 'A'}, priority = priority.low};  % Current of the transformer, seen from p
+    end
+
+    variables(Event = true)
+        I_1 = {0, 'A'};  % Current that the bridge at p turned off last; its edge can be soft if it is positive
+        I_2 = {0, 'A'};  % The same for the bridge at o, seen from p
+    end
+
+    variables(Event = true, Access = private)
+        n_period = 0;  % Finished periods
+    end
+
+    intermediates(Access = private)
+        phase = f * time - n_period;
+        late = phase - shift / 2;
+        first = phase < 0.5 || phase >= 1;
+        second = (late >= 0 && late < 0.5) || late >= 1;
+        s_1 = if first, 1 else -1 end;
+        s_2 = if second, 1 else -1 end;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        field = L * i^2 / 2;
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = R * i^2;
+    end
+
+    if settled
+        equations(Initial = true)
+            i == -edge_1;
+        end
+    end
+
+    events
+        when edge(phase >= 1)
+            n_period = n_period + 1;
+        end
+        when edge(first)
+            I_1 = -i;
+        elsewhen edge(~first)
+            I_1 = i;
+        end
+        when edge(second)
+            I_2 = i;
+        elsewhen edge(~second)
+            I_2 = -i;
+        end
+    end
+
+    equations
+        L * der(i) == s_1 * v_1 - s_2 * v_s - R * i;
+        i_1 == s_1 * i;
+        i_2 == s_2 * i / ratio;
+        loss == warmth;
+    end
+end

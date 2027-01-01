@@ -1,0 +1,28 @@
+component (Hidden = true) dual_active_bridge_ports < electrical.converters.isolated_ports
+    % Ports and values of a dual active bridge
+    % Base of the part with pulses and of the one with averages.
+
+    parameters
+        f = {50, 'kHz'};   % Frequency of both bridges
+        ratio = 1;         % Turns of the winding at o relative to that at p
+        L = {30, 'uH'};    % Leakage inductance and that of a coil in series, seen from p
+        R = {50, 'mOhm'};  % Resistance of four switches and both windings, seen from p
+    end
+
+    inputs
+        d = 0;  % Share of half a period by which the bridge at o follows, d:top
+    end
+
+    intermediates(Access = protected)
+        shift = nozc(min(max(d, -1), 1));
+        v_s = v_2 / ratio;  % Voltage of the second bridge, seen from p
+        % Currents that turn off the switches, if there is no resistance.
+        edge_1 = (v_1 - (1 - 2 * abs(shift)) * v_s) / (4 * f * L);
+        edge_2 = (v_s - (1 - 2 * abs(shift)) * v_1) / (4 * f * L);
+    end
+
+    equations
+        assert(f > {0, 'Hz'} && ratio > 0 && L > {0, 'H'}, 'f, ratio and L must be greater than 0');
+        assert(R >= {0, 'Ohm'}, 'R must be 0 Ohm or more');
+    end
+end

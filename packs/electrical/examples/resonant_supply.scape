@@ -1,0 +1,31 @@
+import foundation.electrical.elements.*;
+import foundation.electrical.sources.dc_voltage;
+import foundation.thermal.sources.constant_temperature;
+
+component resonant_supply
+    % Resonant supply of 1 kW that starts gently
+    % The bridge begins with 250 kHz and comes down to its resonance of 99.47 kHz within
+    % 1 ms, so that the empty capacitor at the output takes no very high current. At
+    % the resonance the turns alone give 0.12*400 V = 48 V. The diodes take 1 V of it and
+    % the resistances 0.2 V, so that 46.8 V are left on average, at any load of this
+    % size. The ripple takes another 0.1 V at the end of the run.
+    %
+    % Run: 3 ms
+    % Expect: load.v = 46.7 V
+    components
+        source = dc_voltage(v0 = {400, 'V'});
+        frequency = foundation.signal.sources.ramp(slope = {-150.53e6, 'Hz/s'}, start = {250, 'kHz'}, t_stop = {1, 'ms'});
+        converter = electrical.converters.llc_converter;
+        load = resistor(R = {2.3, 'Ohm'});
+        housing = constant_temperature(T0 = {25, 'degC'});
+    end
+    connections
+        connect(frequency.y, converter.f);
+        connect(source.p, converter.p);
+        connect(source.n, converter.n, *);
+        connect(converter.o, load.p);
+        connect(converter.m, load.n, *);
+        connect(converter.H, housing.B);
+        connect(housing.A, *);
+    end
+end

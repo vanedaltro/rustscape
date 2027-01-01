@@ -1,0 +1,65 @@
+component averaged_dual_active_bridge < electrical.converters.dual_active_bridge_ports
+    % Dual active bridge, averaged
+    % Two full bridges at both sides of a transformer with leakage, without their
+    % pulses: voltages and currents are averages over a period, so steps of the
+    % solver can be long. It has the ports of switching_dual_active_bridge, where the
+    % input d and the currents I_1 and I_2 are explained.
+    %
+    % Assumptions: those of switching_dual_active_bridge. Voltages and d change little
+    % within a period, and the current of the transformer is always that of the
+    % steady state.
+    % Equations: a square wave of 1 V drives through L and R a current whose mean
+    % product with another square wave, ahead by the share d, is g(d, a)/(2 f L) with
+    % g = (1 - 2 d + 2/a (exp(a (d - 1/2))/cosh(a/2) - 1))/a and a = R/(2 f L). The
+    % currents are sums of two such products, one for each bridge. Without
+    % resistance g = -d (1 - d), so i_1 = v_2 d (1 - |d|)/(2 N f L) and
+    % i_2 = v_1 d (1 - |d|)/(2 N f L) with N = ratio. I_1 and I_2 are those without
+    % resistance.
+    % Energy: stores none. What enters at p and does not leave at o is the heat of R
+    % for the current with all its ripple, and leaves through H.
+    % Limits: the direct current that a sudden change of d leaves in the coil is not
+    % shown. d is limited to the range from -1 to 1. The output needs a connection to
+    % ground of its own.
+    % The default values are typical of a charger of 10 kW between two lines of 400 V.
+
+    variables
+        I_1 = {0, 'A'};  % Current that the bridge at p turns off; its edges can be soft if it is positive
+        I_2 = {0, 'A'};  % The same for the bridge at o, seen from p
+    end
+
+    intermediates(Access = private)
+        a = R / (2 * f * L);
+        G = 1 / (2 * f * L);
+        own = square_product(0, a);
+        to_1 = if shift >= 0, square_product(shift, a) else -square_product(1 + shift, a) end;
+        to_2 = if shift >= 0, -square_product(1 - shift, a) else square_product(-shift, a) end;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        nothing = {0, 'J'};
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = v_1 * i_1 - v_2 * i_2;
+    end
+
+    equations
+        i_1 == G * (v_1 * own - v_s * to_1);
+        i_2 == G * (v_1 * to_2 - v_s * own) / ratio;
+        I_1 == edge_1;
+        I_2 == edge_2;
+        loss == warmth;
+    end
+end
+
+function g = square_product(d, a)
+    % Mean product of a square wave and the current of another one that follows by d
+    % The differences of the exact form lose their digits for a small a, so the first
+    % terms of its series take its place there.
+    definitions
+        b = d - 1 / 2;
+        exact = (2 / a * (exp(a * b) / cosh(a / 2) - 1) - 2 * b) / a;
+        series = 2 * ((b^2 / 2 - 1 / 8) + a * (b^3 / 6 - b / 8) + a^2 * (b^4 / 24 - b^2 / 16 + 5 / 384) + a^3 * (b^5 / 120 - b^3 / 48 + 5 * b / 384));
+        g = nozc(if a < 0.01, series else exact end);
+    end
+end

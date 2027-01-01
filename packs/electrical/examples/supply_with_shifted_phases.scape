@@ -1,0 +1,31 @@
+import foundation.electrical.elements.*;
+import foundation.electrical.sources.dc_voltage;
+import foundation.thermal.sources.constant_temperature;
+
+component supply_with_shifted_phases
+    % Supply of 3 kW from 400 V to some 50 V, isolated
+    % With a shift of 0.8, the turns of 5 to 1 would give 64 V. The leakage takes away
+    % 4*0.2*65 A*10 uH*100 kHz/400 V = 0.13 of the shift, which is 10.4 V, the diodes
+    % 1 V and the resistances 0.4 V, which leaves 52.2 V. While the current turns round it
+    % is a little below its mean, because of its ripple, and this gives 0.1 V back.
+    %
+    % Run: 2 ms
+    % Expect: load.v = 52.3 V
+    components
+        source = dc_voltage(v0 = {400, 'V'});
+        share = foundation.signal.sources.constant(c = 0.8);
+        bridge = electrical.converters.phase_shifted_full_bridge(i_o = {value = {60, 'A'}, priority = priority.high});
+        store = capacitor(c = {200, 'uF'}, vc = {value = {50, 'V'}, priority = priority.high});
+        load = resistor(R = {0.8, 'Ohm'});
+        housing = constant_temperature(T0 = {25, 'degC'});
+    end
+    connections
+        connect(share.y, bridge.d);
+        connect(source.p, bridge.p);
+        connect(source.n, bridge.n, *);
+        connect(bridge.o, store.p, load.p);
+        connect(bridge.m, store.n, load.n, *);
+        connect(bridge.H, housing.B);
+        connect(housing.A, *);
+    end
+end

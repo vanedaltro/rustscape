@@ -1,0 +1,33 @@
+import foundation.electrical.elements.*;
+import foundation.electrical.sources.dc_voltage;
+import foundation.thermal.sources.constant_temperature;
+
+component charger_in_both_directions
+    % Charger that also takes power back from a battery
+    % A dual active bridge between a line of 400 V and a battery of 350 V. At first its
+    % shift of 0.25 charges the battery with 400 V*0.25*0.75/(2*50 kHz*30 uH) = 25 A. After
+    % 1 ms the shift is -0.25, and nearly the same current flows back. The current of the
+    % transformer has corners at 37.5 A and 25 A, so its effective value is 28.9 A, and
+    % the resistance makes 50 mOhm*(28.9 A)^2 = 41.7 W of heat. To see every pulse, put
+    % switching_dual_active_bridge in the place of the converter.
+    %
+    % Run: 2 ms
+    % Expect: converter.i_2 = -25.0 A
+    % Expect: converter.loss = 41.7 W
+    components
+        line = dc_voltage(v0 = {400, 'V'});
+        share = foundation.signal.sources.step(before = 0.25, after = -0.25, t_step = {1, 'ms'});
+        converter = electrical.converters.averaged_dual_active_bridge;
+        battery = dc_voltage(v0 = {350, 'V'});
+        housing = constant_temperature(T0 = {25, 'degC'});
+    end
+    connections
+        connect(share.y, converter.d);
+        connect(line.p, converter.p);
+        connect(line.n, converter.n, *);
+        connect(converter.o, battery.p);
+        connect(converter.m, battery.n, *);
+        connect(converter.H, housing.B);
+        connect(housing.A, *);
+    end
+end
