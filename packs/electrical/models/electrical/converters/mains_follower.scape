@@ -1,0 +1,146 @@
+component (Hidden = true) mains_follower
+    % Firing signals that follow the mains
+    % Leads three phases to single terminals, finds the angle of the mains from their
+    % voltages and currents, and gives the signals of six thyristors.
+    %
+    % Assumptions: the phases follow each other in the order 1, 2, 3.
+    % Equations: the voltage of the mains is taken as E = V + R I + L dI/dt behind the
+    % known impedance R, L. With e = sum(E_k exp(j (k - 1) 2 pi/3)) it is seen from a
+    % frame that turns with the nominal frequency, integrated, and read six times in
+    % each nominal period. The difference to the reading one period earlier is the
+    % mean over this period, in which every harmonic of a steady run and a negative
+    % sequence vanish. Its angle holds for the middle of the period. The change from
+    % one reading to the next shows how far the frequency is from the nominal one,
+    % and carries the angle on to the present. dI/dt is integrated by parts, so no
+    % rate of change is needed. During the first period the mean covers the time since
+    % the start, with one more reading after a thousandth of a period. Until then the
+    % angle is that of the first voltages, or no thyristor fires if they are zero, as
+    % at the end of a coil without current.
+    % With x_k = sin(theta - alpha - (k - 1) 2 pi/3), the upper thyristor of phase k
+    % has its signal while x_k is the largest of the three, and the lower one while
+    % it is the smallest. With alpha = 0 or less all six have it all the time.
+    % Energy: stores none and loses none.
+    % Limits: after a sudden change of the mains the angle is right again after at most
+    % 4/3 of a period, and can be far off until then. The mains should be within some
+    % percent of the nominal frequency.
+
+    parameters
+        frequency = {50, 'Hz'};  % Nominal frequency of the mains
+        L = {0, 'H'};            % Inductance between the mains and p in each phase
+        R = {0, 'Ohm'};          % Resistance between them
+    end
+
+    parameters(Access = private)
+        w = 2 * pi * frequency;
+        place = [0, 2 * pi / 3, 4 * pi / 3];  % Angles by which the phases are behind the first
+    end
+
+    nodes
+        p = foundation.electrical.three_phase;  % ~:left
+        a = foundation.electrical.electrical;   % a:right
+        b = foundation.electrical.electrical;   % b:right
+        c = foundation.electrical.electrical;   % c:right
+    end
+
+    inputs
+        alpha = {0, 'deg'};  % alpha:top
+    end
+
+    outputs
+        g_1 = 0;  % 1:bottom
+        g_2 = 0;  % 2:bottom
+        g_3 = 0;  % 3:bottom
+        g_4 = 0;  % 4:bottom
+        g_5 = 0;  % 5:bottom
+        g_6 = 0;  % 6:bottom
+    end
+
+    variables
+        I = {[0, 0, 0], 'A'};                                         % Currents that enter at p
+        i_a = {0, 'A'};                                               % Current that enters at a
+        i_b = {0, 'A'};                                               % Current that enters at b
+        i_c = {0, 'A'};                                               % Current that enters at c
+        theta = {0, 'rad'};                                           % Angle of the voltage of phase 1 of the mains, which is zero where it rises through zero
+        total = {value = {[0, 0], 'V*s'}, priority = priority.high};  % Integral of the turned voltage, real and imaginary part
+    end
+
+    variables(Event = true, Access = private)
+        n = 0;                                     % Number of readings
+        real_known = {[0, 0, 0, 0, 0, 0], 'V*s'};  % The last six readings, the newest first
+        imag_known = {[0, 0, 0, 0, 0, 0], 'V*s'};
+        angle = {0, 'rad'};    % Angle of the mean against the frame
+        drift = {0, 'rad/s'};  % Speed of this angle
+        t_mean = {0, 's'};     % Middle of the time of the mean
+        ready = 0;             % 1 once the angle is known
+    end
+
+    intermediates(Access = private)
+        V_r = -sum(p.V .* sin(place));
+        V_i = sum(p.V .* cos(place));
+        I_r = -sum(I .* sin(place));
+        I_i = sum(I .* cos(place));
+        E_r = V_r + R * I_r - w * L * I_i;
+        E_i = V_i + R * I_i + w * L * I_r;
+        co = cos(w * time);
+        si = sin(w * time);
+        now_r = total(1) + L * (I_r * co + I_i * si);
+        now_i = total(2) + L * (I_i * co - I_r * si);
+        newest = atan2(now_i - imag_known(6), now_r - real_known(6));
+        x = sin(theta - min(alpha, pi) - place);
+        fires = ready > 0.5;
+        always = alpha <= 0;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        nothing = {0, 'J'};
+    end
+
+    intermediates(Access = private, Energy = lost)
+        no_loss = {0, 'W'};
+    end
+
+    branches
+        I : p.I -> *;
+        i_a : a.i -> *;
+        i_b : b.i -> *;
+        i_c : c.i -> *;
+    end
+
+    equations(Initial = true)
+        angle == atan2(V_i, V_r);
+        ready == (if V_r^2 + V_i^2 > {1, 'V^2'}, 1 else 0 end);
+        real_known == L * I_r * [1, 1, 1, 1, 1, 1];
+        imag_known == L * I_i * [1, 1, 1, 1, 1, 1];
+    end
+
+    events
+        when edge(1000 * frequency * time >= 1)
+            angle = newest;
+            t_mean = time / 2;
+            ready = 1;
+        elsewhen edge(6 * frequency * time >= n + 1)
+            n = n + 1;
+            real_known = [now_r, real_known(1), real_known(2), real_known(3), real_known(4), real_known(5)];
+            imag_known = [now_i, imag_known(1), imag_known(2), imag_known(3), imag_known(4), imag_known(5)];
+            angle = newest;
+            % Two means over whole periods are needed to compare them.
+            drift = (if n >= 6, 6 * frequency * atan2(sin(newest - angle), cos(newest - angle)) else {0, 'rad/s'} end);
+            t_mean = time - min(n + 1, 6) / (12 * frequency);
+        end
+    end
+
+    equations
+        assert(frequency > {0, 'Hz'}, 'frequency must be greater than 0 Hz');
+        assert(L >= {0, 'H'} && R >= {0, 'Ohm'}, 'the inductance and the resistance of the mains must be 0 or more');
+        p.V == [a.v, b.v, c.v];
+        I == -[i_a, i_b, i_c];
+        der(total) == [E_r * co + E_i * si, E_i * co - E_r * si];
+        theta == w * time + angle + drift * (time - t_mean);
+        g_1 == (if always || (fires && x(1) > x(2) && x(1) > x(3)), 1 else 0 end);
+        g_2 == (if always || (fires && x(3) < x(1) && x(3) < x(2)), 1 else 0 end);
+        g_3 == (if always || (fires && x(2) > x(3) && x(2) > x(1)), 1 else 0 end);
+        g_4 == (if always || (fires && x(1) < x(2) && x(1) < x(3)), 1 else 0 end);
+        g_5 == (if always || (fires && x(3) > x(1) && x(3) > x(2)), 1 else 0 end);
+        g_6 == (if always || (fires && x(2) < x(3) && x(2) < x(1)), 1 else 0 end);
+    end
+end

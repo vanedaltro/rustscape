@@ -1,0 +1,87 @@
+component (Hidden = true) thyristor_valve < foundation.electrical.branch
+    % Thyristor of a bridge
+    % Begins to conduct from p to n when its signal g is above 0.5 and the voltage is
+    % forward, and goes on until its current has come down to zero. All heat leaves
+    % through H.
+    %
+    % Assumptions: it fires at once and does not need a smallest current to stay on.
+    % The temperature of H does not matter. It never fires because of a high or a
+    % steep voltage.
+    % Equations: while it conducts, v = V_T0 + r_T i, otherwise i = G_off v. It fires if
+    % v > V_T0 and g > 0.5, and also without g during the time t_q after it has
+    % blocked, because its charge is not gone by then. It blocks when i falls below
+    % zero. Q = -v i, where Q is the heat that enters at H.
+    % Energy: stores none; all that enters is heat.
+    % Limits: the recovery current and the circuit of a resistor and a capacitor
+    % against its overvoltage are left out.
+    % The default values are typical of a module for 300 A at mains of 400 V.
+
+    parameters
+        V_T0 = {0.85, 'V'};       % Voltage at which it begins to conduct
+        r_T = {1, 'mOhm'};        % Resistance while it conducts
+        t_q = {150, 'us'};        % Time without forward voltage that it needs after its current has ended
+        G_off = {3e-5, '1/Ohm'};  % Conductance while it blocks
+    end
+
+    nodes
+        H = foundation.thermal.thermal;  % H:top
+    end
+
+    inputs
+        g = 0;  % g:left
+    end
+
+    variables
+        Q = {0, 'W'};  % Heat flow that enters at H
+    end
+
+    variables(Event = true, Access = private)
+        t_ready = {-1, 's'};  % Time from which it can block again
+    end
+
+    intermediates(Access = private, Energy = stored)
+        nothing = {0, 'J'};
+    end
+
+    intermediates(Access = private, Energy = lost)
+        warmth = v * i;
+    end
+
+    branches
+        Q : H.Q -> *;
+    end
+
+    modecharts(ExternalAccess = observe)
+        state = modechart
+            modes
+                mode BLOCKS
+                    entry
+                        t_ready = time + t_q;
+                    end
+                    equations
+                        i == G_off * v;
+                    end
+                end
+                mode CONDUCTS
+                    equations
+                        v == V_T0 + r_T * i;
+                    end
+                end
+            end
+            transitions
+                % With the millivolt a small current flows already, so rounding cannot
+                % switch between both modes.
+                BLOCKS -> CONDUCTS : (g > 0.5 || time < t_ready) && v > V_T0 + {1, 'mV'};
+                CONDUCTS -> BLOCKS : i < {0, 'A'};
+            end
+        end
+    end
+
+    equations
+        assert(V_T0 >= {0, 'V'}, 'V_T0 must be 0 V or more');
+        assert(r_T > {0, 'Ohm'}, 'r_T must be greater than 0 Ohm');
+        assert(t_q >= {0, 's'}, 't_q must be 0 s or more');
+        assert(G_off > {0, '1/Ohm'} && G_off * r_T < 1, 'G_off must be greater than 0 1/Ohm and less than 1/r_T');
+        Q == -v * i;
+    end
+end

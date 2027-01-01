@@ -1,0 +1,39 @@
+import foundation.electrical.elements.*;
+import foundation.electrical.sources.*;
+import foundation.thermal.sources.constant_temperature;
+
+component twelve_pulse_inverter
+    % Inverter with twelve pulses
+    % A source of 925 V feeds mains of 10 kV through two thyristor bridges in series. At 140
+    % degrees their mean voltage is 2 * 3 sqrt(2)/pi 400 V cos(140 degrees) = -828 V, so the
+    % current flows against it. Of the 97.4 V that are left, four thyristors take 3.4 V. The
+    % other 94 V drive the current through 0.5 Ohm, 92 mOhm for the commutation, 32 mOhm of
+    % the transformers and 4 mOhm of the thyristors: 94 V/0.628 Ohm = 149.7 A.
+    %
+    % Run: 0.14 s
+    % Expect: mean.O = 150 A
+    components
+        mains = three_phase_voltage(amp = {8165, 'V'});
+        angle = foundation.signal.sources.constant(c = {140, 'deg'});
+        bridge = electrical.converters.twelve_pulse_bridge;
+        source = dc_voltage(v0 = {925, 'V'});
+        coil = inductor(l = {10, 'mH'}, i_L = {value = {0, 'A'}, priority = priority.high});
+        way = resistor(R = {0.5, 'Ohm'});
+        meter = foundation.electrical.sensors.current;
+        mean = foundation.signal.periodic_operators.average;
+        housing = constant_temperature(T0 = {25, 'degC'});
+    end
+    connections
+        connect(mains.p, bridge.a);
+        connect(mains.n, source.n, *);
+        connect(angle.y, bridge.alpha);
+        connect(bridge.p, meter.p);
+        connect(meter.I, mean.I);
+        connect(meter.n, coil.p);
+        connect(coil.n, way.p);
+        connect(way.n, source.n);
+        connect(source.p, bridge.n);
+        connect(bridge.H, housing.B);
+        connect(housing.A, *);
+    end
+end

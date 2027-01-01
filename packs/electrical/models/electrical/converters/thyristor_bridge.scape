@@ -1,0 +1,81 @@
+component thyristor_bridge
+    % Thyristor bridge with six pulses
+    % Turns the voltages of three phases into a direct voltage that the angle alpha
+    % sets, by firing six thyristors one after another. Below 90 degrees it is a
+    % rectifier. Above, with a source that drives the current, it is an inverter that
+    % feeds the mains. With alpha = 0 or less it works as a bridge of diodes.
+    %
+    % The bridge follows the mains by itself. alpha counts from the moment at which a
+    % diode would take over the current, 30 degrees after the voltage of a phase
+    % passes zero. What counts is the voltage of the mains behind L_mains and R_mains,
+    % which the bridge calculates from its own voltages and currents. It takes the
+    % mean over the last period, so neither the notches of commutation nor harmonics
+    % or unequal phases move the angle. With L_mains = 0 it counts from the
+    % fundamental of its own voltages, which lags behind the mains under load.
+    %
+    % Assumptions: the coils that limit the commutation are outside, such as those of
+    % the mains or of a transformer. Each thyristor has its signal for a third of a
+    % period, so that a current with gaps can start again.
+    % Equations: those of six thyristors, v = V_T0 + r_T i while one conducts. For a
+    % steady current I and the effective voltage V between two phases, without
+    % losses, v = 3 sqrt(2)/pi V cos(alpha) - 3 w L_mains I/pi on average, and the
+    % overlap mu follows from cos(alpha) - cos(alpha + mu) = 2 w L_mains I/(sqrt(2) V),
+    % as long as it is below 60 degrees.
+    % Energy: stores none; what the thyristors lose is heat that leaves through H.
+    % Limits: the phases must follow each other in the order 1, 2, 3. If
+    % alpha + mu leaves less than w t_q up to 180 degrees, the commutation of an
+    % inverter fails, as in reality: a thyristor goes on conducting, and the direct
+    % voltage changes its sign. After a sudden change of the mains the angle is right
+    % again after at most 4/3 of a period. More than 180 degrees count as 180.
+    % The default values are typical of a module for 300 A at mains of 400 V.
+
+    parameters
+        frequency = {50, 'Hz'};   % Nominal frequency of the mains
+        L_mains = {0, 'H'};       % Inductance between the mains and the bridge in each phase, for the angle only
+        R_mains = {0, 'Ohm'};     % Resistance between them, for the angle only
+        V_T0 = {0.85, 'V'};       % Voltage at which a thyristor begins to conduct
+        r_T = {1, 'mOhm'};        % Resistance of a conducting thyristor
+        t_q = {150, 'us'};        % Time without forward voltage that a thyristor needs after its current has ended
+        G_off = {3e-5, '1/Ohm'};  % Conductance of a blocking thyristor
+    end
+
+    nodes
+        a = foundation.electrical.three_phase;  % ~:left
+        p = foundation.electrical.electrical;   % +:right
+        n = foundation.electrical.electrical;   % -:right
+        H = foundation.thermal.thermal;         % H:bottom
+    end
+
+    inputs
+        alpha = {0, 'deg'};  % alpha:top
+    end
+
+    components
+        mains = electrical.converters.mains_follower(frequency = frequency, L = L_mains, R = R_mains);      % at(1, 1)
+        upper_1 = electrical.converters.thyristor_valve(V_T0 = V_T0, r_T = r_T, t_q = t_q, G_off = G_off);  % at(2, 1)
+        upper_2 = electrical.converters.thyristor_valve(V_T0 = V_T0, r_T = r_T, t_q = t_q, G_off = G_off);  % at(3, 1)
+        upper_3 = electrical.converters.thyristor_valve(V_T0 = V_T0, r_T = r_T, t_q = t_q, G_off = G_off);  % at(4, 1)
+        lower_1 = electrical.converters.thyristor_valve(V_T0 = V_T0, r_T = r_T, t_q = t_q, G_off = G_off);  % at(2, 2)
+        lower_2 = electrical.converters.thyristor_valve(V_T0 = V_T0, r_T = r_T, t_q = t_q, G_off = G_off);  % at(3, 2)
+        lower_3 = electrical.converters.thyristor_valve(V_T0 = V_T0, r_T = r_T, t_q = t_q, G_off = G_off);  % at(4, 2)
+    end
+
+    connections
+        connect(a, mains.p);
+        connect(alpha, mains.alpha);
+        connect(mains.a, upper_1.p, lower_1.n);
+        connect(mains.b, upper_2.p, lower_2.n);
+        connect(mains.c, upper_3.p, lower_3.n);
+        connect(p, upper_1.n, upper_2.n, upper_3.n);
+        connect(n, lower_1.p, lower_2.p, lower_3.p);
+        connect(H, upper_1.H, upper_2.H, upper_3.H, lower_1.H, lower_2.H, lower_3.H);
+    end
+    connections
+        connect(mains.g_1, upper_1.g);
+        connect(mains.g_2, lower_3.g);
+        connect(mains.g_3, upper_2.g);
+        connect(mains.g_4, lower_1.g);
+        connect(mains.g_5, upper_3.g);
+        connect(mains.g_6, lower_2.g);
+    end
+end

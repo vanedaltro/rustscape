@@ -1,0 +1,78 @@
+component twelve_pulse_bridge
+    % Thyristor bridge with twelve pulses
+    % Two bridges with six pulses in series, each with a transformer of its own. The
+    % windings of both transformers are in delta on the side of the mains. On the
+    % other side one is in star and one in delta, so that the voltages of the bridges
+    % are 30 degrees apart. The direct voltages add up, and the harmonics 5, 7, 17, 19
+    % and so on of the currents from the mains cancel. 11, 13, 23, 25 and so on stay.
+    %
+    % Assumptions: those of thyristor_bridge and of electrical.networks.transformer.
+    % Both bridges get the same angle alpha and follow the mains each by itself. They
+    % know the leakage of their transformer, so alpha counts from the moment at which
+    % a diode would take over without any current. L_mains tells them what lies between
+    % the mains and a; as both bridges flow through it, it counts twice for each.
+    % Equations: those of two bridges, each with the effective voltage V = V_2/tap
+    % between two phases and the inductance L = x_k V_2^2/(2 pi frequency S_n). For a
+    % steady current I, without other losses and with L_mains = 0,
+    % v = 2 (3 sqrt(2)/pi V cos(alpha) - 3 w L I/pi) on average.
+    % Energy: stores the fields of the transformers. Their losses are heat that stays
+    % in them, and those of the thyristors leave through H.
+    % Limits: those of both parts. With i_0 above 0, the currents that magnetise the
+    % transformers need many periods after the start to become steady. The neutral
+    % point of the star is not connected, so the side of the direct voltage has no
+    % connection to the ground of the mains. Connect one point of it to ground.
+    % The default values are typical of a drive for 300 A at mains of 10 kV.
+
+    parameters
+        S_n = {200, 'kVA'};       % Nominal apparent power of each transformer
+        V_1 = {10, 'kV'};         % Nominal voltage of the mains between phases, effective value
+        V_2 = {400, 'V'};         % Nominal voltage of each bridge between phases, effective value
+        frequency = {50, 'Hz'};   % Nominal frequency of the mains
+        r_k = 0.01;               % Resistance of each transformer in the test with short circuit, as a share of V^2/S_n
+        x_k = 0.06;               % Reactance in this test, as a share
+        p_0 = 0.0015;             % Losses of each transformer without load, as a share of S_n
+        i_0 = 0.005;              % Current without load, as a share of the nominal one
+        tap = 1;                  % Turns of the first windings, as a share of the nominal ones
+        L_mains = {0, 'H'};       % Inductance between the mains and a in each phase, for the angle only
+        R_mains = {0, 'Ohm'};     % Resistance between them, for the angle only
+        V_T0 = {0.85, 'V'};       % Voltage at which a thyristor begins to conduct
+        r_T = {1, 'mOhm'};        % Resistance of a conducting thyristor
+        t_q = {150, 'us'};        % Time without forward voltage that a thyristor needs after its current has ended
+        G_off = {3e-5, '1/Ohm'};  % Conductance of a blocking thyristor
+    end
+
+    parameters(Access = protected)
+        share = (V_2 / (tap * V_1))^2;  % Turns an impedance on the side of the mains into one of a bridge
+        L_2 = x_k * V_2^2 / S_n / (2 * pi * frequency) + 2 * share * L_mains;
+        R_2 = r_k * V_2^2 / S_n + 2 * share * R_mains;
+    end
+
+    nodes
+        a = foundation.electrical.three_phase;  % ~:left
+        p = foundation.electrical.electrical;   % +:right
+        n = foundation.electrical.electrical;   % -:right
+        H = foundation.thermal.thermal;         % H:bottom
+    end
+
+    inputs
+        alpha = {0, 'deg'};  % alpha:top
+    end
+
+    components
+        to_star = electrical.networks.transformer(S_n = S_n, V_1 = V_1, V_2 = V_2, frequency = frequency, r_k = r_k, x_k = x_k, p_0 = p_0, i_0 = i_0, tap = tap, connection_1 = electrical.networks.winding.delta, connection_2 = electrical.networks.winding.star);    % at(1, 1)
+        to_delta = electrical.networks.transformer(S_n = S_n, V_1 = V_1, V_2 = V_2, frequency = frequency, r_k = r_k, x_k = x_k, p_0 = p_0, i_0 = i_0, tap = tap, connection_1 = electrical.networks.winding.delta, connection_2 = electrical.networks.winding.delta);  % at(1, 2)
+        upper = electrical.converters.thyristor_bridge(frequency = frequency, L_mains = L_2, R_mains = R_2, V_T0 = V_T0, r_T = r_T, t_q = t_q, G_off = G_off);                                                                                                          % at(2, 1)
+        lower = electrical.converters.thyristor_bridge(frequency = frequency, L_mains = L_2, R_mains = R_2, V_T0 = V_T0, r_T = r_T, t_q = t_q, G_off = G_off);                                                                                                          % at(2, 2)
+    end
+
+    connections
+        connect(alpha, upper.alpha, lower.alpha);
+        connect(a, to_star.p, to_delta.p);
+        connect(to_star.s, upper.a);
+        connect(to_delta.s, lower.a);
+        connect(p, upper.p);
+        connect(upper.n, lower.p);
+        connect(lower.n, n);
+        connect(H, upper.H, lower.H);
+    end
+end

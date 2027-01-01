@@ -1,0 +1,38 @@
+import foundation.electrical.elements.*;
+import foundation.electrical.sources.three_phase_voltage;
+import foundation.thermal.sources.constant_temperature;
+
+component thyristor_rectifier
+    % Rectifier with thyristors
+    % Mains of 400 V behind 0.2 mH feed the winding of a magnet through a bridge that fires at
+    % 45 degrees. Without losses the mean voltage is 3 sqrt(2)/pi 400 V cos(45 degrees) = 382 V.
+    % The commutation costs 3 w L I/pi = 60 mOhm I, and the thyristors take 1.7 V + 2 mOhm I. With
+    % the 2 Ohm of the winding, the current is 380.3 V/2.062 Ohm = 184.4 A on average.
+    %
+    % Run: 0.1 s
+    % Expect: mean.O = 184.5 A
+    components
+        source = three_phase_voltage(amp = {326.6, 'V'});
+        mains = electrical.networks.line(len = {1, 'km'}, R = {0, 'Ohm/km'}, R_0 = {0, 'Ohm/km'}, X = {0.0628, 'Ohm/km'}, B = {0, '1/(Ohm*km)'});
+        angle = foundation.signal.sources.constant(c = {45, 'deg'});
+        bridge = electrical.converters.thyristor_bridge(L_mains = {0.2, 'mH'});
+        winding = inductor(l = {20, 'mH'}, i_L = {value = {0, 'A'}, priority = priority.high});
+        copper = resistor(R = {2, 'Ohm'});
+        meter = foundation.electrical.sensors.current;
+        mean = foundation.signal.periodic_operators.average;
+        housing = constant_temperature(T0 = {25, 'degC'});
+    end
+    connections
+        connect(source.p, mains.p);
+        connect(source.n, *);
+        connect(mains.n, bridge.a);
+        connect(angle.y, bridge.alpha);
+        connect(bridge.p, meter.p);
+        connect(meter.I, mean.I);
+        connect(meter.n, winding.p);
+        connect(winding.n, copper.p);
+        connect(copper.n, bridge.n);
+        connect(bridge.H, housing.B);
+        connect(housing.A, *);
+    end
+end
