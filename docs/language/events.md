@@ -206,11 +206,7 @@ end
 
 The condition must be false after the change. With `height < {0, 'm'}` alone, the ball would hit again and again at one moment, and the run would stop at the limit for events. The message names the transition.
 
-The bounces follow each other faster and faster, infinitely many of them before about 1.8 s. This model has no mode for a ball at rest, so a run must end before that:
-
-```text
-rustscape run bouncer.scape --stop 1.5
-```
+The bounces follow each other faster and faster, infinitely many of them before about 1.8 s. This model has no mode for a ball at rest, so a run must end before that, as with `rustscape run bouncer.scape --stop 1.5`.
 
 A longer run, also one with the usual 10 s, stops at about 1.8 s with the error `never-settles`.
 
