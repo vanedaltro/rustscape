@@ -4,7 +4,9 @@ The package `rustscape` loads or builds models, runs them, and gives the results
 
 It needs CPython 3.11 or later and NumPy. One wheel for each platform serves all versions, because it uses the stable interface of Python. The build of Python without a global lock is not supported yet.
 
-The package is not published yet, so [build it](#build-it) first.
+```sh
+pip install rustscape
+```
 
 The examples on this page belong together, and a test runs them. [A tutorial as a notebook](../tutorial/notebook.md) goes from a model to its best design.
 

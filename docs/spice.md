@@ -191,7 +191,7 @@ end
 - Node 0 is the reference of the model, as in SPICE. So a model with such a part may need no other one.
 - The rest of the netlist, with its analyses and its initial values, does not count. Waveforms follow the time of the model. A waveform whose missing values would depend on `.tran` is the error `missing-value`.
 - `rustscape check` finds mistakes in these netlists too. A file without `.subckt`, `.macro`, `.include` or `.lib` is not looked at.
-- `--dialect`, or `Project::set_dialect`, says for which program all netlists of a project were written.
+- `--dialect`, or `Project::set_dialect`, says for which program all netlists of a project were written. [Not every command](command-line.md) has this option; those without it read netlists in the dialect of ngspice.
 - A netlist can include files from its own directory and from the directories of the project and its libraries.
 
 `crates/rustscape/tests/netlists/drive` has the complete loop: a bipolar amplifier as controller of a motor.

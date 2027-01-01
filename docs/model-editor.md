@@ -108,7 +108,7 @@ The answer begins with the values and the interval of each. If the measurement d
 
 The question belongs to the model, as that for the best design: the browser keeps it, and a file that you save becomes a `.zip` with it. The tables are in neither. After a reload, the editor names those that you have to open again, and a pasted table can be saved as a file. A link has neither the question nor the table.
 
-The editor takes tables with up to 16 MB, shows the first 40 columns, and fits up to 100,000 measured values. For more, save the question and use the command, which has no such limits. The probability of the intervals is always 95 % here, and a fit uses the tolerances and the method from **Settings**. It uses no faults of parts that you have chosen.
+The editor takes tables with up to 16 MB in total, shows the first 40 columns of each, and fits up to 100,000 measured values. For more, save the question and use the command, which has no such limits. The probability of the intervals is always 95 % here, and a fit uses the tolerances and the method from **Settings**. It uses no faults of parts that you have chosen.
 
 ## Tests
 
@@ -208,7 +208,7 @@ In the diagram, the wheel moves the view, and with Ctrl it zooms. Dragging with 
 
 The menu **File** opens and saves models. A model of one component is a file that ends in `.scape`. One with components of your own, such as copies of parts, with CAD files, with [tests](#tests) or with a question for the best design or a fit is a `.zip` with all of them. You can also drop files on the page. **Examples** has models of each field, among them a [robot arm from a CAD file](cad.md#a-robot-to-begin-with). Results can be saved as comma-separated values.
 
-A browser keeps the last work of each tab by itself, so it is there again after a reload or a crash; the menu **File** lists earlier work. This is no replacement for a file: when the storage of the browser is full, the oldest work goes first, and deleting the data of the site deletes all of it. The program for the desktop does not keep anything by itself, but asks before it closes.
+A browser keeps the last work of each tab by itself, so it is there again after a reload or a crash; the menu **File** lists earlier work. This is no replacement for a file: the browser keeps at most 20 earlier works, and fewer when its storage is full. Copies of a newer work go first, then works that are in a file or were never changed, then the oldest. Deleting the data of the site deletes all of it. The program for the desktop does not keep anything by itself, but asks before it closes.
 
 A **link** contains the whole model with its settings, so whoever has the link has the model. A model with more than 32,000 letters in its link needs a file.
 
@@ -220,7 +220,7 @@ The program for the desktop contains the engine and all packages, and needs no n
 
 ## Browsers, phones and screen readers
 
-The page needs WebGPU or WebGL 2, which current versions of Chrome, Firefox and Safari have. It loads about 5 MB for the editor and 3 MB for the engine, and only when you open it; no other page of the site loads any of it. The search for the best design and models with [bodies in water](multibody.md#bodies-in-water) need a larger engine with another 3 MB, which is loaded when you first open **Best design** or such a model. Questions about [radio circuits](#radio-circuits) have an engine of their own, also with 3 MB, which is loaded with the first **Compute** or the first wave for an input, and so do questions about [why a curve does something](#why-a-curve-does-that) and [fits to measurements](#fit-to-measurements). [Tests](#tests) use that for questions about a curve.
+The page needs WebGPU or WebGL 2, which current versions of Chrome, Firefox and Safari have. It loads about 5 MB for the editor and 3 MB for the engine, and only when you open it. Of the other pages of the site, only the one that runs models loads the engine too, and none loads the editor. The search for the best design and models with [bodies in water](multibody.md#bodies-in-water) need a larger engine with another 3 MB, which is loaded when you first open **Best design** or such a model. Questions about [radio circuits](#radio-circuits) have an engine of their own, also with 3 MB, which is loaded with the first **Compute** or the first wave for an input, and so do questions about [why a curve does something](#why-a-curve-does-that) and [fits to measurements](#fit-to-measurements). [Tests](#tests) use that for questions about a curve.
 
 It is made for a computer with a mouse or a touchpad. On a phone, and in a window narrower than 700 pixels, it loads nothing large at first: it says that it needs more room, and offers the page with the text editor. You can still open it there. Of touch, only the questions about [a curve](#why-a-curve-does-that) were tried.
 
@@ -228,7 +228,7 @@ The editor draws everything itself, so screen readers find little in it. The pag
 
 ## On the desktop
 
-There is no release yet. In a copy of the repository, with [Rust](https://rustup.rs), this opens the editor:
+The [release](install.md) has the program for Linux, for Windows and for Macs with Apple processors, in files that begin with `rustscape-editor-`. Unpack yours and open the program. To build it in a copy of the repository, with [Rust](https://rustup.rs), this opens the editor:
 
 ```sh
 just model-editor
@@ -265,6 +265,6 @@ A workflow of the project builds the program for Linux, macOS and Windows, and l
 - Inputs cannot be changed during a run that is compared with one with faults.
 - One CAD file may have 32 MB, and all files that you open at once 48 MB. A file can also need more memory than the engine may have; a message says so, and the model stays as it is.
 - Shapes for contact cannot be chosen from parts of CAD files here, only in the text.
-- In a browser, a run ends early when it has used the memory that it may have, 512 MB with the engine.
+- In a browser, a run ends early, with its results so far, when the engine uses more than 256 MB, which is half of the memory that it can have. The program for the desktop ends a run when its results need more than 1 GiB. Recording less often needs less.
 - A text with a mistake has no new diagram. The last good one stays visible, and cannot be changed until the text is right again.
 - Block diagrams of other products cannot be read or written.

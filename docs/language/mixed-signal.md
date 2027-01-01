@@ -41,7 +41,7 @@ A file whose name ends in `.vams` can have both parts. Further files come with `
 | `--connect-rules NAME` | Chooses among several `connectrules` |
 | `--discipline-resolution basic\|detailed` | Where converters stand, see [disciplines](#disciplines) |
 
-What the program displays goes to standard error, since the table goes to standard output. `$dumpfile` has no effect; use `--waves`. A run ends at `--stop` or with `$finish`.
+What the program displays goes to standard error, since the table goes to standard output. Without `--waves`, `$dumpfile` and `$dumpvars` decide about the waveforms, as in [digital Verilog](verilog.md): they write a `.vcd` or `.fst` file in the current directory or below it. With `--waves` they have no effect. A run ends at `--stop` or with `$finish`.
 
 In Rust, `Project::mixed` of the module `session` builds such a program, and `MixedModel::simulate` runs it. C, C++, Python and Lua have [the same operations](../bindings.md#digital-and-analog-parts).
 

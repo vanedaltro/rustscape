@@ -28,7 +28,7 @@ Every language meets at the equation model. Components from different languages 
 | `rustscape-ir` | Equation model, networks, builder | units |
 | `rustscape-compile` | Structural analysis and simplification | ir |
 | `rustscape-solve` | Initialisation, integration, events | compile |
-| `rustscape-lang` | Scape and `.ssc`; `model::Project` turns files into models | ir, units |
+| `rustscape-lang` | Scape and `.ssc`; `model::Project` turns files into models; the foundation library with its tables of fluid properties | ir, units |
 | `rustscape-vams` | Verilog-A, Verilog-AMS and digital Verilog | units, ir, digital |
 | `rustscape-digital` | Digital event engine, waveform files | ir |
 | `rustscape-jit` | Native output | compile |
@@ -37,16 +37,15 @@ Every language meets at the equation model. Components from different languages 
 | `rustscape-periodic` | [States that repeat](periodic.md) by harmonic balance: brings equations into the form that the solver of Ohmic takes. Only with the feature `periodic` of the facade, which the command line and the bindings have by default, and in the pages only in [the engine for radio circuits](#the-engines-of-the-pages) | units, ir, compile, solve, analysis |
 | `rustscape-realtime` | Steps with a fixed cost as plain data, splitting into parts, recommended settings | ir, compile, solve |
 | `rustscape-codegen-c` | C source for these steps | ir, compile, realtime |
-| `rustscape-multibody` | [Three-dimensional mechanics](multibody.md) of rigid bodies and beams, robots in URDF, motions as glTF | units, ir |
+| `rustscape-multibody` | [Three-dimensional mechanics](multibody.md) of rigid bodies and beams, robots in URDF, motions as glTF | units, ir, waves |
 | `rustscape-step` | [Parts from CAD files](cad.md): solids of STEP files with mass, triangles and frames, assemblies as mechanisms in Scape, and the words of mechanisms with parts of STEP files | ir, lang, multibody |
 | `rustscape-waves` | [Bodies in water waves](water.md): coefficients from files of other programs and their checks, the memory of the water as equations, waves | ir |
 | `rustscape-rf` | [Radio circuits](radio.md): networks with waves at their ports, noise parameters, Touchstone files, passive models of them | ir, solve, analysis |
-| `rustscape-media` | Fluid properties | ir |
-| `rustscape-fmi` | FMI units: export, what the library in a unit does, and import with the feature `import` | units, ir, compile, solve, analysis, lang |
+| `rustscape-fmi` | FMI units: export, what the library in a unit does, and import with the feature `import`; with isolation, each imported unit runs in a process of its own | units, ir, compile, solve, analysis, lang |
 | `rustscape-fmu` | The C functions of that library (not published) | fmi |
 | `rustscape-spice` | [SPICE netlists](spice.md) as components; `session` runs them, and gives their subcircuits to `rustscape-lang` through its trait `Supplier` | ir |
 | `rustscape-osdi` | [Compiled compact models](osdi.md) with the interface OSDI as components; the only crate besides `rustscape-fmi` that loads native libraries into the engine | units, ir, solve |
-| `rustscape-pkg` | Manifest, versions, lock file and sources of packages; the only crate that starts programs (`git`, `curl`) | ir |
+| `rustscape-pkg` | Manifest, versions, lock file and sources of packages; starts `git` and `curl` | ir |
 | `rustscape-diagram` | Block diagrams of components as pictures, and changes of models through them | ir, lang |
 | `rustscape-docs` | Reference pages of packages and the catalogue of components | ir, lang, diagram, compile, solve |
 | `rustscape` | Public facade; `session` is the interface with few types that the command line and all bindings use | all engine crates |

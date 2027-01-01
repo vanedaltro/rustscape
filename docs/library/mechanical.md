@@ -5,6 +5,7 @@
 Motion along a line and around an axis.
 
 - A force or torque is positive if it acts from the first port, `R`, to the second, `C`. The velocity or speed is that of `R` relative to `C`. Their product is therefore the power that flows *into* the part.
+- The force and torque sources are the exception: a positive value acts from `C` on `R` and pushes or turns `R` forward, and their velocity or speed is that of `C` relative to `R`. The product is still the power into the part.
 
 ## `foundation.mechanical.mechanisms`
 
@@ -251,7 +252,7 @@ Example: [A motor that drives a brake through a gear box](#a-motor-that-drives-a
 
 **Rotational spring that splits a network.** An elastic shaft between two parts of a drive. It separates the parts of a network on its two sides: what one side does reaches the other a time \`delay\_time\` later, so that both can be computed separately, each with its own steps.
 
-**Assumptions:** it is a line in which waves travel, so that it also has a small moment of inertia 4\*spr\_rate\*delay\_time^2. That is the error of this coupler. It grows with the square of \`delay\_time\`, never adds energy, and shows as \`gap\`, the torque that is on its way: without the error, what enters at one end would leave at the other at once. If it exceeds \`limit\`, the run stops.
+**Assumptions:** it is a line in which waves travel, so that it also has a small moment of inertia 4\*spr\_rate\*delay\_time^2. That is the error of this coupler. It grows with the square of \`delay\_time\`, never adds energy, and shows as \`gap\_R\` and \`gap\_C\`, one for each port: the torque that is on its way. Without the error, what enters at one end would leave at the other at once. If one of them exceeds \`limit\`, the run stops.
 
 **Equations:** w1 - z\*t1 = s1 and delay\_time\*der(s1) = w2(t - delay\_time) + z\*t2(t - delay\_time) - s1, and the same with 1 and 2 exchanged, where z = 1/(2\*spr\_rate\*delay\_time). The lag of s1 is half of the way of a wave, and smooths jumps so that they do not go to and fro. Energy: what is under way in the waves. Energy accounts cannot tell how much of it is stored, and call it unresolved.
 
@@ -675,7 +676,7 @@ Example: [Two rods that are pulled at given velocities](#two-rods-that-are-pulle
 
 **Translational spring that splits a network.** An elastic rod between two parts of a machine. It separates the parts of a network on its two sides: what one side does reaches the other a time \`delay\_time\` later, so that both can be computed separately, each with its own steps.
 
-**Assumptions:** it is a line in which waves travel, so that it also has a small mass 4\*spr\_rate\*delay\_time^2. That is the error of this coupler. It grows with the square of \`delay\_time\`, never adds energy, and shows as \`gap\`, the force that is on its way: without the error, what enters at one end would leave at the other at once. If it exceeds \`limit\`, the run stops.
+**Assumptions:** it is a line in which waves travel, so that it also has a small mass 4\*spr\_rate\*delay\_time^2. That is the error of this coupler. It grows with the square of \`delay\_time\`, never adds energy, and shows as \`gap\_R\` and \`gap\_C\`, one for each port: the force that is on its way. Without the error, what enters at one end would leave at the other at once. If one of them exceeds \`limit\`, the run stops.
 
 **Equations:** v1 - z\*f1 = s1 and delay\_time\*der(s1) = v2(t - delay\_time) + z\*f2(t - delay\_time) - s1, and the same with 1 and 2 exchanged, where z = 1/(2\*spr\_rate\*delay\_time). The lag of s1 is half of the way of a wave, and smooths jumps so that they do not go to and fro. Energy: what is under way in the waves. Energy accounts cannot tell how much of it is stored, and call it unresolved.
 

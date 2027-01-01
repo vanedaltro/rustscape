@@ -185,7 +185,7 @@ Example: [A heated room behind a wall](#a-heated-room-behind-a-wall)
 
 **Thermal mass that splits a network.** A body that becomes warmer as heat flows into it. It separates the parts of a network at its two ports: what one side does reaches the other a time \`delay\_time\` later, so that both can be computed separately, each with its own steps.
 
-**Assumptions:** it is a line in which waves travel, so that it also has an inertia of the heat flow 4\*delay\_time^2/(mass\*sp\_heat). That is the error of this coupler. It grows with the square of \`delay\_time\`, never adds energy, and shows as \`gap\`, the difference between the temperature of one port now and that of the other a time \`delay\_time\` ago. Without the error, both would be equal. If it exceeds \`limit\`, the run stops.
+**Assumptions:** it is a line in which waves travel, so that it also has an inertia of the heat flow 4\*delay\_time^2/(mass\*sp\_heat). That is the error of this coupler. It grows with the square of \`delay\_time\`, never adds energy, and shows as \`gap\_A\` and \`gap\_B\`, one for each port: the difference between the temperature of this port now and that of the other a time \`delay\_time\` ago. Without the error, both would be equal. If one of them exceeds \`limit\`, the run stops.
 
 **Equations:** T1 - z\*Q1 = s1 and delay\_time\*der(s1) = T2(t - delay\_time) + z\*Q2(t - delay\_time) - s1, and the same with 1 and 2 exchanged, where z = 2\*delay\_time/(mass\*sp\_heat). The lag of s1 is half of the way of a wave, and smooths jumps so that they do not go to and fro. Heat: becomes warmer by mass\*sp\_heat\*der(T), and loses nothing.
 

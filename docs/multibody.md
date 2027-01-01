@@ -34,7 +34,7 @@ end
 In a file `arm.scape`, this runs, is checked, formatted, drawn and documented as every component:
 
 ```text
-rustscape run arm.scape --set length=0.6 --stop "2 s"
+rustscape run arm.scape --set "length=0.6 m" --stop "2 s"
 rustscape check arm.scape
 rustscape diagram arm.scape
 ```
@@ -98,7 +98,7 @@ Everything is in SI units, and gravity is 9.80665 m/s^2 against z unless `set_gr
 | `fixed` | 0 | |
 | `revolute` | 1 | Angle in rad |
 | `prismatic` | 1 | Distance in m |
-| `cylindrical` | 2 | Angle, distance |
+| `cylindrical` | 2 | Distance, angle |
 | `universal` | 2 | Two angles |
 | `planar` | 3 | Two distances, angle |
 | `spherical` | 3 | Quaternion with the scalar first |
@@ -184,7 +184,7 @@ In general, use at least three sections for half a wave of the fastest vibration
 
 ### Damping, and long runs
 
-`damping` is a time: a vibration with the angular frequency `w` in rad/s has the damping ratio `damping * w / 2`. From a measured ratio of the first vibration, it is twice the ratio divided by `w`. Fast vibrations are therefore damped more. If it is left out, bending, twist and stretch each get one that is just large enough to suppress waves as short as two sections, which no result needs. A beam with 10 sections that is held at one end then has 0.4% at its first bending vibration, and one with 20 sections 0.1%. Its first vibrations of twist and stretch have 5% and 2.5%, so give a value if you want to see these ring. If only slow bending matters, a larger value such as `{1, 'ms'}` can make a run several times faster.
+`damping` is a time: a vibration with the angular frequency `w` in rad/s has the damping ratio `damping * w / 2`. From a measured ratio of the first vibration, it is twice the ratio divided by `w`. Fast vibrations are therefore damped more. If it is left out, bending, twist and stretch each get one that is just large enough to suppress waves as short as two sections, which no result needs. A beam with 10 sections that is held at one end then has 0.4% at its first bending vibration, and one with 20 sections 0.1%. Its first vibrations of twist and stretch both have 5% with 10 sections and 2.5% with 20, so give a value if you want to see these ring. If only slow bending matters, a larger value such as `{1, 'ms'}` can make a run several times faster.
 
 With `damping = {0, 's'}` a beam keeps its energy, but its shortest waves go on for ever, and a run has to follow them: a steel rod can then need hundreds of thousands of steps for a second. Use this only for soft beams or short times. Relative tolerances of 1e-4 to 1e-6 suit beams.
 
@@ -461,7 +461,7 @@ In Rust, C, C++, Python and Lua, `add_robot` of a project does the same: the fir
 | Links, inertias, all kinds of joints, `mimic` | Read |
 | `limit` | Stops for the position. Effort and velocity are in `Robot::drives`, but nothing enforces them |
 | `dynamics` | Damping and friction |
-| Boxes, spheres, cylinders | Shown, and used for contact with the ground |
+| Boxes, spheres, cylinders | Shown. They touch the ground, the plane z = 0, only if `Import::ground` is set in Rust, with `add_robot_with` or `Robot::open`. With `--robot` and `add_robot`, nothing touches |
 | Meshes | The same, if a folder with their files is given |
 | Transmissions, extensions for other programs | Left out, with a warning that names them |
 

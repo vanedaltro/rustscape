@@ -6,13 +6,13 @@ It needs a C11 compiler. Rust is needed only to build the library.
 
 ## Install
 
-There is no release yet, so build it in a copy of the repository:
+Unpack the file `rustscape-c-` of the [release](../install.md) for your system. Or build it in a copy of the repository:
 
 ```sh
 just c-install /opt/rustscape
 ```
 
-This builds the library and writes headers, a shared and a static library, a CMake package and a file for `pkg-config` below the given directory, which can be moved later. With CMake:
+Both give a directory with headers, a shared and a static library, a CMake package and a file for `pkg-config`, which can be moved. It is called `/opt/rustscape` here. With CMake:
 
 ```cmake
 find_package(rustscape REQUIRED)    # with -DCMAKE_PREFIX_PATH=/opt/rustscape
@@ -739,7 +739,7 @@ pin 1 has 1 at 1.693 ms
 
 ## Netlists, robots and simulation units
 
-`rustscape_netlist_open` reads a [SPICE netlist](../spice.md), which says itself what to compute. `rustscape_netlist_run` makes a `rustscape_table` for an operating point, a sweep or a frequency response, and results for an analysis over time, which `rustscape_netlist_simulate` can also go through in steps.
+`rustscape_netlist_open` reads a [SPICE netlist](../spice.md), which says itself what to compute. `rustscape_netlist_run` makes a `rustscape_table` for an operating point, a sweep or a frequency response. An analysis over time needs `rustscape_netlist_simulate`, which gives a simulation.
 
 `rustscape_project_add_robot` adds a robot from a file, `rustscape_project_add_robot_with_meshes` also its meshes, and `rustscape_simulation_save_view` writes [a page that shows the motion](../multibody.md#a-page-with-the-motion). `rustscape_project_set_simulator_value` answers programs in Verilog-A, and `rustscape_project_set_dialect` says how to read netlists. `rustscape_project_add_unit` uses a simulation unit, in a process of its own if `isolate` is 1, and `rustscape_model_export_unit` writes one. [bindings.md](../bindings.md#simulation-units) has all options.
 

@@ -2,7 +2,7 @@
 
 This tutorial builds three models: a circuit from ready parts, a charger with a component of its own and an event, and a cup of tea in a domain that does not exist yet. It takes about half an hour.
 
-Install the `rustscape` command first, from its [source](../install.md#from-the-source), and work in a copy of this directory, which contains all the files. Lines with `$` are what you type. The numbers shown here are rounded, and `...` stands for lines left out.
+[Install](../install.md) the `rustscape` command first, and work in a copy of this directory, which contains all the files. Lines with `$` are what you type. The numbers shown here are rounded, and `...` stands for lines left out.
 
 ## 1. A circuit
 

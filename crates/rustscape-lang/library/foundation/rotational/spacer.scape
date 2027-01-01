@@ -1,6 +1,6 @@
 component spacer < foundation.rotational.branch(theta_rel.priority = priority.high)
 % Rotational spacer
-% A rigid part that keeps two points at a fixed distance.
+% A rigid part that keeps a fixed angle between its two ends.
 %
 % Assumptions: the part is rigid and has no mass.
 % Equations: theta_rel keeps its value from the start, so both ends move together.

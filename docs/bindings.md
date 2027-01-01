@@ -137,7 +137,7 @@ The answer is an `Explanation` with the fields that [the command line writes as 
 | Simulation | `start_fault(name)`, `end_fault(name)` | For faults that were chosen with `from = call`, from the present time on |
 | | `fault_changes` | What began and ended: the fault, the time, and whether it began |
 
-A study has these options besides those for [compiling](#compiling) and [running](#running):
+A study has the options below besides those for [compiling](#compiling) and [running](#running). Rust, C and C++ take all of those. Python and Lua take only `input_derivatives`, `phasor`, `rotating`, `stop`, `rtol`, `atol`, `method`, `max_step`, `conserve_impulses` and `record`, and Lua also `without`.
 
 | Option | Default | Meaning |
 |---|---|---|
@@ -204,12 +204,12 @@ A [SPICE netlist](spice.md) says itself what to compute, so it is not a project.
 |---|---|---|
 | | `Netlist(path, options)`, `from_text(name, text, options)` | Reads a netlist. Options: `dialect`, `libraries` (directories for included files) and `parameters` (other values for those of the circuit) |
 | Netlist | `title`, `warnings`, `analyses` | `analyses` has `op`, `dc`, `ac` or `tran` for each analysis. The others take the position in this list, which counts from 0, in Lua from 1 |
-| | `run(analysis, options)` | Gives a table for `op`, `dc` and `ac`, and results for `tran` |
+| | `run(analysis, options)` | Gives a table for `op`, `dc` and `ac`, and in Rust, Python and Lua results for `tran`. C and C++ use `simulate` for that |
 | | `simulate(analysis, options)` | A simulation for an analysis `tran`, to go through it in steps |
 | | `model(analysis)` | The circuit as a model |
 | Table | names of the columns, `column(name)`, `warnings`, `save(path)` | Columns of the same length. `save` writes `.csv` |
 
-The options are those of a [run](#running). The netlist decides about those that are not given, and always about the length.
+`simulate` takes the options of a [run](#running) except `stop`, since the netlist always decides about the length. It also decides about options that are not given. For `op`, `dc` and `ac`, only `rtol`, `atol`, `record` and `without` count; in Python, `run` has only these.
 
 ### Radio circuits
 
@@ -230,7 +230,7 @@ The options are those of a [run](#running). The netlist decides about those that
 | | `kind`, `width`, `gap`, `conductors`, `open_end` | |
 | | `waves(frequency)`, `warnings(lowest, highest)` | Impedance, effective permittivity, losses and wavelength of each wave; where a formula is used outside of its range |
 | | `network(length, frequencies, references)` | The S-parameters of a piece |
-| | `over_time(name, length, highest, options)` | A component of a piece. Options: `at`, the frequency whose values count, `error` (0.001), `poles` (30) |
+| | `over_time(name, length, highest, options)` | A component of a piece. Options: `at`, the frequency whose values count, `error` (0.001), `poles` (30). Outside of Python, `highest` is one of the options and has to be given, in Lua `line:over_time("piece", 0.03, { highest = 10e9 })` |
 
 ### States that repeat
 
@@ -328,7 +328,7 @@ Names, meanings and defaults are the same everywhere. Languages with keyword arg
 | `conserve_impulses` | false | Keep momentum and charge when states jump |
 | `energy` | false | Keep energy accounts |
 | `memory_limit` | none | Bytes that recorded values may use before older ones move to a file and can only be copied. The command line uses 256 MiB |
-| `threads` | 1 | How many threads compute the steps of a [large network](large-networks.md#threads) or its pieces. The results are the same. For all processors, give 0, or -1 in C, where 0 is the default |
+| `threads` | 1 | How many threads compute the steps of a [large network](large-networks.md#threads) or its pieces. The results are the same. For all processors, give 0, or -1 in C, where 0 is the default. In Python, `run_split` and `places_to_split` use all processors by default |
 
 `max_step` depends on `stop`, not on how a run is divided, so set `stop` to the length of the run even when a program advances in small parts.
 
@@ -391,7 +391,7 @@ A simulation is also the pattern for analyses. They make runs of their own, from
 | `sweep_with(design, function, options)` | What a function of the program returns for each sample. It gets a simulation with the values of the sample, which has not started |
 | `noise(output, frequencies, input)` | At the present point: the density of the noise at an output, the part of each source and, with an input, the density there that would cause it. Only programs in Verilog-A and compiled compact models have sources; parts of the library and of SPICE netlists have none, not even resistors |
 | `noise_total(output, lowest, highest)` | The noise between two frequencies: root of the mean square, and the part of each source |
-| `stimulated(output, analysis, frequencies)` | The oscillation that sources such as `ac_stim("ac", 1)` in Verilog-A cause together; `analysis` is `ac` if it is not given |
+| `stimulated(output, analysis, frequencies)` | The oscillation that sources such as `ac_stim("ac", 1)` in Verilog-A cause together. In Python and Lua, `stimulated(output, frequencies)` with the option `analysis`, which is `ac` if it is not given; in C, null stands for `ac` |
 | `logarithmic(lowest, highest, per_decade)` | A free function: frequencies in Hz that grow by a constant factor |
 | `sensitivities(outputs, parameters, times)` | Outputs and their derivatives |
 | `fit(measurements, unknowns, options)` | Parameters, deviations, intervals and residuals. Options: `evaluations` 100, `tolerance` 1e-8, `confidence` 0.95. A free function `fit` takes several simulations. In Python, `progress` is told how far it is and can end it; in Rust, `fit_with`. Warnings name parameters that hide each other, and differences that are not random. [`rustscape fit`](command-line.md#parameters-from-measurements) reads tables, which so far only Rust can do too, with `MeasuredTable` and `FitTexts` |
@@ -406,7 +406,7 @@ A sample of a sweep that fails has its own error, with the original one of a fun
 | On | Operation | Meaning |
 |---|---|---|
 | Simulation | `optimise(problem, options)` | Chooses values of inputs and adjustable parameters. The runs begin like this simulation |
-| Project | `optimise(component, problem, options)` | Makes adjustable what can be chosen, and builds a model for each choice of what cannot be, such as the size of an array. Such lists should be short. It also has the options for [compiling](#compiling) and [running](#running), and `overrides` |
+| Project | `optimise(component, problem, options)` | Makes adjustable what can be chosen, and builds a model for each choice of what cannot be, such as the size of an array. Such lists should be short. It also has `overrides` and the options for [compiling](#compiling) and [running](#running). Of these, Python and Lua take only `input_derivatives`, `phasor`, `rotating`, `stop`, `rtol`, `atol`, `method`, `max_step` and `conserve_impulses`, and Python also `record` |
 
 A problem consists of these. All numbers are in SI units.
 

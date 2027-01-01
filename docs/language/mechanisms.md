@@ -1068,7 +1068,7 @@ Holds a body with a line whose force follows from the distance to its anchor. Be
 | Result | Meaning |
 |---|---|
 | `energy` | What it stores |
-| `power` | What its damping takes from the body |
+| `power` | Always zero, as it has no damping |
 
 ### `mooring_line`
 

@@ -29,7 +29,7 @@ use crate::simulation::Simulation;
 ///     libraries: Directories from which files may be included, besides that of
 ///         the netlist.
 ///     parameters: Other values for parameters of the circuit, such as
-///         `{"r": "4k7"}`. `temp` is the temperature in degrees Celsius.
+///         `{"r": "4.7k"}`. `temp` is the temperature in degrees Celsius.
 #[pyclass(module = "rustscape", frozen)]
 pub struct Netlist(session::Netlist);
 

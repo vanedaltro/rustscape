@@ -77,7 +77,7 @@ Both are gone: the choice looks only at the rows that share a variable, or is no
 | pipes | 1,000 | 5.75 | 3.81 | 1.5 | 899 | 854 |
 | pipes | 2,000 | 13.0 | 8.48 | 1.5 | 1,878 | 1,646 |
 
-From 200 to 2,000 parts, ten times as many, a run takes 12 to 17 times as long. The memory also grows with the number of parts, about 0.6 to 1.6 MB for each, most of it for compiled equations and recorded values. `--record` and `--interval` reduce the latter.
+From 200 to 2,000 parts, ten times as many, a run takes 12 to 15 times as long. The memory also grows with the number of parts, about 0.6 to 1.6 MB for each, most of it for compiled equations and recorded values. `--record` and `--interval` reduce the latter.
 
 The table comes from `cargo bench -p rustscape --bench networks`, whose last column shows whether two runs recorded the same values.
 
@@ -125,7 +125,7 @@ $ rustscape run net.scape --stop 0.02 --interval 1e-4 --split -o net.csv
   piece 1: 4 unknowns, 1157 steps
   piece 2: 7 unknowns, 1153 steps
 largest error of each coupler, beside the tolerances of the solver
-  line: 3.930e-2 of 4.831e0 (0.814 %)
+  choke: 3.930e-2 of 4.831e0 (0.814 %)
 ```
 
 You choose the places; a model is never split unasked. Without `--split`, the same model with its couplers runs in one piece. `--split` needs `--interval`, because the pieces have steps of their own and agree only on given times. The threads compute the pieces, and their number does not change the results.
@@ -159,13 +159,13 @@ It does not pay for a uniform network, even a large one. Equal pieces gain only 
 
 ### Finding places
 
-`rustscape run --places` runs the model in one piece and looks for inductors and springs that are the only connection between two parts. It proposes a coupler with a delay for an error of about 1 %, and lists the gain and the error to expect. If nothing is to be gained, it says why:
+`rustscape run --places` runs the model in one piece and looks for inductors and springs that are the only connection between two parts. It proposes a coupler with a delay for an error of about 1 %, and lists the gain and the error to expect. If nothing is to be gained, it says why. Here `plain.scape` is the network from above with an ordinary inductor as `choke`:
 
 ```console
-$ rustscape run net.scape --stop 0.02 --places
+$ rustscape run plain.scape --stop 0.02 --places
 splitting this model gains nothing: with one thread, pieces only gain if one of them needs much shorter steps than a large rest, which this estimate cannot see
 places, each with its gain and error if it is the only one:
-  line: 0.03 times as fast, 45 % and 55 % of the network, error 4.7e-2 of 4.8e0 (1.0 %)
+  choke: 0.03 times as fast, 45 % and 55 % of the network, error 4.7e-2 of 4.8e0 (1.0 %)
     foundation.electrical.couplers.split_inductor(delay_time = 1.8e-5)
 A coupler has no losses; a resistance needs a component of its own.
 ```

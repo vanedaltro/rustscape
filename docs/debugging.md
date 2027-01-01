@@ -25,7 +25,7 @@ It names only the initial values that take part in the conflict, and the equatio
 | `undefined-value` | An equation has no value there, such as the logarithm of zero |
 | `hard-start` | No values were found, although nothing is known to conflict. An initial value near the solution can help |
 
-Models with too few or too many equations are not run at all; `rustscape check` explains those.
+Models with too few or too many equations are not run at all; the message of `run` explains why, and so does `rustscape check --model NAME`. Without `--model`, `check` does not count equations.
 
 ## Where the time goes
 
@@ -52,6 +52,8 @@ causes of events:
 | events | whose condition caused the event |
 
 The last row has what no component is to blame for, such as steps that `--max-step` or the end of the run cut short. The numbers of the columns add up to those of `--summary`. A profile does not change results.
+
+A last table, left out here, says how many seconds each kind of work took, such as equations, factorisation and events. These times differ from run to run.
 
 A component with many steps usually has events in quick succession, or a time constant far below the others. A distance between the thresholds for opening and closing, or a smooth transition, often makes the difference.
 

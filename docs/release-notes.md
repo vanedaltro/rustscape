@@ -2,7 +2,7 @@
 
 All crates, packages and programs of a release have the same version. What a later version may change is in [stability of the interface](api-stability.md).
 
-## 0.1.0 (not released yet)
+## 0.1.0, 2027-01-01
 
 The first version. It has everything that is built so far, which is more than the [roadmap](../ROADMAP.md) planned for its first release. How well each part is tested differs, so the notes say it for each.
 
@@ -14,7 +14,7 @@ Each of these can happen in a run that ends without an error. "Warns" says wheth
 
 | When | What is wrong | Warns | What to do |
 |---|---|---|---|
-| A signal has a peak that is shorter than a step of the solver, such as one of 1 ms in a run of 10 s | The run can step over it. An [event](language/events.md) that waits for it does not happen, and the results do not show it | no | Set the longest step (`--max-step`) below the length of the peak. Sources of the library with pulses name their edges, and are not concerned |
+| A signal has a peak that is shorter than a step of the solver, such as one of 1 ms in a run of 10 s | The run can step over it. An [event](language/events.md) that waits for it does not happen, and the results do not show it | no | Set the longest step (`--max-step`) below the length of the peak. Sources of the library with pulses name their edges, tables over time their points, and they are not concerned |
 | [Phasors](phasors.md) with a synchronous machine in a network that is not balanced | Currents. In a test with a fault of one phase at the machine they were wrong by as much as their own size | mostly: `phasor-pulsation` | Simulate such cases without `--phasor` |
 | Two solids that [touch](multibody.md#contact), neither of them a plane, with little `braking` | The energy after a bounce. Soft bodies gained up to 45 % or lost up to 35 % in 1.5 s | `little-braking` | Use a larger `braking`; from 0.2 for `braking` times the speed of the impact, none gained anything |
 | Two solids of which one is a hull with many edges | A contact can begin too early, by up to 5 cm for solids of 1 m. This was so for 2 of 40,000 random pairs of hulls, up to 8 of 20,000 pairs of a block and a hull, and 3 of 6,000 pairs of a cylinder and a prism | no | Use simple shapes, or look at `gap` in the results |
@@ -51,7 +51,7 @@ These differences are intended, but can surprise:
 | Solver and events | Closed forms, and published stiff problems: Robertson, HIRES, a transistor amplifier and a ring modulator | |
 | [Library](library/README.md): electrical, magnetic, mechanical, thermal, signals | Closed forms, and accounts of energy for the components | |
 | Fluids: liquids, gas, moist air, fluids that boil | Closed forms, published equations of state, and accounts of mass and energy | Mixtures of gases, heat exchangers between different fluids |
-| [Packages](packages.md) for electrical networks, drivelines, mechanics, batteries, electronics, energy, fluid power, piping, vehicles and power from waves | Theory, energy, and measured discharges of one battery cell. The electrical package also solves a published network of 14 buses | Machines beyond motors, faults of the power grid and parts for gas and heat are still planned. Parts for mechanics, piping and circuits agree with closed forms and published values, but none was compared with a measurement. Parameters are examples, not those of products |
+| [Packages](packages.md) for electrical networks, drivelines, mechanics, batteries, electronics, energy, fluid power, piping, vehicles and power from waves | Theory, energy, and measured discharges of one battery cell. The electrical package also solves a published network of 14 buses | Resonant and thyristor converters, reluctance and single-phase machines, transformers with saturation, heat pumps, compressors from maps, heat exchangers between different fluids and mixtures of gases are still planned. Parts for mechanics, piping and circuits agree with closed forms and published values, but none was compared with a measurement. Parameters are examples, not those of products |
 | [Mechanisms](multibody.md), beams, contact, [bodies in water](multibody.md#bodies-in-water), waves and drag | Closed forms, energy and momentum | Gears between crossing axes, tyres from measurements, plates |
 | [Parts from STEP files](cad.md) | Closed forms, and volumes of public files from another program | Files of many CAD programs: only a few were tried |
 | [Bodies in water waves](water.md), alone and in mechanisms | The exact linear answers for a sphere and for two bodies in all motions, public files of five programs for the same sphere, and [stored runs of WEC-Sim](water.md#compared-with-wec-sim) for the converter RM3 in heave and, for its slow waves, the flap OSWEC. Closed forms for the pressure on the [real shape](water.md#the-real-shape-of-a-body), and a measured drop of a sphere by hand. [Moorings](water.md#moorings): the elastic catenary, a swinging chain, and a run of MoorDyn with a moved line | The waves that a body makes and scatters in large motions, for which the theory is wrong and a run only warns; the [mean force of waves](water.md#drift) that lets a body drift; lines that bend stiffly or touch bodies; WAMIT and Aqwa in the tests of the repository |
@@ -70,7 +70,7 @@ These differences are intended, but can surprise:
 | [Notebooks](bindings/python.md#in-a-notebook) | JupyterLab and Notebook 7 in Chromium and Firefox, and VS Code, on macOS. [Versions](bindings/python.md#which-notebooks-show-it) | Colab, Linux and Windows |
 | [Large networks](large-networks.md), with threads and in pieces | The same results with 1 to 16 threads. Pieces are compared with the same network in one piece | There are no couplers for fluids other than isothermal liquids |
 | [Fixed steps and C code](realtime.md) | The engine itself on all conformance cases that allow it, and [an ESP32](realtime-boards.md) | Other boards. Two of six models are too slow for real time there |
-| [C, C++, Python and Lua](bindings.md) | One scenario that must give the same bits as in Rust | See 0.3 below |
+| [C, C++, Python and Lua](bindings.md) | One scenario that must give the same bits as in Rust | The build of Python without a global lock is not supported |
 | [Language server](editors.md) | Tests of the protocol; an answer after 2.5 ms in a project of 1,000 files | Other editors than Visual Studio Code were not tried |
 | [Model editor](model-editor.md) | Tests with a simulated mouse and keyboard, and the page in Chromium, Firefox and WebKit | Touch and screen readers. It is the youngest part |
 

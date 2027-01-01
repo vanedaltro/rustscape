@@ -36,8 +36,8 @@ IEEE Std 1364-2005 is the reference for the numbers of clauses and the rules of 
 
 | Project | Licence | Use here |
 |---|---|---|
-| [diffsol](https://github.com/martinjrobins/diffsol) | MIT | Test oracle. Documented for mass-matrix systems; fully implicit form not confirmed |
-| [faer](https://codeberg.org/sarah-quinones/faer) | MIT | Linear algebra; sparse performance to be measured |
+| [diffsol](https://github.com/martinjrobins/diffsol) | MIT | Not used. Considered as a test oracle |
+| [faer](https://codeberg.org/sarah-quinones/faer) | MIT | Not used. The own sparse solver was measured against it, see [architecture](architecture.md#choice-of-sparse-solver) |
 | [rumoca](https://github.com/CogniPilot/rumoca) | Apache-2.0 | Closest Rust relative (Modelica); worth studying, possible collaboration |
 | [OpenVAF-Reloaded](https://github.com/OpenVAF/OpenVAF-Reloaded) | GPL-3.0 | Optional external program; never linked or copied |
 | [Ohmic](https://github.com/CyberdyneCorp/ohmic) | MIT or Apache-2.0 | Solver for [states that repeat](periodic.md), with the feature `periodic`, and a second engine for circuits in tests |
@@ -45,7 +45,7 @@ IEEE Std 1364-2005 is the reference for the numbers of clauses and the rules of 
 | [PSP](https://www.cea.fr/cea-tech/leti/pspsupport) | Own licence: free use, copies and changes with acknowledgement of NXP and CEA-Leti | Compact model for tests; fetched, never stored here |
 | [BSIM4 in Verilog-A](https://github.com/dwarning/VA-Models) | CC BY-NC 4.0 | Compact model for tests, only for those who accept its licence; never stored here |
 | [ModelingToolkit](https://github.com/SciML/ModelingToolkit.jl) | MIT | Ideas on symbolic simplification |
-| [OpenModelica](https://github.com/OpenModelica/OpenModelica) | OSMC-PL | Test oracle only |
+| [OpenModelica](https://github.com/OpenModelica/OpenModelica) | OSMC-PL | Not used. Considered as a test oracle |
 | [FMI 3.0.2](https://fmi-standard.org/) | Open standard | Exchange format |
 | [OSDI in ngspice](https://github.com/ngspice/ngspice/tree/8d5146c3bafbe6c07e8e108a08111247a070b4e3/src/osdi) | MPL-2.0 | Facts about the interface of compiled models: order and types of the fields in 0.3, 0.4 and 0.5, and when a simulator calls what. The declarations in `rustscape-osdi` are our own; no code was copied, and no source of a compiler was read |
 

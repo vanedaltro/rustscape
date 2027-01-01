@@ -23,9 +23,9 @@ In short: Simscape has far more ready parts, a graphical environment and many ye
 
 | Subject | Simscape Electrical | rustscape | State |
 |---|---|---|---|
-| Converters | Also resonant, isolated, multilevel, matrix and thyristor converters, with their control | Half bridges, full bridges, two and three levels, each averaged, switched or detailed | Planned |
+| Converters | Also resonant, isolated, multilevel, matrix and thyristor converters, with their control | Half bridges, full bridges, two and three levels, each averaged, switched or detailed; step-down, step-up, step-up-down and flyback converters with voltage control | Resonant and thyristor converters, more isolated ones and more levels: planned |
 | Machines | Also brushless, stepper, reluctance, linear, and with more than three phases | DC, brushless, stepper, induction, synchronous, with permanent magnets | Others: planned |
-| Transformers and lines | Taps, saturation, hysteresis, lines with travelling waves | Ideal and three-phase transformers, short lines | Planned |
+| Transformers and lines | Taps, saturation, hysteresis, lines with travelling waves | Ideal transformers, three-phase transformers with a fixed tap, short lines, and lines with travelling waves for one phase | Saturation, and lines with travelling waves for three phases: planned |
 | Sensors and protection | A wide choice | Relays, fuses, surge protection, breakers, meters, and sensors for motion, light, heat and distance | More later |
 | Renewable energy | Solar, fuel cells, wind | Batteries, solar, fuel cells, electrolysers, supercapacitors, wind, generator sets | |
 
@@ -35,7 +35,7 @@ In short: Simscape has far more ready parts, a graphical environment and many ye
 |---|---|---|---|
 | Valves and pumps | Directional, pressure and flow valves of many kinds, also built from spools and poppets | Directional, pressure, flow and check valves for oil and air, variable pumps and motors, accumulators | |
 | Heat exchangers | Between all fluids, with several geometries | Liquid to liquid, condenser and evaporator | Planned |
-| Heating and cooling | Heat pumps, receivers, compressors from maps, tanks with layers | A refrigeration cycle | Planned |
+| Heating and cooling | Heat pumps, receivers, compressors from maps, tanks with layers | A refrigeration cycle; boilers, radiators, floor heating, solar collectors and tanks with layers | Heat pumps, receivers and compressors from maps: planned |
 | Gas mixtures | A domain for them | Moist air with a trace gas | Planned |
 
 ### Mechanics in space

@@ -83,7 +83,10 @@ impl Model {
         if *self.source().start() == Start::Steady {
             let text = "a unit begins at its initial values, and a program in Verilog-A does not";
             return Err(Diagnostic::error("not-exportable", text)
-                .help("add it with `--verilog` and export a component or module of that project")
+                .help(
+                    "a program can add the file with `add_verilog` and export a component or \
+                     module of that project; `rustscape export` has no option for it",
+                )
                 .into());
         }
         if !self.source().units().is_empty() {

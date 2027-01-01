@@ -2000,7 +2000,7 @@ struct rustscape_coupler {
   size_t size;
   /** The name of the coupler, which belongs to the run. */
   const char *name;
-  /** The largest value of its variables `gap`, in SI units. */
+  /** The largest value of its variables that begin with `gap_`, in SI units. */
   double error;
   /** The largest value of the same kind at its ends. */
   double largest;

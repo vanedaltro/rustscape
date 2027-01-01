@@ -32,7 +32,7 @@ The example `house_day` puts a house on a grid. Its waves have 50 Hz, so a day n
 rustscape run examples/house_day.scape --set home.hour=0 --phasor "50 Hz" --stop "24 hr"
 ```
 
-On 21 June, 12 modules give 22.4 kWh behind the converter. The house uses 11.1 kWh of them, 8.9 kWh go to the grid, and the battery ends with 56 % instead of 40 %. The run warns that some products use the mean of something that may pulsate with twice the frequency. That is so in unbalanced phases only, and the phases of the house are balanced.
+On 21 June, 12 modules give 22.4 kWh behind the converter. The house uses 11.1 kWh of them, 8.8 kWh go to the grid, and the battery ends with 56 % instead of 40 %. The run warns that some products use the mean of something that may pulsate with twice the frequency. That is so in unbalanced phases only, and the phases of the house are balanced.
 
 The generator set has a rotor that turns with the network. Name its angle: `--phasor "50 Hz" --rotating set.machine.theta`.
 

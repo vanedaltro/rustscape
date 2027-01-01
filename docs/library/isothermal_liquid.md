@@ -384,7 +384,7 @@ Example: [A cylinder, a vane and four kinds of sources](#a-cylinder-a-vane-and-f
 
 **Volume of liquid that splits a network.** A rigid vessel full of liquid between two pipes. It separates the parts of a network at its two ports: what one side does reaches the other a time \`delay\_time\` later, so that both can be computed separately, each with its own steps.
 
-**Assumptions:** it is a line in which waves travel, so that it also has a small inertia of the liquid 4\*delay\_time^2\*beta/(volume\*rho). That is the error of this coupler. It grows with the square of \`delay\_time\`, never adds energy, and shows as \`gap\`, the difference between the pressure of one port now and that of the other a time \`delay\_time\` ago. Without the error, both would be equal. If it exceeds \`limit\`, the run stops.
+**Assumptions:** it is a line in which waves travel, so that it also has a small inertia of the liquid 4\*delay\_time^2\*beta/(volume\*rho). That is the error of this coupler. It grows with the square of \`delay\_time\`, never adds energy, and shows as \`gap\_A\` and \`gap\_B\`, one for each port: the difference between the pressure of this port now and that of the other a time \`delay\_time\` ago. Without the error, both would be equal. If one of them exceeds \`limit\`, the run stops.
 
 **Equations:** p1 - z\*mdot1 = s1 and delay\_time\*der(s1) = p2(t - delay\_time) + z\*mdot2(t - delay\_time) - s1, and the same with 1 and 2 exchanged, where z = 2\*delay\_time\*beta/(volume\*rho). The lag of s1 is half of the way of a wave, and smooths jumps so that they do not go to and fro. Density rho and bulk modulus beta are those at p\_atm; gas in the liquid is neglected.
 

@@ -70,7 +70,7 @@ let project = rustscape::language::model::Project::new()
 
 A discipline of your own with the same units has the same domain. For others, `--discipline NAME=DOMAIN` or `Modules::discipline` names the domain, also in place of one above. Without a match, there is the error `no-domain`. A signal such as `voltage` or `current` has no flow or no potential, so it has no domain. `kinematic` counts positions and `kinematic_v` speeds; `foundation.translational.interface` and `foundation.rotational.interface` connect them.
 
-**Parameters.** In Scape, a value for a module is converted to the unit in the attribute `units` of the parameter; a plain number is taken in that unit. If there is none, or none that is known, only plain numbers are possible. The value must be known before the run. In Verilog-A, a value for a component is in SI units. Values from outside, as with `--set`, are written as in the language of the component they belong to, so `d.r1.r=4.7k` sets a parameter of an instance in the module `d`.
+**Parameters.** In Scape, a value for a module is converted to the unit in the attribute `units` of the parameter; a plain number is taken in that unit. If there is none, or none that is known, only plain numbers are possible. The value must be known before the run. In Verilog-A, a value for a component is in SI units. Values from outside, as with `--set`, follow the same rule for the parameters of a module that is a part of a Scape component: `d.g=4700`, or `d.r=4.7 kOhm` if the parameter has the attribute `units`. Parameters of instances inside the module are written as in Verilog-A, as in `d.r1.r=4.7k`.
 
 **Names.** A bus is a row of nodes, numbered from one in the order of its declaration. A name with a point, as in the library, needs an escaped name: `\foundation.electrical.elements.resistor #(.R(50)) load(.p(a), .n(b));`. `%m` shows the whole path.
 
@@ -94,7 +94,7 @@ All files are one text for the language: a macro or module of an earlier file is
 
 The macro `__VAMS_ENABLE__` is defined. `` `begin_keywords `` selects the reserved words of an earlier edition, so that old models can use a newer word as a name.
 
-One run reports the mistakes of all modules. Mistakes in the grammar come first: the meaning is checked when there are none left. A message about a macro shows where it is used and where it is defined.
+One run reports the mistakes of all modules. Some are found only when a module is built, such as `$fopen` or a branch whose flow and potential are both read: `rustscape check` does this for the module named with `--model`. Mistakes in the grammar come first: the meaning is checked when there are none left. A message about a macro shows where it is used and where it is defined.
 
 ## What is supported
 
@@ -330,13 +330,13 @@ The numbers are those of the manual of 2023. The [conformance suite](../../confo
 
 ## What is refused
 
-Nothing is left out silently. These give an error:
+Nothing is left out silently. These give an error, some of them [only when the module is built](#reading-a-program), as by a run or by `rustscape check` with `--model`:
 
 | Construct | Code | |
 |---|---|---|
 | `reg`, `always`, gates, tasks, `wait`, `connectrules` and the rest of the digital part | `needs-mixed-signal` | Only in files that end in [`.vams`](mixed-signal.md) |
 | `ccvs`, `cccs` and `mesfet` without a module of that name | `not-available` | The manual has no way to name the controlling element; put it into a [netlist](../spice.md#parts-in-verilog) |
-| Random numbers in parameters and paramsets | `not-available` | Later in 0.4 |
+| Random numbers in parameters and paramsets | `not-available` | Missing so far |
 | Contributions to branches of other instances | `invalid-target` | Missing so far |
 | Functions of other instances | `unknown-function` | Missing so far |
 | Start potentials for nets of other instances, arrays of events | `misplaced` | Missing so far |

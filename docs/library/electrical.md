@@ -49,7 +49,7 @@ A copy of a file of the library works in a project of your own and can be change
 
 **Capacitor that splits a network.** A capacitor from a junction to the ground. It separates the parts of a network at its two ports: what one side does reaches the other a time \`delay\_time\` later, so that both can be computed separately, each with its own steps.
 
-**Assumptions:** it is a line in which waves travel, so that it also has a small inductance 4\*delay\_time^2/c between its ports. That is the error of this coupler. It grows with the square of \`delay\_time\`, never adds energy, and shows as \`gap\`, the difference between the voltage of one port now and that of the other a time \`delay\_time\` ago. Without the error, both would be equal. If it exceeds \`limit\`, the run stops.
+**Assumptions:** it is a line in which waves travel, so that it also has a small inductance 4\*delay\_time^2/c between its ports. That is the error of this coupler. It grows with the square of \`delay\_time\`, never adds energy, and shows as \`gap\_p\` and \`gap\_n\`, one for each port: the difference between the voltage of this port now and that of the other a time \`delay\_time\` ago. Without the error, both would be equal. If one of them exceeds \`limit\`, the run stops.
 
 **Equations:** v1 - z\*i1 = s1 and delay\_time\*der(s1) = v2(t - delay\_time) + z\*i2(t - delay\_time) - s1, and the same with 1 and 2 exchanged, where z = 2\*delay\_time/c. The lag of s1 is half of the way of a wave, and smooths jumps so that they do not go to and fro.
 
@@ -71,7 +71,7 @@ Example: [A supply and a load that can be computed apart](#a-supply-and-a-load-t
 
 **Inductor that splits a network.** An inductor between two parts of a network. It separates the parts of a network on its two sides: what one side does reaches the other a time \`delay\_time\` later, so that both can be computed separately, each with its own steps.
 
-**Assumptions:** it is a line in which waves travel, so that it also has a small capacitance 4\*delay\_time^2/l to the ground. That is the error of this coupler. It grows with the square of \`delay\_time\`, never adds energy, and shows as \`gap\`, the current that is on its way: without the error, what enters at one end would leave at the other at once. If it exceeds \`limit\`, the run stops.
+**Assumptions:** it is a line in which waves travel, so that it also has a small capacitance 4\*delay\_time^2/l to the ground. That is the error of this coupler. It grows with the square of \`delay\_time\`, never adds energy, and shows as \`gap\_p\` and \`gap\_n\`, one for each port: the current that is on its way. Without the error, what enters at one end would leave at the other at once. If one of them exceeds \`limit\`, the run stops.
 
 **Equations:** v1 - z\*i1 = s1 and delay\_time\*der(s1) = v2(t - delay\_time) + z\*i2(t - delay\_time) - s1, and the same with 1 and 2 exchanged, where z = l/(2\*delay\_time). The lag of s1 is half of the way of a wave, and smooths jumps so that they do not go to and fro.
 

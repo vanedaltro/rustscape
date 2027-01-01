@@ -157,7 +157,7 @@ end
 
 **The start.** `initial` lists modes with conditions, and the first whose condition holds is the one at the start. If none holds or there is no list, it is the first mode of the chart. These conditions can use only parameters. A transition that is possible at once is taken before time runs. For the mode in which a run starts, no entry action is made.
 
-**Results.** The name of a chart is a variable with the number of the active mode: 0 for the first mode, 1 for the next. It is recorded at every change, as `friction` here or `brake.friction` for a chart in a part. Equations and the parent of the component can read it, but not set it.
+**Results.** The name of a chart is a variable with the number of the active mode: 0 for the first mode, 1 for the next. Equations and programs that read results get this number; the tables that `rustscape run` writes show the name of the mode instead, such as `stick`. The mode is recorded at every change, as `friction` here or `brake.friction` for a chart in a part. Equations and the parent of the component can read it, but not set it.
 
 ### Sudden changes
 
@@ -205,6 +205,10 @@ end
 ```
 
 The condition must be false after the change. With `height < {0, 'm'}` alone, the ball would hit again and again at one moment, and the run would stop at the limit for events. The message names the transition.
+
+The bounces follow each other faster and faster, infinitely many of them before about 1.8 s. This model has no mode for a ball at rest, so a run must end before that, as with `rustscape run bouncer.scape --stop 1.5`.
+
+A longer run, also one with the usual 10 s, stops at about 1.8 s with the error `never-settles`.
 
 If a mode joins two moving bodies, their speeds change at once. With the setting `conserve_impulses` of the solver, the sudden forces between them are taken into account, so that momentum is kept. The same holds if an input jumps, as with a step of voltage across capacitors in series. Without the setting, the new speeds only satisfy the equations. They can then be wrong, and energy accounts leave out what such a jump exchanges; there is a warning.
 

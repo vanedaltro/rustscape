@@ -31,7 +31,7 @@ component leaky_capacitor
   end
 
   equations
-    assert(C > 0, 'The capacitance must be positive');
+    assert(C > {0, 'F'}, 'The capacitance must be positive');
     v == p.v - n.v;
     i == C*der(v) + v/R;
   end
@@ -48,7 +48,7 @@ One parser reads both kinds of files.
 | `.m` | compatible | The same; meant for files that define an enumeration as a class |
 | `.scape` | native | The same, and the additions below |
 
-An addition in a compatible file is the error `scape-only`, and its message suggests renaming the file to `.scape`. There are only six additions.
+An addition in a compatible file is the error `scape-only`, and its message suggests renaming the file to `.scape`. Six additions change the grammar; they follow here. Some attributes, functions and options are also only for `.scape` files, and [the reference](reference.md) and [the functions](functions.md) say so where they describe them.
 
 **Edition.** The first line can state the edition of the language, so that later editions can change rules without breaking existing files. The only edition so far is 2026.
 
@@ -423,7 +423,7 @@ component latch
       modes
         mode SHUT
           equations
-            v == 0;
+            v == {0, 'm/s'};
           end
         end
         mode OPEN
@@ -437,7 +437,7 @@ component latch
       end
       transitions
         SHUT -> OPEN : abs(F) > hold;
-        OPEN -> SHUT : v == 0;
+        OPEN -> SHUT : v <= {0, 'm/s'};
       end
       initial
         OPEN : starts_open;
