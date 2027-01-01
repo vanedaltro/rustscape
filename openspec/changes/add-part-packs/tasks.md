@@ -3,7 +3,7 @@
 ## 1. Electronics and robots
 
 - [x] 1.1 Implement brushless, stepper and servo motors with their drivers and verify torque curves, lost steps and energy
-- [ ] 1.2 Implement relays, fuses, surge protection and sensors and verify each against closed forms and published curves
+- [x] 1.2 Implement relays, fuses, surge protection and sensors and verify each against closed forms and published curves
 
 ## 2. Fluid power
 

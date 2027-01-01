@@ -224,7 +224,7 @@ Used by the package `packs/electronics`. All of it is general knowledge of textb
 
 The default values are round numbers of our own, typical of such parts, and belong to no product.
 
-The tests in `crates/rustscape/tests/pack_electronics/published.rs` compare parts with a few points from data sheets that anybody can read. The points are facts; no table, figure or text was taken over. The deviations are those of the model with parameters from the named points:
+The tests in `published.rs` and `published_sensors.rs` below `crates/rustscape/tests/pack_electronics` compare parts with a few points from data sheets that anybody can read. The points are facts; no table, figure or text was taken over. The deviations are those of the model with parameters from the named points:
 
 | Part | Source | Points | Deviation |
 |---|---|---|---|
@@ -234,8 +234,23 @@ The tests in `crates/rustscape/tests/pack_electronics/published.rs` compare part
 | Varistor | Bourns, *MOV-14D220K* | 1 mA, 10 A and four points read from the curve of the largest voltage | From two points -34 % at 140 A and -54 % at 900 A; within 25 % with a fitted resistance in series |
 | Relay | Omron, *G5LE*, 5 V | Current of the coil, and voltages at which it must pull and release | None, because the parameters follow from them; no curve is published |
 | Photodiode | Vishay, *BPW34* | Current of a short circuit and voltage without a load at 1 mW/cm^2 | -4 % and -12 % with the default values |
+| Light-dependent resistor | RS Components, *232-3816* of 1997, NORP12 | Five points read from the curve of the resistance from 0.1 to 1076 lx, and the times at 1000 lx; the values at 10 lx and the resistances at 1000 lx and in the dark gave the parameters | -40 % at 0.1 lx, -22 % at 1.1 lx, within 14 % from 11 lx on; at 1000 lx it takes 6.7 times as long to become conducting and 2.4 times as long to lose it |
+| Hall switch | Texas Instruments, *DRV5023*, type AJ | Bandwidth; the flux densities and the delay gave the parameters | +20 % with the typical delay and -6 % with the longest one, in a field of 50 mT |
+| Current shunt | Texas Instruments, *INA240*, type A4 | Time to settle, steepest slope and ends of the output; gain, bandwidth and supply gave the parameters | -78 % for the time to 0.5 %; 2.5 times the slope for a step of 2 V; 50 mV too high and 1 mV too low at the ends |
+| Strain gauge bridge | Micro-Measurements, *TN-507-1* | Three examples for one gauge and the error at 0.1, 1 and 10 % of strain | Below 0.01 % for the examples; within a tenth of the error for the rules of thumb |
+| Load cell | RS PRO, *PC42*, 10 kg | Resistance between the wires of the supply; the resistance between the outputs, the load and the output gave the parameters | -15 % |
+| Accelerometer | Analog Devices, *ADXL1001/ADXL1002*, Rev. 0 | Frequencies with 5 % and 3 dB more, and two points read from the curve; the resonance and its height gave the parameters | 5.1 % instead of 5 % at 4.7 kHz; 2.6 dB instead of 3 dB at 11 kHz; -0.2 dB at 10 kHz and +0.9 dB at 35 kHz |
+| Gyroscope | InvenSense, *MPU-6000/MPU-6050*, data sheet Rev. 3.2 and register map Rev. 4.0 | Delay at six bandwidths, and density of the noise; the bandwidths and the noise at 98 Hz gave the parameters | Delay -37 % at 188 Hz, -18 % at 98 Hz, +12 % at 42 Hz and +142 % at 5 Hz; density -55 % with a reading each millisecond, -4 % with one each 4.6 ms |
+| Ultrasonic sensor | SparkFun, *HC-SR04-33* | Length of the echo for each centimetre and inch; the range and the resolution gave the parameters | +0.5 % and below 0.1 % at 20 °C |
 
-For the light-dependent resistor, the Hall switch, the current shunt, the strain gauges, the accelerometer, the gyroscope and the ultrasonic sensor no comparison was made. The bounces of the relay and the curve of its coil current are not published there either, so they stay assumptions.
+What these comparisons do not show:
+
+- The bounces of the relay and the curve of its coil current are not published there, so they stay assumptions.
+- The bridge is compared with what a maker of gauges calculates for the same circuit, and not with a measurement. The lengths of the echo are rules for the user of the sensor and not measurements either. That sheet does not say how long the sensor waits for an echo that does not come, and no comparison was made for it.
+- The amplifier of the current shunt has no limit for its slope, and its output reaches both ends of the supply.
+- The time constants of the light-dependent resistor are the same in weak and strong light. Take those for the light that matters.
+- The noise of the accelerometer was not compared: its density only gives the parameter `noise`. The way of the load cell at its rated load is not published there.
+- The thermocouple is compared with the standard ITS-90 in `transducers.rs`. The encoder and its decoder only count lines, for which no curve is published.
 
 ## States that repeat
 

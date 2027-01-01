@@ -24,7 +24,7 @@ checksum = "sha256:d70e23a4146cf2f715a16edc57d87a6d3640f8bdcc129710f211f42954a49
 name = "electronics"
 version = "0.1.0"
 path = "../electronics"
-checksum = "sha256:a0bf8f9a342e360f4a20281ce98a5eb076d23c03c6b67a7843e253b602891196"
+checksum = "sha256:87a37386a0d410e5b56806956e84350b4e8cffab87a289f0ac8a834bd85f32b5"
 dependencies = ["battery", "driveline", "electrical"]
 
 [[package]]

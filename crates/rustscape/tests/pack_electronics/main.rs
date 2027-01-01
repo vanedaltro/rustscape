@@ -22,6 +22,7 @@ mod limits;
 mod passive;
 mod protection;
 mod published;
+mod published_sensors;
 mod robot;
 mod semiconductors;
 mod sensors;
