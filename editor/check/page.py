@@ -2832,7 +2832,8 @@ def why(visit):
     page.wait_for_timeout(1500)
     assert len(own.ends()) == count and page.evaluate(parts) == before, "the question was given up"
     visit.picture("w11-given-up")
-    own.ask(["Home", "ArrowRight", "Enter"])
+    # It makes the whole run again, which takes a busy computer more than two minutes.
+    own.ask(["Home", "ArrowRight", "Enter"], seconds=360)
     # A change over too many steps is refused before the memory of the engine is used up.
     own.model("crowd", CROWD, "2", "x(1)")
     _, answer = own.ask(["Home", "Shift+End", "Enter"], seconds=240)
