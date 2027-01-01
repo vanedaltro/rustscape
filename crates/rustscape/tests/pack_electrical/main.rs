@@ -7,8 +7,12 @@ mod faults;
 #[path = "../pack_bench/faults.rs"]
 mod faulty;
 mod harmonics;
+mod isolated;
 mod load_flow;
 mod machines;
+mod multilevel;
 mod networks;
 mod phasor;
+mod resonant;
 mod semiconductors;
+mod thyristor_bridges;
