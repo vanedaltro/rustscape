@@ -1,0 +1,24 @@
+# One propeller with three blades, a diameter of 300 mm and a pitch angle of 20.5 degrees at 75 % of
+# the radius, at 7050 rpm without other bodies in the flow, measured in two campaigns.
+# Source of campaign 1: A. Zanotti, L. Menini, A. Savino, D. Grassi and L. Riccobene, Aerosp. Sci.
+# Technol. 152, 109348 (2024); data at https://doi.org/10.5281/zenodo.13939685.
+# Source of campaign 2: A. Zanotti, A. Velo, C. Pepe, A. Savino, D. Grassi and L. Riccobene, Aerosp.
+# Sci. Technol. 147, 109017 (2024); data at https://doi.org/10.5281/zenodo.13968751.
+# Licence of these data: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/.
+# Changed for rustscape: only the rows of this propeller alone and along the flow, rounded to six
+# digits behind the point. sd is the standard deviation of four repetitions, which campaign 1
+# does not state. Written by `cargo xtask propulsion-data`.
+campaign,advance_ratio,C_T,C_P,efficiency,sd_C_T,sd_C_P,sd_efficiency
+1,0.3,0.146568,0.10395,0.426684,,,
+1,0.4,0.133151,0.102829,0.520018,,,
+1,0.5,0.117918,0.099386,0.594175,,,
+1,0.6,0.098374,0.09239,0.641313,,,
+1,0.7,0.079485,0.083864,0.666254,,,
+1,0.75,0.068057,0.077729,0.656669,,,
+1,0.8,0.055498,0.070263,0.6311,,,
+1,0.9,0.027923,0.051389,0.489073,,,
+1,0.95,0.012836,0.040136,0.303812,,,
+2,0.317174,0.144699,0.103696,0.442579,0.000451,0.000094,0.004666
+2,0.524201,0.110707,0.096916,0.59879,0.000373,0.00016,0.003
+2,0.744811,0.06998,0.078589,0.663153,0.001286,0.000851,0.003079
+2,0.957427,0.013941,0.040692,0.327776,0.0009,0.000707,0.014367

@@ -1,0 +1,24 @@
+component flight_aeroplane
+    % Twenty minutes with an aeroplane
+    % One drive pulls an aeroplane from its start to 300 m, through 18 minutes of cruise with 3 N at 16 m/s, and lets it glide down. In the glide the
+    % demand is 0 N: the motor turns just fast enough that the propeller neither pulls nor brakes, which takes 9 W.
+    %
+    % Of 32 W*hr from the cells, 17 move the aeroplane, 7.3 stay in the air behind the propeller and 3.3 in the windings of the motor.
+    %
+    % Run: 1320 s
+    % Expect: plane.soc = 0.61
+    % Expect: plane.E_cells = 32 W*hr
+
+    components
+        plan = propulsion.flights.flight(times = {[0, 2, 10, 100, 110, 1200, 1210, 1300, 1310], 's'}, ...
+            thrust_points = {[0, 8, 6, 6, 3, 3, 0, 0, 0], 'N'}, speed_points = {[0, 2, 14, 14, 16, 16, 14, 14, 0], 'm/s'}, ...
+            height_points = {[0, 0, 0, 300, 300, 300, 300, 0, 0], 'm'});  % at(1, 1)
+        plane = propulsion.drives.aeroplane;                              % at(2, 1)
+    end
+
+    connections
+        connect(plan.thrust, plane.demand);
+        connect(plan.speed, plane.speed);
+        connect(plan.height, plane.height);
+    end
+end

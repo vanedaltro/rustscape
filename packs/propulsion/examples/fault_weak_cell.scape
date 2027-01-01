@@ -1,0 +1,24 @@
+component fault_weak_cell
+    % One weak cell ends the flight
+    % A quadcopter hovers with a battery whose four cells are computed one by one. With the fault quad.pack.cell(3).weak, the third one has 80 % of
+    % its capacity and 1.5 times its resistance. Compare flight_time, which is the time until the first cell is empty:
+    %
+    % rustscape faults packs/propulsion/examples/fault_weak_cell.scape --stop "1750 s" --show quad.flight_time --show quad.soc
+    % --fault quad.pack.cell(3).weak
+    %
+    % The controllers see only the voltage of the whole battery, so they do not protect the weak cell.
+    %
+    % Run: 1750 s
+    % Expect: quad.flight_time = 1696 s
+
+    components
+        plan = propulsion.flights.flight;                            % at(1, 1)
+        quad = propulsion.drives.quadcopter(separate_cells = true);  % at(2, 1)
+    end
+
+    connections
+        connect(plan.thrust, quad.demand);
+        connect(plan.speed, quad.speed);
+        connect(plan.height, quad.height);
+    end
+end

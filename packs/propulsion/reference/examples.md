@@ -222,6 +222,253 @@ end
 
 After 1 s, `motor.w` is 725 rad/s and `propeller.thrust` is 7.47 N and `pack.current` is 6.83 A.
 
+## A motor loses one of its three phases
+
+![Parts and connections](diagrams/examples.fault_lost_phase.svg)
+
+```scape
+component fault_lost_phase
+    % A motor loses one of its three phases
+    % One drive runs at 60 % throttle and 15 V, with the currents of each winding. With the fault drive.motor.machine.lost_phase the first winding is
+    % interrupted. Only two of six steps still drive a current, so the torque comes in pulses. The run is short, and starts near the speed at
+    % which the drive settles with the fault, which is 499 rad/s and 3.5 N. A healthy drive accelerates from there to 6.6 N:
+    %
+    % rustscape faults packs/propulsion/examples/fault_lost_phase.scape --stop "40 ms" --show drive.w --show drive.thrust
+    % --fault drive.motor.machine.lost_phase
+    %
+    % A drive with averages has no single windings. It does not offer this fault.
+    %
+
+    components
+        supply = foundation.electrical.sources.dc_voltage(v0 = {15, 'V'});
+        throttle = foundation.signal.sources.constant(c = 0.6);
+        drive = propulsion.drives.propeller_drive(follows = propulsion.drives.goal.throttle, model = propulsion.controllers.detail.commutation, ...
+            w_start = {500, 'rad/s'}, throttle_start = 0.6, v_start = {15, 'V'});
+        air = foundation.thermal.sources.constant_temperature(T0 = {288.15, 'K'});
+    end
+
+    connections
+        connect(supply.p, drive.p);
+        connect(supply.n, drive.n, *);
+        connect(throttle.y, drive.throttle);
+        connect(air.B, drive.H);
+        connect(air.A, *);
+    end
+end
+```
+
+After 40 ms, `drive.thrust` is 5.1 N.
+
+## One of four drives fails
+
+![Parts and connections](diagrams/examples.fault_one_of_four.svg)
+
+```scape
+component fault_one_of_four
+    % One of four drives fails
+    % A quadcopter hovers with four drives that are computed one by one. Each holds a quarter of the thrust, and no flight control
+    % makes up for one that fails. Compare what is left of the thrust:
+    %
+    % rustscape faults packs/propulsion/examples/fault_one_of_four.scape --stop "20 s" --show quad.thrust --show quad.current
+    % --show "max(quad.drive(2).propeller.shake)" --fault "quad.drive(2).controller.off(from = 10 s)"
+    % --fault "quad.drive(2).controller.stuck(from = 10 s, at = 0.3)" --fault "quad.drive(2).propeller.broken_blade(from = 10 s)"
+    %
+    % Without its controller the drive gives nothing. Stuck at 30 % it gives 2.4 N instead of 3.7 N. With a broken blade, the motor turns faster and
+    % holds the thrust; that costs current, and an unbalanced force of 90 N shakes the arm.
+    %
+
+    components
+        plan = propulsion.flights.flight;                                       % at(1, 1)
+        quad = propulsion.drives.quadcopter(separate = true, soc_start = 0.9);  % at(2, 1)
+    end
+
+    connections
+        connect(plan.thrust, quad.demand);
+        connect(plan.speed, quad.speed);
+        connect(plan.height, quad.height);
+    end
+end
+```
+
+After 20 s, `quad.thrust` is 14.7 N.
+
+## One weak cell ends the flight
+
+![Parts and connections](diagrams/examples.fault_weak_cell.svg)
+
+```scape
+component fault_weak_cell
+    % One weak cell ends the flight
+    % A quadcopter hovers with a battery whose four cells are computed one by one. With the fault quad.pack.cell(3).weak, the third one has 80 % of
+    % its capacity and 1.5 times its resistance. Compare flight_time, which is the time until the first cell is empty:
+    %
+    % rustscape faults packs/propulsion/examples/fault_weak_cell.scape --stop "1750 s" --show quad.flight_time --show quad.soc
+    % --fault quad.pack.cell(3).weak
+    %
+    % The controllers see only the voltage of the whole battery, so they do not protect the weak cell.
+    %
+
+    components
+        plan = propulsion.flights.flight;                            % at(1, 1)
+        quad = propulsion.drives.quadcopter(separate_cells = true);  % at(2, 1)
+    end
+
+    connections
+        connect(plan.thrust, quad.demand);
+        connect(plan.speed, quad.speed);
+        connect(plan.height, quad.height);
+    end
+end
+```
+
+After 1750 s, `quad.flight_time` is 1696 s.
+
+## Twenty minutes with an aeroplane
+
+![Parts and connections](diagrams/examples.flight_aeroplane.svg)
+
+```scape
+component flight_aeroplane
+    % Twenty minutes with an aeroplane
+    % One drive pulls an aeroplane from its start to 300 m, through 18 minutes of cruise with 3 N at 16 m/s, and lets it glide down. In the glide the
+    % demand is 0 N: the motor turns just fast enough that the propeller neither pulls nor brakes, which takes 9 W.
+    %
+    % Of 32 W*hr from the cells, 17 move the aeroplane, 7.3 stay in the air behind the propeller and 3.3 in the windings of the motor.
+    %
+
+    components
+        plan = propulsion.flights.flight(times = {[0, 2, 10, 100, 110, 1200, 1210, 1300, 1310], 's'}, ...
+            thrust_points = {[0, 8, 6, 6, 3, 3, 0, 0, 0], 'N'}, speed_points = {[0, 2, 14, 14, 16, 16, 14, 14, 0], 'm/s'}, ...
+            height_points = {[0, 0, 0, 300, 300, 300, 300, 0, 0], 'm'});  % at(1, 1)
+        plane = propulsion.drives.aeroplane;                              % at(2, 1)
+    end
+
+    connections
+        connect(plan.thrust, plane.demand);
+        connect(plan.speed, plane.speed);
+        connect(plan.height, plane.height);
+    end
+end
+```
+
+After 1320 s, `plane.soc` is 0.61 and `plane.E_cells` is 32 W*hr.
+
+## Twenty minutes with a quadcopter
+
+![Parts and connections](diagrams/examples.flight_quadcopter.svg)
+
+```scape
+component flight_quadcopter
+    % Twenty minutes with a quadcopter
+    % An aircraft of 1.5 kg climbs to 100 m with 3 m/s, hovers, sinks slowly and lands after 20 minutes. Each row of the table is a time with the thrust of
+    % all four propellers, the speed of the air along their axes and the height. 1.5 kg need 14.7 N to hover.
+    %
+    % The variables of quad that begin with E are the account of the energy: of 53 W*hr from the cells, 41 stay in the air behind the propellers
+    % and 5.3 in the windings of the motors. A third of the charge is left.
+    %
+
+    components
+        plan = propulsion.flights.flight(times = {[0, 2, 4, 36, 38, 1100, 1102, 1200, 1202], 's'}, ...
+            thrust_points = {[0, 14.7, 15.5, 15.5, 14.7, 14.7, 14.2, 14.2, 0], 'N'}, ...
+            speed_points = {[0, 0, 3, 3, 0, 0, 0, 0, 0], 'm/s'}, height_points = {[0, 0, 3, 99, 100, 100, 99, 1, 0], 'm'});  % at(1, 1)
+        quad = propulsion.drives.quadcopter;                                                                                 % at(2, 1)
+    end
+
+    connections
+        connect(plan.thrust, quad.demand);
+        connect(plan.speed, quad.speed);
+        connect(plan.height, quad.height);
+    end
+end
+```
+
+After 1210 s, `quad.soc` is 0.33 and `quad.E_cells` is 53 W*hr.
+
+## A quadcopter that is asked for too much
+
+![Parts and connections](diagrams/examples.flight_short_of_thrust.svg)
+
+```scape
+component flight_short_of_thrust
+    % A quadcopter that is asked for too much
+    % The demand rises by 1 N each second from 14.7 N. Above about 56 N the throttle is at its end. After more than 1 % of the demand has been
+    % missing for one second, the run warns with the time and with the thrust that is missing then. check.began has the time at which it began.
+    %
+
+    components
+        plan = propulsion.flights.flight(times = {[0, 2, 47.3], 's'}, thrust_points = {[0, 14.7, 60], 'N'});  % at(1, 1)
+        quad = propulsion.drives.quadcopter;                                                                  % at(2, 1)
+    end
+
+    connections
+        connect(plan.thrust, quad.demand);
+        connect(plan.speed, quad.speed);
+        connect(plan.height, quad.height);
+    end
+end
+```
+
+After 50 s, `quad.missing` is 4.4 N.
+
+## Hovering in thin air
+
+![Parts and connections](diagrams/examples.flight_to_3000_m.svg)
+
+```scape
+component flight_to_3000_m
+    % Hovering in thin air
+    % A quadcopter hovers at sea level and, after a climb of 600 s, at 3000 m. The thrust is always 14.7 N, and the speed of the climb is left
+    % out to compare only the air. Its density falls to 0.742 of that at sea level, so the motors turn faster by 1/sqrt(0.742) =
+    % 1.161, and the propellers take as much more power.
+    %
+
+    components
+        plan = propulsion.flights.flight(times = {[0, 2, 50, 650], 's'}, thrust_points = {[0, 14.7, 14.7, 14.7], 'N'}, ...
+            height_points = {[0, 0, 0, 3000], 'm'});  % at(1, 1)
+        quad = propulsion.drives.quadcopter;          % at(2, 1)
+    end
+
+    connections
+        connect(plan.thrust, quad.demand);
+        connect(plan.speed, quad.speed);
+        connect(plan.height, quad.height);
+    end
+end
+```
+
+After 700 s, `quad.drive.w` is 590 rad/s.
+
+## From a vertical start to cruise and back
+
+![Parts and connections](diagrams/examples.flight_vtol.svg)
+
+```scape
+component flight_vtol
+    % From a vertical start to cruise and back
+    % Four drives lift an aircraft to 50 m and hold it until the fifth has brought it to the speed of cruise, where wings carry it. The wings are not
+    % part of the model: the table says how much thrust the propellers still have to give. After ten minutes the aircraft lands vertically.
+    %
+    % All five drives take their current from one battery. Compare craft.P_lift with craft.P_cruise: to hover takes about three times the power of
+    % cruise. craft.E_pull is the work that moves the aircraft, and craft.E_wake stays in the air behind the propellers.
+    %
+
+    components
+        plan = propulsion.flights.vtol_flight;  % at(1, 1)
+        craft = propulsion.drives.vtol;         % at(2, 1)
+    end
+
+    connections
+        connect(plan.lift, craft.lift_demand);
+        connect(plan.cruise, craft.cruise_demand);
+        connect(plan.climb, craft.climb);
+        connect(plan.speed, craft.speed);
+        connect(plan.height, craft.height);
+    end
+end
+```
+
+After 660 s, `craft.soc` is 0.82 and `craft.E_cells` is 24 W*hr.
+
 ## Motor that warms up under its propeller
 
 ![Parts and connections](diagrams/examples.motor_warms_up.svg)

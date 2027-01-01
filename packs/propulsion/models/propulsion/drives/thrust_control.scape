@@ -1,0 +1,41 @@
+component (Hidden = true) thrust_control
+    % Finds the throttle for a thrust
+    % A control with a part in proportion to the error and one that adds it up over time, so that the thrust is the wanted one
+    % in steady state.
+    %
+    % Equations: the error is e = root(wanted/F_scale) - root(thrust/F_scale) with propulsion.drives.signed_root. The thrust grows
+    % with the square of the speed, so the speed is nearly in proportion to this root, and the control is equally fast at
+    % small and large thrusts. The throttle is gain e + x, between 0 and 1, and dx/dt = (gain e + throttle - (gain e + x))/t_control, which
+    % leads x back while the throttle is at its end.
+
+    parameters
+        F_scale = {35, 'N'};     % About the thrust at rest at the speed without load
+        gain = 1;                % Throttle for an error of 1
+        t_control = {0.1, 's'};  % Time in which the error adds up
+        start = 0;               % Throttle at the start
+    end
+
+    inputs
+        wanted = {0, 'N'};  % F:left
+        thrust = {0, 'N'};  % is:left
+    end
+
+    outputs
+        throttle = 0;  % u:right
+    end
+
+    variables(Access = protected)
+        x = {value = start, priority = priority.high};  % What the error has added up to
+    end
+
+    intermediates(Access = private)
+        push = gain * (propulsion.drives.signed_root(wanted / F_scale) - propulsion.drives.signed_root(thrust / F_scale));
+    end
+
+    equations
+        assert(F_scale > {0, 'N'}, 'F_scale must be greater than 0 N');
+        assert(gain > 0 && t_control > {0, 's'}, 'gain and t_control must be greater than 0');
+        throttle == min(max(push + x, 0), 1);
+        t_control * der(x) == push + throttle - (push + x);
+    end
+end

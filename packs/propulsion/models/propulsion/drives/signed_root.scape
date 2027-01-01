@@ -1,0 +1,7 @@
+function r = signed_root(x)
+    % Root with the sign of its argument
+    % About sqrt(|x|) sign(x). Below 1e-4 it becomes a straight line, so that it has a slope at 0.
+    definitions
+        r = x / sqrt(sqrt(x^2 + 1e-8));
+    end
+end

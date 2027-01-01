@@ -1,0 +1,120 @@
+component (Hidden = true) aircraft < propulsion.drives.energy_account
+    % What the drives of all aircraft have in common
+    % The battery, the other equipment, the air at the height of the flight, and the account of the energy. An extension adds
+    % the drives and says with losses, missing, T_motor and T_controller what they do.
+    %
+    % Equations: P_equipment is taken from the battery at any voltage above 1 V for each cell. steady_v and steady_cell follow
+    % the voltage of the battery and that of its lowest group by 5 s. The battery counts as empty when the first is
+    % below V_low or the second below v_min, which can be so from the start. flight_time is the time of this moment, and before it the present time. time_left
+    % is the charge that the present current can take until a cell reaches v_min, divided by this current.
+
+    parameters
+        series = 4;                                     % Cells in series
+        parallel = 1;                                   % Such rows in parallel
+        capacity = {5, 'A*hr'};                         % Charge of a cell
+        discharge_rate = 30;                            % Largest current of a cell, as a multiple of its capacity in one hour
+        lead_resistance = {1.5, 'mOhm'};                % Resistance of leads and connector of the battery
+        separate_cells = false;                         % Compute each cell for itself, so that one can differ or fail?
+        capacity_factors = ones(1, series * parallel);  % Capacity of each cell relative to capacity, with separate_cells
+        cell_factors = ones(1, series * parallel);      % Resistance of each cell relative to the usual one, with separate_cells
+        soc_start = 1;                                  % State of charge at the start
+        v_min = {3.3, 'V'};                             % Lowest voltage of a cell
+        V_low = series * v_min;                         % Voltage of the battery below which the controllers reduce the power
+        P_equipment = {5, 'W'};                         % Power of everything besides the drives
+    end
+
+    parameters(Conversion = relative)
+        offset = {0, 'K'};  % Temperature of the air above that of the standard atmosphere
+    end
+
+    parameters
+        T_start = {288.15, 'K'} + offset;  % Temperature of battery, controllers and motors at the start
+    end
+
+    inputs
+        height = {0, 'm'};  % Height above the sea, h:left
+    end
+
+    outputs
+        missing = {0, 'N'};         % Thrust that the drives cannot give, added up, missing:right
+        current = {0, 'A'};         % Current of the battery, i:right
+        voltage = {0, 'V'};         % Voltage of the battery, v:right
+        soc = 1;                    % State of charge of its emptiest cell, soc:right
+        time_left = {0, 's'};       % Time until it is empty if nothing changes, left:right
+        flight_time = {0, 's'};     % Time until it was empty, or until now, t:right
+        T_battery = {300, 'K'};     % Temperature of its hottest cell, Tb:right
+        T_controller = {300, 'K'};  % Temperature of the hottest controller, Tc:right
+        T_motor = {300, 'K'};       % Temperature of the hottest winding, Tm:right
+    end
+
+    variables
+        steady_v = {0, 'V'};     % Voltage of the battery without short changes
+        steady_cell = {0, 'V'};  % That of its lowest group
+    end
+
+    variables(Event = true)
+        empty = 0;           % 1 when the battery is empty
+        emptied = {0, 's'};  % When it became empty
+    end
+
+    components
+        others = vehicle.storage.power_load(power = P_equipment, v_least = series * {1, 'V'});  % at(0, 2)
+        air = propulsion.air.atmosphere(offset = offset);                                       % at(1, 1)
+        outside = foundation.thermal.sources.temperature;                                       % at(1, 3)
+    end
+
+    if separate_cells
+        components
+            pack = propulsion.batteries.separate_cells(series = series, parallel = parallel, capacity = capacity, discharge_rate = discharge_rate, ...
+                lead_resistance = lead_resistance, capacity_factors = capacity_factors, cell_factors = cell_factors, ...
+                soc_start = soc_start * ones(1, series * parallel), v_min = v_min, T_start = T_start);  % at(1, 2)
+        end
+    else
+        components
+            pack = propulsion.batteries.polymer_pack(series = series, parallel = parallel, capacity = capacity, discharge_rate = discharge_rate, ...
+                lead_resistance = lead_resistance, soc_start = soc_start, v_min = v_min, T_start = T_start);  % at(1, 2)
+        end
+        equations
+            assert(all(capacity_factors == 1) && all(cell_factors == 1), 'capacity_factors and cell_factors need separate_cells = true');
+        end
+    end
+
+    connections
+        connect(height, air.height);
+        connect(air.T, outside.S);
+        connect(outside.A, *);
+        connect(pack.H, outside.B);
+        connect(pack.p, others.p);
+        connect(pack.n, others.n, *);
+        connect(pack.current, current);
+        connect(pack.soc, soc);
+        connect(pack.T, T_battery);
+    end
+
+    events
+        when initialevent && (steady_v < V_low || steady_cell < v_min)
+            empty = 1;
+            emptied = time;
+        elsewhen edge(steady_v < V_low || steady_cell < v_min) && empty < 0.5
+            empty = 1;
+            emptied = time;
+        end
+    end
+
+    equations
+        assert(V_low > {0, 'V'}, 'V_low must be greater than 0 V');
+        voltage == pack.v;
+        P_battery == pack.v * pack.current;
+        P_heat == pack.heat;
+        P_others == others.v * others.i;
+        {5, 's'} * der(steady_v) == pack.v - steady_v;
+        {5, 's'} * der(steady_cell) == pack.cell_v - steady_cell;
+        time_left == pack.usable / max(pack.current, parallel * capacity / {100, 'hr'});
+        flight_time == (if empty > 0.5, emptied else time end);
+    end
+
+    equations(Initial = true)
+        steady_v == pack.v;
+        steady_cell == pack.cell_v;
+    end
+end

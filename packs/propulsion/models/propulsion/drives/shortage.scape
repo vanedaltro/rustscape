@@ -1,0 +1,78 @@
+component (Hidden = true) shortage
+    % Thrust that a drive cannot give
+    % Warns when a drive gives less thrust than is wanted although its throttle is at the end, and when a demand below zero
+    % asks for more braking than the propeller gives without throttle.
+    %
+    % Equations: missing is count (wanted - thrust) if this is above zero and the throttle above 0.99; between 0.98 and 0.99 it fades. When it has
+    % been above 1 % of the wanted thrust for the time t_seen, the run warns with the time and with what is missing then, which is the
+    % variable seen. began is the time at which this shortage began. There is one warning in a run, for the first
+    % shortage; most is the largest one of the run, which it follows within 0.1 s.
+    % A demand that is out of reach from the start counts from there.
+    % A change of the demand that the drive follows with a delay is no shortage, because the throttle does not stay at its end.
+    % A demand below zero is out of reach when the thrust is above it by more than least and the throttle below 0.01. When this has lasted for
+    % t_seen, the run warns once. missing does not count it.
+
+    parameters
+        count = 1;            % Number of equal drives for which the signals stand
+        least = {0.02, 'N'};  % Smallest shortage that counts
+        t_seen = {1, 's'};    % Time that it has to last
+    end
+
+    inputs
+        wanted = {0, 'N'};  % F:left
+        thrust = {0, 'N'};  % is:left
+        throttle = 0;       % u:left
+    end
+
+    outputs
+        missing = {0, 'N'};  % Thrust that is missing, missing:right
+    end
+
+    variables
+        most = {value = {0, 'N'}, priority = priority.high};  % Largest thrust that was missing
+    end
+
+    variables(Event = true)
+        since = {1e30, 's'};   % Time since which something is missing
+        began = {1e30, 's'};   % Time at which the first shortage began that lasted
+        seen = {0, 'N'};       % What was missing when it had lasted for t_seen
+        pushed = {1e30, 's'};  % Time since which the thrust is above a demand below zero
+        above = 0;             % 1 after this has lasted
+    end
+
+    intermediates(Access = private)
+        bound = count * max(0.01 * wanted, least);
+        unheld = wanted < -least && thrust - wanted > least && throttle < 0.01;
+    end
+
+    events
+        when initialevent && missing > bound
+            since = time;
+        elsewhen edge(missing > bound)
+            since = time;
+        elsewhen edge(missing <= bound)
+            since = {1e30, 's'};
+        end
+        when edge(time - since >= t_seen) && began > {1e29, 's'}
+            began = since;
+            seen = missing;
+        end
+        when initialevent && unheld
+            pushed = time;
+        elsewhen edge(unheld)
+            pushed = time;
+        elsewhen edge(~unheld)
+            pushed = {1e30, 's'};
+        end
+        when edge(time - pushed >= t_seen)
+            above = 1;
+        end
+    end
+
+    equations
+        missing == count * max(wanted - thrust, {0, 'N'}) * min(max((throttle - 0.98) / 0.01, 0), 1);
+        {0.1, 's'} * der(most) == max(missing - most, {0, 'N'});
+        assert(seen <= {0, 'N'}, 'the drive cannot give the wanted thrust; seen is how much has been missing for the time t_seen', Action = simscape.enum.assert.action.warn);
+        assert(above < 0.5, 'the demand is below 0 N, and the propeller does not brake that much without throttle', Action = simscape.enum.assert.action.warn);
+    end
+end

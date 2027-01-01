@@ -1,0 +1,32 @@
+component (Hidden = true) schedule
+    % Times of a flight
+    % Base of the flights from a table. At each time of the table a step of the solver ends, and no step sees what comes after
+    % the next time of the table. So long steps in quiet parts do not miss a short climb.
+    %
+    % Equations: row counts the times that have passed, those up to the start included, and is the number of the next row. Times that lie
+    % closer together than the solver tells moments apart pass at once. now is the time, but at most that of the next row: a step that goes too far
+    % finds the values of this row, and is then cut there.
+
+    parameters
+        times = {[0, 2, 600], 's'};  % Times of the table
+    end
+
+    variables(Event = true, Access = private)
+        row = 1 + sum(double(times <= {0, 's'}));  % The next row of the table
+    end
+
+    intermediates(Access = protected)
+        next = tablelookup(1:numel(times), times, row, extrapolation = nearest);
+        now = min(time, next);  % Time at which an extension reads its table
+    end
+
+    events
+        when edge(row <= numel(times) && time >= next)
+            row = max(row, sum(double(times <= time))) + 1;
+        end
+    end
+
+    equations
+        assert(numel(times) >= 2 && all(times(2:end) > times(1:end - 1)), 'times must have two or more values that rise');
+    end
+end

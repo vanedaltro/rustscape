@@ -1,0 +1,169 @@
+import foundation.electrical.elements.*;
+import propulsion.controllers.detail;
+import propulsion.drives.goal;
+
+component propeller_drive
+    % Drive from the battery to the thrust
+    % Wires, a speed controller with six steps, a brushless motor and a propeller. It follows a thrust or a throttle, in air
+    % whose density and speed are signals. The motor is given by the numbers of its data sheet.
+    %
+    % Assumptions: those of the parts, and those of propulsion.motors.data_sheet for what the numbers do not say. The air flows along
+    % the axis of the propeller with the signal speed, and nothing moves but the rotor. With count above 1, the drive stands for so many
+    % equal ones: one is computed, and the others take the same current from the battery. That is exact as long as all are equal.
+    % Equations: those of the parts. With follows = thrust, propulsion.drives.thrust_control finds the throttle for the share
+    % demand/count of each propeller, and propulsion.drives.shortage warns if the drive cannot give it. losses are the powers of all
+    % count drives in this order: wires, conduction and switching of the controller, its capacitor, winding, iron, bearings,
+    % thrust times the speed of the air, and what else the propeller gives to the air.
+    % Energy: stores that of the parts. What the drives give to the air leaves the model; heat of the controller and the motor leaves at H, but only
+    % that of the one drive that is computed.
+    % Limits: averages are for whole flights. The other two depths are for tenths and hundredths of a second, as propulsion.controllers.speed_controller says,
+    % and need v_start near the voltage of the battery. The cooling of the motor does not change with the speed of the propeller or the density
+    % of the air. Demands that change faster than about 0.3 s are followed with a delay.
+    % It was not compared with a measurement.
+    % The default values are our own, typical of a propeller of 10 inches, a motor of 60 g and four cells in series.
+
+    parameters
+        follows = goal.thrust;                                                           % What it follows: a thrust or a throttle
+        model = detail.averages;                                                         % How closely the controller and the motor are modelled
+        count = 1;                                                                       % Number of equal drives that this one stands for
+        K_v = {900, 'rpm/V'};                                                            % Speed of the motor for each volt without load
+        R_line = {0.1, 'Ohm'};                                                           % Resistance between two terminals of the motor at 20 degC
+        V_0 = {10, 'V'};                                                                 % Voltage for I_0
+        I_0 = {0.6, 'A'};                                                                % Current without load at V_0
+        I_motor = {18, 'A'};                                                             % Largest current that the motor carries for long
+        poles = 14;                                                                      % Number of magnets
+        motor_mass = {60, 'g'};                                                          % Mass of the motor
+        diameter = {254, 'mm'};                                                          % Diameter of the propeller
+        advance = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9];                      % Advance ratios of its curves
+        C_T = [0.110, 0.104, 0.095, 0.082, 0.066, 0.047, 0.025, 0, -0.027, -0.055];      % Coefficient of thrust at each advance ratio
+        C_P = [0.045, 0.046, 0.046, 0.044, 0.040, 0.033, 0.023, 0.010, -0.005, -0.022];  % Coefficient of power at each advance ratio
+        blade_inertia = {5e-5, 'kg*m^2'};                                                % Moment of inertia of the propeller
+        I_most = {30, 'A'};                                                              % Largest current of the motor that the controller allows
+        braking = true;                                                                  % May the controller brake the motor?
+        V_low = {13.2, 'V'};                                                             % Voltage of the battery below which the controller reduces the power
+        R_on = {3, 'mOhm'};                                                              % Resistance of a closed switch
+        C_controller = {20, 'J/K'};                                                      % Heat capacity of the controller
+        R_controller = {6, 'K/W'};                                                       % Thermal resistance from the controller to the air
+        R_wire = {3, 'mOhm'};                                                            % Resistance of the wires from the battery
+        L_wire = {0.3, 'uH'};                                                            % Their inductance, which averages leave out
+        v_start = {16.4, 'V'};                                                           % Voltage at the start, for commutation and pulses
+        w_start = {0, 'rad/s'};                                                          % Speed at the start
+        throttle_start = 0;                                                              % Throttle at the start
+        T_start = {288.15, 'K'};                                                         % Temperature of motor and controller at the start
+        gain = 1;                                                                        % Gain of the control of the thrust
+        t_control = {0.1, 's'};                                                          % Time in which it adds up an error
+    end
+
+    parameters(Access = private)
+        [pole_pairs, R_s, L_s, K, t_hysteresis, k_eddy, t_bearing, J, C_winding, C_case, R_winding, R_case] = ...
+            propulsion.motors.data_sheet(K_v, R_line, V_0, I_0, I_motor, poles, motor_mass);
+        turns = K_v * V_low / {2 * pi, 'rad'};  % Turns for each second without load
+        F_scale = max(C_T) * {1.225, 'kg/m^3'} * turns^2 * diameter^4;
+    end
+
+    nodes
+        p = foundation.electrical.electrical;  % +:left
+        n = foundation.electrical.electrical;  % -:left
+        H = foundation.thermal.thermal;        % H:bottom
+    end
+
+    inputs
+        speed = {0, 'm/s'};           % Speed of the air along the axis, from the front, v:top
+        density = {1.225, 'kg/m^3'};  % Density of the air, rho:top
+        sound = {340.29, 'm/s'};      % Speed of sound, a:top
+    end
+
+    outputs
+        thrust = {0, 'N'};            % Thrust of all drives, F:right
+        missing = {0, 'N'};           % Thrust that they cannot give, missing:right
+        power = {0, 'W'};             % Power that all drives take from the battery, P:right
+        losses = {zeros(1, 9), 'W'};  % Where the power of all drives goes, losses:right
+        w = {0, 'rad/s'};             % Speed of the motor, w:right
+        given = 0;                    % Throttle that the controller gets, u:right
+        T_motor = {300, 'K'};         % Temperature of the winding, Tm:right
+        T_controller = {300, 'K'};    % Temperature of the controller, Tc:right
+    end
+
+    components
+        copies = propulsion.drives.several(count = count);  % at(1, 2)
+        wire = resistor(R = R_wire);                        % at(2, 2)
+        controller = propulsion.controllers.speed_controller(model = model, I_most = I_most, braking = braking, V_low = V_low, pole_pairs = pole_pairs, ...
+            K_v = K_v, R_line = R_line, L_line = 2 * L_s, R_on = R_on, C_body = C_controller, R_body = R_controller, ...
+            v_start = v_start, throttle_start = throttle_start, T_start = T_start);  % at(4, 2)
+        motor = propulsion.motors.brushless(model = if model == detail.averages, propulsion.motors.detail.turns else propulsion.motors.detail.windings end, ...
+            pole_pairs = pole_pairs, R_s = R_s, L_s = L_s, K = K, t_hysteresis = t_hysteresis, k_eddy = k_eddy, t_bearing = t_bearing, ...
+            J = J, C_winding = C_winding, C_case = C_case, R_winding = R_winding, R_case = R_case, w_start = w_start, T_start = T_start);           % at(5, 2)
+        blades = foundation.mechanical.rotational.inertia(inertia = blade_inertia, w.priority = priority.none);                                     % at(6, 1)
+        propeller = propulsion.air.propeller(air = propulsion.air.air_source.given, diameter = diameter, advance = advance, C_T = C_T, C_P = C_P);  % at(6, 2)
+    end
+
+    if model == detail.averages
+        connections
+            connect(wire.n, controller.p);
+        end
+    else
+        components
+            loop = inductor(l = L_wire, i_L.priority = priority.none);  % at(3, 2)
+        end
+        connections
+            connect(wire.n, loop.p);
+            connect(loop.n, controller.p);
+        end
+    end
+
+    if follows == goal.thrust
+        inputs
+            demand = {0, 'N'};  % Thrust of all drives together, F:left
+        end
+        components
+            control = propulsion.drives.thrust_control(F_scale = F_scale, gain = gain, t_control = t_control, start = throttle_start);  % at(2, 1)
+            check = propulsion.drives.shortage(count = count, least = 5e-4 * F_scale);                                                  % at(3, 1)
+            share = foundation.signal.arithmetic.gain(K = 1 / count);                                                                   % at(1, 1)
+        end
+        connections
+            connect(demand, share.u);
+            connect(share.y, control.wanted, check.wanted);
+            connect(propeller.thrust, control.thrust, check.thrust);
+            connect(control.throttle, check.throttle, controller.throttle, given);
+        end
+        equations
+            missing == check.missing;
+        end
+    else
+        inputs
+            throttle = 0;  % Throttle from 0 to 1, u:left
+        end
+        connections
+            connect(throttle, controller.throttle, given);
+        end
+        equations
+            missing == {0, 'N'};
+        end
+    end
+
+    connections
+        connect(p, copies.p);
+        connect(copies.a, wire.p);
+        connect(n, copies.n, controller.n);
+        connect(controller.s, motor.s);
+        connect(motor.h, controller.h);
+        connect(motor.R, blades.I, propeller.A);
+        connect(motor.C, *);
+        connect(propeller.P, *);
+        connect(controller.H, motor.H, H);
+        connect(speed, propeller.wind);
+        connect(density, propeller.density);
+        connect(sound, propeller.sound);
+        connect(motor.w, w);
+        connect(motor.T_winding, T_motor);
+        connect(controller.T, T_controller);
+    end
+
+    equations
+        assert(count >= 1, 'count must be 1 or more');
+        thrust == count * propeller.thrust;
+        power == count * (p.v - n.v) * wire.i;
+        losses == count * [wire.v * wire.i, controller.conduction, controller.switching, controller.buffer, motor.copper, motor.iron, ...
+            motor.bearings, propeller.thrust * speed, propeller.power - propeller.thrust * speed];
+    end
+end

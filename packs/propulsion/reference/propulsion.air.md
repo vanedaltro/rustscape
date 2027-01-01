@@ -84,6 +84,7 @@ Mach number of the tips sqrt((w \* diameter/2)^2 + u^2)/sound. With axes = advan
 driveline.loads.propeller, whose density is fixed. With mach or speed, the columns of C\_T\_tips and C\_P\_tips
 hold for the Mach numbers tip\_mach\_points or the speeds of the shaft speed\_points, and the rows for the advance ratios.
 The air is that of propulsion.air.standard, or comes from the inputs density and sound.
+The unbalance makes the force shake = unbalance \* w^2, which turns with the shaft. It is only shown, and has no effect on the rest.
 Energy: gives the power torque \* w - thrust \* v to the air, which is its output wake. It is negative if wind turns a
 propeller whose P does not move: then the energy comes from the wind, which is a signal.
 Standstill: the coefficients count with n^2, so a propeller that stands has no thrust, no torque and no drag, also in the wind. A
@@ -100,7 +101,7 @@ every start goes through there.
 Neglects wind from the side, other propellers and the body behind it, blades that bend, and the time that the
 wake needs to form. What small blades lose at low speeds, by their Reynolds number, is only in the curves.
 The default values are our own, typical of a propeller of 10 inches with a pitch of 4.5 inches. They were not
-compared with a measurement.
+compared with a measurement; the equations were, with coefficients that were measured at three propellers.
 
 | Node | Domain | Meaning |
 | --- | --- | --- |
@@ -122,6 +123,7 @@ compared with a measurement.
 | `efficiency` |  | Power of the thrust in the air as a share of power, eta |
 | `tip_mach` |  | Mach number of the tips, M |
 | `wake` | `W` | Power that stays in the air, wake |
+| `shake` | `N` | Force that turns with the shaft and comes from the unbalance, Fu |
 
 | Parameter | Default | Unit | Meaning |
 | --- | --- | --- | --- |
@@ -129,6 +131,7 @@ compared with a measurement.
 | `axes` | `propulsion.air.curve_axes.advance` | [`propulsion.air.curve_axes`](propulsion.air.md#curve_axes): `advance`, `mach`, `speed` | What the coefficients depend on |
 | `air` | `propulsion.air.air_source.height` | [`propulsion.air.air_source`](propulsion.air.md#air_source): `height`, `given` | Where the air comes from |
 | `advance` | `[0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]` | `1 by 10 array` | Advance ratios J of the curves |
+| `unbalance` | `0` | `g*mm` | Mass of the propeller times the distance of its centre from the axis |
 | `offset` | `0` | `K` | Temperature of the air above that of the standard |
 | `C_T` | `[0.110, 0.104, 0.095, 0.082, 0.066, 0.047, 0.025, 0, -0.027, -0.055]` | `1 by 10 array` | Coefficient of thrust at each advance ratio |
 | `C_P` | `[0.045, 0.046, 0.046, 0.044, 0.040, 0.033, 0.023, 0.010, -0.005, -0.022]` | `1 by 10 array` | Coefficient of power at each advance ratio |
@@ -144,6 +147,13 @@ compared with a measurement.
 | `t` | `0` | `N*m` | Torque on the propeller |
 | `f` | `0` | `N` | Force from P into the propeller |
 | `J` | `0` |  | Advance ratio |
+
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `broken_blade` |  |  | The outer part of one blade is gone. Each piece of a blade is taken to give thrust and power in proportion to the square of its distance from the axis, so the blade keeps the share left^3 of both. This leaves out how the air at the other blades changes. The blade is taken to have the same mass everywhere along its length, which gives the unbalance blade\_mass \* diameter/2 \* (1 - left^2)/2. The inertia of the rotor, which belongs to another part, stays. |
+| `broken_blade.blades` | `2` |  | Number of blades |
+| `broken_blade.left` | `0.5` |  | Share of the length that the broken blade still has |
+| `broken_blade.blade_mass` | `4` | `g` | Mass of a whole blade |
 
 Equations:
 
@@ -257,6 +267,30 @@ equations
     efficiency == if J > 0 && thrusting > 0 && turned > 0, J * thrusting / turned else 0 end;
     tip_mach == tips / a;
     wake == t * w - thrust * v;
+    shake == unbalance * (w / {1, 'rad'})^2;
+end
+
+faults
+    fault broken_blade
+        % The outer part of one blade is gone. Each piece of a blade is taken to give thrust and power in proportion to the square of its
+        % distance from the axis, so the blade keeps the share left^3 of both. This leaves out how the air at the other blades changes.
+        % The blade is taken to have the same mass everywhere along its length, which gives the unbalance blade_mass
+        % * diameter/2 * (1 - left^2)/2. The inertia of the rotor, which belongs to another part, stays.
+        parameters
+            blades = 2;             % Number of blades
+            left = 0.5;             % Share of the length that the broken blade still has
+            blade_mass = {4, 'g'};  % Mass of a whole blade
+        end
+        changes
+            push = push * (1 - (1 - left^3) / blades);
+            unbalance = unbalance + blade_mass * diameter * (1 - left^2) / 4;
+        end
+        equations
+            assert(blades >= 1, 'blades must be 1 or more');
+            assert(left >= 0 && left <= 1, 'left must be between 0 and 1');
+            assert(blade_mass >= {0, 'g'}, 'blade_mass must be 0 g or more');
+        end
+    end
 end
 ```
 

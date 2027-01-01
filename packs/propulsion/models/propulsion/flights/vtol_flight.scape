@@ -1,0 +1,48 @@
+component vtol_flight < propulsion.flights.schedule(times = {[0, 2, 30, 32, 45, 600, 615, 640, 642], 's'})
+    % Flight of an aircraft with drives for lifting and for cruise, from a table
+    % Gives thrust or throttle of both kinds of drives, the speeds of the air and the height over time to propulsion.drives.vtol.
+    %
+    % Equations: each output goes in straight lines through its values at times, which are the columns of the table. Before the first
+    % time and after the last one it stays at the first and the last value, so a run may be longer than the table.
+    % Use thrusts or throttles, whichever the drives follow.
+    % Energy: has only signals, so it neither stores nor loses any.
+    % Limits: nothing checks that thrusts, speeds and height belong to the same flight; that is the task of whoever writes the
+    % table. Drives follow a thrust below 0 N only as far as the wind can brake with their propellers. climb is the speed of the air along the axes of the propellers that lift, and speed that from the front.
+    % The default values are our own: an aircraft of 2.5 kg rises to 50 m, changes to cruise at 18 m/s within 15 s, and lands
+    % after eleven minutes.
+
+    parameters
+        lift_points = {[0, 24.5, 24.5, 24.5, 0, 0, 24.5, 24.5, 0], 'N'};  % Thrust of all drives that lift at each time
+        cruise_points = {[0, 0, 0, 5, 3.5, 3.5, 0, 0, 0], 'N'};           % Thrust of the drive for cruise at each time
+        lift_throttle_points = zeros(1, numel(times));                    % Throttle of the drives that lift at each time, from 0 to 1
+        cruise_throttle_points = zeros(1, numel(times));                  % Throttle of the drive for cruise at each time, from 0 to 1
+        climb_points = {zeros(1, numel(times)), 'm/s'};                   % Speed of the air along the axes of the propellers that lift at each time
+        speed_points = {[0, 0, 0, 0, 18, 18, 0, 0, 0], 'm/s'};            % Speed of the air from the front at each time
+        height_points = {[0, 0, 50, 50, 50, 50, 50, 0, 0], 'm'};          % Height above the sea at each time
+    end
+
+    outputs
+        lift = {0, 'N'};      % Fz:right
+        cruise = {0, 'N'};    % F:right
+        lift_throttle = 0;    % uz:right
+        cruise_throttle = 0;  % u:right
+        climb = {0, 'm/s'};   % vz:right
+        speed = {0, 'm/s'};   % v:right
+        height = {0, 'm'};    % h:right
+    end
+
+    equations
+        assert(numel(lift_points) == numel(times) && numel(cruise_points) == numel(times), 'lift_points and cruise_points must have one value for each time');
+        assert(numel(lift_throttle_points) == numel(times) && numel(cruise_throttle_points) == numel(times), 'lift_throttle_points and cruise_throttle_points must have one value for each time');
+        assert(numel(climb_points) == numel(times) && numel(speed_points) == numel(times) && numel(height_points) == numel(times), 'climb_points, speed_points and height_points must have one value for each time');
+        assert(all(lift_throttle_points >= 0) && all(lift_throttle_points <= 1), 'lift_throttle_points must be between 0 and 1');
+        assert(all(cruise_throttle_points >= 0) && all(cruise_throttle_points <= 1), 'cruise_throttle_points must be between 0 and 1');
+        lift == tablelookup(times, lift_points, now, extrapolation = nearest);
+        cruise == tablelookup(times, cruise_points, now, extrapolation = nearest);
+        lift_throttle == tablelookup(times, lift_throttle_points, now, extrapolation = nearest);
+        cruise_throttle == tablelookup(times, cruise_throttle_points, now, extrapolation = nearest);
+        climb == tablelookup(times, climb_points, now, extrapolation = nearest);
+        speed == tablelookup(times, speed_points, now, extrapolation = nearest);
+        height == tablelookup(times, height_points, now, extrapolation = nearest);
+    end
+end

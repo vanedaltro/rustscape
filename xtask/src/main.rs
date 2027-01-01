@@ -11,6 +11,7 @@ mod fmu;
 mod gases;
 mod header;
 mod packs;
+mod propulsion;
 mod provenance;
 mod release;
 mod scenario;
@@ -79,6 +80,7 @@ fn main() -> ExitCode {
         ["site", "compare"] => finish("site", site::compare()),
         ["battery-data", directory] => finish("battery-data", battery::update(directory)),
         ["drive-cycle", directory] => finish("drive-cycle", cycle::update(directory)),
+        ["propulsion-data", directory] => finish("propulsion-data", propulsion::update(directory)),
         ["fluids", "update"] => finish("fluids", fluids::update()),
         [name] if GATES.iter().any(|gate| gate.name == *name) => {
             run(&GATES.iter().filter(|gate| gate.name == *name).collect::<Vec<_>>())
@@ -95,6 +97,9 @@ fn main() -> ExitCode {
             eprintln!("  c test DIR      test an unpacked library of a release the same way");
             eprintln!("  battery-data DIR  fetch measured discharges for the battery pack");
             eprintln!("  drive-cycle DIR  fetch the urban drive cycle for the vehicle pack");
+            eprintln!(
+                "  propulsion-data DIR  fetch measurements of a cell and of propellers for its pack"
+            );
             eprintln!(
                 "  editor program  build the model editor for this system into target/editor-program"
             );

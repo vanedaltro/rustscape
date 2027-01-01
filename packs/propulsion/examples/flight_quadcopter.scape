@@ -1,0 +1,25 @@
+component flight_quadcopter
+    % Twenty minutes with a quadcopter
+    % An aircraft of 1.5 kg climbs to 100 m with 3 m/s, hovers, sinks slowly and lands after 20 minutes. Each row of the table is a time with the thrust of
+    % all four propellers, the speed of the air along their axes and the height. 1.5 kg need 14.7 N to hover.
+    %
+    % The variables of quad that begin with E are the account of the energy: of 53 W*hr from the cells, 41 stay in the air behind the propellers
+    % and 5.3 in the windings of the motors. A third of the charge is left.
+    %
+    % Run: 1210 s
+    % Expect: quad.soc = 0.33
+    % Expect: quad.E_cells = 53 W*hr
+
+    components
+        plan = propulsion.flights.flight(times = {[0, 2, 4, 36, 38, 1100, 1102, 1200, 1202], 's'}, ...
+            thrust_points = {[0, 14.7, 15.5, 15.5, 14.7, 14.7, 14.2, 14.2, 0], 'N'}, ...
+            speed_points = {[0, 0, 3, 3, 0, 0, 0, 0, 0], 'm/s'}, height_points = {[0, 0, 3, 99, 100, 100, 99, 1, 0], 'm'});  % at(1, 1)
+        quad = propulsion.drives.quadcopter;                                                                                 % at(2, 1)
+    end
+
+    connections
+        connect(plan.thrust, quad.demand);
+        connect(plan.speed, quad.speed);
+        connect(plan.height, quad.height);
+    end
+end

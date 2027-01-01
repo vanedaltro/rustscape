@@ -41,6 +41,12 @@ component (Hidden = true) controller_base
         T_band = {20, 'K'};  % Temperature above T_most at which no current is left
     end
 
+    parameters(Access = private)
+        lowest = 0;  % Range to which the throttle is limited
+        highest = 1;
+        give = 1;  % Share of its currents that it can still give
+    end
+
     nodes
         p = foundation.electrical.electrical;  % +:left
         n = foundation.electrical.electrical;  % -:left
@@ -68,11 +74,11 @@ component (Hidden = true) controller_base
     components
         link = propulsion.controllers.buffer_capacitor(c = C_dc, r = R_dc, vc.value = v_start, vc.priority = priority.low);  % at(1, 3)
         voltage = foundation.electrical.sensors.voltage;                                                                     % at(1, 2)
-        command = propulsion.controllers.throttle_command(t_ramp = t_ramp, start = throttle_start, I_most = I_most, braking = braking, ...
-            I_brake = I_brake, V_low = V_low, V_band = V_band, t_voltage = t_voltage, T_most = T_most, T_band = T_band);  % at(1, 1)
-        warmth = propulsion.controllers.losses;                                                                           % at(2, 4)
-        body = mass(mass = {1, 'kg'}, sp_heat = C_body / {1, 'kg'}, T.value = T_start);                                   % at(3, 4)
-        wall = resistance(resistance = R_body);                                                                           % at(3, 5)
+        command = propulsion.controllers.throttle_command(t_ramp = t_ramp, start = throttle_start, lowest = lowest, highest = highest, I_most = give * I_most, ...
+            braking = braking, I_brake = give * I_brake, V_low = V_low, V_band = V_band, t_voltage = t_voltage, T_most = T_most, T_band = T_band);  % at(1, 1)
+        warmth = propulsion.controllers.losses;                                                                                                     % at(2, 4)
+        body = mass(mass = {1, 'kg'}, sp_heat = C_body / {1, 'kg'}, T.value = T_start);                                                             % at(3, 4)
+        wall = resistance(resistance = R_body);                                                                                                     % at(3, 5)
     end
 
     connections
@@ -95,7 +101,7 @@ component (Hidden = true) controller_base
         {5, 'ms'} * der(i_slow) == current - i_slow;
         assert(i_slow <= 1.05 * I_most && i_slow >= -1.05 * (if braking, I_brake else {0, 'A'} end) - 0.05 * I_most, ...
             'the current of the motor is beyond its limit: it turns faster than the voltage of the supply can hold back', Action = simscape.enum.assert.action.warn);
-        limit == (if abs(side) > 0.5 && command.hot > 0.5, double(propulsion.controllers.reason.temperature) ...
+        reported : limit == (if abs(side) > 0.5 && command.hot > 0.5, double(propulsion.controllers.reason.temperature) ...
             elseif side > 0.5, double(propulsion.controllers.reason.current) ...
             elseif side < -0.5, double(propulsion.controllers.reason.braking) ...
             elseif command.low > 0.5, double(propulsion.controllers.reason.voltage) ...
@@ -105,5 +111,32 @@ component (Hidden = true) controller_base
     equations(Initial = true)
         link.i == {0, 'A'};  % The capacitor is charged at the start
         i_slow == current;
+    end
+
+    faults
+        fault stuck
+            % It no longer follows the throttle and keeps one of its own, which it reaches within t_ramp. The limits of current,
+            % voltage and temperature still work.
+            parameters
+                at = 0.5;  % Throttle that it keeps
+            end
+            changes
+                lowest = at;
+                highest = at;
+            end
+            equations
+                assert(at >= 0 && at <= 1, 'at must be between 0 and 1');
+            end
+        end
+        fault off
+            % It gives no current any more, and the motor turns on until the air has stopped it. That the diodes brake a motor
+            % whose voltage is above that of the battery is as without the fault.
+            changes
+                give = 1e-9;
+            end
+            equations
+                reported : limit == double(propulsion.controllers.reason.off);
+            end
+        end
     end
 end

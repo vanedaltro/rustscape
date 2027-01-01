@@ -7,11 +7,14 @@ mod bench;
 
 mod air;
 mod batteries;
+mod broken;
 mod controllers;
 mod drives;
 mod faults;
 #[path = "../pack_bench/faults.rs"]
 mod faulty;
+mod flights;
+mod measured;
 mod motors;
 mod steps;
 

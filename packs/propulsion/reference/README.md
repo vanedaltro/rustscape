@@ -43,6 +43,24 @@ Uses: battery 0.1.0, driveline 0.1.0, electrical 0.1.0, electronics 0.1.0, vehic
 | [`sine_drive`](propulsion.controllers.md#sine_drive) | Speed controller with sine waves, and its motor |
 | [`speed_controller`](propulsion.controllers.md#speed_controller) | Speed controller with six steps |
 
+## [propulsion.drives](propulsion.drives.md)
+
+| Name | Meaning |
+| --- | --- |
+| [`aeroplane`](propulsion.drives.md#aeroplane) | Drive of an aeroplane |
+| [`goal`](propulsion.drives.md#goal) | What a drive follows |
+| [`propeller_drive`](propulsion.drives.md#propeller_drive) | Drive from the battery to the thrust |
+| [`quadcopter`](propulsion.drives.md#quadcopter) | Drives of a quadcopter |
+| [`signed_root`](propulsion.drives.md#signed_root) | Root with the sign of its argument |
+| [`vtol`](propulsion.drives.md#vtol) | Drives of an aircraft that takes off vertically |
+
+## [propulsion.flights](propulsion.flights.md)
+
+| Name | Meaning |
+| --- | --- |
+| [`flight`](propulsion.flights.md#flight) | Flight from a table |
+| [`vtol_flight`](propulsion.flights.md#vtol_flight) | Flight of an aircraft with drives for lifting and for cruise, from a table |
+
 ## [propulsion.motors](propulsion.motors.md)
 
 | Name | Meaning |
@@ -63,6 +81,14 @@ Uses: battery 0.1.0, driveline 0.1.0, electrical 0.1.0, electronics 0.1.0, vehic
 - [Full throttle from rest](examples.md#full-throttle-from-rest)
 - [Sine waves between battery and propeller](examples.md#sine-waves-between-battery-and-propeller)
 - [Battery, controller, motor and propeller](examples.md#battery-controller-motor-and-propeller)
+- [A motor loses one of its three phases](examples.md#a-motor-loses-one-of-its-three-phases)
+- [One of four drives fails](examples.md#one-of-four-drives-fails)
+- [One weak cell ends the flight](examples.md#one-weak-cell-ends-the-flight)
+- [Twenty minutes with an aeroplane](examples.md#twenty-minutes-with-an-aeroplane)
+- [Twenty minutes with a quadcopter](examples.md#twenty-minutes-with-a-quadcopter)
+- [A quadcopter that is asked for too much](examples.md#a-quadcopter-that-is-asked-for-too-much)
+- [Hovering in thin air](examples.md#hovering-in-thin-air)
+- [From a vertical start to cruise and back](examples.md#from-a-vertical-start-to-cruise-and-back)
 - [Motor that warms up under its propeller](examples.md#motor-that-warms-up-under-its-propeller)
 - [The same propeller at sea level and at 3000 m](examples.md#the-same-propeller-at-sea-level-and-at-3000-m)
 - [A propeller that brakes an aircraft in a dive](examples.md#a-propeller-that-brakes-an-aircraft-in-a-dive)

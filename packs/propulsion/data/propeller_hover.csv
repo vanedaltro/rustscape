@@ -1,0 +1,32 @@
+# Thrust and torque of two propellers in still air, with four and with five blades.
+# Source: A. P. C. Bresciani, A. Vardanyan, J. Christophe and C. Schram, von Karman Institute for
+# Fluid Dynamics (2026), project eVTOLUTION, https://doi.org/10.5281/zenodo.24371147.
+# Licence of these data: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/.
+# Changed for rustscape: two files were joined. Written by `cargo xtask propulsion-data`.
+blades,speed_rpm,thrust_N,torque_Nm
+4,4000,8.4,0.214
+4,4500,10.2,0.262
+4,5000,13.2,0.312
+4,5500,15.6,0.379
+4,6000,18.9,0.456
+4,6500,22.1,0.492
+4,7000,25.6,0.615
+4,7500,29.9,0.700
+4,8000,34.6,0.797
+4,8500,39.1,0.874
+4,8900,42.9,0.988
+4,9000,43.7,1.010
+4,9100,44.7,1.036
+4,9300,46.6,1.087
+5,4000,10.3,0.276
+5,4500,12.9,0.345
+5,5000,16.2,0.424
+5,5500,19.7,0.512
+5,6000,23.6,0.610
+5,6500,27.6,0.710
+5,7000,32.3,0.811
+5,7500,37.0,0.923
+5,8000,42.3,1.039
+5,8300,45.5,1.110
+5,8500,47.7,1.162
+5,9000,51.3,1.275

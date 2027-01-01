@@ -11,6 +11,7 @@ component propeller
     % driveline.loads.propeller, whose density is fixed. With mach or speed, the columns of C_T_tips and C_P_tips
     % hold for the Mach numbers tip_mach_points or the speeds of the shaft speed_points, and the rows for the advance ratios.
     % The air is that of propulsion.air.standard, or comes from the inputs density and sound.
+    % The unbalance makes the force shake = unbalance * w^2, which turns with the shaft. It is only shown, and has no effect on the rest.
     % Energy: gives the power torque * w - thrust * v to the air, which is its output wake. It is negative if wind turns a
     % propeller whose P does not move: then the energy comes from the wind, which is a signal.
     % Standstill: the coefficients count with n^2, so a propeller that stands has no thrust, no torque and no drag, also in the wind. A
@@ -27,7 +28,7 @@ component propeller
     % Neglects wind from the side, other propellers and the body behind it, blades that bend, and the time that the
     % wake needs to form. What small blades lose at low speeds, by their Reynolds number, is only in the curves.
     % The default values are our own, typical of a propeller of 10 inches with a pitch of 4.5 inches. They were not
-    % compared with a measurement.
+    % compared with a measurement; the equations were, with coefficients that were measured at three propellers.
 
     nodes
         A = foundation.mechanical.rotational.rotational;        % A:left
@@ -39,6 +40,7 @@ component propeller
         axes = propulsion.air.curve_axes.advance;                    % What the coefficients depend on
         air = propulsion.air.air_source.height;                      % Where the air comes from
         advance = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9];  % Advance ratios J of the curves
+        unbalance = {0, 'g*mm'};                                     % Mass of the propeller times the distance of its centre from the axis
     end
 
     inputs
@@ -52,6 +54,7 @@ component propeller
         efficiency = 0;       % Power of the thrust in the air as a share of power, eta:right
         tip_mach = 0;         % Mach number of the tips, M:right
         wake = {0, 'W'};      % Power that stays in the air, wake:bottom
+        shake = {0, 'N'};     % Force that turns with the shaft and comes from the unbalance, Fu:bottom
     end
 
     if air == propulsion.air.air_source.height
@@ -171,5 +174,29 @@ component propeller
         efficiency == if J > 0 && thrusting > 0 && turned > 0, J * thrusting / turned else 0 end;
         tip_mach == tips / a;
         wake == t * w - thrust * v;
+        shake == unbalance * (w / {1, 'rad'})^2;
+    end
+
+    faults
+        fault broken_blade
+            % The outer part of one blade is gone. Each piece of a blade is taken to give thrust and power in proportion to the square of its
+            % distance from the axis, so the blade keeps the share left^3 of both. This leaves out how the air at the other blades changes.
+            % The blade is taken to have the same mass everywhere along its length, which gives the unbalance blade_mass
+            % * diameter/2 * (1 - left^2)/2. The inertia of the rotor, which belongs to another part, stays.
+            parameters
+                blades = 2;             % Number of blades
+                left = 0.5;             % Share of the length that the broken blade still has
+                blade_mass = {4, 'g'};  % Mass of a whole blade
+            end
+            changes
+                push = push * (1 - (1 - left^3) / blades);
+                unbalance = unbalance + blade_mass * diameter * (1 - left^2) / 4;
+            end
+            equations
+                assert(blades >= 1, 'blades must be 1 or more');
+                assert(left >= 0 && left <= 1, 'left must be between 0 and 1');
+                assert(blade_mass >= {0, 'g'}, 'blade_mass must be 0 g or more');
+            end
+        end
     end
 end

@@ -46,7 +46,9 @@ Defaults: typical values of our own, not those of a product. The voltage falls b
 current, 150 W\*hr weigh 1 kg at 3.7 V, and the air takes 30 W/(m^2\*K) from the surface of a block
 with 2 kg/l, as in a slow flow.
 Neglected: that the resistance of real cells is larger at small currents, swelling, differences of temperature within the battery, gas and fire, and wear.
-Measurements: this cell was not compared with a measurement.
+Measurements: with values from three discharges of one cell, it predicted those with 2 and 9.1 times the capacity, from 26.5 degC,
+with a mean error of 5 mV and 14 mV. Cold cells, charging and the default values were not compared. For that cell, much longer time constants
+and more than twice the default resistance were found.
 
 ![Parts and connections of `polymer_cell`](diagrams/propulsion.batteries.polymer_cell.svg)
 
@@ -82,6 +84,7 @@ Measurements: this cell was not compared with a measurement.
 | `entropy` | `[-0.30, -0.25, -0.20, -0.15, -0.10, -0.05, 0, 0, 0, 0, 0, 0]` | `1 by 12 array mV/K` | Change of this voltage with temperature |
 | `resistance_factors` | `[2.2, 1.6, 1.3, 1.1, 1, 1, 1, 1, 1, 1, 1, 1]` | `1 by 12 array` | Resistance relative to a cell that is half full |
 | `growth` | `1` |  | Resistance relative to that of a new cell |
+| `fade` | `1` |  | Capacity relative to capacity, for a cell that has lost some of it |
 | `activation` | `3000` | `K` | How fast the resistance falls when warm: activation energy divided by the gas constant |
 | `steady_share` | `0.3` |  | Share of the resistance that does not depend on the temperature |
 | `v_max` | `4.2` | `V` | Highest voltage of a cell |
@@ -109,6 +112,9 @@ Measurements: this cell was not compared with a measurement.
 | --- | --- | --- | --- |
 | `aged` |  |  | All resistances of the cells have grown, as after many flights |
 | `aged.factor` | `2` |  | Resistances relative to those before |
+| `weak` |  |  | The cells have lost a part of their capacity, and their resistances have grown. The state of charge stays when the fault begins, so the charge in the lost part is gone; its energy counts as lost, but warms up nothing. |
+| `weak.left` | `0.8` |  | Share of the capacity that is left |
+| `weak.factor` | `1.5` |  | Resistances relative to those before |
 
 Equations:
 
@@ -130,6 +136,7 @@ equations
     assert(discharge_rate > 0, 'discharge_rate must be greater than 0');
     assert(resistance > {0, 'Ohm'}, 'resistance must be greater than 0 Ohm');
     assert(growth > 0, 'growth must be greater than 0');
+    assert(fade > 0 && fade <= 1, 'fade must be greater than 0 and at most 1');
     assert(at_once > 0 && fast_share > 0 && at_once + fast_share < 1, 'at_once and fast_share must be greater than 0 and leave something for the slow pair');
     assert(fast_time > {0, 's'} && slow_time > {0, 's'}, 'fast_time and slow_time must be greater than 0 s');
     assert(mass > {0, 'kg'} && specific_heat > {0, 'J/(kg*K)'}, 'mass and specific_heat must be greater than 0');
@@ -146,7 +153,7 @@ equations
     current == -leads.i;
     T == cells.T;
     heat == cells.heat + leads.v * leads.i;
-    usable == parallel * capacity * max(soc - propulsion.batteries.empty_level(soc_points, settled, v_min), 0);
+    usable == parallel * capacity * fade * max(soc - propulsion.batteries.empty_level(soc_points, settled, v_min), 0);
 end
 
 faults
@@ -159,6 +166,22 @@ faults
             growth = growth * (1 + (factor - 1) * severity);
         end
         equations
+            assert(factor > 0, 'factor must be greater than 0');
+        end
+    end
+    fault weak
+        % The cells have lost a part of their capacity, and their resistances have grown. The state of charge stays when the fault begins, so the charge in the
+        % lost part is gone; its energy counts as lost, but warms up nothing.
+        parameters
+            left = 0.8;    % Share of the capacity that is left
+            factor = 1.5;  % Resistances relative to those before
+        end
+        changes
+            fade = fade * left;
+            growth = growth * factor;
+        end
+        equations
+            assert(left > 0 && left <= 1, 'left must be greater than 0 and at most 1');
             assert(factor > 0, 'factor must be greater than 0');
         end
     end
@@ -211,6 +234,7 @@ Measurements: this pack was not compared with a measurement.
 | `entropy` | `[-0.30, -0.25, -0.20, -0.15, -0.10, -0.05, 0, 0, 0, 0, 0, 0]` | `1 by 12 array mV/K` | Change of this voltage with temperature |
 | `resistance_factors` | `[2.2, 1.6, 1.3, 1.1, 1, 1, 1, 1, 1, 1, 1, 1]` | `1 by 12 array` | Resistance relative to a cell that is half full |
 | `growth` | `1` |  | Resistance relative to that of a new cell |
+| `fade` | `1` |  | Capacity relative to capacity, for a cell that has lost some of it |
 | `activation` | `3000` | `K` | How fast the resistance falls when warm: activation energy divided by the gas constant |
 | `steady_share` | `0.3` |  | Share of the resistance that does not depend on the temperature |
 | `v_max` | `4.2` | `V` | Highest voltage of a cell |
@@ -238,6 +262,9 @@ Measurements: this pack was not compared with a measurement.
 | --- | --- | --- | --- |
 | `aged` |  |  | All resistances of the cells have grown, as after many flights |
 | `aged.factor` | `2` |  | Resistances relative to those before |
+| `weak` |  |  | The cells have lost a part of their capacity, and their resistances have grown. The state of charge stays when the fault begins, so the charge in the lost part is gone; its energy counts as lost, but warms up nothing. |
+| `weak.left` | `0.8` |  | Share of the capacity that is left |
+| `weak.factor` | `1.5` |  | Resistances relative to those before |
 
 Equations from [`propulsion.batteries.polymer_cell`](propulsion.batteries.md#polymer_cell):
 
@@ -259,6 +286,7 @@ equations
     assert(discharge_rate > 0, 'discharge_rate must be greater than 0');
     assert(resistance > {0, 'Ohm'}, 'resistance must be greater than 0 Ohm');
     assert(growth > 0, 'growth must be greater than 0');
+    assert(fade > 0 && fade <= 1, 'fade must be greater than 0 and at most 1');
     assert(at_once > 0 && fast_share > 0 && at_once + fast_share < 1, 'at_once and fast_share must be greater than 0 and leave something for the slow pair');
     assert(fast_time > {0, 's'} && slow_time > {0, 's'}, 'fast_time and slow_time must be greater than 0 s');
     assert(mass > {0, 'kg'} && specific_heat > {0, 'J/(kg*K)'}, 'mass and specific_heat must be greater than 0');
@@ -275,7 +303,7 @@ equations
     current == -leads.i;
     T == cells.T;
     heat == cells.heat + leads.v * leads.i;
-    usable == parallel * capacity * max(soc - propulsion.batteries.empty_level(soc_points, settled, v_min), 0);
+    usable == parallel * capacity * fade * max(soc - propulsion.batteries.empty_level(soc_points, settled, v_min), 0);
 end
 
 faults
@@ -288,6 +316,22 @@ faults
             growth = growth * (1 + (factor - 1) * severity);
         end
         equations
+            assert(factor > 0, 'factor must be greater than 0');
+        end
+    end
+    fault weak
+        % The cells have lost a part of their capacity, and their resistances have grown. The state of charge stays when the fault begins, so the charge in the
+        % lost part is gone; its energy counts as lost, but warms up nothing.
+        parameters
+            left = 0.8;    % Share of the capacity that is left
+            factor = 1.5;  % Resistances relative to those before
+        end
+        changes
+            fade = fade * left;
+            growth = growth * factor;
+        end
+        equations
+            assert(left > 0 && left <= 1, 'left must be greater than 0 and at most 1');
             assert(factor > 0, 'factor must be greater than 0');
         end
     end

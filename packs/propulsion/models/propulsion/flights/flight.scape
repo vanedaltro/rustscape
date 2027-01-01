@@ -1,0 +1,37 @@
+component flight < propulsion.flights.schedule
+    % Flight from a table
+    % Gives thrust, throttle, speed of the air and height over time to the drives of an aircraft, such as
+    % propulsion.drives.quadcopter.
+    %
+    % Equations: each output goes in straight lines through its values at times, which are the columns of the table. Before the first
+    % time and after the last one it stays at the first and the last value, so a run may be longer than the table.
+    % Use thrust or throttle, whichever the drives follow.
+    % Energy: has only signals, so it neither stores nor loses any.
+    % Limits: nothing checks that thrust, speed and height belong to the same flight; that is the task of whoever writes the
+    % table. Drives follow a thrust below 0 N only as far as the wind can brake with their propellers. Speed is that of the air along the axis of the propellers.
+    % The default values are our own: a quadcopter of 1.5 kg hovers for ten minutes.
+
+    parameters
+        thrust_points = {[0, 14.7, 14.7], 'N'};          % Thrust of all drives at each time
+        throttle_points = zeros(1, numel(times));        % Throttle at each time, from 0 to 1
+        speed_points = {zeros(1, numel(times)), 'm/s'};  % Speed of the air at each time
+        height_points = {zeros(1, numel(times)), 'm'};   % Height above the sea at each time
+    end
+
+    outputs
+        thrust = {0, 'N'};   % F:right
+        throttle = 0;        % u:right
+        speed = {0, 'm/s'};  % v:right
+        height = {0, 'm'};   % h:right
+    end
+
+    equations
+        assert(numel(thrust_points) == numel(times) && numel(throttle_points) == numel(times), 'thrust_points and throttle_points must have one value for each time');
+        assert(numel(speed_points) == numel(times) && numel(height_points) == numel(times), 'speed_points and height_points must have one value for each time');
+        assert(all(throttle_points >= 0) && all(throttle_points <= 1), 'throttle_points must be between 0 and 1');
+        thrust == tablelookup(times, thrust_points, now, extrapolation = nearest);
+        throttle == tablelookup(times, throttle_points, now, extrapolation = nearest);
+        speed == tablelookup(times, speed_points, now, extrapolation = nearest);
+        height == tablelookup(times, height_points, now, extrapolation = nearest);
+    end
+end

@@ -1,0 +1,41 @@
+component (Hidden = true) energy_account
+    % Account of the energy of a flight
+    % Base of the aircraft, which adds up where the energy of the cells went. An extension says what the powers are.
+    %
+    % Equations: each variable beginning with E is the integral of a power. E_cells is what left the store of the cells: the power at
+    % the terminals of the battery and the heat in it. E_open is E_cells less all the others. It is what rotors and capacitors have stored, which
+    % is small and comes back when they slow down, and the error of the account.
+
+    variables
+        E_cells = {0, 'W*hr'};       % Energy from the cells
+        E_battery = {0, 'W*hr'};     % Lost in the cells and their leads
+        E_equipment = {0, 'W*hr'};   % For the other equipment
+        E_wires = {0, 'W*hr'};       % Lost in the wires to the controllers
+        E_conduction = {0, 'W*hr'};  % Lost in the switches while they conduct
+        E_switching = {0, 'W*hr'};   % Lost by edges of the pulses and dead time
+        E_buffer = {0, 'W*hr'};      % Lost in the capacitors of the controllers
+        E_winding = {0, 'W*hr'};     % Lost in the windings of the motors
+        E_iron = {0, 'W*hr'};        % Lost in their iron
+        E_bearings = {0, 'W*hr'};    % Lost in their bearings
+        E_pull = {0, 'W*hr'};        % Work of the thrust: thrust times speed of the air
+        E_wake = {0, 'W*hr'};        % Lost in the air behind the propellers
+        E_open = {0, 'W*hr'};        % What is stored or not accounted for
+    end
+
+    variables(Access = protected)
+        losses = {zeros(1, 9), 'W'};  % Powers of all drives in the order of propulsion.drives.propeller_drive
+        P_battery = {0, 'W'};         % Power at the terminals of the battery
+        P_heat = {0, 'W'};            % Heat of the battery
+        P_others = {0, 'W'};          % Power of the other equipment
+        E = {value = {zeros(1, 11), 'W*hr'}, priority = priority.high, nominal = {1, 'W*hr'}};
+        E_terminals = {value = {0, 'W*hr'}, priority = priority.high, nominal = {1, 'W*hr'}};
+    end
+
+    equations
+        der(E_terminals) == P_battery;
+        der(E) == [P_heat, P_others, losses];
+        E_cells == E_terminals + E(1);
+        [E_battery, E_equipment, E_wires, E_conduction, E_switching, E_buffer, E_winding, E_iron, E_bearings, E_pull, E_wake] == E;
+        E_open == E_cells - sum(E);
+    end
+end

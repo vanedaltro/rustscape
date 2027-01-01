@@ -22,7 +22,7 @@ Speed controllers SHALL follow a throttle, SHALL limit the current of the motor 
 
 #### Scenario: Limit of the current
 - **WHEN** the throttle jumps from rest to its end
-- **THEN** the average current of the motor stays below the limit, and the controller says that it limits
+- **THEN** the average current of the motor over any 5 ms stays below the limit, and the controller says that it limits
 
 #### Scenario: Three depths
 - **WHEN** the same drive runs at a constant throttle in all three depths

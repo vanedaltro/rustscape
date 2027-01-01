@@ -1,0 +1,108 @@
+import propulsion.drives.goal;
+
+component quadcopter < propulsion.drives.aircraft
+    % Drives of a quadcopter
+    % Four equal drives on one battery, from the cells to the thrust, over a flight that is given as signals: thrust or
+    % throttle, speed of the air and height. propulsion.flights.flight makes them from a table.
+    %
+    % Assumptions: those of propulsion.drives.propeller_drive and of the battery. All four get the same demand, a quarter of the thrust, and
+    % the same throttle otherwise. One of them is computed and counted four times, which is exact since they are equal. With separate =
+    % true, all four are computed, so that drive(2) can have a fault; the run then takes three to four times as long. There is no
+    % flight control: if one drive fails, the others go on as before and do not replace its thrust.
+    % Equations: those of the parts. The air has the density of the standard atmosphere at the height, and its temperature
+    % cools battery, controllers and motors. speed is that of the air along the axes of the propellers, such as the speed of a climb.
+    % The account has the energy of the cells and where it went, in W*hr. flight_time is the time until the
+    % battery is empty.
+    % Energy: that of the parts. The heat leaves into the air.
+    % Limits: no motion of the aircraft and no forces on its body. The propellers do not influence each other. Wind from the side, as in fast forward
+    % flight, and descending into the own wake are not in the curves of the propellers, so give the thrust and leave speed at 0 there.
+    % A demand below 0 N is followed only as far as the wind can brake with the propellers; beyond that, the run warns.
+    % It was not compared with a measurement.
+    % The default values are our own, typical of an aircraft of 1.5 kg with four cells of 5 A*hr and propellers of 10 inches.
+
+    parameters
+        follows = goal.thrust;                                                           % What it follows: a thrust or a throttle
+        separate = false;                                                                % Compute each drive for itself?
+        model = propulsion.controllers.detail.averages;                                  % How closely controllers and motors are modelled
+        count = 4;                                                                       % Number of drives
+        K_v = {900, 'rpm/V'};                                                            % Speed of a motor for each volt without load
+        R_line = {0.1, 'Ohm'};                                                           % Resistance between two terminals of a motor at 20 degC
+        V_0 = {10, 'V'};                                                                 % Voltage for I_0
+        I_0 = {0.6, 'A'};                                                                % Current of a motor without load at V_0
+        I_motor = {18, 'A'};                                                             % Largest current that a motor carries for long
+        poles = 14;                                                                      % Number of magnets of a motor
+        motor_mass = {60, 'g'};                                                          % Mass of a motor
+        diameter = {254, 'mm'};                                                          % Diameter of a propeller
+        advance = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9];                      % Advance ratios of its curves
+        C_T = [0.110, 0.104, 0.095, 0.082, 0.066, 0.047, 0.025, 0, -0.027, -0.055];      % Coefficient of thrust at each advance ratio
+        C_P = [0.045, 0.046, 0.046, 0.044, 0.040, 0.033, 0.023, 0.010, -0.005, -0.022];  % Coefficient of power at each advance ratio
+        blade_inertia = {5e-5, 'kg*m^2'};                                                % Moment of inertia of a propeller
+        I_most = {30, 'A'};                                                              % Largest current of a motor that its controller allows
+        w_start = {0, 'rad/s'};                                                          % Speed of the motors at the start
+        throttle_start = 0;                                                              % Throttle at the start
+    end
+
+    parameters(Access = private)
+        computed = if separate, count else 1 end;
+    end
+
+    inputs
+        speed = {0, 'm/s'};  % Speed of the air along the axes of the propellers, v:left
+    end
+
+    outputs
+        thrust = {0, 'N'};  % Thrust of all drives, F:right
+    end
+
+    for k = 1:computed
+        components
+            drive(k) = propulsion.drives.propeller_drive(follows = follows, model = model, count = count / computed, K_v = K_v, R_line = R_line, ...
+                V_0 = V_0, I_0 = I_0, I_motor = I_motor, poles = poles, motor_mass = motor_mass, diameter = diameter, advance = advance, ...
+                C_T = C_T, C_P = C_P, blade_inertia = blade_inertia, I_most = I_most, V_low = V_low, v_start = series * {4.1, 'V'}, ...
+                w_start = w_start, throttle_start = throttle_start, T_start = T_start);  % at(2, 1 + k)
+        end
+        connections
+            connect(pack.p, drive(k).p);
+            connect(pack.n, drive(k).n);
+            connect(outside.B, drive(k).H);
+            connect(speed, drive(k).speed);
+            connect(air.density, drive(k).density);
+            connect(air.sound, drive(k).sound);
+        end
+    end
+
+    if follows == goal.thrust
+        inputs
+            demand = {0, 'N'};  % Thrust of all drives together, F:left
+        end
+        components
+            part = foundation.signal.arithmetic.gain(K = 1 / computed);  % at(0, 1)
+        end
+        connections
+            connect(demand, part.u);
+        end
+        for k = 1:computed
+            connections
+                connect(part.y, drive(k).demand);
+            end
+        end
+    else
+        inputs
+            throttle = 0;  % Throttle of all drives from 0 to 1, u:left
+        end
+        for k = 1:computed
+            connections
+                connect(throttle, drive(k).throttle);
+            end
+        end
+    end
+
+    equations
+        assert(count >= 1 && count == round(count), 'count must be a whole number of 1 or more');
+        thrust == sum([drive(1:computed).thrust]);
+        missing == sum([drive(1:computed).missing]);
+        T_motor == max([drive(1:computed).T_motor]);
+        T_controller == max([drive(1:computed).T_controller]);
+        losses == sum(reshape([drive(1:computed).losses], 9, computed), 2)';
+    end
+end

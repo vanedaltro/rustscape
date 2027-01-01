@@ -1,0 +1,42 @@
+component (Hidden = true) several
+    % Takes the current of equal drives from a battery that are not computed
+    % One drive is computed at a and n, and count of them load the supply at p and n.
+    %
+    % Assumptions: all have the same state at any time. This is exact if they are equal, get the same signals and start alike.
+    % Equations: a has the voltage of p, and the current at p is count times that of a.
+    % Energy: stores none. What the other count - 1 drives take is lost here.
+
+    parameters
+        count = 4;  % Number of equal drives
+    end
+
+    nodes
+        p = foundation.electrical.electrical;  % +:left
+        n = foundation.electrical.electrical;  % -:bottom
+        a = foundation.electrical.electrical;  % a:right
+    end
+
+    variables
+        i = {0, 'A'};         % Current of one drive
+        i_others = {0, 'A'};  % Current of the others
+    end
+
+    branches
+        i : p.i -> a.i;
+        i_others : p.i -> n.i;
+    end
+
+    intermediates(Access = private, Energy = stored)
+        nothing = {0, 'J'};
+    end
+
+    intermediates(Access = private, Energy = lost)
+        taken = (p.v - n.v) * i_others;
+    end
+
+    equations
+        assert(count >= 1, 'count must be 1 or more');
+        p.v == a.v;
+        i_others == (count - 1) * i;
+    end
+end

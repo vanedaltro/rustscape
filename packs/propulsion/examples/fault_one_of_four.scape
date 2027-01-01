@@ -1,0 +1,26 @@
+component fault_one_of_four
+    % One of four drives fails
+    % A quadcopter hovers with four drives that are computed one by one. Each holds a quarter of the thrust, and no flight control
+    % makes up for one that fails. Compare what is left of the thrust:
+    %
+    % rustscape faults packs/propulsion/examples/fault_one_of_four.scape --stop "20 s" --show quad.thrust --show quad.current
+    % --show "max(quad.drive(2).propeller.shake)" --fault "quad.drive(2).controller.off(from = 10 s)"
+    % --fault "quad.drive(2).controller.stuck(from = 10 s, at = 0.3)" --fault "quad.drive(2).propeller.broken_blade(from = 10 s)"
+    %
+    % Without its controller the drive gives nothing. Stuck at 30 % it gives 2.4 N instead of 3.7 N. With a broken blade, the motor turns faster and
+    % holds the thrust; that costs current, and an unbalanced force of 90 N shakes the arm.
+    %
+    % Run: 20 s
+    % Expect: quad.thrust = 14.7 N
+
+    components
+        plan = propulsion.flights.flight;                                       % at(1, 1)
+        quad = propulsion.drives.quadcopter(separate = true, soc_start = 0.9);  % at(2, 1)
+    end
+
+    connections
+        connect(plan.thrust, quad.demand);
+        connect(plan.speed, quad.speed);
+        connect(plan.height, quad.height);
+    end
+end

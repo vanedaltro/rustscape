@@ -1,0 +1,25 @@
+component flight_vtol
+    % From a vertical start to cruise and back
+    % Four drives lift an aircraft to 50 m and hold it until the fifth has brought it to the speed of cruise, where wings carry it. The wings are not
+    % part of the model: the table says how much thrust the propellers still have to give. After ten minutes the aircraft lands vertically.
+    %
+    % All five drives take their current from one battery. Compare craft.P_lift with craft.P_cruise: to hover takes about three times the power of
+    % cruise. craft.E_pull is the work that moves the aircraft, and craft.E_wake stays in the air behind the propellers.
+    %
+    % Run: 660 s
+    % Expect: craft.soc = 0.82
+    % Expect: craft.E_cells = 24 W*hr
+
+    components
+        plan = propulsion.flights.vtol_flight;  % at(1, 1)
+        craft = propulsion.drives.vtol;         % at(2, 1)
+    end
+
+    connections
+        connect(plan.lift, craft.lift_demand);
+        connect(plan.cruise, craft.cruise_demand);
+        connect(plan.climb, craft.climb);
+        connect(plan.speed, craft.speed);
+        connect(plan.height, craft.height);
+    end
+end

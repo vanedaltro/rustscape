@@ -1,0 +1,5 @@
+enumeration goal
+    % What a drive follows
+    thrust = 1    % A thrust, for which a control in the drive finds the throttle
+    throttle = 2  % A throttle from 0 to 1
+end

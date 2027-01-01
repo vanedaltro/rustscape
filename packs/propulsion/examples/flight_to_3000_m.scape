@@ -1,0 +1,21 @@
+component flight_to_3000_m
+    % Hovering in thin air
+    % A quadcopter hovers at sea level and, after a climb of 600 s, at 3000 m. The thrust is always 14.7 N, and the speed of the climb is left
+    % out to compare only the air. Its density falls to 0.742 of that at sea level, so the motors turn faster by 1/sqrt(0.742) =
+    % 1.161, and the propellers take as much more power.
+    %
+    % Run: 700 s
+    % Expect: quad.drive.w = 590 rad/s
+
+    components
+        plan = propulsion.flights.flight(times = {[0, 2, 50, 650], 's'}, thrust_points = {[0, 14.7, 14.7, 14.7], 'N'}, ...
+            height_points = {[0, 0, 0, 3000], 'm'});  % at(1, 1)
+        quad = propulsion.drives.quadcopter;          % at(2, 1)
+    end
+
+    connections
+        connect(plan.thrust, quad.demand);
+        connect(plan.speed, quad.speed);
+        connect(plan.height, quad.height);
+    end
+end

@@ -88,6 +88,11 @@ Used by the package `packs/propulsion`:
 
 - Atmosphere: *U.S. Standard Atmosphere, 1976*, NOAA-S/T 76-1562, [NASA-TM-X-74335](https://ntrs.nasa.gov/citations/19770009539), by NOAA, NASA and the United States Air Force. It is a work of the government of the United States, which has no copyright there ([17 U.S.C. 105](https://www.law.cornell.edu/uscode/text/17/105)). The package has its equations up to 20 km, and the tests compare them with some rows of its tables.
 - Six steps, the change from one winding to the next, and thrust and power of propellers as coefficients: general knowledge, in our own words and with derivations of our own. The default values are round numbers of our own, typical of small electric aircraft, and belong to no product.
+- Measured discharges of a lithium polymer cell: S. Clark, J. C. Guldahl and J. R. Tolchard, SINTEF (2025), version 1.1.2, [data](https://doi.org/10.5281/zenodo.15553919) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes: only the five discharges and one rest, only some rows and columns, times from the start of each discharge, and currents out of the cell as positive numbers. The copy is `packs/propulsion/data/polymer_cell.csv`.
+- Measured propeller over the advance ratio: A. Zanotti, L. Menini, A. Savino, D. Grassi and L. Riccobene, Aerosp. Sci. Technol. 152, 109348 (2024), with the [data](https://doi.org/10.5281/zenodo.13939685), and A. Zanotti, A. Velo, C. Pepe, A. Savino, D. Grassi and L. Riccobene, Aerosp. Sci. Technol. 147, 109017 (2024), with the [data](https://doi.org/10.5281/zenodo.13968751), both under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes: only the rows of the propeller alone and along the flow, rounded to six digits behind the point. The copy is `packs/propulsion/data/propeller_advance.csv`.
+- Measured propellers in still air: A. P. C. Bresciani, A. Vardanyan, J. Christophe and C. Schram, von Karman Institute for Fluid Dynamics (2026), [data](https://doi.org/10.5281/zenodo.24371147) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes: two files were joined. The copy is `packs/propulsion/data/propeller_hover.csv`.
+
+`cargo xtask propulsion-data DIRECTORY` fetches these files and writes the shortened copies.
 
 ## Batteries
 

@@ -172,6 +172,7 @@ Why a speed controller gives something else than the throttle asks for
 | `voltage` | `2` | The voltage of the battery is too low |
 | `temperature` | `3` | The controller is hot, so the limit of the current is lower |
 | `braking` | `4` | The motor turns faster than the throttle asks for, and braking is off or at its limit |
+| `off` | `5` | It has failed and gives no current |
 
 ## `sine_drive`
 
@@ -309,6 +310,12 @@ rpm/V.
 | `frame` |  | at(4, 2) |
 | `split` | `propulsion.controllers.bridge_losses` | at(5, 4) |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `stuck` |  |  | It no longer follows the throttle and keeps one of its own, which it reaches within t\_ramp. The limits of current, voltage and temperature still work. |
+| `stuck.at` | `0.5` |  | Throttle that it keeps |
+| `off` |  |  | It gives no current any more, and the motor turns on until the air has stopped it. That the diodes brake a motor whose voltage is above that of the battery is as without the fault. |
+
 Equations from `propulsion.controllers.controller_base`:
 
 ```scape
@@ -332,7 +339,7 @@ equations
     {5, 'ms'} * der(i_slow) == current - i_slow;
     assert(i_slow <= 1.05 * I_most && i_slow >= -1.05 * (if braking, I_brake else {0, 'A'} end) - 0.05 * I_most, ...
         'the current of the motor is beyond its limit: it turns faster than the voltage of the supply can hold back', Action = simscape.enum.assert.action.warn);
-    limit == (if abs(side) > 0.5 && command.hot > 0.5, double(propulsion.controllers.reason.temperature) ...
+    reported : limit == (if abs(side) > 0.5 && command.hot > 0.5, double(propulsion.controllers.reason.temperature) ...
         elseif side > 0.5, double(propulsion.controllers.reason.current) ...
         elseif side < -0.5, double(propulsion.controllers.reason.braking) ...
         elseif command.low > 0.5, double(propulsion.controllers.reason.voltage) ...
@@ -342,6 +349,33 @@ end
 equations(Initial = true)
     link.i == {0, 'A'};  % The capacitor is charged at the start
     i_slow == current;
+end
+
+faults
+    fault stuck
+        % It no longer follows the throttle and keeps one of its own, which it reaches within t_ramp. The limits of current,
+        % voltage and temperature still work.
+        parameters
+            at = 0.5;  % Throttle that it keeps
+        end
+        changes
+            lowest = at;
+            highest = at;
+        end
+        equations
+            assert(at >= 0 && at <= 1, 'at must be between 0 and 1');
+        end
+    end
+    fault off
+        % It gives no current any more, and the motor turns on until the air has stopped it. That the diodes brake a motor
+        % whose voltage is above that of the battery is as without the fault.
+        changes
+            give = 1e-9;
+        end
+        equations
+            reported : limit == double(propulsion.controllers.reason.off);
+        end
+    end
 end
 ```
 
@@ -547,6 +581,12 @@ The default values are our own, typical of a controller of 30 A for four cells i
 | `bridge` | [`propulsion.controllers.averaged_bridge`](propulsion.controllers.md#averaged_bridge) | at(3, 3) |
 | `bridge` | [`propulsion.controllers.averaged_bridge`](propulsion.controllers.md#averaged_bridge) | at(3, 3) |
 
+| Fault | Default | Unit | Meaning |
+| --- | --- | --- | --- |
+| `stuck` |  |  | It no longer follows the throttle and keeps one of its own, which it reaches within t\_ramp. The limits of current, voltage and temperature still work. |
+| `stuck.at` | `0.5` |  | Throttle that it keeps |
+| `off` |  |  | It gives no current any more, and the motor turns on until the air has stopped it. That the diodes brake a motor whose voltage is above that of the battery is as without the fault. |
+
 Equations from `propulsion.controllers.controller_base`:
 
 ```scape
@@ -570,7 +610,7 @@ equations
     {5, 'ms'} * der(i_slow) == current - i_slow;
     assert(i_slow <= 1.05 * I_most && i_slow >= -1.05 * (if braking, I_brake else {0, 'A'} end) - 0.05 * I_most, ...
         'the current of the motor is beyond its limit: it turns faster than the voltage of the supply can hold back', Action = simscape.enum.assert.action.warn);
-    limit == (if abs(side) > 0.5 && command.hot > 0.5, double(propulsion.controllers.reason.temperature) ...
+    reported : limit == (if abs(side) > 0.5 && command.hot > 0.5, double(propulsion.controllers.reason.temperature) ...
         elseif side > 0.5, double(propulsion.controllers.reason.current) ...
         elseif side < -0.5, double(propulsion.controllers.reason.braking) ...
         elseif command.low > 0.5, double(propulsion.controllers.reason.voltage) ...
@@ -580,6 +620,33 @@ end
 equations(Initial = true)
     link.i == {0, 'A'};  % The capacitor is charged at the start
     i_slow == current;
+end
+
+faults
+    fault stuck
+        % It no longer follows the throttle and keeps one of its own, which it reaches within t_ramp. The limits of current,
+        % voltage and temperature still work.
+        parameters
+            at = 0.5;  % Throttle that it keeps
+        end
+        changes
+            lowest = at;
+            highest = at;
+        end
+        equations
+            assert(at >= 0 && at <= 1, 'at must be between 0 and 1');
+        end
+    end
+    fault off
+        % It gives no current any more, and the motor turns on until the air has stopped it. That the diodes brake a motor
+        % whose voltage is above that of the battery is as without the fault.
+        changes
+            give = 1e-9;
+        end
+        equations
+            reported : limit == double(propulsion.controllers.reason.off);
+        end
+    end
 end
 ```
 

@@ -1,0 +1,30 @@
+component fault_lost_phase
+    % A motor loses one of its three phases
+    % One drive runs at 60 % throttle and 15 V, with the currents of each winding. With the fault drive.motor.machine.lost_phase the first winding is
+    % interrupted. Only two of six steps still drive a current, so the torque comes in pulses. The run is short, and starts near the speed at
+    % which the drive settles with the fault, which is 499 rad/s and 3.5 N. A healthy drive accelerates from there to 6.6 N:
+    %
+    % rustscape faults packs/propulsion/examples/fault_lost_phase.scape --stop "40 ms" --show drive.w --show drive.thrust
+    % --fault drive.motor.machine.lost_phase
+    %
+    % A drive with averages has no single windings. It does not offer this fault.
+    %
+    % Run: 40 ms
+    % Expect: drive.thrust = 5.1 N
+
+    components
+        supply = foundation.electrical.sources.dc_voltage(v0 = {15, 'V'});
+        throttle = foundation.signal.sources.constant(c = 0.6);
+        drive = propulsion.drives.propeller_drive(follows = propulsion.drives.goal.throttle, model = propulsion.controllers.detail.commutation, ...
+            w_start = {500, 'rad/s'}, throttle_start = 0.6, v_start = {15, 'V'});
+        air = foundation.thermal.sources.constant_temperature(T0 = {288.15, 'K'});
+    end
+
+    connections
+        connect(supply.p, drive.p);
+        connect(supply.n, drive.n, *);
+        connect(throttle.y, drive.throttle);
+        connect(air.B, drive.H);
+        connect(air.A, *);
+    end
+end

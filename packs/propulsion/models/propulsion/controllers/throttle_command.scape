@@ -2,7 +2,7 @@ component (Hidden = true) throttle_command
     % What a speed controller may give
     % Turns the throttle into a share of the supply, and finds the limits of the current.
     %
-    % Equations: ramp follows the throttle, limited to 0 to 1, by at most 1/t_ramp for each second.
+    % Equations: ramp follows the throttle, limited to lowest to highest, by at most 1/t_ramp for each second.
     % The measured voltage v_slow follows v by t_voltage dv_slow/dt = v - v_slow. share is ramp times a factor that falls in a
     % straight line from 1 at V_low to 0 at V_low - V_band. most is 0.99 I_most times a factor that falls in a
     % straight line from 1 at T_most to 0 at T_most + T_band, and least is -I_brake times
@@ -13,6 +13,8 @@ component (Hidden = true) throttle_command
     parameters
         t_ramp = {0.2, 's'};     % Shortest time from no throttle to all of it
         start = 0;               % Throttle at the start
+        lowest = 0;              % Smallest throttle that it follows
+        highest = 1;             % Largest throttle that it follows
         I_most = {30, 'A'};      % Largest current of the motor
         braking = true;          % May the motor be braked?
         I_brake = {20, 'A'};     % Largest current of the motor while it is braked
@@ -57,7 +59,7 @@ component (Hidden = true) throttle_command
         assert(V_band > {0, 'V'} && V_low >= V_band, 'V_band must be greater than 0 V and at most V_low');
         assert(T_band > {0, 'K'}, 'T_band must be greater than 0 K');
         % Within a fiftieth of its end, the ramp becomes round.
-        der(ramp) == min(max(50 * (min(max(throttle, 0), 1) - ramp), -1), 1) / t_ramp;
+        der(ramp) == min(max(50 * (min(max(throttle, lowest), highest) - ramp), -1), 1) / t_ramp;
         t_voltage * der(v_slow) == v - v_slow;
         share == ramp * min(max((v_slow - V_low) / V_band + 1, 0), 1);
         most == 0.99 * I_most * cool;  % The control holds this value, and the ripple needs some room

@@ -1,0 +1,19 @@
+component flight_short_of_thrust
+    % A quadcopter that is asked for too much
+    % The demand rises by 1 N each second from 14.7 N. Above about 56 N the throttle is at its end. After more than 1 % of the demand has been
+    % missing for one second, the run warns with the time and with the thrust that is missing then. check.began has the time at which it began.
+    %
+    % Run: 50 s
+    % Expect: quad.missing = 4.4 N
+
+    components
+        plan = propulsion.flights.flight(times = {[0, 2, 47.3], 's'}, thrust_points = {[0, 14.7, 60], 'N'});  % at(1, 1)
+        quad = propulsion.drives.quadcopter;                                                                  % at(2, 1)
+    end
+
+    connections
+        connect(plan.thrust, quad.demand);
+        connect(plan.speed, quad.speed);
+        connect(plan.height, quad.height);
+    end
+end
