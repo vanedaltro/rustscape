@@ -2,6 +2,12 @@
 
 All crates, packages and programs of a release have the same version. What a later version may change is in [stability of the interface](api-stability.md).
 
+## Not released yet
+
+These are on the branch `main` and on the website, but not in 0.1.0. To use them, build rustscape from its source.
+
+- [Electric drives](../packs/propulsion/docs/start.md) for quadcopters, electric aeroplanes and VTOL drones, from the battery to the propeller, with losses, temperatures and flight time, and a [tutorial](tutorial/quadcopter.md). No whole drive was compared with a measurement yet.
+
 ## 0.1.0, 2027-01-01
 
 The first version. It has everything that is built so far, which is more than the [roadmap](../ROADMAP.md) planned for its first release. How well each part is tested differs, so the notes say it for each.
