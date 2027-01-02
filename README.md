@@ -30,7 +30,7 @@ flowchart LR
   engine --> deploy
 ```
 
-> **Status: early.** What this page shows works and is tested. Interfaces may still change. Version 0.1.0 was released on 2027-01-01; its [release notes](docs/release-notes.md) name the known mistakes, and [what comes next](#what-comes-next) lists what is missing.
+> **Status: early.** What this page shows works and is tested. Interfaces may still change. Version 0.1.0 was released on 2027-01-02; its [release notes](docs/release-notes.md) name the known mistakes, and [what comes next](#what-comes-next) lists what is missing.
 
 ## One model, several kinds of physics
 

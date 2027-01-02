@@ -2,7 +2,7 @@
 
 rustscape runs on Linux, macOS and Windows, as a command, as a library for five languages, and as an editor.
 
-> **Version 0.1.0** was released on 2027-01-01. The [release notes](release-notes.md) say what works and what is known not to work. All files are on the [page of the release](https://github.com/vanedaltro/rustscape/releases/tag/v0.1.0). You can also use rustscape [in your browser](https://vanedaltro.github.io/rustscape/run/) without installing anything.
+> **Version 0.1.0** was released on 2027-01-02. The [release notes](release-notes.md) say what works and what is known not to work. All files are on the [page of the release](https://github.com/vanedaltro/rustscape/releases/tag/v0.1.0). You can also use rustscape [in your browser](https://vanedaltro.github.io/rustscape/run/) without installing anything.
 
 | For | Files at the release |
 |---|---|
