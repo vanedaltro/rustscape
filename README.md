@@ -2,7 +2,7 @@
 
 **Describe a machine as connected parts. Simulate it from Rust, C, C++, Python, Lua or the command line.**
 
-[Website](https://vanedaltro.github.io/rustscape/) with the documentation, a gallery of machines, a page that [runs models](https://vanedaltro.github.io/rustscape/run/), and a [model editor](https://vanedaltro.github.io/rustscape/editor/) with text and block diagram
+[Website](https://vanedaltro.github.io/rustscape/) with a [tour in 3D](https://vanedaltro.github.io/rustscape/tour/) of how the engine works, the documentation, a gallery of machines, a page that [runs models](https://vanedaltro.github.io/rustscape/run/), and a [model editor](https://vanedaltro.github.io/rustscape/editor/) with text and block diagram
 
 [![CI](https://github.com/vanedaltro/rustscape/actions/workflows/ci.yml/badge.svg)](https://github.com/vanedaltro/rustscape/actions/workflows/ci.yml)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)

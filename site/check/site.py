@@ -20,7 +20,7 @@ NARROW = {"width": 360, "height": 740}
 # Pages of each kind, for the pictures and the closer look.
 KINDS = ["", "docs/", "docs/tutorial/", "docs/architecture.html", "docs/language/reference.html",
          "docs/library/electrical.html", "docs/packs/battery/", "gallery/", "gallery/refrigerator/",
-         "gallery/network/", "mechanisms/", "mechanisms/arm/", "run/", "docs/model-editor.html"]
+         "gallery/network/", "mechanisms/", "mechanisms/arm/", "tour/", "run/", "docs/model-editor.html"]
 # Files that only the model editor needs.
 EDITOR = ("/editor/editor.js", "/editor/editor_bg.wasm")
 # Notes what the workers of a page say.
@@ -167,6 +167,34 @@ def mechanisms(own):
         check(not frame.locator("#problem").is_visible(), f"{place} moves")
 
 
+def tour(browser, address):
+    """The tour follows its results, stops when told, and has its text without a stage too."""
+    own = Page(browser, address, viewport={"width": 1280, "height": 800})
+    page = own.page
+    page.goto(address + "tour/")
+    page.locator("body[data-ready]").wait_for()
+    scenes = page.evaluate("[...document.querySelectorAll('main section')].map((own) => own.dataset.scene)")
+    for scene in scenes:
+        page.evaluate("""(name) => { const own = document.querySelector(`[data-scene=${name}]`);
+            scrollTo({ top: own.offsetTop + (own.offsetHeight - innerHeight) / 2, behavior: 'instant' }); }""", scene)
+        page.wait_for_timeout(300)
+    page.locator("[data-scene=house]").evaluate("(own) => scrollTo({ top: own.offsetTop, behavior: 'instant' })")
+    hour = page.locator("#house-t")
+    first = hour.text_content()
+    check(until(page, f"document.querySelector('#house-t').textContent !== '{first}'"), "the tour moves")
+    page.locator("#still").click()
+    page.wait_for_timeout(1000)
+    first = hour.text_content()
+    page.wait_for_timeout(1000)
+    check(hour.text_content() == first, f"the tour with {len(scenes)} scenes stops when told")
+    check(not own.problems, f"no problems in the tour {own.problems}")
+    plain = Page(browser, address, viewport=NARROW)
+    plain.page.add_init_script("HTMLCanvasElement.prototype.getContext = () => null")
+    plain.page.goto(address + "tour/")
+    plain.page.locator("body.no-stage").wait_for()
+    check(plain.page.locator("#drone").is_visible(), "the tour has its text without a stage")
+
+
 def until(page, wanted, seconds=60):
     """Waits. The function of Playwright for this is code from a text, which the editor forbids."""
     end = time.monotonic() + seconds
@@ -264,6 +292,7 @@ def main():
         search(large)
         keyboard(large)
         mechanisms(large)
+        tour(browser, address)
         runs(large, "--all" in options)
         folder = folders[0] if folders else None
         if folder:

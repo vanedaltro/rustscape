@@ -1,0 +1,51 @@
+/* The tour: one stage behind everything, and cards that scroll over it. */
+.tour{color-scheme:dark;background:#0b1a4a;color:#fff;--line:#3a54ad;--link:#fff;--blue-light:#7fa2ff;--warm:#f0a16b}
+#stage{position:fixed;inset:0;height:100lvh;background:radial-gradient(120% 90% at 65% 35%,#2447b4 0,#142f84 38%,#0b1a4a 78%)}
+#stage canvas{display:block;width:100%;height:100%}
+/* Words stay readable whatever moves behind them. */
+@media(min-width:861px){#stage::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#0b1a4ae6 0,#0b1a4ab3 30%,#0b1a4a00 50%)}}
+.tour header{position:absolute;inset:0 0 auto;z-index:2;padding:0 max(5vw,16px)}
+.tour header nav{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:center;padding:14px 0;max-width:1240px;margin:auto}
+.tour header a{color:#fff;text-decoration:none;padding:10px 0;font-weight:500}.tour header a:hover{text-decoration:underline}
+.tour header .name{font-weight:750;font-size:22px;margin-right:auto}
+.tour main{position:relative;z-index:1;pointer-events:none}
+.tour section{min-height:170vh;padding:0 max(5vw,16px)}
+.tour section.title{min-height:130vh}
+.tour section:last-child{min-height:100vh}
+.card{pointer-events:auto;position:sticky;top:0;min-height:100vh;min-height:100svh;max-width:1240px;margin:auto;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:76px 0 40px}
+.card>*{width:min(100%,31rem)}
+.title .card>h1{width:min(100%,37rem)}
+.card p{text-wrap:pretty;color:#dfe6ff;margin-bottom:16px}
+.card h1,.card h2{color:#fff}
+.card h1{font-size:clamp(40px,5.6vw,76px);line-height:1}
+.card pre{background:#08133acc;padding:16px 18px;margin:2px 0 18px;font-size:13.5px}
+.card p a:not(.go){margin-right:20px;color:#fff}
+.card .go{background:#fff}.card .go.alt{background:#0b1a4a66}
+.card .small{font-size:14px;color:#c3cff8}
+.key i{display:inline-block;width:14px;height:14px;border-radius:3px;margin-right:8px;vertical-align:-1px}.key i+i,.key i.warm{margin-left:22px}
+.key .blue{background:var(--blue-light)}.key .warm{background:var(--warm)}
+.card dl{display:flex;flex-wrap:wrap;gap:10px 34px;margin:4px 0 20px}
+.card dt{font-size:14px;color:#c3cff8}
+.card dd{margin:0;font-size:30px;line-height:1.15;font-weight:700;font-variant-numeric:tabular-nums;min-width:4.4em}
+.dots{position:fixed;z-index:3;right:12px;top:50%;translate:0 -50%;display:grid}
+.dots a{position:relative;display:block;width:28px;height:28px}
+.dots a::before{content:"";position:absolute;inset:9px;border-radius:50%;box-shadow:inset 0 0 0 2px #c3cff8}
+.dots a[aria-current]::before{background:var(--warm);box-shadow:none;inset:7px}
+.dots span{position:absolute;right:32px;top:1px;white-space:nowrap;background:#08133a;padding:2px 10px;border-radius:4px;font-size:14px;opacity:0;pointer-events:none}
+.dots a:is(:hover,:focus-visible) span{opacity:1}
+#still{position:fixed;z-index:3;right:16px;bottom:16px;background:#08133acc;border-color:#3a54ad;font-size:14px}
+#still[aria-pressed=true]{background:#fff}
+.no-stage .dots,.no-stage #still{display:none}
+
+.tour.no-stage section{min-height:0}.tour.no-stage .card{min-height:0;position:static}
+@media(min-width:861px) and (max-width:1200px){.card>*{width:min(100%,25rem)}.card p,.card pre{font-size:15px}.card pre{font-size:12px}}
+@media(max-width:860px){
+.dots{display:none}
+.card{justify-content:flex-end;padding:0 0 72px}
+.card>:not(.go){width:100%}
+.card::before{content:"";position:absolute;z-index:-1;left:-5vw;right:-5vw;bottom:0;top:34svh;background:linear-gradient(#0b1a4a00,#0b1a4aee 90px)}
+.card h1{font-size:34px}.card h2{font-size:27px}.card p{font-size:16px;margin-bottom:12px}.card pre{font-size:11.5px;padding:10px 12px;line-height:1.5}
+.card dd{font-size:23px;min-width:0}.card dl{gap:6px 24px;margin-bottom:12px}
+.tour header nav a:not(.name){display:none}.tour header nav a[href="../docs/"]{display:block}
+}
+@media(prefers-reduced-motion:reduce){.tour section{min-height:100vh}}

@@ -11,6 +11,7 @@ use serde::Deserialize;
 use super::{TARGET, inside, name_of, read};
 
 const FONTS: &str = "site/fonts";
+const THREE: &str = "site/tour/three-licence.txt";
 /// The standard texts for crates that name their licence but come without it.
 const MIT: &str = include_str!("terms/mit.txt");
 const APACHE: &str = include_str!("terms/apache-2.0.txt");
@@ -160,14 +161,17 @@ fn notices(
 pub fn text() -> Result<String, String> {
     let begin = "Licences of what this site serves\n\nThe pages, the engine and the models are part of \
                  rustscape, whose licence comes first. The engine also contains the crates and the \
-                 page uses the fonts that follow.\n";
+                 pages use the fonts and three.js, whose licences follow.\n";
     // All engines together.
     let parts =
         notices("Cargo.toml", "rustscape-web", "analyses,fit,radio,tests,water,why", TARGET)?;
     if let Some((names, _)) = parts.iter().find(|own| own.1.starts_with(WITHOUT)) {
         return Err(format!("{names}: in the engine but without a file with a licence"));
     }
-    whole(begin, &parts, true)
+    let mut all = whole(begin, &parts, true)?;
+    let terms = read(Path::new(THREE))?;
+    let _ = write!(all, "\n{}\nthree.js\n\n{}\n", "=".repeat(72), terms.trim());
+    Ok(all)
 }
 
 /// The licences of the model editor as one text.
@@ -325,6 +329,7 @@ mod tests {
             "ohmic-engine ",
             "fonts/archivo-licence.txt",
             "SIL OPEN FONT LICENSE",
+            "three.js authors",
         ] {
             assert!(text.contains(part), "{part}");
         }

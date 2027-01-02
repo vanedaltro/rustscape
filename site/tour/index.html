@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Inside rustscape: from a text file to a moving machine</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="A tour in three dimensions: how rustscape turns a description of parts into equations, solves them, and what people can build with it.">
+<!-- Nothing may be asked of another host. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; form-action 'none'; base-uri 'none'">
+<meta name="theme-color" content="#0b1a4a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%231b3fae'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23e08a4f'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="tour.css">
+<script type="module" src="tour.js"></script>
+</head>
+<body class="tour">
+<div id="stage" aria-hidden="true"><canvas></canvas></div>
+<header><nav aria-label="Main"><a class="name" href="../">rustscape</a><a href="../docs/">Documentation</a><a href="../gallery/">Gallery</a><a href="../run/">Run a model</a><a href="../editor/">Model editor</a><a href="https://github.com/vanedaltro/rustscape">GitHub</a></nav></header>
+<nav class="dots" aria-label="Chapters"></nav>
+
+<main>
+<section data-scene="title" class="title"><div class="card">
+<h1>From a text file to a moving machine</h1>
+<p>rustscape is an open simulation engine. You say which parts a machine has and how they are joined. It finds the equations, solves them, and shows what the machine will do before you build it.</p>
+<p>Scroll to follow one small motor through the engine, and then see six machines move with their own results.</p>
+<p><a class="go" href="#parts">Look inside</a><a class="go alt" href="#drone">See the machines</a></p>
+</div></section>
+
+<section id="parts" data-scene="parts" data-name="Parts"><div class="card">
+<h2>You name the parts</h2>
+<p>A battery, a winding, a coil, a machine that turns current into torque, a rotor and a fan. Each part brings its own physics from the library. Two more only say where zero is.</p>
+<pre>battery = dc_voltage(v0 = {12, 'V'});
+winding = resistor(R = {0.5, 'Ohm'});
+coil    = inductor(l = {1, 'mH'});
+machine = rotational_converter(K = K);
+rotor   = inertia(inertia = J);
+fan     = damper(D = drag);</pre>
+<p>Values have units, and the engine checks them. A length where a voltage belongs is an error, shown with its line.</p>
+</div></section>
+
+<section id="joined" data-scene="joined" data-name="Connections"><div class="card">
+<h2>You join them, and nature does the sums</h2>
+<p>Where wires meet, all have the same voltage, and what flows in flows out. Shafts follow the same rule with speed and torque. So do pipes, with pressure and flow, and walls, with temperature and heat.</p>
+<pre>connect(battery.p, winding.p);
+connect(winding.n, coil.p);
+connect(machine.R, rotor.I);</pre>
+<p>No arrow says what causes what. The same model answers how fast the motor turns, and also what it generates when the wind turns the fan.</p>
+<p class="key"><i class="blue"></i>voltage and current<i class="warm"></i>speed and torque</p>
+</div></section>
+
+<section id="equations" data-scene="equations" data-name="Equations"><div class="card">
+<h2>Eight parts become 21 equations</h2>
+<p>This is the motor as the engine sees it. Each row is an equation, each column an unknown, and a block stands where one contains the other. Most of the floor is empty, which is why large models stay fast.</p>
+<p class="key"><i class="blue"></i>from parts<i class="warm"></i>from connections</p>
+<p>Languages meet here too. Parts in Scape, Verilog-A, SPICE netlists and robots in URDF all become equations of this one kind, so they can share a model.</p>
+</div></section>
+
+<section id="reduced" data-scene="reduced" data-name="Two remain"><div class="card">
+<h2>Nineteen of them answer themselves</h2>
+<p>If two voltages are equal, one of them is enough. The compiler follows such threads, sorts what is left, and keeps only what has a memory. For the motor these are two: the current in the coil and the speed of the rotor.</p>
+<p>In harder machines, parts constrain each other, like two gears on one shaft. Then it differentiates the constraint, so that the solver never drifts away from it.</p>
+<p><a href="../docs/architecture.html">How the compiler decides</a></p>
+</div></section>
+
+<section id="steps" data-scene="steps" data-name="Steps in time"><div class="card">
+<h2>Small steps where it matters</h2>
+<p>Each post is one step that the solver really took: 220 of them for half a second. It begins carefully, with 0.04 picoseconds, and grows bolder as the motor settles, up to 10 milliseconds.</p>
+<p>The solver estimates its own error after each step, and repeats a step that was too bold. If something switches, sticks or hits a stop, it finds the moment and starts again from there.</p>
+<p class="key"><i class="blue"></i>current<i class="warm"></i>speed</p>
+</div></section>
+
+<section id="languages" data-scene="languages" data-name="Every language"><div class="card">
+<h2>One engine, wherever you work</h2>
+<p>The same core runs under Rust, C, C++, Python and Lua, on the command line, and in this browser. A shared test model gives the same results in all the languages, bit for bit.</p>
+<p>For a controller board, the engine writes plain C with a fixed cost for each step. On an ESP32, the drive of a motor takes 4 % of each millisecond.</p>
+<p><a href="../docs/bindings.html">All languages</a> <a href="../docs/realtime-boards.html">Measured on boards</a></p>
+</div></section>
+
+<section id="drone" data-scene="drone" data-name="Drones" class="project"><div class="card">
+<h2>How long will it fly?</h2>
+<p>A quadcopter of 1.5 kg climbs to 100 m, hovers and lands after 20 minutes. The model has the battery, controllers, motors and propellers, with their losses and temperatures.</p>
+<p>Of the 53 Wh that its battery gives, 41 Wh end in the air that the propellers push down. That is where a better design has to begin.</p>
+<dl><div><dt>Height</dt><dd id="drone-h"></dd></div><div><dt>Propellers</dt><dd id="drone-w"></dd></div><div><dt>Battery</dt><dd id="drone-soc"></dd></div></dl>
+<p><a href="../docs/packs/propulsion/">Electric drives</a> <a href="../docs/tutorial/quadcopter.html">Tutorial</a></p>
+</div></section>
+
+<section id="car" data-scene="car" data-name="Vehicles" class="project"><div class="card">
+<h2>Where does the charge go?</h2>
+<p>An electric car follows two minutes of city traffic. When it brakes, the motor becomes a generator and fills the battery again.</p>
+<dl><div><dt>Speed</dt><dd id="car-v"></dd></div><div><dt id="car-way">From the battery</dt><dd id="car-p"></dd></div><div><dt>Distance</dt><dd id="car-x"></dd></div></dl>
+<p><a href="../gallery/electric-car/">All results</a> <a href="../docs/packs/vehicle/guides/start.html">Vehicle package</a></p>
+</div></section>
+
+<section id="robot" data-scene="robot" data-name="Small robots" class="project"><div class="card">
+<h2>Will it stop in time?</h2>
+<p>A small robot hears the wall with ultrasound, slows down, and stops 30 cm in front of it. The model has the whole robot: battery, fuse, relay, regulator, motors with their drivers, the sensor and the program.</p>
+<dl><div><dt>To the wall</dt><dd id="robot-gap"></dd></div><div><dt>Last heard</dt><dd id="robot-heard"></dd></div><div><dt>Arm</dt><dd id="robot-arm"></dd></div></dl>
+<p><a href="../gallery/parking-robot/">All results</a> <a href="../docs/packs/electronics/guides/start.html">Electronics package</a></p>
+</div></section>
+
+<section id="arm" data-scene="arm" data-name="Robot arms" class="project"><div class="card">
+<h2>Which motor does the arm need?</h2>
+<p>You give the motion, and the engine answers with the torque that each joint takes. Joints, closed loops, contact, cables and bending beams work in the same way, also for robots from URDF files and parts from CAD.</p>
+<dl><div><dt>Torque at the shoulder</dt><dd id="arm-effort"></dd></div><div><dt>Shoulder</dt><dd id="arm-q"></dd></div></dl>
+<p><a href="../mechanisms/moved-arm/">Turn and play it</a> <a href="../docs/multibody.html">Mechanisms and robots</a></p>
+</div></section>
+
+<section id="buoy" data-scene="buoy" data-name="Power from waves" class="project"><div class="card">
+<h2>What will the sea do to it?</h2>
+<p>A buoy, six metres across, floats on water 40 m deep. Three chains of 110 m hold it while the waves grow. The chains lie on the ground, lift and pull as they do in the sea.</p>
+<dl><div><dt>Up and down</dt><dd id="buoy-z"></dd></div><div><dt>Along the waves</dt><dd id="buoy-x"></dd></div></dl>
+<p><a href="../mechanisms/moored-buoy/">Turn and play it</a> <a href="../docs/packs/marine/guides/start.html">Marine package</a></p>
+</div></section>
+
+<section id="house" data-scene="house" data-name="Energy at home" class="project"><div class="card">
+<h2>Does the sun last through the night?</h2>
+<p>A house with solar modules and a battery over a day in June. At night the battery feeds it, at noon the roof does both, and the grid gives the rest.</p>
+<dl><div><dt>Time</dt><dd id="house-t"></dd></div><div><dt>Roof</dt><dd id="house-sun"></dd></div><div><dt>Battery</dt><dd id="house-level"></dd></div></dl>
+<p><a href="../gallery/house/">All results</a> <a href="../docs/packs/energy/guides/start.html">Energy package</a></p>
+</div></section>
+
+<section id="begin" data-scene="end" data-name="Begin" class="title"><div class="card">
+<h2>Now move your own machine</h2>
+<p>The engine, its library and its packages are open, with the MIT licence. You can start in this browser without installing anything.</p>
+<p><a class="go" href="../run/">Run a model</a><a class="go alt" href="../editor/">Draw a model</a><a class="go alt" href="../docs/tutorial/">Read the tutorial</a></p>
+<p class="small">All motions and numbers on this page are results of rustscape 0.1.0. The shapes around them, such as the body of the car, are drawn to show what moves, and are not part of the models. rustscape is young: check results against measurements or a second method before a decision depends on them. <a href="../docs/release-notes.html">What is known not to work</a></p>
+<p class="small"><a href="../licences.txt">Licences</a> The pictures are drawn with three.js.</p>
+</div></section>
+</main>
+<button id="still" type="button" aria-pressed="false">Stop the motion</button>
+</body>
+</html>
