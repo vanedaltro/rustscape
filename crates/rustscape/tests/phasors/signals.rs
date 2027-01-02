@@ -54,6 +54,36 @@ fn a_delay_turns_an_amplitude() {
 }
 
 #[test]
+fn a_history_is_what_the_delay_returns_at_that_time() {
+    // The wave was there before the start, so the delayed one never changes.
+    let part = "component late
+                  parameters
+                    T = {3, 'ms'};
+                    w = {100*pi, '1/s'};
+                  end
+                  inputs
+                    u = {0, 'V'};
+                  end
+                  outputs
+                    y = {0, 'V'};
+                  end
+                  equations
+                    y == delay(u, T, History = {100, 'V'}*sin(w*(time - T)));
+                  end
+                end";
+    let text = sensed("0", "y = late;", "connect(m.V, y.u);");
+    let both = Both::new(&build(&text, &[("late", part)]), 50.0, &[], 0.02);
+    both.same_waves(&["y.y"], 0.0, 1e-3);
+    let results = both.phasor.results();
+    for (size, angle) in
+        results.amplitude("y.y", None).unwrap().iter().zip(results.phase("y.y").unwrap())
+    {
+        close(*size, 100.0, 1e-9);
+        close(angle, -100.0 * PI * 0.003, 1e-9);
+    }
+}
+
+#[test]
 fn an_integral_over_a_window_of_any_length_is_exact() {
     let part = "component window
                   parameters

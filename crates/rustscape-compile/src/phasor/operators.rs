@@ -157,6 +157,13 @@ impl Builder<'_> {
         (delay, maximum): (ExprId, Option<ExprId>),
         history: Option<Pair>,
     ) -> Pair {
+        let speed = self.rewriter.graph.constant(self.speed);
+        let angle = self.rewriter.binary(BinaryOp::Multiply, speed, delay);
+        let cosine = self.rewriter.graph.unary(UnaryOp::Cos, angle);
+        let sine = self.rewriter.graph.unary(UnaryOp::Sin, angle);
+        // The history is what the delay returns now, so it is turned ahead here and
+        // comes back to itself below.
+        let history = history.map(|own| self.rewriter.complex(own, (cosine, sine), false));
         let mut past = Vec::new();
         let histories = [history.map(|own| own.0), history.map(|own| own.1)];
         for ((input, history), what) in
@@ -168,10 +175,6 @@ impl Builder<'_> {
             self.operators.push(OperatorInstance { operator, output, origin });
             past.push(self.atom(output));
         }
-        let speed = self.rewriter.graph.constant(self.speed);
-        let angle = self.rewriter.binary(BinaryOp::Multiply, speed, delay);
-        let cosine = self.rewriter.graph.unary(UnaryOp::Cos, angle);
-        let sine = self.rewriter.graph.unary(UnaryOp::Sin, angle);
         self.rewriter.complex((past[0], past[1]), (cosine, sine), true)
     }
 
