@@ -417,11 +417,11 @@ converter.take_off.converter             0.00000e0     0.00000e0     5.02619e5  
 ...
 converter.take_off.generator.iron        0.00000e0     0.00000e0     6.21955e5     0.00000e0
 converter.take_off.generator.winding     0.00000e0     1.17857e2     4.42288e5     0.00000e0
-grid                                     0.00000e0    2.54259e-2     3.21061e7     0.00000e0
+grid                                     0.00000e0    2.54257e-2     3.21061e7     0.00000e0
 inverter                                 0.00000e0     0.00000e0     1.17756e6     0.00000e0
 ...
-store                                    0.00000e0    -1.56934e6     1.53751e4     0.00000e0
-transformer                              0.00000e0     6.14088e0     4.96503e5     0.00000e0
+store                                    0.00000e0    -1.56934e6     1.53746e4     0.00000e0
+transformer                              0.00000e0     6.14087e0     4.96503e5     0.00000e0
 total                                    3.38740e7    -1.48838e6     3.53624e7     0.00000e0
 ...
 ```
