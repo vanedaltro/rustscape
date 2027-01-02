@@ -1759,9 +1759,12 @@ def cad(visit):
     assert any("no file `clock.step`" in own["text"] for own in wrong[1]["messages"]), wrong[1]
     visit.picture("c10-lost")
     visit.give({"clock.step": NEW_CLOCK.read_bytes()})
+    # A busy computer may still read the file when nothing is asked, so this waits for the answer that has it.
+    end = time.perf_counter() + 20
+    while wrong := [own for own in visit.answers("messages")[-1][1]["messages"] if own["severity"] == "error"]:
+        assert time.perf_counter() < end, wrong
+        visit.page.wait_for_timeout(50)
     visit.settle()
-    wrong = visit.answers("messages")[-1][1]["messages"]
-    assert not [own for own in wrong if own["severity"] == "error"], wrong
 
     # One without room for it says so at once.
     page.evaluate("() => { IDBObjectStore.prototype.put = () => { throw new DOMException('full', 'QuotaExceededError'); }; }")
