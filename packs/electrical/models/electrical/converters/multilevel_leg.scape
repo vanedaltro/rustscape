@@ -23,6 +23,8 @@ component multilevel_leg < electrical.converters.arm_data
     % Limits: those of the arms. i_c swings with twice the frequency of a sine wave in
     % u, and is large if the coils and the capacitors are near resonance, which is at
     % the angular frequency sqrt(N (3 + 2 M^2)/(48 L_arm C)) for the amplitude M of u.
+    % If the load starts with a current, give coil_u.i and coil_l.i start values that
+    % fit to it. Otherwise the start is a compromise, and a warning says so.
     % The default values are typical of a converter for 10 kV and 2 MVA.
 
     nodes

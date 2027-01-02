@@ -536,8 +536,7 @@ fn twelve_pulses_refuse_negative_mains() {
         let error =
             rustscape::compiler::compile(&bench.model, &rustscape::compiler::Options::default())
                 .err()
-                .map(|errors| crate::bench::text(&errors))
-                .unwrap_or_default();
+                .map_or_else(String::new, |errors| crate::bench::text(&errors));
         assert!(error.contains("L_mains and R_mains must be 0 or more"), "`{values}`: {error}");
     }
 }

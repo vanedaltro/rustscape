@@ -24,7 +24,7 @@
 
 ## 6. Second round
 
-- [ ] 6.1 Implement isolated, resonant, thyristor and multilevel converters and verify voltage ratios, ripple and energy against theory
+- [x] 6.1 Implement isolated, resonant, thyristor and multilevel converters and verify voltage ratios, ripple and energy against theory
 - [ ] 6.2 Implement reluctance, linear and single-phase machines, transformers with taps and saturation, and lines with travelling waves, and verify each against theory
 - [ ] 6.3 Implement heat exchangers between different fluids, heat pumps, receivers, compressors from maps and tanks with layers, and verify mass and energy
 - [ ] 6.4 Implement mixtures of gases as a domain and verify mixing, mass of each gas and energy

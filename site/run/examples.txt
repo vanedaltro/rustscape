@@ -8,6 +8,7 @@ docs/examples/motor.scape | 0.5 s | rotor.w, winding.i
 crates/rustscape-lang/library/examples/electrical/ripple_filter.scape
 crates/rustscape-lang/library/examples/electrical/three_phase_loads.scape
 packs/electrical/examples/synchronous_buck.scape
+packs/electrical/examples/charger_in_both_directions.scape
 packs/electrical/examples/motor_drive.scape
 packs/electronics/examples/clamped_surge.scape
 packs/electronics/examples/warm_bottle.scape

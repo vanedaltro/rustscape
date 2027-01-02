@@ -8,22 +8,35 @@ Licence: MIT
 
 ## Guides
 
+- [Choose a converter](guides/choose-a-converter.md)
 - [Conventions](guides/conventions.md)
 
 ## [electrical.converters](electrical.converters.md)
 
 | Name | Meaning |
 | --- | --- |
+| [`averaged_cell_arm`](electrical.converters.md#averaged_cell_arm) | Arm with cells, averaged |
+| [`averaged_dual_active_bridge`](electrical.converters.md#averaged_dual_active_bridge) | Dual active bridge, averaged |
 | [`averaged_half_bridge`](electrical.converters.md#averaged_half_bridge) | Half bridge, averaged |
 | [`averaged_three_level_leg`](electrical.converters.md#averaged_three_level_leg) | Leg with three levels, averaged |
+| [`cell_balance`](electrical.converters.md#cell_balance) | Which cells of an arm are inserted |
+| [`cell_pulses`](electrical.converters.md#cell_pulses) | How the number of inserted cells follows a signal |
 | [`detailed_half_bridge`](electrical.converters.md#detailed_half_bridge) | Half bridge from single devices |
 | [`detailed_three_level_leg`](electrical.converters.md#detailed_three_level_leg) | Leg with three levels from single devices |
 | [`fidelity`](electrical.converters.md#fidelity) | How closely a converter is modelled |
 | [`full_bridge`](electrical.converters.md#full_bridge) | Full bridge |
+| [`llc_converter`](electrical.converters.md#llc_converter) | Resonant converter with two coils and a capacitor (LLC) |
+| [`modular_multilevel`](electrical.converters.md#modular_multilevel) | Modular multilevel converter |
+| [`multilevel_leg`](electrical.converters.md#multilevel_leg) | Leg of a modular multilevel converter |
+| [`phase_shifted_full_bridge`](electrical.converters.md#phase_shifted_full_bridge) | Full bridge with shifted phases, transformer and rectifier |
 | [`pulse_generator`](electrical.converters.md#pulse_generator) | Pulses for the two switches of a half bridge |
+| [`switching_cell_arm`](electrical.converters.md#switching_cell_arm) | Arm with cells and pulses |
+| [`switching_dual_active_bridge`](electrical.converters.md#switching_dual_active_bridge) | Dual active bridge with pulses |
 | [`switching_half_bridge`](electrical.converters.md#switching_half_bridge) | Half bridge with pulses |
 | [`switching_three_level_leg`](electrical.converters.md#switching_three_level_leg) | Leg with three levels and pulses |
 | [`three_level`](electrical.converters.md#three_level) | Three-phase bridge with three levels |
+| [`thyristor_bridge`](electrical.converters.md#thyristor_bridge) | Thyristor bridge with six pulses |
+| [`twelve_pulse_bridge`](electrical.converters.md#twelve_pulse_bridge) | Thyristor bridge with twelve pulses |
 | [`two_level`](electrical.converters.md#two_level) | Three-phase bridge with two levels |
 
 ## [electrical.frames](electrical.frames.md)
@@ -85,18 +98,25 @@ Licence: MIT
 
 ## [Examples](examples.md)
 
+- [Cells of an arm with and without balance](examples.md#cells-of-an-arm-with-and-without-balance)
 - [Buck converter with the temperature of its chips](examples.md#buck-converter-with-the-temperature-of-its-chips)
+- [Charger that also takes power back from a battery](examples.md#charger-that-also-takes-power-back-from-a-battery)
 - [Chopper with one switch](examples.md#chopper-with-one-switch)
 - [A diode that heats itself](examples.md#a-diode-that-heats-itself)
 - [Synchronous generator that gets a load](examples.md#synchronous-generator-that-gets-a-load)
 - [Generator with magnets and three resistors](examples.md#generator-with-magnets-and-three-resistors)
 - [Load flow of the IEEE network with 14 buses](examples.md#load-flow-of-the-ieee-network-with-14-buses)
 - [Induction machine at an inverter](examples.md#induction-machine-at-an-inverter)
+- [Modular multilevel inverter with a load](examples.md#modular-multilevel-inverter-with-a-load)
 - [Direct-current motor at a full bridge](examples.md#direct-current-motor-at-a-full-bridge)
 - [Pulses against single devices](examples.md#pulses-against-single-devices)
+- [Resonant supply of 1 kW that starts gently](examples.md#resonant-supply-of-1-kw-that-starts-gently)
 - [Three phases seen from a rotor](examples.md#three-phases-seen-from-a-rotor)
 - [Short circuit at the end of a cable](examples.md#short-circuit-at-the-end-of-a-cable)
 - [Motor with its field winding in parallel](examples.md#motor-with-its-field-winding-in-parallel)
+- [Supply of 3 kW from 400 V to some 50 V, isolated](examples.md#supply-of-3-kw-from-400-v-to-some-50-v-isolated)
 - [Step-down converter with two MOSFETs](examples.md#step-down-converter-with-two-mosfets)
 - [Three-level inverter with a load](examples.md#three-level-inverter-with-a-load)
 - [One phase of a three-level converter in three ways](examples.md#one-phase-of-a-three-level-converter-in-three-ways)
+- [Rectifier with thyristors](examples.md#rectifier-with-thyristors)
+- [Inverter with twelve pulses](examples.md#inverter-with-twelve-pulses)

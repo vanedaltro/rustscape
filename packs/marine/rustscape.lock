@@ -6,7 +6,7 @@ format = 1
 name = "electrical"
 version = "0.1.0"
 path = "../electrical"
-checksum = "sha256:d70e23a4146cf2f715a16edc57d87a6d3640f8bdcc129710f211f42954a49510"
+checksum = "sha256:6a95a9e9478f885dbc71b6fba3c462f072fc7103b405bcba8254720b86e5fb8f"
 
 [[package]]
 name = "fluid_power"

@@ -2,6 +2,56 @@
 
 # Examples
 
+## Cells of an arm with and without balance
+
+![Parts and connections](diagrams/examples.balance_of_cells.svg)
+
+```scape
+import foundation.electrical.sources.controlled_current;
+import foundation.thermal.sources.constant_temperature;
+import electrical.converters.*;
+
+component balance_of_cells
+    % Cells of an arm with and without balance
+    % The same current flows through three arms of five cells, which start between 1850 V and
+    % 2150 V. It is 50 A + 150 A cos(w t), and the share of inserted cells is
+    % (1 - 2/3 cos(w t))/2, so that the arms take no power in the mean. Sorting brings the cells
+    % together until they differ by less than 200 A/(2 kHz * 3 mF) = 33 V. Cells that are always
+    % inserted in the same order drift apart. The average has no single cells. The sum of their
+    % voltages is the same in all three arms, at the end of a period that of the start.
+    %
+    components
+        current = foundation.signal.sources.sine(amp = {150, 'A'}, offset = {50, 'A'}, frequency = {50, 'Hz'}, shift = pi / 2);
+        share = foundation.signal.sources.sine(amp = 1 / 3, offset = 0.5, frequency = {50, 'Hz'}, shift = -pi / 2);
+        source = controlled_current;
+        average = averaged_cell_arm(N = 5, V_start = {2, 'kV'});
+        sorted = switching_cell_arm(N = 5, v_cell.value = {[1850, 1925, 2000, 2075, 2150], 'V'});
+        fixed = switching_cell_arm(N = 5, balance = cell_balance.fixed, v_cell.value = {[1850, 1925, 2000, 2075, 2150], 'V'});
+        housing = constant_temperature(T0 = {25, 'degC'});
+    end
+    variables
+        difference = {0, 'V'};  % Between the highest and the lowest cell with sorting
+        drift = {0, 'V'};       % The same without sorting
+    end
+    connections
+        connect(current.y, source.iT);
+        connect(share.y, average.d, sorted.d, fixed.d);
+        connect(source.n, average.p);
+        connect(average.n, sorted.p);
+        connect(sorted.n, fixed.p);
+        connect(fixed.n, source.p, *);
+        connect(average.H, sorted.H, fixed.H, housing.B);
+        connect(housing.A, *);
+    end
+    equations
+        difference == max(sorted.v_cell) - min(sorted.v_cell);
+        drift == max(fixed.v_cell) - min(fixed.v_cell);
+    end
+end
+```
+
+After 40 ms, `average.v_sum` is 10.00 kV and `sorted.v_sum` is 10.0 kV and `difference` is 12 V and `drift` is 0.8 kV.
+
 ## Buck converter with the temperature of its chips
 
 ![Parts and connections](diagrams/examples.buck_converter.svg)
@@ -40,6 +90,45 @@ end
 ```
 
 After 5 s, `l.i_L` is 99.5 A and `bridge.loss` is 413 W and `bridge.H.T` is 89.5 degC and `source.i` is -50.2 A.
+
+## Charger that also takes power back from a battery
+
+![Parts and connections](diagrams/examples.charger_in_both_directions.svg)
+
+```scape
+import foundation.electrical.elements.*;
+import foundation.electrical.sources.dc_voltage;
+import foundation.thermal.sources.constant_temperature;
+
+component charger_in_both_directions
+    % Charger that also takes power back from a battery
+    % A dual active bridge between a line of 400 V and a battery of 350 V. At first its
+    % shift of 0.25 charges the battery with 400 V*0.25*0.75/(2*50 kHz*30 uH) = 25 A. After
+    % 1 ms the shift is -0.25, and nearly the same current flows back. The current of the
+    % transformer has corners at 37.5 A and 25 A, so its effective value is 28.9 A, and
+    % the resistance makes 50 mOhm*(28.9 A)^2 = 41.7 W of heat. To see every pulse, put
+    % switching_dual_active_bridge in the place of the converter.
+    %
+    components
+        line = dc_voltage(v0 = {400, 'V'});
+        share = foundation.signal.sources.step(before = 0.25, after = -0.25, t_step = {1, 'ms'});
+        converter = electrical.converters.averaged_dual_active_bridge;
+        battery = dc_voltage(v0 = {350, 'V'});
+        housing = constant_temperature(T0 = {25, 'degC'});
+    end
+    connections
+        connect(share.y, converter.d);
+        connect(line.p, converter.p);
+        connect(line.n, converter.n, *);
+        connect(converter.o, battery.p);
+        connect(converter.m, battery.n, *);
+        connect(converter.H, housing.B);
+        connect(housing.A, *);
+    end
+end
+```
+
+After 2 ms, `converter.i_2` is -25.0 A and `converter.loss` is 41.7 W.
 
 ## Chopper with one switch
 
@@ -380,6 +469,46 @@ end
 
 After 1 s, `meter.V` is 400 V and `meter.A` is 7.46 A and `meter.P` is 4.16 kW and `machine.w` is 150.8 rad/s.
 
+## Modular multilevel inverter with a load
+
+![Parts and connections](diagrams/examples.modular_multilevel_inverter.svg)
+
+```scape
+import foundation.electrical.sources.dc_voltage;
+import foundation.electrical.elements.three_phase_star_load;
+import foundation.thermal.sources.constant_temperature;
+
+component modular_multilevel_inverter
+    % Modular multilevel inverter with a load
+    % Six arms of ten cells make three phases with 11 levels from 10 kV. A signal of 0.9 gives a
+    % peak of about 4.5 kV. Besides the load of 14 Ohm and 12 mH, half of the 8 mH and 0.54 Ohm of
+    % an arm are in the way of the current: 4.5 kV/15.1 Ohm = 298 A. The ripple of the cells adds
+    % about 1 %, so the meter shows an effective value of 213 A.
+    %
+    components
+        top = dc_voltage(v0 = {5, 'kV'});
+        bottom = dc_voltage(v0 = {5, 'kV'});
+        signal = electrical.signals.three_phase_sine(amp = 0.9);
+        inverter = electrical.converters.modular_multilevel(N = 10, R_arm = {0.5, 'Ohm'});
+        meter = electrical.networks.power_meter;
+        load = three_phase_star_load(R = {14, 'Ohm'}, L = {12, 'mH'});
+        housing = constant_temperature(T0 = {25, 'degC'});
+    end
+    connections
+        connect(signal.y, inverter.u);
+        connect(top.p, inverter.p);
+        connect(top.n, bottom.p, *);
+        connect(bottom.n, inverter.n);
+        connect(inverter.a, meter.p);
+        connect(meter.n, load.p);
+        connect(inverter.H, housing.B);
+        connect(housing.A, *);
+    end
+end
+```
+
+After 60 ms, `meter.A` is 213 A.
+
 ## Direct-current motor at a full bridge
 
 ![Parts and connections](diagrams/examples.motor_drive.svg)
@@ -468,6 +597,44 @@ end
 ```
 
 After 10 ms, `l1.i_L` is 60 A and `l2.i_L` is 59 A.
+
+## Resonant supply of 1 kW that starts gently
+
+![Parts and connections](diagrams/examples.resonant_supply.svg)
+
+```scape
+import foundation.electrical.elements.*;
+import foundation.electrical.sources.dc_voltage;
+import foundation.thermal.sources.constant_temperature;
+
+component resonant_supply
+    % Resonant supply of 1 kW that starts gently
+    % The bridge begins with 250 kHz and comes down to its resonance of 99.47 kHz within
+    % 1 ms, so that the empty capacitor at the output takes no very high current. At
+    % the resonance the turns alone give 0.12*400 V = 48 V. The diodes take 1 V of it and
+    % the resistances 0.2 V, so that 46.8 V are left on average, at any load of this
+    % size. The ripple takes another 0.1 V at the end of the run.
+    %
+    components
+        source = dc_voltage(v0 = {400, 'V'});
+        frequency = foundation.signal.sources.ramp(slope = {-150.53e6, 'Hz/s'}, start = {250, 'kHz'}, t_stop = {1, 'ms'});
+        converter = electrical.converters.llc_converter;
+        load = resistor(R = {2.3, 'Ohm'});
+        housing = constant_temperature(T0 = {25, 'degC'});
+    end
+    connections
+        connect(frequency.y, converter.f);
+        connect(source.p, converter.p);
+        connect(source.n, converter.n, *);
+        connect(converter.o, load.p);
+        connect(converter.m, load.n, *);
+        connect(converter.H, housing.B);
+        connect(housing.A, *);
+    end
+end
+```
+
+After 3 ms, `load.v` is 46.7 V.
 
 ## Three phases seen from a rotor
 
@@ -562,6 +729,44 @@ end
 ```
 
 After 3 s, `motor.i` is 16.7 A and `motor.w` is 169.4 rad/s.
+
+## Supply of 3 kW from 400 V to some 50 V, isolated
+
+![Parts and connections](diagrams/examples.supply_with_shifted_phases.svg)
+
+```scape
+import foundation.electrical.elements.*;
+import foundation.electrical.sources.dc_voltage;
+import foundation.thermal.sources.constant_temperature;
+
+component supply_with_shifted_phases
+    % Supply of 3 kW from 400 V to some 50 V, isolated
+    % With a shift of 0.8, the turns of 5 to 1 would give 64 V. The leakage takes away
+    % 4*0.2*65 A*10 uH*100 kHz/400 V = 0.13 of the shift, which is 10.4 V, the diodes
+    % 1 V and the resistances 0.4 V, which leaves 52.2 V. While the current turns round it
+    % is a little below its mean, because of its ripple, and this gives 0.1 V back.
+    %
+    components
+        source = dc_voltage(v0 = {400, 'V'});
+        share = foundation.signal.sources.constant(c = 0.8);
+        bridge = electrical.converters.phase_shifted_full_bridge(i_o = {value = {60, 'A'}, priority = priority.high});
+        store = capacitor(c = {200, 'uF'}, vc = {value = {50, 'V'}, priority = priority.high});
+        load = resistor(R = {0.8, 'Ohm'});
+        housing = constant_temperature(T0 = {25, 'degC'});
+    end
+    connections
+        connect(share.y, bridge.d);
+        connect(source.p, bridge.p);
+        connect(source.n, bridge.n, *);
+        connect(bridge.o, store.p, load.p);
+        connect(bridge.m, store.n, load.n, *);
+        connect(bridge.H, housing.B);
+        connect(housing.A, *);
+    end
+end
+```
+
+After 2 ms, `load.v` is 52.3 V.
 
 ## Step-down converter with two MOSFETs
 
@@ -693,3 +898,94 @@ end
 ```
 
 After 10 ms, `l1.i_L` is 49.2 A and `l2.i_L` is 49 A and `l3.i_L` is 49 A.
+
+## Rectifier with thyristors
+
+![Parts and connections](diagrams/examples.thyristor_rectifier.svg)
+
+```scape
+import foundation.electrical.elements.*;
+import foundation.electrical.sources.three_phase_voltage;
+import foundation.thermal.sources.constant_temperature;
+
+component thyristor_rectifier
+    % Rectifier with thyristors
+    % Mains of 400 V behind 0.2 mH feed the winding of a magnet through a bridge that fires at
+    % 45 degrees. Without losses the mean voltage is 3 sqrt(2)/pi 400 V cos(45 degrees) = 382 V.
+    % The commutation costs 3 w L I/pi = 60 mOhm I, and the thyristors take 1.7 V + 2 mOhm I. With
+    % the 2 Ohm of the winding, the current is 380.3 V/2.062 Ohm = 184.4 A on average.
+    %
+    components
+        source = three_phase_voltage(amp = {326.6, 'V'});
+        mains = electrical.networks.line(len = {1, 'km'}, R = {0, 'Ohm/km'}, R_0 = {0, 'Ohm/km'}, X = {0.0628, 'Ohm/km'}, B = {0, '1/(Ohm*km)'});
+        angle = foundation.signal.sources.constant(c = {45, 'deg'});
+        bridge = electrical.converters.thyristor_bridge(L_mains = {0.2, 'mH'});
+        winding = inductor(l = {20, 'mH'}, i_L = {value = {0, 'A'}, priority = priority.high});
+        copper = resistor(R = {2, 'Ohm'});
+        meter = foundation.electrical.sensors.current;
+        mean = foundation.signal.periodic_operators.average;
+        housing = constant_temperature(T0 = {25, 'degC'});
+    end
+    connections
+        connect(source.p, mains.p);
+        connect(source.n, *);
+        connect(mains.n, bridge.a);
+        connect(angle.y, bridge.alpha);
+        connect(bridge.p, meter.p);
+        connect(meter.I, mean.I);
+        connect(meter.n, winding.p);
+        connect(winding.n, copper.p);
+        connect(copper.n, bridge.n);
+        connect(bridge.H, housing.B);
+        connect(housing.A, *);
+    end
+end
+```
+
+After 0.1 s, `mean.O` is 184.5 A.
+
+## Inverter with twelve pulses
+
+![Parts and connections](diagrams/examples.twelve_pulse_inverter.svg)
+
+```scape
+import foundation.electrical.elements.*;
+import foundation.electrical.sources.*;
+import foundation.thermal.sources.constant_temperature;
+
+component twelve_pulse_inverter
+    % Inverter with twelve pulses
+    % A source of 925 V feeds mains of 10 kV through two thyristor bridges in series. At 140
+    % degrees their mean voltage is 2 * 3 sqrt(2)/pi 400 V cos(140 degrees) = -828 V, so the
+    % current flows against it. Of the 97.4 V that are left, four thyristors take 3.4 V. The
+    % other 94 V drive the current through 0.5 Ohm, 92 mOhm for the commutation, 32 mOhm of
+    % the transformers and 4 mOhm of the thyristors: 94 V/0.628 Ohm = 149.7 A.
+    %
+    components
+        mains = three_phase_voltage(amp = {8165, 'V'});
+        angle = foundation.signal.sources.constant(c = {140, 'deg'});
+        bridge = electrical.converters.twelve_pulse_bridge;
+        source = dc_voltage(v0 = {925, 'V'});
+        coil = inductor(l = {10, 'mH'}, i_L = {value = {0, 'A'}, priority = priority.high});
+        way = resistor(R = {0.5, 'Ohm'});
+        meter = foundation.electrical.sensors.current;
+        mean = foundation.signal.periodic_operators.average;
+        housing = constant_temperature(T0 = {25, 'degC'});
+    end
+    connections
+        connect(mains.p, bridge.a);
+        connect(mains.n, source.n, *);
+        connect(angle.y, bridge.alpha);
+        connect(bridge.p, meter.p);
+        connect(meter.I, mean.I);
+        connect(meter.n, coil.p);
+        connect(coil.n, way.p);
+        connect(way.n, source.n);
+        connect(source.p, bridge.n);
+        connect(bridge.H, housing.B);
+        connect(housing.A, *);
+    end
+end
+```
+
+After 0.14 s, `mean.O` is 150 A.

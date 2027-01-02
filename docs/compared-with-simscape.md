@@ -23,7 +23,7 @@ In short: Simscape has far more ready parts, a graphical environment and many ye
 
 | Subject | Simscape Electrical | rustscape | State |
 |---|---|---|---|
-| Converters | Also resonant, isolated, multilevel, matrix and thyristor converters, with their control | Half bridges, full bridges, two and three levels, each averaged, switched or detailed; step-down, step-up, step-up-down and flyback converters with voltage control | Resonant and thyristor converters, more isolated ones and more levels: planned |
+| Converters | Also resonant, isolated, multilevel, matrix and thyristor converters, with their control | Half bridges, full bridges, two and three levels, each averaged, switched or detailed; step-down, step-up, step-up-down and flyback converters with voltage control; a full bridge with shifted phases, a dual active bridge, an LLC converter, thyristor bridges with six and twelve pulses, and a modular multilevel converter, without their control | Matrix converters, without a task |
 | Machines | Also brushless, stepper, reluctance, linear, and with more than three phases | DC, brushless, stepper, induction, synchronous, with permanent magnets | Others: planned |
 | Transformers and lines | Taps, saturation, hysteresis, lines with travelling waves | Ideal transformers, three-phase transformers with a fixed tap, short lines, and lines with travelling waves for one phase | Saturation, and lines with travelling waves for three phases: planned |
 | Sensors and protection | A wide choice | Relays, fuses, surge protection, breakers, meters, and sensors for motion, light, heat and distance | More later |

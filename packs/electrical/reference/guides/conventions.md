@@ -26,7 +26,7 @@ The d axis points along the flux of the magnets or of the field winding, and the
 
 ## One converter, three degrees of detail
 
-All converters of a kind have the same ports, and `model` chooses how they work:
+The full bridge and the bridges with two and three levels have the same ports in all forms, and `model` chooses how they work:
 
 | [fidelity](../electrical.converters.md#fidelity) | Shows | Costs |
 |---|---|---|
@@ -35,6 +35,8 @@ All converters of a kind have the same ports, and `model` chooses how they work:
 | `detailed` | Single devices with dead time, tail and recovery currents | Steps below a microsecond |
 
 The first two differ by less than 2 % over a period of the output. The third gives a lower voltage by about `t_dead*f_sw` of the direct voltage. Use it for some periods of the carrier.
+
+The [modular multilevel converter](../electrical.converters.md#modular_multilevel) has the first two. The dual active bridge has them as two parts with the same ports. The other isolated converters and those with thyristors have only pulses, and their switches change at once. [Choose a converter](choose-a-converter.md) says which one suits what.
 
 Connect one point of the direct voltage, or the neutral point on the side of the phases, to ground. A capacitor between converter and load needs no ground of its own if the grid has one.
 

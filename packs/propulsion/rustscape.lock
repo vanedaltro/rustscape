@@ -18,7 +18,7 @@ checksum = "sha256:0e26104e5ed829786fe2b1d8f803c2038514780f533a8f64abd6f54c6ee31
 name = "electrical"
 version = "0.1.0"
 path = "../electrical"
-checksum = "sha256:d70e23a4146cf2f715a16edc57d87a6d3640f8bdcc129710f211f42954a49510"
+checksum = "sha256:6a95a9e9478f885dbc71b6fba3c462f072fc7103b405bcba8254720b86e5fb8f"
 
 [[package]]
 name = "electronics"

@@ -18,6 +18,11 @@ fn quick() -> Settings {
 /// A converter between a source of `v_1` and what `load` puts between `b.o` and
 /// `b.m`, with the sums of charge, energy and heat.
 fn converter(part: &str, v_1: f64, signal: &str, load: &str) -> Bench {
+    joined(part, v_1, signal, load, "*")
+}
+
+/// The same with the point `b.m` at ground (`*`) or at any other point of the input.
+fn joined(part: &str, v_1: f64, signal: &str, load: &str, point: &str) -> Bench {
     let more =
         if load.contains("drain = ") { "connect(b.o, drain.p); connect(drain.n, *);" } else { "" };
     Bench::new(&format!(
@@ -39,7 +44,7 @@ fn converter(part: &str, v_1: f64, signal: &str, load: &str) -> Bench {
          connections
            connect(x.y, b.d); connect(h.B, b.H); connect(h.A, *);
            connect(s.p, b.p); connect(s.n, b.n, *);
-           connect(b.o, load.p); connect(b.m, load.n, *);{more}
+           connect(b.o, load.p); connect(b.m, load.n, {point});{more}
          end
          equations
            der(q_1) == b.i_1;
@@ -340,6 +345,30 @@ fn averages_and_pulses_charge_a_capacitor_alike() {
     let (pulsed, smooth) = (end("switching"), end("averaged"));
     for ((pulsed, smooth), share) in pulsed.into_iter().zip(smooth).zip([2e-3, 2e-3, 1e-2]) {
         close(pulsed, smooth, share);
+    }
+}
+
+/// The output is isolated: it can lie on top of the input, and nothing else changes.
+#[test]
+fn an_output_can_have_any_potential() {
+    for (part, volts) in [
+        ("phase_shifted_full_bridge", 48.0),
+        ("switching_dual_active_bridge", 350.0),
+        ("averaged_dual_active_bridge", 350.0),
+    ] {
+        let [low, high] = ["*", "s.p"].map(|point| {
+            let bench = joined(part, PRIMARY, "constant(c = 0.8)", &source(volts), point);
+            let mut run = bench.start_metered(quick());
+            let found = means(&mut run, 10.0 * PERIOD, PERIOD);
+            audited(&run);
+            (run.value("b.o.v"), found)
+        });
+        close(high.0 - low.0, PRIMARY, 1e-9);
+        assert!(low.1[1].abs() > 1.0, "{part}: {low:?}");
+        // Both currents, both powers and the heat.
+        for (low, high) in low.1.into_iter().zip(high.1) {
+            close(high, low, 1e-6);
+        }
     }
 }
 
