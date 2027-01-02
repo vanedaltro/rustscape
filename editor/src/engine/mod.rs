@@ -34,6 +34,8 @@ pub use question::{
 };
 #[cfg(test)]
 pub use question::{Cell, SheetWire};
+#[cfg(all(test, not(target_family = "wasm")))]
+pub use thread::end_all;
 
 /// Which engine to start.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

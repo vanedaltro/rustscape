@@ -49,6 +49,12 @@ pub fn open(cx: &mut TestAppContext) -> Desk<'_> {
     desk
 }
 
+impl Drop for Desk<'_> {
+    fn drop(&mut self) {
+        crate::engine::end_all();
+    }
+}
+
 impl Desk<'_> {
     pub fn text(&mut self) -> Entity<EditorState> {
         self.read(|own, _| own.text().clone())

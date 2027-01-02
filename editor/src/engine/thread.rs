@@ -38,6 +38,25 @@ enum Task {
     Scene,
     /// The number of a question, its request, and whether it needs packages.
     Ask(u64, String, bool),
+    #[cfg(test)]
+    End,
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The engines that this test has started.
+    static STARTED: std::cell::RefCell<Vec<(Sender<Task>, Arc<AtomicBool>)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Ends all engines that this test has started, also those of windows that are still there.
+/// Each has a library of its own, and together those of all tests would need more memory
+/// than many computers have.
+#[cfg(test)]
+pub fn end_all() {
+    for (tasks, stopped) in STARTED.take() {
+        stopped.store(true, Ordering::Relaxed);
+        let _ = tasks.send(Task::End);
+    }
 }
 
 /// A thread with the engine.
@@ -296,6 +315,8 @@ impl Desk {
                 let answer: Scene = serde_json::from_slice(&answer).unwrap_or_default();
                 Event::Scene(answer.motion.ok_or_else(|| reason(answer.messages)))
             }
+            #[cfg(test)]
+            Task::End => return None,
             Task::Ask(number, request, packages) => {
                 // Somebody who writes wants to see also what the text does not use yet.
                 if *packages {
@@ -312,6 +333,10 @@ impl Desk {
 
     fn serve(mut self, tasks: &Receiver<Task>) {
         while let Ok(task) = tasks.recv() {
+            #[cfg(test)]
+            if matches!(task, Task::End) {
+                return;
+            }
             let event = catch_unwind(AssertUnwindSafe(|| self.work(&task)));
             let broken = event.is_err();
             let event = event.unwrap_or_else(|panic| {
@@ -350,6 +375,8 @@ impl Thread {
             let trouble = Trouble { ended: true, text, ..Trouble::default() };
             let _ = failed.unbounded_send(Event::Broken(trouble));
         }
+        #[cfg(test)]
+        STARTED.with_borrow_mut(|own| own.push((tasks.clone(), stopped.clone())));
         Self { tasks, wishes: None, stopped, end_tests }
     }
 }
