@@ -22,13 +22,14 @@ component switching_dual_active_bridge < electrical.converters.dual_active_bridg
     % Energy: stores L i^2/2. The rest is the heat of R, which leaves through H.
     % Limits: capacitances and dead time are left out, so soft edges need a little
     % more current than 0. If d changes at once, a direct current stays in the coil and
-    % fades with L/R. With settled = false the same happens at the start. It does not
+    % fades with L/R. With settled = false the same happens at the start, and with
+    % settled = true as far as the resistance changes the current. It does not
     % change the mean power. d is limited to the range from -1 to 1. The output has
     % no connection to the input, so it needs one to ground of its own.
     % The default values are typical of a charger of 10 kW between two lines of 400 V.
 
     parameters
-        settled = true;  % Does the current begin as in the steady state? Otherwise it begins with its start value
+        settled = true;  % Does the current begin as in the steady state without resistance? Otherwise it begins with its start value
     end
 
     variables

@@ -3,7 +3,8 @@ component averaged_dual_active_bridge < electrical.converters.dual_active_bridge
     % Two full bridges at both sides of a transformer with leakage, without their
     % pulses: voltages and currents are averages over a period, so steps of the
     % solver can be long. It has the ports of switching_dual_active_bridge, where the
-    % input d and the currents I_1 and I_2 are explained.
+    % input d and the currents I_1 and I_2 are explained. Put a capacitor between o
+    % and m.
     %
     % Assumptions: those of switching_dual_active_bridge. Voltages and d change little
     % within a period, and the current of the transformer is always that of the
@@ -58,7 +59,8 @@ function g = square_product(d, a)
     % terms of its series take its place there.
     definitions
         b = d - 1 / 2;
-        exact = (2 / a * (exp(a * b) / cosh(a / 2) - 1) - 2 * b) / a;
+        % 2 exp(a (d - 1))/(1 + exp(-a)) is exp(a b)/cosh(a/2), but never too large a number.
+        exact = (2 / a * (2 * exp(a * (d - 1)) / (1 + exp(-a)) - 1) - 2 * b) / a;
         series = 2 * ((b^2 / 2 - 1 / 8) + a * (b^3 / 6 - b / 8) + a^2 * (b^4 / 24 - b^2 / 16 + 5 / 384) + a^3 * (b^5 / 120 - b^3 / 48 + 5 * b / 384));
         g = nozc(if a < 0.01, series else exact end);
     end

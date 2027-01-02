@@ -64,7 +64,9 @@ pub fn audited(run: &Run) {
 #[track_caller]
 pub fn refused(bench: &Bench) -> String {
     let compiled = compile(&bench.model, &Options::default());
-    let started = compiled.and_then(|model| Simulator::new(model.into(), Settings::default()));
+    let started = compiled
+        .and_then(|model| Simulator::new(model.into(), Settings::default()))
+        .and_then(|mut simulator| simulator.advance(1e-9));
     started.err().map_or_else(|| panic!("the values were accepted"), |errors| text(&errors))
 }
 
@@ -288,6 +290,33 @@ fn averages_of_a_dual_active_bridge_know_its_resistance() {
     }
 }
 
+/// With a resistance that is large for the coil, its current settles to V/R soon after
+/// each edge. Each edge in the way from -V/R to V/R lacks twice the time L/R of it,
+/// which is the share `late` of half a period. The rest are rectangles.
+#[test]
+fn averages_know_half_periods_much_longer_than_the_coil() {
+    let (ohms, coil, hertz, seen) = (3.0, 1e-6, 1e3, 340.0);
+    let late = 2.0 * coil / ohms * 2.0 * hertz;
+    // Mean product of the first square wave and the current of the second one.
+    for (share, other) in [
+        (0.0, 1.0 - late),
+        (0.3, 1.0 - 0.6 - late),
+        (-0.3, 1.0 - 0.6 + late),
+        (1.0, late - 1.0),
+        (-1.0, late - 1.0),
+    ] {
+        let part = format!(
+            "averaged_dual_active_bridge(ratio = {RATIO}, f = {{{hertz}, 'Hz'}}, \
+             L = {{{coil}, 'H'}}, R = {{{ohms}, 'Ohm'}})"
+        );
+        let signal = format!("constant(c = {share})");
+        let bench = converter(&part, PRIMARY, &signal, &source(seen * RATIO));
+        let mut run = bench.start(quick());
+        run.to(1e-4);
+        close(run.value("b.i_1"), (PRIMARY * (1.0 - late) - seen * other) / ohms, 1e-9);
+    }
+}
+
 /// A capacitor of 200 uF with a load, charged from 100 V on. Then the power turns
 /// round at once, and the pulses need up to half a period for it: some 30 A more in
 /// the coil for 5 us are a charge of 0.3 mC behind the transformer, or 1.5 V.
@@ -319,10 +348,19 @@ fn impossible_values_are_refused() {
     for (part, message) in [
         ("phase_shifted_full_bridge(L_s = {0, 'H'})", "L_s and L_o must be greater than 0 H"),
         ("phase_shifted_full_bridge(R_2 = {-1, 'Ohm'})", "V_d must be 0 or more"),
+        (
+            "phase_shifted_full_bridge(i_o = {value = {-10, 'A'}, priority = priority.high})",
+            "i_p must start between -N i_o and N i_o",
+        ),
         ("switching_dual_active_bridge(ratio = 0)", "f, ratio and L must be greater than 0"),
         ("averaged_dual_active_bridge(R = {-1, 'Ohm'})", "R must be 0 Ohm or more"),
     ] {
         let error = refused(&converter(part, PRIMARY, "constant(c = 0.5)", &source(48.0)));
         assert!(error.contains(message), "{error}");
     }
+    // The diodes carry no more than the current of the coil at the output. With 200 V
+    // there, none conducts at the start.
+    let part = "phase_shifted_full_bridge(i_p = {value = {5, 'A'}, priority = priority.high})";
+    let error = refused(&converter(part, PRIMARY, "constant(c = 0.5)", &source(200.0)));
+    assert!(error.contains("i_p must start between -N i_o and N i_o"), "{error}");
 }

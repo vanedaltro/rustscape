@@ -261,6 +261,43 @@ fn a_start_from_rest_follows_steps_by_hand() {
     assert!(peaks[0] > 1.5 * peaks[1], "{peaks:?}");
 }
 
+/// A run that starts with the values of another one goes on like it, also if they are
+/// those of a moment at which diodes conduct. Half a period later everything is the
+/// same with the other sign, so this is done for both pairs of diodes.
+#[test]
+fn a_run_goes_on_from_the_values_of_another_one() {
+    const STATES: [(&str, &str); 4] = [("i_r", "A"), ("i_m", "A"), ("v_c", "V"), ("v_o", "V")];
+    let hertz = 1.5 * resonance();
+    let load = "resistor(R = {2.3, 'Ohm'})";
+    for (periods, sign) in [(20.0, 1.0), (19.5, -1.0)] {
+        let signs = [sign, sign, sign, 1.0];
+        let read = |run: &mut Run, periods: f64| {
+            run.to(periods / hertz);
+            STATES.map(|(name, _)| run.value(&format!("b.{name}")))
+        };
+        let mut long = converter("", &constant(hertz), load, 40.0).start(quick());
+        let now = read(&mut long, periods);
+        assert!((now[0] - now[1]).abs() > 1.0, "the diodes should conduct: {now:?}");
+        let start: Vec<String> = (0..3)
+            .map(|k| {
+                let ((name, unit), value) = (STATES[k], signs[k] * now[k]);
+                format!(", {name} = {{value = {{{value}, '{unit}'}}, priority = priority.high}}")
+            })
+            .collect();
+        let bench = converter(&start.concat(), &constant(hertz), load, now[3]);
+        let mut short = bench.start_metered(quick());
+        for after in [0.1, 0.4, 1.3, 2.8] {
+            let wanted = read(&mut long, periods + after);
+            let found = read(&mut short, after);
+            for (k, size) in [5.0, 5.0, 200.0, 50.0].into_iter().enumerate() {
+                let (found, wanted) = (signs[k] * found[k], wanted[k]);
+                assert!((found - wanted).abs() < 1e-4 * size, "{after} {k}: {found} {wanted}");
+            }
+        }
+        audited(&short);
+    }
+}
+
 #[test]
 fn losses_leave_as_heat() {
     let hertz = resonance();

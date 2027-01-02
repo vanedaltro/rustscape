@@ -22,8 +22,8 @@ component phase_shifted_full_bridge < electrical.converters.isolated_ports
     % resistances and the diodes, which leaves through H.
     % Limits: capacitances of the switches are left out, and with them the ringing at
     % the diodes and the losses of an edge that is not soft. d is limited to the range
-    % from 0 to 1. The output has no connection to the input, so it needs one to ground
-    % of its own.
+    % from 0 to 1. A run must start with i_p between -N i_o and N i_o. The output has
+    % no connection to the input, so it needs one to ground of its own.
     % The default values are typical of a supply of 3 kW from 400 V to 48 V.
 
     parameters
@@ -74,6 +74,11 @@ component phase_shifted_full_bridge < electrical.converters.isolated_ports
 
     intermediates(Access = private, Energy = lost)
         warmth = R_1 * i_p^2 + R_2 * i_o^2 + V_d * i_o;
+    end
+
+    equations(Initial = true)
+        % The end of a run can be some mA off, by the current of a late event.
+        assert(abs(i_p) <= ratio * i_o + {10, 'mA'}, 'i_p must start between -N i_o and N i_o');
     end
 
     events

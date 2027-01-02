@@ -112,6 +112,9 @@ component llc_converter < electrical.converters.isolated_ports
                 end
             end
             transitions
+                % A run can begin with any current through the diodes.
+                RESTS -> FORWARD : time <= {0, 's'} && i_s > {0, 'A'};
+                RESTS -> BACKWARD : time <= {0, 's'} && i_s < {0, 'A'};
                 RESTS -> FORWARD : v_free > v_need;
                 RESTS -> BACKWARD : v_free < -v_need;
                 FORWARD -> RESTS : i_s <= {0, 'A'} && v_free < v_need;
