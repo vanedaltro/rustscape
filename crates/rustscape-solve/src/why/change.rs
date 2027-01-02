@@ -17,6 +17,7 @@
 //! more finely with a method of first order that damps whatever is fast, and the
 //! results are extrapolated.
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::PoisonError;
@@ -201,11 +202,6 @@ enum Cause {
 
 type Shares = BTreeMap<Cause, f64>;
 
-#[inline]
-fn add(shares: &mut Shares, cause: Cause, amount: f64) {
-    *shares.entry(cause).or_insert(0.0) += amount;
-}
-
 /// How strongly the rates at one moment act on the final value, by what they
 /// stand for.
 type Pull = BTreeMap<Key, f64>;
@@ -219,9 +215,18 @@ fn kept(before: f64, after: f64) -> f64 {
 struct Sweep<'a> {
     run: &'a Simulator,
     asked: Key,
+    /// The largest that a share ever was while it was added up.
+    largest: Cell<f64>,
 }
 
 impl Sweep<'_> {
+    #[inline]
+    fn add(&self, shares: &mut Shares, cause: Cause, amount: f64) {
+        let share = shares.entry(cause).or_insert(0.0);
+        *share += amount;
+        self.largest.set(self.largest.get().max(share.abs()));
+    }
+
     /// Goes back over a step in some equal parts.
     #[inline]
     fn stretch(
@@ -265,10 +270,10 @@ impl Sweep<'_> {
                 .back(&context, &values, length, &weights, change, &mut rates)
                 .map_err(|error| vec![error])?;
             for (symbol, amount) in given {
-                add(shares, Cause::Given(key(&lines.system, symbol)), amount);
+                self.add(shares, Cause::Given(key(&lines.system, symbol)), amount);
             }
             if time != 0.0 {
-                add(shares, Cause::Time, time);
+                self.add(shares, Cause::Time, time);
             }
             let derivatives: Vec<usize> = lines.derivatives().collect();
             for symbol in derivatives {
@@ -315,7 +320,7 @@ impl Sweep<'_> {
         }
         let several = match cause {
             What::Is(own) => {
-                add(shares, own.clone(), total);
+                self.add(shares, own.clone(), total);
                 return;
             }
             What::Several(list) => list,
@@ -325,8 +330,12 @@ impl Sweep<'_> {
         let split =
             lines.filter(|_| adds).and_then(|lines| self.divided(lines, jump, several, &old));
         match split {
-            Some(list) => list.into_iter().for_each(|(cause, amount)| add(shares, cause, amount)),
-            None => add(shares, Cause::Together(names()), total),
+            Some(list) => {
+                for (cause, amount) in list {
+                    self.add(shares, cause, amount);
+                }
+            }
+            None => self.add(shares, Cause::Together(names()), total),
         }
     }
 
@@ -416,7 +425,7 @@ impl Sweep<'_> {
             for (key, weight) in &pull {
                 let rate = first.value(*key).unwrap_or(0.0);
                 if weight * rate != 0.0 {
-                    add(&mut shares, Cause::State(*key), weight * rate);
+                    self.add(&mut shares, Cause::State(*key), weight * rate);
                 }
             }
         }
@@ -494,7 +503,7 @@ impl Simulator {
         });
         let mut whats: Vec<Option<What>> = whats.collect();
 
-        let sweep = Sweep { run: self, asked };
+        let sweep = Sweep { run: self, asked, largest: Cell::new(0.0) };
         let mut table: Vec<Shares> = Vec::new();
         let mut blame = Blame::default();
         for level in 0..LEVELS {
@@ -513,12 +522,13 @@ impl Simulator {
         }
         let shares = table.pop().unwrap_or_default();
         let change = after - before;
-        let remainder = change - shares.values().sum::<f64>();
         let mut causes = self.described_causes(recording, &whats, shares);
         largest_first(&mut causes, |own| magnitude(own.contribution));
-        let largest = causes.first().map_or(0.0, |cause| cause.contribution.abs());
-        // Rounding of large causes that cancel each other is no doubt.
+        // What large causes leave by rounding when they cancel, such as those of pulses
+        // that came and went, is neither a cause nor a doubt.
+        let largest = sweep.largest.get();
         causes.retain(|cause| cause.contribution.abs() > 1e-12 * largest);
+        let remainder = change - causes.iter().map(|cause| cause.contribution).sum::<f64>();
         let accurate = self.settings.relative_tolerance * before.abs().max(after.abs())
             + self.settings.absolute_tolerance * quantity.size;
         let doubtful = !remainder.is_finite()

@@ -185,6 +185,39 @@ fn a_spike_belongs_to_the_switch_that_opened() {
     near(sum + change.remainder, change.after - change.before, 1e-9);
 }
 
+/// An event that raises a signal twice and then takes it back. In the numbers of a
+/// computer, -0.4 + (0.4 - 0.1) + 0.1 is not 0.
+const PULSES: &str = "component pulses
+  variables (Event = true)
+    n = 0;
+    y = 0;
+  end
+  variables
+    x = {value = 0, priority = priority.high};
+  end
+  events
+    when edge(time >= (n + 1)*{1, 's'})
+      n = n + 1;
+      y = (if n == 0, 0.1 elseif n == 1, 0.4 else 0 end);
+    end
+  end
+  equations
+    {1, 's'}*der(x) == y;
+  end
+end";
+
+#[test]
+fn what_rounding_leaves_of_pulses_is_no_cause() {
+    let mut run = simulation(PULSES, 3.5);
+    run.run().unwrap();
+    let change = run.explain_change("y", 0.5, 3.5).unwrap();
+    assert_eq!((change.before, change.after), (0.0, 0.0));
+    assert!(change.causes.is_empty() && change.remainder == 0.0 && !change.doubtful, "{change}");
+    // Before the last of them it is a cause.
+    let change = run.explain_change("y", 0.5, 2.5).unwrap();
+    near(change.causes[0].contribution, 0.4, 1e-12);
+}
+
 const CIRCUIT: &str = "component circuit
   inputs
     drive = {12, 'V'};
