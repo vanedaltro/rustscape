@@ -52,7 +52,7 @@ impl Page {
 
 /// The text of an element up to `>`, which can also stand in its values, and
 /// what follows.
-fn element(text: &str) -> (&str, &str) {
+pub(super) fn element(text: &str) -> (&str, &str) {
     let mut quoted = false;
     let end = text.find(|own| {
         quoted ^= own == '"';
@@ -61,7 +61,7 @@ fn element(text: &str) -> (&str, &str) {
     end.map_or((text, ""), |end| (&text[..end], &text[end + 1..]))
 }
 
-fn attribute<'t>(tag: &'t str, name: &str) -> Option<&'t str> {
+pub(super) fn attribute<'t>(tag: &'t str, name: &str) -> Option<&'t str> {
     let mut rest = tag;
     loop {
         let (before, after) = rest.split_once(&format!("{name}=\""))?;

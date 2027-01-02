@@ -117,3 +117,7 @@ iframe{width:100%;height:min(74vh,640px);border:1px solid var(--line);border-rad
 [hidden]{display:none!important}
 @media(max-width:980px){.sides{grid-template-columns:minmax(0,1fr)}.edit{height:52vh}}
 @media(max-width:600px){.set{grid-template-columns:minmax(0,1fr)}.edit{font-size:16px}.list tbody th,.list td{padding:7px 10px}}
+/* The other languages of a page, and links from them to pages that are only in English. */
+.langs{display:inline-flex;gap:2px;font-size:14px}.langs a{padding:10px 7px!important;opacity:.8}
+.langs a[aria-current]{opacity:1;font-weight:750!important;text-decoration:underline!important;text-decoration-thickness:3px!important;text-underline-offset:6px;text-decoration-color:var(--copper)}
+main :is(p,td) a[hreflang=en]:not(.go)::after{content:" EN";font-size:.68em;font-weight:600;opacity:.75}

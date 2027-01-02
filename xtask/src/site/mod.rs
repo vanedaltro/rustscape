@@ -12,6 +12,7 @@ mod licences;
 mod machines;
 mod pages;
 mod scene;
+mod words;
 
 use std::fmt::Write as _;
 use std::fs;
@@ -89,6 +90,7 @@ pub fn build(whole: bool) -> Result<(), String> {
         text.split_once("<!-- gallery -->").ok_or("the first page has no place for machines")?;
     write(&first, format!("{before}{some}{after}").as_bytes())?;
     let missing = editor::add(place, tool)?;
+    words::build(place)?;
     let count = check::links(place)?;
     eprintln!("{count} links lead somewhere; the site is in {PLACE}");
     if let Some(hint) = missing {

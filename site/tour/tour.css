@@ -46,6 +46,6 @@
 .card::before{content:"";position:absolute;z-index:-1;left:-5vw;right:-5vw;bottom:0;top:34svh;background:linear-gradient(#0b1a4a00,#0b1a4aee 90px)}
 .card h1{font-size:34px}.card h2{font-size:27px}.card p{font-size:16px;margin-bottom:12px}.card pre{font-size:11.5px;padding:10px 12px;line-height:1.5}
 .card dd{font-size:23px;min-width:0}.card dl{gap:6px 24px;margin-bottom:12px}
-.tour header nav a:not(.name){display:none}.tour header nav a[href="../docs/"]{display:block}
+.tour header nav>a:not(.name){display:none}.tour header nav>a[href$="docs/"]{display:block}
 }
 @media(prefers-reduced-motion:reduce){.tour section{min-height:100vh}}

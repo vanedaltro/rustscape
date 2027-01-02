@@ -1,0 +1,1798 @@
+# The texts of the pages that have several languages: the first page, the tour and
+# the page that runs models. `cargo xtask site` fails if one is missing or no longer used.
+# A star stands for a number that comes from a run.
+
+same = [
+    'rustscape',
+    'GitHub',
+    'Simscape',
+    'N',
+    'S',
+    'h',
+    'bar',
+    'kW',
+    'kJ/kg',
+    'supply = 24 V',
+    'rustscape run docs/examples/motor.scape --stop "0.5 s" --energy',
+]
+
+# Names and links
+
+[[text]]
+en = 'Main'
+pt = 'Principal'
+es = 'Principal'
+
+[[text]]
+en = 'Tour'
+pt = 'Tour'
+es = 'Recorrido'
+
+[[text]]
+en = 'Documentation'
+pt = 'Documentação'
+es = 'Documentación'
+
+[[text]]
+en = 'Gallery'
+pt = 'Galeria'
+es = 'Galería'
+
+[[text]]
+en = 'Mechanisms'
+pt = 'Mecanismos'
+es = 'Mecanismos'
+
+[[text]]
+en = 'Run a model'
+pt = 'Executar um modelo'
+es = 'Ejecutar un modelo'
+
+[[text]]
+en = 'Model editor'
+pt = 'Editor de modelos'
+es = 'Editor de modelos'
+
+[[text]]
+en = 'Draw a model'
+pt = 'Desenhar um modelo'
+es = 'Dibujar un modelo'
+
+[[text]]
+en = 'Read the tutorial'
+pt = 'Ler o tutorial'
+es = 'Leer el tutorial'
+
+[[text]]
+en = 'Tutorial'
+pt = 'Tutorial'
+es = 'Tutorial'
+
+[[text]]
+en = 'Command line'
+pt = 'Linha de comando'
+es = 'Línea de comandos'
+
+[[text]]
+en = 'Library'
+pt = 'Biblioteca'
+es = 'Biblioteca'
+
+[[text]]
+en = 'Architecture'
+pt = 'Arquitetura'
+es = 'Arquitectura'
+
+[[text]]
+en = 'Compatibility'
+pt = 'Compatibilidade'
+es = 'Compatibilidad'
+
+[[text]]
+en = 'Roadmap'
+pt = 'Roteiro'
+es = 'Hoja de ruta'
+
+[[text]]
+en = 'Contributing'
+pt = 'Como contribuir'
+es = 'Cómo contribuir'
+
+[[text]]
+en = 'Licences'
+pt = 'Licenças'
+es = 'Licencias'
+
+[[text]]
+en = 'Licence'
+pt = 'Licença'
+es = 'Licencia'
+
+[[text]]
+en = 'Battery'
+pt = 'Bateria'
+es = 'Batería'
+
+[[text]]
+en = 'Winding'
+pt = 'Enrolamento'
+es = 'Devanado'
+
+[[text]]
+en = 'Coil'
+pt = 'Bobina'
+es = 'Bobina'
+
+[[text]]
+en = 'Motor'
+pt = 'Motor'
+es = 'Motor'
+
+[[text]]
+en = 'Machine'
+pt = 'Máquina'
+es = 'Máquina'
+
+[[text]]
+en = 'Rotor'
+pt = 'Rotor'
+es = 'Rotor'
+
+[[text]]
+en = 'Fan'
+pt = 'Ventilador'
+es = 'Ventilador'
+
+[[text]]
+en = 'Speed'
+pt = 'Velocidade'
+es = 'Velocidad'
+
+[[text]]
+en = 'Current'
+pt = 'Corrente'
+es = 'Corriente'
+
+[[text]]
+en = 'voltage and current'
+pt = 'tensão e corrente'
+es = 'tensión y corriente'
+
+[[text]]
+en = 'speed and torque'
+pt = 'velocidade e torque'
+es = 'velocidad y par'
+
+# The first page
+
+[[text]]
+en = 'rustscape: open physical simulation'
+pt = 'rustscape: simulação física aberta'
+es = 'rustscape: simulación física abierta'
+
+[[text]]
+en = 'Describe a machine as connected parts and simulate it from Rust, C, C++, Python, Lua or the command line. Open source, MIT licence.'
+pt = 'Descreva uma máquina como peças conectadas e simule-a em Rust, C, C++, Python, Lua ou na linha de comando. Código aberto, licença MIT.'
+es = 'Describe una máquina como piezas conectadas y simúlala desde Rust, C, C++, Python, Lua o la línea de comandos. Código abierto, licencia MIT.'
+
+[[text]]
+en = 'An open simulation engine for electrical, mechanical, thermal and fluid systems.'
+pt = 'Um motor de simulação aberto para sistemas elétricos, mecânicos, térmicos e de fluidos.'
+es = 'Un motor de simulación abierto para sistemas eléctricos, mecánicos, térmicos y de fluidos.'
+
+[[text]]
+en = 'The first page of rustscape: connect the parts of a machine, then watch it run, beside a motor and its curves'
+pt = 'A primeira página do rustscape: conecte as peças de uma máquina e veja-a funcionar, ao lado de um motor e suas curvas'
+es = 'La primera página de rustscape: conecta las piezas de una máquina y mírala funcionar, junto a un motor y sus curvas'
+
+[[text]]
+en = 'Connect the parts of a machine, then watch it run'
+pt = 'Conecte as peças de uma máquina e veja-a funcionar'
+es = 'Conecta las piezas de una máquina y mírala funcionar'
+
+[[text]]
+en = 'rustscape is an open simulation engine for electrical, magnetic, mechanical, thermal and fluid systems. You describe parts and connections. It finds the equations, checks their units and solves them.'
+pt = 'O rustscape é um motor de simulação aberto para sistemas elétricos, magnéticos, mecânicos, térmicos e de fluidos. Você descreve peças e conexões. Ele encontra as equações, confere as unidades e as resolve.'
+es = 'rustscape es un motor de simulación abierto para sistemas eléctricos, magnéticos, mecánicos, térmicos y de fluidos. Tú describes piezas y conexiones. Él encuentra las ecuaciones, comprueba sus unidades y las resuelve.'
+
+[[text]]
+en = 'Use it from Rust, C, C++, Python, Lua or the command line. MIT licence.'
+pt = 'Use em Rust, C, C++, Python, Lua ou na linha de comando. Licença MIT.'
+es = 'Úsalo desde Rust, C, C++, Python, Lua o la línea de comandos. Licencia MIT.'
+
+[[text]]
+en = 'Run a model here'
+pt = 'Executar um modelo aqui'
+es = 'Ejecutar un modelo aquí'
+
+[[text]]
+en = 'See how it works'
+pt = 'Ver como funciona'
+es = 'Ver cómo funciona'
+
+[[text]]
+en = 'Get started'
+pt = 'Começar'
+es = 'Empezar'
+
+[[text]]
+en = 'Cross-section of a DC motor whose rotor turns'
+pt = 'Corte de um motor de corrente contínua cujo rotor gira'
+es = 'Corte de un motor de corriente continua cuyo rotor gira'
+
+[[text]]
+en = 'Simulated time'
+pt = 'Tempo simulado'
+es = 'Tiempo simulado'
+
+[[text]]
+en = 'Speed and current of the motor over 0.4 seconds'
+pt = 'Velocidade e corrente do motor durante 0,4 segundo'
+es = 'Velocidad y corriente del motor durante 0,4 segundos'
+
+[[text]]
+en = 'Small'
+pt = 'Pequeno'
+es = 'Pequeño'
+
+[[text]]
+en = 'Large'
+pt = 'Grande'
+es = 'Grande'
+
+[[text]]
+en = 'Start again'
+pt = 'Recomeçar'
+es = 'Empezar de nuevo'
+
+[[text]]
+en = 'Results of <a href="https://github.com/vanedaltro/rustscape/blob/main/docs/examples/motor.scape">motor.scape</a>, simulated with rustscape and shown 20 times slower than real.'
+pt = 'Resultados de <a href="https://github.com/vanedaltro/rustscape/blob/main/docs/examples/motor.scape">motor.scape</a>, simulados com o rustscape e mostrados 20 vezes mais devagar que o real.'
+es = 'Resultados de <a href="https://github.com/vanedaltro/rustscape/blob/main/docs/examples/motor.scape">motor.scape</a>, simulados con rustscape y mostrados 20 veces más lento que en la realidad.'
+
+[[text]]
+en = 'Machines, computed for this page'
+pt = 'Máquinas, calculadas para esta página'
+es = 'Máquinas, calculadas para esta página'
+
+[[text]]
+en = 'These pictures are results, not drawings: rustscape ran the models when the site was built. <a href="gallery/">The gallery</a> has more of them, and <a href="mechanisms/">mechanisms</a> can be turned and played.'
+pt = 'Estas imagens são resultados, não desenhos: o rustscape executou os modelos quando o site foi gerado. <a href="gallery/">A galeria</a> tem outras, e os <a href="mechanisms/">mecanismos</a> podem ser girados e animados.'
+es = 'Estas imágenes son resultados, no dibujos: rustscape ejecutó los modelos al generar el sitio. <a href="gallery/">La galería</a> tiene más, y los <a href="mechanisms/">mecanismos</a> se pueden girar y animar.'
+
+# Machines on the first page
+
+[[text]]
+en = 'Control and robots'
+pt = 'Controle e robôs'
+es = 'Control y robots'
+
+[[text]]
+en = 'A thin arm that trembles'
+pt = 'Um braço fino que treme'
+es = 'Un brazo fino que tiembla'
+
+[[text]]
+en = 'Outlines of an arm that swings by half a turn and bends on the way'
+pt = 'Contornos de um braço que gira meia volta e se curva no caminho'
+es = 'Contornos de un brazo que gira media vuelta y se dobla en el camino'
+
+[[text]]
+en = 'Sway of the load after the hinge stops: <b>*</b>'
+pt = 'Oscilação da carga depois que a articulação para: <b>*</b>'
+es = 'Oscilación de la carga después de que la articulación se detiene: <b>*</b>'
+
+[[text]]
+en = 'Electrical networks'
+pt = 'Redes elétricas'
+es = 'Redes eléctricas'
+
+[[text]]
+en = 'A network with 14 buses'
+pt = 'Uma rede com 14 barras'
+es = 'Una red con 14 barras'
+
+[[text]]
+en = 'Map of the network with the voltage of each bus; the angle grows with the distance from bus 1'
+pt = 'Mapa da rede com a tensão de cada barra; o ângulo cresce com a distância da barra 1'
+es = 'Mapa de la red con la tensión de cada barra; el ángulo crece con la distancia a la barra 1'
+
+[[text]]
+en = '<i></i>Angle behind bus 1, up to 16°'
+pt = '<i></i>Ângulo de atraso em relação à barra 1, até 16°'
+es = '<i></i>Ángulo de retraso respecto a la barra 1, hasta 16°'
+
+[[text]]
+en = 'Voltage of each bus, relative to the nominal one'
+pt = 'Tensão de cada barra, relativa à nominal'
+es = 'Tensión de cada barra, relativa a la nominal'
+
+[[text]]
+en = 'Lowest voltage of a bus, relative to the nominal one: <b>*</b>'
+pt = 'Menor tensão de uma barra, relativa à nominal: <b>*</b>'
+es = 'Tensión más baja de una barra, relativa a la nominal: <b>*</b>'
+
+[[text]]
+en = 'Heat and fluids'
+pt = 'Calor e fluidos'
+es = 'Calor y fluidos'
+
+[[text]]
+en = 'A refrigerator with R134a'
+pt = 'Um refrigerador com R134a'
+es = 'Un refrigerador con R134a'
+
+[[text]]
+en = 'The cycle of the refrigerant over enthalpy and pressure, around the border between liquid and vapour'
+pt = 'O ciclo do refrigerante em entalpia e pressão, em torno da fronteira entre líquido e vapor'
+es = 'El ciclo del refrigerante en entalpía y presión, alrededor de la frontera entre líquido y vapor'
+
+[[text]]
+en = '<i class="c2"></i>The refrigerant in the machine'
+pt = '<i class="c2"></i>O refrigerante na máquina'
+es = '<i class="c2"></i>El refrigerante en la máquina'
+
+[[text]]
+en = '<i class="c1"></i>Between the lines it is liquid and vapour'
+pt = '<i class="c1"></i>Entre as linhas há líquido e vapor'
+es = '<i class="c1"></i>Entre las líneas hay líquido y vapor'
+
+[[text]]
+en = 'Compressor'
+pt = 'Compressor'
+es = 'Compresor'
+
+[[text]]
+en = 'Condenser gives heat away'
+pt = 'O condensador libera calor'
+es = 'El condensador cede calor'
+
+[[text]]
+en = 'Valve'
+pt = 'Válvula'
+es = 'Válvula'
+
+[[text]]
+en = 'Evaporator takes heat up'
+pt = 'O evaporador absorve calor'
+es = 'El evaporador absorbe calor'
+
+[[text]]
+en = 'Heat taken from the room, for each joule of work: <b>*</b>'
+pt = 'Calor retirado do ambiente para cada joule de trabalho: <b>*</b>'
+es = 'Calor extraído del recinto por cada julio de trabajo: <b>*</b>'
+
+[[text]]
+en = 'Batteries, vehicles and energy'
+pt = 'Baterias, veículos e energia'
+es = 'Baterías, vehículos y energía'
+
+[[text]]
+en = 'A house over a day in June'
+pt = 'Uma casa durante um dia de junho'
+es = 'Una casa durante un día de junio'
+
+[[text]]
+en = 'Solar power over the day, the smaller use of the house, the power to the grid after the battery is full, and the charge of the battery'
+pt = 'Potência solar ao longo do dia, o consumo menor da casa, a potência enviada à rede depois que a bateria enche e a carga da bateria'
+es = 'Potencia solar a lo largo del día, el consumo menor de la casa, la potencia enviada a la red cuando la batería está llena y la carga de la batería'
+
+[[text]]
+en = '<i class="c2"></i>From the sun'
+pt = '<i class="c2"></i>Do sol'
+es = '<i class="c2"></i>Del sol'
+
+[[text]]
+en = '<i class="c1"></i>Used in the house'
+pt = '<i class="c1"></i>Usada na casa'
+es = '<i class="c1"></i>Usada en la casa'
+
+[[text]]
+en = '<i class="c3"></i>To the grid'
+pt = '<i class="c3"></i>Para a rede'
+es = '<i class="c3"></i>A la red'
+
+[[text]]
+en = '<i class="c4"></i>Charge of the battery'
+pt = '<i class="c4"></i>Carga da bateria'
+es = '<i class="c4"></i>Carga de la batería'
+
+[[text]]
+en = 'From the sun: <b>*</b>'
+pt = 'Do sol: <b>*</b>'
+es = 'Del sol: <b>*</b>'
+
+# One file, every language
+
+[[text]]
+en = 'One model file, the same answer in every language'
+pt = 'Um arquivo de modelo, a mesma resposta em todas as linguagens'
+es = 'Un archivo de modelo, la misma respuesta en todos los lenguajes'
+
+[[text]]
+en = '''A model says what is connected to what. No equation is solved by hand, and <code>{12, 'V'}</code> is a voltage, not only a number. Joining a shaft to a wire is an error, shown with its line.'''
+pt = '''Um modelo diz o que está conectado a quê. Nenhuma equação é resolvida à mão, e <code>{12, 'V'}</code> é uma tensão, não só um número. Ligar um eixo a um fio é um erro, mostrado com a sua linha.'''
+es = '''Un modelo dice qué está conectado con qué. Ninguna ecuación se resuelve a mano, y <code>{12, 'V'}</code> es una tensión, no solo un número. Unir un eje a un cable es un error, que se muestra con su línea.'''
+
+[[text]]
+en = 'A battery, a winding, a coil and a motor form an electric circuit. The shaft of the motor turns a rotor and a fan.'
+pt = 'Uma bateria, um enrolamento, uma bobina e um motor formam um circuito elétrico. O eixo do motor gira um rotor e um ventilador.'
+es = 'Una batería, un devanado, una bobina y un motor forman un circuito eléctrico. El eje del motor hace girar un rotor y un ventilador.'
+
+[[text]]
+en = 'A shared test model gives the same results, bit for bit, in all the languages.'
+pt = 'Um modelo de teste comum dá os mesmos resultados, bit a bit, em todas as linguagens.'
+es = 'Un modelo de prueba común da los mismos resultados, bit a bit, en todos los lenguajes.'
+
+[[text]]
+en = '''The language is close to Simscape's. Verilog-A, digital Verilog, SPICE netlists and FMI units can join the same project.'''
+pt = 'A linguagem é próxima da do Simscape. Verilog-A, Verilog digital, netlists SPICE e unidades FMI podem fazer parte do mesmo projeto.'
+es = 'El lenguaje es cercano al de Simscape. Verilog-A, Verilog digital, netlists SPICE y unidades FMI pueden formar parte del mismo proyecto.'
+
+[[text]]
+en = 'Language'
+pt = 'Linguagem'
+es = 'Lenguaje'
+
+[[text]]
+en = 'Output'
+pt = 'Saída'
+es = 'Salida'
+
+# Energy
+
+[[text]]
+en = 'See where every joule went'
+pt = 'Veja para onde foi cada joule'
+es = 'Mira adónde fue cada julio'
+
+[[text]]
+en = 'Each part keeps an account of what it supplied, stored and lost. Here the motor starts on 12 V and runs for half a second: the battery gives 13.9 J.'
+pt = 'Cada peça mantém uma conta do que forneceu, armazenou e perdeu. Aqui o motor parte com 12 V e funciona por meio segundo: a bateria fornece 13,9 J.'
+es = 'Cada pieza lleva la cuenta de lo que suministró, almacenó y perdió. Aquí el motor arranca con 12 V y funciona medio segundo: la batería entrega 13,9 J.'
+
+[[text]]
+en = 'An account that does not balance points to the part whose equations deserve a second look.'
+pt = 'Uma conta que não fecha aponta a peça cujas equações merecem uma segunda olhada.'
+es = 'Una cuenta que no cuadra señala la pieza cuyas ecuaciones merecen otra mirada.'
+
+[[text]]
+en = 'Heat in the winding'
+pt = 'Calor no enrolamento'
+es = 'Calor en el devanado'
+
+[[text]]
+en = 'Motion of the rotor'
+pt = 'Movimento do rotor'
+es = 'Movimiento del rotor'
+
+[[text]]
+en = 'Air moved by the fan'
+pt = 'Ar movido pelo ventilador'
+es = 'Aire movido por el ventilador'
+
+# Physics
+
+[[text]]
+en = 'Physics that share one set of equations'
+pt = 'Físicas que compartilham um só conjunto de equações'
+es = 'Físicas que comparten un solo conjunto de ecuaciones'
+
+[[text]]
+en = 'Circuits and machines'
+pt = 'Circuitos e máquinas'
+es = 'Circuitos y máquinas'
+
+[[text]]
+en = 'Three phases, converters from averaged to switched with heat, motors, lines and a load flow of a 14-bus network. <a href="docs/packs/electrical/">Electrical package</a>'
+pt = 'Três fases, conversores de valores médios até chaveados com calor, motores, linhas e o fluxo de carga de uma rede de 14 barras. <a href="docs/packs/electrical/">Pacote elétrico</a>'
+es = 'Tres fases, convertidores desde valores medios hasta conmutados con calor, motores, líneas y el flujo de carga de una red de 14 barras. <a href="docs/packs/electrical/">Paquete eléctrico</a>'
+
+[[text]]
+en = 'Things that move'
+pt = 'Coisas que se movem'
+es = 'Cosas que se mueven'
+
+[[text]]
+en = 'Shafts, clutches, worm gears, screws, chains, tyres, pumps and propellers. Friction sticks and slips, and stops hit at the right moment. <a href="docs/packs/driveline/guides/start.html">Driveline package</a>'
+pt = 'Eixos, embreagens, roscas sem fim, fusos, correntes, pneus, bombas e hélices. O atrito prende e desliza, e os batentes tocam no momento certo. <a href="docs/packs/driveline/guides/start.html">Pacote de transmissão</a>'
+es = 'Ejes, embragues, tornillos sin fin, husillos, cadenas, neumáticos, bombas y hélices. La fricción se adhiere y desliza, y los topes golpean en el momento justo. <a href="docs/packs/driveline/guides/start.html">Paquete de transmisión</a>'
+
+[[text]]
+en = 'Robots and mechanisms'
+pt = 'Robôs e mecanismos'
+es = 'Robots y mecanismos'
+
+[[text]]
+en = 'Joints, closed loops, screws, belts, cables, contact and bending beams, robots from URDF files, and a page that plays the motion. <a href="docs/multibody.html">Mechanisms and robots</a>'
+pt = 'Articulações, cadeias fechadas, fusos, correias, cabos, contato e vigas que se curvam, robôs de arquivos URDF e uma página que anima o movimento. <a href="docs/multibody.html">Mecanismos e robôs</a>'
+es = 'Articulaciones, cadenas cerradas, husillos, correas, cables, contacto y vigas que se doblan, robots de archivos URDF y una página que anima el movimiento. <a href="docs/multibody.html">Mecanismos y robots</a>'
+
+[[text]]
+en = 'Liquids, gases, moist air, and fluids that boil and condense, up to a refrigeration cycle. <a href="docs/library/">Library</a>'
+pt = 'Líquidos, gases, ar úmido e fluidos que fervem e condensam, até um ciclo de refrigeração. <a href="docs/library/">Biblioteca</a>'
+es = 'Líquidos, gases, aire húmedo y fluidos que hierven y condensan, hasta un ciclo de refrigeración. <a href="docs/library/">Biblioteca</a>'
+
+[[text]]
+en = 'Batteries and vehicles'
+pt = 'Baterias e veículos'
+es = 'Baterías y vehículos'
+
+[[text]]
+en = 'Cells with ageing and heat, packs, and an electric car on a drive cycle. <a href="docs/packs/vehicle/guides/start.html">Vehicle package</a>'
+pt = 'Células com envelhecimento e calor, conjuntos de baterias e um carro elétrico em um ciclo de condução. <a href="docs/packs/vehicle/guides/start.html">Pacote de veículos</a>'
+es = 'Celdas con envejecimiento y calor, paquetes de baterías y un coche eléctrico en un ciclo de conducción. <a href="docs/packs/vehicle/guides/start.html">Paquete de vehículos</a>'
+
+[[text]]
+en = 'Mechanics'
+pt = 'Mecânica'
+es = 'Mecánica'
+
+[[text]]
+en = 'Springs, shock absorbers, mounts, linkages, cams, ratchets, ropes and guides, up to a press that uses most of them. <a href="docs/packs/mechanics/guides/start.html">Mechanics package</a>'
+pt = 'Molas, amortecedores, coxins, articulações de barras, cames, catracas, cordas e guias, até uma prensa que usa a maioria deles. <a href="docs/packs/mechanics/guides/start.html">Pacote de mecânica</a>'
+es = 'Resortes, amortiguadores, soportes, mecanismos de barras, levas, trinquetes, cuerdas y guías, hasta una prensa que usa la mayoría de ellos. <a href="docs/packs/mechanics/guides/start.html">Paquete de mecánica</a>'
+
+[[text]]
+en = 'Electronics and small robots'
+pt = 'Eletrônica e pequenos robôs'
+es = 'Electrónica y robots pequeños'
+
+[[text]]
+en = 'Transistors, amplifiers, logic, converters and regulators. Stepper, brushless and servo motors with their drivers, relays, fuses and sensors, up to a robot that parks. <a href="docs/packs/electronics/guides/start.html">Electronics package</a>'
+pt = 'Transistores, amplificadores, lógica, conversores e reguladores. Motores de passo, sem escovas e servos com seus drivers, relés, fusíveis e sensores, até um robô que estaciona. <a href="docs/packs/electronics/guides/start.html">Pacote de eletrônica</a>'
+es = 'Transistores, amplificadores, lógica, convertidores y reguladores. Motores paso a paso, sin escobillas y servos con sus controladores, relés, fusibles y sensores, hasta un robot que se estaciona. <a href="docs/packs/electronics/guides/start.html">Paquete de electrónica</a>'
+
+[[text]]
+en = 'Hydraulics and pneumatics'
+pt = 'Hidráulica e pneumática'
+es = 'Hidráulica y neumática'
+
+[[text]]
+en = 'Directional, pressure and flow valves, pumps, accumulators and cylinders, for oil and for air. <a href="docs/packs/fluid_power/guides/start.html">Fluid power package</a>'
+pt = 'Válvulas direcionais, de pressão e de vazão, bombas, acumuladores e cilindros, para óleo e para ar. <a href="docs/packs/fluid_power/guides/start.html">Pacote hidráulico e pneumático</a>'
+es = 'Válvulas direccionales, de presión y de caudal, bombas, acumuladores y cilindros, para aceite y para aire. <a href="docs/packs/fluid_power/guides/start.html">Paquete hidráulico y neumático</a>'
+
+[[text]]
+en = 'Piping and heating'
+pt = 'Tubulações e aquecimento'
+es = 'Tuberías y calefacción'
+
+[[text]]
+en = 'Pumps, valves, tees, tanks, boilers, radiators and fans, up to a flat that is heated for a day. <a href="docs/packs/piping/guides/start.html">Piping package</a>'
+pt = 'Bombas, válvulas, tês, tanques, caldeiras, radiadores e ventiladores, até um apartamento aquecido durante um dia. <a href="docs/packs/piping/guides/start.html">Pacote de tubulações</a>'
+es = 'Bombas, válvulas, tés, tanques, calderas, radiadores y ventiladores, hasta un apartamento calentado durante un día. <a href="docs/packs/piping/guides/start.html">Paquete de tuberías</a>'
+
+[[text]]
+en = 'Sun, wind and hydrogen'
+pt = 'Sol, vento e hidrogênio'
+es = 'Sol, viento e hidrógeno'
+
+[[text]]
+en = 'Solar modules in partial shade, fuel cells, electrolysers, wind rotors, and a house over a day. <a href="docs/packs/energy/guides/start.html">Energy package</a>'
+pt = 'Módulos solares em sombra parcial, células a combustível, eletrolisadores, rotores eólicos e uma casa durante um dia. <a href="docs/packs/energy/guides/start.html">Pacote de energia</a>'
+es = 'Módulos solares en sombra parcial, pilas de combustible, electrolizadores, rotores eólicos y una casa durante un día. <a href="docs/packs/energy/guides/start.html">Paquete de energía</a>'
+
+[[text]]
+en = 'Power from waves'
+pt = 'Energia das ondas'
+es = 'Energía de las olas'
+
+[[text]]
+en = 'Linear generators, hydraulics with accumulators, and control up to latching, for buoys and flaps in regular and irregular waves. <a href="docs/packs/marine/guides/start.html">Marine package</a>'
+pt = 'Geradores lineares, hidráulica com acumuladores e controle até o travamento (latching), para boias e flaps em ondas regulares e irregulares. <a href="docs/packs/marine/guides/start.html">Pacote marinho</a>'
+es = 'Generadores lineales, hidráulica con acumuladores y control hasta el enclavamiento (latching), para boyas y aletas en olas regulares e irregulares. <a href="docs/packs/marine/guides/start.html">Paquete marino</a>'
+
+[[text]]
+en = 'Analog and digital circuits'
+pt = 'Circuitos analógicos e digitais'
+es = 'Circuitos analógicos y digitales'
+
+[[text]]
+en = 'Verilog-A models of transistors, digital Verilog with waveforms, and SPICE netlists beside your own parts. <a href="docs/language/mixed-signal.html">Mixed signals</a>'
+pt = 'Modelos de transistores em Verilog-A, Verilog digital com formas de onda e netlists SPICE ao lado das suas próprias peças. <a href="docs/language/mixed-signal.html">Sinais mistos</a>'
+es = 'Modelos de transistores en Verilog-A, Verilog digital con formas de onda y netlists SPICE junto a tus propias piezas. <a href="docs/language/mixed-signal.html">Señales mixtas</a>'
+
+[[text]]
+en = 'Control and studies'
+pt = 'Controle e estudos'
+es = 'Control y estudios'
+
+[[text]]
+en = 'Linear models, frequency responses, sweeps on all cores, sensitivities and fits to measurements. <a href="docs/bindings.html">Analyses</a>'
+pt = 'Modelos lineares, respostas em frequência, varreduras em todos os núcleos, sensibilidades e ajustes a medições. <a href="docs/bindings.html">Análises</a>'
+es = 'Modelos lineales, respuestas en frecuencia, barridos en todos los núcleos, sensibilidades y ajustes a mediciones. <a href="docs/bindings.html">Análisis</a>'
+
+[[text]]
+en = 'Your own physics'
+pt = 'Sua própria física'
+es = 'Tu propia física'
+
+[[text]]
+en = 'Write parts and whole new domains as equations. Units are checked everywhere. <a href="docs/language/reference.html">Language reference</a>'
+pt = 'Escreva peças e domínios inteiramente novos como equações. As unidades são conferidas em todo lugar. <a href="docs/language/reference.html">Referência da linguagem</a>'
+es = 'Escribe piezas y dominios completamente nuevos como ecuaciones. Las unidades se comprueban en todas partes. <a href="docs/language/reference.html">Referencia del lenguaje</a>'
+
+[[text]]
+en = 'Exchange with other tools'
+pt = 'Troca com outras ferramentas'
+es = 'Intercambio con otras herramientas'
+
+[[text]]
+en = 'FMI 3.0 units out, 2.0 and 3.0 in, and compiled compact models with OSDI. <a href="docs/fmi.html">FMI units</a>'
+pt = 'Exporta unidades FMI 3.0, importa 2.0 e 3.0, e usa modelos compactos compilados com OSDI. <a href="docs/fmi.html">Unidades FMI</a>'
+es = 'Exporta unidades FMI 3.0, importa 2.0 y 3.0, y usa modelos compactos compilados con OSDI. <a href="docs/fmi.html">Unidades FMI</a>'
+
+# Boards
+
+[[text]]
+en = 'From the model to the board'
+pt = 'Do modelo à placa'
+es = 'Del modelo a la placa'
+
+[[text]]
+en = 'rustscape finds the longest fixed step that is accurate enough and writes C99 for it, without dynamic memory or system calls.'
+pt = 'O rustscape encontra o maior passo fixo com exatidão suficiente e escreve C99 para ele, sem memória dinâmica nem chamadas de sistema.'
+es = 'rustscape encuentra el paso fijo más largo con exactitud suficiente y escribe C99 para él, sin memoria dinámica ni llamadas al sistema.'
+
+[[text]]
+en = 'Measured on an ESP32 at 240 MHz with single precision: these models need only a small part of each step. Two heavier test models, with steps of 4.9 and 100 microseconds, are too much for this board.'
+pt = 'Medido em um ESP32 a 240 MHz com precisão simples: estes modelos precisam só de uma pequena parte de cada passo. Dois modelos de teste mais pesados, com passos de 4,9 e 100 microssegundos, são demais para esta placa.'
+es = 'Medido en un ESP32 a 240 MHz con precisión simple: estos modelos necesitan solo una pequeña parte de cada paso. Dos modelos de prueba más pesados, con pasos de 4,9 y 100 microsegundos, son demasiado para esta placa.'
+
+[[text]]
+en = 'All measurements'
+pt = 'Todas as medições'
+es = 'Todas las mediciones'
+
+[[text]]
+en = 'Hoist, step of 1 ms'
+pt = 'Guincho, passo de 1 ms'
+es = 'Polipasto, paso de 1 ms'
+
+[[text]]
+en = 'Position control, step of 1 ms'
+pt = 'Controle de posição, passo de 1 ms'
+es = 'Control de posición, paso de 1 ms'
+
+[[text]]
+en = 'Motor drive, step of 1 ms'
+pt = 'Acionamento de motor, passo de 1 ms'
+es = 'Accionamiento de motor, paso de 1 ms'
+
+[[text]]
+en = 'Mean time of a step, as a part of the time that it simulates. The full width is 100%.'
+pt = 'Tempo médio de um passo, como parte do tempo que ele simula. A largura total é 100%.'
+es = 'Tiempo medio de un paso, como parte del tiempo que simula. El ancho completo es 100%.'
+
+# Comparison
+
+[[text]]
+en = 'Compared with Simscape'
+pt = 'Comparado com o Simscape'
+es = 'Comparado con Simscape'
+
+[[text]]
+en = 'Simscape is mature and much larger. rustscape is young, open, and made to be built into other programs. <a href="docs/compared-with-simscape.html">The full comparison</a> also says what is planned.'
+pt = 'O Simscape é maduro e muito maior. O rustscape é jovem, aberto e feito para ser embutido em outros programas. <a href="docs/compared-with-simscape.html">A comparação completa</a> também diz o que está planejado.'
+es = 'Simscape es maduro y mucho más grande. rustscape es joven, abierto y está hecho para integrarse en otros programas. <a href="docs/compared-with-simscape.html">La comparación completa</a> también dice qué está planeado.'
+
+[[text]]
+en = 'Subject'
+pt = 'Assunto'
+es = 'Tema'
+
+[[text]]
+en = 'MIT, with the source'
+pt = 'MIT, com o código-fonte'
+es = 'MIT, con el código fuente'
+
+[[text]]
+en = 'Commercial product'
+pt = 'Produto comercial'
+es = 'Producto comercial'
+
+[[text]]
+en = 'Use inside your own program'
+pt = 'Uso dentro do seu programa'
+es = 'Uso dentro de tu programa'
+
+[[text]]
+en = 'Library for Rust, C, C++, Python and Lua'
+pt = 'Biblioteca para Rust, C, C++, Python e Lua'
+es = 'Biblioteca para Rust, C, C++, Python y Lua'
+
+[[text]]
+en = 'Generated C code'
+pt = 'Código C gerado'
+es = 'Código C generado'
+
+[[text]]
+en = 'How you draw a model'
+pt = 'Como se desenha um modelo'
+es = 'Cómo se dibuja un modelo'
+
+[[text]]
+en = 'Text and block diagram beside each other, in a <a href="editor/">browser</a> or on the desktop'
+pt = 'Texto e diagrama de blocos lado a lado, no <a href="editor/">navegador</a> ou no computador'
+es = 'Texto y diagrama de bloques lado a lado, en el <a href="editor/">navegador</a> o en el escritorio'
+
+[[text]]
+en = 'Block diagrams in the Simulink environment'
+pt = 'Diagramas de blocos no ambiente Simulink'
+es = 'Diagramas de bloques en el entorno Simulink'
+
+[[text]]
+en = 'Custom parts'
+pt = 'Peças próprias'
+es = 'Piezas propias'
+
+[[text]]
+en = 'The Scape language'
+pt = 'A linguagem Scape'
+es = 'El lenguaje Scape'
+
+[[text]]
+en = 'The Simscape language'
+pt = 'A linguagem Simscape'
+es = 'El lenguaje Simscape'
+
+[[text]]
+en = 'Circuit languages'
+pt = 'Linguagens de circuitos'
+es = 'Lenguajes de circuitos'
+
+[[text]]
+en = 'Verilog-A, digital Verilog and SPICE netlists run as they are'
+pt = 'Verilog-A, Verilog digital e netlists SPICE funcionam como estão'
+es = 'Verilog-A, Verilog digital y netlists SPICE funcionan tal como están'
+
+[[text]]
+en = 'SPICE netlists can be converted'
+pt = 'Netlists SPICE podem ser convertidas'
+es = 'Las netlists SPICE se pueden convertir'
+
+[[text]]
+en = 'Ready parts'
+pt = 'Peças prontas'
+es = 'Piezas listas'
+
+[[text]]
+en = 'Basic parts of each domain and seven packages'
+pt = 'Peças básicas de cada domínio e sete pacotes'
+es = 'Piezas básicas de cada dominio y siete paquetes'
+
+[[text]]
+en = 'Large add-on products, also with data of real components'
+pt = 'Grandes produtos adicionais, também com dados de componentes reais'
+es = 'Grandes productos adicionales, también con datos de componentes reales'
+
+[[text]]
+en = 'Mechanics in space'
+pt = 'Mecânica no espaço'
+es = 'Mecánica en el espacio'
+
+[[text]]
+en = 'Joints, loops, meshes, contact, beams, URDF, and a page that plays a run'
+pt = 'Articulações, cadeias fechadas, malhas, contato, vigas, URDF e uma página que anima uma execução'
+es = 'Articulaciones, cadenas cerradas, mallas, contacto, vigas, URDF y una página que anima una ejecución'
+
+[[text]]
+en = 'Also CAD assemblies, plates and finite elements, tyres, and animation while you work'
+pt = 'Também montagens de CAD, placas e elementos finitos, pneus e animação durante o trabalho'
+es = 'También ensamblajes de CAD, placas y elementos finitos, neumáticos y animación mientras trabajas'
+
+[[text]]
+en = 'Energy'
+pt = 'Energia'
+es = 'Energía'
+
+[[text]]
+en = 'An account for each part, with the heat, fluids and magnetic fields at its ports'
+pt = 'Uma conta para cada peça, com o calor, os fluidos e os campos magnéticos nas suas portas'
+es = 'Una cuenta para cada pieza, con el calor, los fluidos y los campos magnéticos en sus puertos'
+
+[[text]]
+en = 'Power losses are logged'
+pt = 'As perdas de potência são registradas'
+es = 'Las pérdidas de potencia se registran'
+
+[[text]]
+en = 'Faults of parts'
+pt = 'Falhas de peças'
+es = 'Fallos de piezas'
+
+[[text]]
+en = 'Built into many parts, at a time, on a condition or by a call. Any wire can open or touch another'
+pt = 'Embutidas em muitas peças, em um instante, sob uma condição ou por uma chamada. Qualquer fio pode se abrir ou tocar outro'
+es = 'Integrados en muchas piezas, en un instante, por una condición o por una llamada. Cualquier cable puede abrirse o tocar otro'
+
+[[text]]
+en = 'Built into its parts, at a time or on a condition'
+pt = 'Embutidas nas suas peças, em um instante ou sob uma condição'
+es = 'Integrados en sus piezas, en un instante o por una condición'
+
+[[text]]
+en = 'Hardware'
+pt = 'Hardware'
+es = 'Hardware'
+
+[[text]]
+en = 'C99 for boards, with fixed steps'
+pt = 'C99 para placas, com passos fixos'
+es = 'C99 para placas, con pasos fijos'
+
+[[text]]
+en = 'C code, and FPGAs through HDL Coder'
+pt = 'Código C, e FPGAs pelo HDL Coder'
+es = 'Código C, y FPGA mediante HDL Coder'
+
+[[text]]
+en = 'Maturity'
+pt = 'Maturidade'
+es = 'Madurez'
+
+[[text]]
+en = 'Early, first release'
+pt = 'Inicial, primeira versão'
+es = 'Inicial, primera versión'
+
+[[text]]
+en = 'Many years in industry, with support'
+pt = 'Muitos anos na indústria, com suporte'
+es = 'Muchos años en la industria, con soporte'
+
+# The first model
+
+[[text]]
+en = 'Run your first model'
+pt = 'Execute seu primeiro modelo'
+es = 'Ejecuta tu primer modelo'
+
+[[text]]
+en = 'You can <a href="run/">try one in the browser</a>, or draw one in the <a href="editor/">model editor</a>. The <a href="docs/tutorial/">tutorial</a> builds three models from there. The <a href="docs/install.html">command line</a> needs no compiler. The motor above settles at 235.294 rad/s, as theory says.'
+pt = 'Você pode <a href="run/">testar um no navegador</a> ou desenhar um no <a href="editor/">editor de modelos</a>. O <a href="docs/tutorial/">tutorial</a> constrói três modelos a partir daí. A <a href="docs/install.html">linha de comando</a> não precisa de compilador. O motor acima se estabiliza em 235,294 rad/s, como diz a teoria.'
+es = 'Puedes <a href="run/">probar uno en el navegador</a> o dibujar uno en el <a href="editor/">editor de modelos</a>. El <a href="docs/tutorial/">tutorial</a> construye tres modelos a partir de ahí. La <a href="docs/install.html">línea de comandos</a> no necesita compilador. El motor de arriba se estabiliza en 235,294 rad/s, como dice la teoría.'
+
+[[text]]
+en = '<strong>The project is early.</strong> What this page shows works and is tested, but interfaces may still change. Version 0.1.0 was released on 2027-01-02, and <a href="docs/install.html">installing</a> has the files for each system. The <a href="docs/release-notes.html">release notes</a> name the known mistakes.'
+pt = '<strong>O projeto está no início.</strong> O que esta página mostra funciona e é testado, mas as interfaces ainda podem mudar. A versão 0.1.0 foi lançada em 02/01/2027, e a página de <a href="docs/install.html">instalação</a> tem os arquivos para cada sistema. As <a href="docs/release-notes.html">notas de lançamento</a> citam os erros conhecidos.'
+es = '<strong>El proyecto está en sus inicios.</strong> Lo que muestra esta página funciona y está probado, pero las interfaces aún pueden cambiar. La versión 0.1.0 se publicó el 02/01/2027, y la página de <a href="docs/install.html">instalación</a> tiene los archivos para cada sistema. Las <a href="docs/release-notes.html">notas de la versión</a> nombran los errores conocidos.'
+
+[[text]]
+en = 'Check results against measurements or a second method before a decision depends on them, above all where people could be hurt.'
+pt = 'Compare os resultados com medições ou com um segundo método antes que uma decisão dependa deles, sobretudo onde alguém possa se ferir.'
+es = 'Compara los resultados con mediciones o con un segundo método antes de que una decisión dependa de ellos, sobre todo donde alguien pueda resultar herido.'
+
+[[text]]
+en = 'rustscape is independent of, and not endorsed by, MathWorks or Accellera. Simscape, Simulink and MATLAB are MathWorks trademarks.'
+pt = 'O rustscape é independente da MathWorks e da Accellera e não é endossado por elas. Simscape, Simulink e MATLAB são marcas da MathWorks.'
+es = 'rustscape es independiente de MathWorks y Accellera y no cuenta con su respaldo. Simscape, Simulink y MATLAB son marcas de MathWorks.'
+
+# The tour
+
+[[text]]
+en = 'Inside rustscape: from a text file to a moving machine'
+pt = 'Por dentro do rustscape: de um arquivo de texto a uma máquina em movimento'
+es = 'Dentro de rustscape: de un archivo de texto a una máquina en movimiento'
+
+[[text]]
+en = 'A tour in three dimensions: how rustscape turns a description of parts into equations, solves them, and what people can build with it.'
+pt = 'Um tour em três dimensões: como o rustscape transforma uma descrição de peças em equações, como as resolve e o que se pode construir com ele.'
+es = 'Un recorrido en tres dimensiones: cómo rustscape convierte una descripción de piezas en ecuaciones, cómo las resuelve y qué se puede construir con él.'
+
+[[text]]
+en = 'Chapters'
+pt = 'Capítulos'
+es = 'Capítulos'
+
+[[text]]
+en = 'From a text file to a moving machine'
+pt = 'De um arquivo de texto a uma máquina em movimento'
+es = 'De un archivo de texto a una máquina en movimiento'
+
+[[text]]
+en = 'rustscape is an open simulation engine. You say which parts a machine has and how they are joined. It finds the equations, solves them, and shows what the machine will do before you build it.'
+pt = 'O rustscape é um motor de simulação aberto. Você diz que peças uma máquina tem e como elas se ligam. Ele encontra as equações, resolve-as e mostra o que a máquina vai fazer antes de você construí-la.'
+es = 'rustscape es un motor de simulación abierto. Tú dices qué piezas tiene una máquina y cómo se unen. Él encuentra las ecuaciones, las resuelve y muestra qué hará la máquina antes de que la construyas.'
+
+[[text]]
+en = 'Scroll to follow one small motor through the engine, and then see six machines move with their own results.'
+pt = 'Role a página para acompanhar um pequeno motor elétrico por dentro do simulador e depois ver seis máquinas se moverem com seus próprios resultados.'
+es = 'Desplázate para seguir un pequeño motor eléctrico por dentro del simulador y luego ver seis máquinas moverse con sus propios resultados.'
+
+[[text]]
+en = 'Look inside'
+pt = 'Ver por dentro'
+es = 'Ver por dentro'
+
+[[text]]
+en = 'See the machines'
+pt = 'Ver as máquinas'
+es = 'Ver las máquinas'
+
+[[text]]
+en = 'Parts'
+pt = 'Peças'
+es = 'Piezas'
+
+[[text]]
+en = 'You name the parts'
+pt = 'Você nomeia as peças'
+es = 'Tú nombras las piezas'
+
+[[text]]
+en = 'A battery, a winding, a coil, a machine that turns current into torque, a rotor and a fan. Each part brings its own physics from the library. Two more only say where zero is.'
+pt = 'Uma bateria, um enrolamento, uma bobina, uma máquina que transforma corrente em torque, um rotor e um ventilador. Cada peça traz da biblioteca a sua própria física. Outras duas só dizem onde fica o zero.'
+es = 'Una batería, un devanado, una bobina, una máquina que convierte corriente en par, un rotor y un ventilador. Cada pieza trae de la biblioteca su propia física. Otras dos solo dicen dónde está el cero.'
+
+[[text]]
+en = 'Values have units, and the engine checks them. A length where a voltage belongs is an error, shown with its line.'
+pt = 'Os valores têm unidades, e o simulador as confere. Um comprimento onde cabe uma tensão é um erro, mostrado com a sua linha.'
+es = 'Los valores tienen unidades, y el simulador las comprueba. Una longitud donde va una tensión es un error, que se muestra con su línea.'
+
+[[text]]
+en = 'Connections'
+pt = 'Conexões'
+es = 'Conexiones'
+
+[[text]]
+en = 'You join them, and nature does the sums'
+pt = 'Você as conecta, e a natureza faz as contas'
+es = 'Tú las conectas, y la naturaleza hace las cuentas'
+
+[[text]]
+en = 'Where wires meet, all have the same voltage, and what flows in flows out. Shafts follow the same rule with speed and torque. So do pipes, with pressure and flow, and walls, with temperature and heat.'
+pt = 'Onde os fios se encontram, todos têm a mesma tensão, e o que entra sai. Os eixos seguem a mesma regra com velocidade e torque. Os tubos também, com pressão e vazão, e as paredes, com temperatura e calor.'
+es = 'Donde los cables se encuentran, todos tienen la misma tensión, y lo que entra sale. Los ejes siguen la misma regla con velocidad y par. También los tubos, con presión y caudal, y las paredes, con temperatura y calor.'
+
+[[text]]
+en = 'No arrow says what causes what. The same model answers how fast the motor turns, and also what it generates when the wind turns the fan.'
+pt = 'Nenhuma seta diz o que causa o quê. O mesmo modelo responde a que velocidade o motor gira e também o que ele gera quando o vento gira o ventilador.'
+es = 'Ninguna flecha dice qué causa qué. El mismo modelo responde a qué velocidad gira el motor y también qué genera cuando el viento hace girar el ventilador.'
+
+[[text]]
+en = '<i class="blue"></i>voltage and current<i class="warm"></i>speed and torque'
+pt = '<i class="blue"></i>tensão e corrente<i class="warm"></i>velocidade e torque'
+es = '<i class="blue"></i>tensión y corriente<i class="warm"></i>velocidad y par'
+
+[[text]]
+en = 'Equations'
+pt = 'Equações'
+es = 'Ecuaciones'
+
+[[text]]
+en = 'Eight parts become 21 equations'
+pt = 'Oito peças viram 21 equações'
+es = 'Ocho piezas se vuelven 21 ecuaciones'
+
+[[text]]
+en = 'This is the motor as the engine sees it. Each row is an equation, each column an unknown, and a block stands where one contains the other. Most of the floor is empty, which is why large models stay fast.'
+pt = 'É assim que o simulador vê o motor. Cada linha é uma equação, cada coluna uma incógnita, e há um bloco onde uma contém a outra. Quase todo o piso está vazio, e por isso modelos grandes continuam rápidos.'
+es = 'Así ve el simulador el motor. Cada fila es una ecuación, cada columna una incógnita, y hay un bloque donde una contiene a la otra. Casi todo el piso está vacío, y por eso los modelos grandes siguen siendo rápidos.'
+
+[[text]]
+en = '<i class="blue"></i>from parts<i class="warm"></i>from connections'
+pt = '<i class="blue"></i>das peças<i class="warm"></i>das conexões'
+es = '<i class="blue"></i>de las piezas<i class="warm"></i>de las conexiones'
+
+[[text]]
+en = 'Languages meet here too. Parts in Scape, Verilog-A, SPICE netlists and robots in URDF all become equations of this one kind, so they can share a model.'
+pt = 'As linguagens também se encontram aqui. Peças em Scape, Verilog-A, netlists SPICE e robôs em URDF viram equações deste mesmo tipo e por isso podem dividir um modelo.'
+es = 'Los lenguajes también se encuentran aquí. Piezas en Scape, Verilog-A, netlists SPICE y robots en URDF se vuelven ecuaciones de este mismo tipo, y por eso pueden compartir un modelo.'
+
+[[text]]
+en = '21 unknowns'
+pt = '21 incógnitas'
+es = '21 incógnitas'
+
+[[text]]
+en = '21 equations'
+pt = '21 equações'
+es = '21 ecuaciones'
+
+[[text]]
+en = 'Two remain'
+pt = 'Restam duas'
+es = 'Quedan dos'
+
+[[text]]
+en = 'Nineteen of them answer themselves'
+pt = 'Dezenove delas se respondem sozinhas'
+es = 'Diecinueve de ellas se responden solas'
+
+[[text]]
+en = 'If two voltages are equal, one of them is enough. The compiler follows such threads, sorts what is left, and keeps only what has a memory. For the motor these are two: the current in the coil and the speed of the rotor.'
+pt = 'Se duas tensões são iguais, uma delas basta. O compilador segue esses fios, ordena o que sobra e guarda só o que tem memória. No motor são duas: a corrente na bobina e a velocidade do rotor.'
+es = 'Si dos tensiones son iguales, basta con una. El compilador sigue esos hilos, ordena lo que queda y conserva solo lo que tiene memoria. En el motor son dos: la corriente en la bobina y la velocidad del rotor.'
+
+[[text]]
+en = 'In harder machines, parts constrain each other, like two gears on one shaft. Then it differentiates the constraint, so that the solver never drifts away from it.'
+pt = 'Em máquinas mais difíceis, as peças restringem umas às outras, como duas engrenagens em um eixo. Então ele deriva a restrição, para que o resolvedor nunca se afaste dela.'
+es = 'En máquinas más difíciles, las piezas se restringen entre sí, como dos engranajes en un eje. Entonces deriva la restricción, para que el solucionador nunca se aleje de ella.'
+
+[[text]]
+en = 'How the compiler decides'
+pt = 'Como o compilador decide'
+es = 'Cómo decide el compilador'
+
+[[text]]
+en = 'Current in the coil'
+pt = 'Corrente na bobina'
+es = 'Corriente en la bobina'
+
+[[text]]
+en = 'Speed of the rotor'
+pt = 'Velocidade do rotor'
+es = 'Velocidad del rotor'
+
+[[text]]
+en = 'Steps in time'
+pt = 'Passos no tempo'
+es = 'Pasos en el tiempo'
+
+[[text]]
+en = 'Small steps where it matters'
+pt = 'Passos pequenos onde importa'
+es = 'Pasos pequeños donde importa'
+
+[[text]]
+en = 'Each post is one step that the solver really took: 220 of them for half a second. It begins carefully, with 0.04 picoseconds, and grows bolder as the motor settles, up to 10 milliseconds.'
+pt = 'Cada poste é um passo que o resolvedor deu de verdade: 220 deles para meio segundo. Ele começa com cuidado, com 0,04 picossegundo, e fica mais ousado conforme o motor se estabiliza, até 10 milissegundos.'
+es = 'Cada poste es un paso que el solucionador dio de verdad: 220 de ellos para medio segundo. Empieza con cuidado, con 0,04 picosegundos, y se vuelve más audaz a medida que el motor se estabiliza, hasta 10 milisegundos.'
+
+[[text]]
+en = 'The solver estimates its own error after each step, and repeats a step that was too bold. If something switches, sticks or hits a stop, it finds the moment and starts again from there.'
+pt = 'O resolvedor estima o próprio erro depois de cada passo e repete um passo ousado demais. Se algo comuta, prende ou toca um batente, ele encontra o momento e recomeça dali.'
+es = 'El solucionador estima su propio error después de cada paso y repite un paso demasiado audaz. Si algo conmuta, se adhiere o golpea un tope, encuentra el momento y vuelve a empezar desde ahí.'
+
+[[text]]
+en = '<i class="blue"></i>current<i class="warm"></i>speed'
+pt = '<i class="blue"></i>corrente<i class="warm"></i>velocidade'
+es = '<i class="blue"></i>corriente<i class="warm"></i>velocidad'
+
+[[text]]
+en = 'Every language'
+pt = 'Toda linguagem'
+es = 'Todo lenguaje'
+
+[[text]]
+en = 'One engine, wherever you work'
+pt = 'Um só simulador, onde quer que você trabalhe'
+es = 'Un solo simulador, dondequiera que trabajes'
+
+[[text]]
+en = 'The same core runs under Rust, C, C++, Python and Lua, on the command line, and in this browser. A shared test model gives the same results in all the languages, bit for bit.'
+pt = 'O mesmo núcleo funciona em Rust, C, C++, Python e Lua, na linha de comando e neste navegador. Um modelo de teste comum dá os mesmos resultados em todas as linguagens, bit a bit.'
+es = 'El mismo núcleo funciona en Rust, C, C++, Python y Lua, en la línea de comandos y en este navegador. Un modelo de prueba común da los mismos resultados en todos los lenguajes, bit a bit.'
+
+[[text]]
+en = 'For a controller board, the engine writes plain C with a fixed cost for each step. On an ESP32, the drive of a motor takes 4 % of each millisecond.'
+pt = 'Para uma placa de controle, o simulador escreve C puro com custo fixo por passo. Em um ESP32, o acionamento de um motor leva 4% de cada milissegundo.'
+es = 'Para una placa de control, el simulador escribe C puro con un costo fijo por paso. En un ESP32, el accionamiento de un motor ocupa el 4 % de cada milisegundo.'
+
+[[text]]
+en = 'All languages'
+pt = 'Todas as linguagens'
+es = 'Todos los lenguajes'
+
+[[text]]
+en = 'Measured on boards'
+pt = 'Medido em placas'
+es = 'Medido en placas'
+
+[[text]]
+en = 'Browser'
+pt = 'Navegador'
+es = 'Navegador'
+
+[[text]]
+en = 'C for boards'
+pt = 'C para placas'
+es = 'C para placas'
+
+[[text]]
+en = 'Drones'
+pt = 'Drones'
+es = 'Drones'
+
+[[text]]
+en = 'How long will it fly?'
+pt = 'Quanto tempo ele voa?'
+es = '¿Cuánto tiempo volará?'
+
+[[text]]
+en = 'A quadcopter of 1.5 kg climbs to 100 m, hovers and lands after 20 minutes. The model has the battery, controllers, motors and propellers, with their losses and temperatures.'
+pt = 'Um quadricóptero de 1,5 kg sobe a 100 m, paira e pousa depois de 20 minutos. O modelo tem a bateria, os controladores, os motores e as hélices, com suas perdas e temperaturas.'
+es = 'Un cuadricóptero de 1,5 kg sube a 100 m, se mantiene en el aire y aterriza después de 20 minutos. El modelo tiene la batería, los controladores, los motores y las hélices, con sus pérdidas y temperaturas.'
+
+[[text]]
+en = 'Of the 53 Wh that its battery gives, 41 Wh end in the air that the propellers push down. That is where a better design has to begin.'
+pt = 'Dos 53 Wh que a bateria fornece, 41 Wh terminam no ar que as hélices empurram para baixo. É por aí que um projeto melhor tem de começar.'
+es = 'De los 53 Wh que entrega su batería, 41 Wh terminan en el aire que las hélices empujan hacia abajo. Por ahí tiene que empezar un diseño mejor.'
+
+[[text]]
+en = 'Height'
+pt = 'Altura'
+es = 'Altura'
+
+[[text]]
+en = 'Propellers'
+pt = 'Hélices'
+es = 'Hélices'
+
+[[text]]
+en = 'Electric drives'
+pt = 'Acionamentos elétricos'
+es = 'Accionamientos eléctricos'
+
+[[text]]
+en = 'Vehicles'
+pt = 'Veículos'
+es = 'Vehículos'
+
+[[text]]
+en = 'Where does the charge go?'
+pt = 'Para onde vai a carga?'
+es = '¿Adónde va la carga?'
+
+[[text]]
+en = 'An electric car follows two minutes of city traffic. When it brakes, the motor becomes a generator and fills the battery again.'
+pt = 'Um carro elétrico segue dois minutos de trânsito urbano. Quando ele freia, o motor vira gerador e recarrega a bateria.'
+es = 'Un coche eléctrico sigue dos minutos de tráfico urbano. Cuando frena, el motor se vuelve generador y recarga la batería.'
+
+[[text]]
+en = 'From the battery'
+pt = 'Da bateria'
+es = 'De la batería'
+
+[[text]]
+en = 'Back to the battery'
+pt = 'De volta à bateria'
+es = 'De vuelta a la batería'
+
+[[text]]
+en = 'Distance'
+pt = 'Distância'
+es = 'Distancia'
+
+[[text]]
+en = 'All results'
+pt = 'Todos os resultados'
+es = 'Todos los resultados'
+
+[[text]]
+en = 'Vehicle package'
+pt = 'Pacote de veículos'
+es = 'Paquete de vehículos'
+
+[[text]]
+en = 'Small robots'
+pt = 'Pequenos robôs'
+es = 'Robots pequeños'
+
+[[text]]
+en = 'Will it stop in time?'
+pt = 'Ele para a tempo?'
+es = '¿Se detendrá a tiempo?'
+
+[[text]]
+en = 'A small robot hears the wall with ultrasound, slows down, and stops 30 cm in front of it. The model has the whole robot: battery, fuse, relay, regulator, motors with their drivers, the sensor and the program.'
+pt = 'Um pequeno robô ouve a parede com ultrassom, desacelera e para a 30 cm dela. O modelo tem o robô inteiro: bateria, fusível, relé, regulador, motores com seus drivers, o sensor e o programa.'
+es = 'Un robot pequeño oye la pared con ultrasonido, frena y se detiene a 30 cm de ella. El modelo tiene el robot completo: batería, fusible, relé, regulador, motores con sus controladores, el sensor y el programa.'
+
+[[text]]
+en = 'To the wall'
+pt = 'Até a parede'
+es = 'Hasta la pared'
+
+[[text]]
+en = 'Last heard'
+pt = 'Última medida'
+es = 'Última medida'
+
+[[text]]
+en = 'Arm'
+pt = 'Braço'
+es = 'Brazo'
+
+[[text]]
+en = 'Electronics package'
+pt = 'Pacote de eletrônica'
+es = 'Paquete de electrónica'
+
+[[text]]
+en = 'Robot arms'
+pt = 'Braços robóticos'
+es = 'Brazos robóticos'
+
+[[text]]
+en = 'Which motor does the arm need?'
+pt = 'De que motor o braço precisa?'
+es = '¿Qué motor necesita el brazo?'
+
+[[text]]
+en = 'You give the motion, and the engine answers with the torque that each joint takes. Joints, closed loops, contact, cables and bending beams work in the same way, also for robots from URDF files and parts from CAD.'
+pt = 'Você dá o movimento, e o simulador responde com o torque que cada articulação exige. Articulações, cadeias fechadas, contato, cabos e vigas que se curvam funcionam do mesmo jeito, também para robôs de arquivos URDF e peças de CAD.'
+es = 'Tú das el movimiento, y el simulador responde con el par que exige cada articulación. Articulaciones, cadenas cerradas, contacto, cables y vigas que se doblan funcionan igual, también para robots de archivos URDF y piezas de CAD.'
+
+[[text]]
+en = 'Torque at the shoulder'
+pt = 'Torque no ombro'
+es = 'Par en el hombro'
+
+[[text]]
+en = 'Shoulder'
+pt = 'Ombro'
+es = 'Hombro'
+
+[[text]]
+en = 'Turn and play it'
+pt = 'Girar e animar'
+es = 'Girar y animar'
+
+[[text]]
+en = 'Mechanisms and robots'
+pt = 'Mecanismos e robôs'
+es = 'Mecanismos y robots'
+
+[[text]]
+en = 'What will the sea do to it?'
+pt = 'O que o mar fará com ela?'
+es = '¿Qué le hará el mar?'
+
+[[text]]
+en = 'A buoy, six metres across, floats on water 40 m deep. Three chains of 110 m hold it while the waves grow. The chains lie on the ground, lift and pull as they do in the sea.'
+pt = 'Uma boia de seis metros de diâmetro flutua em água de 40 m de profundidade. Três correntes de 110 m a seguram enquanto as ondas crescem. As correntes ficam no fundo, se levantam e puxam como no mar.'
+es = 'Una boya de seis metros de diámetro flota en agua de 40 m de profundidad. Tres cadenas de 110 m la sujetan mientras crecen las olas. Las cadenas descansan en el fondo, se levantan y tiran como en el mar.'
+
+[[text]]
+en = 'Up and down'
+pt = 'Para cima e para baixo'
+es = 'Arriba y abajo'
+
+[[text]]
+en = 'Along the waves'
+pt = 'Na direção das ondas'
+es = 'En dirección de las olas'
+
+[[text]]
+en = 'Marine package'
+pt = 'Pacote marinho'
+es = 'Paquete marino'
+
+[[text]]
+en = 'Energy at home'
+pt = 'Energia em casa'
+es = 'Energía en casa'
+
+[[text]]
+en = 'Does the sun last through the night?'
+pt = 'O sol dura a noite toda?'
+es = '¿El sol alcanza para toda la noche?'
+
+[[text]]
+en = 'A house with solar modules and a battery over a day in June. At night the battery feeds it, at noon the roof does both, and the grid gives the rest.'
+pt = 'Uma casa com módulos solares e uma bateria durante um dia de junho. À noite a bateria a alimenta, ao meio-dia o telhado alimenta as duas, e a rede fornece o resto.'
+es = 'Una casa con módulos solares y una batería durante un día de junio. De noche la alimenta la batería, a mediodía el techo alimenta a las dos, y la red da el resto.'
+
+[[text]]
+en = 'Time'
+pt = 'Hora'
+es = 'Hora'
+
+[[text]]
+en = 'Roof'
+pt = 'Telhado'
+es = 'Techo'
+
+[[text]]
+en = 'Energy package'
+pt = 'Pacote de energia'
+es = 'Paquete de energía'
+
+[[text]]
+en = 'Begin'
+pt = 'Começar'
+es = 'Empezar'
+
+[[text]]
+en = 'Now move your own machine'
+pt = 'Agora mova a sua própria máquina'
+es = 'Ahora mueve tu propia máquina'
+
+[[text]]
+en = 'The engine, its library and its packages are open, with the MIT licence. You can start in this browser without installing anything.'
+pt = 'O simulador, a biblioteca e os pacotes são abertos, com a licença MIT. Você pode começar neste navegador, sem instalar nada.'
+es = 'El simulador, su biblioteca y sus paquetes son abiertos, con la licencia MIT. Puedes empezar en este navegador, sin instalar nada.'
+
+[[text]]
+en = 'All motions and numbers on this page are results of rustscape 0.1.0. The shapes around them, such as the body of the car, are drawn to show what moves, and are not part of the models. rustscape is young: check results against measurements or a second method before a decision depends on them. <a href="../docs/release-notes.html">What is known not to work</a>'
+pt = 'Todos os movimentos e números desta página são resultados do rustscape 0.1.0. As formas em volta deles, como a carroceria do carro, foram desenhadas para mostrar o que se move e não fazem parte dos modelos. O rustscape é jovem: compare os resultados com medições ou com um segundo método antes que uma decisão dependa deles. <a href="../docs/release-notes.html">O que se sabe que não funciona</a>'
+es = 'Todos los movimientos y números de esta página son resultados de rustscape 0.1.0. Las formas que los rodean, como la carrocería del coche, están dibujadas para mostrar qué se mueve y no son parte de los modelos. rustscape es joven: compara los resultados con mediciones o con un segundo método antes de que una decisión dependa de ellos. <a href="../docs/release-notes.html">Lo que se sabe que no funciona</a>'
+
+[[text]]
+en = '<a href="../licences.txt">Licences</a> The pictures are drawn with three.js.'
+pt = '<a href="../licences.txt">Licenças</a> As imagens são desenhadas com three.js.'
+es = '<a href="../licences.txt">Licencias</a> Las imágenes están dibujadas con three.js.'
+
+[[text]]
+en = 'Stop the motion'
+pt = 'Parar o movimento'
+es = 'Detener el movimiento'
+
+[[text]]
+en = 'Let it move'
+pt = 'Deixar mover'
+es = 'Dejar que se mueva'
+
+# The page that runs models
+
+[[text]]
+en = 'Run a model: rustscape'
+pt = 'Executar um modelo: rustscape'
+es = 'Ejecutar un modelo: rustscape'
+
+[[text]]
+en = 'Change a physical model, run it in your browser and see its curves. Nothing is installed, and the model is sent nowhere.'
+pt = 'Mude um modelo físico, execute-o no seu navegador e veja suas curvas. Nada é instalado, e o modelo não é enviado a lugar nenhum.'
+es = 'Cambia un modelo físico, ejecútalo en tu navegador y mira sus curvas. No se instala nada, y el modelo no se envía a ninguna parte.'
+
+[[text]]
+en = 'Run a model in your browser'
+pt = 'Execute um modelo no seu navegador'
+es = 'Ejecuta un modelo en tu navegador'
+
+[[text]]
+en = 'The model runs on your computer and is sent nowhere. The first run loads the engine, about <span id="size">*</span> MB. A model with bodies in water loads a larger one, about <span id="larger">*</span> MB. A run ends after <span id="seconds">*</span> seconds, or if it needs more than <span id="megabytes">*</span> MB of memory; the command line has no such limits.'
+pt = 'O modelo é executado no seu computador e não é enviado a lugar nenhum. A primeira execução carrega o simulador, cerca de <span id="size">*</span> MB. Um modelo com corpos na água carrega um maior, cerca de <span id="larger">*</span> MB. Uma execução termina depois de <span id="seconds">*</span> segundos, ou se precisar de mais de <span id="megabytes">*</span> MB de memória; a linha de comando não tem esses limites.'
+es = 'El modelo se ejecuta en tu computadora y no se envía a ninguna parte. La primera ejecución carga el simulador, unos <span id="size">*</span> MB. Un modelo con cuerpos en el agua carga uno más grande, unos <span id="larger">*</span> MB. Una ejecución termina después de <span id="seconds">*</span> segundos, o si necesita más de <span id="megabytes">*</span> MB de memoria; la línea de comandos no tiene esos límites.'
+
+[[text]]
+en = '<a href="../docs/language/reference.html">How models are written</a> and <a href="../docs/library/">the parts of the library</a> are in the documentation. On a computer, the <a href="../editor/">model editor</a> shows a block diagram beside the text, and can change both. It loads about 5 MB more.'
+pt = '<a href="../docs/language/reference.html">Como se escrevem os modelos</a> e <a href="../docs/library/">as peças da biblioteca</a> estão na documentação. Em um computador, o <a href="../editor/">editor de modelos</a> mostra um diagrama de blocos ao lado do texto e pode mudar os dois. Ele carrega cerca de 5 MB a mais.'
+es = '<a href="../docs/language/reference.html">Cómo se escriben los modelos</a> y <a href="../docs/library/">las piezas de la biblioteca</a> están en la documentación. En una computadora, el <a href="../editor/">editor de modelos</a> muestra un diagrama de bloques junto al texto y puede cambiar los dos. Carga unos 5 MB más.'
+
+[[text]]
+en = 'This page needs JavaScript.'
+pt = 'Esta página precisa de JavaScript.'
+es = 'Esta página necesita JavaScript.'
+
+[[text]]
+en = 'Model'
+pt = 'Modelo'
+es = 'Modelo'
+
+[[text]]
+en = 'Example'
+pt = 'Exemplo'
+es = 'Ejemplo'
+
+[[text]]
+en = 'Copy link'
+pt = 'Copiar link'
+es = 'Copiar enlace'
+
+[[text]]
+en = 'Messages of the compiler'
+pt = 'Mensagens do compilador'
+es = 'Mensajes del compilador'
+
+[[text]]
+en = 'Run'
+pt = 'Executar'
+es = 'Ejecutar'
+
+[[text]]
+en = 'Stop'
+pt = 'Parar'
+es = 'Detener'
+
+[[text]]
+en = 'Stop after'
+pt = 'Parar após'
+es = 'Detener tras'
+
+[[text]]
+en = 'Settings'
+pt = 'Configurações'
+es = 'Ajustes'
+
+[[text]]
+en = 'Relative tolerance'
+pt = 'Tolerância relativa'
+es = 'Tolerancia relativa'
+
+[[text]]
+en = 'Record every'
+pt = 'Gravar a cada'
+es = 'Registrar cada'
+
+[[text]]
+en = 'step of the solver'
+pt = 'passo do resolvedor'
+es = 'paso del solucionador'
+
+[[text]]
+en = 'Keep energy accounts'
+pt = 'Manter contas de energia'
+es = 'Llevar cuentas de energía'
+
+[[text]]
+en = 'Changed parameters'
+pt = 'Parâmetros alterados'
+es = 'Parámetros cambiados'
+
+[[text]]
+en = 'One in each line, as after <code>--set</code>'
+pt = 'Um por linha, como depois de <code>--set</code>'
+es = 'Uno por línea, como después de <code>--set</code>'
+
+[[text]]
+en = 'Results'
+pt = 'Resultados'
+es = 'Resultados'
+
+[[text]]
+en = 'Time in the curves'
+pt = 'Tempo nas curvas'
+es = 'Tiempo en las curvas'
+
+[[text]]
+en = 'Find a variable'
+pt = 'Procurar uma variável'
+es = 'Buscar una variable'
+
+[[text]]
+en = 'Download CSV'
+pt = 'Baixar CSV'
+es = 'Descargar CSV'
+
+[[text]]
+en = 'Variables'
+pt = 'Variáveis'
+es = 'Variables'
+
+[[text]]
+en = 'Variable'
+pt = 'Variável'
+es = 'Variable'
+
+[[text]]
+en = 'Last value'
+pt = 'Último valor'
+es = 'Último valor'
+
+[[text]]
+en = 'Unit'
+pt = 'Unidade'
+es = 'Unidad'
+
+[[text]]
+en = 'Models are written in Scape, and the library and all packages of the project can be used. The same model gives the same results with <code>rustscape run</code>, apart from the tolerance.'
+pt = 'Os modelos são escritos em Scape, e a biblioteca e todos os pacotes do projeto podem ser usados. O mesmo modelo dá os mesmos resultados com <code>rustscape run</code>, a menos da tolerância.'
+es = 'Los modelos se escriben en Scape, y se pueden usar la biblioteca y todos los paquetes del proyecto. El mismo modelo da los mismos resultados con <code>rustscape run</code>, salvo la tolerancia.'
+
+[[text]]
+en = 'rustscape is independent of, and not endorsed by, MathWorks or Accellera. Check results before a decision depends on them. <a href="../licences.txt">Licences</a>'
+pt = 'O rustscape é independente da MathWorks e da Accellera e não é endossado por elas. Confira os resultados antes que uma decisão dependa deles. <a href="../licences.txt">Licenças</a>'
+es = 'rustscape es independiente de MathWorks y Accellera y no cuenta con su respaldo. Comprueba los resultados antes de que una decisión dependa de ellos. <a href="../licences.txt">Licencias</a>'
+
+# Groups of examples
+
+[[text]]
+en = 'Circuits and motors'
+pt = 'Circuitos e motores'
+es = 'Circuitos y motores'
+
+[[text]]
+en = 'Shafts, gears and loads'
+pt = 'Eixos, engrenagens e cargas'
+es = 'Ejes, engranajes y cargas'
+
+[[text]]
+en = 'Springs, linkages and cams'
+pt = 'Molas, barras articuladas e cames'
+es = 'Resortes, mecanismos de barras y levas'
+
+[[text]]
+en = 'Mechanisms in space'
+pt = 'Mecanismos no espaço'
+es = 'Mecanismos en el espacio'
+
+[[text]]
+en = 'Heat'
+pt = 'Calor'
+es = 'Calor'
+
+[[text]]
+en = 'Radio circuits'
+pt = 'Circuitos de rádio'
+es = 'Circuitos de radio'
+
+[[text]]
+en = 'Waves'
+pt = 'Ondas'
+es = 'Olas'
+
+# What that page says
+
+[[text]]
+en = 'At {time}'
+pt = 'Em {time}'
+es = 'En {time}'
+
+[[text]]
+en = 'The engine could not be loaded.'
+pt = 'O simulador não pôde ser carregado.'
+es = 'No se pudo cargar el simulador.'
+
+[[text]]
+en = 'The check of the model was stopped after {seconds} seconds.'
+pt = 'A verificação do modelo foi interrompida depois de {seconds} segundos.'
+es = 'La comprobación del modelo se detuvo después de {seconds} segundos.'
+
+[[text]]
+en = 'Preparing the model'
+pt = 'Preparando o modelo'
+es = 'Preparando el modelo'
+
+[[text]]
+en = 'The run was stopped after {seconds} seconds.'
+pt = 'A execução foi interrompida depois de {seconds} segundos.'
+es = 'La ejecución se detuvo después de {seconds} segundos.'
+
+[[text]]
+en = 'Loading a larger engine, which has the parts for water'
+pt = 'Carregando um simulador maior, que tem as peças para água'
+es = 'Cargando un simulador más grande, que tiene las piezas para agua'
+
+[[text]]
+en = 'Running: {part}%'
+pt = 'Executando: {part}%'
+es = 'Ejecutando: {part}%'
+
+[[text]]
+en = 'The model needs more than {megabytes} MB of memory, so the engine was stopped.'
+pt = 'O modelo precisa de mais de {megabytes} MB de memória, então o simulador foi interrompido.'
+es = 'El modelo necesita más de {megabytes} MB de memoria, así que se detuvo el simulador.'
+
+[[text]]
+en = 'The model is nested too deeply for a browser. The command line can run it.'
+pt = 'O modelo tem níveis demais para um navegador. A linha de comando pode executá-lo.'
+es = 'El modelo tiene demasiados niveles para un navegador. La línea de comandos puede ejecutarlo.'
+
+[[text]]
+en = 'The engine has ended: {text}'
+pt = 'O simulador terminou: {text}'
+es = 'El simulador terminó: {text}'
+
+[[text]]
+en = 'You can go on.'
+pt = 'Você pode continuar.'
+es = 'Puedes continuar.'
+
+[[text]]
+en = 'Stopped before the run began.'
+pt = 'Interrompido antes do início da execução.'
+es = 'Detenido antes de empezar la ejecución.'
+
+[[text]]
+en = 'Stopping'
+pt = 'Parando'
+es = 'Deteniendo'
+
+[[text]]
+en = 'There are no results, because the engine did not answer.'
+pt = 'Não há resultados, porque o simulador não respondeu.'
+es = 'No hay resultados, porque el simulador no respondió.'
+
+[[text]]
+en = 'Error'
+pt = 'Erro'
+es = 'Error'
+
+[[text]]
+en = 'Warning'
+pt = 'Aviso'
+es = 'Advertencia'
+
+[[text]]
+en = 'Note'
+pt = 'Nota'
+es = 'Nota'
+
+[[text]]
+en = '{kind} in line {line}'
+pt = '{kind} na linha {line}'
+es = '{kind} en la línea {line}'
+
+[[text]]
+en = '{kind} in {file}, line {line}'
+pt = '{kind} em {file}, linha {line}'
+es = '{kind} en {file}, línea {line}'
+
+[[text]]
+en = 'Help: {text}'
+pt = 'Ajuda: {text}'
+es = 'Ayuda: {text}'
+
+[[text]]
+en = 'Write changed parameters as NAME = VALUE, not “{text}”.'
+pt = 'Escreva os parâmetros alterados como NOME = VALOR, não “{text}”.'
+es = 'Escribe los parámetros cambiados como NOMBRE = VALOR, no “{text}”.'
+
+[[text]]
+en = 'The relative tolerance is a number between 0 and 1, such as 1e-6.'
+pt = 'A tolerância relativa é um número entre 0 e 1, como 1e-6.'
+es = 'La tolerancia relativa es un número entre 0 y 1, como 1e-6.'
+
+[[text]]
+en = 'Loading the engine'
+pt = 'Carregando o simulador'
+es = 'Cargando el simulador'
+
+[[text]]
+en = 'The model has mistakes, so it did not run.'
+pt = 'O modelo tem erros, por isso não foi executado.'
+es = 'El modelo tiene errores, así que no se ejecutó.'
+
+[[text]]
+en = 'The model did not run. The message below the text says why.'
+pt = 'O modelo não foi executado. A mensagem abaixo do texto diz por quê.'
+es = 'El modelo no se ejecutó. El mensaje debajo del texto dice por qué.'
+
+[[text]]
+en = 'The run failed; the results reach up to there.'
+pt = 'A execução falhou; os resultados vão até esse ponto.'
+es = 'La ejecución falló; los resultados llegan hasta ahí.'
+
+[[text]]
+en = 'The run was stopped before it used up its {megabytes} MB of memory. Recording less often needs less.'
+pt = 'A execução foi interrompida antes de esgotar os seus {megabytes} MB de memória. Gravar com menos frequência usa menos.'
+es = 'La ejecución se detuvo antes de agotar sus {megabytes} MB de memoria. Registrar con menos frecuencia usa menos.'
+
+[[text]]
+en = 'Done:'
+pt = 'Pronto:'
+es = 'Listo:'
+
+[[text]]
+en = '{count} moments up to {time} s, computed in {took} s.'
+pt = '{count} instantes até {time} s, calculados em {took} s.'
+es = '{count} instantes hasta {time} s, calculados en {took} s.'
+
+[[text]]
+en = '{all} variables, {shown} shown'
+pt = '{all} variáveis, {shown} à vista'
+es = '{all} variables, {shown} a la vista'
+
+[[text]]
+en = '{found} of {all} variables, {shown} shown'
+pt = '{found} de {all} variáveis, {shown} à vista'
+es = '{found} de {all} variables, {shown} a la vista'
+
+[[text]]
+en = 'more than {most} are not possible'
+pt = 'não é possível mostrar mais de {most}'
+es = 'no se pueden mostrar más de {most}'
+
+[[text]]
+en = 'Supplied'
+pt = 'Fornecida'
+es = 'Suministrada'
+
+[[text]]
+en = 'Stored'
+pt = 'Armazenada'
+es = 'Almacenada'
+
+[[text]]
+en = 'Lost'
+pt = 'Perdida'
+es = 'Perdida'
+
+[[text]]
+en = 'Not known'
+pt = 'Desconhecida'
+es = 'Desconocida'
+
+[[text]]
+en = 'Heat passed on'
+pt = 'Calor repassado'
+es = 'Calor transmitido'
+
+[[text]]
+en = 'Component'
+pt = 'Componente'
+es = 'Componente'
+
+[[text]]
+en = 'Sum'
+pt = 'Soma'
+es = 'Suma'
+
+[[text]]
+en = 'Energy of each part during the run, in joules.'
+pt = 'Energia de cada peça durante a execução, em joules.'
+es = 'Energía de cada pieza durante la ejecución, en julios.'
+
+[[text]]
+en = 'Left out: {text}'
+pt = 'Deixado de fora: {text}'
+es = 'Omitido: {text}'
+
+[[text]]
+en = 'Curves'
+pt = 'Curvas'
+es = 'Curvas'
+
+[[text]]
+en = 'Diagram'
+pt = 'Diagrama'
+es = 'Diagrama'
+
+[[text]]
+en = 'Motion'
+pt = 'Movimento'
+es = 'Movimiento'
+
+[[text]]
+en = 'The parts of {name} and their connections'
+pt = 'As peças de {name} e suas conexões'
+es = 'Las piezas de {name} y sus conexiones'
+
+[[text]]
+en = 'Motion of {name}'
+pt = 'Movimento de {name}'
+es = 'Movimiento de {name}'
+
+[[text]]
+en = 'One moment'
+pt = 'Um momento'
+es = 'Un momento'
+
+[[text]]
+en = 'This model came with the link.'
+pt = 'Este modelo veio com o link.'
+es = 'Este modelo llegó con el enlace.'
+
+[[text]]
+en = 'This link is from the model editor. This page leaves out its other files, so open it there.'
+pt = 'Este link é do editor de modelos. Esta página deixa de fora os outros arquivos, então abra-o lá.'
+es = 'Este enlace es del editor de modelos. Esta página omite sus otros archivos, así que ábrelo allí.'
+
+[[text]]
+en = 'This link is from the model editor. This page leaves out its settings {names}, so open it there.'
+pt = 'Este link é do editor de modelos. Esta página deixa de fora as configurações {names}, então abra-o lá.'
+es = 'Este enlace es del editor de modelos. Esta página omite sus ajustes {names}, así que ábrelo allí.'
+
+[[text]]
+en = 'The link has no complete model.'
+pt = 'O link não tem um modelo completo.'
+es = 'El enlace no tiene un modelo completo.'
+
+[[text]]
+en = 'The model is too long for a link.'
+pt = 'O modelo é longo demais para um link.'
+es = 'El modelo es demasiado largo para un enlace.'
+
+[[text]]
+en = 'The link is copied. It holds the whole model.'
+pt = 'O link foi copiado. Ele contém o modelo inteiro.'
+es = 'El enlace está copiado. Contiene el modelo completo.'
+
+[[text]]
+en = 'The address of this page now holds the whole model.'
+pt = 'O endereço desta página agora contém o modelo inteiro.'
+es = 'La dirección de esta página ahora contiene el modelo completo.'
+
+[[text]]
+en = 'You stopped the run.'
+pt = 'Você interrompeu a execução.'
+es = 'Detuviste la ejecución.'
+
+[[text]]
+en = 'The examples could not be loaded. This page has to come from a server.'
+pt = 'Os exemplos não puderam ser carregados. Esta página precisa vir de um servidor.'
+es = 'No se pudieron cargar los ejemplos. Esta página tiene que venir de un servidor.'

@@ -20,7 +20,7 @@ NARROW = {"width": 360, "height": 740}
 # Pages of each kind, for the pictures and the closer look.
 KINDS = ["", "docs/", "docs/tutorial/", "docs/architecture.html", "docs/language/reference.html",
          "docs/library/electrical.html", "docs/packs/battery/", "gallery/", "gallery/refrigerator/",
-         "gallery/network/", "mechanisms/", "mechanisms/arm/", "tour/", "run/", "docs/model-editor.html"]
+         "gallery/network/", "mechanisms/", "mechanisms/arm/", "tour/", "run/", "pt-br/", "es/tour/", "pt-br/run/", "docs/model-editor.html"]
 # Files that only the model editor needs.
 EDITOR = ("/editor/editor.js", "/editor/editor_bg.wasm")
 # Notes what the workers of a page say.
@@ -33,6 +33,8 @@ globalThis.Worker = class extends Worker {
   }
 };
 """
+# The folders of other languages than English.
+LANGUAGES = {"pt-br": "pt-BR", "es": "es"}
 # A run here should take no longer than visitors wait.
 LONGEST = 30
 
@@ -57,10 +59,11 @@ def every_page(own):
             wide.append(place)
         # A page has a language, a title, one main heading and one main part, and
         # each picture has a text.
-        good = page.evaluate("""() => document.documentElement.lang === 'en' && document.title &&
+        good = page.evaluate("""(lang) => document.documentElement.lang === lang && document.title &&
             document.querySelectorAll('h1').length === 1 && document.querySelectorAll('main').length === 1 &&
             ![...document.images].some((own) => !own.alt || (own.complete && !own.naturalWidth)) &&
-            ![...document.querySelectorAll('a, button')].some((own) => !own.textContent.trim() && !own.ariaLabel)""")
+            ![...document.querySelectorAll('a, button')].some((own) => !own.textContent.trim() && !own.ariaLabel)""",
+            LANGUAGES.get(place.split("/")[0], "en"))
         if not good:
             silent.append(place)
         if own.problems[before:]:
@@ -188,11 +191,37 @@ def tour(browser, address):
     page.wait_for_timeout(1000)
     check(hour.text_content() == first, f"the tour with {len(scenes)} scenes stops when told")
     check(not own.problems, f"no problems in the tour {own.problems}")
+    # Without a graphics card its pictures take the time of all other checks.
+    own.context.close()
     plain = Page(browser, address, viewport=NARROW)
     plain.page.add_init_script("HTMLCanvasElement.prototype.getContext = () => null")
     plain.page.goto(address + "tour/")
     plain.page.locator("body.no-stage").wait_for()
     check(plain.page.locator("#drone").is_visible(), "the tour has its text without a stage")
+    plain.context.close()
+
+
+def languages(own):
+    """One can change the language of a page, and its script speaks it too."""
+    page = own.page
+    page.goto(own.address + "tour/")
+    page.get_by_role("link", name="Español").click()
+    check(page.url.endswith("/es/tour/"), f"the tour in Spanish is {page.url}")
+    page.locator("body[data-ready]").wait_for()
+    check(page.locator("#still").text_content() == "Detener el movimiento", "its button is in Spanish")
+    page.goto(own.address + "pt-br/")
+    page.locator("#plot text").first.wait_for()
+    check("Velocidade" in page.locator("#plot").text_content(), "the curves of the first page are in Portuguese")
+    page.goto(own.address + "pt-br/run/")
+    page.wait_for_selector("#examples option", state="attached")
+    page.click("#run")
+    page.wait_for_selector("#run:enabled", timeout=LONGEST * 1000)
+    state = page.inner_text("#state")
+    check(state.startswith("Pronto:") and "calculados em" in state, f"a run in Portuguese: {state}")
+    page.fill("#text", "component a\nend end")
+    until(page, "document.querySelector('#found li')")
+    said = page.inner_text("#found")
+    check("na linha" in said, f"a mistake in Portuguese: {said[:80]}")
 
 
 def until(page, wanted, seconds=60):
@@ -293,6 +322,7 @@ def main():
         keyboard(large)
         mechanisms(large)
         tour(browser, address)
+        languages(large)
         runs(large, "--all" in options)
         folder = folders[0] if folders else None
         if folder:

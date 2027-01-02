@@ -1,5 +1,6 @@
 // The stage behind the tour. Everything that moves here follows data.json, which rustscape computed.
 import * as T from './three.js';
+import { number, word } from '../words.js';
 
 const { MathUtils: { clamp, lerp, smoothstep }, Vector3: V } = T;
 const BLUE = 0x4a78ff, WARM = 0xee8238, COPPER = 0xd9793b, STEEL = 0xb9c4de, DARK = 0x16265e, NIGHT = 0x0b1a4a, WHITE = 0xffffff;
@@ -208,28 +209,28 @@ function benchScene(data) {
     return part;
   };
   const upright = [0, 0, Math.PI / 2], copper = metal(COPPER), steel = metal(STEEL);
-  add('Battery', [-5, 0, 1.9], 2.5, mesh(box(1.5, 1.15, 1, 0.12), solid(0x2f55cc), [0, 0.78, 0]), mesh(box(1.52, 0.28, 1.02, 0.1), solid(WARM), [0, 1.2, 0]),
+  add(word('Battery'), [-5, 0, 1.9], 2.5, mesh(box(1.5, 1.15, 1, 0.12), solid(0x2f55cc), [0, 0.78, 0]), mesh(box(1.52, 0.28, 1.02, 0.1), solid(WARM), [0, 1.2, 0]),
     mesh(tube(0.11, 0.2), steel, [-0.42, 1.43, 0]), mesh(tube(0.11, 0.2), steel, [0.42, 1.43, 0]));
   const bands = [0xa63a2e, 0x2a2f45, 0xe9b44c, 0xe9edf8].map((color, k) => mesh(tube(0.365, 0.12), solid(color), [-0.38 + k * 0.25, 0.62, 0], upright));
-  add('Winding', [-4.2, 0, -2.3], 1.75, mesh(new T.CapsuleGeometry(0.35, 0.95, 8, 32), solid(0xdcc9a3), [0, 0.62, 0], upright), mesh(tube(0.05, 2.2), steel, [0, 0.62, 0], upright), ...bands);
+  add(word('Winding'), [-4.2, 0, -2.3], 1.75, mesh(new T.CapsuleGeometry(0.35, 0.95, 8, 32), solid(0xdcc9a3), [0, 0.62, 0], upright), mesh(tube(0.05, 2.2), steel, [0, 0.62, 0], upright), ...bands);
   const turns = [];
   for (let k = 0; k <= 160; k++) turns.push(new V(-0.75 + k / 160 * 1.5, 0.72 + Math.cos(k / 160 * 18 * Math.PI) * 0.44, Math.sin(k / 160 * 18 * Math.PI) * 0.44));
-  add('Coil', [-0.9, 0, -2.3], 1.85, mesh(new T.TubeGeometry(new T.CatmullRomCurve3(turns), 420, 0.065, 8), copper), mesh(tube(0.25, 1.7), solid(0x3b4468), [0, 0.72, 0], upright));
+  add(word('Coil'), [-0.9, 0, -2.3], 1.85, mesh(new T.TubeGeometry(new T.CatmullRomCurve3(turns), 420, 0.065, 8), copper), mesh(tube(0.25, 1.7), solid(0x3b4468), [0, 0.72, 0], upright));
   const small = motor();
   small.scale.setScalar(0.42);
   small.rotation.y = Math.PI / 2;
   small.position.set(-0.1, 0.95, 0);
   small.children.at(-1).visible = false;
-  add('Machine', [1.7, 0, 0.5], 2.45, small, mesh(box(1, 0.35, 0.9), solid(0x3b4468), [-0.1, 0.25, 0]));
+  add(word('Machine'), [1.7, 0, 0.5], 2.45, small, mesh(box(1, 0.35, 0.9), solid(0x3b4468), [-0.1, 0.25, 0]));
   const disc = group(mesh(tube(0.95, 0.42, 64), metal(0x9aa8cf), [0, 0, 0], upright), mesh(new T.TorusGeometry(0.72, 0.05, 12, 48), copper, [0.22, 0, 0], [0, Math.PI / 2, 0]));
   for (let k = 0; k < 6; k++) disc.add(mesh(tube(0.13, 0.46), dark, [0, Math.cos(k * Math.PI / 3) * 0.55, Math.sin(k * Math.PI / 3) * 0.55], upright));
   disc.position.y = 0.95;
-  add('Rotor', [4.4, 0, 0.5], 2.45, disc, mesh(box(0.5, 0.5, 0.25), dark, [0, 0.3, -0.85]));
+  add(word('Rotor'), [4.4, 0, 0.5], 2.45, disc, mesh(box(0.5, 0.5, 0.25), dark, [0, 0.3, -0.85]));
   const fan = blades(5, 1, solid(WHITE, { side: T.DoubleSide })), holder = group(fan);
   holder.rotation.y = Math.PI / 2;
   holder.position.y = 0.95;
   fan.scale.setScalar(0.9);
-  add('Fan', [7, 0, 0.5], 2.45, holder);
+  add(word('Fan'), [7, 0, 0.5], 2.45, holder);
   const line = glow(BLUE, 0.35), shaft = mesh(tube(0.11, 6.4), glow(COPPER, 0.25), [4.5, 0.95, 0.5], upright);
   const ways = [
     curve([-5.42, 1.5, 1.9], [-5.5, 1.95, 1.4], [-6.1, 1.2, -1], [-5.9, 0.62, -2.3], [-5.3, 0.62, -2.3]),
@@ -285,13 +286,13 @@ function matrixScene() {
   cells.forEach(([r], k) => blocks.setColorAt(k, color.set(r < FROM_PARTS ? BLUE : WARM)));
   blocks.castShadow = floor.receiveShadow = true;
   blocks.frustumCulled = floor.frustumCulled = false;
-  const pillars = [[-1.9, BLUE, 'Current in the coil'], [1.9, WARM, 'Speed of the rotor']].map(([x, tint, name]) => {
-    const one = mesh(box(1.5, 1, 1.5, 0.14), glow(tint, 0.35), [x, 0, 0]), word = label(name, 0.55);
-    word.position.set(x, 4.6, 0);
+  const pillars = [[-1.9, BLUE, word('Current in the coil')], [1.9, WARM, word('Speed of the rotor')]].map(([x, tint, name]) => {
+    const one = mesh(box(1.5, 1, 1.5, 0.14), glow(tint, 0.35), [x, 0, 0]), word = label(name, 0.5);
+    word.position.set(x * 1.2, 4.6, 0);
     own.add(one, word);
     return { one, word, x };
   });
-  const words = [label('21 unknowns', 0.55, '#c3cff8'), label('21 equations', 0.55, '#c3cff8')];
+  const words = [label(word('21 unknowns'), 0.55, '#c3cff8'), label(word('21 equations'), 0.55, '#c3cff8')];
   words[0].position.set(0, 0.4, -6.4);
   words[1].position.set(-7, 0.4, 0.4);
   own.add(floor, blocks, ...words);
@@ -374,7 +375,7 @@ function stepScene(data) {
 }
 
 function languageScene() {
-  const own = new T.Group(), names = ['Rust', 'Python', 'C++', 'C', 'Lua', 'Command line', 'Browser', 'C for boards'];
+  const own = new T.Group(), names = ['Rust', 'Python', 'C++', 'C', 'Lua', word('Command line'), word('Browser'), word('C for boards')];
   const heart = group(mesh(box(2, 2, 2, 0.3), new T.MeshPhysicalMaterial({ color: BLUE, roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.35, clearcoat: 1 })),
     mesh(box(1.15, 1.15, 1.15, 0.2), glow(WARM, 0.9)));
   const ring = new T.Group(), all = names.map((name, k) => {
@@ -541,9 +542,9 @@ function carScene(data) {
       stop.emissiveIntensity = p < -1500 ? 3 : 0.35;
       own.rotation.y = -0.28 + part * 0.5;
       say('car-v', `${Math.round(v * 3.6)} km/h`);
-      say('car-way', p < -50 ? 'Back to the battery' : 'From the battery');
-      say('car-p', `${(Math.abs(p) / 1000).toFixed(1)} kW`);
-      say('car-x', `${(x / 1000).toFixed(2)} km`);
+      say('car-way', p < -50 ? word('Back to the battery') : word('From the battery'));
+      say('car-p', `${number(Math.abs(p) / 1000, 1)} kW`);
+      say('car-x', `${number(x / 1000, 2)} km`);
     },
     still: 10,
   };
@@ -652,7 +653,7 @@ function armScene(data) {
       dial.material.color.set(effort < 0 ? BLUE : WARM);
       own.rotation.y = 0.3 - part * 0.6;
       const q = 2 * Math.atan2(-upper.quaternion.y, upper.quaternion.w) * 180 / Math.PI;
-      say('arm-effort', `${effort.toFixed(1)} N·m`.replace('-', '−'));
+      say('arm-effort', `${number(effort, 1)} N·m`.replace('-', '−'));
       say('arm-q', `${Math.round(q)}°`.replace('-', '−').replace('−0°', '0°'));
     },
     still: 0.5,
@@ -716,7 +717,7 @@ function buoyScene(data) {
       }
       chains.instanceMatrix.needsUpdate = true;
       own.rotation.y = 0.35 - part * 0.7;
-      const shown = (value) => `${value.toFixed(1)} m`.replace('-', '−').replace('−0.0', '0.0');
+      const shown = (value) => `${number(Math.round(value * 10) / 10 || 0, 1)} m`.replace('-', '−');
       say('buoy-z', shown(at(pose, 'z', t)));
       say('buoy-x', shown(at(pose, 'x', t)));
     },
@@ -781,7 +782,7 @@ function houseScene(data) {
       level.position.y = 0.45 + full / 2;
       own.rotation.y = -0.45 + part * 0.35;
       say('house-t', `${String(Math.floor(hours)).padStart(2, '0')}:${String(Math.floor(hours % 1 * 6) * 10).padStart(2, '0')}`);
-      say('house-sun', `${(sun / 1000).toFixed(1)} kW`);
+      say('house-sun', `${number(sun / 1000, 1)} kW`);
       say('house-level', `${Math.round(full * 100)} %`);
     },
     still: 6.5,
@@ -956,7 +957,7 @@ function begin(data) {
   }
   const mark = () => {
     still_.setAttribute('aria-pressed', still);
-    still_.textContent = still ? 'Let it move' : 'Stop the motion';
+    still_.textContent = still ? word('Let it move') : word('Stop the motion');
     wake();
   };
   still_.onclick = () => { still = !still; mark(); };
@@ -980,7 +981,7 @@ function begin(data) {
 // Without graphics the text is still there, and says the same.
 const plain = () => document.body.classList.add('no-stage');
 try {
-  const [data] = await Promise.all([fetch('data.json').then((own) => own.json()), document.fonts.load('600 56px Archivo')]);
+  const [data] = await Promise.all([fetch(new URL('data.json', import.meta.url)).then((own) => own.json()), document.fonts.load('600 56px Archivo')]);
   begin(data);
 } catch (problem) {
   plain();

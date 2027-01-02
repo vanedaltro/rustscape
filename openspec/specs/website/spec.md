@@ -34,6 +34,17 @@ The site SHALL have the tutorial, the guides, the language reference and the pag
 - **WHEN** the site is built with a link to a page or heading that does not exist
 - **THEN** the build fails and names it
 
+### Requirement: Languages
+The site SHALL have its first page, the tour and the page that runs models in English, Brazilian Portuguese and Spanish, with a way from each to the others, and SHALL mark links in a text that lead to a page which is only in English.
+
+#### Scenario: Text without a translation
+- **WHEN** the site is built with a text on one of these pages that a language lacks
+- **THEN** the build fails and names the text
+
+#### Scenario: Words of a script
+- **WHEN** a visitor runs a model on the Portuguese page
+- **THEN** the state of the run and the names of its results are in Portuguese, and only messages of the compiler stay in English
+
 ### Requirement: Privacy and access
 The site SHALL make no request to another host, SHALL work with a keyboard, in light and dark, and at a width of 360 pixels.
 
