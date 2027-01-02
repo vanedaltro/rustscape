@@ -7,7 +7,9 @@ use std::sync::Arc;
 
 use common::{close, compiled, simulator, single, text};
 use rustscape_compile::{Options, compile};
-use rustscape_ir::{BinaryOp, ComponentBuilder, Expr, Library, Model, Priority, UnaryOp};
+use rustscape_ir::{
+    BinaryOp, ComponentBuilder, Diagnostic, Expr, Library, Model, Priority, UnaryOp,
+};
 use rustscape_solve::{Sampling, Settings, Simulator, Start};
 
 fn volts(value: f64) -> Expr {
@@ -229,6 +231,67 @@ fn a_target_that_only_the_time_before_an_initial_event_misses_gives_no_warning()
     let run = started(&model);
     close(run.value("x").unwrap(), 1.0, 1e-9);
     assert_eq!(run.warnings(), []);
+}
+
+/// Two coils on a source that an initial event switches off, with a resistor
+/// between them. Then nothing flows any more.
+fn coils(
+    (henry, ohm, between): (f64, f64, f64),
+    source: f64,
+    priority: Priority,
+    more: impl FnOnce(&mut ComponentBuilder, Expr) -> Result<(), Diagnostic>,
+) -> Model {
+    single(|c| {
+        let (i, j, v) = (c.variable("i", "A")?, c.variable("j", "A")?, c.variable("v", "V")?);
+        c.initial(&i, Expr::quantity(0.0, "A"), priority)?;
+        c.initial(&j, Expr::quantity(0.0, "A"), priority)?;
+        let u = c.discrete("u", "V", volts(source))?;
+        c.when_started(&[(&u, volts(0.0))])?;
+        let drop = |i: &Expr| Expr::quantity(henry, "H") * i.der() + Expr::quantity(ohm, "Ohm") * i;
+        c.equation(&u - &v, drop(&i))?;
+        c.equation(&u + &v, drop(&j))?;
+        c.equation(v, Expr::quantity(between, "Ohm") * (&i - &j))?;
+        more(c, drop(&i) + drop(&j))
+    })
+}
+
+/// The rates before the event are far larger than those after it, which are zero.
+/// As a first guess they must not count more than the weak targets.
+#[test]
+fn rates_that_an_initial_event_ends_do_not_hinder_a_start() {
+    let sizes = [
+        ((8e-3, 0.066, 1e3), 5e3),
+        ((1e-5, 0.066, 1e-3), 5e3),
+        ((8e-3, 10.0, 1e3), 1e3),
+        ((1e-3, 1e-3, 1e3), 1e6),
+    ];
+    for (parts, source) in sizes {
+        for priority in [Priority::Low, Priority::High] {
+            let run = started(&coils(parts, source, priority, |_, _| Ok(())));
+            for name in ["i", "j", "v"] {
+                // Weak targets are met up to a tiny part of the typical size.
+                close(run.value(name).unwrap(), 0.0, 1e-6);
+            }
+            assert_eq!(run.warnings(), []);
+        }
+    }
+}
+
+/// After the event the voltages of both coils add up to zero, but a square would
+/// have to be negative, by much or by little.
+#[test]
+fn a_start_that_an_initial_event_makes_impossible_is_refused() {
+    for miss in [1.0, 1e-3, 1e-6] {
+        for priority in [Priority::Low, Priority::High] {
+            let model = coils((8e-3, 0.066, 1e3), 5e3, priority, |c, sum| {
+                let x = c.variable("x", "1")?;
+                c.equation(x.pow(2.0) + miss, sum / volts(1.0))
+            });
+            let mut run = simulator(&model, Settings::default());
+            let message = text(&run.start(&Start::Targets).unwrap_err());
+            assert!(message.contains("no consistent values"), "{message}");
+        }
+    }
 }
 
 #[test]

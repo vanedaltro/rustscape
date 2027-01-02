@@ -9,6 +9,7 @@ These are on the branch `main` and on the website, but not in 0.1.0. To use them
 - [Electric drives](../packs/propulsion/docs/start.md) for quadcopters, electric aeroplanes and VTOL drones, from the battery to the propeller, with losses, temperatures and flight time, and a [tutorial](tutorial/quadcopter.md). No whole drive was compared with a measurement yet.
 - [More converters](../packs/electrical/docs/choose-a-converter.md) in the package `electrical`: a full bridge with shifted phases and a dual active bridge with isolated outputs, a resonant LLC converter, thyristor bridges with six and twelve pulses, and a modular multilevel converter with any number of cells. They agree with closed forms. None was compared with a measurement, and their control is not included.
 - Corrected: if a mode of a model says that the voltage of a coil is that of a capacitor, the voltage of the capacitor jumped when this mode began. The only sign was the warning `unbalanced-impulse`.
+- Corrected: a model whose rates of change were large before an initial event and zero after it, such as that of coils whose source is switched off, could stop with `no-start` if its initial values had a low priority.
 
 ## 0.1.0, 2027-01-01
 

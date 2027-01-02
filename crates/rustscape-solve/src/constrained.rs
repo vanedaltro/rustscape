@@ -384,11 +384,18 @@ impl Constrained {
         let mut errors = self.errors(context, values, shift).ok_or(Stuck(Vec::new()))?;
         let (mut iterations, mut limited) = (0, 0);
         let mut calm = Calm::default();
+        let mut weighed = goals.to_vec();
         while iterations < ITERATIONS && limited < LIMITED {
             for &column in &self.rates {
-                self.sizes[column] = typical[column].max(values[self.columns[column]].abs());
+                let size = typical[column].max(values[self.columns[column]].abs());
+                self.sizes[column] = size;
+                // A miss counts by the size of the goal too. A rate from before an
+                // event that is now zero would otherwise pull harder than wishes that
+                // matter more, and less again as soon as it has moved the rate.
+                let part = size / size.max(goals[column].value.abs());
+                weighed[column].weight = goals[column].weight * part * part;
             }
-            let pace = Pace::Newton(goals);
+            let pace = Pace::Newton(&weighed);
             let Some((step, factors)) =
                 self.direction(context, values, &errors, &mut multipliers, &pace)
             else {
